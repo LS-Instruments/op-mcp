@@ -9,6 +9,7 @@ API v3 (no storyPoints attribute or filter), so any total would be meaningless.
 import json
 from typing import Optional
 
+from src import compat
 from src.server import mcp, get_client
 from src.utils.formatting import format_error, format_work_package_list
 
@@ -85,6 +86,7 @@ async def list_sprints(
             return format_error("page_size must be between 1 and 100")
 
         client = get_client()
+        await compat.require(client, "sprints")
         result = await client.get_sprints(
             project_id=project_id, offset=offset, page_size=page_size
         )
@@ -116,6 +118,8 @@ async def list_sprints(
 
         return text
 
+    except compat.FeatureUnavailable as e:
+        return format_error(str(e))
     except Exception as e:
         return format_error(f"Failed to list sprints: {str(e)}")
 
@@ -132,6 +136,7 @@ async def get_sprint(sprint_id: int) -> str:
     """
     try:
         client = get_client()
+        await compat.require(client, "sprints")
         sprint = await client.get_sprint(sprint_id)
 
         text = "🏃 **Sprint Details**\n\n"
@@ -140,6 +145,8 @@ async def get_sprint(sprint_id: int) -> str:
         text += f"**Updated**: {sprint.get('updatedAt', 'N/A')}\n"
         return text
 
+    except compat.FeatureUnavailable as e:
+        return format_error(str(e))
     except Exception as e:
         return format_error(f"Failed to get sprint #{sprint_id}: {str(e)}")
 
@@ -167,6 +174,7 @@ async def list_sprint_work_packages(
             return format_error("page_size must be between 1 and 100")
 
         client = get_client()
+        await compat.require(client, "sprints")
         filters = [{"sprint": {"operator": "=", "values": [str(sprint_id)]}}]
         filters.append(
             {"status": {"operator": "o" if active_only else "*", "values": []}}
@@ -189,6 +197,8 @@ async def list_sprint_work_packages(
             text += f"\n📄 Showing first {page_size} of {total}.\n"
         return text
 
+    except compat.FeatureUnavailable as e:
+        return format_error(str(e))
     except Exception as e:
         return format_error(f"Failed to list sprint work packages: {str(e)}")
 
@@ -218,6 +228,7 @@ async def list_backlog_work_packages(
             return format_error("page_size must be between 1 and 100")
 
         client = get_client()
+        await compat.require(client, "sprints")
         filters = [{"sprint": {"operator": "!*", "values": []}}]
         filters.append(
             {"status": {"operator": "o" if active_only else "*", "values": []}}
@@ -248,5 +259,7 @@ async def list_backlog_work_packages(
             text += f"\n📄 Showing first {page_size} of {total}.\n"
         return text
 
+    except compat.FeatureUnavailable as e:
+        return format_error(str(e))
     except Exception as e:
         return format_error(f"Failed to list backlog: {str(e)}")

@@ -77,6 +77,30 @@ class OpenProjectInstance:
                 return t["id"]
         return types[0]["id"]
 
+    def create_user_with_token(self) -> Dict[str, Any]:
+        """Create a non-admin, active user and an API token for it.
+
+        Returns the user resource with an added ``api_key``. Needs the container
+        (the token is minted inside it).
+        """
+        if not self.container:
+            raise OpenProjectHarnessError("creating user tokens needs the container")
+        login = f"mcp-user-{secrets.token_hex(4)}"
+        user = self.request(
+            "POST",
+            "/users",
+            {
+                "login": login,
+                "email": f"{login}@example.test",
+                "firstName": "MCP",
+                "lastName": "Test User",
+                "status": "active",
+                "password": secrets.token_urlsafe(24) + "aA1!",
+            },
+        )
+        user["api_key"] = mint_api_token(self.container, login)
+        return user
+
     def cleanup(self) -> None:
         """Delete the projects this harness created (deletion runs as a background job)."""
         for project_id in reversed(self._created_projects):
@@ -193,10 +217,13 @@ def wait_until_ready(
     raise OpenProjectHarnessError(f"OpenProject at {url} not ready after {timeout:.0f}s ({last})")
 
 
-def mint_api_token(name: str) -> str:
-    """Create an API token for the seeded admin user inside the container."""
+def mint_api_token(name: str, login: Optional[str] = None) -> str:
+    """Create an API token inside the container, for ``login`` or else the seeded admin."""
+    find = f"User.find_by!(login: {json.dumps(login)})" if login else (
+        "User.where(admin: true).order(:id).first"
+    )
     ruby = (
-        "user = User.where(admin: true).order(:id).first; "
+        f"user = {find}; "
         "token = Token::API.create!(user: user); "
         "puts \"TOKEN=#{token.plain_value}\""
     )

@@ -87,7 +87,7 @@ async def test_create_version_all_fields(use):
 
     assert fake.calls == [("create", 98, {
         "name": "Version 1", "description": "First release",
-        "start_date": "2026-01-01", "due_date": "2026-12-31", "status": "open",
+        "start_date": "2026-01-01", "end_date": "2026-12-31", "status": "open",
     })]
     assert text.startswith("✅")
     assert "**Name**: Version 1" in text
@@ -182,12 +182,8 @@ async def test_gateway_create_version_minimal_payload(client, http):
     assert kwargs["json"] == {"_links": {"definingProject": {"href": "/api/v3/projects/5"}}}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="create_version tool passes 'due_date' but VersionsGateway.create_version "
-    "only reads 'end_date', so the due date is silently dropped",
-)
 async def test_create_version_tool_sends_due_date_as_end_date(client, http, monkeypatch):
+    """The due date reaches OpenProject as endDate instead of being dropped (#88)."""
     http.post(f"{API}/versions", payload={"id": 1, "name": "V"}, status=201)
     monkeypatch.setattr(versions, "get_client", lambda: client)
 

@@ -29,12 +29,12 @@ async def list_versions(project_id: int) -> str:
         for version in versions:
             text += f"**{version.get('name', 'Unnamed')}** (ID: {version.get('id', 'N/A')})\n"
 
-            if version.get('description', {}).get('raw'):
+            if version.get("description", {}).get("raw"):
                 text += f"  Description: {version['description']['raw']}\n"
 
-            if version.get('startDate'):
+            if version.get("startDate"):
                 text += f"  Start: {version['startDate']}\n"
-            if version.get('endDate'):
+            if version.get("endDate"):
                 text += f"  End: {version['endDate']}\n"
 
             text += f"  Status: {version.get('status', 'Unknown')}\n"
@@ -54,11 +54,21 @@ async def list_versions(project_id: int) -> str:
 @mcp.tool
 async def create_version(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
-    name: Annotated[str, Field(description="Version name", min_length=1, max_length=255)],
-    description: Annotated[Optional[str], Field(description="Version description")] = None,
-    start_date: Annotated[Optional[str], Field(description="Start date (YYYY-MM-DD)")] = None,
-    due_date: Annotated[Optional[str], Field(description="Due date (YYYY-MM-DD)")] = None,
-    status: Annotated[Optional[str], Field(description="Status (open, locked, closed)")] = None,
+    name: Annotated[
+        str, Field(description="Version name", min_length=1, max_length=255)
+    ],
+    description: Annotated[
+        Optional[str], Field(description="Version description")
+    ] = None,
+    start_date: Annotated[
+        Optional[str], Field(description="Start date (YYYY-MM-DD)")
+    ] = None,
+    due_date: Annotated[
+        Optional[str], Field(description="Due date (YYYY-MM-DD)")
+    ] = None,
+    status: Annotated[
+        Optional[str], Field(description="Status (open, locked, closed)")
+    ] = None,
 ) -> str:
     """Create a new version/milestone in a project.
 
@@ -86,7 +96,9 @@ async def create_version(
         if start_date:
             data["start_date"] = start_date
         if due_date:
-            data["end_date"] = due_date  # the client maps end_date to OpenProject's endDate
+            data["end_date"] = (
+                due_date  # the client maps end_date to OpenProject's endDate
+            )
         if status:
             data["status"] = status
 
@@ -96,12 +108,12 @@ async def create_version(
         text += f"**Name**: {result.get('name', 'N/A')}\n"
         text += f"**ID**: #{result.get('id', 'N/A')}\n"
 
-        if result.get('description', {}).get('raw'):
+        if result.get("description", {}).get("raw"):
             text += f"**Description**: {result['description']['raw']}\n"
 
-        if result.get('startDate'):
+        if result.get("startDate"):
             text += f"**Start Date**: {result['startDate']}\n"
-        if result.get('endDate'):
+        if result.get("endDate"):
             text += f"**End Date**: {result['endDate']}\n"
 
         text += f"**Status**: {result.get('status', 'Unknown')}\n"

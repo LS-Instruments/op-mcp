@@ -16,7 +16,8 @@ def test_crash_loop_detected_with_cause(monkeypatch):
     crash = (
         "======= INSECURE SECRET_KEY_BASE DETECTED =======\n"
         "SECRET_KEY_BASE is set to a well-known default value\n"
-        + "2026-12-01 WARN exited: worker (exit status 1; not expected)\n" * 6
+        + "2026-12-01 WARN exited: worker (exit status 1; not expected)\n"
+        * 6
     )
     _fake_logs(monkeypatch, crash)
     excerpt = oc.crash_loop_excerpt("c")
@@ -25,7 +26,9 @@ def test_crash_loop_detected_with_cause(monkeypatch):
 
 
 def test_occasional_restart_is_not_a_crash_loop(monkeypatch):
-    _fake_logs(monkeypatch, "INFO booting\nWARN exited: worker (exit status 1; not expected)\n")
+    _fake_logs(
+        monkeypatch, "INFO booting\nWARN exited: worker (exit status 1; not expected)\n"
+    )
     assert oc.crash_loop_excerpt("c") is None
 
 

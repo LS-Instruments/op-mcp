@@ -13,9 +13,18 @@ from src.utils.formatting import format_success, format_error
 async def create_work_package_relation(
     from_id: Annotated[int, Field(description="Source work package ID", gt=0)],
     to_id: Annotated[int, Field(description="Target work package ID", gt=0)],
-    type: Annotated[str, Field(description="Relation type (relates, duplicates, blocks, precedes, follows, includes, requires, partof)")],
-    lag: Annotated[Optional[int], Field(description="Lag in working days (for precedes/follows)")] = None,
-    description: Annotated[Optional[str], Field(description="Relation description")] = None,
+    type: Annotated[
+        str,
+        Field(
+            description="Relation type (relates, duplicates, blocks, precedes, follows, includes, requires, partof)"
+        ),
+    ],
+    lag: Annotated[
+        Optional[int], Field(description="Lag in working days (for precedes/follows)")
+    ] = None,
+    description: Annotated[
+        Optional[str], Field(description="Relation description")
+    ] = None,
 ) -> str:
     """Create a relation between two work packages.
 
@@ -63,13 +72,15 @@ async def create_work_package_relation(
 
         embedded = result.get("_embedded", {})
         if "from" in embedded:
-            text += f"**From**: {embedded['from'].get('subject', 'Unknown')} (#{from_id})\n"
+            text += (
+                f"**From**: {embedded['from'].get('subject', 'Unknown')} (#{from_id})\n"
+            )
         if "to" in embedded:
             text += f"**To**: {embedded['to'].get('subject', 'Unknown')} (#{to_id})\n"
 
-        if result.get('lag'):
+        if result.get("lag"):
             text += f"**Lag**: {result['lag']} days\n"
-        if result.get('description'):
+        if result.get("description"):
             text += f"**Description**: {result['description']}\n"
 
         return text
@@ -111,9 +122,9 @@ async def list_work_package_relations(work_package_id: int) -> str:
             if "to" in embedded:
                 text += f"  To: {embedded['to'].get('subject', 'Unknown')} (#{embedded['to'].get('id', 'N/A')})\n"
 
-            if rel.get('lag'):
+            if rel.get("lag"):
                 text += f"  Lag: {rel['lag']} days\n"
-            if rel.get('description'):
+            if rel.get("description"):
                 text += f"  Description: {rel['description']}\n"
 
             text += "\n"
@@ -147,9 +158,9 @@ async def get_work_package_relation(relation_id: int) -> str:
         if "to" in embedded:
             text += f"**To**: {embedded['to'].get('subject', 'Unknown')} (#{embedded['to'].get('id', 'N/A')})\n"
 
-        if rel.get('lag'):
+        if rel.get("lag"):
             text += f"**Lag**: {rel['lag']} days\n"
-        if rel.get('description'):
+        if rel.get("description"):
             text += f"**Description**: {rel['description']}\n"
 
         return text
@@ -187,9 +198,9 @@ async def update_work_package_relation(
         text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
         text += f"**Type**: {result.get('type', 'Unknown')}\n"
 
-        if result.get('lag'):
+        if result.get("lag"):
             text += f"**Lag**: {result['lag']} days\n"
-        if result.get('description'):
+        if result.get("description"):
             text += f"**Description**: {result['description']}\n"
 
         return text

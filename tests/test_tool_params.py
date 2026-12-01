@@ -28,7 +28,9 @@ async def test_no_tool_takes_a_pydantic_model():
     for name, tool in tools.items():
         for param in inspect.signature(tool.fn).parameters.values():
             annotation = getattr(param.annotation, "__origin__", param.annotation)
-            assert not (inspect.isclass(annotation) and issubclass(annotation, BaseModel)), (name, param.name)
+            assert not (
+                inspect.isclass(annotation) and issubclass(annotation, BaseModel)
+            ), (name, param.name)
             assert param.name != "input", name
 
 
@@ -45,7 +47,12 @@ async def test_no_nested_object_parameters_except_plain_dicts():
 
 async def test_flattened_schema_lists_the_fields():
     schema = (await _tools())["create_time_entry"].parameters
-    assert set(schema["required"]) == {"work_package_id", "hours", "spent_on", "activity_id"}
+    assert set(schema["required"]) == {
+        "work_package_id",
+        "hours",
+        "spent_on",
+        "activity_id",
+    }
     assert schema["properties"]["hours"]["exclusiveMinimum"] == 0
     assert "user_id" in schema["properties"]
 
@@ -74,10 +81,16 @@ async def test_flat_arguments_work_over_mcp(monkeypatch):
     async with Client(server.mcp) as client:
         entry = await client.call_tool(
             "create_time_entry",
-            {"work_package_id": 5, "hours": 1, "spent_on": "2026-12-01", "activity_id": 3},
+            {
+                "work_package_id": 5,
+                "hours": 1,
+                "spent_on": "2026-12-01",
+                "activity_id": 3,
+            },
         )
         news = await client.call_tool(
-            "create_news", {"project_id": 1, "title": "T", "summary": "S", "description": "D"}
+            "create_news",
+            {"project_id": 1, "title": "T", "summary": "S", "description": "D"},
         )
     assert "created successfully" in entry.content[0].text.lower()
     assert "**ID**: 9" in news.content[0].text

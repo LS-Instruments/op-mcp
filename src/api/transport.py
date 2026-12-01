@@ -55,7 +55,6 @@ class _HTTPResponse:
         return self.body.decode("utf-8", errors="replace")
 
 
-
 class Transport:
     """Connection, request path and shared helpers of the OpenProject client."""
 
@@ -226,7 +225,9 @@ class Transport:
         try:
             async with session.request(**params) as response:
                 return _HTTPResponse(
-                    response.status, CIMultiDict(response.headers), await response.read()
+                    response.status,
+                    CIMultiDict(response.headers),
+                    await response.read(),
                 )
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             reason = str(e) or type(e).__name__  # a timeout has no message
@@ -388,7 +389,9 @@ class Transport:
             if total is None:
                 total = result.get("total", len(batch))
 
-            new = [e for e in batch if e.get("id") is None or e.get("id") not in seen_ids]
+            new = [
+                e for e in batch if e.get("id") is None or e.get("id") not in seen_ids
+            ]
             seen_ids.update(e.get("id") for e in new if e.get("id") is not None)
             elements.extend(new)
 

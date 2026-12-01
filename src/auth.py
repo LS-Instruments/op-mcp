@@ -89,8 +89,13 @@ class APIKeyMiddleware:
             await self.app(scope, receive, send)
             return
 
-        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
-        token = extract_bearer_token(headers.get("authorization")) or headers.get("x-api-key")
+        headers = {
+            k.decode("latin-1").lower(): v.decode("latin-1")
+            for k, v in scope.get("headers", [])
+        }
+        token = extract_bearer_token(headers.get("authorization")) or headers.get(
+            "x-api-key"
+        )
         user = self.auth.validate(token)
 
         if user is None:

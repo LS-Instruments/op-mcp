@@ -16,7 +16,7 @@ async def list_time_entries(
     work_package_id: Optional[int] = None,
     user_id: Optional[int] = None,
     from_date: Optional[str] = None,
-    to_date: Optional[str] = None
+    to_date: Optional[str] = None,
 ) -> str:
     """List time entries with optional filters.
 
@@ -69,7 +69,7 @@ async def list_time_entries(
             if "activity" in embedded:
                 text += f"  Activity: {embedded['activity'].get('name', 'Unknown')}\n"
 
-            if entry.get('comment', {}).get('raw'):
+            if entry.get("comment", {}).get("raw"):
                 text += f"  Comment: {entry['comment']['raw']}\n"
 
             total_hours += hours
@@ -88,9 +88,23 @@ async def create_time_entry(
     work_package_id: Annotated[int, Field(description="Work package ID", gt=0)],
     hours: Annotated[float, Field(description="Hours spent", gt=0)],
     spent_on: Annotated[str, Field(description="Date spent (YYYY-MM-DD)")],
-    activity_id: Annotated[int, Field(description="Activity ID; list the allowed ones with list_time_entry_activities(work_package_id=...)", gt=0)],
+    activity_id: Annotated[
+        int,
+        Field(
+            description="Activity ID; list the allowed ones with list_time_entry_activities(work_package_id=...)",
+            gt=0,
+        ),
+    ],
     comment: Annotated[Optional[str], Field(description="Optional comment")] = None,
-    user_id: Annotated[Optional[int], Field(gt=0, description="Log the time on behalf of this user (defaults to the " "authenticated user). Requires the 'Log time for other users' project " "permission; the target user must be a project member.")] = None,
+    user_id: Annotated[
+        Optional[int],
+        Field(
+            gt=0,
+            description="Log the time on behalf of this user (defaults to the "
+            "authenticated user). Requires the 'Log time for other users' project "
+            "permission; the target user must be a project member.",
+        ),
+    ] = None,
 ) -> str:
     """Create a new time entry for a work package.
 
@@ -144,7 +158,7 @@ async def create_time_entry(
         if "user" in embedded:
             text += f"**User**: {embedded['user'].get('name', 'Unknown')}\n"
 
-        if result.get('comment', {}).get('raw'):
+        if result.get("comment", {}).get("raw"):
             text += f"**Comment**: {result['comment']['raw']}\n"
 
         return text
@@ -156,9 +170,15 @@ async def create_time_entry(
 @mcp.tool
 async def update_time_entry(
     time_entry_id: Annotated[int, Field(description="Time entry ID to update", gt=0)],
-    hours: Annotated[Optional[float], Field(description="New hours spent", gt=0)] = None,
-    spent_on: Annotated[Optional[str], Field(description="New date (YYYY-MM-DD)")] = None,
-    activity_id: Annotated[Optional[int], Field(description="New activity ID", gt=0)] = None,
+    hours: Annotated[
+        Optional[float], Field(description="New hours spent", gt=0)
+    ] = None,
+    spent_on: Annotated[
+        Optional[str], Field(description="New date (YYYY-MM-DD)")
+    ] = None,
+    activity_id: Annotated[
+        Optional[int], Field(description="New activity ID", gt=0)
+    ] = None,
     comment: Annotated[Optional[str], Field(description="New comment")] = None,
 ) -> str:
     """Update an existing time entry.
@@ -193,7 +213,7 @@ async def update_time_entry(
         if "activity" in embedded:
             text += f"**Activity**: {embedded['activity'].get('name', 'Unknown')}\n"
 
-        if result.get('comment', {}).get('raw'):
+        if result.get("comment", {}).get("raw"):
             text += f"**Comment**: {result['comment']['raw']}\n"
 
         return text
@@ -262,8 +282,11 @@ async def list_time_entry_activities(
             )
 
         scope = (
-            f" for work package #{work_package_id}" if work_package_id
-            else f" in project #{project_id}" if project_id else ""
+            f" for work package #{work_package_id}"
+            if work_package_id
+            else f" in project #{project_id}"
+            if project_id
+            else ""
         )
         text = f"✅ **Time entry activities{scope}:**\n\n"
         for activity in activities:

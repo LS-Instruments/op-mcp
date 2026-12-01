@@ -36,7 +36,9 @@ class _RecordedOpenProject:
         self.calls.append(("get_work_package", work_package_id))
         if work_package_id != self.wp["id"]:
             error = _body("error_404_not_found")
-            raise OpenProjectAPIError(404, f"API Error 404: {error['message']} [NotFound]")
+            raise OpenProjectAPIError(
+                404, f"API Error 404: {error['message']} [NotFound]"
+            )
         return self.wp
 
     async def get_all_projects(self, filters=None):
@@ -67,7 +69,9 @@ async def _call(name, arguments):
 async def test_tool_list_matches_the_reference():
     async with Client(server.mcp) as client:
         tools = await client.list_tools()
-    reference = (Path(__file__).resolve().parent.parent / "docs" / "tools.md").read_text()
+    reference = (
+        Path(__file__).resolve().parent.parent / "docs" / "tools.md"
+    ).read_text()
     assert f"**{len(tools)} tools**" in reference
     assert all(f"### `{t.name}`" in reference for t in tools)
 

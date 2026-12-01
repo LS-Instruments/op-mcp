@@ -5,7 +5,9 @@ from typing import List, Optional
 from src.services.filters import Filter, compact, where
 
 
-def list_filters(active_only: bool = True, name_contains: Optional[str] = None) -> List[Filter]:
+def list_filters(
+    active_only: bool = True, name_contains: Optional[str] = None
+) -> List[Filter]:
     """Active projects only (if asked), whose name or identifier contains a text."""
     text = (name_contains or "").strip()
     return compact(

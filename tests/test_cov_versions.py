@@ -71,7 +71,10 @@ async def test_list_versions(use):
 @pytest.mark.parametrize("response", [{}, collection([])])
 async def test_list_versions_empty(use, response):
     use(response=response)
-    assert await versions.list_versions.fn(project_id=5) == "No versions found for project #5."
+    assert (
+        await versions.list_versions.fn(project_id=5)
+        == "No versions found for project #5."
+    )
 
 
 # --- create ------------------------------------------------------------------------
@@ -81,14 +84,27 @@ async def test_create_version_all_fields(use):
     fake = use(response=VERSIONS[0])
 
     text = await versions.create_version.fn(
-        project_id=98, name="Version 1", description="First release",
-        start_date="2026-01-01", due_date="2026-12-31", status="open",
+        project_id=98,
+        name="Version 1",
+        description="First release",
+        start_date="2026-01-01",
+        due_date="2026-12-31",
+        status="open",
     )
 
-    assert fake.calls == [("create", 98, {
-        "name": "Version 1", "description": "First release",
-        "start_date": "2026-01-01", "end_date": "2026-12-31", "status": "open",
-    })]
+    assert fake.calls == [
+        (
+            "create",
+            98,
+            {
+                "name": "Version 1",
+                "description": "First release",
+                "start_date": "2026-01-01",
+                "end_date": "2026-12-31",
+                "status": "open",
+            },
+        )
+    ]
     assert text.startswith("✅")
     assert "**Name**: Version 1" in text
     assert "**ID**: #181" in text
@@ -113,7 +129,10 @@ async def test_create_version_minimal(use):
     "call,message",
     [
         (lambda: versions.list_versions.fn(project_id=1), "Failed to list versions"),
-        (lambda: versions.create_version.fn(project_id=1, name="X"), "Failed to create version"),
+        (
+            lambda: versions.create_version.fn(project_id=1, name="X"),
+            "Failed to create version",
+        ),
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):
@@ -140,7 +159,11 @@ def http():
 
 
 def _calls(http):
-    return [(m, str(url), call.kwargs) for (m, url), calls in http.requests.items() for call in calls]
+    return [
+        (m, str(url), call.kwargs)
+        for (m, url), calls in http.requests.items()
+        for call in calls
+    ]
 
 
 @pytest.mark.parametrize(
@@ -150,20 +173,26 @@ async def test_gateway_get_versions(client, http, project_id, path):
     http.get(f"{API}{path}", payload={"_type": "Collection", "total": 0})
     result = await client.get_versions(project_id)
     assert result["_embedded"]["elements"] == []
-    (_, url, _), = _calls(http)
+    ((_, url, _),) = _calls(http)
     assert url == f"{API}{path}"
 
 
 async def test_gateway_create_version_payload(client, http):
     http.post(f"{API}/versions", payload=VERSIONS[0], status=201)
 
-    result = await client.create_version(98, {
-        "name": "Version 1", "description": "First release",
-        "start_date": "2026-01-01", "end_date": "2026-12-31", "status": "open",
-    })
+    result = await client.create_version(
+        98,
+        {
+            "name": "Version 1",
+            "description": "First release",
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+            "status": "open",
+        },
+    )
 
     assert result == VERSIONS[0]
-    (method, _, kwargs), = _calls(http)
+    ((method, _, kwargs),) = _calls(http)
     assert method == "POST"
     assert kwargs["json"] == {
         "_links": {"definingProject": {"href": "/api/v3/projects/98"}},
@@ -178,17 +207,23 @@ async def test_gateway_create_version_payload(client, http):
 async def test_gateway_create_version_minimal_payload(client, http):
     http.post(f"{API}/versions", payload={"id": 1}, status=201)
     await client.create_version(5, {})
-    (_, _, kwargs), = _calls(http)
-    assert kwargs["json"] == {"_links": {"definingProject": {"href": "/api/v3/projects/5"}}}
+    ((_, _, kwargs),) = _calls(http)
+    assert kwargs["json"] == {
+        "_links": {"definingProject": {"href": "/api/v3/projects/5"}}
+    }
 
 
-async def test_create_version_tool_sends_due_date_as_end_date(client, http, monkeypatch):
+async def test_create_version_tool_sends_due_date_as_end_date(
+    client, http, monkeypatch
+):
     """The due date reaches OpenProject as endDate instead of being dropped (#88)."""
     http.post(f"{API}/versions", payload={"id": 1, "name": "V"}, status=201)
     monkeypatch.setattr(versions, "get_client", lambda: client)
 
-    text = await versions.create_version.fn(project_id=98, name="V", due_date="2026-12-31")
+    text = await versions.create_version.fn(
+        project_id=98, name="V", due_date="2026-12-31"
+    )
 
     assert text.startswith("✅")
-    (_, _, kwargs), = _calls(http)
+    ((_, _, kwargs),) = _calls(http)
     assert kwargs["json"].get("endDate") == "2026-12-31"

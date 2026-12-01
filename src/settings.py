@@ -70,7 +70,11 @@ def load_settings(**overrides: Any) -> Settings:
         problems = []
         for error in exc.errors():
             field = str(error["loc"][0]) if error.get("loc") else "?"
-            reason = "missing" if error.get("type") == "missing" else error.get("msg", "invalid")
+            reason = (
+                "missing"
+                if error.get("type") == "missing"
+                else error.get("msg", "invalid")
+            )
             problems.append(f"{field.upper()} ({reason})")
         raise ConfigurationError(
             "OpenProject MCP server is not configured: "

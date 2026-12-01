@@ -5,7 +5,9 @@ from typing import List, Optional
 from src.services.filters import Filter, any_of, compact, status, where
 
 
-def sprint_work_package_filters(sprint_id: int, active_only: bool = True) -> List[Filter]:
+def sprint_work_package_filters(
+    sprint_id: int, active_only: bool = True
+) -> List[Filter]:
     """Work packages in one sprint."""
     return [where("sprint", "=", [sprint_id]), status(active_only)]
 

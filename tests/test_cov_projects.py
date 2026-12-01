@@ -138,8 +138,14 @@ async def test_hierarchy_nests_children_and_marks_orphans(monkeypatch):
     result = await pj.list_projects.fn(show_hierarchy=True, active_only=False)
     assert "- **Root** (ID: 1, identifier: root)\n  Status: Active\n" in result
     assert "  - **Child** (ID: 2, identifier: child)\n    Status: Active\n" in result
-    assert "    - **Grandchild** (ID: 3, identifier: grandchild)\n      Status: Inactive\n" in result
-    assert "- **Orphan** (ID: 4, identifier: orphan)\n  Status: Active\n  Parent: project 77 (not in this list)\n" in result
+    assert (
+        "    - **Grandchild** (ID: 3, identifier: grandchild)\n      Status: Inactive\n"
+        in result
+    )
+    assert (
+        "- **Orphan** (ID: 4, identifier: orphan)\n  Status: Active\n  Parent: project 77 (not in this list)\n"
+        in result
+    )
     assert "- **Odd** (ID: 5, identifier: odd)\n  Status: Active\n" in result
     assert "Parent: project not-a-number" not in result
 
@@ -164,7 +170,10 @@ async def test_get_project_rejects_blank_identifier(monkeypatch, project_id):
 
 
 async def test_get_project_plain_string_description(monkeypatch):
-    _use(monkeypatch, _Client(project={"id": 4, "name": "P", "description": "Plain text"}))
+    _use(
+        monkeypatch,
+        _Client(project={"id": 4, "name": "P", "description": "Plain text"}),
+    )
     result = await pj.get_project.fn(project_id=4)
     assert result == (
         "✅ Project #4\n\n"
@@ -178,7 +187,10 @@ async def test_get_project_plain_string_description(monkeypatch):
 
 async def test_get_project_failure(monkeypatch):
     _use(monkeypatch, _Client(project_error=RuntimeError("404 Not Found")))
-    assert await pj.get_project.fn(project_id=4) == "❌ Failed to get project: 404 Not Found"
+    assert (
+        await pj.get_project.fn(project_id=4)
+        == "❌ Failed to get project: 404 Not Found"
+    )
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -197,7 +209,13 @@ async def test_get_project_recorded_response(monkeypatch, version):
 
 # --- create_project ---------------------------------------------------------------------
 
-CREATED = {"id": 120, "name": "Optics", "identifier": "optics", "public": True, "status": "on_track"}
+CREATED = {
+    "id": 120,
+    "name": "Optics",
+    "identifier": "optics",
+    "public": True,
+    "status": "on_track",
+}
 
 
 async def test_create_project_sends_all_fields(monkeypatch):
@@ -235,15 +253,25 @@ async def test_create_project_sends_all_fields(monkeypatch):
 
 async def test_create_project_minimal(monkeypatch):
     fake = _use(monkeypatch, _Client(result={}))
-    result = await pj.create_project.fn(name="Optics", identifier="optics", public=False)
-    assert fake.calls == [("create_project", {"name": "Optics", "identifier": "optics", "public": False})]
+    result = await pj.create_project.fn(
+        name="Optics", identifier="optics", public=False
+    )
+    assert fake.calls == [
+        ("create_project", {"name": "Optics", "identifier": "optics", "public": False})
+    ]
     assert "**ID**: #N/A\n" in result and "**Public**: No\n" in result
 
 
 async def test_create_project_failure(monkeypatch):
-    _use(monkeypatch, _Client(fail_with=RuntimeError("422 Identifier has already been taken")))
+    _use(
+        monkeypatch,
+        _Client(fail_with=RuntimeError("422 Identifier has already been taken")),
+    )
     result = await pj.create_project.fn(name="Optics", identifier="optics")
-    assert result == "❌ Error: Failed to create project: 422 Identifier has already been taken"
+    assert (
+        result
+        == "❌ Error: Failed to create project: 422 Identifier has already been taken"
+    )
 
 
 # --- add_subproject ----------------------------------------------------------------------
@@ -252,7 +280,11 @@ async def test_create_project_failure(monkeypatch):
 async def test_add_subproject_creates_under_active_parent(monkeypatch):
     fake = _use(monkeypatch, _Client(result={**CREATED, "public": False}))
     result = await pj.add_subproject.fn(
-        parent_id=98, name="Optics", identifier="optics", description="Lens work", public=False
+        parent_id=98,
+        name="Optics",
+        identifier="optics",
+        description="Lens work",
+        public=False,
     )
     assert fake.calls == [
         ("get_project", 98),
@@ -289,7 +321,10 @@ async def test_add_subproject_minimal_payload(monkeypatch):
 @pytest.mark.parametrize(
     "client_kwargs, expected",
     [
-        ({"project": {**PARENT, "active": False}}, "❌ Error: Parent project #98 is not active"),
+        (
+            {"project": {**PARENT, "active": False}},
+            "❌ Error: Parent project #98 is not active",
+        ),
         ({"project": {"id": 98}}, "❌ Error: Parent project #98 is not active"),
         (
             {"project_error": RuntimeError("404 Not Found")},
@@ -299,7 +334,9 @@ async def test_add_subproject_minimal_payload(monkeypatch):
 )
 async def test_add_subproject_refuses_bad_parent(monkeypatch, client_kwargs, expected):
     fake = _use(monkeypatch, _Client(**client_kwargs))
-    assert await pj.add_subproject.fn(parent_id=98, name="X", identifier="x") == expected
+    assert (
+        await pj.add_subproject.fn(parent_id=98, name="X", identifier="x") == expected
+    )
     assert [c[0] for c in fake.calls] == ["get_project"]
 
 
@@ -314,7 +351,13 @@ async def test_add_subproject_create_failure(monkeypatch):
 
 async def test_get_subprojects_lists_children(monkeypatch):
     children = [
-        {"id": 120, "name": "Optics", "identifier": "optics", "active": True, "public": True},
+        {
+            "id": 120,
+            "name": "Optics",
+            "identifier": "optics",
+            "active": True,
+            "public": True,
+        },
         {"id": 121, "name": "Mechanics", "identifier": "mech", "active": False},
     ]
     fake = _use(monkeypatch, _Client(subprojects=children))
@@ -347,7 +390,10 @@ async def test_get_subprojects_unknown_parent(monkeypatch):
 
 async def test_get_subprojects_failure(monkeypatch):
     _use(monkeypatch, _Client(fail_with=RuntimeError("500")))
-    assert await pj.get_subprojects.fn(parent_id=98) == "❌ Error: Failed to get subprojects: 500"
+    assert (
+        await pj.get_subprojects.fn(parent_id=98)
+        == "❌ Error: Failed to get subprojects: 500"
+    )
 
 
 # --- update_project / delete_project ----------------------------------------------------------
@@ -395,7 +441,10 @@ async def test_update_project_single_falsy_field_is_sent(monkeypatch):
 
 async def test_update_project_without_fields(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    assert await pj.update_project.fn(project_id=120) == "❌ Error: No fields provided to update"
+    assert (
+        await pj.update_project.fn(project_id=120)
+        == "❌ Error: No fields provided to update"
+    )
     assert fake.calls == []
 
 
@@ -410,7 +459,10 @@ async def test_update_project_failure(monkeypatch):
     [
         ({}, "✅ Project #120 deleted successfully"),
         ({"delete_ok": False}, "❌ Error: Failed to delete project #120"),
-        ({"fail_with": RuntimeError("403 Forbidden")}, "❌ Error: Failed to delete project: 403 Forbidden"),
+        (
+            {"fail_with": RuntimeError("403 Forbidden")},
+            "❌ Error: Failed to delete project: 403 Forbidden",
+        ),
     ],
 )
 async def test_delete_project(monkeypatch, client_kwargs, expected):

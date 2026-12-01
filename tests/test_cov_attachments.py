@@ -28,7 +28,14 @@ PDF_TEXT = (
 
 
 class _Client:
-    def __init__(self, elements=(), attachment=PDF, download=None, upload_result=None, fail_with=None):
+    def __init__(
+        self,
+        elements=(),
+        attachment=PDF,
+        download=None,
+        upload_result=None,
+        fail_with=None,
+    ):
         self.elements = list(elements)
         self.attachment = attachment
         self.download = download
@@ -71,7 +78,12 @@ def _use(monkeypatch, fake):
 
 
 async def test_list_attachments(monkeypatch):
-    other = {"id": 12, "fileName": "notes.txt", "fileSize": 5, "contentType": "text/plain"}
+    other = {
+        "id": 12,
+        "fileName": "notes.txt",
+        "fileSize": 5,
+        "contentType": "text/plain",
+    }
     fake = _use(monkeypatch, _Client(elements=[PDF, other]))
     result = await attachments.list_attachments.fn(work_package_id=101)
     assert fake.calls == [("list", 101)]
@@ -104,7 +116,11 @@ async def test_get_attachment_without_id_uses_requested_one(monkeypatch):
 
 
 async def test_download_undecodable_text_is_treated_as_binary(monkeypatch):
-    download = {"content": b"\xff\xfe\x00bad", "file_name": "data.csv", "content_type": "text/csv"}
+    download = {
+        "content": b"\xff\xfe\x00bad",
+        "file_name": "data.csv",
+        "content_type": "text/csv",
+    }
     _use(monkeypatch, _Client(download=download))
     result = await attachments.download_attachment.fn(attachment_id=3)
     assert result == (
@@ -114,10 +130,16 @@ async def test_download_undecodable_text_is_treated_as_binary(monkeypatch):
 
 
 async def test_download_to_explicit_file_path(monkeypatch, tmp_path):
-    download = {"content": b"%PDF-1.7", "file_name": "report.pdf", "content_type": "application/pdf"}
+    download = {
+        "content": b"%PDF-1.7",
+        "file_name": "report.pdf",
+        "content_type": "application/pdf",
+    }
     _use(monkeypatch, _Client(download=download))
     target = tmp_path / "renamed.pdf"
-    result = await attachments.download_attachment.fn(attachment_id=11, save_path=str(target))
+    result = await attachments.download_attachment.fn(
+        attachment_id=11, save_path=str(target)
+    )
     assert target.read_bytes() == b"%PDF-1.7"
     assert result == f"✅ Downloaded 'report.pdf' (8 bytes) to {target}"
 
@@ -127,9 +149,18 @@ async def test_upload_reports_content_type(monkeypatch, tmp_path):
     local.write_bytes(b"%PDF")
     fake = _use(
         monkeypatch,
-        _Client(upload_result={"id": 11, "fileName": "report.pdf", "fileSize": 4, "contentType": "application/pdf"}),
+        _Client(
+            upload_result={
+                "id": 11,
+                "fileName": "report.pdf",
+                "fileSize": 4,
+                "contentType": "application/pdf",
+            }
+        ),
     )
-    result = await attachments.upload_attachment.fn(work_package_id=7, file_path=str(local))
+    result = await attachments.upload_attachment.fn(
+        work_package_id=7, file_path=str(local)
+    )
     assert fake.calls == [
         (
             "upload",
@@ -152,7 +183,9 @@ async def test_upload_falls_back_to_local_name_and_size(monkeypatch, tmp_path):
     local = tmp_path / "blob"
     local.write_bytes(b"12345")
     _use(monkeypatch, _Client(upload_result={}))
-    result = await attachments.upload_attachment.fn(work_package_id=7, file_path=str(local))
+    result = await attachments.upload_attachment.fn(
+        work_package_id=7, file_path=str(local)
+    )
     assert result == (
         "✅ Attachment uploaded successfully!\n\n**ID**: #N/A\n**File**: blob\n**Size**: 5 bytes\n"
     )
@@ -160,7 +193,10 @@ async def test_upload_falls_back_to_local_name_and_size(monkeypatch, tmp_path):
 
 async def test_delete_attachment(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    assert await attachments.delete_attachment.fn(attachment_id=11) == "✅ Attachment #11 deleted successfully."
+    assert (
+        await attachments.delete_attachment.fn(attachment_id=11)
+        == "✅ Attachment #11 deleted successfully."
+    )
     assert fake.calls == [("delete", 11)]
 
 
@@ -175,12 +211,17 @@ async def test_delete_attachment(monkeypatch):
 )
 async def test_api_failure_is_reported(monkeypatch, tool, kwargs, prefix):
     _use(monkeypatch, _Client(fail_with=RuntimeError("403 Forbidden")))
-    assert await getattr(attachments, tool).fn(**kwargs) == f"❌ Error: {prefix}: 403 Forbidden"
+    assert (
+        await getattr(attachments, tool).fn(**kwargs)
+        == f"❌ Error: {prefix}: 403 Forbidden"
+    )
 
 
 async def test_upload_failure_is_reported(monkeypatch, tmp_path):
     local = tmp_path / "a.txt"
     local.write_bytes(b"x")
     _use(monkeypatch, _Client(fail_with=RuntimeError("413 Payload Too Large")))
-    result = await attachments.upload_attachment.fn(work_package_id=7, file_path=str(local))
+    result = await attachments.upload_attachment.fn(
+        work_package_id=7, file_path=str(local)
+    )
     assert result == "❌ Error: Failed to upload attachment: 413 Payload Too Large"

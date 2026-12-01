@@ -34,8 +34,10 @@ MEMBERSHIP = {
     "id": 31,
     "_links": {
         "principal": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
-        "roles": [{"href": "/api/v3/roles/3", "title": "Project admin"},
-                  {"href": "/api/v3/roles/4", "title": "Member"}],
+        "roles": [
+            {"href": "/api/v3/roles/3", "title": "Project admin"},
+            {"href": "/api/v3/roles/4", "title": "Member"},
+        ],
     },
     "_embedded": {
         "project": {"id": PROJECTS[0]["id"], "name": PROJECTS[0]["name"]},
@@ -91,9 +93,13 @@ def use(monkeypatch):
         ({}, None),
         ({"name": "ada"}, [{"name": {"operator": "~", "values": ["ada"]}}]),
         ({"status": "locked"}, [{"status": {"operator": "=", "values": ["locked"]}}]),
-        ({"name": "a", "status": "active"},
-         [{"name": {"operator": "~", "values": ["a"]}},
-          {"status": {"operator": "=", "values": ["active"]}}]),
+        (
+            {"name": "a", "status": "active"},
+            [
+                {"name": {"operator": "~", "values": ["a"]}},
+                {"status": {"operator": "=", "values": ["active"]}},
+            ],
+        ),
     ],
 )
 async def test_list_users_filters(use, kwargs, filters):
@@ -101,7 +107,7 @@ async def test_list_users_filters(use, kwargs, filters):
 
     text = await users.list_users.fn(**kwargs)
 
-    (_, sent), = fake.calls
+    ((_, sent),) = fake.calls
     assert (json.loads(sent) if sent else None) == filters
     assert text.startswith("✅ **Found 2 user(s):**")
     assert "- **Ada Lovelace** (ID: 3)" in text
@@ -198,7 +204,9 @@ async def test_get_role_permission_variants(use, role):
 
 
 async def test_list_project_members(use):
-    group = {"_links": {"principal": {"href": "/api/v3/groups/9", "title": "Optics team"}}}
+    group = {
+        "_links": {"principal": {"href": "/api/v3/groups/9", "title": "Optics team"}}
+    }
     fake = use(response=collection([MEMBERSHIP, group]))
 
     text = await users.list_project_members.fn(project_id=98)
@@ -219,9 +227,14 @@ async def test_list_project_members_without_principal(use):
 
 async def test_list_project_members_empty_and_truncated(use):
     use(response=collection([]))
-    assert await users.list_project_members.fn(project_id=7) == "No members found for project #7."
+    assert (
+        await users.list_project_members.fn(project_id=7)
+        == "No members found for project #7."
+    )
     use(response=collection([MEMBERSHIP], total=50))
-    assert "⚠️ Showing 1 of 50 memberships" in await users.list_project_members.fn(project_id=7)
+    assert "⚠️ Showing 1 of 50 memberships" in await users.list_project_members.fn(
+        project_id=7
+    )
 
 
 # --- list_user_projects ------------------------------------------------------------
@@ -240,9 +253,14 @@ async def test_list_user_projects(use):
 
 async def test_list_user_projects_empty_and_truncated(use):
     use(response=collection([]))
-    assert await users.list_user_projects.fn(user_id=3) == "User #3 is not a member of any projects."
+    assert (
+        await users.list_user_projects.fn(user_id=3)
+        == "User #3 is not a member of any projects."
+    )
     use(response=collection([MEMBERSHIP], total=20))
-    assert "⚠️ Showing 1 of 20 memberships" in await users.list_user_projects.fn(user_id=3)
+    assert "⚠️ Showing 1 of 20 memberships" in await users.list_user_projects.fn(
+        user_id=3
+    )
 
 
 # --- errors ------------------------------------------------------------------------
@@ -255,8 +273,14 @@ async def test_list_user_projects_empty_and_truncated(use):
         (lambda: users.get_user.fn(user_id=1), "Failed to get user"),
         (lambda: users.list_roles.fn(), "Failed to list roles"),
         (lambda: users.get_role.fn(role_id=1), "Failed to get role"),
-        (lambda: users.list_project_members.fn(project_id=1), "Failed to list project members"),
-        (lambda: users.list_user_projects.fn(user_id=1), "Failed to list user projects"),
+        (
+            lambda: users.list_project_members.fn(project_id=1),
+            "Failed to list project members",
+        ),
+        (
+            lambda: users.list_user_projects.fn(user_id=1),
+            "Failed to list user projects",
+        ),
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):
@@ -291,8 +315,14 @@ def _query(url):
 
 
 async def test_gateway_get_users_pages_and_encodes_filters(client, http):
-    http.get(re.compile(rf"{API}/users\?.*offset=1.*"), payload=collection(USERS[:1], total=2))
-    http.get(re.compile(rf"{API}/users\?.*offset=2.*"), payload=collection(USERS[1:], total=2))
+    http.get(
+        re.compile(rf"{API}/users\?.*offset=1.*"),
+        payload=collection(USERS[:1], total=2),
+    )
+    http.get(
+        re.compile(rf"{API}/users\?.*offset=2.*"),
+        payload=collection(USERS[1:], total=2),
+    )
     filters = json.dumps([{"status": {"operator": "=", "values": ["active"]}}])
 
     result = await client.get_users(filters)
@@ -337,7 +367,11 @@ async def test_gateway_roles(client, http):
 
 
 async def test_gateway_get_user_error_raises(client, http):
-    http.get(f"{API}/users/99", status=404, payload={"_type": "Error", "message": "Not found"})
+    http.get(
+        f"{API}/users/99",
+        status=404,
+        payload={"_type": "Error", "message": "Not found"},
+    )
     with pytest.raises(OpenProjectAPIError) as exc:
         await client.get_user(99)
     assert exc.value.status == 404

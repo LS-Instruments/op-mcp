@@ -46,7 +46,9 @@ class MembershipsGateway(Transport):
             filter_string = quote(json.dumps(filters))
             endpoint += f"?filters={filter_string}"
 
-        return cast(Collection[Membership], await self._get_all_pages(endpoint, max_items))
+        return cast(
+            Collection[Membership], await self._get_all_pages(endpoint, max_items)
+        )
 
     async def get_membership(self, membership_id: int) -> Membership:
         """
@@ -58,7 +60,9 @@ class MembershipsGateway(Transport):
         Returns:
             Dict: Membership data
         """
-        return cast(Membership, await self._request("GET", f"/memberships/{membership_id}"))
+        return cast(
+            Membership, await self._request("GET", f"/memberships/{membership_id}")
+        )
 
     async def create_membership(self, data: Dict[str, Any]) -> Membership:
         """
@@ -97,7 +101,9 @@ class MembershipsGateway(Transport):
 
         return cast(Membership, await self._request("POST", "/memberships", payload))
 
-    async def update_membership(self, membership_id: int, data: Dict[str, Any]) -> Membership:
+    async def update_membership(
+        self, membership_id: int, data: Dict[str, Any]
+    ) -> Membership:
         """
         Update an existing membership.
 
@@ -124,11 +130,14 @@ class MembershipsGateway(Transport):
         if "notification_message" in data:
             payload["notificationMessage"] = {"raw": data["notification_message"]}
 
-        return cast(Membership, await self._patch_with_lock(
-            f"/memberships/{membership_id}",
-            lambda: self.get_membership(membership_id),
-            payload,
-        ))
+        return cast(
+            Membership,
+            await self._patch_with_lock(
+                f"/memberships/{membership_id}",
+                lambda: self.get_membership(membership_id),
+                payload,
+            ),
+        )
 
     async def delete_membership(self, membership_id: int) -> bool:
         """

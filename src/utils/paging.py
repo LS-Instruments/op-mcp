@@ -12,7 +12,9 @@ from typing import Awaitable, Callable, Dict, Any, Mapping
 FetchPage = Callable[[int, int], Awaitable[Mapping[str, Any]]]
 
 
-async def fetch_window(fetch_page: FetchPage, offset: int, page_size: int) -> Dict[str, Any]:
+async def fetch_window(
+    fetch_page: FetchPage, offset: int, page_size: int
+) -> Dict[str, Any]:
     """Return the items [offset, offset + page_size) of a collection.
 
     Args:

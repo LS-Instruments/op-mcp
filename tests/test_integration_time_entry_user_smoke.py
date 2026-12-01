@@ -32,7 +32,9 @@ async def test_create_time_entry_attributes_to_user(openproject_target):
 
     wp = _id(
         await create_work_package.fn(
-            project_id=openproject_target.project_id, subject="[te-user] wp", type_id=openproject_target.type_id
+            project_id=openproject_target.project_id,
+            subject="[te-user] wp",
+            type_id=openproject_target.type_id,
         )
     )
     try:
@@ -57,10 +59,10 @@ async def test_create_time_entry_attributes_to_user(openproject_target):
 
         res = await create_time_entry.fn(
             work_package_id=wp,
-                hours=1,
-                spent_on="2026-09-01",
-                activity_id=activity_id,
-                user_id=my_id
+            hours=1,
+            spent_on="2026-09-01",
+            activity_id=activity_id,
+            user_id=my_id,
         )
         assert "created successfully" in res.lower(), res
 

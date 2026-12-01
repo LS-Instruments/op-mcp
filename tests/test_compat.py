@@ -24,10 +24,17 @@ class _Server:
         if self.fail_with:
             raise self.fail_with
         if "entity_type" in names and not self.supports_entity:
-            raise OpenProjectAPIError(422, "API Error 422: Entity filter does not exist.")
+            raise OpenProjectAPIError(
+                422, "API Error 422: Entity filter does not exist."
+            )
         if "work_package" in names and self.supports_entity:
-            raise OpenProjectAPIError(400, "API Error 400: Work package filter does not exist.")
-        return {"total": 1, "_embedded": {"elements": [{"id": 9, "hours": "PT1H", "_embedded": {}}]}}
+            raise OpenProjectAPIError(
+                400, "API Error 400: Work package filter does not exist."
+            )
+        return {
+            "total": 1,
+            "_embedded": {"elements": [{"id": 9, "hours": "PT1H", "_embedded": {}}]},
+        }
 
 
 async def test_openproject_16_plus_uses_entity_filter():
@@ -42,13 +49,15 @@ async def test_openproject_14_15_falls_back_once_then_remembers():
     await compat.get_time_entries_for_work_package(server, 6, [])
     assert server.queries == [
         ["entity_type", "entity_id", "user_id"],  # rejected
-        ["work_package", "user_id"],              # accepted, remembered
-        ["work_package"],                         # next call goes straight there
+        ["work_package", "user_id"],  # accepted, remembered
+        ["work_package"],  # next call goes straight there
     ]
 
 
 async def test_non_validation_errors_are_not_retried():
-    server = _Server(supports_entity=True, fail_with=OpenProjectAPIError(401, "API Error 401"))
+    server = _Server(
+        supports_entity=True, fail_with=OpenProjectAPIError(401, "API Error 401")
+    )
     with pytest.raises(OpenProjectAPIError) as exc:
         await compat.get_time_entries_for_work_package(server, 5, [])
     assert exc.value.status == 401
@@ -76,7 +85,12 @@ class _ActivityClient:
 
 
 async def test_activities_listed_from_the_server(monkeypatch):
-    fake = _ActivityClient([{"id": 7, "name": "Development", "default": True}, {"id": 9, "name": "Testing"}])
+    fake = _ActivityClient(
+        [
+            {"id": 7, "name": "Development", "default": True},
+            {"id": 9, "name": "Testing"},
+        ]
+    )
     monkeypatch.setattr(time_entries, "get_client", lambda: fake)
     result = await time_entries.list_time_entry_activities.fn(work_package_id=5)
     assert fake.calls == [(5, None)]

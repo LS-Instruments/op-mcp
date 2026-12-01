@@ -42,7 +42,9 @@ class _NoNetworkClient:
 server.set_client(_NoNetworkClient())
 
 DOCKER = os.getenv("OPENPROJECT_DOCKER") == "1"
-LIVE = os.getenv("OPENPROJECT_SMOKE") == "1" and bool(os.getenv("OPENPROJECT_TEST_PROJECT_ID"))
+LIVE = os.getenv("OPENPROJECT_SMOKE") == "1" and bool(
+    os.getenv("OPENPROJECT_TEST_PROJECT_ID")
+)
 
 
 def pytest_configure(config):
@@ -99,7 +101,9 @@ async def openproject_target(openproject_instance, openproject_scratch, monkeypa
     if openproject_instance is not None:
         from src.client import OpenProjectClient
 
-        client = OpenProjectClient(openproject_instance.url, openproject_instance.api_key)
+        client = OpenProjectClient(
+            openproject_instance.url, openproject_instance.api_key
+        )
         monkeypatch.setattr(server, "_client", client)
         project_id, type_id = openproject_scratch
         yield OpenProjectTarget(

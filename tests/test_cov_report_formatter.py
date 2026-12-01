@@ -96,7 +96,11 @@ def test_metrics_count_de_scoped_as_planned(status):
 
 @pytest.mark.parametrize(
     "links_title,key",
-    [("Closed", "done_count"), ("In progress", "in_progress_count"), ("", "planned_count")],
+    [
+        ("Closed", "done_count"),
+        ("In progress", "in_progress_count"),
+        ("", "planned_count"),
+    ],
 )
 def test_metrics_fall_back_to_links_status(links_title, key):
     wp = make_wp(1, status=None, links_status=links_title)
@@ -160,7 +164,9 @@ def test_metrics_empty_input():
 
 def test_metrics_parse_iso8601_hours():
     """OpenProject sends hours as ISO-8601 durations, not numbers (#87)."""
-    metrics = calculate_metrics([], [make_te("PT1H30M", "Development"), make_te("PT2H", "Testing")])
+    metrics = calculate_metrics(
+        [], [make_te("PT1H30M", "Development"), make_te("PT2H", "Testing")]
+    )
     assert metrics["total_hours"] == 3.5
     assert metrics["dev_hours"] == 1.5
     assert metrics["qa_hours"] == 2.0
@@ -169,10 +175,20 @@ def test_metrics_parse_iso8601_hours():
 # --- group_by_status --------------------------------------------------------
 
 
-@pytest.mark.parametrize("status,category", STATUS_CATEGORIES + [("Rejected", "de_scoped"), ("Cancelled", "de_scoped")])
+@pytest.mark.parametrize(
+    "status,category",
+    STATUS_CATEGORIES + [("Rejected", "de_scoped"), ("Cancelled", "de_scoped")],
+)
 def test_group_by_status(status, category):
     groups = group_by_status([make_wp(7, status=status)])
-    assert set(groups) == {"done", "in_progress", "planned", "blocked", "de_scoped", "other"}
+    assert set(groups) == {
+        "done",
+        "in_progress",
+        "planned",
+        "blocked",
+        "de_scoped",
+        "other",
+    }
     assert {k: [wp["id"] for wp in v] for k, v in groups.items()} == {
         k: ([7] if k == category else []) for k in groups
     }
@@ -202,7 +218,9 @@ def test_group_by_status_with_hal_fixture():
 
 def test_detect_blockers_reports_blocked_only():
     wps = [
-        make_wp(1, status="Blocked", subject="Waiting for parts", assignee="Ada Lovelace"),
+        make_wp(
+            1, status="Blocked", subject="Waiting for parts", assignee="Ada Lovelace"
+        ),
         make_wp(2, status="In progress"),
         make_wp(3, status="Blocked by vendor"),
     ]
@@ -241,7 +259,10 @@ def test_detect_blockers_uses_links_status_like_grouping():
 
 def test_row_full_fields():
     row = format_work_package_row(WORK_PACKAGES[0])
-    assert row == "| [Task #101] | Calibrate laser module | Ada Lovelace | 2026-11-20 | In progress |"
+    assert (
+        row
+        == "| [Task #101] | Calibrate laser module | Ada Lovelace | 2026-11-20 | In progress |"
+    )
 
 
 def test_row_truncates_subject_to_50_chars():
@@ -341,7 +362,9 @@ def test_markdown_empty_report():
 
 
 def test_markdown_top_three_deliverables():
-    done = [make_wp(i, status="Closed", subject=f"Deliverable {i}") for i in range(1, 6)]
+    done = [
+        make_wp(i, status="Closed", subject=f"Deliverable {i}") for i in range(1, 6)
+    ]
     report = render(done)
     assert "1. #1 - Deliverable 1" in report
     assert "3. #3 - Deliverable 3" in report
@@ -375,7 +398,11 @@ def test_markdown_de_scoped_section():
 
 
 def test_markdown_blockers_section():
-    wps = [make_wp(5, status="Blocked", subject="Waiting for parts", assignee="Alan Turing")]
+    wps = [
+        make_wp(
+            5, status="Blocked", subject="Waiting for parts", assignee="Alan Turing"
+        )
+    ]
     report = render(wps)
     assert "**Vướng mắc lớn nhất:** 1 work package đang bị blocked" in report
     assert "| #5 Waiting for parts | H | Alan Turing | Blocked |" in report
@@ -405,7 +432,13 @@ def test_markdown_bug_count():
 
 def test_markdown_next_week_priorities_top_five():
     planned = [
-        make_wp(i, status="New", subject=f"Plan {i}", assignee="Ada Lovelace", due_date=f"2026-11-1{i}")
+        make_wp(
+            i,
+            status="New",
+            subject=f"Plan {i}",
+            assignee="Ada Lovelace",
+            due_date=f"2026-11-1{i}",
+        )
         for i in range(1, 8)
     ]
     report = render(planned)
@@ -430,7 +463,10 @@ def test_markdown_next_week_null_due_date_is_tbd():
 
 def test_markdown_with_hal_fixture():
     report = render(WORK_PACKAGES, team_name="CS")
-    assert "[Task #101] | Calibrate laser module | Ada Lovelace | 2026-11-20 | In progress |" in report
+    assert (
+        "[Task #101] | Calibrate laser module | Ada Lovelace | 2026-11-20 | In progress |"
+        in report
+    )
     assert "🟡 At risk" in report  # 0 done < 1 in progress
 
 
@@ -448,9 +484,19 @@ def test_json_structure():
     entries = [make_te(4, "Development")]
     members = [{"id": 1}]
     data = format_report_data_json(PROJECT, wps, entries, members)
-    assert data["project"] == {"id": 98, "name": "CS Tasks", "description": "Customer service tasks"}
+    assert data["project"] == {
+        "id": 98,
+        "name": "CS Tasks",
+        "description": "Customer service tasks",
+    }
     groups = {k: [wp["id"] for wp in v] for k, v in data["work_packages"].items()}
-    assert groups == {"done": [1], "in_progress": [2], "planned": [3], "blocked": [4], "de_scoped": [5]}
+    assert groups == {
+        "done": [1],
+        "in_progress": [2],
+        "planned": [3],
+        "blocked": [4],
+        "de_scoped": [5],
+    }
     assert data["metrics"]["total_wps"] == 5
     assert data["metrics"]["dev_hours"] == 4.0
     assert data["time_entries"] == entries
@@ -461,7 +507,9 @@ def test_json_structure():
 
 def test_json_passes_relations_and_handles_missing_description():
     relations = [{"id": 1, "type": "blocks"}]
-    data = format_report_data_json({"id": 3, "name": "P"}, [], [], [], relations=relations)
+    data = format_report_data_json(
+        {"id": 3, "name": "P"}, [], [], [], relations=relations
+    )
     assert data["project"] == {"id": 3, "name": "P", "description": ""}
     assert data["relations"] == relations
 

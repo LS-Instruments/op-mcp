@@ -13,7 +13,11 @@ from tool_args import validate_args
 
 class _Client:
     def __init__(self, content=b"", file_name="a.txt", content_type="text/plain"):
-        self.download = {"content": content, "file_name": file_name, "content_type": content_type}
+        self.download = {
+            "content": content,
+            "file_name": file_name,
+            "content_type": content_type,
+        }
         self.uploads = []
 
     async def download_attachment(self, attachment_id):
@@ -21,13 +25,19 @@ class _Client:
 
     async def upload_attachment(self, **kwargs):
         self.uploads.append(kwargs)
-        return {"id": 11, "fileName": kwargs["file_name"], "fileSize": len(kwargs["file_content"])}
+        return {
+            "id": 11,
+            "fileName": kwargs["file_name"],
+            "fileSize": len(kwargs["file_content"]),
+        }
 
 
 def test_upload_input_defaults():
     model = validate_args(
         attachments.upload_attachment,
-        work_package_id=1024, file_path="/tmp/report.pdf", description="Monthly report",
+        work_package_id=1024,
+        file_path="/tmp/report.pdf",
+        description="Monthly report",
     )
     assert model.model_dump() == {
         "work_package_id": 1024,
@@ -71,7 +81,10 @@ def test_format_attachment():
 
 
 def test_format_attachment_minimal():
-    assert _format_attachment({}) == "- **unnamed** (ID: N/A)\n  Size: ? bytes | Type: unknown\n\n"
+    assert (
+        _format_attachment({})
+        == "- **unnamed** (ID: N/A)\n  Size: ? bytes | Type: unknown\n\n"
+    )
 
 
 @pytest.mark.parametrize(
@@ -92,27 +105,41 @@ def test_looks_like_text(file_name, content_type, expected):
 
 
 async def test_download_returns_text_inline(monkeypatch):
-    monkeypatch.setattr(attachments, "get_client", lambda: _Client(b"hello", "a.md", "text/markdown"))
+    monkeypatch.setattr(
+        attachments, "get_client", lambda: _Client(b"hello", "a.md", "text/markdown")
+    )
     result = await attachments.download_attachment.fn(attachment_id=1)
     assert result == "✅ **a.md** (text/markdown, 5 bytes):\n\nhello"
 
 
 async def test_download_truncates_long_text(monkeypatch):
     monkeypatch.setattr(attachments, "get_client", lambda: _Client(b"abcdefghij"))
-    result = await attachments.download_attachment.fn(attachment_id=1, max_inline_chars=4)
+    result = await attachments.download_attachment.fn(
+        attachment_id=1, max_inline_chars=4
+    )
     assert result.endswith("abcd\n\n... [truncated, 10 bytes total]")
 
 
 async def test_download_binary_asks_for_save_path(monkeypatch):
-    monkeypatch.setattr(attachments, "get_client", lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"))
+    monkeypatch.setattr(
+        attachments,
+        "get_client",
+        lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"),
+    )
     result = await attachments.download_attachment.fn(attachment_id=1)
     assert result.startswith("❌")
     assert "binary" in result and "save_path" in result
 
 
 async def test_download_saves_into_directory(monkeypatch, tmp_path):
-    monkeypatch.setattr(attachments, "get_client", lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"))
-    result = await attachments.download_attachment.fn(attachment_id=1, save_path=str(tmp_path))
+    monkeypatch.setattr(
+        attachments,
+        "get_client",
+        lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"),
+    )
+    result = await attachments.download_attachment.fn(
+        attachment_id=1, save_path=str(tmp_path)
+    )
     assert (tmp_path / "doc.pdf").read_bytes() == b"%PDF"
     assert str(tmp_path / "doc.pdf") in result
 

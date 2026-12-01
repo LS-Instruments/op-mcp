@@ -35,7 +35,9 @@ class _RecordingClient(OpenProjectClient):
         return {"id": 7}
 
     def sent(self, method):
-        (_, _, body), = [c for c in self.calls if c[0] == method and not c[1].endswith("/form")]
+        ((_, _, body),) = [
+            c for c in self.calls if c[0] == method and not c[1].endswith("/form")
+        ]
         return body
 
 
@@ -70,12 +72,18 @@ async def test_create_tool_forwards_custom_fields(monkeypatch):
     fake = _ToolClient()
     monkeypatch.setattr(wp, "get_client", lambda: fake)
     result = await wp.create_work_package.fn(
-        project_id=1, subject="x", type_id=1,
+        project_id=1,
+        subject="x",
+        type_id=1,
         custom_fields={TEXT_CF: "ACME", LIST_CF: LIST_HREF},
     )
     assert "created successfully" in result
     assert fake.created == {
-        "project": 1, "subject": "x", "type": 1, TEXT_CF: "ACME", LIST_CF: LIST_HREF,
+        "project": 1,
+        "subject": "x",
+        "type": 1,
+        TEXT_CF: "ACME",
+        LIST_CF: LIST_HREF,
     }
 
 

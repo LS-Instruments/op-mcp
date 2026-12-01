@@ -56,16 +56,32 @@ WORK_PACKAGES = [
 ]
 
 PROJECTS = [
-    {"id": 98, "name": "CS Tasks", "identifier": "tasks", "active": True,
-     "description": {"format": "markdown", "raw": "Customer service tasks"},
-     "_links": {"parent": {"href": None}}},
-    {"id": 465, "name": "Tasks", "identifier": "tasks-2", "active": True,
-     "_links": {"parent": {"href": "/api/v3/projects/98"}}},
+    {
+        "id": 98,
+        "name": "CS Tasks",
+        "identifier": "tasks",
+        "active": True,
+        "description": {"format": "markdown", "raw": "Customer service tasks"},
+        "_links": {"parent": {"href": None}},
+    },
+    {
+        "id": 465,
+        "name": "Tasks",
+        "identifier": "tasks-2",
+        "active": True,
+        "_links": {"parent": {"href": "/api/v3/projects/98"}},
+    },
 ]
 
 STATUSES = [
     {"id": 1, "name": "New", "position": 1, "isClosed": False, "isDefault": True},
-    {"id": 7, "name": "In progress", "position": 7, "isClosed": False, "isDefault": False},
+    {
+        "id": 7,
+        "name": "In progress",
+        "position": 7,
+        "isClosed": False,
+        "isDefault": False,
+    },
     {"id": 13, "name": "Closed", "position": 13, "isClosed": True, "isDefault": False},
 ]
 
@@ -80,24 +96,59 @@ PRIORITIES = [
 ]
 
 USERS = [
-    {"id": 3, "name": "Ada Lovelace", "login": "ada", "email": "ada@example.test",
-     "status": "active", "admin": True},
-    {"id": 4, "name": "Alan Turing", "login": "alan", "email": "alan@example.test",
-     "status": "locked", "admin": False},
+    {
+        "id": 3,
+        "name": "Ada Lovelace",
+        "login": "ada",
+        "email": "ada@example.test",
+        "status": "active",
+        "admin": True,
+    },
+    {
+        "id": 4,
+        "name": "Alan Turing",
+        "login": "alan",
+        "email": "alan@example.test",
+        "status": "locked",
+        "admin": False,
+    },
 ]
 
 TIME_ENTRIES = [
-    {"id": 501, "hours": "PT1H30M", "spentOn": "2026-11-03",
-     "comment": {"format": "plain", "raw": "Alignment"},
-     "_embedded": {"workPackage": {"subject": "Calibrate laser module"},
-                   "user": {"name": "Ada Lovelace"}, "activity": {"name": "Development"}}},
-    {"id": 502, "hours": "PT2H", "spentOn": "2026-11-04", "comment": {"raw": ""},
-     "_embedded": {"workPackage": {"subject": "Calibrate laser module"},
-                   "user": {"name": "Alan Turing"}, "activity": {"name": "Testing"}}},
+    {
+        "id": 501,
+        "hours": "PT1H30M",
+        "spentOn": "2026-11-03",
+        "comment": {"format": "plain", "raw": "Alignment"},
+        "_embedded": {
+            "workPackage": {"subject": "Calibrate laser module"},
+            "user": {"name": "Ada Lovelace"},
+            "activity": {"name": "Development"},
+        },
+    },
+    {
+        "id": 502,
+        "hours": "PT2H",
+        "spentOn": "2026-11-04",
+        "comment": {"raw": ""},
+        "_embedded": {
+            "workPackage": {"subject": "Calibrate laser module"},
+            "user": {"name": "Alan Turing"},
+            "activity": {"name": "Testing"},
+        },
+    },
 ]
 
 VERSIONS = [
-    {"id": 181, "name": "Version 1", "status": "open", "startDate": "2026-01-01",
-     "endDate": "2026-12-31", "description": {"raw": "First release"},
-     "_links": {"definingProject": {"href": "/api/v3/projects/98", "title": "CS Tasks"}}},
+    {
+        "id": 181,
+        "name": "Version 1",
+        "status": "open",
+        "startDate": "2026-01-01",
+        "endDate": "2026-12-31",
+        "description": {"raw": "First release"},
+        "_links": {
+            "definingProject": {"href": "/api/v3/projects/98", "title": "CS Tasks"}
+        },
+    },
 ]

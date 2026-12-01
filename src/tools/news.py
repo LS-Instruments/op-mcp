@@ -85,7 +85,9 @@ async def list_news(
 @mcp.tool()
 async def create_news(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
-    title: Annotated[str, Field(description="News headline", min_length=1, max_length=255)],
+    title: Annotated[
+        str, Field(description="News headline", min_length=1, max_length=255)
+    ],
     summary: Annotated[str, Field(description="Short summary", min_length=1)],
     description: Annotated[str, Field(description="Main content (supports Markdown)")],
 ) -> str:
@@ -169,9 +171,15 @@ async def get_news(news_id: int) -> str:
 @mcp.tool()
 async def update_news(
     news_id: Annotated[int, Field(description="News ID to update", gt=0)],
-    title: Annotated[Optional[str], Field(description="New headline", min_length=1, max_length=255)] = None,
-    summary: Annotated[Optional[str], Field(description="New summary", min_length=1)] = None,
-    description: Annotated[Optional[str], Field(description="New content (supports Markdown)")] = None,
+    title: Annotated[
+        Optional[str], Field(description="New headline", min_length=1, max_length=255)
+    ] = None,
+    summary: Annotated[
+        Optional[str], Field(description="New summary", min_length=1)
+    ] = None,
+    description: Annotated[
+        Optional[str], Field(description="New content (supports Markdown)")
+    ] = None,
 ) -> str:
     """Update an existing news entry.
 
@@ -250,9 +258,7 @@ async def delete_news(news_id: int) -> str:
         # Delete news
         await client.delete_news(news_id)
 
-        return format_success(
-            f"News entry #{news_id} has been permanently deleted."
-        )
+        return format_success(f"News entry #{news_id} has been permanently deleted.")
 
     except Exception as e:
         return format_error(f"Failed to delete news: {str(e)}")

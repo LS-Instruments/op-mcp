@@ -72,7 +72,10 @@ class ProjectsGateway(Transport):
         endpoint = "/projects"
         if filters:
             endpoint += f"?filters={quote(filters)}"
-        return cast(Collection[Project], await self._get_all_pages(endpoint, max_items, page_size))
+        return cast(
+            Collection[Project],
+            await self._get_all_pages(endpoint, max_items, page_size),
+        )
 
     async def get_project(self, project_id: Union[int, str]) -> Project:
         """
@@ -84,9 +87,10 @@ class ProjectsGateway(Transport):
         Returns:
             Dict: Project data
         """
-        return cast(Project, await self._request(
-            "GET", f"/projects/{quote(str(project_id), safe='')}"
-        ))
+        return cast(
+            Project,
+            await self._request("GET", f"/projects/{quote(str(project_id), safe='')}"),
+        )
 
     async def create_project(self, data: Dict[str, Any]) -> Project:
         """
@@ -152,9 +156,12 @@ class ProjectsGateway(Transport):
                 "href": f"/api/v3/projects/{data['parent_id']}"
             }
 
-        return cast(Project, await self._patch_with_lock(
-            f"/projects/{project_id}", lambda: self.get_project(project_id), payload
-        ))
+        return cast(
+            Project,
+            await self._patch_with_lock(
+                f"/projects/{project_id}", lambda: self.get_project(project_id), payload
+            ),
+        )
 
     async def delete_project(self, project_id: int) -> bool:
         """
@@ -180,12 +187,14 @@ class ProjectsGateway(Transport):
             Dict: API response containing direct child projects
         """
         # Use parent_id filter for direct children only
-        filters = json.dumps([{
-            "parent_id": {"operator": "=", "values": [str(parent_id)]}
-        }])
+        filters = json.dumps(
+            [{"parent_id": {"operator": "=", "values": [str(parent_id)]}}]
+        )
         return await self.get_all_projects(filters)
 
-    async def validate_parent_project(self, parent_id: int, child_id: Optional[int] = None) -> bool:
+    async def validate_parent_project(
+        self, parent_id: int, child_id: Optional[int] = None
+    ) -> bool:
         """
         Validate if a project can be a parent.
         Uses the available_parent_projects endpoint.

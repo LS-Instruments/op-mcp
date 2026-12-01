@@ -180,9 +180,19 @@ async def download_attachment(
 @mcp.tool
 async def upload_attachment(
     work_package_id: Annotated[int, Field(description="Work package ID", gt=0)],
-    file_path: Annotated[str, Field(description="Absolute path to the local file to upload", min_length=1)],
-    file_name: Annotated[Optional[str], Field(description="Override the stored file name (defaults to the local file name)")] = None,
-    description: Annotated[Optional[str], Field(description="Optional attachment description")] = None,
+    file_path: Annotated[
+        str,
+        Field(description="Absolute path to the local file to upload", min_length=1),
+    ],
+    file_name: Annotated[
+        Optional[str],
+        Field(
+            description="Override the stored file name (defaults to the local file name)"
+        ),
+    ] = None,
+    description: Annotated[
+        Optional[str], Field(description="Optional attachment description")
+    ] = None,
 ) -> str:
     """Upload a local file as an attachment to a work package.
 

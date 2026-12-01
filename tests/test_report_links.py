@@ -29,7 +29,9 @@ def listed_wp(wp_id, status="New", type_name="Task", assignee=None, **fields):
         "status": {"href": "/api/v3/statuses/1", "title": status},
         "type": {"href": "/api/v3/types/1", "title": type_name},
         "assignee": (
-            {"href": "/api/v3/users/5", "title": assignee} if assignee else {"href": None}
+            {"href": "/api/v3/users/5", "title": assignee}
+            if assignee
+            else {"href": None}
         ),
     }
     return {"id": wp_id, "subject": f"Work package {wp_id}", "_links": links, **fields}
@@ -74,7 +76,10 @@ def test_metrics_count_types_and_statuses_from_links():
 
 def test_hours_split_by_activity_from_links():
     entries = [
-        {"hours": 2.0, "_links": {"activity": {"href": "/a/1", "title": "Development"}}},
+        {
+            "hours": 2.0,
+            "_links": {"activity": {"href": "/a/1", "title": "Development"}},
+        },
         {"hours": 1.0, "_links": {"activity": {"href": "/a/2", "title": "Testing"}}},
     ]
     metrics = calculate_metrics([], entries)
@@ -94,7 +99,9 @@ def test_unassigned_listed_wp_is_unassigned():
 
 
 def test_row_from_links():
-    row = format_work_package_row(listed_wp(3, "In progress", "Bug", assignee="Ada Lovelace"))
+    row = format_work_package_row(
+        listed_wp(3, "In progress", "Bug", assignee="Ada Lovelace")
+    )
     assert row.startswith("| [Bug #3] |")
     assert "| Ada Lovelace |" in row
     assert row.endswith("| In progress |")
@@ -122,7 +129,9 @@ def test_markdown_report_from_listed_work_packages():
 @pytest.mark.parametrize("major", MAJORS)
 def test_recorded_collection_elements(major):
     """Real list elements (OpenProject 14-17) have no _embedded block."""
-    body = json.loads((FIXTURES / major / "work_packages_collection.json").read_text())["body"]
+    body = json.loads((FIXTURES / major / "work_packages_collection.json").read_text())[
+        "body"
+    ]
     elements = body["_embedded"]["elements"]
     for wp in elements:
         assert "_embedded" not in wp or "status" not in wp["_embedded"]

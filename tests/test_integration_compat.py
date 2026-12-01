@@ -57,8 +57,11 @@ async def _allowed_activities(wp_id):
         {"_links": {"workPackage": {"href": f"/api/v3/work_packages/{wp_id}"}}},
     )
     allowed = (
-        form.get("_embedded", {}).get("schema", {}).get("activity", {})
-        .get("_embedded", {}).get("allowedValues", [])
+        form.get("_embedded", {})
+        .get("schema", {})
+        .get("activity", {})
+        .get("_embedded", {})
+        .get("allowedValues", [])
     )
     return [a["id"] for a in allowed]
 
@@ -76,7 +79,10 @@ async def test_list_time_entries_filtered_by_work_package(openproject_target):
         if not activities:
             pytest.skip("no time-entry activities in this project")
         created = await create_time_entry.fn(
-            work_package_id=wp, hours=1.5, spent_on="2026-09-01", activity_id=activities[0]
+            work_package_id=wp,
+            hours=1.5,
+            spent_on="2026-09-01",
+            activity_id=activities[0],
         )
         assert "created successfully" in created.lower(), created
 
@@ -94,7 +100,10 @@ async def test_time_entry_activity_is_stored(openproject_target):
         activities = await _allowed_activities(wp)
         if len(activities) < 2:
             pytest.skip("need two time-entry activities to tell them apart")
-        first, second = activities[-1], activities[-2]  # avoid the default (usually first)
+        first, second = (
+            activities[-1],
+            activities[-2],
+        )  # avoid the default (usually first)
 
         created = await create_time_entry.fn(
             work_package_id=wp, hours=1, spent_on="2026-09-01", activity_id=first
@@ -103,9 +112,7 @@ async def test_time_entry_activity_is_stored(openproject_target):
         entry_id = _id(created)
         assert await _activity_of(entry_id) == first
 
-        updated = await update_time_entry.fn(
-            time_entry_id=entry_id, activity_id=second
-        )
+        updated = await update_time_entry.fn(time_entry_id=entry_id, activity_id=second)
         assert "❌" not in updated, updated
         assert await _activity_of(entry_id) == second
     finally:
@@ -122,7 +129,9 @@ async def test_list_time_entry_activities_reports_real_activities(openproject_ta
         for activity_id in allowed:
             assert f"(ID: {activity_id})" in listed, listed
 
-        in_project = await list_time_entry_activities.fn(project_id=openproject_target.project_id)
+        in_project = await list_time_entry_activities.fn(
+            project_id=openproject_target.project_id
+        )
         assert "Common Time Entry Activities" not in in_project, in_project
 
         no_context = await list_time_entry_activities.fn()
@@ -170,7 +179,9 @@ async def test_connection_reports_supported_version(openproject_target):
         assert "**Supported**: yes" in result, result
 
 
-async def test_version_visible_to_non_admin_keys(openproject_instance, openproject_target, monkeypatch):
+async def test_version_visible_to_non_admin_keys(
+    openproject_instance, openproject_target, monkeypatch
+):
     """Records whether OpenProject reports its version to an ordinary API key.
 
     Version checks need ``coreVersion``; if only admins see it, they are skipped

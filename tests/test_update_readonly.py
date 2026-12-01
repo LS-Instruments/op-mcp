@@ -103,7 +103,9 @@ async def test_percentage_readonly_detected_via_identifier_when_localized(monkey
         async def update_work_package(self, wp_id, data, current=None):
             self.calls.append(dict(data))
             if "percentage_done" in data:
-                raise _read_only_error(message="Fertigstellungsgrad ist schreibgeschuetzt.")
+                raise _read_only_error(
+                    message="Fertigstellungsgrad ist schreibgeschuetzt."
+                )
             return {"id": wp_id, "subject": "S", "_embedded": {}}
 
     fake = _LocalizedClient()
@@ -136,7 +138,9 @@ class _RejectingClient:
 async def test_read_only_on_another_field_is_not_retried(monkeypatch):
     fake = _RejectingClient(_read_only_error(attribute="subject"))
     monkeypatch.setattr(wp, "get_client", lambda: fake)
-    result = await wp.update_work_package.fn(work_package_id=1, subject="x", percentage_done=50)
+    result = await wp.update_work_package.fn(
+        work_package_id=1, subject="x", percentage_done=50
+    )
     assert result.startswith("❌")
     assert len(fake.calls) == 1
 
@@ -150,6 +154,8 @@ async def test_message_text_alone_does_not_trigger_the_retry(monkeypatch):
     }
     fake = _RejectingClient(CLIENT._api_error(422, json.dumps(body)))
     monkeypatch.setattr(wp, "get_client", lambda: fake)
-    result = await wp.update_work_package.fn(work_package_id=1, status_id=2, percentage_done=50)
+    result = await wp.update_work_package.fn(
+        work_package_id=1, status_id=2, percentage_done=50
+    )
     assert result.startswith("❌")
     assert len(fake.calls) == 1

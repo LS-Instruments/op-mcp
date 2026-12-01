@@ -111,11 +111,22 @@ async def test_no_entries(use_client):
             {"user_id": 7, "from_date": "2026-01-01", "to_date": "2026-12-31"},
             [
                 {"user_id": {"operator": "=", "values": ["7"]}},
-                {"spent_on": {"operator": "<>d", "values": ["2026-01-01", "2026-12-31"]}},
+                {
+                    "spent_on": {
+                        "operator": "<>d",
+                        "values": ["2026-01-01", "2026-12-31"],
+                    }
+                },
             ],
         ),
-        ({"from_date": "2026-01-01"}, [{"spent_on": {"operator": "<>d", "values": ["2026-01-01", ""]}}]),
-        ({"to_date": "2026-12-31"}, [{"spent_on": {"operator": "<>d", "values": ["", "2026-12-31"]}}]),
+        (
+            {"from_date": "2026-01-01"},
+            [{"spent_on": {"operator": "<>d", "values": ["2026-01-01", ""]}}],
+        ),
+        (
+            {"to_date": "2026-12-31"},
+            [{"spent_on": {"operator": "<>d", "values": ["", "2026-12-31"]}}],
+        ),
     ],
 )
 async def test_user_and_date_filters(use_client, kwargs, expected):

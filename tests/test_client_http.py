@@ -64,8 +64,11 @@ def test_headers_and_base_url(client):
 
 async def test_get_returns_json_and_sends_headers(client, http):
     http.get(f"{API}/statuses", payload={"_type": "Collection", "total": 2})
-    assert await client._request("GET", "/statuses") == {"_type": "Collection", "total": 2}
-    (_, url, kwargs), = _calls(http)
+    assert await client._request("GET", "/statuses") == {
+        "_type": "Collection",
+        "total": 2,
+    }
+    ((_, url, kwargs),) = _calls(http)
     assert url == f"{API}/statuses"
     assert kwargs["headers"]["Authorization"].startswith("Basic ")
     assert kwargs["json"] is None
@@ -75,7 +78,7 @@ async def test_get_returns_json_and_sends_headers(client, http):
 async def test_post_sends_json_body(client, http):
     http.post(f"{API}/projects", payload={"id": 1}, status=201)
     await client._request("POST", "/projects", {"name": "X"})
-    (_, _, kwargs), = _calls(http)
+    ((_, _, kwargs),) = _calls(http)
     assert kwargs["json"] == {"name": "X"}
 
 
@@ -122,7 +125,7 @@ async def test_proxy_is_used_when_configured(http):
     http.get(f"{API}/statuses", payload={})
     async with OpenProjectClient(BASE, "k", proxy="http://proxy.local:3128") as proxied:
         await proxied._request("GET", "/statuses")
-    (_, _, kwargs), = _calls(http)
+    ((_, _, kwargs),) = _calls(http)
     assert kwargs["proxy"] == "http://proxy.local:3128"
 
 
@@ -133,7 +136,9 @@ async def test_work_packages_query(client, http):
     http.get(re.compile(rf"{API}/projects/5/work_packages.*"), payload={})
     http.get(re.compile(rf"{API}/work_packages\?.*"), payload={})
     filters = json.dumps([{"status": {"operator": "o", "values": []}}])
-    await client.get_work_packages(project_id=5, filters=filters, offset=2, page_size=10)
+    await client.get_work_packages(
+        project_id=5, filters=filters, offset=2, page_size=10
+    )
     await client.get_work_packages(filters=filters)
     (_, project_url, _), (_, global_url, _) = _calls(http)
     assert urlsplit(project_url).path == "/api/v3/projects/5/work_packages"
@@ -152,7 +157,7 @@ async def test_news_query_includes_sort(client, http):
     http.get(re.compile(rf"{API}/news.*"), payload={})
     sort = json.dumps([["created_at", "desc"]])
     await client.get_news(sort_by=sort, offset=1, page_size=5)
-    (_, url, _), = _calls(http)
+    ((_, url, _),) = _calls(http)
     assert _query(url) == {"sortBy": sort, "offset": "1", "pageSize": "5"}
 
 
@@ -164,19 +169,34 @@ async def test_create_work_package_payload(client, http):
     # reads form["payload"], so the form answer is currently ignored and the
     # client's own payload is sent (one extra request per create). Pinned here
     # as current behaviour; revisit with the service layer (#43).
-    http.post(f"{API}/work_packages/form", payload={"_embedded": {"payload": {"ignored": True}}})
+    http.post(
+        f"{API}/work_packages/form",
+        payload={"_embedded": {"payload": {"ignored": True}}},
+    )
     http.post(f"{API}/work_packages", payload={"id": 99}, status=201)
-    result = await client.create_work_package({
-        "project": 5, "type": 1, "subject": "S", "description": "D",
-        "priority_id": 8, "assignee_id": 3, "version_id": 2,
-        "startDate": "2026-01-01", "dueDate": "2026-01-31",
-        "customField4": "text", "customField7": {"href": "/api/v3/custom_options/12"},
-    })
+    result = await client.create_work_package(
+        {
+            "project": 5,
+            "type": 1,
+            "subject": "S",
+            "description": "D",
+            "priority_id": 8,
+            "assignee_id": 3,
+            "version_id": 2,
+            "startDate": "2026-01-01",
+            "dueDate": "2026-01-31",
+            "customField4": "text",
+            "customField7": {"href": "/api/v3/custom_options/12"},
+        }
+    )
     assert result == {"id": 99}
     (_, form_url, form_kwargs), (_, create_url, create_kwargs) = _calls(http, "POST")
     assert form_url == f"{API}/work_packages/form"
     assert form_kwargs["json"] == {
-        "_links": {"project": {"href": "/api/v3/projects/5"}, "type": {"href": "/api/v3/types/1"}},
+        "_links": {
+            "project": {"href": "/api/v3/projects/5"},
+            "type": {"href": "/api/v3/types/1"},
+        },
         "subject": "S",
     }
     assert create_url == f"{API}/work_packages"
@@ -200,11 +220,17 @@ async def test_create_work_package_payload(client, http):
 
 async def test_create_time_entry_payload(client, http):
     http.post(f"{API}/time_entries", payload={"id": 1}, status=201)
-    await client.create_time_entry({
-        "work_package_id": 7, "hours": 1.5, "spent_on": "2026-09-01",
-        "comment": "c", "activity_id": 3, "user_id": 4,
-    })
-    (_, _, kwargs), = _calls(http)
+    await client.create_time_entry(
+        {
+            "work_package_id": 7,
+            "hours": 1.5,
+            "spent_on": "2026-09-01",
+            "comment": "c",
+            "activity_id": 3,
+            "user_id": 4,
+        }
+    )
+    ((_, _, kwargs),) = _calls(http)
     assert kwargs["json"] == {
         "_links": {
             "workPackage": {"href": "/api/v3/work_packages/7"},
@@ -221,7 +247,7 @@ async def test_create_time_entry_payload(client, http):
 async def test_add_comment_payload(client, http, internal):
     http.post(f"{API}/work_packages/7/activities", payload={"id": 1}, status=201)
     await client.add_work_package_comment(7, "**hi**", internal=internal)
-    (_, _, kwargs), = _calls(http)
+    ((_, _, kwargs),) = _calls(http)
     expected = {"comment": {"format": "markdown", "raw": "**hi**"}}
     if internal:
         expected["internal"] = True
@@ -230,12 +256,21 @@ async def test_add_comment_payload(client, http, internal):
 
 async def test_create_project_payload(client, http):
     http.post(f"{API}/projects", payload={"id": 1}, status=201)
-    await client.create_project({
-        "name": "N", "identifier": "n", "description": "D", "public": False, "parent_id": 3,
-    })
-    (_, _, kwargs), = _calls(http)
+    await client.create_project(
+        {
+            "name": "N",
+            "identifier": "n",
+            "description": "D",
+            "public": False,
+            "parent_id": 3,
+        }
+    )
+    ((_, _, kwargs),) = _calls(http)
     assert kwargs["json"] == {
-        "name": "N", "identifier": "n", "description": {"raw": "D"}, "public": False,
+        "name": "N",
+        "identifier": "n",
+        "description": {"raw": "D"},
+        "public": False,
         "_links": {"parent": {"href": "/api/v3/projects/3"}},
     }
 
@@ -243,14 +278,22 @@ async def test_create_project_payload(client, http):
 @pytest.mark.parametrize(
     "data,principal,roles",
     [
-        ({"project_id": 5, "user_id": 3, "role_ids": [1, 2]}, "/api/v3/users/3", ["/api/v3/roles/1", "/api/v3/roles/2"]),
-        ({"project_id": 5, "group_id": 9, "role_id": 4}, "/api/v3/groups/9", ["/api/v3/roles/4"]),
+        (
+            {"project_id": 5, "user_id": 3, "role_ids": [1, 2]},
+            "/api/v3/users/3",
+            ["/api/v3/roles/1", "/api/v3/roles/2"],
+        ),
+        (
+            {"project_id": 5, "group_id": 9, "role_id": 4},
+            "/api/v3/groups/9",
+            ["/api/v3/roles/4"],
+        ),
     ],
 )
 async def test_create_membership_payload(client, http, data, principal, roles):
     http.post(f"{API}/memberships", payload={"id": 1}, status=201)
     await client.create_membership(data)
-    (_, _, kwargs), = _calls(http)
+    ((_, _, kwargs),) = _calls(http)
     links = kwargs["json"]["_links"]
     assert links["project"] == {"href": "/api/v3/projects/5"}
     assert links["principal"] == {"href": principal}
@@ -259,11 +302,15 @@ async def test_create_membership_payload(client, http, data, principal, roles):
 
 async def test_create_relation(client, http):
     http.post(f"{API}/work_packages/2/relations", payload={"id": 1}, status=201)
-    await client.create_work_package_relation({"from_id": 2, "to_id": 1, "type": "follows", "lag": 3})
-    (_, url, kwargs), = _calls(http)
+    await client.create_work_package_relation(
+        {"from_id": 2, "to_id": 1, "type": "follows", "lag": 3}
+    )
+    ((_, url, kwargs),) = _calls(http)
     assert url == f"{API}/work_packages/2/relations"
     assert kwargs["json"] == {
-        "_links": {"to": {"href": "/api/v3/work_packages/1"}}, "type": "follows", "lag": 3,
+        "_links": {"to": {"href": "/api/v3/work_packages/1"}},
+        "type": "follows",
+        "lag": 3,
     }
     with pytest.raises(ValueError):
         await client.create_work_package_relation({"to_id": 1})
@@ -284,7 +331,7 @@ async def test_create_relation(client, http):
 async def test_deletes_return_true(client, http, call, path):
     http.delete(f"{API}{path}", status=204, body="")
     assert await call(client) is True
-    (method, url, _), = _calls(http)
+    ((method, url, _),) = _calls(http)
     assert (method, url) == ("DELETE", f"{API}{path}")
 
 
@@ -298,7 +345,11 @@ async def test_download_direct(client, http):
     http.get(f"{API}/attachments/5", payload=META)
     http.get(f"{API}/attachments/5/content", body=b"%PDF-1.7", status=200)
     result = await client.download_attachment(5)
-    assert result == {"content": b"%PDF-1.7", "file_name": "report.pdf", "content_type": "application/pdf"}
+    assert result == {
+        "content": b"%PDF-1.7",
+        "file_name": "report.pdf",
+        "content_type": "application/pdf",
+    }
 
 
 async def test_download_follows_redirect_without_credentials(client, http):
@@ -309,7 +360,9 @@ async def test_download_follows_redirect_without_credentials(client, http):
     result = await client.download_attachment(5)
     assert result["content"] == b"bytes"
     content_call = [c for c in _calls(http) if c[1].endswith("/content")][0]
-    storage_call = [c for c in _calls(http) if c[1].startswith("https://storage.example")][0]
+    storage_call = [
+        c for c in _calls(http) if c[1].startswith("https://storage.example")
+    ][0]
     assert content_call[2]["allow_redirects"] is False
     assert "Authorization" in content_call[2]["headers"]
     assert "headers" not in storage_call[2]  # no API credentials sent to storage
@@ -329,15 +382,21 @@ async def test_download_errors(client, http):
 
 async def test_upload_is_multipart_without_json_content_type(client, http):
     http.post(f"{API}/work_packages/7/attachments", payload={"id": 11}, status=201)
-    result = await client.upload_attachment(7, b"data", "notes.txt", description="d", content_type="text/plain")
+    result = await client.upload_attachment(
+        7, b"data", "notes.txt", description="d", content_type="text/plain"
+    )
     assert result == {"id": 11}
-    (_, _, kwargs), = _calls(http)
+    ((_, _, kwargs),) = _calls(http)
     assert isinstance(kwargs["data"], aiohttp.FormData)
-    assert "Content-Type" not in kwargs["headers"]  # aiohttp sets the multipart boundary
+    assert (
+        "Content-Type" not in kwargs["headers"]
+    )  # aiohttp sets the multipart boundary
     assert kwargs["headers"]["Authorization"] == client.headers["Authorization"]
 
 
 async def test_upload_error_is_raised(client, http):
-    http.post(f"{API}/work_packages/7/attachments", status=422, body='{"message": "too big"}')
+    http.post(
+        f"{API}/work_packages/7/attachments", status=422, body='{"message": "too big"}'
+    )
     with pytest.raises(Exception, match="API Error 422"):
         await client.upload_attachment(7, b"data", "notes.txt")

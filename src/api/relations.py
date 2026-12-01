@@ -33,9 +33,7 @@ class RelationsGateway(Transport):
 
         # Set required fields
         if "to_id" in data:
-            payload["_links"]["to"] = {
-                "href": f"/api/v3/work_packages/{data['to_id']}"
-            }
+            payload["_links"]["to"] = {"href": f"/api/v3/work_packages/{data['to_id']}"}
         if "type" in data:
             payload["type"] = data["type"]
         if "lag" in data:
@@ -44,9 +42,10 @@ class RelationsGateway(Transport):
             payload["description"] = data["description"]
 
         # POST to /api/v3/work_packages/{id}/relations
-        return cast(Relation, await self._request(
-            "POST", f"/work_packages/{from_id}/relations", payload
-        ))
+        return cast(
+            Relation,
+            await self._request("POST", f"/work_packages/{from_id}/relations", payload),
+        )
 
     async def list_work_package_relations(
         self, filters: Optional[str] = None, max_items: int = 1000
@@ -65,7 +64,9 @@ class RelationsGateway(Transport):
             encoded_filters = quote(filters)
             endpoint += f"?filters={encoded_filters}"
 
-        return cast(Collection[Relation], await self._get_all_pages(endpoint, max_items))
+        return cast(
+            Collection[Relation], await self._get_all_pages(endpoint, max_items)
+        )
 
     async def get_work_package_relation(self, relation_id: int) -> Relation:
         """
@@ -79,7 +80,9 @@ class RelationsGateway(Transport):
         """
         return cast(Relation, await self._request("GET", f"/relations/{relation_id}"))
 
-    async def update_work_package_relation(self, relation_id: int, data: Dict[str, Any]) -> Relation:
+    async def update_work_package_relation(
+        self, relation_id: int, data: Dict[str, Any]
+    ) -> Relation:
         """
         Update an existing work package relation.
 
@@ -100,11 +103,14 @@ class RelationsGateway(Transport):
         if "description" in data:
             payload["description"] = data["description"]
 
-        return cast(Relation, await self._patch_with_lock(
-            f"/relations/{relation_id}",
-            lambda: self.get_work_package_relation(relation_id),
-            payload,
-        ))
+        return cast(
+            Relation,
+            await self._patch_with_lock(
+                f"/relations/{relation_id}",
+                lambda: self.get_work_package_relation(relation_id),
+                payload,
+            ),
+        )
 
     async def delete_work_package_relation(self, relation_id: int) -> bool:
         """

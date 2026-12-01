@@ -54,14 +54,18 @@ class OpenProjectInstance:
     core_version: Optional[str] = None
     _created_projects: list = field(default_factory=list)
 
-    def request(self, method: str, path: str, body: Optional[Dict] = None) -> Dict[str, Any]:
+    def request(
+        self, method: str, path: str, body: Optional[Dict] = None
+    ) -> Dict[str, Any]:
         """Synchronous API v3 call (for setup/teardown; tests use the real client)."""
         return _api(self.url, self.api_key, method, path, body)
 
     def call(self, method: str, path: str, body: Optional[Dict] = None):
         """(status, parsed body) without raising on error statuses (for recording)."""
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(f"{self.url}/api/v3{path}", data=data, method=method)
+        req = urllib.request.Request(
+            f"{self.url}/api/v3{path}", data=data, method=method
+        )
         token = base64.b64encode(f"apikey:{self.api_key}".encode()).decode()
         req.add_header("Authorization", f"Basic {token}")
         req.add_header("Content-Type", "application/json")
@@ -86,9 +90,13 @@ class OpenProjectInstance:
 
     def type_id(self, project_id: int, name: str = "Task") -> int:
         """ID of a work package type enabled in the project (by name, else the first)."""
-        types = self.request("GET", f"/projects/{project_id}/types")["_embedded"]["elements"]
+        types = self.request("GET", f"/projects/{project_id}/types")["_embedded"][
+            "elements"
+        ]
         if not types:
-            raise OpenProjectHarnessError(f"project {project_id} has no work package types")
+            raise OpenProjectHarnessError(
+                f"project {project_id} has no work package types"
+            )
         for t in types:
             if t.get("name") == name:
                 return t["id"]
@@ -128,7 +136,9 @@ class OpenProjectInstance:
         self._created_projects.clear()
 
 
-def _api(url: str, api_key: str, method: str, path: str, body: Optional[Dict] = None) -> Dict:
+def _api(
+    url: str, api_key: str, method: str, path: str, body: Optional[Dict] = None
+) -> Dict:
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(f"{url}/api/v3{path}", data=data, method=method)
     token = base64.b64encode(f"apikey:{api_key}".encode()).decode()
@@ -144,7 +154,9 @@ def _api(url: str, api_key: str, method: str, path: str, body: Optional[Dict] = 
     return json.loads(text) if text else {}
 
 
-def _docker(*args: str, check: bool = True, timeout: int = 600) -> subprocess.CompletedProcess:
+def _docker(
+    *args: str, check: bool = True, timeout: int = 600
+) -> subprocess.CompletedProcess:
     try:
         result = subprocess.run(
             ["docker", *args], capture_output=True, text=True, timeout=timeout
@@ -171,7 +183,11 @@ def container_name(image: str) -> str:
 
 def _published_port(name: str) -> Optional[int]:
     result = _docker("port", name, "80/tcp", check=False)
-    match = re.search(r":(\d+)\s*$", result.stdout.strip().splitlines()[0]) if result.stdout.strip() else None
+    match = (
+        re.search(r":(\d+)\s*$", result.stdout.strip().splitlines()[0])
+        if result.stdout.strip()
+        else None
+    )
     return int(match.group(1)) if match else None
 
 
@@ -190,7 +206,9 @@ def crash_loop_excerpt(name: str) -> Optional[str]:
     # Show the first error block before the restarts, which names the cause.
     lines = [line for line in text.splitlines() if line.strip()]
     errors = [
-        line for line in lines if re.search(r"error|DETECTED|fatal|exception", line, re.I)
+        line
+        for line in lines
+        if re.search(r"error|DETECTED|fatal|exception", line, re.I)
     ]
     return "\n".join((errors or lines)[:12])
 
@@ -231,22 +249,35 @@ def wait_until_ready(
                         f"container {container} is crash-looping; log excerpt:\n{excerpt}"
                     )
         time.sleep(5)
-    raise OpenProjectHarnessError(f"OpenProject at {url} not ready after {timeout:.0f}s ({last})")
+    raise OpenProjectHarnessError(
+        f"OpenProject at {url} not ready after {timeout:.0f}s ({last})"
+    )
 
 
 def mint_api_token(name: str, login: Optional[str] = None) -> str:
     """Create an API token inside the container, for ``login`` or else the seeded admin."""
-    find = f"User.find_by!(login: {json.dumps(login)})" if login else (
-        "User.where(admin: true).order(:id).first"
+    find = (
+        f"User.find_by!(login: {json.dumps(login)})"
+        if login
+        else ("User.where(admin: true).order(:id).first")
     )
     ruby = (
         f"user = {find}; "
         "token = Token::API.create!(user: user); "
-        "puts \"TOKEN=#{token.plain_value}\""
+        'puts "TOKEN=#{token.plain_value}"'
     )
     result = _docker(
-        "exec", "-u", "app", "-w", "/app", name,
-        "bundle", "exec", "rails", "runner", ruby,
+        "exec",
+        "-u",
+        "app",
+        "-w",
+        "/app",
+        name,
+        "bundle",
+        "exec",
+        "rails",
+        "runner",
+        ruby,
         timeout=600,
     )
     match = re.search(r"TOKEN=(\S+)", result.stdout)
@@ -276,15 +307,27 @@ def start(
         _docker("rm", "-f", name, check=False)
         port = _free_port()
         _docker(
-            "run", "-d", "--name", name, "--label", LABEL,
-            "-p", f"127.0.0.1:{port}:80",
+            "run",
+            "-d",
+            "--name",
+            name,
+            "--label",
+            LABEL,
+            "-p",
+            f"127.0.0.1:{port}:80",
             # SECRET_KEY_BASE (not OPENPROJECT_*): 17.x refuses the default key.
-            "-e", f"SECRET_KEY_BASE={secrets.token_hex(64)}",
-            "-e", f"OPENPROJECT_HOST__NAME=127.0.0.1:{port}",
-            "-e", "OPENPROJECT_HTTPS=false",
-            "-e", "OPENPROJECT_DEFAULT__LANGUAGE=en",
-            "-e", f"OPENPROJECT_SEED__ADMIN__USER__PASSWORD={secrets.token_urlsafe(16)}",
-            "-e", "OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET=false",
+            "-e",
+            f"SECRET_KEY_BASE={secrets.token_hex(64)}",
+            "-e",
+            f"OPENPROJECT_HOST__NAME=127.0.0.1:{port}",
+            "-e",
+            "OPENPROJECT_HTTPS=false",
+            "-e",
+            "OPENPROJECT_DEFAULT__LANGUAGE=en",
+            "-e",
+            f"OPENPROJECT_SEED__ADMIN__USER__PASSWORD={secrets.token_urlsafe(16)}",
+            "-e",
+            "OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET=false",
             image,
         )
     if not port:
@@ -294,7 +337,9 @@ def start(
     try:
         started = time.monotonic()
         wait_until_ready(url, timeout, container=name, progress=progress)
-        progress(f"API up after {time.monotonic() - started:.0f}s; minting an admin API token")
+        progress(
+            f"API up after {time.monotonic() - started:.0f}s; minting an admin API token"
+        )
         api_key = mint_api_token(name)
         root = _api(url, api_key, "GET", "")
         progress(f"ready: OpenProject {root.get('coreVersion', '?')} at {url}")

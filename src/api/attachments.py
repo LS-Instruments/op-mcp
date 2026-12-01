@@ -15,7 +15,9 @@ logger = logging.getLogger(__name__)
 class AttachmentsGateway(Transport):
     """Work package attachments (list, metadata, download, upload, delete)."""
 
-    async def list_work_package_attachments(self, work_package_id: int) -> Dict[str, Any]:
+    async def list_work_package_attachments(
+        self, work_package_id: int
+    ) -> Dict[str, Any]:
         """
         List attachments of a work package.
 
@@ -64,7 +66,10 @@ class AttachmentsGateway(Transport):
 
         url = f"{self.base_url}/api/v3/attachments/{attachment_id}/content"
         response = await self._send(
-            "GET", url, headers=self.headers, allow_redirects=False,
+            "GET",
+            url,
+            headers=self.headers,
+            allow_redirects=False,
             timeout=ATTACHMENT_TIMEOUT,
         )
         if response.status in (301, 302, 303, 307, 308):

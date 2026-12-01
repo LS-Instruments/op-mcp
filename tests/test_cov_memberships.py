@@ -121,7 +121,9 @@ async def test_list_member_without_links(use):
 @pytest.mark.parametrize("response", [{}, collection([])])
 async def test_list_empty(use, response):
     use(response=response)
-    assert await memberships.list_memberships.fn(project_id=1) == "No memberships found."
+    assert (
+        await memberships.list_memberships.fn(project_id=1) == "No memberships found."
+    )
 
 
 async def test_list_warns_when_truncated(use):
@@ -160,15 +162,28 @@ async def test_get_minimal(use):
 @pytest.mark.parametrize(
     "kwargs,sent",
     [
-        ({"user_id": 3, "role_ids": [3, 4]},
-         {"project_id": 98, "user_id": 3, "role_ids": [3, 4]}),
-        ({"group_id": 9, "role_id": 4},
-         {"project_id": 98, "group_id": 9, "role_id": 4}),
+        (
+            {"user_id": 3, "role_ids": [3, 4]},
+            {"project_id": 98, "user_id": 3, "role_ids": [3, 4]},
+        ),
+        (
+            {"group_id": 9, "role_id": 4},
+            {"project_id": 98, "group_id": 9, "role_id": 4},
+        ),
         # user wins over group, role_ids over role_id
-        ({"user_id": 3, "group_id": 9, "role_ids": [3], "role_id": 4},
-         {"project_id": 98, "user_id": 3, "role_ids": [3]}),
-        ({"user_id": 3, "role_id": 4, "notification_message": "Welcome!"},
-         {"project_id": 98, "user_id": 3, "role_id": 4, "notification_message": "Welcome!"}),
+        (
+            {"user_id": 3, "group_id": 9, "role_ids": [3], "role_id": 4},
+            {"project_id": 98, "user_id": 3, "role_ids": [3]},
+        ),
+        (
+            {"user_id": 3, "role_id": 4, "notification_message": "Welcome!"},
+            {
+                "project_id": 98,
+                "user_id": 3,
+                "role_id": 4,
+                "notification_message": "Welcome!",
+            },
+        ),
     ],
 )
 async def test_create_builds_data(use, kwargs, sent):
@@ -263,12 +278,24 @@ async def test_delete(use, ok, prefix):
     "call,message",
     [
         (lambda: memberships.list_memberships.fn(), "Failed to list memberships"),
-        (lambda: memberships.get_membership.fn(membership_id=1), "Failed to get membership"),
-        (lambda: memberships.create_membership.fn(project_id=1, user_id=3, role_id=4),
-         "Failed to create membership"),
-        (lambda: memberships.update_membership.fn(membership_id=1, role_id=4),
-         "Failed to update membership"),
-        (lambda: memberships.delete_membership.fn(membership_id=1), "Failed to delete membership"),
+        (
+            lambda: memberships.get_membership.fn(membership_id=1),
+            "Failed to get membership",
+        ),
+        (
+            lambda: memberships.create_membership.fn(
+                project_id=1, user_id=3, role_id=4
+            ),
+            "Failed to create membership",
+        ),
+        (
+            lambda: memberships.update_membership.fn(membership_id=1, role_id=4),
+            "Failed to update membership",
+        ),
+        (
+            lambda: memberships.delete_membership.fn(membership_id=1),
+            "Failed to delete membership",
+        ),
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):

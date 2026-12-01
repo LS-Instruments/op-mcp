@@ -82,7 +82,9 @@ def http():
 def test_status_picks_the_class(status, cls):
     error = OpenProjectAPIError(status, "message")
     assert type(error) is cls
-    assert isinstance(error, OpenProjectAPIError) and isinstance(error, OpenProjectError)
+    assert isinstance(error, OpenProjectAPIError) and isinstance(
+        error, OpenProjectError
+    )
     assert (error.status, str(error), error.details) == (status, "message", ())
 
 
@@ -93,7 +95,9 @@ def test_a_subclass_keeps_its_own_class():
 def test_feature_unavailable_and_transport_errors_are_client_errors():
     assert issubclass(FeatureUnavailable, OpenProjectError)
     assert issubclass(TransportError, OpenProjectError)
-    assert compat.FeatureUnavailable is FeatureUnavailable  # still importable from compat
+    assert (
+        compat.FeatureUnavailable is FeatureUnavailable
+    )  # still importable from compat
 
 
 def test_details_of_a_single_error():
@@ -109,7 +113,9 @@ def test_details_of_multiple_errors():
     ]
 
 
-@pytest.mark.parametrize("body", ["", "<html>Bad Gateway</html>", "[1, 2]", None, b"\xff"])
+@pytest.mark.parametrize(
+    "body", ["", "<html>Bad Gateway</html>", "[1, 2]", None, b"\xff"]
+)
 def test_non_openproject_bodies_have_no_details(body):
     assert error_details(body) == []
 
@@ -130,10 +136,14 @@ async def test_client_raises_the_typed_error_with_details(client, http):
     error = caught.value
     assert error.status == 422
     assert error.has("PropertyIsReadOnly", "percentageDone")
-    assert str(error).startswith("API Error 422: Multiple field constraints")  # unchanged text
+    assert str(error).startswith(
+        "API Error 422: Multiple field constraints"
+    )  # unchanged text
 
 
-@pytest.mark.parametrize("status,cls", [(401, AuthError), (404, NotFound), (502, ServerError)])
+@pytest.mark.parametrize(
+    "status,cls", [(401, AuthError), (404, NotFound), (502, ServerError)]
+)
 async def test_client_raises_by_status(client, http, status, cls):
     http.get(f"{API}/statuses", status=status, body="nope")
     with pytest.raises(cls):
@@ -160,7 +170,10 @@ async def test_timeout_message_names_the_timeout(client, http):
 
 
 async def test_attachment_download_errors_are_typed(client, http):
-    http.get(f"{API}/attachments/9", payload={"fileName": "a.txt", "contentType": "text/plain"})
+    http.get(
+        f"{API}/attachments/9",
+        payload={"fileName": "a.txt", "contentType": "text/plain"},
+    )
     http.get(f"{API}/attachments/9/content", status=403, body="denied")
     with pytest.raises(AuthError):
         await client.download_attachment(9)

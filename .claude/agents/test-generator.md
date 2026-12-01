@@ -29,6 +29,7 @@ import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from mcp.types import TextContent
 
+
 @pytest.mark.asyncio
 async def test_tool_name_success():
     """Test successful tool execution"""
@@ -43,6 +44,7 @@ async def test_tool_name_success():
     assert isinstance(result, list)
     assert isinstance(result[0], TextContent)
     assert "✅" in result[0].text
+
 
 @pytest.mark.asyncio
 async def test_tool_name_error_handling():

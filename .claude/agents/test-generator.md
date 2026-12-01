@@ -69,10 +69,12 @@ async def test_tool_name_error_handling():
 
 ## File Organization
 
-Place tests in:
-- `tests/test_tools.py` - Tool execution tests
-- `tests/test_client.py` - OpenProjectClient tests
-- `tests/test_integration.py` - End-to-end tests (optional)
-- `tests/conftest.py` - Shared fixtures
+All tests live in `tests/` (the only test path pytest collects):
+- `tests/test_<area>.py` - unit tests per tool area or module, network-free (monkeypatch the tool module's `get_client`; call tools via `.fn`)
+- `tests/test_client_http.py` - OpenProjectClient over HTTP, with aioresponses
+- `tests/test_characterization.py` - pinned output of the main tools; update on purpose only
+- `tests/test_integration_*.py` - marked `integration`; run against a disposable OpenProject (`OPENPROJECT_DOCKER=1`) and on the CI version matrix
+- `tests/fixtures/hal.py` - realistic OpenProject response data
+- `tests/conftest.py` - shared fixtures (incl. `openproject_target`)
 
 Generate tests that are maintainable, clear, and comprehensive.

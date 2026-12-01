@@ -21,7 +21,7 @@
     ]
   },
   "workflow": {
-    "testCommand": "uv run pytest tests/ -v",
+    "testCommand": "uv run pytest -q",
     "formatCommand": "uv run black .",
     "lintCommand": "uv run flake8 .",
     "runCommand": "uv run python openproject-mcp.py"

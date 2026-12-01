@@ -3,7 +3,7 @@
 import json
 import logging
 from datetime import datetime, timedelta
-from typing import Annotated, Any, Dict, Optional
+from typing import Annotated, Any
 
 from pydantic import Field
 
@@ -124,10 +124,10 @@ async def _generate_weekly_report_impl(
     from_date: Annotated[str, Field(description="Report start date (YYYY-MM-DD)")],
     to_date: Annotated[str, Field(description="Report end date (YYYY-MM-DD)")],
     sprint_goal: Annotated[
-        Optional[str], Field(description="Optional sprint goal text")
+        str | None, Field(description="Optional sprint goal text")
     ] = None,
     team_name: Annotated[
-        Optional[str], Field(description="Optional team/squad name")
+        str | None, Field(description="Optional team/squad name")
     ] = None,
     format: Annotated[
         str, Field(description="Output format: 'markdown' or 'json'")
@@ -173,7 +173,7 @@ async def _generate_weekly_report_impl(
 
         logger.info(f"Relevant work packages after filtering: {len(work_packages)}")
         logger.info("  - Breakdown by status:")
-        status_counts: Dict[str, int] = {}
+        status_counts: dict[str, int] = {}
         for wp in work_packages:
             status = linked_name(wp, "status", "Unknown")
             status_counts[status] = status_counts.get(status, 0) + 1
@@ -241,10 +241,10 @@ async def generate_weekly_report(
     from_date: Annotated[str, Field(description="Report start date (YYYY-MM-DD)")],
     to_date: Annotated[str, Field(description="Report end date (YYYY-MM-DD)")],
     sprint_goal: Annotated[
-        Optional[str], Field(description="Optional sprint goal text")
+        str | None, Field(description="Optional sprint goal text")
     ] = None,
     team_name: Annotated[
-        Optional[str], Field(description="Optional team/squad name")
+        str | None, Field(description="Optional team/squad name")
     ] = None,
     format: Annotated[
         str, Field(description="Output format: 'markdown' or 'json'")
@@ -415,7 +415,7 @@ async def get_report_data(
 
 @mcp.tool
 async def generate_this_week_report(
-    project_id: int, team_name: Optional[str] = None
+    project_id: int, team_name: str | None = None
 ) -> str:
     """Quick shortcut to generate weekly report for the current week (Monday-Sunday).
 
@@ -463,7 +463,7 @@ async def generate_this_week_report(
 
 @mcp.tool
 async def generate_last_week_report(
-    project_id: int, team_name: Optional[str] = None
+    project_id: int, team_name: str | None = None
 ) -> str:
     """Quick shortcut to generate weekly report for last week (Monday-Sunday).
 

@@ -14,7 +14,7 @@ import inspect
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 OUTPUT = Path(__file__).resolve().parent.parent.parent / "docs" / "tools.md"
 
@@ -43,7 +43,7 @@ _DEV_SECTIONS = re.compile(
 
 def _description(text: str) -> str:
     """The docstring minus Args/Returns/Example sections, dedented."""
-    out: List[str] = []
+    out: list[str] = []
     skipping = False
     for line in inspect.cleandoc(text or "").splitlines():
         if _DEV_SECTIONS.match(line):
@@ -59,7 +59,7 @@ def _description(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text)
 
 
-def _type(schema: Dict[str, Any]) -> str:
+def _type(schema: dict[str, Any]) -> str:
     options = schema.get("anyOf") or [schema]
     names = []
     for option in options:
@@ -74,8 +74,8 @@ def _type(schema: Dict[str, Any]) -> str:
     return " or ".join(names) or "any"
 
 
-def _rules(schema: Dict[str, Any]) -> str:
-    merged: Dict[str, Any] = {}
+def _rules(schema: dict[str, Any]) -> str:
+    merged: dict[str, Any] = {}
     for option in schema.get("anyOf") or [schema]:
         merged.update({k: v for k, v in option.items() if k != "type"})
     rules = []
@@ -98,7 +98,7 @@ def _cell(text: Any) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ").strip()
 
 
-def _parameters(schema: Dict[str, Any]) -> str:
+def _parameters(schema: dict[str, Any]) -> str:
     properties = schema.get("properties") or {}
     if not properties:
         return "_No parameters._\n"
@@ -120,16 +120,16 @@ def _parameters(schema: Dict[str, Any]) -> str:
     return "\n".join(rows) + "\n"
 
 
-async def _tools() -> Dict[str, Any]:
+async def _tools() -> dict[str, Any]:
     import src.server as server  # imports every tool module
 
     return await server.mcp.get_tools()
 
 
-def render(tools: Optional[Dict[str, Any]] = None) -> str:
+def render(tools: dict[str, Any] | None = None) -> str:
     """The full docs/tools.md text."""
     tools = tools if tools is not None else asyncio.run(_tools())
-    grouped: Dict[str, List[Any]] = {}
+    grouped: dict[str, list[Any]] = {}
     for tool in tools.values():
         module = tool.fn.__module__.rsplit(".", 1)[-1]
         grouped.setdefault(module, []).append(tool)
@@ -169,7 +169,7 @@ def render(tools: Optional[Dict[str, Any]] = None) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     text = render()
     if "--check" in argv:

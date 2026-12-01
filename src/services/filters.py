@@ -12,10 +12,11 @@ days ago), ``>=`` / ``<=`` (numbers).
 """
 
 import json
-from typing import Any, Dict, List, Optional, Sequence, Union
+from collections.abc import Sequence
+from typing import Any
 
-Filter = Dict[str, Dict[str, Any]]
-FilterValue = Union[str, int]
+Filter = dict[str, dict[str, Any]]
+FilterValue = str | int
 
 
 def where(field: str, operator: str, values: Sequence[FilterValue] = ()) -> Filter:
@@ -23,7 +24,7 @@ def where(field: str, operator: str, values: Sequence[FilterValue] = ()) -> Filt
     return {field: {"operator": operator, "values": [str(v) for v in values]}}
 
 
-def any_of(field: str, ids: Optional[str]) -> Optional[Filter]:
+def any_of(field: str, ids: str | None) -> Filter | None:
     """``field`` equal to any ID in a comma-separated list ("3, 4"), or None.
 
     Blank entries are ignored, so "" or " , " gives no filter at all.
@@ -32,7 +33,7 @@ def any_of(field: str, ids: Optional[str]) -> Optional[Filter]:
     return where(field, "=", values) if values else None
 
 
-def between(field: str, after: Optional[str], before: Optional[str]) -> Filter:
+def between(field: str, after: str | None, before: str | None) -> Filter:
     """``field`` between two ISO dates, both included; None leaves that side open."""
     return where(field, "<>d", [after or "", before or ""])
 
@@ -50,11 +51,11 @@ OPEN = status(True)
 OVERDUE = where("dueDate", "<t-", ["1"])
 
 
-def compact(*filters: Optional[Filter]) -> List[Filter]:
+def compact(*filters: Filter | None) -> list[Filter]:
     """The given filters in order, without the Nones."""
     return [f for f in filters if f is not None]
 
 
-def encode(filters: Sequence[Filter]) -> Optional[str]:
+def encode(filters: Sequence[Filter]) -> str | None:
     """The ``filters`` query value: JSON, or None for no filters."""
     return json.dumps(list(filters)) if filters else None

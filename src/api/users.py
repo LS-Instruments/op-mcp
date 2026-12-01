@@ -1,7 +1,7 @@
 """Users, roles and the current user's permissions. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Any, Dict, Optional, cast
+from typing import Any, cast
 from urllib.parse import quote
 
 from src.api.transport import Transport, normalize_collection
@@ -14,7 +14,7 @@ class UsersGateway(Transport):
     """Users, roles and the current user's permissions."""
 
     async def get_users(
-        self, filters: Optional[str] = None, max_items: int = 1000
+        self, filters: str | None = None, max_items: int = 1000
     ) -> Collection[User]:
         """
         Retrieve users.
@@ -58,7 +58,7 @@ class UsersGateway(Transport):
             logger.error(f"Failed to check permissions: {e}")
             return cast(User, {})
 
-    async def get_roles(self) -> Dict[str, Any]:
+    async def get_roles(self) -> dict[str, Any]:
         """
         Retrieve available roles.
 
@@ -69,7 +69,7 @@ class UsersGateway(Transport):
 
         return normalize_collection(result)
 
-    async def get_role(self, role_id: int) -> Dict[str, Any]:
+    async def get_role(self, role_id: int) -> dict[str, Any]:
         """
         Retrieve a specific role by ID.
 

@@ -1,7 +1,7 @@
 """Time entries and their activities. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, cast
 from urllib.parse import quote
 
 from src.api.transport import Transport
@@ -14,7 +14,7 @@ class TimeEntriesGateway(Transport):
     """Time entries and their activities."""
 
     async def get_time_entries(
-        self, filters: Optional[str] = None, max_items: int = 1000
+        self, filters: str | None = None, max_items: int = 1000
     ) -> Collection[TimeEntry]:
         """
         Retrieve time entries.
@@ -34,7 +34,7 @@ class TimeEntriesGateway(Transport):
             Collection[TimeEntry], await self._get_all_pages(endpoint, max_items)
         )
 
-    async def create_time_entry(self, data: Dict[str, Any]) -> TimeEntry:
+    async def create_time_entry(self, data: dict[str, Any]) -> TimeEntry:
         """
         Create a new time entry.
 
@@ -45,7 +45,7 @@ class TimeEntriesGateway(Transport):
             Dict: Created time entry data
         """
         # Prepare payload
-        payload: Dict[str, Any] = {}
+        payload: dict[str, Any] = {}
 
         # Set required fields
         if "work_package_id" in data:
@@ -74,7 +74,7 @@ class TimeEntriesGateway(Transport):
         return cast(TimeEntry, await self._request("POST", "/time_entries", payload))
 
     async def update_time_entry(
-        self, time_entry_id: int, data: Dict[str, Any]
+        self, time_entry_id: int, data: dict[str, Any]
     ) -> TimeEntry:
         """
         Update an existing time entry.
@@ -86,7 +86,7 @@ class TimeEntriesGateway(Transport):
         Returns:
             Dict: Updated time entry data
         """
-        payload: Dict[str, Any] = {}
+        payload: dict[str, Any] = {}
 
         # Add fields to update
         if "hours" in data:
@@ -126,9 +126,9 @@ class TimeEntriesGateway(Transport):
 
     async def get_time_entry_activities(
         self,
-        work_package_id: Optional[int] = None,
-        project_id: Optional[int] = None,
-    ) -> List[Dict[str, Any]]:
+        work_package_id: int | None = None,
+        project_id: int | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Time entry activities allowed in a context, from the time entry form.
 
@@ -145,7 +145,7 @@ class TimeEntriesGateway(Transport):
             List of activity dicts (``id``, ``name``, ``default`` ...); empty if
             the server lists none for this context
         """
-        links: Dict[str, Any] = {}
+        links: dict[str, Any] = {}
         if work_package_id:
             links["workPackage"] = {"href": f"/api/v3/work_packages/{work_package_id}"}
         elif project_id:

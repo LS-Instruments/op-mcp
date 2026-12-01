@@ -1,7 +1,8 @@
 """Report formatting utilities for weekly reports."""
 
+from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any
 
 from src.utils.durations import hours_to_float
 
@@ -25,7 +26,7 @@ def linked_name(resource: Mapping[str, Any], key: str, default: str = "") -> str
 def calculate_metrics(
     work_packages: Sequence[Mapping[str, Any]],
     time_entries: Sequence[Mapping[str, Any]],
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Calculate key metrics from work packages and time entries.
 
     Args:
@@ -108,7 +109,7 @@ def calculate_metrics(
 
 def group_by_status(
     work_packages: Sequence[Mapping[str, Any]],
-) -> Dict[str, List[Mapping[str, Any]]]:
+) -> dict[str, list[Mapping[str, Any]]]:
     """Group work packages by status category.
 
     Args:
@@ -117,7 +118,7 @@ def group_by_status(
     Returns:
         Dictionary with keys: done, in_progress, planned, blocked, other
     """
-    groups: Dict[str, List[Mapping[str, Any]]] = {
+    groups: dict[str, list[Mapping[str, Any]]] = {
         "done": [],
         "in_progress": [],
         "planned": [],
@@ -170,8 +171,8 @@ def group_by_status(
 
 def detect_blockers(
     work_packages: Sequence[Mapping[str, Any]],
-    relations: Optional[Sequence[Mapping[str, Any]]] = None,
-) -> List[Dict[str, Any]]:
+    relations: Sequence[Mapping[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     """Detect blocked work packages and their blockers.
 
     Args:
@@ -240,9 +241,9 @@ def format_weekly_report_markdown(
     members: Sequence[Mapping[str, Any]],
     from_date: str,
     to_date: str,
-    sprint_goal: Optional[str] = None,
-    team_name: Optional[str] = None,
-    relations: Optional[Sequence[Mapping[str, Any]]] = None,
+    sprint_goal: str | None = None,
+    team_name: str | None = None,
+    relations: Sequence[Mapping[str, Any]] | None = None,
 ) -> str:
     """Format complete weekly report in markdown.
 
@@ -449,8 +450,8 @@ def format_report_data_json(
     work_packages: Sequence[Mapping[str, Any]],
     time_entries: Sequence[Mapping[str, Any]],
     members: Sequence[Mapping[str, Any]],
-    relations: Optional[Sequence[Mapping[str, Any]]] = None,
-) -> Dict[str, Any]:
+    relations: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Format report data as structured JSON for custom processing.
 
     Args:

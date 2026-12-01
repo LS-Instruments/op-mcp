@@ -1,6 +1,7 @@
 """Response formatting utilities for consistent output across all tools."""
 
-from typing import Any, Mapping, Optional, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 
 def assignee_label(links: Mapping[str, Any]) -> str:
@@ -24,7 +25,7 @@ def format_project_label(project: Mapping[str, Any]) -> str:
 
 
 def project_list_header(
-    shown: int, total: Optional[int] = None, view: Optional[str] = None
+    shown: int, total: int | None = None, view: str | None = None
 ) -> str:
     """Header line for a project list that never implies a truncated list is complete.
 
@@ -43,7 +44,7 @@ def project_list_header(
 
 
 def format_project_list(
-    projects: Sequence[Mapping[str, Any]], total: Optional[int] = None
+    projects: Sequence[Mapping[str, Any]], total: int | None = None
 ) -> str:
     """Format project list with consistent styling.
 

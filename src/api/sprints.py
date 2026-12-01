@@ -1,7 +1,7 @@
 """Sprints (OpenProject 17.3+, Backlogs module). Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 from urllib.parse import quote
 
 from src.api.transport import Transport, normalize_collection
@@ -14,11 +14,11 @@ class SprintsGateway(Transport):
 
     async def get_sprints(
         self,
-        project_id: Optional[int] = None,
-        filters: Optional[str] = None,
-        offset: Optional[int] = None,
-        page_size: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        project_id: int | None = None,
+        filters: str | None = None,
+        offset: int | None = None,
+        page_size: int | None = None,
+    ) -> dict[str, Any]:
         """
         Retrieve sprints, optionally scoped to a project.
 
@@ -51,7 +51,7 @@ class SprintsGateway(Transport):
 
         return normalize_collection(result)
 
-    async def get_sprint(self, sprint_id: int) -> Dict[str, Any]:
+    async def get_sprint(self, sprint_id: int) -> dict[str, Any]:
         """
         Retrieve a single sprint by ID.
 

@@ -1,6 +1,7 @@
 """Work package management tools - Priority CRITICAL tools for 12 users."""
 
-from typing import Annotated, Any, Dict, List, Mapping, Optional, Tuple
+from collections.abc import Mapping
+from typing import Annotated, Any
 
 from pydantic import Field
 
@@ -25,30 +26,30 @@ from src.utils.paging import fetch_window, pagination_footer
 @mcp.tool
 async def list_work_packages(
     # Existing parameters (backward compatible)
-    project_id: Optional[int] = None,
-    assignee_id: Optional[int] = None,
+    project_id: int | None = None,
+    assignee_id: int | None = None,
     active_only: bool = True,
     offset: int = 0,
     page_size: int = 20,
     # NEW: Multi-value filters (comma-separated IDs)
-    priority_ids: Optional[str] = None,
-    type_ids: Optional[str] = None,
-    status_ids: Optional[str] = None,
-    version_ids: Optional[str] = None,
+    priority_ids: str | None = None,
+    type_ids: str | None = None,
+    status_ids: str | None = None,
+    version_ids: str | None = None,
     # NEW: Date filters
-    due_before: Optional[str] = None,  # YYYY-MM-DD
-    due_after: Optional[str] = None,  # YYYY-MM-DD
-    created_after: Optional[str] = None,  # YYYY-MM-DD
-    updated_after: Optional[str] = None,  # YYYY-MM-DD
+    due_before: str | None = None,  # YYYY-MM-DD
+    due_after: str | None = None,  # YYYY-MM-DD
+    created_after: str | None = None,  # YYYY-MM-DD
+    updated_after: str | None = None,  # YYYY-MM-DD
     # NEW: Boolean filters
     unassigned_only: bool = False,
     overdue_only: bool = False,
     # NEW: Percentage filters
-    percentage_done_min: Optional[int] = None,
-    percentage_done_max: Optional[int] = None,
+    percentage_done_min: int | None = None,
+    percentage_done_max: int | None = None,
     # NEW: Additional filters
-    author_id: Optional[int] = None,
-    parent_id: Optional[int] = None,
+    author_id: int | None = None,
+    parent_id: int | None = None,
     no_parent_only: bool = False,
 ) -> str:
     """List work packages (tasks) with advanced filtering - CRITICAL tool for flexible task search.
@@ -173,7 +174,7 @@ async def list_work_packages(
 @mcp.tool
 async def search_work_packages(
     query: str,
-    project_id: Optional[int] = None,
+    project_id: int | None = None,
     active_only: bool = True,
     offset: int = 0,
     page_size: int = 20,
@@ -263,27 +264,25 @@ async def create_work_package(
         int, Field(gt=0, description="Type ID (use list_types to see available types)")
     ],
     description: Annotated[
-        Optional[str], Field(description="Detailed description in raw format")
+        str | None, Field(description="Detailed description in raw format")
     ] = None,
     start_date: Annotated[
-        Optional[str], Field(description="Start date in ISO format (YYYY-MM-DD)")
+        str | None, Field(description="Start date in ISO format (YYYY-MM-DD)")
     ] = None,
     due_date: Annotated[
-        Optional[str], Field(description="Due date in ISO format (YYYY-MM-DD)")
+        str | None, Field(description="Due date in ISO format (YYYY-MM-DD)")
     ] = None,
     assignee_id: Annotated[
-        Optional[int], Field(gt=0, description="Assignee user ID")
+        int | None, Field(gt=0, description="Assignee user ID")
     ] = None,
-    status_id: Annotated[Optional[int], Field(gt=0, description="Status ID")] = None,
-    priority_id: Annotated[
-        Optional[int], Field(gt=0, description="Priority ID")
-    ] = None,
+    status_id: Annotated[int | None, Field(gt=0, description="Status ID")] = None,
+    priority_id: Annotated[int | None, Field(gt=0, description="Priority ID")] = None,
     version_id: Annotated[
-        Optional[int],
+        int | None,
         Field(gt=0, description="Version/milestone ID to assign work package to"),
     ] = None,
     custom_fields: Annotated[
-        Optional[Dict[str, Any]],
+        dict[str, Any] | None,
         Field(
             description=(
                 'Custom fields as {"customFieldN": value}. Text/number/date '
@@ -382,35 +381,33 @@ async def update_work_package(
         int, Field(gt=0, description="Work package ID to update")
     ],
     subject: Annotated[
-        Optional[str],
+        str | None,
         Field(min_length=1, max_length=255, description="New subject/title"),
     ] = None,
-    description: Annotated[Optional[str], Field(description="New description")] = None,
-    type_id: Annotated[Optional[int], Field(gt=0, description="New type ID")] = None,
-    status_id: Annotated[
-        Optional[int], Field(gt=0, description="New status ID")
-    ] = None,
+    description: Annotated[str | None, Field(description="New description")] = None,
+    type_id: Annotated[int | None, Field(gt=0, description="New type ID")] = None,
+    status_id: Annotated[int | None, Field(gt=0, description="New status ID")] = None,
     priority_id: Annotated[
-        Optional[int], Field(gt=0, description="New priority ID")
+        int | None, Field(gt=0, description="New priority ID")
     ] = None,
     assignee_id: Annotated[
-        Optional[int], Field(gt=0, description="New assignee user ID")
+        int | None, Field(gt=0, description="New assignee user ID")
     ] = None,
     start_date: Annotated[
-        Optional[str], Field(description="New start date (YYYY-MM-DD)")
+        str | None, Field(description="New start date (YYYY-MM-DD)")
     ] = None,
     due_date: Annotated[
-        Optional[str], Field(description="New due date (YYYY-MM-DD)")
+        str | None, Field(description="New due date (YYYY-MM-DD)")
     ] = None,
     percentage_done: Annotated[
-        Optional[int], Field(ge=0, le=100, description="Progress percentage (0-100)")
+        int | None, Field(ge=0, le=100, description="Progress percentage (0-100)")
     ] = None,
     version_id: Annotated[
-        Optional[int],
+        int | None,
         Field(gt=0, description="Version/milestone ID to assign work package to"),
     ] = None,
     schedule_manually: Annotated[
-        Optional[bool],
+        bool | None,
         Field(
             description="Switch the work package to manual scheduling. When True, "
             "its dates are kept as given and are not shifted by its relations "
@@ -419,7 +416,7 @@ async def update_work_package(
         ),
     ] = None,
     project_id: Annotated[
-        Optional[int],
+        int | None,
         Field(
             gt=0,
             description="Move the work package to this project. The target "
@@ -430,7 +427,7 @@ async def update_work_package(
         ),
     ] = None,
     custom_fields: Annotated[
-        Optional[Dict[str, Any]],
+        dict[str, Any] | None,
         Field(
             description=(
                 'Custom fields as {"customFieldN": value}. Text/number/date '
@@ -468,7 +465,7 @@ async def update_work_package(
         client = get_client()
 
         # Build data dict for API (only include provided fields)
-        data: Dict[str, Any] = {}
+        data: dict[str, Any] = {}
 
         if subject is not None:
             data["subject"] = subject
@@ -610,7 +607,7 @@ _TRACKED_PLAIN_FIELDS = {
 
 def _unrequested_changes(
     before: Mapping[str, Any], after: Mapping[str, Any], requested: set[Any]
-) -> List[str]:
+) -> list[str]:
     """Fields that differ between before and after although the caller did not set them.
 
     OpenProject applies side effects on update: a type change can reset the
@@ -674,11 +671,11 @@ DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "versi
 ALLOWED_VALUES_LIMIT = 50
 
 
-def _href_id(href: Optional[str]) -> str:
+def _href_id(href: str | None) -> str:
     return str(href).rstrip("/").split("/")[-1] if href else ""
 
 
-def _link_value(resource: Mapping[str, Any], field: str) -> Optional[str]:
+def _link_value(resource: Mapping[str, Any], field: str) -> str | None:
     """Display value of a field on a work package or form payload, or None if unset."""
     link = (resource.get("_links") or {}).get(field)
     if isinstance(link, dict):
@@ -691,7 +688,7 @@ def _link_value(resource: Mapping[str, Any], field: str) -> Optional[str]:
     return None
 
 
-def _describe_error(error: Dict[str, Any]) -> List[str]:
+def _describe_error(error: dict[str, Any]) -> list[str]:
     """Readable lines for an OpenProject error object (single or MultipleErrors)."""
     subs = (error.get("_embedded") or {}).get("errors") or []
     if subs:
@@ -702,8 +699,8 @@ def _describe_error(error: Dict[str, Any]) -> List[str]:
 
 
 async def _allowed_values(
-    client: Any, field_schema: Dict[str, Any]
-) -> Optional[Tuple[List[Tuple[str, str]], int]]:
+    client: Any, field_schema: dict[str, Any]
+) -> tuple[list[tuple[str, str]], int] | None:
     """Allowed values of a schema field as ([(id, name)], total), or None if unrestricted."""
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
@@ -737,7 +734,7 @@ async def _allowed_values(
 @mcp.tool
 async def get_work_package_allowed_values(
     work_package_id: Annotated[
-        Optional[int],
+        int | None,
         Field(
             gt=0,
             description="Existing work package to check (uses its edit form). "
@@ -745,7 +742,7 @@ async def get_work_package_allowed_values(
         ),
     ] = None,
     project_id: Annotated[
-        Optional[int],
+        int | None,
         Field(
             gt=0,
             description="With work_package_id: preview moving it to this project. "
@@ -753,16 +750,16 @@ async def get_work_package_allowed_values(
         ),
     ] = None,
     type_id: Annotated[
-        Optional[int],
+        int | None,
         Field(
             gt=0, description="Preview a change to (or a new work package of) this type"
         ),
     ] = None,
     status_id: Annotated[
-        Optional[int], Field(gt=0, description="Preview a change to this status")
+        int | None, Field(gt=0, description="Preview a change to this status")
     ] = None,
     fields: Annotated[
-        Optional[str],
+        str | None,
         Field(
             description="Comma-separated API field names to report, e.g. "
             "'status,type,assignee,responsible,version,priority,category'. "
@@ -793,13 +790,13 @@ async def get_work_package_allowed_values(
             )
 
         client = get_client()
-        changes: Dict[str, Any] = {}
+        changes: dict[str, Any] = {}
         if type_id is not None:
             changes["type_id"] = type_id
         if status_id is not None:
             changes["status_id"] = status_id
 
-        current: Optional[WorkPackage] = None
+        current: WorkPackage | None = None
         if work_package_id is not None:
             if project_id is not None:
                 changes["project_id"] = project_id
@@ -929,7 +926,7 @@ async def delete_work_package(work_package_id: int) -> str:
 
 
 @mcp.tool
-async def list_types(project_id: Optional[int] = None) -> str:
+async def list_types(project_id: int | None = None) -> str:
     """List available work package types (Bug, Task, Feature, etc.).
 
     Args:
@@ -1260,10 +1257,10 @@ async def list_work_package_activities(work_package_id: int) -> str:
 
 @mcp.tool
 async def list_overdue_work_packages(
-    project_id: Optional[int] = None,
-    assignee_id: Optional[int] = None,
-    priority_ids: Optional[str] = None,  # Comma-separated IDs like "3,4"
-    type_ids: Optional[str] = None,  # Comma-separated IDs like "1,2"
+    project_id: int | None = None,
+    assignee_id: int | None = None,
+    priority_ids: str | None = None,  # Comma-separated IDs like "3,4"
+    type_ids: str | None = None,  # Comma-separated IDs like "1,2"
     page_size: int = 50,
 ) -> str:
     """List all overdue work packages (tasks past their due date).
@@ -1314,7 +1311,7 @@ async def list_overdue_work_packages(
 
         # Calculate days overdue for each task (on copies: the listing adds a key)
         today = date.today()
-        rows: List[Dict[str, Any]] = [dict(wp) for wp in work_packages]
+        rows: list[dict[str, Any]] = [dict(wp) for wp in work_packages]
         for wp in rows:
             due_date_str = wp.get("dueDate")
             if due_date_str:
@@ -1343,9 +1340,9 @@ async def list_overdue_work_packages(
 @mcp.tool
 async def list_work_packages_due_soon(
     days: int = 7,
-    project_id: Optional[int] = None,
-    assignee_id: Optional[int] = None,
-    priority_ids: Optional[str] = None,
+    project_id: int | None = None,
+    assignee_id: int | None = None,
+    priority_ids: str | None = None,
     page_size: int = 50,
 ) -> str:
     """List work packages due within the next N days.
@@ -1401,7 +1398,7 @@ async def list_work_packages_due_soon(
             return f"✅ No work packages due in the next {days} day(s)!"
 
         # Calculate days until due (on copies: the listing adds a key)
-        rows: List[Dict[str, Any]] = [dict(wp) for wp in work_packages]
+        rows: list[dict[str, Any]] = [dict(wp) for wp in work_packages]
         for wp in rows:
             due_date_str = wp.get("dueDate")
             if due_date_str:
@@ -1429,9 +1426,9 @@ async def list_work_packages_due_soon(
 
 @mcp.tool
 async def list_unassigned_work_packages(
-    project_id: Optional[int] = None,
-    priority_ids: Optional[str] = None,
-    type_ids: Optional[str] = None,
+    project_id: int | None = None,
+    priority_ids: str | None = None,
+    type_ids: str | None = None,
     active_only: bool = True,
     page_size: int = 50,
 ) -> str:
@@ -1498,9 +1495,9 @@ async def list_unassigned_work_packages(
 @mcp.tool
 async def list_work_packages_created_recently(
     days: int = 7,
-    project_id: Optional[int] = None,
-    assignee_id: Optional[int] = None,
-    type_ids: Optional[str] = None,
+    project_id: int | None = None,
+    assignee_id: int | None = None,
+    type_ids: str | None = None,
     active_only: bool = True,
     page_size: int = 50,
 ) -> str:
@@ -1575,9 +1572,9 @@ async def list_work_packages_created_recently(
 
 @mcp.tool
 async def list_high_priority_work_packages(
-    project_id: Optional[int] = None,
-    assignee_id: Optional[int] = None,
-    type_ids: Optional[str] = None,
+    project_id: int | None = None,
+    assignee_id: int | None = None,
+    type_ids: str | None = None,
     active_only: bool = True,
     page_size: int = 50,
 ) -> str:
@@ -1649,8 +1646,8 @@ async def list_high_priority_work_packages(
 
 @mcp.tool
 async def list_work_packages_nearly_complete(
-    project_id: Optional[int] = None,
-    assignee_id: Optional[int] = None,
+    project_id: int | None = None,
+    assignee_id: int | None = None,
     min_percentage: int = 80,
     active_only: bool = True,
     page_size: int = 50,

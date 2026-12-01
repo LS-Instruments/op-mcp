@@ -11,8 +11,9 @@ import base64
 import json
 import logging
 import ssl
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 import aiohttp
@@ -32,7 +33,7 @@ DEFAULT_TIMEOUT = 30  # seconds per API request
 ATTACHMENT_TIMEOUT = 120  # seconds for attachment downloads/uploads
 
 
-def normalize_collection(result: Dict[str, Any]) -> Dict[str, Any]:
+def normalize_collection(result: dict[str, Any]) -> dict[str, Any]:
     """Make sure a collection response has ``_embedded.elements`` (a list)."""
     embedded = result.get("_embedded")
     if not isinstance(embedded, dict):
@@ -58,7 +59,7 @@ class _HTTPResponse:
 class Transport:
     """Connection, request path and shared helpers of the OpenProject client."""
 
-    def __init__(self, base_url: str, api_key: str, proxy: Optional[str] = None):
+    def __init__(self, base_url: str, api_key: str, proxy: str | None = None):
         """
         Initialize the OpenProject client.
 
@@ -83,8 +84,8 @@ class Transport:
         # use; see _get_session. It has no default headers on purpose: auth is
         # passed per request, so the attachment redirect to external storage
         # goes out without credentials.
-        self._session: Optional[aiohttp.ClientSession] = None
-        self._session_loop: Optional[asyncio.AbstractEventLoop] = None
+        self._session: aiohttp.ClientSession | None = None
+        self._session_loop: asyncio.AbstractEventLoop | None = None
 
         logger.info(f"OpenProject Client initialized for: {self.base_url}")
         if self.proxy:
@@ -96,8 +97,8 @@ class Transport:
         return base64.b64encode(credentials.encode()).decode()
 
     async def _request(
-        self, method: str, endpoint: str, data: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
+        self, method: str, endpoint: str, data: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """
         Execute an API request.
 
@@ -122,7 +123,7 @@ class Transport:
         logger.debug(f"Response status: {response.status}")
         return self._parse_json_response(response)
 
-    def _parse_json_response(self, response: "_HTTPResponse") -> Dict[str, Any]:
+    def _parse_json_response(self, response: "_HTTPResponse") -> dict[str, Any]:
         """JSON body of a response, or OpenProjectAPIError for status >= 400."""
         text = response.text
         try:
@@ -187,9 +188,9 @@ class Transport:
         method: str,
         url: str,
         *,
-        headers: Optional[Dict[str, str]] = None,
+        headers: dict[str, str] | None = None,
         allow_redirects: bool = True,
-        timeout: Optional[float] = None,
+        timeout: float | None = None,
         **body: Any,
     ) -> "_HTTPResponse":
         """The single HTTP path: every request of the client goes through here.
@@ -210,7 +211,7 @@ class Transport:
                 including timeouts
         """
         session = await self._get_session()
-        params: Dict[str, Any] = {
+        params: dict[str, Any] = {
             "method": method,
             "url": url,
             "allow_redirects": allow_redirects,
@@ -235,7 +236,7 @@ class Transport:
             raise TransportError(f"Network error accessing {url}: {reason}") from e
 
     @staticmethod
-    def _describe_api_error(error: Dict[str, Any]) -> str:
+    def _describe_api_error(error: dict[str, Any]) -> str:
         """One line for an OpenProject error object: message, identifier, attribute."""
         message = error.get("message") or "Unknown error"
         identifier = str(error.get("errorIdentifier") or "").rsplit(":", 1)[-1]
@@ -296,7 +297,7 @@ class Transport:
 
         return base_msg
 
-    async def get_api_spec(self) -> Dict[str, Any]:
+    async def get_api_spec(self) -> dict[str, Any]:
         """
         The server's OpenAPI description (``/api/v3/spec.json``).
 
@@ -305,7 +306,7 @@ class Transport:
         """
         return await self._request("GET", "/spec.json")
 
-    async def test_connection(self) -> Dict[str, Any]:
+    async def test_connection(self) -> dict[str, Any]:
         """Test the API connection and authentication"""
         logger.info("Testing API connection...")
         return await self._request("GET", "")
@@ -315,9 +316,9 @@ class Transport:
         endpoint: str,
         read_current: Callable[[], Awaitable[Mapping[str, Any]]],
         payload: Mapping[str, Any],
-        current: Optional[Mapping[str, Any]] = None,
+        current: Mapping[str, Any] | None = None,
         retries: int = 1,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         PATCH a resource with OpenProject's optimistic locking.
 
@@ -357,7 +358,7 @@ class Transport:
 
     async def _get_all_pages(
         self, endpoint: str, max_items: int = 1000, page_size: int = 100
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         GET every page of a collection endpoint and merge the elements.
 
@@ -376,9 +377,9 @@ class Transport:
             lower than ``total`` only when ``max_items`` was reached.
         """
         separator = "&" if "?" in endpoint else "?"
-        elements: List[Dict[str, Any]] = []
+        elements: list[dict[str, Any]] = []
         seen_ids: set[Any] = set()
-        total: Optional[int] = None
+        total: int | None = None
         page = 1
 
         while True:
@@ -408,7 +409,7 @@ class Transport:
             "count": len(elements),
         }
 
-    async def get_by_href(self, href: str) -> Dict[str, Any]:
+    async def get_by_href(self, href: str) -> dict[str, Any]:
         """
         GET a resource by the href found in an API response's ``_links``.
 

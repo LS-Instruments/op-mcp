@@ -54,10 +54,10 @@ def _check(value, hint, path):
         return 1 + sum(
             _check(value[k], hints[k], f"{path}.{k}") for k in hints if k in value
         )
-    if origin in (list, typing.List):
+    if origin in (list, list):
         assert isinstance(value, list), f"{path}: expected a list, got {value!r}"
         return 1 + sum(_check(v, args[0], f"{path}[{i}]") for i, v in enumerate(value))
-    if origin in (dict, typing.Dict):
+    if origin in (dict, dict):
         assert isinstance(value, dict), f"{path}: expected an object, got {value!r}"
         return 1
     if hint is bool:

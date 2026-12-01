@@ -1,6 +1,6 @@
 """Project management tools."""
 
-from typing import Annotated, Any, Dict, List, Optional, Union
+from typing import Annotated, Any
 
 from pydantic import Field
 
@@ -21,7 +21,7 @@ async def list_projects(
     active_only: bool = True,
     show_hierarchy: bool = False,
     name_contains: Annotated[
-        Optional[str],
+        str | None,
         Field(
             description="Only projects whose name or identifier contains this "
             "text (case-insensitive). Use it to resolve a project by name."
@@ -61,7 +61,7 @@ async def list_projects(
         return f"❌ Failed to list projects: {str(e)}"
 
 
-def _parent_id(project: dict[str, Any]) -> Optional[int]:
+def _parent_id(project: dict[str, Any]) -> int | None:
     """Return the parent project ID from a project's _links, or None."""
     href = (project.get("_links", {}).get("parent") or {}).get("href")
     if not href:
@@ -72,7 +72,7 @@ def _parent_id(project: dict[str, Any]) -> Optional[int]:
         return None
 
 
-def _format_project_hierarchy(projects: list[Any], total: Optional[int] = None) -> str:
+def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> str:
     """Format projects in hierarchical structure.
 
     A project whose parent is not in the result set (filtered out, inactive, or
@@ -89,7 +89,7 @@ def _format_project_hierarchy(projects: list[Any], total: Optional[int] = None) 
         return "No projects found."
 
     ids_present = {p.get("id") for p in projects}
-    children_map: Dict[Any, List[Dict[str, Any]]] = {}
+    children_map: dict[Any, list[dict[str, Any]]] = {}
     root_projects = []
 
     for project in projects:
@@ -101,7 +101,7 @@ def _format_project_hierarchy(projects: list[Any], total: Optional[int] = None) 
 
     shown: set[Any] = set()
 
-    def format_tree(project: Dict[str, Any], indent: int = 0) -> str:
+    def format_tree(project: dict[str, Any], indent: int = 0) -> str:
         if project.get("id") in shown:  # guard against cycles
             return ""
         shown.add(project.get("id"))
@@ -127,7 +127,7 @@ def _format_project_hierarchy(projects: list[Any], total: Optional[int] = None) 
 @mcp.tool
 async def get_project(
     project_id: Annotated[
-        Union[int, str],
+        int | str,
         Field(
             description="Numeric project ID, or the project's identifier "
             "(e.g. 'tasks'). The identifier is unique, unlike the name."
@@ -192,15 +192,13 @@ async def create_project(
             max_length=100,
         ),
     ],
-    description: Annotated[
-        Optional[str], Field(description="Project description")
-    ] = None,
+    description: Annotated[str | None, Field(description="Project description")] = None,
     public: Annotated[
-        Optional[bool], Field(description="Whether project is public")
+        bool | None, Field(description="Whether project is public")
     ] = None,
-    status: Annotated[Optional[str], Field(description="Project status")] = None,
+    status: Annotated[str | None, Field(description="Project status")] = None,
     parent_id: Annotated[
-        Optional[int], Field(description="Parent project ID for sub-projects", gt=0)
+        int | None, Field(description="Parent project ID for sub-projects", gt=0)
     ] = None,
 ) -> str:
     """Create a new project.
@@ -219,7 +217,7 @@ async def create_project(
     try:
         client = get_client()
 
-        data: Dict[str, Any] = {
+        data: dict[str, Any] = {
             "name": name,
             "identifier": identifier,
         }
@@ -263,10 +261,10 @@ async def add_subproject(
         ),
     ],
     description: Annotated[
-        Optional[str], Field(description="Subproject description")
+        str | None, Field(description="Subproject description")
     ] = None,
     public: Annotated[
-        Optional[bool], Field(description="Whether subproject is public")
+        bool | None, Field(description="Whether subproject is public")
     ] = None,
 ) -> str:
     """Add a subproject to an existing project.
@@ -382,22 +380,22 @@ async def get_subprojects(parent_id: int) -> str:
 async def update_project(
     project_id: Annotated[int, Field(description="Project ID to update", gt=0)],
     name: Annotated[
-        Optional[str],
+        str | None,
         Field(description="New project name", min_length=1, max_length=255),
     ] = None,
     identifier: Annotated[
-        Optional[str],
+        str | None,
         Field(description="New project identifier", min_length=1, max_length=100),
     ] = None,
     description: Annotated[
-        Optional[str], Field(description="New project description")
+        str | None, Field(description="New project description")
     ] = None,
     public: Annotated[
-        Optional[bool], Field(description="Whether project is public")
+        bool | None, Field(description="Whether project is public")
     ] = None,
-    status: Annotated[Optional[str], Field(description="New project status")] = None,
+    status: Annotated[str | None, Field(description="New project status")] = None,
     parent_id: Annotated[
-        Optional[int], Field(description="New parent project ID", gt=0)
+        int | None, Field(description="New parent project ID", gt=0)
     ] = None,
 ) -> str:
     """Update an existing project.
@@ -408,7 +406,7 @@ async def update_project(
     try:
         client = get_client()
 
-        update_data: Dict[str, Any] = {}
+        update_data: dict[str, Any] = {}
 
         if name is not None:
             update_data["name"] = name

@@ -1,6 +1,6 @@
 """Time entry management tools for time tracking."""
 
-from typing import Annotated, Any, Dict, Optional
+from typing import Annotated, Any
 
 from pydantic import Field
 
@@ -15,10 +15,10 @@ from src.utils.paging import truncation_warning
 
 @mcp.tool
 async def list_time_entries(
-    work_package_id: Optional[int] = None,
-    user_id: Optional[int] = None,
-    from_date: Optional[str] = None,
-    to_date: Optional[str] = None,
+    work_package_id: int | None = None,
+    user_id: int | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
 ) -> str:
     """List time entries with optional filters.
 
@@ -97,9 +97,9 @@ async def create_time_entry(
             gt=0,
         ),
     ],
-    comment: Annotated[Optional[str], Field(description="Optional comment")] = None,
+    comment: Annotated[str | None, Field(description="Optional comment")] = None,
     user_id: Annotated[
-        Optional[int],
+        int | None,
         Field(
             gt=0,
             description="Log the time on behalf of this user (defaults to the "
@@ -172,16 +172,12 @@ async def create_time_entry(
 @mcp.tool
 async def update_time_entry(
     time_entry_id: Annotated[int, Field(description="Time entry ID to update", gt=0)],
-    hours: Annotated[
-        Optional[float], Field(description="New hours spent", gt=0)
-    ] = None,
-    spent_on: Annotated[
-        Optional[str], Field(description="New date (YYYY-MM-DD)")
-    ] = None,
+    hours: Annotated[float | None, Field(description="New hours spent", gt=0)] = None,
+    spent_on: Annotated[str | None, Field(description="New date (YYYY-MM-DD)")] = None,
     activity_id: Annotated[
-        Optional[int], Field(description="New activity ID", gt=0)
+        int | None, Field(description="New activity ID", gt=0)
     ] = None,
-    comment: Annotated[Optional[str], Field(description="New comment")] = None,
+    comment: Annotated[str | None, Field(description="New comment")] = None,
 ) -> str:
     """Update an existing time entry.
 
@@ -191,7 +187,7 @@ async def update_time_entry(
     try:
         client = get_client()
 
-        update_data: Dict[str, Any] = {}
+        update_data: dict[str, Any] = {}
 
         if hours is not None:
             update_data["hours"] = str(hours)
@@ -250,8 +246,8 @@ async def delete_time_entry(time_entry_id: int) -> str:
 
 @mcp.tool
 async def list_time_entry_activities(
-    work_package_id: Optional[int] = None,
-    project_id: Optional[int] = None,
+    work_package_id: int | None = None,
+    project_id: int | None = None,
 ) -> str:
     """List the time entry activities OpenProject allows, with their IDs.
 

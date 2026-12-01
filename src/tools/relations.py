@@ -1,6 +1,6 @@
 """Work package relation management tools (follows, blocks, relates, etc.)."""
 
-from typing import Annotated, Any, Dict, Optional
+from typing import Annotated, Any
 
 from pydantic import Field
 
@@ -22,10 +22,10 @@ async def create_work_package_relation(
         ),
     ],
     lag: Annotated[
-        Optional[int], Field(description="Lag in working days (for precedes/follows)")
+        int | None, Field(description="Lag in working days (for precedes/follows)")
     ] = None,
     description: Annotated[
-        Optional[str], Field(description="Relation description")
+        str | None, Field(description="Relation description")
     ] = None,
 ) -> str:
     """Create a relation between two work packages.
@@ -174,8 +174,8 @@ async def get_work_package_relation(relation_id: int) -> str:
 @mcp.tool
 async def update_work_package_relation(
     relation_id: Annotated[int, Field(description="Relation ID to update", gt=0)],
-    lag: Annotated[Optional[int], Field(description="New lag in working days")] = None,
-    description: Annotated[Optional[str], Field(description="New description")] = None,
+    lag: Annotated[int | None, Field(description="New lag in working days")] = None,
+    description: Annotated[str | None, Field(description="New description")] = None,
 ) -> str:
     """Update a work package relation (modify lag or description).
 
@@ -185,7 +185,7 @@ async def update_work_package_relation(
     try:
         client = get_client()
 
-        update_data: Dict[str, Any] = {}
+        update_data: dict[str, Any] = {}
 
         if lag is not None:
             update_data["lag"] = lag

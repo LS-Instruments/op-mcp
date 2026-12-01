@@ -6,7 +6,6 @@ ValueError with a message for the user.
 """
 
 from datetime import date, timedelta
-from typing import List, Optional
 
 from src.services.filters import (
     OPEN,
@@ -23,7 +22,7 @@ from src.services.filters import (
 HIGH_PRIORITY_ID = 3
 
 
-def _percentage_filters(minimum: Optional[int], maximum: Optional[int]) -> List[Filter]:
+def _percentage_filters(minimum: int | None, maximum: int | None) -> list[Filter]:
     for name, value in (
         ("percentage_done_min", minimum),
         ("percentage_done_max", maximum),
@@ -43,23 +42,23 @@ def _percentage_filters(minimum: Optional[int], maximum: Optional[int]) -> List[
 def list_filters(
     *,
     active_only: bool = True,
-    status_ids: Optional[str] = None,
+    status_ids: str | None = None,
     overdue_only: bool = False,
-    assignee_id: Optional[int] = None,
+    assignee_id: int | None = None,
     unassigned_only: bool = False,
-    priority_ids: Optional[str] = None,
-    type_ids: Optional[str] = None,
-    version_ids: Optional[str] = None,
-    due_before: Optional[str] = None,
-    due_after: Optional[str] = None,
-    created_after: Optional[str] = None,
-    updated_after: Optional[str] = None,
-    percentage_done_min: Optional[int] = None,
-    percentage_done_max: Optional[int] = None,
-    author_id: Optional[int] = None,
-    parent_id: Optional[int] = None,
+    priority_ids: str | None = None,
+    type_ids: str | None = None,
+    version_ids: str | None = None,
+    due_before: str | None = None,
+    due_after: str | None = None,
+    created_after: str | None = None,
+    updated_after: str | None = None,
+    percentage_done_min: int | None = None,
+    percentage_done_max: int | None = None,
+    author_id: int | None = None,
+    parent_id: int | None = None,
     no_parent_only: bool = False,
-) -> List[Filter]:
+) -> list[Filter]:
     """Filters for list_work_packages.
 
     Precedence: status_ids over overdue_only over active_only (blank
@@ -74,21 +73,21 @@ def list_filters(
         status_filter = status(active_only)
 
     if unassigned_only:
-        assignee_filter: Optional[Filter] = where("assignee", "!*")
+        assignee_filter: Filter | None = where("assignee", "!*")
     elif assignee_id:
         assignee_filter = where("assignee", "=", [assignee_id])
     else:
         assignee_filter = None
 
     if overdue_only:
-        due_filter: Optional[Filter] = OVERDUE
+        due_filter: Filter | None = OVERDUE
     elif due_before or due_after:
         due_filter = between("dueDate", due_after, due_before)
     else:
         due_filter = None
 
     if no_parent_only:
-        parent_filter: Optional[Filter] = where("parent", "!*")
+        parent_filter: Filter | None = where("parent", "!*")
     elif parent_id:
         parent_filter = where("parent", "=", [parent_id])
     else:
@@ -113,20 +112,20 @@ def list_filters(
     ]
 
 
-def search_filters(query: str, active_only: bool = True) -> List[Filter]:
+def search_filters(query: str, active_only: bool = True) -> list[Filter]:
     """Filters for search_work_packages: subject or ID contains ``query``."""
     return [where("subjectOrId", "**", [query.strip()]), status(active_only)]
 
 
-def _assignee(assignee_id: Optional[int]) -> Optional[Filter]:
+def _assignee(assignee_id: int | None) -> Filter | None:
     return where("assignee", "=", [assignee_id]) if assignee_id else None
 
 
 def overdue_filters(
-    assignee_id: Optional[int] = None,
-    priority_ids: Optional[str] = None,
-    type_ids: Optional[str] = None,
-) -> List[Filter]:
+    assignee_id: int | None = None,
+    priority_ids: str | None = None,
+    type_ids: str | None = None,
+) -> list[Filter]:
     """Open work due before today."""
     return compact(
         OPEN,
@@ -140,9 +139,9 @@ def overdue_filters(
 def due_soon_filters(
     days: int,
     today: date,
-    assignee_id: Optional[int] = None,
-    priority_ids: Optional[str] = None,
-) -> List[Filter]:
+    assignee_id: int | None = None,
+    priority_ids: str | None = None,
+) -> list[Filter]:
     """Open work due from ``today`` up to ``days`` days later (both included)."""
     target = today + timedelta(days=days)
     return compact(
@@ -155,9 +154,9 @@ def due_soon_filters(
 
 def unassigned_filters(
     active_only: bool = True,
-    priority_ids: Optional[str] = None,
-    type_ids: Optional[str] = None,
-) -> List[Filter]:
+    priority_ids: str | None = None,
+    type_ids: str | None = None,
+) -> list[Filter]:
     """Work nobody is assigned to."""
     return compact(
         where("assignee", "!*"),
@@ -170,9 +169,9 @@ def unassigned_filters(
 def created_recently_filters(
     days: int,
     active_only: bool = True,
-    assignee_id: Optional[int] = None,
-    type_ids: Optional[str] = None,
-) -> List[Filter]:
+    assignee_id: int | None = None,
+    type_ids: str | None = None,
+) -> list[Filter]:
     """Work created in the last ``days`` days."""
     return compact(
         where("createdAt", "<t", [days]),
@@ -184,9 +183,9 @@ def created_recently_filters(
 
 def high_priority_filters(
     active_only: bool = True,
-    assignee_id: Optional[int] = None,
-    type_ids: Optional[str] = None,
-) -> List[Filter]:
+    assignee_id: int | None = None,
+    type_ids: str | None = None,
+) -> list[Filter]:
     """Work with the "High" priority."""
     return compact(
         where("priority", "=", [HIGH_PRIORITY_ID]),
@@ -199,8 +198,8 @@ def high_priority_filters(
 def nearly_complete_filters(
     min_percentage: int,
     active_only: bool = True,
-    assignee_id: Optional[int] = None,
-) -> List[Filter]:
+    assignee_id: int | None = None,
+) -> list[Filter]:
     """Work at least ``min_percentage`` percent complete."""
     return compact(
         where("percentageDone", ">=", [min_percentage]),

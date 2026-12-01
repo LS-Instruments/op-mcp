@@ -2,7 +2,7 @@
 
 import json
 import logging
-from typing import Any, Dict, Optional, Union, cast
+from typing import Any, cast
 from urllib.parse import quote
 
 from src.api.transport import Transport, normalize_collection
@@ -16,9 +16,9 @@ class ProjectsGateway(Transport):
 
     async def get_projects(
         self,
-        filters: Optional[str] = None,
-        offset: Optional[int] = None,
-        page_size: Optional[int] = None,
+        filters: str | None = None,
+        offset: int | None = None,
+        page_size: int | None = None,
     ) -> Collection[Project]:
         """
         Retrieve one page of projects.
@@ -53,7 +53,7 @@ class ProjectsGateway(Transport):
 
     async def get_all_projects(
         self,
-        filters: Optional[str] = None,
+        filters: str | None = None,
         max_items: int = 1000,
         page_size: int = 100,
     ) -> Collection[Project]:
@@ -76,7 +76,7 @@ class ProjectsGateway(Transport):
             await self._get_all_pages(endpoint, max_items, page_size),
         )
 
-    async def get_project(self, project_id: Union[int, str]) -> Project:
+    async def get_project(self, project_id: int | str) -> Project:
         """
         Retrieve a specific project by numeric ID or identifier.
 
@@ -91,7 +91,7 @@ class ProjectsGateway(Transport):
             await self._request("GET", f"/projects/{quote(str(project_id), safe='')}"),
         )
 
-    async def create_project(self, data: Dict[str, Any]) -> Project:
+    async def create_project(self, data: dict[str, Any]) -> Project:
         """
         Create a new project.
 
@@ -124,7 +124,7 @@ class ProjectsGateway(Transport):
 
         return cast(Project, await self._request("POST", "/projects", payload))
 
-    async def update_project(self, project_id: int, data: Dict[str, Any]) -> Project:
+    async def update_project(self, project_id: int, data: dict[str, Any]) -> Project:
         """
         Update an existing project.
 
@@ -135,7 +135,7 @@ class ProjectsGateway(Transport):
         Returns:
             Dict: Updated project data
         """
-        payload: Dict[str, Any] = {}
+        payload: dict[str, Any] = {}
 
         # Add fields to update
         if "name" in data:
@@ -192,7 +192,7 @@ class ProjectsGateway(Transport):
         return await self.get_all_projects(filters)
 
     async def validate_parent_project(
-        self, parent_id: int, child_id: Optional[int] = None
+        self, parent_id: int, child_id: int | None = None
     ) -> bool:
         """
         Validate if a project can be a parent.

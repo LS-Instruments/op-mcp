@@ -2,7 +2,8 @@
 
 import json
 import logging
-from typing import Any, Dict, Mapping, Optional, Union, cast
+from collections.abc import Mapping
+from typing import Any, cast
 from urllib.parse import quote
 
 from src.api.transport import Transport, normalize_collection
@@ -16,10 +17,10 @@ class WorkPackagesGateway(Transport):
 
     async def get_work_packages(
         self,
-        project_id: Optional[int] = None,
-        filters: Optional[str] = None,
-        offset: Optional[int] = None,
-        page_size: Optional[int] = None,
+        project_id: int | None = None,
+        filters: str | None = None,
+        offset: int | None = None,
+        page_size: int | None = None,
     ) -> Collection[WorkPackage]:
         """
         Retrieve work packages.
@@ -69,7 +70,7 @@ class WorkPackagesGateway(Transport):
             WorkPackage, await self._request("GET", f"/work_packages/{work_package_id}")
         )
 
-    async def create_work_package(self, data: Dict[str, Any]) -> WorkPackage:
+    async def create_work_package(self, data: dict[str, Any]) -> WorkPackage:
         """
         Create a new work package.
 
@@ -80,7 +81,7 @@ class WorkPackagesGateway(Transport):
             Dict: Created work package data
         """
         # Prepare initial payload for form
-        form_payload: Dict[str, Any] = {"_links": {}}
+        form_payload: dict[str, Any] = {"_links": {}}
 
         # Set required links
         if "project" in data:
@@ -147,7 +148,7 @@ class WorkPackagesGateway(Transport):
         return cast(WorkPackage, await self._request("POST", "/work_packages", payload))
 
     @staticmethod
-    def _build_wp_payload(data: Mapping[str, Any]) -> Dict[str, Any]:
+    def _build_wp_payload(data: Mapping[str, Any]) -> dict[str, Any]:
         """
         Translate tool-level work package fields into an API v3 request body.
 
@@ -161,8 +162,8 @@ class WorkPackagesGateway(Transport):
         Returns:
             Dict: Request body (plain attributes plus ``_links``)
         """
-        payload: Dict[str, Any] = {}
-        links: Dict[str, Any] = {}
+        payload: dict[str, Any] = {}
+        links: dict[str, Any] = {}
 
         link_fields = {
             "type_id": ("type", "types"),
@@ -214,7 +215,7 @@ class WorkPackagesGateway(Transport):
         self,
         work_package_id: int,
         data: Mapping[str, Any],
-        current: Optional[Mapping[str, Any]] = None,
+        current: Mapping[str, Any] | None = None,
     ) -> WorkPackage:
         """
         Update an existing work package.
@@ -242,9 +243,9 @@ class WorkPackagesGateway(Transport):
     async def get_work_package_form(
         self,
         work_package_id: int,
-        changes: Optional[Mapping[str, Any]] = None,
-        current: Optional[Mapping[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        changes: Mapping[str, Any] | None = None,
+        current: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """
         Fetch the edit form of a work package, optionally with proposed changes.
 
@@ -271,8 +272,8 @@ class WorkPackagesGateway(Transport):
         )
 
     async def get_create_form(
-        self, project_id: Union[int, str], changes: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
+        self, project_id: int | str, changes: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """
         Fetch the create form for a new work package in a project.
 
@@ -304,7 +305,7 @@ class WorkPackagesGateway(Transport):
 
     async def add_work_package_comment(
         self, work_package_id: int, comment: str, internal: bool = False
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Add a comment/activity to a work package.
 
@@ -316,7 +317,7 @@ class WorkPackagesGateway(Transport):
         Returns:
             Dict: API response containing the created activity
         """
-        payload: Dict[str, Any] = {"comment": {"format": "markdown", "raw": comment}}
+        payload: dict[str, Any] = {"comment": {"format": "markdown", "raw": comment}}
 
         if internal:
             payload["internal"] = internal
@@ -325,7 +326,7 @@ class WorkPackagesGateway(Transport):
             "POST", f"/work_packages/{work_package_id}/activities", payload
         )
 
-    async def get_work_package_activities(self, work_package_id: int) -> Dict[str, Any]:
+    async def get_work_package_activities(self, work_package_id: int) -> dict[str, Any]:
         """
         Retrieve activities (comments, changes) for a work package.
 
@@ -390,8 +391,8 @@ class WorkPackagesGateway(Transport):
         self,
         parent_id: int,
         include_descendants: bool = False,
-        offset: Optional[int] = None,
-        page_size: Optional[int] = None,
+        offset: int | None = None,
+        page_size: int | None = None,
     ) -> Collection[WorkPackage]:
         """
         List all child work packages of a parent.

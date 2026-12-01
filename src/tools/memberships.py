@@ -1,6 +1,6 @@
 """Membership management tools."""
 
-from typing import Annotated, Any, Dict, List, Optional
+from typing import Annotated, Any
 
 from pydantic import Field
 
@@ -11,7 +11,7 @@ from src.utils.paging import truncation_warning
 
 @mcp.tool
 async def list_memberships(
-    project_id: Optional[int] = None, user_id: Optional[int] = None
+    project_id: int | None = None, user_id: int | None = None
 ) -> str:
     """List memberships (project members).
 
@@ -116,22 +116,20 @@ async def get_membership(membership_id: int) -> str:
 async def create_membership(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
     user_id: Annotated[
-        Optional[int],
+        int | None,
         Field(description="User ID (required if group_id not provided)", gt=0),
     ] = None,
     group_id: Annotated[
-        Optional[int],
+        int | None,
         Field(description="Group ID (required if user_id not provided)", gt=0),
     ] = None,
-    role_ids: Annotated[
-        Optional[List[int]], Field(description="List of role IDs")
-    ] = None,
+    role_ids: Annotated[list[int] | None, Field(description="List of role IDs")] = None,
     role_id: Annotated[
-        Optional[int],
+        int | None,
         Field(description="Single role ID (alternative to role_ids)", gt=0),
     ] = None,
     notification_message: Annotated[
-        Optional[str], Field(description="Optional notification message")
+        str | None, Field(description="Optional notification message")
     ] = None,
 ) -> str:
     """Create a new membership (add user/group to project).
@@ -149,7 +147,7 @@ async def create_membership(
     try:
         client = get_client()
 
-        data: Dict[str, Any] = {"project_id": project_id}
+        data: dict[str, Any] = {"project_id": project_id}
 
         # Add user or group
         if user_id:
@@ -194,14 +192,14 @@ async def create_membership(
 async def update_membership(
     membership_id: Annotated[int, Field(description="Membership ID to update", gt=0)],
     role_ids: Annotated[
-        Optional[List[int]], Field(description="New list of role IDs")
+        list[int] | None, Field(description="New list of role IDs")
     ] = None,
     role_id: Annotated[
-        Optional[int],
+        int | None,
         Field(description="Single role ID (alternative to role_ids)", gt=0),
     ] = None,
     notification_message: Annotated[
-        Optional[str], Field(description="Optional notification message")
+        str | None, Field(description="Optional notification message")
     ] = None,
 ) -> str:
     """Update an existing membership (change roles).
@@ -212,7 +210,7 @@ async def update_membership(
     try:
         client = get_client()
 
-        update_data: Dict[str, Any] = {}
+        update_data: dict[str, Any] = {}
 
         if role_ids:
             update_data["role_ids"] = role_ids

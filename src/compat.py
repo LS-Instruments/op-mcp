@@ -19,7 +19,7 @@ Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
 
 import json
 import re
-from typing import Any, Dict, FrozenSet, List, Optional, Tuple
+from typing import Any
 
 from src.api.types import Collection, TimeEntry
 from src.client import FeatureUnavailable as FeatureUnavailable  # re-exported
@@ -32,14 +32,14 @@ NEWEST_TESTED_MAJOR = 17
 
 # Features newer than the oldest supported version:
 # feature -> (minimum version, label, endpoint that proves the server offers it).
-FEATURES: Dict[str, Tuple[Tuple[int, int], str, str]] = {
+FEATURES: dict[str, tuple[tuple[int, int], str, str]] = {
     "sprints": ((17, 3), "Sprints and backlogs", "/api/v3/sprints"),
 }
 
-Version = Tuple[int, ...]
+Version = tuple[int, ...]
 
 
-def parse_version(text: Optional[str]) -> Optional[Version]:
+def parse_version(text: str | None) -> Version | None:
     """ "17.9.8" -> (17, 9, 8); None for missing or unparseable values."""
     numbers = re.findall(r"\d+", text or "")
     return tuple(int(n) for n in numbers[:3]) if numbers else None
@@ -48,7 +48,7 @@ def parse_version(text: Optional[str]) -> Optional[Version]:
 _CACHE_ATTR = "_compat_cache"
 
 
-def _cache(client: Any) -> Dict[str, Any]:
+def _cache(client: Any) -> dict[str, Any]:
     cache = getattr(client, _CACHE_ATTR, None)
     if cache is None:
         cache = {}
@@ -59,7 +59,7 @@ def _cache(client: Any) -> Dict[str, Any]:
     return cache
 
 
-async def server_version(client: Any) -> Optional[str]:
+async def server_version(client: Any) -> str | None:
     """The server's OpenProject version (``coreVersion`` of the API root), once per client.
 
     Returns None when the server doesn't report it to this API key. A failed
@@ -69,11 +69,11 @@ async def server_version(client: Any) -> Optional[str]:
     if "core_version" not in cache:
         root = await client.test_connection()
         cache["core_version"] = root.get("coreVersion") or None
-    version: Optional[str] = cache["core_version"]
+    version: str | None = cache["core_version"]
     return version
 
 
-async def api_paths(client: Any) -> Optional[FrozenSet[str]]:
+async def api_paths(client: Any) -> frozenset[str] | None:
     """The endpoint paths the server's OpenAPI spec lists, once per client.
 
     Works for non-admin keys, unlike the version. Returns None when the spec
@@ -82,7 +82,7 @@ async def api_paths(client: Any) -> Optional[FrozenSet[str]]:
     """
     cache = _cache(client)
     if "api_paths" in cache:
-        cached: Optional[FrozenSet[str]] = cache["api_paths"]
+        cached: frozenset[str] | None = cache["api_paths"]
         return cached
     try:
         spec = await client.get_api_spec()
@@ -98,18 +98,18 @@ async def api_paths(client: Any) -> Optional[FrozenSet[str]]:
     return result
 
 
-async def has_endpoint(client: Any, path: str) -> Optional[bool]:
+async def has_endpoint(client: Any, path: str) -> bool | None:
     """Whether the server offers ``path`` (e.g. "/api/v3/sprints"); None if unknown."""
     paths = await api_paths(client)
     return None if paths is None else path in paths
 
 
-def remember_version(client: Any, version: Optional[str]) -> None:
+def remember_version(client: Any, version: str | None) -> None:
     """Store a version already read from the API root (e.g. by test_connection)."""
     _cache(client)["core_version"] = version or None
 
 
-def support_warning(version: Optional[str]) -> Optional[str]:
+def support_warning(version: str | None) -> str | None:
     """A warning when the version is outside the supported range, else None."""
     parsed = parse_version(version)
     if parsed is None:
@@ -154,9 +154,7 @@ async def require(client: Any, feature: str) -> None:
         )
 
 
-async def explain_unavailable(
-    client: Any, feature: str, exc: Exception
-) -> Optional[str]:
+async def explain_unavailable(client: Any, feature: str, exc: Exception) -> str | None:
     """A clear message for a 404 that likely means ``feature`` is missing, else None.
 
     Fallback for when the version is unknown: OpenProject hides ``coreVersion``
@@ -187,7 +185,7 @@ def _is_rejected_query(exc: Exception) -> bool:
     return isinstance(exc, ValidationError)
 
 
-def _time_entry_wp_filters(variant: str, work_package_id: int) -> List[Dict[str, Any]]:
+def _time_entry_wp_filters(variant: str, work_package_id: int) -> list[dict[str, Any]]:
     if variant == "entity":  # OpenProject 16+
         return [
             {"entity_type": {"operator": "=", "values": ["WorkPackage"]}},
@@ -199,7 +197,7 @@ def _time_entry_wp_filters(variant: str, work_package_id: int) -> List[Dict[str,
 
 
 async def get_time_entries_for_work_package(
-    client: Any, work_package_id: int, other_filters: List[Dict[str, Any]]
+    client: Any, work_package_id: int, other_filters: list[dict[str, Any]]
 ) -> Collection[TimeEntry]:
     """Time entries of one work package, using whichever filter the server supports.
 
@@ -221,7 +219,7 @@ async def get_time_entries_for_work_package(
     if preferred:
         variants += [v for v in ("entity", "work_package") if v != preferred]
 
-    first_error: Optional[Exception] = None
+    first_error: Exception | None = None
     for variant in variants:
         filters = _time_entry_wp_filters(variant, work_package_id) + other_filters
         try:

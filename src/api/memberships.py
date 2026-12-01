@@ -2,7 +2,7 @@
 
 import json
 import logging
-from typing import Any, Dict, Optional, cast
+from typing import Any, cast
 from urllib.parse import quote
 
 from src.api.transport import Transport
@@ -16,8 +16,8 @@ class MembershipsGateway(Transport):
 
     async def get_memberships(
         self,
-        project_id: Optional[int] = None,
-        user_id: Optional[int] = None,
+        project_id: int | None = None,
+        user_id: int | None = None,
         max_items: int = 1000,
     ) -> Collection[Membership]:
         """
@@ -63,7 +63,7 @@ class MembershipsGateway(Transport):
             Membership, await self._request("GET", f"/memberships/{membership_id}")
         )
 
-    async def create_membership(self, data: Dict[str, Any]) -> Membership:
+    async def create_membership(self, data: dict[str, Any]) -> Membership:
         """
         Create a new membership.
 
@@ -74,7 +74,7 @@ class MembershipsGateway(Transport):
             Dict: Created membership data
         """
         # Prepare payload
-        payload: Dict[str, Any] = {"_links": {}}
+        payload: dict[str, Any] = {"_links": {}}
 
         # Set required fields
         if "project_id" in data:
@@ -101,7 +101,7 @@ class MembershipsGateway(Transport):
         return cast(Membership, await self._request("POST", "/memberships", payload))
 
     async def update_membership(
-        self, membership_id: int, data: Dict[str, Any]
+        self, membership_id: int, data: dict[str, Any]
     ) -> Membership:
         """
         Update an existing membership.
@@ -113,7 +113,7 @@ class MembershipsGateway(Transport):
         Returns:
             Dict: Updated membership data
         """
-        payload: Dict[str, Any] = {}
+        payload: dict[str, Any] = {}
 
         # Add fields to update
         if "role_ids" in data:

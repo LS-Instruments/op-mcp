@@ -7,8 +7,9 @@ Main server file that initializes FastMCP and registers all tools.
 import logging
 import os
 import sys
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator, Optional
+from typing import Optional
 
 from fastmcp import FastMCP
 
@@ -40,10 +41,10 @@ logger = logging.getLogger(__name__)
 # The OpenProject client used by all tools. Not created at import: get_client()
 # builds it from the settings on first use (normally at server startup, see
 # _lifespan), and set_client() injects one (tests, embedding code).
-_client: Optional[OpenProjectClient] = None
+_client: OpenProjectClient | None = None
 
 
-def create_client(settings: Optional[Settings] = None) -> OpenProjectClient:
+def create_client(settings: Settings | None = None) -> OpenProjectClient:
     """A new OpenProjectClient from the settings (environment / .env)."""
     settings = settings or get_settings()
     client = OpenProjectClient(
@@ -67,7 +68,7 @@ def get_client() -> OpenProjectClient:
     return _client
 
 
-def set_client(client: Optional[OpenProjectClient]) -> None:
+def set_client(client: OpenProjectClient | None) -> None:
     """Use ``client`` for all tools (None: create one from the settings on next use)."""
     global _client
     _client = client

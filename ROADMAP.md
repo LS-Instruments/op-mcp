@@ -152,7 +152,7 @@ scheduled before Wave 3.
 | **P0** | ~~**Make it installable:**~~ **Done (#48):** the `op-mcp` distribution and command, the `openproject_mcp` package, one CLI with `--transport`. Originally: rename to an importable package `openproject_mcp/`; add `[project.scripts]` `op-mcp = "openproject_mcp.cli:main"`; **collapse the 3 entrypoints into one CLI with `--transport {stdio,http,sse}`**. Unblocks `uvx op-mcp` + clean MCP config. |
 | **P0** | **Single-source the version** (kill 1.0.0-vs-2.0.0); fill real authors + `[project.urls]`. |
 | **P1** | ~~**Rewrite the Dockerfile:**~~ **Done (#49):** multi-stage uv build from `uv.lock` on pinned `python:3.12.16-slim-trixie`, non-root UID 10001, `op-mcp --transport http` with `EXPOSE 8000` and a `HEALTHCHECK` on `GET /health`; CI builds and checks the image. Originally: multi-stage `uv` build, pinned `python:3.12-slim`, non-root `USER`, **HTTP** CMD + `EXPOSE` + `HEALTHCHECK /health`, install from lockfile. |
-| **P1** | **Release pipeline:** GH Actions on tag → build wheel → publish to **PyPI (OIDC/Trusted Publishing)** + push image to **GHCR**. |
+| **P1** | ~~**Release pipeline:**~~ **Done (#50):** `.github/workflows/release.yml` on `v*` tags: tests, wheel + sdist checks, image checks, then PyPI (Trusted Publishing, attestations) and GHCR (amd64 + arm64, provenance). Originally: GH Actions on tag → build wheel → publish to **PyPI (OIDC/Trusted Publishing)** + push image to **GHCR**. |
 | **P2** | Adopt **release-please / python-semantic-release** (Conventional Commits already in use) → auto tags + CHANGELOG; retire hand-maintained `requirements.txt` in favor of the lockfile. |
 
 ### E. Documentation

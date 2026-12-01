@@ -141,6 +141,57 @@ short:
   contract fixtures are recorded, and the oldest major drops out (README and
   `compat.py` included).
 
+## Releasing
+
+A release publishes the package to PyPI as `op-mcp` and the Docker image to
+GHCR as `ghcr.io/ls-instruments/op-mcp`. Pushing a version tag starts
+`.github/workflows/release.yml`, which does both (#50).
+
+1. **Set the version** in a pull request: `uv version 2.1.0` updates
+   `pyproject.toml` and `uv.lock`. Merge it as usual.
+2. **Tag the merge commit on `main`** and push the tag:
+
+   ```bash
+   git switch main && git pull
+   git tag -a v2.1.0 -m "op-mcp 2.1.0"
+   git push origin v2.1.0
+   ```
+
+3. **The workflow checks before it publishes.** The tag must be `v` plus the
+   version in `pyproject.toml`. It runs the tests, builds the wheel and sdist
+   and installs each, and builds the image and runs
+   `tests/test_docker_image.py` against it (plus an arm64 build). Only then
+   does it publish to PyPI (with attestations) and push the image for
+   linux/amd64 and linux/arm64 (with a provenance attestation). If any check
+   fails, nothing is published.
+4. **Image tags:** a final version gets `2.1.0`, `2.1`, `2` and `latest`. A
+   pre-release such as `2.1.0rc1` (tag `v2.1.0rc1`) gets only its own version.
+5. **If a publish job fails** (a registry outage, say), re-run that job from
+   the Actions page. PyPI never accepts a version twice: once a version is on
+   PyPI, a broken release is fixed with a new patch version, not a re-upload.
+
+To try the pipeline without publishing, run the Release workflow from the
+Actions tab (*Run workflow*). Pull requests that change `release.yml` do the
+same dry run.
+
+**One-time setup** (before the first release, #52):
+
+- **PyPI**, by an account that will own the project: add a *pending* Trusted
+  Publisher at <https://pypi.org/manage/account/publishing/> with project name
+  `op-mcp`, owner `LS-Instruments`, repository `openproject-mcp-server`,
+  workflow `release.yml` and environment `pypi`. The first upload creates the
+  project; no API token is ever stored.
+- **GitHub environment `pypi`** (Settings → Environments; it is created on the
+  first run otherwise): add yourself as a required reviewer if each PyPI
+  upload should be approved by hand. If you restrict its deployment branches,
+  allow the tags `v*`, or the publish job can't run.
+- **Tags** (optional): a tag ruleset for `v*` (Settings → Rules) limits who
+  can create a release tag, since pushing one publishes.
+- **GHCR:** the first push creates the `op-mcp` package as private. Make it
+  public in the organization's Packages → `op-mcp` → Package settings. The
+  image's `org.opencontainers.image.source` label links it to this
+  repository.
+
 ## Code from others
 
 If you bring in code someone else wrote (another fork, an upstream pull

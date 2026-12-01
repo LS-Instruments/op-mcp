@@ -1,0 +1,269 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "ancestors": [],
+      "categories": {
+       "href": "/api/v3/projects/3/categories"
+      },
+      "createWorkPackage": {
+       "href": "/api/v3/projects/3/work_packages/form",
+       "method": "post"
+      },
+      "createWorkPackageImmediately": {
+       "href": "/api/v3/projects/3/work_packages",
+       "method": "post"
+      },
+      "delete": {
+       "href": "/api/v3/projects/3",
+       "method": "delete"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+      },
+      "parent": {
+       "href": null
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/projects/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-cbbbeb30"
+      },
+      "status": {
+       "href": null
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/projects/3/types"
+      },
+      "update": {
+       "href": "/api/v3/projects/3/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/projects/3",
+       "method": "patch"
+      },
+      "versions": {
+       "href": "/api/v3/projects/3/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/projects/3/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-01T21:14:31.989Z",
+     "description": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "id": 3,
+     "identifier": "contract-cbbbeb30",
+     "name": "contract-cbbbeb30",
+     "public": false,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "updatedAt": "2026-12-01T21:14:32.064Z"
+    },
+    {
+     "_links": {
+      "ancestors": [],
+      "categories": {
+       "href": "/api/v3/projects/2/categories"
+      },
+      "createWorkPackage": {
+       "href": "/api/v3/projects/2/work_packages/form",
+       "method": "post"
+      },
+      "createWorkPackageImmediately": {
+       "href": "/api/v3/projects/2/work_packages",
+       "method": "post"
+      },
+      "delete": {
+       "href": "/api/v3/projects/2",
+       "method": "delete"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%5D"
+      },
+      "parent": {
+       "href": null
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/projects/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/2",
+       "title": "Scrum project"
+      },
+      "status": {
+       "href": "/api/v3/project_statuses/on_track",
+       "title": "On track"
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/projects/2/types"
+      },
+      "update": {
+       "href": "/api/v3/projects/2/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/projects/2",
+       "method": "patch"
+      },
+      "versions": {
+       "href": "/api/v3/projects/2/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/projects/2/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-01T21:13:46.412Z",
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">This is a short summary of the goals of this demo Scrum project.</p>",
+      "raw": "This is a short summary of the goals of this demo Scrum project."
+     },
+     "id": 2,
+     "identifier": "your-scrum-project",
+     "name": "Scrum project",
+     "public": true,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">All tasks are on schedule. The people involved know their tasks. The system is completely set up.</p>",
+      "raw": "All tasks are on schedule. The people involved know their tasks. The system is completely set up."
+     },
+     "updatedAt": "2026-12-01T21:14:32.064Z"
+    },
+    {
+     "_links": {
+      "ancestors": [],
+      "categories": {
+       "href": "/api/v3/projects/1/categories"
+      },
+      "createWorkPackage": {
+       "href": "/api/v3/projects/1/work_packages/form",
+       "method": "post"
+      },
+      "createWorkPackageImmediately": {
+       "href": "/api/v3/projects/1/work_packages",
+       "method": "post"
+      },
+      "delete": {
+       "href": "/api/v3/projects/1",
+       "method": "delete"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D"
+      },
+      "parent": {
+       "href": null
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/projects/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/1",
+       "title": "Demo project"
+      },
+      "status": {
+       "href": "/api/v3/project_statuses/on_track",
+       "title": "On track"
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/projects/1/types"
+      },
+      "update": {
+       "href": "/api/v3/projects/1/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/projects/1",
+       "method": "patch"
+      },
+      "versions": {
+       "href": "/api/v3/projects/1/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/projects/1/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-01T21:13:44.871Z",
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">This is a short summary of the goals of this demo project.</p>",
+      "raw": "This is a short summary of the goals of this demo project."
+     },
+     "id": 1,
+     "identifier": "demo-project",
+     "name": "Demo project",
+     "public": true,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">All tasks are on schedule. The people involved know their tasks. The system is completely set up.</p>",
+      "raw": "All tasks are on schedule. The people involved know their tasks. The system is completely set up."
+     },
+     "updatedAt": "2026-12-01T21:14:32.064Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/projects?filters=%5B%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/projects?filters=%5B%5D&offset=%7Boffset%7D&pageSize=5",
+    "templated": true
+   },
+   "representations": [
+    {
+     "href": "/projects.csv?filters=%5B%5D&offset=1&pageSize=5",
+     "identifier": "csv",
+     "title": "CSV",
+     "type": "text/csv"
+    },
+    {
+     "href": "/projects.xls?filters=%5B%5D&offset=1&pageSize=5",
+     "identifier": "xls",
+     "title": "XLS",
+     "type": "application/vnd.ms-excel"
+    }
+   ],
+   "self": {
+    "href": "/api/v3/projects?filters=%5B%5D&offset=1&pageSize=5"
+   }
+  },
+  "_type": "Collection",
+  "count": 3,
+  "offset": 1,
+  "pageSize": 5,
+  "total": 3
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

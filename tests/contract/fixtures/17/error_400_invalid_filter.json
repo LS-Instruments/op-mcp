@@ -1,0 +1,9 @@
+{
+ "body": {
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:InvalidQuery",
+  "message": "Filters No such filter filter does not exist."
+ },
+ "coreVersion": "17.9.8",
+ "status": 400
+}

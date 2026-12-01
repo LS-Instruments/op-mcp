@@ -1,0 +1,198 @@
+"""Unit tests for the version tools (src/tools/versions.py) and the versions
+gateway (src/api/versions.py). Network-free."""
+
+import pytest
+from aioresponses import aioresponses
+
+from src.client import OpenProjectClient
+from src.tools import versions
+from fixtures.hal import VERSIONS, collection
+
+BASE = "https://op.test"
+API = f"{BASE}/api/v3"
+
+VERSION_EMBEDDED = {
+    "id": 182,
+    "name": "Version 2",
+    "status": "locked",
+    "description": {"raw": ""},
+    "_embedded": {"definingProject": {"id": 98, "name": "CS Tasks"}},
+}
+
+
+class FakeClient:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    async def _answer(self, *call):
+        self.calls.append(call)
+        if self.error:
+            raise self.error
+        return self.response
+
+    async def get_versions(self, project_id=None):
+        return await self._answer("list", project_id)
+
+    async def create_version(self, project_id, data):
+        return await self._answer("create", project_id, data)
+
+
+@pytest.fixture
+def use(monkeypatch):
+    def install(**kwargs):
+        fake = FakeClient(**kwargs)
+        monkeypatch.setattr(versions, "get_client", lambda: fake)
+        return fake
+
+    return install
+
+
+# --- list --------------------------------------------------------------------------
+
+
+async def test_list_versions(use):
+    fake = use(response=collection(VERSIONS + [VERSION_EMBEDDED]))
+
+    text = await versions.list_versions.fn(project_id=98)
+
+    assert fake.calls == [("list", 98)]
+    assert text.startswith("✅ **Versions for Project #98 (2):**")
+    assert "**Version 1** (ID: 181)" in text
+    assert "Description: First release" in text
+    assert "Start: 2026-01-01" in text and "End: 2026-12-31" in text
+    assert "**Version 2** (ID: 182)" in text
+    assert "Status: locked" in text
+    assert "Project: CS Tasks" in text
+    assert text.count("Description:") == 1  # empty description is skipped
+
+
+@pytest.mark.parametrize("response", [{}, collection([])])
+async def test_list_versions_empty(use, response):
+    use(response=response)
+    assert await versions.list_versions.fn(project_id=5) == "No versions found for project #5."
+
+
+# --- create ------------------------------------------------------------------------
+
+
+async def test_create_version_all_fields(use):
+    fake = use(response=VERSIONS[0])
+
+    text = await versions.create_version.fn(
+        project_id=98, name="Version 1", description="First release",
+        start_date="2026-01-01", due_date="2026-12-31", status="open",
+    )
+
+    assert fake.calls == [("create", 98, {
+        "name": "Version 1", "description": "First release",
+        "start_date": "2026-01-01", "due_date": "2026-12-31", "status": "open",
+    })]
+    assert text.startswith("✅")
+    assert "**Name**: Version 1" in text
+    assert "**ID**: #181" in text
+    assert "**Description**: First release" in text
+    assert "**Start Date**: 2026-01-01" in text
+    assert "**End Date**: 2026-12-31" in text
+    assert "**Status**: open" in text
+
+
+async def test_create_version_minimal(use):
+    fake = use(response={"id": 183, "name": "Hotfix", "status": "open"})
+
+    text = await versions.create_version.fn(project_id=98, name="Hotfix")
+
+    assert fake.calls == [("create", 98, {"name": "Hotfix"})]
+    assert "**ID**: #183" in text
+    assert "**Description**" not in text
+    assert "**Start Date**" not in text and "**End Date**" not in text
+
+
+@pytest.mark.parametrize(
+    "call,message",
+    [
+        (lambda: versions.list_versions.fn(project_id=1), "Failed to list versions"),
+        (lambda: versions.create_version.fn(project_id=1, name="X"), "Failed to create version"),
+    ],
+)
+async def test_client_errors_become_error_messages(use, call, message):
+    use(error=RuntimeError("API Error 422: Name has already been taken"))
+    text = await call()
+    assert text.startswith("❌")
+    assert message in text
+    assert "Name has already been taken" in text
+
+
+# --- gateway (src/api/versions.py) -------------------------------------------------
+
+
+@pytest.fixture
+async def client():
+    async with OpenProjectClient(BASE, "k") as c:
+        yield c
+
+
+@pytest.fixture
+def http():
+    with aioresponses() as mocked:
+        yield mocked
+
+
+def _calls(http):
+    return [(m, str(url), call.kwargs) for (m, url), calls in http.requests.items() for call in calls]
+
+
+@pytest.mark.parametrize(
+    "project_id,path", [(98, "/projects/98/versions"), (None, "/versions")]
+)
+async def test_gateway_get_versions(client, http, project_id, path):
+    http.get(f"{API}{path}", payload={"_type": "Collection", "total": 0})
+    result = await client.get_versions(project_id)
+    assert result["_embedded"]["elements"] == []
+    (_, url, _), = _calls(http)
+    assert url == f"{API}{path}"
+
+
+async def test_gateway_create_version_payload(client, http):
+    http.post(f"{API}/versions", payload=VERSIONS[0], status=201)
+
+    result = await client.create_version(98, {
+        "name": "Version 1", "description": "First release",
+        "start_date": "2026-01-01", "end_date": "2026-12-31", "status": "open",
+    })
+
+    assert result == VERSIONS[0]
+    (method, _, kwargs), = _calls(http)
+    assert method == "POST"
+    assert kwargs["json"] == {
+        "_links": {"definingProject": {"href": "/api/v3/projects/98"}},
+        "name": "Version 1",
+        "description": {"raw": "First release"},
+        "startDate": "2026-01-01",
+        "endDate": "2026-12-31",
+        "status": "open",
+    }
+
+
+async def test_gateway_create_version_minimal_payload(client, http):
+    http.post(f"{API}/versions", payload={"id": 1}, status=201)
+    await client.create_version(5, {})
+    (_, _, kwargs), = _calls(http)
+    assert kwargs["json"] == {"_links": {"definingProject": {"href": "/api/v3/projects/5"}}}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="create_version tool passes 'due_date' but VersionsGateway.create_version "
+    "only reads 'end_date', so the due date is silently dropped",
+)
+async def test_create_version_tool_sends_due_date_as_end_date(client, http, monkeypatch):
+    http.post(f"{API}/versions", payload={"id": 1, "name": "V"}, status=201)
+    monkeypatch.setattr(versions, "get_client", lambda: client)
+
+    text = await versions.create_version.fn(project_id=98, name="V", due_date="2026-12-31")
+
+    assert text.startswith("✅")
+    (_, _, kwargs), = _calls(http)
+    assert kwargs["json"].get("endDate") == "2026-12-31"

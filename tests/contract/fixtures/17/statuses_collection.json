@@ -1,0 +1,270 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/1",
+       "title": "New"
+      }
+     },
+     "_type": "Status",
+     "color": "#1098AD",
+     "defaultDoneRatio": 0,
+     "excludedFromTotals": false,
+     "id": 1,
+     "isClosed": false,
+     "isDefault": true,
+     "isReadonly": false,
+     "name": "New",
+     "position": 1
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/2",
+       "title": "In specification"
+      }
+     },
+     "_type": "Status",
+     "color": "#A5D8FF",
+     "defaultDoneRatio": 10,
+     "excludedFromTotals": false,
+     "id": 2,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "In specification",
+     "position": 2
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/3",
+       "title": "Specified"
+      }
+     },
+     "_type": "Status",
+     "color": "#A5D8FF",
+     "defaultDoneRatio": 20,
+     "excludedFromTotals": false,
+     "id": 3,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "Specified",
+     "position": 3
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/4",
+       "title": "Confirmed"
+      }
+     },
+     "_type": "Status",
+     "color": "#D0BFFF",
+     "defaultDoneRatio": 20,
+     "excludedFromTotals": false,
+     "id": 4,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "Confirmed",
+     "position": 4
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/5",
+       "title": "To be scheduled"
+      }
+     },
+     "_type": "Status",
+     "color": "#FFEC99",
+     "defaultDoneRatio": 20,
+     "excludedFromTotals": false,
+     "id": 5,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "To be scheduled",
+     "position": 5
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/6",
+       "title": "Scheduled"
+      }
+     },
+     "_type": "Status",
+     "color": "#D8F5A2",
+     "defaultDoneRatio": 20,
+     "excludedFromTotals": false,
+     "id": 6,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "Scheduled",
+     "position": 6
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/7",
+       "title": "In progress"
+      }
+     },
+     "_type": "Status",
+     "color": "#CC5DE8",
+     "defaultDoneRatio": 40,
+     "excludedFromTotals": false,
+     "id": 7,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "In progress",
+     "position": 7
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/8",
+       "title": "Developed"
+      }
+     },
+     "_type": "Status",
+     "color": "#8CE99A",
+     "defaultDoneRatio": 70,
+     "excludedFromTotals": false,
+     "id": 8,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "Developed",
+     "position": 8
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/9",
+       "title": "In testing"
+      }
+     },
+     "_type": "Status",
+     "color": "#22B8CF",
+     "defaultDoneRatio": 80,
+     "excludedFromTotals": false,
+     "id": 9,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "In testing",
+     "position": 9
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/10",
+       "title": "Tested"
+      }
+     },
+     "_type": "Status",
+     "color": "#12B886",
+     "defaultDoneRatio": 90,
+     "excludedFromTotals": false,
+     "id": 10,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "Tested",
+     "position": 10
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/11",
+       "title": "Test failed"
+      }
+     },
+     "_type": "Status",
+     "color": "#FF6B6B",
+     "defaultDoneRatio": 70,
+     "excludedFromTotals": false,
+     "id": 11,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "Test failed",
+     "position": 11
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/12",
+       "title": "Closed"
+      }
+     },
+     "_type": "Status",
+     "color": "#DEE2E6",
+     "defaultDoneRatio": 100,
+     "excludedFromTotals": false,
+     "id": 12,
+     "isClosed": true,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "Closed",
+     "position": 12
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/13",
+       "title": "On hold"
+      }
+     },
+     "_type": "Status",
+     "color": "#FFC078",
+     "defaultDoneRatio": 0,
+     "excludedFromTotals": false,
+     "id": 13,
+     "isClosed": false,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "On hold",
+     "position": 13
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/statuses/14",
+       "title": "Rejected"
+      }
+     },
+     "_type": "Status",
+     "color": "#FFA8A8",
+     "defaultDoneRatio": 0,
+     "excludedFromTotals": false,
+     "id": 14,
+     "isClosed": true,
+     "isDefault": false,
+     "isReadonly": false,
+     "name": "Rejected",
+     "position": 14
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/statuses"
+   }
+  },
+  "_type": "Collection",
+  "count": 14,
+  "total": 14
+ },
+ "coreVersion": "17.9.8",
+ "status": 200
+}

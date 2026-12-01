@@ -1,0 +1,9 @@
+{
+ "body": {
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:UpdateConflict",
+  "message": "Could not update the resource because of conflicting modifications."
+ },
+ "coreVersion": "16.6.10",
+ "status": 409
+}

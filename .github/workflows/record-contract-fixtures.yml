@@ -1,0 +1,48 @@
+name: Record contract fixtures
+
+# Records real API responses from each supported OpenProject major (see
+# tests/contract/record_fixtures.py) and uploads them as artifacts, to be
+# committed under tests/contract/fixtures/<major>/. Run on demand (e.g. when a
+# new major joins the supported range) or when the recorder changes.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tests/contract/record_fixtures.py"
+      - ".github/workflows/record-contract-fixtures.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: Record OpenProject ${{ matrix.openproject }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        openproject: ["14.6.3", "15.5.1", "16.6.10", "17.9.8"]  # keep in step with integration.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Pull OpenProject ${{ matrix.openproject }}
+        run: docker pull "openproject/openproject:${{ matrix.openproject }}"
+
+      - name: Record
+        run: uv run python -u tests/contract/record_fixtures.py "openproject/openproject:${{ matrix.openproject }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: contract-fixtures-${{ matrix.openproject }}
+          path: tests/contract/fixtures/
+          retention-days: 30

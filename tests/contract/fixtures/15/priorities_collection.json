@@ -1,0 +1,78 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/priorities/7",
+       "title": "Low"
+      }
+     },
+     "_type": "Priority",
+     "color": "#C5F6FA",
+     "id": 7,
+     "isActive": true,
+     "isDefault": false,
+     "name": "Low",
+     "position": 1
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/priorities/8",
+       "title": "Normal"
+      }
+     },
+     "_type": "Priority",
+     "color": "#74C0FC",
+     "id": 8,
+     "isActive": true,
+     "isDefault": true,
+     "name": "Normal",
+     "position": 2
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/priorities/9",
+       "title": "High"
+      }
+     },
+     "_type": "Priority",
+     "color": "#F59F00",
+     "id": 9,
+     "isActive": true,
+     "isDefault": false,
+     "name": "High",
+     "position": 3
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/priorities/10",
+       "title": "Immediate"
+      }
+     },
+     "_type": "Priority",
+     "color": "#CC5DE8",
+     "id": 10,
+     "isActive": true,
+     "isDefault": false,
+     "name": "Immediate",
+     "position": 4
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/priorities"
+   }
+  },
+  "_type": "Collection",
+  "count": 4,
+  "total": 4
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

@@ -1,0 +1,144 @@
+"""Attachment tools: input model, formatting, text detection. Network-free.
+
+Client-side request code for attachments is covered in tests/test_client_http.py.
+"""
+
+import pytest
+from pydantic import ValidationError
+
+from src.tools import attachments
+from src.tools.attachments import UploadAttachmentInput, _format_attachment, _looks_like_text
+
+
+class _Client:
+    def __init__(self, content=b"", file_name="a.txt", content_type="text/plain"):
+        self.download = {"content": content, "file_name": file_name, "content_type": content_type}
+        self.uploads = []
+
+    async def download_attachment(self, attachment_id):
+        return self.download
+
+    async def upload_attachment(self, **kwargs):
+        self.uploads.append(kwargs)
+        return {"id": 11, "fileName": kwargs["file_name"], "fileSize": len(kwargs["file_content"])}
+
+
+def test_upload_input_defaults():
+    model = UploadAttachmentInput(work_package_id=1024, file_path="/tmp/report.pdf", description="Monthly report")
+    assert model.model_dump() == {
+        "work_package_id": 1024,
+        "file_path": "/tmp/report.pdf",
+        "file_name": None,
+        "description": "Monthly report",
+    }
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"work_package_id": 0, "file_path": "/tmp/x"},
+        {"work_package_id": -1, "file_path": "/tmp/x"},
+        {"work_package_id": 1, "file_path": ""},
+        {"work_package_id": 1},
+    ],
+)
+def test_upload_input_rejects_invalid(kwargs):
+    with pytest.raises(ValidationError):
+        UploadAttachmentInput(**kwargs)
+
+
+def test_format_attachment():
+    sample = {
+        "id": 577,
+        "fileName": "protocol.md",
+        "fileSize": 20801,
+        "contentType": "text/plain",
+        "description": {"raw": "Meeting protocol"},
+        "createdAt": "2026-06-26T12:16:05.168Z",
+        "_links": {"author": {"title": "Ivan Matveev"}},
+    }
+    assert _format_attachment(sample) == (
+        "- **protocol.md** (ID: 577)\n"
+        "  Size: 20801 bytes | Type: text/plain\n"
+        "  Description: Meeting protocol\n"
+        "  Author: Ivan Matveev\n"
+        "  Created: 2026-06-26T12:16:05.168Z\n\n"
+    )
+
+
+def test_format_attachment_minimal():
+    assert _format_attachment({}) == "- **unnamed** (ID: N/A)\n  Size: ? bytes | Type: unknown\n\n"
+
+
+@pytest.mark.parametrize(
+    "file_name,content_type,expected",
+    [
+        ("a.md", "text/plain", True),
+        ("a.json", "application/json", True),
+        ("notes", "text/markdown", True),
+        ("drawing", "image/svg+xml", True),
+        ("server.LOG", "application/octet-stream", True),
+        ("data", None, False),
+        ("photo.png", "image/png", False),
+        ("doc.pdf", "application/pdf", False),
+    ],
+)
+def test_looks_like_text(file_name, content_type, expected):
+    assert _looks_like_text(file_name, content_type) is expected
+
+
+async def test_download_returns_text_inline(monkeypatch):
+    monkeypatch.setattr(attachments, "get_client", lambda: _Client(b"hello", "a.md", "text/markdown"))
+    result = await attachments.download_attachment.fn(attachment_id=1)
+    assert result == "✅ **a.md** (text/markdown, 5 bytes):\n\nhello"
+
+
+async def test_download_truncates_long_text(monkeypatch):
+    monkeypatch.setattr(attachments, "get_client", lambda: _Client(b"abcdefghij"))
+    result = await attachments.download_attachment.fn(attachment_id=1, max_inline_chars=4)
+    assert result.endswith("abcd\n\n... [truncated, 10 bytes total]")
+
+
+async def test_download_binary_asks_for_save_path(monkeypatch):
+    monkeypatch.setattr(attachments, "get_client", lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"))
+    result = await attachments.download_attachment.fn(attachment_id=1)
+    assert result.startswith("❌")
+    assert "binary" in result and "save_path" in result
+
+
+async def test_download_saves_into_directory(monkeypatch, tmp_path):
+    monkeypatch.setattr(attachments, "get_client", lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"))
+    result = await attachments.download_attachment.fn(attachment_id=1, save_path=str(tmp_path))
+    assert (tmp_path / "doc.pdf").read_bytes() == b"%PDF"
+    assert str(tmp_path / "doc.pdf") in result
+
+
+async def test_upload_missing_file(monkeypatch, tmp_path):
+    client = _Client()
+    monkeypatch.setattr(attachments, "get_client", lambda: client)
+    missing = tmp_path / "nope.txt"
+    result = await attachments.upload_attachment.fn(
+        input=UploadAttachmentInput(work_package_id=7, file_path=str(missing))
+    )
+    assert result.startswith("❌") and f"File not found: {missing}" in result
+    assert client.uploads == []
+
+
+async def test_upload_sends_file(monkeypatch, tmp_path):
+    client = _Client()
+    monkeypatch.setattr(attachments, "get_client", lambda: client)
+    local = tmp_path / "local.txt"
+    local.write_bytes(b"data")
+    result = await attachments.upload_attachment.fn(
+        input=UploadAttachmentInput(work_package_id=7, file_path=str(local), file_name="notes.csv", description="d")
+    )
+    assert "uploaded successfully" in result
+    assert client.uploads == [
+        {
+            "work_package_id": 7,
+            "file_content": b"data",
+            "file_name": "notes.csv",
+            "description": "d",
+            "content_type": "text/csv",
+        }
+    ]

@@ -229,7 +229,7 @@ OPENPROJECT_API_KEY=your_actual_api_key_here
 
 2. Test connection manually:
 ```bash
-uv run python test_tools.py
+uv run python -c "import asyncio, src.tools.connection as c; print(asyncio.run(c.test_connection.fn()))"
 ```
 
 3. Check OpenProject is accessible:
@@ -317,7 +317,7 @@ curl -H "Authorization: Bearer test-key" \
 
 **Config Location**: `%APPDATA%\Claude\claude_desktop_config.json`
 **Server Entry Point**: `openproject-mcp-fastmcp.py`
-**Test Script**: `test_tools.py`
+**Tests**: `uv run pytest` (unit); `OPENPROJECT_DOCKER=1 uv run pytest -m integration` (against a disposable OpenProject)
 **Environment**: `.env`
 **Logs**: Claude Code → View → Developer Tools → Console
 

@@ -3,6 +3,8 @@
 from typing import Annotated, Optional, Any, Dict
 from pydantic import Field
 from src import compat
+from src.services import time_entries as time_entry_queries
+from src.services.filters import encode
 from src.server import mcp, get_client
 from src.utils.durations import hours_to_float
 from src.utils.paging import truncation_warning
@@ -30,21 +32,7 @@ async def list_time_entries(
     try:
         client = get_client()
 
-        import json
-        filters = []
-        if user_id:
-            filters.append({"user_id": {"operator": "=", "values": [str(user_id)]}})
-        if from_date or to_date:
-            # spent_on is a date filter: it takes the "between" operator (<>d)
-            # with [from, to]; an empty bound leaves that side open.
-            filters.append(
-                {
-                    "spent_on": {
-                        "operator": "<>d",
-                        "values": [from_date or "", to_date or ""],
-                    }
-                }
-            )
+        filters = time_entry_queries.list_filters(user_id, from_date, to_date)
 
         if work_package_id:
             # The work package filter differs by OpenProject version (entity_*
@@ -53,7 +41,7 @@ async def list_time_entries(
                 client, work_package_id, filters
             )
         else:
-            result = await client.get_time_entries(json.dumps(filters) if filters else None)
+            result = await client.get_time_entries(encode(filters))
         entries = result.get("_embedded", {}).get("elements", [])
 
         if not entries:

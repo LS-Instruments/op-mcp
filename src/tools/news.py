@@ -1,9 +1,10 @@
 """News management tools for OpenProject."""
 
-import json
 from typing import Annotated, Optional
 from pydantic import Field
 
+from src.services import news as news_queries
+from src.services.filters import encode
 from src.server import mcp, get_client
 from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import (
@@ -52,17 +53,8 @@ async def list_news(
     try:
         client = get_client()
 
-        # Build filters if project_id provided
-        filters = None
-        if project_id:
-            filters = json.dumps(
-                [{"project_id": {"operator": "=", "values": [str(project_id)]}}]
-            )
-
-        # Build sort criteria
-        sort_by = None
-        if sort_by_created:
-            sort_by = json.dumps([["created_at", "desc"]])
+        filters = encode(news_queries.list_filters(project_id))
+        sort_by = news_queries.NEWEST_FIRST if sort_by_created else None
 
         # Fetch news
         result = await fetch_window(

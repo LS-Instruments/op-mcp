@@ -1,12 +1,13 @@
 """Work package management tools - Priority CRITICAL tools for 12 users."""
 
-import json
 from typing import Annotated, Optional, Dict, Any, List, Tuple, Mapping
 from pydantic import Field
 
 from src.server import mcp, get_client
 from src.client import ValidationError
 from src.api.types import WorkPackage
+from src.services import work_packages as wp_queries
+from src.services.filters import encode
 from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import (
     format_work_package_list,
@@ -21,11 +22,6 @@ from src.utils.formatting import (
 # parameter that some MCP clients serialize as a JSON string (#1, #36).
 
 
-# Overdue = due one or more days before today. "<t-" ("days ago") is relative
-# to the server's today, so the client's clock and time zone don't matter; it
-# also has no lower bound. (The former "<>d" from 2000-01-01 to today included
-# work due today and missed work due before 2000; #95.)
-OVERDUE_FILTER = {"dueDate": {"operator": "<t-", "values": ["1"]}}
 
 
 @mcp.tool
@@ -123,148 +119,30 @@ async def list_work_packages(
     try:
         client = get_client()
 
-        # Build filters list
-        filters_list = []
-
-        # === STATUS FILTER ===
-        # Priority: status_ids > overdue_only > active_only
-        if status_ids:
-            # Explicit status IDs provided
-            status_list = [s.strip() for s in status_ids.split(",") if s.strip()]
-            if status_list:
-                filters_list.append(
-                    {"status": {"operator": "=", "values": status_list}}
+        try:
+            filters = encode(
+                wp_queries.list_filters(
+                    active_only=active_only,
+                    status_ids=status_ids,
+                    overdue_only=overdue_only,
+                    assignee_id=assignee_id,
+                    unassigned_only=unassigned_only,
+                    priority_ids=priority_ids,
+                    type_ids=type_ids,
+                    version_ids=version_ids,
+                    due_before=due_before,
+                    due_after=due_after,
+                    created_after=created_after,
+                    updated_after=updated_after,
+                    percentage_done_min=percentage_done_min,
+                    percentage_done_max=percentage_done_max,
+                    author_id=author_id,
+                    parent_id=parent_id,
+                    no_parent_only=no_parent_only,
                 )
-        elif overdue_only:
-            # Overdue mode: must be open
-            filters_list.append({"status": {"operator": "o", "values": []}})
-        elif active_only:
-            # Open status only
-            filters_list.append({"status": {"operator": "o", "values": []}})
-        else:
-            # All statuses (open + closed)
-            filters_list.append({"status": {"operator": "*", "values": []}})
-
-        # === ASSIGNEE FILTER ===
-        if unassigned_only:
-            # Unassigned takes priority over assignee_id
-            filters_list.append({"assignee": {"operator": "!*", "values": []}})
-        elif assignee_id:
-            filters_list.append(
-                {"assignee": {"operator": "=", "values": [str(assignee_id)]}}
             )
-
-        # === PRIORITY FILTER ===
-        if priority_ids:
-            priority_list = [p.strip() for p in priority_ids.split(",") if p.strip()]
-            if priority_list:
-                filters_list.append(
-                    {"priority": {"operator": "=", "values": priority_list}}
-                )
-
-        # === TYPE FILTER ===
-        if type_ids:
-            type_list = [t.strip() for t in type_ids.split(",") if t.strip()]
-            if type_list:
-                filters_list.append({"type": {"operator": "=", "values": type_list}})
-
-        # === VERSION FILTER ===
-        if version_ids:
-            version_list = [v.strip() for v in version_ids.split(",") if v.strip()]
-            if version_list:
-                filters_list.append(
-                    {"version": {"operator": "=", "values": version_list}}
-                )
-
-        # === DATE FILTERS ===
-        # "<>d" (between) includes both dates; an empty bound leaves that side
-        # open. OpenProject has no plain "<d" operator.
-        if overdue_only:
-            filters_list.append(OVERDUE_FILTER)
-        elif due_before or due_after:
-            filters_list.append(
-                {"dueDate": {"operator": "<>d", "values": [due_after or "", due_before or ""]}}
-            )
-
-        if created_after:
-            filters_list.append(
-                {"createdAt": {"operator": "<>d", "values": [created_after, ""]}}
-            )
-
-        if updated_after:
-            filters_list.append(
-                {"updatedAt": {"operator": "<>d", "values": [updated_after, ""]}}
-            )
-
-        # === PERCENTAGE FILTER ===
-        for name, value in (
-            ("percentage_done_min", percentage_done_min),
-            ("percentage_done_max", percentage_done_max),
-        ):
-            if value is not None and not 0 <= value <= 100:
-                return format_error(f"{name} must be between 0 and 100")
-        if percentage_done_min is not None and percentage_done_max is not None:
-            # Range filter
-            if percentage_done_min > percentage_done_max:
-                return format_error(
-                    "percentage_done_min cannot be greater than percentage_done_max"
-                )
-            # Use two filters: >= min AND <= max
-            filters_list.append(
-                {
-                    "percentageDone": {
-                        "operator": ">=",
-                        "values": [str(percentage_done_min)],
-                    }
-                }
-            )
-            filters_list.append(
-                {
-                    "percentageDone": {
-                        "operator": "<=",
-                        "values": [str(percentage_done_max)],
-                    }
-                }
-            )
-        elif percentage_done_min is not None:
-            # Minimum only
-            filters_list.append(
-                {
-                    "percentageDone": {
-                        "operator": ">=",
-                        "values": [str(percentage_done_min)],
-                    }
-                }
-            )
-        elif percentage_done_max is not None:
-            # Maximum only
-            filters_list.append(
-                {
-                    "percentageDone": {
-                        "operator": "<=",
-                        "values": [str(percentage_done_max)],
-                    }
-                }
-            )
-
-        # === AUTHOR FILTER ===
-        if author_id:
-            filters_list.append(
-                {"author": {"operator": "=", "values": [str(author_id)]}}
-            )
-
-        # === PARENT FILTER ===
-        if no_parent_only:
-            # Top-level tasks only (no parent)
-            filters_list.append({"parent": {"operator": "!*", "values": []}})
-        elif parent_id:
-            # Specific parent
-            filters_list.append(
-                {"parent": {"operator": "=", "values": [str(parent_id)]}}
-            )
-
-        # Convert filters to JSON
-        filters = json.dumps(filters_list) if filters_list else None
+        except ValueError as e:
+            return format_error(str(e))
 
         # Validate pagination parameters
         if offset < 0:
@@ -335,22 +213,7 @@ async def search_work_packages(
         if not query or not query.strip():
             return format_error("Search query cannot be empty")
 
-        # Build filters
-        filters_list = []
-
-        # Add subjectOrId filter for search
-        filters_list.append(
-            {"subjectOrId": {"operator": "**", "values": [query.strip()]}}
-        )
-
-        # Add active_only filter if requested (same fix as list_work_packages)
-        if active_only:
-            filters_list.append({"status": {"operator": "o", "values": []}})
-        else:
-            # Explicitly include ALL statuses (open + closed)
-            filters_list.append({"status": {"operator": "*", "values": []}})
-
-        filters = json.dumps(filters_list)
+        filters = encode(wp_queries.search_filters(query, active_only))
 
         # Validate pagination parameters
         if offset < 0:
@@ -1414,33 +1277,7 @@ async def list_overdue_work_packages(
         client = get_client()
 
         # Build filters list
-        filters_list = [
-            # Status must be open (not closed)
-            {"status": {"operator": "o", "values": []}},
-            OVERDUE_FILTER,
-        ]
-
-        # Add optional filters
-        if assignee_id:
-            filters_list.append(
-                {"assignee": {"operator": "=", "values": [str(assignee_id)]}}
-            )
-
-        if priority_ids:
-            # Parse comma-separated IDs
-            priority_list = [p.strip() for p in priority_ids.split(",") if p.strip()]
-            if priority_list:
-                filters_list.append(
-                    {"priority": {"operator": "=", "values": priority_list}}
-                )
-
-        if type_ids:
-            # Parse comma-separated IDs
-            type_list = [t.strip() for t in type_ids.split(",") if t.strip()]
-            if type_list:
-                filters_list.append({"type": {"operator": "=", "values": type_list}})
-
-        filters = json.dumps(filters_list)
+        filters = encode(wp_queries.overdue_filters(assignee_id, priority_ids, type_ids))
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1515,7 +1352,7 @@ async def list_work_packages_due_soon(
         }
     """
     try:
-        from datetime import date, timedelta, datetime
+        from datetime import date, datetime
 
         client = get_client()
 
@@ -1525,37 +1362,8 @@ async def list_work_packages_due_soon(
         if days > 365:
             return format_error("days cannot exceed 365")
 
-        # Calculate date range
         today = date.today()
-        target_date = today + timedelta(days=days)
-
-        # Build filters
-        filters_list = [
-            # Status must be open
-            {"status": {"operator": "o", "values": []}},
-            # Due date between today and target_date
-            {
-                "dueDate": {
-                    "operator": "<>d",
-                    "values": [today.isoformat(), target_date.isoformat()],
-                }
-            },
-        ]
-
-        # Add optional filters
-        if assignee_id:
-            filters_list.append(
-                {"assignee": {"operator": "=", "values": [str(assignee_id)]}}
-            )
-
-        if priority_ids:
-            priority_list = [p.strip() for p in priority_ids.split(",") if p.strip()]
-            if priority_list:
-                filters_list.append(
-                    {"priority": {"operator": "=", "values": priority_list}}
-                )
-
-        filters = json.dumps(filters_list)
+        filters = encode(wp_queries.due_soon_filters(days, today, assignee_id, priority_ids))
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1633,31 +1441,7 @@ async def list_unassigned_work_packages(
         client = get_client()
 
         # Build filters list
-        filters_list = [
-            # Assignee must be empty (unassigned)
-            {"assignee": {"operator": "!*", "values": []}}
-        ]
-
-        # Add status filter
-        if active_only:
-            filters_list.append({"status": {"operator": "o", "values": []}})
-        else:
-            filters_list.append({"status": {"operator": "*", "values": []}})
-
-        # Add optional filters
-        if priority_ids:
-            priority_list = [p.strip() for p in priority_ids.split(",") if p.strip()]
-            if priority_list:
-                filters_list.append(
-                    {"priority": {"operator": "=", "values": priority_list}}
-                )
-
-        if type_ids:
-            type_list = [t.strip() for t in type_ids.split(",") if t.strip()]
-            if type_list:
-                filters_list.append({"type": {"operator": "=", "values": type_list}})
-
-        filters = json.dumps(filters_list)
+        filters = encode(wp_queries.unassigned_filters(active_only, priority_ids, type_ids))
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1731,29 +1515,7 @@ async def list_work_packages_created_recently(
 
         # Calculate date range
         # Note: Use <t operator for "ago" (created less than N days ago)
-        filters_list = [
-            # Created at < N days ago (i.e., within last N days)
-            {"createdAt": {"operator": "<t", "values": [str(days)]}}
-        ]
-
-        # Add status filter
-        if active_only:
-            filters_list.append({"status": {"operator": "o", "values": []}})
-        else:
-            filters_list.append({"status": {"operator": "*", "values": []}})
-
-        # Add optional filters
-        if assignee_id:
-            filters_list.append(
-                {"assignee": {"operator": "=", "values": [str(assignee_id)]}}
-            )
-
-        if type_ids:
-            type_list = [t.strip() for t in type_ids.split(",") if t.strip()]
-            if type_list:
-                filters_list.append({"type": {"operator": "=", "values": type_list}})
-
-        filters = json.dumps(filters_list)
+        filters = encode(wp_queries.created_recently_filters(days, active_only, assignee_id, type_ids))
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1826,29 +1588,7 @@ async def list_high_priority_work_packages(
 
         # Build filters - assume priority ID 3 is "High"
         # Users can override by using list_work_packages with specific priority_ids
-        filters_list = [
-            # Priority = 3 (typically "High" in OpenProject)
-            {"priority": {"operator": "=", "values": ["3"]}}
-        ]
-
-        # Add status filter
-        if active_only:
-            filters_list.append({"status": {"operator": "o", "values": []}})
-        else:
-            filters_list.append({"status": {"operator": "*", "values": []}})
-
-        # Add optional filters
-        if assignee_id:
-            filters_list.append(
-                {"assignee": {"operator": "=", "values": [str(assignee_id)]}}
-            )
-
-        if type_ids:
-            type_list = [t.strip() for t in type_ids.split(",") if t.strip()]
-            if type_list:
-                filters_list.append({"type": {"operator": "=", "values": type_list}})
-
-        filters = json.dumps(filters_list)
+        filters = encode(wp_queries.high_priority_filters(active_only, assignee_id, type_ids))
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1917,24 +1657,7 @@ async def list_work_packages_nearly_complete(
             return format_error("min_percentage must be between 1 and 99")
 
         # Build filters
-        filters_list = [
-            # Percentage done >= min_percentage
-            {"percentageDone": {"operator": ">=", "values": [str(min_percentage)]}}
-        ]
-
-        # Add status filter
-        if active_only:
-            filters_list.append({"status": {"operator": "o", "values": []}})
-        else:
-            filters_list.append({"status": {"operator": "*", "values": []}})
-
-        # Add optional filters
-        if assignee_id:
-            filters_list.append(
-                {"assignee": {"operator": "=", "values": [str(assignee_id)]}}
-            )
-
-        filters = json.dumps(filters_list)
+        filters = encode(wp_queries.nearly_complete_filters(min_percentage, active_only, assignee_id))
 
         # Validate page_size
         if page_size < 1 or page_size > 100:

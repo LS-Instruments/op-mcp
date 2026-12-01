@@ -6,6 +6,8 @@ from typing import Annotated, Optional, Dict, Any
 from datetime import datetime, timedelta
 from pydantic import Field
 
+from src.services import reports as report_queries
+from src.services.filters import encode
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
 from src.utils.formatting import format_error
@@ -82,10 +84,8 @@ async def _fetch_all_project_work_packages(client: Any, project_id: int) -> list
     page_size = 500
     page = 1  # OpenProject's `offset` is a 1-based page number, not an item index
     
-    # CRITICAL: Add status filter to get ALL work packages (open + closed)
-    # Operator "*" means "all statuses" including closed
-    filters = [{"status": {"operator": "*", "values": []}}]
-    filters_json = json.dumps(filters)
+    # Every status, open and closed (the report filters by date itself)
+    filters_json = encode(report_queries.ALL_WORK_PACKAGES)
     
     while True:
         # Fetch work packages with status="*" filter to include closed tasks
@@ -173,20 +173,7 @@ async def _generate_weekly_report_impl(
         members = members_result.get("_embedded", {}).get("elements", [])
         
         # 4. Get time entries within date range
-        time_filters = json.dumps([
-            {
-                "spentOn": {
-                    "operator": "<>d",
-                    "values": [from_date, to_date]
-                }
-            },
-            {
-                "project": {
-                    "operator": "=",
-                    "values": [str(project_id)]
-                }
-            }
-        ])
+        time_filters = encode(report_queries.time_entry_filters(project_id, from_date, to_date))
         
         te_result = await client.get_time_entries(filters=time_filters)
         time_entries = te_result.get("_embedded", {}).get("elements", [])
@@ -353,20 +340,7 @@ async def get_report_data(
         members_result = await client.get_memberships(project_id=project_id)
         members = members_result.get("_embedded", {}).get("elements", [])
         
-        time_filters = json.dumps([
-            {
-                "spentOn": {
-                    "operator": "<>d",
-                    "values": [from_date, to_date]
-                }
-            },
-            {
-                "project": {
-                    "operator": "=",
-                    "values": [str(project_id)]
-                }
-            }
-        ])
+        time_filters = encode(report_queries.time_entry_filters(project_id, from_date, to_date))
         
         te_result = await client.get_time_entries(filters=time_filters)
         time_entries = te_result.get("_embedded", {}).get("elements", [])

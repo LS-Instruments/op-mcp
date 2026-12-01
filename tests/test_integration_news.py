@@ -30,7 +30,7 @@ async def test_news_create_read_update_delete(openproject_target):
             description="Body with **markdown**",
         )
     )
-    match = re.search(r"#(\d+)", created)
+    match = re.search(r"\*\*ID\*\*: (\d+)", created)  # create_news prints "**ID**: <id>"
     assert match, created
     news_id = int(match.group(1))
     try:

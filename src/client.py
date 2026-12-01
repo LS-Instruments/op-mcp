@@ -7,15 +7,37 @@ A comprehensive async client for OpenProject API v3 with proxy support.
 import json
 import logging
 from typing import Any, Awaitable, Callable, Dict, List, Optional
+import asyncio
+
 import aiohttp
 from urllib.parse import quote
 import base64
 import ssl
+from dataclasses import dataclass
+
+from multidict import CIMultiDict
 
 from src.version import __version__  # single source: pyproject.toml
 
 # Configure logging
 logger = logging.getLogger(__name__)
+
+
+DEFAULT_TIMEOUT = 30  # seconds per API request
+ATTACHMENT_TIMEOUT = 120  # seconds for attachment downloads/uploads
+
+
+@dataclass
+class _HTTPResponse:
+    """A fully read HTTP response (status, headers, body)."""
+
+    status: int
+    headers: CIMultiDict
+    body: bytes
+
+    @property
+    def text(self) -> str:
+        return self.body.decode("utf-8", errors="replace")
 
 
 class OpenProjectAPIError(Exception):
@@ -51,6 +73,13 @@ class OpenProjectClient:
             "User-Agent": f"OpenProject-MCP/{__version__}",
         }
 
+        # One pooled HTTP session per client (and event loop), created on first
+        # use; see _get_session. It has no default headers on purpose: auth is
+        # passed per request, so the attachment redirect to external storage
+        # goes out without credentials.
+        self._session: Optional[aiohttp.ClientSession] = None
+        self._session_loop: Optional[asyncio.AbstractEventLoop] = None
+
         logger.info(f"OpenProject Client initialized for: {self.base_url}")
         if self.proxy:
             logger.info(f"Using proxy: {self.proxy}")
@@ -83,53 +112,110 @@ class OpenProjectClient:
         if data:
             logger.debug(f"Request body: {json.dumps(data, indent=2)}")
 
-        # Configure SSL and timeout
-        ssl_context = ssl.create_default_context()
-        connector = aiohttp.TCPConnector(ssl=ssl_context)
-        timeout = aiohttp.ClientTimeout(total=30)
+        response = await self._send(method, url, headers=self.headers, json=data)
+        logger.debug(f"Response status: {response.status}")
+        return self._parse_json_response(response)
 
-        async with aiohttp.ClientSession(
-            connector=connector, timeout=timeout
-        ) as session:
+    def _parse_json_response(self, response: "_HTTPResponse") -> Dict:
+        """JSON body of a response, or OpenProjectAPIError for status >= 400."""
+        text = response.text
+        try:
+            response_json = json.loads(text) if text else {}
+        except json.JSONDecodeError:
+            logger.error(f"Invalid JSON response: {text[:200]}...")
+            response_json = {}
+        if response.status >= 400:
+            raise OpenProjectAPIError(
+                response.status, self._format_error_message(response.status, text)
+            )
+        return response_json
+
+    async def _get_session(self) -> aiohttp.ClientSession:
+        """The client's pooled HTTP session, created on first use.
+
+        Requests reuse its connections (no new TCP/TLS handshake per call). A
+        session belongs to the event loop it was created in, so a client used
+        from a different loop (e.g. in separate test runs) gets a new one.
+        """
+        loop = asyncio.get_running_loop()
+        if (
+            self._session is None
+            or self._session.closed
+            or self._session_loop is not loop
+        ):
+            self._session = aiohttp.ClientSession(
+                connector=aiohttp.TCPConnector(ssl=ssl.create_default_context()),
+                timeout=aiohttp.ClientTimeout(total=DEFAULT_TIMEOUT),
+            )
+            self._session_loop = loop
+        return self._session
+
+    async def aclose(self) -> None:
+        """Close the pooled HTTP session (the client stays usable: a new one is
+        created on the next request)."""
+        session, self._session = self._session, None
+        if session is not None and not session.closed:
             try:
-                # Build request parameters
-                request_params = {
-                    "method": method,
-                    "url": url,
-                    "headers": self.headers,
-                    "json": data,
-                }
+                same_loop = self._session_loop is asyncio.get_running_loop()
+            except RuntimeError:
+                same_loop = False
+            if same_loop:
+                await session.close()
+        self._session_loop = None
 
-                # Add proxy if configured
-                if self.proxy:
-                    request_params["proxy"] = self.proxy
+    async def __aenter__(self) -> "OpenProjectClient":
+        return self
 
-                async with session.request(**request_params) as response:
-                    response_text = await response.text()
+    async def __aexit__(self, *exc_info) -> None:
+        await self.aclose()
 
-                    logger.debug(f"Response status: {response.status}")
+    async def _send(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Optional[Dict[str, str]] = None,
+        allow_redirects: bool = True,
+        timeout: Optional[float] = None,
+        **body: Any,
+    ) -> "_HTTPResponse":
+        """The single HTTP path: every request of the client goes through here.
 
-                    # Parse response
-                    try:
-                        response_json = (
-                            json.loads(response_text) if response_text else {}
-                        )
-                    except json.JSONDecodeError:
-                        logger.error(f"Invalid JSON response: {response_text[:200]}...")
-                        response_json = {}
+        Args:
+            method: HTTP method
+            url: Absolute URL
+            headers: Request headers (None sends none, e.g. to external storage)
+            allow_redirects: Whether aiohttp follows redirects
+            timeout: Seconds for this request (default DEFAULT_TIMEOUT)
+            **body: ``json=...`` or ``data=...`` passed to aiohttp
 
-                    # Handle errors
-                    if response.status >= 400:
-                        error_msg = self._format_error_message(
-                            response.status, response_text
-                        )
-                        raise OpenProjectAPIError(response.status, error_msg)
+        Returns:
+            The fully read response (status, headers, body)
 
-                    return response_json
-
-            except aiohttp.ClientError as e:
-                logger.error(f"Network error: {str(e)}")
-                raise Exception(f"Network error accessing {url}: {str(e)}")
+        Raises:
+            Exception: on network errors ("Network error accessing <url>: ...")
+        """
+        session = await self._get_session()
+        params: Dict[str, Any] = {
+            "method": method,
+            "url": url,
+            "allow_redirects": allow_redirects,
+            **body,
+        }
+        if headers is not None:
+            params["headers"] = headers
+        if self.proxy:
+            params["proxy"] = self.proxy
+        if timeout is not None:
+            params["timeout"] = aiohttp.ClientTimeout(total=timeout)
+        try:
+            async with session.request(**params) as response:
+                return _HTTPResponse(
+                    response.status, CIMultiDict(response.headers), await response.read()
+                )
+        except aiohttp.ClientError as e:
+            logger.error(f"Network error: {str(e)}")
+            raise Exception(f"Network error accessing {url}: {str(e)}")
 
     def _format_error_message(self, status: int, response_text: str) -> str:
         """Format error message based on HTTP status code"""
@@ -1521,58 +1607,27 @@ class OpenProjectClient:
         content_type = meta.get("contentType", "application/octet-stream")
 
         url = f"{self.base_url}/api/v3/attachments/{attachment_id}/content"
-
-        ssl_context = ssl.create_default_context()
-        connector = aiohttp.TCPConnector(ssl=ssl_context)
-        timeout = aiohttp.ClientTimeout(total=120)
-
-        async with aiohttp.ClientSession(
-            connector=connector, timeout=timeout
-        ) as session:
-            request_params = {
-                "method": "GET",
-                "url": url,
-                "headers": self.headers,
-                "allow_redirects": False,
-            }
-            if self.proxy:
-                request_params["proxy"] = self.proxy
-
-            try:
-                async with session.request(**request_params) as response:
-                    if response.status in (301, 302, 303, 307, 308):
-                        location = response.headers.get("Location")
-                        if not location:
-                            raise Exception(
-                                "Attachment content redirect is missing a Location header"
-                            )
-                        # Follow the redirect WITHOUT auth headers (external storage).
-                        redirect_params = {
-                            "method": "GET",
-                            "url": location,
-                            "allow_redirects": True,
-                        }
-                        if self.proxy:
-                            redirect_params["proxy"] = self.proxy
-                        async with session.request(**redirect_params) as redirected:
-                            if redirected.status >= 400:
-                                raise Exception(
-                                    self._format_error_message(
-                                        redirected.status, await redirected.text()
-                                    )
-                                )
-                            content = await redirected.read()
-                    elif response.status >= 400:
-                        raise Exception(
-                            self._format_error_message(
-                                response.status, await response.text()
-                            )
-                        )
-                    else:
-                        content = await response.read()
-            except aiohttp.ClientError as e:
-                logger.error(f"Network error: {str(e)}")
-                raise Exception(f"Network error accessing {url}: {str(e)}")
+        response = await self._send(
+            "GET", url, headers=self.headers, allow_redirects=False,
+            timeout=ATTACHMENT_TIMEOUT,
+        )
+        if response.status in (301, 302, 303, 307, 308):
+            location = response.headers.get("Location")
+            if not location:
+                raise OpenProjectAPIError(
+                    response.status,
+                    "Attachment content redirect is missing a Location header",
+                )
+            # Follow the redirect WITHOUT auth headers (external storage).
+            response = await self._send(
+                "GET", location, allow_redirects=True, timeout=ATTACHMENT_TIMEOUT
+            )
+        if response.status >= 400:
+            raise OpenProjectAPIError(
+                response.status,
+                self._format_error_message(response.status, response.text),
+            )
+        content = response.body
 
         return {
             "content": content,
@@ -1626,46 +1681,10 @@ class OpenProjectClient:
             "User-Agent": self.headers["User-Agent"],
         }
 
-        ssl_context = ssl.create_default_context()
-        connector = aiohttp.TCPConnector(ssl=ssl_context)
-        timeout = aiohttp.ClientTimeout(total=120)
-
-        async with aiohttp.ClientSession(
-            connector=connector, timeout=timeout
-        ) as session:
-            request_params = {
-                "method": "POST",
-                "url": url,
-                "headers": headers,
-                "data": form,
-            }
-            if self.proxy:
-                request_params["proxy"] = self.proxy
-
-            try:
-                async with session.request(**request_params) as response:
-                    response_text = await response.text()
-                    try:
-                        response_json = (
-                            json.loads(response_text) if response_text else {}
-                        )
-                    except json.JSONDecodeError:
-                        logger.error(
-                            f"Invalid JSON response: {response_text[:200]}..."
-                        )
-                        response_json = {}
-
-                    if response.status >= 400:
-                        raise Exception(
-                            self._format_error_message(
-                                response.status, response_text
-                            )
-                        )
-
-                    return response_json
-            except aiohttp.ClientError as e:
-                logger.error(f"Network error: {str(e)}")
-                raise Exception(f"Network error accessing {url}: {str(e)}")
+        response = await self._send(
+            "POST", url, headers=headers, data=form, timeout=ATTACHMENT_TIMEOUT
+        )
+        return self._parse_json_response(response)
 
     # ------------------------------------------------------------------
     # Sprints (OpenProject 17.3+; requires the Backlogs module)

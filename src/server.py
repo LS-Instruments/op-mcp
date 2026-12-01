@@ -6,6 +6,7 @@ Main server file that initializes FastMCP and registers all tools.
 
 import os
 import logging
+from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from fastmcp import FastMCP
 
@@ -21,9 +22,20 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+@asynccontextmanager
+async def _lifespan(server):
+    """Close the OpenProject client's pooled HTTP session when the server stops."""
+    try:
+        yield
+    finally:
+        if _client is not None:
+            await _client.aclose()
+
+
 # Initialize FastMCP server
 mcp = FastMCP(
-    name="openproject-mcp"
+    name="openproject-mcp",
+    lifespan=_lifespan,
 )
 
 # Initialize OpenProject client as global variable

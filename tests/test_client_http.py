@@ -23,8 +23,9 @@ API = f"{BASE}/api/v3"
 
 
 @pytest.fixture
-def client():
-    return OpenProjectClient(f"{BASE}/", "secret-key")
+async def client():
+    async with OpenProjectClient(f"{BASE}/", "secret-key") as c:
+        yield c
 
 
 @pytest.fixture
@@ -118,9 +119,9 @@ async def test_network_errors_are_reported_with_url(client, http):
 
 
 async def test_proxy_is_used_when_configured(http):
-    proxied = OpenProjectClient(BASE, "k", proxy="http://proxy.local:3128")
     http.get(f"{API}/statuses", payload={})
-    await proxied._request("GET", "/statuses")
+    async with OpenProjectClient(BASE, "k", proxy="http://proxy.local:3128") as proxied:
+        await proxied._request("GET", "/statuses")
     (_, _, kwargs), = _calls(http)
     assert kwargs["proxy"] == "http://proxy.local:3128"
 

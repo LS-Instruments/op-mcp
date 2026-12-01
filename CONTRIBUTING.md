@@ -46,7 +46,7 @@ are accepted under the [MIT License](LICENSE).
 5. **Keep it up to date** by merging `main` into your branch. Don't rebase or
    force-push a branch others have pulled.
 6. **CI must pass**: lint, format, types, unit tests on Python 3.10, 3.11 and
-   3.12, and, when the PR touches `src/` or the dependencies, the integration
+   3.12, and, when the PR touches `openproject_mcp/` or the dependencies, the integration
    tests against every supported OpenProject version.
 7. **Pull requests are merged with a merge commit**, not squashed or rebased,
    so each commit and its message stay in the history (and
@@ -59,8 +59,8 @@ The same as CI:
 ```bash
 uv run ruff format .                 # format; CI fails on unformatted code
 uv run ruff check .                  # lint (rules in pyproject.toml)
-uv run mypy                          # strict type check of src/
-uv run pytest --cov=src              # unit tests; fails below the coverage floor
+uv run mypy                          # strict type check of openproject_mcp/
+uv run pytest --cov=openproject_mcp              # unit tests; fails below the coverage floor
 ```
 
 - Integration tests are skipped unless you ask for them (see below), so the
@@ -72,7 +72,7 @@ uv run pytest --cov=src              # unit tests; fails below the coverage floo
   environment; your `.venv` stays as it is).
 - If you add, rename or change a tool, its parameters or its docstring,
   regenerate the tool reference, or the test that compares it fails:
-  `uv run python -m src.utils.tool_docs`.
+  `uv run python -m openproject_mcp.utils.tool_docs`.
 - The coverage floor (`fail_under` in `pyproject.toml`) only goes up: when your
   tests raise coverage, you may raise the floor with them.
 
@@ -80,16 +80,16 @@ uv run pytest --cov=src              # unit tests; fails below the coverage floo
 
 | Where | What |
 |---|---|
-| `src/tools/` | The MCP tools, one module per area. A tool validates its input, calls a service and the client, and formats the result. Tools never raise: errors come back as text via `format_error`. |
-| `src/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
-| `src/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
-| `src/compat.py` | Everything that differs between OpenProject versions. |
-| `src/utils/` | Formatting, paging, durations, the tool-reference generator. |
+| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls a service and the client, and formats the result. Tools never raise: errors come back as text via `format_error`. |
+| `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
+| `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
+| `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
+| `openproject_mcp/utils/` | Formatting, paging, durations, the tool-reference generator. |
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
 
 Tools take flat parameters (`Annotated[..., Field(...)]`), register with
 `@mcp.tool`, and are imported in order through `TOOL_MODULES` in
-`src/server.py`, which is the order clients list them in.
+`openproject_mcp/server.py`, which is the order clients list them in.
 
 ## Tests
 
@@ -124,7 +124,7 @@ short:
   change must work on all of them; the integration tests run against each.
 - **State the minimum version** of anything new you use from the API, in the
   pull request and, if it's newer than the oldest supported major, in the code.
-- **Keep version differences in `src/compat.py`.** Prefer detecting what a
+- **Keep version differences in `openproject_mcp/compat.py`.** Prefer detecting what a
   server offers (its API spec, or try and fall back) over comparing version
   numbers: OpenProject only shows its version to admin API keys.
 - **Features newer than the oldest supported major** (sprints need 17.3) must

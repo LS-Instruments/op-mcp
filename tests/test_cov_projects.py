@@ -1,4 +1,4 @@
-"""Project tools in src/tools/projects.py beyond listing (issue #17 tests). Network-free.
+"""Project tools in openproject_mcp/tools/projects.py beyond listing (issue #17 tests). Network-free.
 
 get_project edge cases, the hierarchy view's corner cases, create/update/
 delete_project, add_subproject and get_subprojects: the payload sent to the
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from src.tools import projects as pj
+from openproject_mcp.tools import projects as pj
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
 VERSIONS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)

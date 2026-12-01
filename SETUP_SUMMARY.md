@@ -75,7 +75,7 @@ CLAUDE_CODE_GUIDE.md           # Complete usage guide (root)
 |---------|-------|---------|
 | `/review-tool <name>` | `/review-tool create_work_package` | Review tool implementation |
 | `/add-tool <endpoint>` | `/add-tool custom_fields` | Scaffold new MCP tool |
-| `/test-coverage [module]` | `/test-coverage src/tools/` | Coverage analysis |
+| `/test-coverage [module]` | `/test-coverage openproject_mcp/tools/` | Coverage analysis |
 | `/api-docs <endpoint>` | `/api-docs work_packages` | API documentation lookup |
 | `/optimize-code <target>` | `/optimize-code openproject-mcp.py` | Performance tips |
 

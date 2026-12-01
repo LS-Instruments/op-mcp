@@ -13,20 +13,20 @@ import warnings
 
 import pytest
 
-from src.server import get_client
-from src.tools.connection import test_connection as connection_tool
-from src.tools.relations import (
+from openproject_mcp.server import get_client
+from openproject_mcp.tools.connection import test_connection as connection_tool
+from openproject_mcp.tools.relations import (
     create_work_package_relation,
     list_work_package_relations,
 )
-from src.tools.sprints import list_sprints
-from src.tools.time_entries import (
+from openproject_mcp.tools.sprints import list_sprints
+from openproject_mcp.tools.time_entries import (
     create_time_entry,
     list_time_entries,
     list_time_entry_activities,
     update_time_entry,
 )
-from src.tools.work_packages import create_work_package, delete_work_package
+from openproject_mcp.tools.work_packages import create_work_package, delete_work_package
 
 pytestmark = pytest.mark.integration
 
@@ -189,8 +189,8 @@ async def test_version_visible_to_non_admin_keys(
     """
     if openproject_instance is None:
         pytest.skip("needs the disposable container (creates a user)")
-    import src.server as server
-    from src.client import OpenProjectClient
+    import openproject_mcp.server as server
+    from openproject_mcp.client import OpenProjectClient
 
     user = openproject_instance.create_user_with_token()
     client = OpenProjectClient(openproject_instance.url, user["api_key"])
@@ -209,7 +209,7 @@ async def test_version_visible_to_non_admin_keys(
         assert "not reported to this API key" in result, result
 
     # A non-admin key can read the API spec (#75), so endpoint detection works...
-    from src import compat
+    from openproject_mcp import compat
 
     paths = await compat.api_paths(client)
     assert paths is not None, "a non-admin key could not read /api/v3/spec.json"
@@ -223,7 +223,7 @@ async def test_version_visible_to_non_admin_keys(
 
 async def test_spec_lists_sprints_only_from_17_3(openproject_target):
     """/api/v3/spec.json lists the sprint endpoints exactly on 17.3+ (#75)."""
-    from src import compat
+    from openproject_mcp import compat
 
     version = _version_tuple(openproject_target.core_version)
     if version is None:

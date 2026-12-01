@@ -1,4 +1,4 @@
-"""Unit tests for src/tools/weekly_reports.py (the four weekly-report tools).
+"""Unit tests for openproject_mcp/tools/weekly_reports.py (the four weekly-report tools).
 
 Network-free: the tool module's get_client is replaced by a recording fake.
 """
@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from fixtures.hal import PROJECTS, TIME_ENTRIES, collection
 
-from src.tools import weekly_reports
+from openproject_mcp.tools import weekly_reports
 
 CONTRACT_FIXTURES = Path(__file__).parent / "contract" / "fixtures"
 MAJORS = ["14", "15", "16", "17"]

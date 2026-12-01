@@ -6,7 +6,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from src.auth import (
+from openproject_mcp.auth import (
     APIKeyAuth,
     APIKeyMiddleware,
     extract_bearer_token,
@@ -83,7 +83,7 @@ def test_unauthenticated_only_when_explicitly_allowed(monkeypatch):
 def test_real_mcp_http_app_is_protected(monkeypatch):
     """The middleware in front of the actual FastMCP HTTP app."""
     monkeypatch.setenv("MCP_API_KEYS", "alice-key:Alice")
-    from src.server import mcp
+    from openproject_mcp.server import mcp
 
     app = mcp.http_app(middleware=network_transport_middleware())
     with TestClient(app) as client:

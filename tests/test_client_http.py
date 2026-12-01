@@ -15,8 +15,8 @@ import aiohttp
 import pytest
 from aioresponses import aioresponses
 
-from src.client import OpenProjectAPIError, OpenProjectClient
-from src.version import __version__
+from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
+from openproject_mcp.version import __version__
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"

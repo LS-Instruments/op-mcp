@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      # Anything the server runs: the client and its gateways (src/api/), the
+      # Anything the server runs: the client and its gateways (openproject_mcp/api/), the
       # services, compat, tools and utils, plus the dependencies.
-      - "src/**"
+      - "openproject_mcp/**"
       - "pyproject.toml"
       - "uv.lock"
       - "tests/conftest.py"

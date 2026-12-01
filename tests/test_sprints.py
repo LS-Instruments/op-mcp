@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from src.tools import sprints
-from src.tools.sprints import _format_sprint, _norm_status, _sprint_status
+from openproject_mcp.tools import sprints
+from openproject_mcp.tools.sprints import _format_sprint, _norm_status, _sprint_status
 
 
 def _sprint(sid, name, status_title, start="2026-09-01", finish="2026-09-14"):

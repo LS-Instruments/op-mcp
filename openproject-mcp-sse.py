@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
+"""Deprecated: use the `op-mcp` command (see the README); removed at the first release (#52).
+
+Kept so existing MCP client configs and deployments keep working. The same as
+`op-mcp --transport sse`, except that settings come from the .env next to
+this file (as before op-mcp), not from the current directory. That file is
+loaded on import too, for platforms that import `mcp` from here
+(`fastmcp run openproject-mcp-sse.py`, .fastmcp.yaml).
 """
-OpenProject MCP Server - SSE Transport Entry Point
 
-This is the entry point for SSE transport (FastMCP Cloud).
-Requires client API keys (MCP_API_KEYS); see src/auth.py.
-"""
+import sys
+from pathlib import Path
 
-from dotenv import load_dotenv
+from openproject_mcp.cli import serve
+from openproject_mcp.settings import use_env_file
 
-from src.auth import network_transport_middleware
-from src.server import mcp
-from src.settings import PROJECT_ROOT
+ENV_FILE = Path(__file__).resolve().parent / ".env"
+use_env_file(ENV_FILE if ENV_FILE.is_file() else None)
 
-# MCP_API_KEYS / MCP_ALLOW_UNAUTHENTICATED may live in .env (read by src/auth.py).
-load_dotenv(PROJECT_ROOT / ".env")
+from openproject_mcp.server import mcp  # noqa: E402, F401  (imported from here by deployments)
 
 if __name__ == "__main__":
-    # Exits with a clear message if no keys are configured (unless explicitly allowed).
-    mcp.run(transport="sse", middleware=network_transport_middleware())
+    sys.exit(serve("sse"))

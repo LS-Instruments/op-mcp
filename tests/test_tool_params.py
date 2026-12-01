@@ -13,9 +13,9 @@ from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from pydantic import BaseModel
 
-import src.server as server
-from src.tools import news as news_module
-from src.tools import time_entries as te
+import openproject_mcp.server as server
+from openproject_mcp.tools import news as news_module
+from openproject_mcp.tools import time_entries as te
 
 
 async def _tools():

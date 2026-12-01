@@ -11,11 +11,11 @@ the same PR, so the change is visible in review.
 import pytest
 from fixtures import hal
 
-from src.tools import projects as pj
-from src.tools import time_entries as te
-from src.tools import users as us
-from src.tools import versions as vs
-from src.tools import work_packages as wp
+from openproject_mcp.tools import projects as pj
+from openproject_mcp.tools import time_entries as te
+from openproject_mcp.tools import users as us
+from openproject_mcp.tools import versions as vs
+from openproject_mcp.tools import work_packages as wp
 
 
 class _FakeClient:

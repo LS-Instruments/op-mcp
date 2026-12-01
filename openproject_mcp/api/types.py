@@ -1,0 +1,200 @@
+"""Typed shapes of the main OpenProject API v3 resources (issue #44).
+
+These are TypedDicts: annotations only, the client still returns the parsed
+JSON as plain dicts. They let mypy check the keys the code reads. Every field
+is optional (total=False), because OpenProject leaves out what an API key may
+not see, what a module doesn't provide, or what isn't set; read with .get().
+
+``_links`` stays an open mapping: its keys depend on the version, the enabled
+modules and the API key's permissions (a work package has about 50), and some
+values are lists of links. ``Link`` describes one link.
+"""
+
+from typing import Any, Generic, TypeVar
+
+from typing_extensions import TypedDict
+
+T = TypeVar("T")
+
+Links = dict[str, Any]
+
+
+class Link(TypedDict, total=False):
+    """A HAL link. ``href`` is null for an unset link (e.g. no assignee)."""
+
+    href: str | None
+    title: str
+    method: str
+    templated: bool
+
+
+class Formattable(TypedDict, total=False):
+    """Formatted text (descriptions, comments, activity details)."""
+
+    format: str
+    raw: str
+    html: str
+
+
+class Named(TypedDict, total=False):
+    """An embedded resource seen by its name: status, type, priority, user, ..."""
+
+    _type: str
+    id: int
+    name: str
+    isClosed: bool
+    isDefault: bool
+    _links: Links
+
+
+class CollectionEmbedded(TypedDict, Generic[T], total=False):
+    elements: list[T]
+
+
+class Collection(TypedDict, Generic[T], total=False):
+    """A paged collection. normalize_collection() guarantees _embedded.elements."""
+
+    _type: str
+    total: int
+    count: int
+    pageSize: int
+    offset: int
+    _embedded: CollectionEmbedded[T]
+    _links: Links
+
+
+class WorkPackageEmbedded(TypedDict, total=False):
+    status: Named
+    type: Named
+    priority: Named
+    project: Named
+    author: Named
+    assignee: Named
+    responsible: Named
+    version: Named
+    parent: dict[str, Any]
+
+
+class WorkPackage(TypedDict, total=False):
+    _type: str
+    id: int
+    lockVersion: int
+    subject: str
+    description: Formattable
+    startDate: str | None
+    dueDate: str | None
+    date: str | None
+    duration: str | None
+    estimatedTime: str | None
+    remainingTime: str | None
+    percentageDone: int | None
+    scheduleManually: bool
+    createdAt: str
+    updatedAt: str
+    closedOn: str | None
+    closedAt: str | None
+    _embedded: WorkPackageEmbedded
+    _links: Links
+
+
+class Project(TypedDict, total=False):
+    _type: str
+    id: int
+    identifier: str
+    name: str
+    active: bool
+    public: bool
+    description: Formattable
+    statusExplanation: Formattable
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
+class User(TypedDict, total=False):
+    _type: str
+    id: int
+    login: str
+    name: str
+    firstName: str
+    lastName: str
+    email: str
+    admin: bool
+    status: str
+    language: str
+    createdAt: str
+    updatedAt: str
+    _links: Links
+
+
+class TimeEntryEmbedded(TypedDict, total=False):
+    activity: Named
+    user: Named
+    workPackage: WorkPackage
+    project: Named
+
+
+class TimeEntry(TypedDict, total=False):
+    _type: str
+    id: int
+    hours: str
+    """ISO-8601 duration, e.g. "PT1H30M" (see openproject_mcp/utils/durations.py)."""
+    spentOn: str
+    comment: Formattable
+    ongoing: bool
+    createdAt: str
+    updatedAt: str
+    _embedded: TimeEntryEmbedded
+    _links: Links
+
+
+class VersionEmbedded(TypedDict, total=False):
+    definingProject: Named
+
+
+class Version(TypedDict, total=False):
+    _type: str
+    id: int
+    name: str
+    description: Formattable
+    startDate: str | None
+    endDate: str | None
+    status: str
+    sharing: str
+    createdAt: str
+    updatedAt: str
+    _embedded: VersionEmbedded
+    _links: Links
+
+
+# "from" is a keyword, so this one uses the functional syntax.
+RelationEmbedded = TypedDict(
+    "RelationEmbedded", {"from": WorkPackage, "to": WorkPackage}, total=False
+)
+
+
+class Relation(TypedDict, total=False):
+    _type: str
+    id: int
+    name: str
+    type: str
+    reverseType: str
+    description: str | None
+    lag: int | None
+    _embedded: RelationEmbedded
+    _links: Links
+
+
+class MembershipEmbedded(TypedDict, total=False):
+    project: Named
+    principal: Named
+    roles: list[Named]
+
+
+class Membership(TypedDict, total=False):
+    _type: str
+    id: int
+    createdAt: str
+    updatedAt: str
+    _embedded: MembershipEmbedded
+    _links: Links

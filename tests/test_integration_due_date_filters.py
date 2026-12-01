@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from src.tools.work_packages import (
+from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
     list_overdue_work_packages,

@@ -1,33 +1,23 @@
 #!/usr/bin/env python3
+"""Deprecated: use the `op-mcp` command (see the README); removed at the first release (#52).
+
+Kept so existing MCP client configs and deployments keep working. The same as
+`op-mcp --transport http`, except that settings come from the .env next to
+this file (as before op-mcp), not from the current directory. That file is
+loaded on import too, for platforms that import `mcp` from here
+(`fastmcp run openproject-mcp-http.py`, .fastmcp.yaml).
 """
-OpenProject MCP Server - HTTP Transport Entry Point
 
-Requires client API keys (MCP_API_KEYS); see src/auth.py.
-"""
+import sys
+from pathlib import Path
 
-import os
+from openproject_mcp.cli import serve
+from openproject_mcp.settings import use_env_file
 
-from dotenv import load_dotenv
+ENV_FILE = Path(__file__).resolve().parent / ".env"
+use_env_file(ENV_FILE if ENV_FILE.is_file() else None)
 
-from src.auth import network_transport_middleware
-from src.server import mcp
-from src.settings import PROJECT_ROOT
-
-# MCP_API_KEYS / MCP_ALLOW_UNAUTHENTICATED may live in .env (read by src/auth.py).
-load_dotenv(PROJECT_ROOT / ".env")
+from openproject_mcp.server import mcp  # noqa: E402, F401  (imported from here by deployments)
 
 if __name__ == "__main__":
-    # Exits with a clear message if no keys are configured (unless explicitly allowed).
-    middleware = network_transport_middleware()
-
-    host = os.getenv("MCP_HTTP_HOST", "0.0.0.0")
-    port = int(os.getenv("MCP_HTTP_PORT", "8000"))
-
-    print("🚀 Starting OpenProject MCP Server (HTTP)")
-    print(f"   Host: {host}")
-    print(f"   Port: {port}")
-    print(
-        f"   Authentication: {'API keys' if middleware else 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}"
-    )
-
-    mcp.run(transport="http", host=host, port=port, middleware=middleware)
+    sys.exit(serve("http"))

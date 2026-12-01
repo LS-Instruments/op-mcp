@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.utils.formatting import (
+from openproject_mcp.utils.formatting import (
     assignee_label,
     format_work_package_detail,
     format_work_package_list,

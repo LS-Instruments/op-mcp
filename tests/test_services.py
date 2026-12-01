@@ -1,4 +1,4 @@
-"""Unit tests for src/services (issue #43): tool parameters -> OpenProject filters.
+"""Unit tests for openproject_mcp/services (issue #43): tool parameters -> OpenProject filters.
 
 The services are pure, so these tests need no client: they check the filter
 lists directly. (The tool tests check the same filters arrive at the client.)
@@ -9,7 +9,7 @@ from datetime import date
 
 import pytest
 
-from src.services import (
+from openproject_mcp.services import (
     news,
     projects,
     relations,
@@ -18,8 +18,8 @@ from src.services import (
     time_entries,
     users,
 )
-from src.services import work_packages as wp
-from src.services.filters import (
+from openproject_mcp.services import work_packages as wp
+from openproject_mcp.services.filters import (
     OPEN,
     OVERDUE,
     any_of,

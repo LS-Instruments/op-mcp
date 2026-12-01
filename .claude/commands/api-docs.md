@@ -26,5 +26,5 @@ Common endpoints:
 Sources: the official docs (https://www.openproject.org/docs/api/) via web search or
 WebFetch; in this repo, the endpoint list per version (`body.paths` in
 `tests/contract/fixtures/<major>/api_spec_paths.json`), recorded responses next to them,
-and the existing gateway methods in `src/api/`.
+and the existing gateway methods in `openproject_mcp/api/`.
 Return structured summary with examples.

@@ -1,12 +1,12 @@
-"""Unit tests for the version tools (src/tools/versions.py) and the versions
-gateway (src/api/versions.py). Network-free."""
+"""Unit tests for the version tools (openproject_mcp/tools/versions.py) and the versions
+gateway (openproject_mcp/api/versions.py). Network-free."""
 
 import pytest
 from aioresponses import aioresponses
 from fixtures.hal import VERSIONS, collection
 
-from src.client import OpenProjectClient
-from src.tools import versions
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.tools import versions
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"
@@ -143,7 +143,7 @@ async def test_client_errors_become_error_messages(use, call, message):
     assert "Name has already been taken" in text
 
 
-# --- gateway (src/api/versions.py) -------------------------------------------------
+# --- gateway (openproject_mcp/api/versions.py) -------------------------------------------------
 
 
 @pytest.fixture

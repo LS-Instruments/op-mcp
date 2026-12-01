@@ -1,10 +1,10 @@
-"""Unit tests for the work package relation tools (src/tools/relations.py). Network-free."""
+"""Unit tests for the work package relation tools (openproject_mcp/tools/relations.py). Network-free."""
 
 import json
 
 import pytest
 
-from src.tools import relations
+from openproject_mcp.tools import relations
 
 RELATION = {
     "_type": "Relation",

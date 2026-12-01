@@ -5,7 +5,7 @@ page numbers, so page 2 was requested as page 500 and came back empty:
 projects with more than 500 work packages lost the rest. Network-free.
 """
 
-from src.tools.weekly_reports import _fetch_all_project_work_packages
+from openproject_mcp.tools.weekly_reports import _fetch_all_project_work_packages
 
 
 class _PagedClient:

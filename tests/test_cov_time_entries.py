@@ -6,7 +6,7 @@ tests/test_create_time_entry_user.py (user attribution).
 
 import pytest
 
-from src.tools import time_entries as te
+from openproject_mcp.tools import time_entries as te
 
 ENTRY = {
     "id": 501,

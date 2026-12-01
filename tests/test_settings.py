@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from fastmcp import Client
 
-import src.server as server
-from src.client import OpenProjectClient
-from src.settings import ConfigurationError, Settings, load_settings
+import openproject_mcp.server as server
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.settings import ConfigurationError, Settings, load_settings
 
 ENV_VARS = ("OPENPROJECT_URL", "OPENPROJECT_API_KEY", "OPENPROJECT_PROXY", "LOG_LEVEL")
 
@@ -75,7 +75,11 @@ def test_importing_the_server_needs_no_configuration(tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.startswith("OPENPROJECT_")}
     root = Path(__file__).resolve().parent.parent
     result = subprocess.run(
-        [sys.executable, "-c", "import src.server as s; print(s._client is None)"],
+        [
+            sys.executable,
+            "-c",
+            "import openproject_mcp.server as s; print(s._client is None)",
+        ],
         cwd=root,
         env={**env, "PYTHONPATH": str(root)},
         capture_output=True,

@@ -11,7 +11,7 @@ env:
   - OPENPROJECT_URL
   - OPENPROJECT_API_KEY
   - OPENPROJECT_PROXY  # Optional
-  - MCP_API_KEYS  # Required: client keys key1:Name1,key2:Name2 (see src/auth.py)
+  - MCP_API_KEYS  # Required: client keys key1:Name1,key2:Name2 (see openproject_mcp/auth.py)
   - LOG_LEVEL  # Optional, default: INFO
   - TEST_CONNECTION_ON_STARTUP  # Optional, default: false
 
@@ -35,7 +35,7 @@ scaling:
 
 # Files to include in deployment
 include:
-  - src/**/*.py
+  - openproject_mcp/**/*.py
   - openproject-mcp-sse.py
   - pyproject.toml
   - README.md

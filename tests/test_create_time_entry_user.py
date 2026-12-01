@@ -6,8 +6,8 @@ OpenProject defaults it to the authenticated user. These mock the client / reque
 layer, so they are network-free.
 """
 
-from src.client import OpenProjectClient
-from src.tools import time_entries as te
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.tools import time_entries as te
 
 
 class _CaptureClient:

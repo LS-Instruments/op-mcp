@@ -11,8 +11,8 @@ import inspect
 
 import pytest
 
-from src.client import OpenProjectClient
-from src.tools import work_packages as wp
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.tools import work_packages as wp
 
 TEXT_CF = "customField1"
 LIST_CF = "customField2"

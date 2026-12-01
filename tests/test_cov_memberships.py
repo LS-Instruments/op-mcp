@@ -1,8 +1,8 @@
-"""Unit tests for the membership tools (src/tools/memberships.py). Network-free."""
+"""Unit tests for the membership tools (openproject_mcp/tools/memberships.py). Network-free."""
 
 import pytest
 
-from src.tools import memberships
+from openproject_mcp.tools import memberships
 
 MEMBER_LINKS = {
     "id": 31,

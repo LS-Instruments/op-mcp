@@ -1,0 +1,65 @@
+"""Connection and permission checking tools."""
+
+from openproject_mcp import compat
+from openproject_mcp.server import get_client, mcp
+
+
+@mcp.tool
+async def test_connection() -> str:
+    """Test the connection to the OpenProject API.
+
+    Returns the connection status, the OpenProject version and whether that
+    version is supported (the last four major versions; see ROADMAP.md).
+    Useful for validating your API credentials and server connectivity.
+    """
+    try:
+        client = get_client()
+        result = await client.test_connection()
+        version = result.get("coreVersion") or None
+        compat.remember_version(client, version)
+
+        text = "✅ API connection successful!\n\n"
+        if result.get("instanceName"):
+            text += f"**Instance**: {result['instanceName']}\n"
+        if version:
+            text += f"**OpenProject version**: {version}\n"
+            warning = compat.support_warning(version)
+            text += f"\n⚠️ {warning}\n" if warning else "**Supported**: yes\n"
+        else:
+            text += (
+                "**OpenProject version**: not reported to this API key; "
+                "version-specific checks are skipped.\n"
+            )
+        return text
+
+    except Exception as e:
+        return f"❌ Connection failed: {str(e)}"
+
+
+@mcp.tool
+async def check_permissions() -> str:
+    """Show who the API key belongs to: user ID, name, login, status, admin.
+
+    The ID is the connected user's: pass it as user_id or assignee_id when a
+    request is about "me" (e.g. list_time_entries, list_work_packages). Also
+    useful for debugging permission problems (admin or not).
+    """
+    try:
+        client = get_client()
+        result = await client.check_permissions()
+
+        if not result:
+            return "❌ Failed to retrieve permissions information"
+
+        text = "✅ User Permissions Retrieved\n\n"
+        text += f"**ID**: {result.get('id', 'Unknown')}\n"
+        text += f"**Name**: {result.get('name', 'Unknown')}\n"
+        text += f"**Email**: {result.get('email', 'N/A')}\n"
+        text += f"**Login**: {result.get('login', 'N/A')}\n"
+        text += f"**Status**: {result.get('status', 'Unknown')}\n"
+        text += f"**Admin**: {'Yes' if result.get('admin') else 'No'}\n"
+
+        return text
+
+    except Exception as e:
+        return f"❌ Failed to check permissions: {str(e)}"

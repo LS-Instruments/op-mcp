@@ -2,15 +2,15 @@
 
 import asyncio
 
-import src.server as server
-from src.utils import tool_docs
+import openproject_mcp.server as server
+from openproject_mcp.utils import tool_docs
 
 
 def test_committed_tool_reference_is_current():
     expected = tool_docs.render()
     actual = tool_docs.OUTPUT.read_text()
     assert actual == expected, (
-        "docs/tools.md is out of date: run `uv run python -m src.utils.tool_docs` "
+        "docs/tools.md is out of date: run `uv run python -m openproject_mcp.utils.tool_docs` "
         "and commit the result"
     )
 

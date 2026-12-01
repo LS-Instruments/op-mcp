@@ -23,8 +23,8 @@
       },
       {
         "name": "run-tests-after-tool-changes",
-        "description": "Run the unit tests after modifying src/ or tests/",
-        "command": "if echo \"$TOOL_NAME\" | grep -qE '^(Edit|Write)$'; then if echo \"$TOOL_ARGUMENTS\" | grep -qE '(^|/)(src|tests)/'; then echo '🧪 Running tests...'; uv run pytest -q -m 'not integration' || echo '⚠️  Tests failed'; fi; fi",
+        "description": "Run the unit tests after modifying openproject_mcp/ or tests/",
+        "command": "if echo \"$TOOL_NAME\" | grep -qE '^(Edit|Write)$'; then if echo \"$TOOL_ARGUMENTS\" | grep -qE '(^|/)(openproject_mcp|tests)/'; then echo '🧪 Running tests...'; uv run pytest -q -m 'not integration' || echo '⚠️  Tests failed'; fi; fi",
         "block": false
       },
       {

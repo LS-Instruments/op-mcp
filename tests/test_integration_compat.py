@@ -122,10 +122,16 @@ async def test_list_time_entry_activities_reports_real_activities(openproject_ta
     wp = await _new_wp(openproject_target, "[compat] activities")
     try:
         allowed = await _allowed_activities(wp)
-        listed = await list_time_entry_activities.fn()
-        assert "Common Time Entry Activities" not in listed, listed
+        listed = await list_time_entry_activities.fn(work_package_id=wp)
+        assert "❌" not in listed, listed
         for activity_id in allowed:
             assert f"(ID: {activity_id})" in listed, listed
+
+        in_project = await list_time_entry_activities.fn(project_id=openproject_target.project_id)
+        assert "Common Time Entry Activities" not in in_project, in_project
+
+        no_context = await list_time_entry_activities.fn()
+        assert "Common Time Entry Activities" not in no_context, no_context
     finally:
         await delete_work_package.fn(wp)
 

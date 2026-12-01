@@ -3,6 +3,8 @@
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 
+from src.utils.durations import hours_to_float
+
 
 def linked_name(resource: Dict, key: str, default: str = "") -> str:
     """Name of a linked resource (status, type, assignee, activity, ...).
@@ -72,7 +74,7 @@ def calculate_metrics(work_packages: List[Dict], time_entries: List[Dict]) -> Di
     
     # Calculate hours by activity
     for te in time_entries:
-        hours = float(te.get('hours', 0))
+        hours = hours_to_float(te.get('hours'))
         metrics['total_hours'] += hours
         
         activity = linked_name(te, 'activity').lower()

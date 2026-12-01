@@ -158,12 +158,8 @@ def test_metrics_empty_input():
     assert sum(v for k, v in metrics.items() if k.endswith("_count")) == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="calculate_metrics does float(hours), but OpenProject returns ISO-8601 "
-    "durations ('PT1H30M'), so any real time entry raises ValueError",
-)
 def test_metrics_parse_iso8601_hours():
+    """OpenProject sends hours as ISO-8601 durations, not numbers (#87)."""
     metrics = calculate_metrics([], [make_te("PT1H30M", "Development"), make_te("PT2H", "Testing")])
     assert metrics["total_hours"] == 3.5
     assert metrics["dev_hours"] == 1.5

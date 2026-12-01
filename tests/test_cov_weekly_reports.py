@@ -336,13 +336,8 @@ async def test_report_data_truncation_warnings(fake):
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="real OpenProject time entries carry hours as ISO-8601 durations "
-    "('PT1H30M'); report_formatter.calculate_metrics does float(hours), so the "
-    "whole report fails as soon as any time was logged",
-)
 async def test_report_with_real_time_entries(fake):
+    """Logged time (ISO-8601 hours) no longer breaks the whole report (#87)."""
     fake.time_entries = collection(TIME_ENTRIES)
     report = await weekly_reports.generate_weekly_report.fn(project_id=98, from_date=FROM, to_date=TO)
     assert not report.startswith("❌"), report

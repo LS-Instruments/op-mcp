@@ -3,6 +3,8 @@
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 
+from src.utils.durations import hours_to_float
+
 
 def calculate_metrics(work_packages: List[Dict], time_entries: List[Dict]) -> Dict:
     """Calculate key metrics from work packages and time entries.
@@ -63,7 +65,7 @@ def calculate_metrics(work_packages: List[Dict], time_entries: List[Dict]) -> Di
     
     # Calculate hours by activity
     for te in time_entries:
-        hours = float(te.get('hours', 0))
+        hours = hours_to_float(te.get('hours'))
         metrics['total_hours'] += hours
         
         activity = te.get('_embedded', {}).get('activity', {}).get('name', '').lower()

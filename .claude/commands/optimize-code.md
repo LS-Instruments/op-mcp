@@ -2,37 +2,47 @@
 
 Analyze and optimize performance for: $ARGUMENTS
 
+Know what already exists before proposing changes: one pooled aiohttp session per
+client and event loop (`Transport._get_session` in `src/api/transport.py`), request
+timeouts (`DEFAULT_TIMEOUT`, `ATTACHMENT_TIMEOUT`), the server version and API spec
+cached per client (`src/compat.py`), and `@lru_cache` on `get_settings()`.
+
 Focus areas:
 
 1. **Async/Await Patterns**
    - Identify blocking I/O that should be async
-   - Check for unnecessary `await` calls
-   - Optimize concurrent operations
+   - Independent API calls made one after another that could run concurrently
+     (`asyncio.gather`), without hammering the server
+   - N+1 patterns: one request per element of a list the API could embed or filter
 
 2. **API Call Efficiency**
-   - Batch requests where possible
-   - Implement caching for frequently accessed data
-   - Reduce redundant API calls
+   - Server-side filters (`src/services/`) instead of fetching everything and filtering
+     in Python; set `pageSize` instead of relying on the default of 20
+   - `fetch_window` (`src/utils/paging.py`) fetches at most two pages; `_get_all_pages`
+     follows every page up to `max_items`, so use it only where the tool needs the
+     whole collection, and show `truncation_warning` when the cap is hit
+   - Cache only data that rarely changes (statuses, types, priorities, the API spec);
+     work packages, time entries and memberships must stay live
 
 3. **Memory Usage**
-   - Large response handling
-   - Proper resource cleanup
-   - Generator patterns for pagination
+   - Large collections and attachment downloads
+   - Session cleanup: `aclose()` runs on server shutdown (`_lifespan` in `src/server.py`)
 
 4. **Error Handling Overhead**
-   - Optimize try/except scopes
-   - Avoid catching broad exceptions
-   - Fast-fail on validation errors
+   - Tools catch `Exception` once around the body and return `format_error(...)`;
+     keep that, but don't add nested broad `try` blocks
+   - Fast-fail on validation: put limits in the `Field(...)` of the parameter
 
 5. **Response Formatting**
-   - Efficient string building
+   - Efficient string building in `src/utils/formatting.py` and the tool modules
    - Avoid unnecessary data transformations
-   - Stream large responses
 
 Provide:
+
 - Performance bottlenecks identified
 - Optimization recommendations with code examples
-- Expected impact (latency, memory, throughput)
+- Expected impact (latency, number of requests, memory)
 - Trade-offs and considerations
 
-Maintain code readability and maintainability.
+Maintain code readability and maintainability. Keep behaviour covered by the existing
+tests (`uv run pytest -q -m "not integration"`), and `uv run mypy` clean.

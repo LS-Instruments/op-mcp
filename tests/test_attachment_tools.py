@@ -173,3 +173,46 @@ async def test_upload_sends_file(monkeypatch, tmp_path):
             "content_type": "text/csv",
         }
     ]
+
+
+@pytest.fixture
+def home(monkeypatch, tmp_path):
+    """A temporary home directory, so "~" resolves into tmp_path."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Windows
+    return tmp_path
+
+
+@pytest.mark.parametrize("save_path", ["~", "~/doc.pdf"])
+async def test_download_expands_the_home_directory(monkeypatch, home, save_path):
+    """A path starting with ~ means the home directory, not a folder named "~" (#117)."""
+    monkeypatch.setattr(
+        attachments,
+        "get_client",
+        lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"),
+    )
+    result = await attachments.download_attachment.fn(
+        attachment_id=1, save_path=save_path
+    )
+    assert (home / "doc.pdf").read_bytes() == b"%PDF"
+    assert str(home / "doc.pdf") in result
+
+
+async def test_upload_expands_the_home_directory(monkeypatch, home):
+    client = _Client()
+    monkeypatch.setattr(attachments, "get_client", lambda: client)
+    (home / "report.txt").write_bytes(b"data")
+    result = await attachments.upload_attachment.fn(
+        work_package_id=7, file_path="~/report.txt"
+    )
+    assert "uploaded successfully" in result, result
+    assert client.uploads[0]["file_content"] == b"data"
+    assert client.uploads[0]["file_name"] == "report.txt"
+
+
+async def test_upload_missing_file_names_the_expanded_path(monkeypatch, home):
+    monkeypatch.setattr(attachments, "get_client", lambda: _Client())
+    result = await attachments.upload_attachment.fn(
+        work_package_id=7, file_path="~/nope.txt"
+    )
+    assert f"File not found: {home / 'nope.txt'}" in result

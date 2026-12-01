@@ -38,10 +38,11 @@ async def test_connection() -> str:
 
 @mcp.tool
 async def check_permissions() -> str:
-    """Check current user permissions and capabilities.
+    """Show who the API key belongs to: user ID, name, login, status, admin.
 
-    Returns information about the authenticated user including their permissions.
-    Useful for debugging permission-related issues.
+    The ID is the connected user's: pass it as user_id or assignee_id when a
+    request is about "me" (e.g. list_time_entries, list_work_packages). Also
+    useful for debugging permission problems (admin or not).
     """
     try:
         client = get_client()
@@ -51,6 +52,7 @@ async def check_permissions() -> str:
             return "❌ Failed to retrieve permissions information"
 
         text = "✅ User Permissions Retrieved\n\n"
+        text += f"**ID**: {result.get('id', 'Unknown')}\n"
         text += f"**Name**: {result.get('name', 'Unknown')}\n"
         text += f"**Email**: {result.get('email', 'N/A')}\n"
         text += f"**Login**: {result.get('login', 'N/A')}\n"

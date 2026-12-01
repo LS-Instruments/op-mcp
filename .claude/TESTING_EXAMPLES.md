@@ -1,402 +1,257 @@
 # 🧪 OpenProject MCP Server - Testing Examples
 
-Các câu hỏi ví dụ để test trên Claude Desktop với OpenProject MCP Server.
+Example prompts for testing the server by hand from an MCP client (Claude Desktop, Claude Code). Each example names the tool the client should call. Parameters and defaults for every tool are in [`docs/tools.md`](../docs/tools.md).
+
+These are manual checks against a real OpenProject instance. The automated tests are in `tests/`; [CONTRIBUTING.md](../CONTRIBUTING.md#tests) explains how to run them.
+
+Replace the IDs below with real project, work package, user and sprint IDs from your instance.
 
 ---
 
-## 📋 Phase 1: Quick Wins - Daily Standup & Risk Detection
+## 🔌 1. Connection and Permissions
 
-### 1. Daily Standup Report
-
-**Câu hỏi cơ bản:**
-```
-Generate a daily standup report for today
+```text
+Test the OpenProject connection
 ```
 
-**Câu hỏi cho user cụ thể:**
-```
-Generate daily standup report for user 7
+Tool: `test_connection`. Expected: connection status, the OpenProject version, and whether that version is supported (14-17). The version is shown only with an admin API key; for other keys OpenProject hides it, and the output says it was not reported.
+
+```text
+Which user am I connected as? Am I an admin?
 ```
 
-**Câu hỏi tiếng Việt:**
-```
-Tạo báo cáo standup hôm nay cho tôi
-```
-
-**Kết quả mong đợi:**
-- Danh sách công việc hoàn thành hôm qua
-- Công việc đang làm
-- Blocker nếu có
-- Đề xuất công việc hôm nay
-- Tổng thời gian làm việc
+Tool: `check_permissions`. Expected: name, email, login, status and the admin flag. It lists no project permissions.
 
 ---
 
-### 2. Detect Blockers & Risks
+## 📁 2. Projects
 
-**Câu hỏi cơ bản:**
-```
-Check for blockers and risks in the current sprint
-```
-
-**Câu hỏi cho sprint cụ thể:**
-```
-Detect blockers and risks for sprint 5
+```text
+List all active projects
+Find the project whose name contains "tasks"
+Show project 3
+Show project "website-relaunch"
+Show the subprojects of project 3
 ```
 
-**Câu hỏi cho project:**
-```
-Show me all risks in project 3
-```
+Tools: `list_projects` (with `name_contains`), `get_project` (accepts an ID or an identifier), `get_subprojects`.
 
-**Câu hỏi tiếng Việt:**
-```
-Kiểm tra các rủi ro và blocker trong sprint hiện tại
-```
-
-**Kết quả mong đợi:**
-- Danh sách task quá hạn
-- Task có nguy cơ cao (due soon, ít progress)
-- Dependency blockers
-- Thành viên bị overload
-- Risk score tổng thể
+**Expected:** each project shows its ID and its identifier. Project names are not unique, so check the identifier.
 
 ---
 
-### 3. Bulk Update Work Packages
+## 📋 3. Work Packages
 
-**Câu hỏi cơ bản:**
-```
-Move tasks [123, 124, 125] to sprint 5
-```
+### Finding work
 
-**Câu hỏi phức tạp:**
-```
-Update status of tasks [100, 101, 102] to closed and set percentage_done to 100
-```
-
-**Câu hỏi tiếng Việt:**
-```
-Chuyển 5 task này sang sprint 6: [201, 202, 203, 204, 205]
+```text
+List open work packages in project 3
+Search for work packages about "login"
+Show overdue work packages in project 3
+What is due in the next 14 days for user 7?
+List unassigned work packages in project 3
+List high priority work packages in project 3
+Which tasks are at least 80% done?
+What was created in the last 3 days?
 ```
 
-**Kết quả mong đợi:**
-- Số lượng task cập nhật thành công
-- Danh sách lỗi (nếu có)
-- Success rate
+Tools: `list_work_packages`, `search_work_packages`, `list_overdue_work_packages`, `list_work_packages_due_soon`, `list_unassigned_work_packages`, `list_high_priority_work_packages`, `list_work_packages_nearly_complete`, `list_work_packages_created_recently`.
+
+### Reading and changing one work package
+
+```text
+Show work package #456
+Which statuses can work package #456 move to?
+Set work package #456 to status 7 and progress 50%
+Assign work package #456 to user 7
+Unassign work package #456
+Add a comment to #456: "Waiting for the supplier's answer"
+Show the activity history of #456
+```
+
+Tools: `get_work_package`, `get_work_package_allowed_values`, `update_work_package`, `assign_work_package`, `unassign_work_package`, `add_work_package_comment`, `list_work_package_activities`.
+
+### Creating
+
+```text
+What types can I use in project 3?
+Create a Task "Update the installation guide" in project 3, due 2026-12-15, assigned to user 7
+```
+
+Tools: `list_types`, `create_work_package` (`type_id` is required).
+
+### Moving to another project
+
+```text
+Can work package #456 move to project 5? Then move it.
+```
+
+Tools: `get_work_package_allowed_values` (with `project_id`), then `update_work_package` (with `project_id`).
 
 ---
 
-## 🧠 Phase 2: Sprint Intelligence - AI-Powered Tools
+## 🌳 4. Hierarchy and Relations
 
-### 4. Create Sprint
-
-**Câu hỏi cơ bản:**
-```
-Create a new sprint named "Sprint 42" for project 5, from 2025-01-15 to 2025-01-29
-```
-
-**Câu hỏi có goal:**
-```
-Create sprint "Sprint 10" in project 3 from January 20 to February 3, 2025 with goal "Complete authentication module"
+```text
+Make #457 a child of #456
+List the children of #456
+Remove the parent of #457
+#456 must finish before #458 starts, with 2 days of lag
+List the relations of #456
 ```
 
-**Câu hỏi tiếng Việt:**
-```
-Tạo sprint mới tên "Sprint Q1.2025" cho project 2, từ ngày 1/1/2025 đến 14/1/2025, mục tiêu là "Hoàn thành tính năng thanh toán"
-```
-
-**Kết quả mong đợi:**
-- Sprint ID
-- Thời gian sprint
-- Sprint goal
-- Hướng dẫn bước tiếp theo
+Tools: `set_work_package_parent`, `list_work_package_children`, `remove_work_package_parent`, `create_work_package_relation` (type `precedes`, `lag`), `list_work_package_relations`.
 
 ---
 
-### 5. Get Sprint Status
+## ⏱️ 5. Time Tracking
 
-**Câu hỏi cơ bản:**
-```
-Show me the status of sprint 5
-```
-
-**Câu hỏi chi tiết:**
-```
-Get detailed sprint status for sprint 10 with burndown data
+```text
+Which time activities can I log on #456?
+Log 1.5 hours on #456 today as Development, comment "code review"
+Show the time entries of user 7 for last week
+Log 2 hours on #456 for user 9
 ```
 
-**Câu hỏi tiếng Việt:**
-```
-Cho tôi xem tình trạng sprint 8 hiện tại
-```
+Tools: `list_time_entry_activities` (with `work_package_id`), `create_time_entry`, `list_time_entries` (`user_id`, `from_date`, `to_date`).
 
-**Kết quả mong đợi:**
-- Story points (completed/total)
-- Task breakdown theo status
-- Team progress
-- Risk assessment
-- Completion forecast
-- Progress bar
+**Expected:** activity IDs come from `list_time_entry_activities`; they differ per instance and project. `list_time_entries` filters by a numeric `user_id` and has no "me"; without it, it lists every user's entries you can see. To find your own ID, look yourself up with `list_users` (`name`). Logging for another user needs the "Log time for other users" permission, otherwise you get a clear error.
 
 ---
 
-### 6. AI Story Point Estimation
+## 👥 6. Users, Memberships, Versions
 
-**Câu hỏi cơ bản:**
-```
-Estimate story points for work package #456
+```text
+List active users named "anna"
+Who are the members of project 3?
+Add user 9 to project 3 with role 4
+List the versions of project 3
+Create version "Release 2.1" in project 3, due 2027-01-31
+Put #456 in version 12
 ```
 
-**Câu hỏi tiếng Việt:**
-```
-Ước tính story points cho task #789
-```
-
-**Kết quả mong đợi:**
-- Story points đề xuất
-- Confidence score (High/Medium/Low)
-- Top 5 task tương tự
-- Lý do đề xuất
-- Keywords extracted
+Tools: `list_users`, `list_project_members`, `list_roles`, `create_membership`, `list_versions`, `create_version`, `update_work_package` (`version_id`).
 
 ---
 
-### 7. AI Dependency Detection
+## 🏃 7. Sprints and Backlog (OpenProject 17.3+)
 
-**Câu hỏi cơ bản:**
-```
-Detect dependencies between tasks [123, 124, 125, 126, 127]
-```
-
-**Câu hỏi tiếng Việt:**
-```
-Phân tích các phụ thuộc giữa các task trong sprint 5
+```text
+List active sprints in project 3
+Show sprint 5
+Which work packages are in sprint 5?
+Show the backlog of project 3
 ```
 
-**Kết quả mong đợi:**
-- Existing dependencies
-- AI-suggested dependencies với confidence score
-- Critical path
-- High-dependency tasks
-- Recommendations
+Tools: `list_sprints` (status `in_planning`, `active` or `completed`), `get_sprint`, `list_sprint_work_packages`, `list_backlog_work_packages`.
+
+The server has no tools to create sprints or move work into a sprint.
 
 ---
 
-### 8. Auto-Assign Sprint Tasks
+## 📊 8. Weekly Reports
 
-**Câu hỏi balanced strategy:**
-```
-Auto-assign unassigned tasks in sprint 5 using balanced strategy
-```
-
-**Câu hỏi skill-based:**
-```
-Assign sprint 6 tasks based on team member skills
+```text
+Generate this week's report for project 3
+Generate last week's report for project 3, team "Platform"
+Generate a weekly report for project 3 from 2026-11-23 to 2026-11-29 with sprint goal "Ship the export"
+Give me the raw report data for project 3 for November 2026
 ```
 
-**Câu hỏi priority-first:**
-```
-Assign tasks in sprint 7 with priority-first strategy
-```
+Tools: `generate_this_week_report`, `generate_last_week_report`, `generate_weekly_report`, `get_report_data` (JSON).
 
-**Câu hỏi tiếng Việt:**
-```
-Tự động phân công các task chưa assign trong sprint 4, dùng chiến lược cân bằng
-```
-
-**Kết quả mong đợi:**
-- Danh sách recommended assignments
-- Team capacity summary
-- Capacity warnings
-- Bulk update commands
+**Expected:** the report has the sections A-H, with Vietnamese headings (general information, executive summary, delivery, capacity, impediments, quality, next week plan, sprint health).
 
 ---
 
-## 🎯 Advanced Testing Scenarios
+## 📎 9. Attachments and News
 
-### Scenario 1: Complete Sprint Planning
-
-**Workflow:**
+```text
+List the attachments of #456
+Download attachment 88 to /Users/me/Downloads
+Upload /path/to/spec.pdf to #456
+List the news of project 3
+Post news in project 3: title "Maintenance on Friday", summary "Server down 18:00-20:00", text "The server is down for maintenance on Friday from 18:00 to 20:00."
 ```
-1. Create sprint "Sprint 15" in project 5 from Feb 1 to Feb 14, 2025
-2. Show me sprint 15 status
-3. Auto-assign tasks in sprint 15 with skill-based strategy
-4. Detect blockers and risks for sprint 15
+
+Tools: `list_attachments`, `download_attachment` (`save_path`: a folder or file path; `~` is not expanded, so use an absolute path), `upload_attachment` (absolute `file_path`), `list_news`, `create_news` (`title`, `summary` and `description` are all required).
+
+---
+
+## 🎯 Scenarios
+
+### Daily triage
+
+```text
+1. Show overdue work packages in project 3
+2. List unassigned work packages in project 3
+3. Assign #456 to user 7
+4. What is due in the next 3 days?
+```
+
+### Sprint review (OpenProject 17.3+)
+
+```text
+1. List active sprints in project 3
+2. Which work packages are in sprint 5?
+3. Show the progress of each of them
+4. Close #456 (check the allowed statuses first)
+```
+
+Step 3 needs one `get_work_package` call per item: the `list_sprint_work_packages` output shows no progress, and `list_work_packages_nearly_complete` has no sprint filter.
+
+### Weekly reporting
+
+```text
+1. Log 3 hours on #456 for yesterday
+2. Generate last week's report for project 3
+3. Post the summary as news in project 3
 ```
 
 ---
 
-### Scenario 2: Daily Scrum Master Tasks
+## 🌐 Vietnamese Prompts
 
-**Workflow:**
-```
-1. Generate daily standup report for today
-2. Check for blockers in current sprint
-3. Show me sprint status for sprint 8
-```
+The client model translates the request; the tools are the same.
 
----
-
-### Scenario 3: Story Estimation Session
-
-**Workflow:**
-```
-1. Estimate story points for task #123
-2. Estimate story points for task #124
-3. Estimate story points for task #125
-4. Detect dependencies between tasks [123, 124, 125]
-```
-
----
-
-### Scenario 4: Sprint Transition
-
-**Workflow:**
-```
-1. Get sprint status for sprint 5
-2. Move incomplete tasks [201, 202, 203] to sprint 6
-3. Mark completed tasks [100, 101, 102] as closed
-4. Generate standup report
-```
-
----
-
-## 🌐 Vietnamese Testing Examples
-
-### Các câu hỏi tiếng Việt phức tạp:
-
-**Sprint Management:**
-```
-Tạo sprint mới cho tháng 1/2025, dự án số 3, kéo dài 2 tuần
-```
-
-**Daily Standup:**
-```
-Tạo báo cáo daily cho user số 5, tôi muốn xem công việc hôm qua và hôm nay
-```
-
-**Risk Detection:**
-```
-Kiểm tra xem sprint hiện tại có task nào bị trễ không, và ai đang bị quá tải
-```
-
-**Estimation:**
-```
-Ước tính xem task #456 cần bao nhiêu story points
-```
-
-**Assignment:**
-```
-Tự động chia task trong sprint 7 cho team, ưu tiên người có kỹ năng phù hợp
-```
-
-**Bulk Update:**
-```
-Chuyển tất cả task chưa làm xong trong sprint 5 sang sprint 6
+```text
+Liệt kê các task quá hạn trong project 3                → list_overdue_work_packages
+Giao task #456 cho user 7                               → assign_work_package
+Ghi 2 giờ làm việc cho task #456 hôm nay                → create_time_entry
+Tạo báo cáo tuần này cho project 3                      → generate_this_week_report
+Cho tôi xem các task trong sprint 5                     → list_sprint_work_packages
 ```
 
 ---
 
 ## 🔍 Edge Cases to Test
 
-### 1. Empty Sprint
-```
-Show me status of sprint 99 (empty sprint)
-```
-
-### 2. Overloaded Sprint
-```
-Detect risks in sprint 3 (sprint với nhiều task quá hạn)
-```
-
-### 3. No Similar Tasks
-```
-Estimate story points for task #999 (task hoàn toàn mới, không có similar tasks)
-```
-
-### 4. All Tasks Assigned
-```
-Auto-assign tasks in sprint 8 (sprint đã assign hết)
-```
-
-### 5. No Blockers
-```
-Detect blockers in sprint 10 (sprint không có blocker)
-```
+1. **Unknown ID:** `Show work package #999999` → `❌ Error: ...` (not found), no crash.
+2. **Invalid value:** `Set #456 to progress 150%` → rejected before the API call (0-100).
+3. **Read-only progress:** on instances that derive progress from status or work, `percentage_done` is skipped and the other fields are still applied.
+4. **Invalid project move:** moving to a project that doesn't enable the type → OpenProject rejects it (422) with a readable message.
+5. **Sprints on OpenProject < 17.3:** `List sprints` → a message that sprints need OpenProject 17.3 or later.
+6. **Large lists:** list a project with many work packages → a pagination footer (`📄 **Pagination**: Showing 1-20 of N total`); use `offset` for the next page.
+7. **Missing permission:** log time for another user without the permission → a clear 403/422 error.
 
 ---
 
 ## 📊 Expected Response Patterns
 
-### ✅ Success Response
-- Bắt đầu với ✅ emoji
-- Structured markdown format
-- Clear sections với headers
-- Actionable recommendations
-- Next steps suggestions
-
-### ❌ Error Response
-- Bắt đầu với ❌ emoji
-- Clear error message
-- Helpful hints
-- Suggestions để fix
-
-### 🤖 AI Response
-- Confidence scores
-- Reasoning/explanation
-- Similar examples
-- Recommendations
+- **Success:** Markdown with IDs. It usually opens with ✅ (`format_success` in `src/utils/formatting.py`) or a header emoji for the area (🔍 search, ⏰ due soon, 🏃 sprints, 📥 backlog, ...). An empty result is a plain line such as `No work packages found.`
+- **Error:** starts with ❌. Most tools use `format_error` (`❌ Error: ...`); the connection tools, `list_projects` and `get_project` write `❌ Connection failed: ...` or `❌ Failed to ...`. Tools return errors as text; they don't raise.
+- **Paged list:** a `📄 **Pagination**: Showing a-b of N total` footer with the `offset` for the next page (`pagination_footer` in `src/utils/paging.py`).
+- **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the safety limit and how to narrow it (`truncation_warning`, or `project_list_header` for projects). A ⚠️ alone doesn't mean a cut list: `list_overdue_work_packages` uses it as its title.
+- **Shortcut lists:** the overdue, due-soon, unassigned, recently created, high-priority, nearly-complete, sprint and backlog tools return at most `page_size` items (default 50) and take no `offset`. Most end with `📄 Showing first N of M`; overdue and due-soon print no notice, so only the total in their header shows the list was cut. Raise `page_size`, or use `list_work_packages` with `offset`, to see the rest.
 
 ---
 
-## 🎮 Quick Test Commands
+## 🐛 Known Limitations
 
-### Test all Phase 1 tools:
-```
-1. Generate daily standup report
-2. Detect blockers and risks
-3. Update tasks [1,2,3] to set status_id to 12
-```
+1. **Supported versions:** OpenProject 14-17. With an admin API key, `test_connection` warns about other versions; other keys don't see the version, so there is no warning.
+2. **Sprints:** need OpenProject 17.3+ and the Backlogs module in the project.
+3. **High priority:** `list_high_priority_work_packages` assumes priority ID 3 = High. Check with `list_priorities` and use `list_work_packages` with `priority_ids` if your instance differs.
+4. **Time entry activities:** configured per instance and project; always look them up with `list_time_entry_activities`.
+5. **Permissions:** news, memberships and logging time for others need project permissions.
 
-### Test all Phase 2 tools:
-```
-1. Create sprint "Test Sprint" in project 1 from today to +14 days
-2. Get sprint status for sprint 1
-3. Estimate story points for task #1
-4. Detect dependencies in tasks [1,2,3,4,5]
-5. Auto-assign tasks in sprint 1
-```
-
----
-
-## 💡 Pro Tips
-
-1. **Luôn test với data thật**: Dùng project/sprint/task IDs thật từ OpenProject instance của bạn
-
-2. **Test error cases**: Thử với IDs không tồn tại để xem error handling
-
-3. **Test permissions**: Thử với user có quyền khác nhau
-
-4. **Test large datasets**: Thử với sprint có nhiều tasks (>50)
-
-5. **Test Vietnamese**: AI tools support tiếng Việt tốt, hãy thử!
-
-6. **Combine tools**: Test workflows kết hợp nhiều tools
-
-7. **Check consistency**: Chạy lại cùng một query nhiều lần để đảm bảo kết quả nhất quán
-
----
-
-## 🐛 Known Limitations to Test
-
-1. **Time Entry Activities**: Endpoint trả về 404 nhưng activities vẫn hoạt động với IDs 1-4
-2. **Pagination**: Test với sprint có >100 tasks
-3. **Story Points**: Một số OpenProject instance không có custom field story points
-4. **Permissions**: Một số tools cần permissions đặc biệt
-
----
-
-**Happy Testing!** 🚀
-
-Nếu bạn tìm thấy bugs hoặc có suggestions, vui lòng tạo issue trên GitHub!
+Found a bug? Open an issue: https://github.com/LS-Instruments/openproject-mcp-server/issues

@@ -11,72 +11,95 @@ model: sonnet
 
 # Test Generator for MCP Tools
 
-You are an expert at writing pytest tests for async MCP servers with API integrations.
+You write pytest tests for this FastMCP server and its OpenProject API client. Read an existing test for the same area (for example `tests/test_cov_versions.py`) before writing a new one, and follow its style.
 
-## Your Expertise
+## What to Cover
 
-Generate comprehensive tests for OpenProject MCP tools covering:
-1. **Happy path scenarios** - Successful API calls
-2. **Error handling** - HTTP errors (401, 403, 404, 500, etc.)
-3. **Input validation** - Invalid parameters
-4. **Mocking patterns** - Mock aiohttp responses
-5. **Async testing** - Proper pytest-asyncio usage
+1. **Happy path** - the tool calls the right client method with the right arguments and formats the result
+2. **Errors** - the client raises (`NotFound`, `ValidationError`, `TransportError`, ...); the tool returns a `❌ Error: ...` string, never raises
+3. **Parameter rules** - `Field(...)` constraints on the flat tool parameters
+4. **Gateways** - the HTTP request a `src/api/<area>.py` method sends and how it parses the response
+5. **Version differences** - behaviour against recorded responses from OpenProject 14-17
 
-## Test Structure Template
+## Conventions
+
+- **Guard client**: `tests/conftest.py` installs a client that raises on any use, so a unit test that forgets to fake the client fails instead of reaching a server.
+- **Fake the client** in the tool module: `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`. The fake only needs the methods the tool calls.
+- **Call the tool's coroutine** as `await <module>.<tool>.fn(...)`. Tools return a string: success starts with `✅` (`format_success`) or a tool-specific header; errors start with `❌ Error:` (`format_error`).
+- **Async**: `asyncio_mode = "auto"`, so plain `async def test_...` works; no `@pytest.mark.asyncio` needed.
+- **Errors**: `OpenProjectAPIError(status, message)` returns the subclass for the status (404 gives `NotFound`); import errors from `src.client`.
+- **Parameter rules**: `tool.fn(...)` skips Pydantic validation. Check constraints with `validate_args(tool, ...)` from `tests/tool_args.py` (raises `pydantic.ValidationError`).
+- **Test data**: realistic HAL resources in `tests/fixtures/hal.py` (`collection(...)`, `PROJECTS`, `VERSIONS`, ...), imported as `from fixtures.hal import ...`.
+
+## Templates
 
 ```python
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
-from mcp.types import TextContent
+from aioresponses import aioresponses
+
+from fixtures.hal import VERSIONS, collection
+from src.client import OpenProjectAPIError, OpenProjectClient
+from src.tools import versions
 
 
-@pytest.mark.asyncio
-async def test_tool_name_success():
-    """Test successful tool execution"""
-    # Setup
-    mock_client = AsyncMock()
-    mock_client.method_name.return_value = {"expected": "data"}
+class FakeClient:
+    def __init__(self, response=None, error=None):
+        self.response, self.error, self.calls = response, error, []
 
-    # Execute
-    result = await server.call_tool("tool_name", {"param": "value"})
-
-    # Assert
-    assert isinstance(result, list)
-    assert isinstance(result[0], TextContent)
-    assert "✅" in result[0].text
+    async def get_versions(self, project_id=None):
+        self.calls.append(("list", project_id))
+        if self.error:
+            raise self.error
+        return self.response
 
 
-@pytest.mark.asyncio
-async def test_tool_name_error_handling():
-    """Test error handling"""
-    # Test error scenarios
-    pass
+@pytest.fixture
+def use(monkeypatch):
+    def install(**kwargs):
+        fake = FakeClient(**kwargs)
+        monkeypatch.setattr(versions, "get_client", lambda: fake)
+        return fake
+
+    return install
+
+
+async def test_list_versions(use):
+    fake = use(response=collection(VERSIONS))
+    text = await versions.list_versions.fn(project_id=98)
+    assert fake.calls == [("list", 98)]
+    assert text.startswith("✅")
+
+
+async def test_list_versions_not_found(use):
+    use(error=OpenProjectAPIError(404, "API Error 404: not found"))
+    text = await versions.list_versions.fn(project_id=98)
+    assert text.startswith("❌ Error: Failed to list versions")
+
+
+# Gateway: aioresponses fakes aiohttp, so the real OpenProjectClient runs offline.
+async def test_gateway_get_versions():
+    async with OpenProjectClient("https://op.test", "k") as client:
+        with aioresponses() as http:
+            http.get("https://op.test/api/v3/projects/98/versions",
+                     payload=collection(VERSIONS))
+            result = await client.get_versions(98)
+    assert result["_embedded"]["elements"] == VERSIONS
 ```
-
-## Best Practices
-
-1. **Mock aiohttp.ClientSession** - Don't make real API calls
-2. **Test all code paths** - Success, errors, edge cases
-3. **Use pytest fixtures** - For common setup (mock client, server instance)
-4. **Async patterns** - Always use `@pytest.mark.asyncio` and `await`
-5. **Assert response format** - Check TextContent structure, ✅/❌ prefixes
-6. **Test input validation** - Invalid types, missing required fields
-
-## Coverage Goals
-
-- Minimum 80% code coverage
-- All error handlers tested
-- All tool parameters validated
-- Response formatting verified
 
 ## File Organization
 
 All tests live in `tests/` (the only test path pytest collects):
-- `tests/test_<area>.py` - unit tests per tool area or module, network-free (monkeypatch the tool module's `get_client`; call tools via `.fn`)
+
+- `tests/test_<area>.py`, `tests/test_cov_<area>.py` - unit tests per tool area or module, network-free
 - `tests/test_client_http.py` - OpenProjectClient over HTTP, with aioresponses
 - `tests/test_characterization.py` - pinned output of the main tools; update on purpose only
-- `tests/test_integration_*.py` - marked `integration`; run against a disposable OpenProject (`OPENPROJECT_DOCKER=1`) and on the CI version matrix
-- `tests/fixtures/hal.py` - realistic OpenProject response data
-- `tests/conftest.py` - shared fixtures (incl. `openproject_target`)
+- `tests/contract/test_contract.py` - parsing and formatting against recorded responses in `tests/contract/fixtures/<major>/<name>.json` (14-17; `load(version, name)` skips if not recorded). Record with `tests/contract/record_fixtures.py`
+- `tests/test_mcp_e2e.py` - through the MCP protocol with a fastmcp `Client`, on recorded OpenProject 17 responses
+- `tests/test_integration_*.py` - `pytestmark = pytest.mark.integration`; use the `openproject_target` fixture; run with `OPENPROJECT_DOCKER=1 uv run pytest -m integration` against a disposable container; skipped otherwise
+- `tests/conftest.py` - guard client, `openproject_target` and container fixtures
 
-Generate tests that are maintainable, clear, and comprehensive.
+## Before Finishing
+
+- `uv run pytest -q -m "not integration"` passes; the coverage floor is `fail_under` in `pyproject.toml` (currently 93) and may only go up.
+- `uv run ruff check .` and `uv run ruff format .` are clean.
+- If tools were added or changed, regenerate `docs/tools.md` with `uv run python -m src.utils.tool_docs`.

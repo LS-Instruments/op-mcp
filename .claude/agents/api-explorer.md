@@ -22,6 +22,19 @@ Quickly find and report on:
 - Pagination implementations
 - Response formatting patterns
 
+## Where Things Live
+
+- `src/server.py` - creates the FastMCP app (`mcp`), `get_client()`, imports every tool module
+- `src/tools/<area>.py` - the tools; each is an `async def` decorated with `@mcp.tool` (or `@mcp.tool()`) taking flat `Annotated[..., Field(...)]` parameters and returning a string
+- `src/client.py` - `OpenProjectClient`, a facade that combines the per-area gateways
+- `src/api/<area>.py` - one gateway per area (`ProjectsGateway`, `WorkPackagesGateway`, ...); `src/api/transport.py` is the HTTP core (`_request`, `_send`, `_get_all_pages`, `_patch_with_lock`, error messages, Basic auth `apikey:<key>` in `_encode_api_key`); `src/api/errors.py` typed errors; `src/api/types.py` TypedDicts
+- `src/services/<area>.py` - pure functions that build filter JSON; `src/services/filters.py` has `where`, `any_of`, `between`, `status`, `OPEN`, `OVERDUE`, `compact`, `encode`
+- `src/compat.py` - OpenProject version and endpoint detection, `require(client, feature)`
+- `src/utils/formatting.py` (`format_error`, `format_success`, list/detail formatters), `src/utils/paging.py` (`fetch_window`, `pagination_footer`, `truncation_warning`)
+- `src/auth.py` - API-key middleware that protects this server's own HTTP/SSE transports (not OpenProject auth)
+- `docs/tools.md` - generated reference of every registered tool and its parameters (read this first for "what tools exist")
+- `tests/` - unit tests; `tests/contract/fixtures/<major>/*.json` - recorded real responses for OpenProject 14-17
+
 ## Efficiency Guidelines
 
 1. **Use Grep strategically** - Search for specific patterns first
@@ -31,24 +44,31 @@ Quickly find and report on:
 
 ## Common Search Patterns
 
-### Find Tool Definitions
+### Find Tool Definitions (in `src/tools/`)
 ```
-pattern: "name.*=.*\"tool_name\""
+pattern: "^@mcp\.tool" with -A 1, or "async def tool_name\("
 ```
 
-### Find API Endpoints
+### Find API Calls (in `src/api/`)
 ```
-pattern: "def (list_|get_|create_|update_|delete_)"
+pattern: "async def (get|list|create|update|delete)_"
+pattern: "self\._request\(\"(GET|POST|PATCH|DELETE)\""
+```
+
+### Find Filter Building (in `src/services/`)
+```
+pattern: "where\(|any_of\(|between\(|encode\("
 ```
 
 ### Find Error Handling
 ```
-pattern: "except.*as.*:"
+pattern: "except .* as e" or "format_error\(" (in src/tools/)
+pattern: "class \w+\(OpenProject(API)?Error\)" (in src/api/errors.py)
 ```
 
-### Find Response Formatting
+### Find Pagination
 ```
-pattern: "TextContent.*✅|❌"
+pattern: "fetch_window|pagination_footer|_get_all_pages"
 ```
 
 ## Output Format

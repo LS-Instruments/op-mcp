@@ -1,8 +1,9 @@
 """Shared test setup.
 
-Importing the tool modules pulls in ``src.server``, which requires OpenProject
-credentials to construct its client. Unit tests never hit the network, so we
-set dummy credentials before anything imports the server.
+Unit tests never use the real OpenProject client: a guard client is installed
+for the whole run (see _NoNetworkClient), so a test that forgets to fake the
+client fails loudly instead of possibly reaching a server configured in .env.
+No credentials or environment variables are needed to import the server.
 
 Integration tests (marked ``integration``) use the ``openproject_target``
 fixture, which needs one of:
@@ -22,8 +23,23 @@ from typing import Optional
 
 import pytest
 
-os.environ.setdefault("OPENPROJECT_URL", "https://openproject.test")
-os.environ.setdefault("OPENPROJECT_API_KEY", "dummy-key-for-tests")
+import src.server as server
+
+
+class _NoNetworkClient:
+    """Stands in for the real client during unit tests; any use is a test bug."""
+
+    async def aclose(self):
+        pass
+
+    def __getattr__(self, name):
+        raise RuntimeError(
+            f"a unit test used the real OpenProject client (.{name}); fake it by "
+            "monkeypatching the tool module's get_client, or use openproject_target"
+        )
+
+
+server.set_client(_NoNetworkClient())
 
 DOCKER = os.getenv("OPENPROJECT_DOCKER") == "1"
 LIVE = os.getenv("OPENPROJECT_SMOKE") == "1" and bool(os.getenv("OPENPROJECT_TEST_PROJECT_ID"))
@@ -81,7 +97,6 @@ def openproject_scratch(openproject_instance):
 async def openproject_target(openproject_instance, openproject_scratch, monkeypatch):
     """Point the server's client at a real OpenProject and return a scratch target."""
     if openproject_instance is not None:
-        import src.server as server
         from src.client import OpenProjectClient
 
         client = OpenProjectClient(openproject_instance.url, openproject_instance.api_key)
@@ -93,11 +108,14 @@ async def openproject_target(openproject_instance, openproject_scratch, monkeypa
         await client.aclose()
         return
     if LIVE:
+        client = server.create_client()  # real settings: environment / .env
+        monkeypatch.setattr(server, "_client", client)
         yield OpenProjectTarget(
             int(os.environ["OPENPROJECT_TEST_PROJECT_ID"]),
             int(os.getenv("OPENPROJECT_TEST_TYPE_ID", "1")),
             "live",
         )
+        await client.aclose()
         return
     pytest.skip(
         "integration test: set OPENPROJECT_DOCKER=1 (disposable container) or "

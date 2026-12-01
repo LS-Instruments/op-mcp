@@ -7,29 +7,72 @@ Main server file that initializes FastMCP and registers all tools.
 import os
 import logging
 from contextlib import asynccontextmanager
-from dotenv import load_dotenv
+from typing import Optional
+
 from fastmcp import FastMCP
 
 from src.client import OpenProjectClient
+from src.settings import Settings, get_settings
 
-# Load environment variables
-load_dotenv()
-
-# Configure logging
+# Configure logging (LOG_LEVEL from the environment here; the .env value is
+# applied at startup, once the settings are read).
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
+# The OpenProject client used by all tools. Not created at import: get_client()
+# builds it from the settings on first use (normally at server startup, see
+# _lifespan), and set_client() injects one (tests, embedding code).
+_client: Optional[OpenProjectClient] = None
+
+
+def create_client(settings: Optional[Settings] = None) -> OpenProjectClient:
+    """A new OpenProjectClient from the settings (environment / .env)."""
+    settings = settings or get_settings()
+    client = OpenProjectClient(
+        base_url=settings.openproject_url,
+        api_key=settings.openproject_api_key.get_secret_value(),
+        proxy=settings.openproject_proxy,
+    )
+    logger.info("✅ OpenProject client ready for %s (proxy: %s)",
+                settings.openproject_url, settings.openproject_proxy or "none")
+    return client
+
+
+def get_client() -> OpenProjectClient:
+    """The OpenProject client shared by all tools (created on first use)."""
+    global _client
+    if _client is None:
+        _client = create_client()
+    return _client
+
+
+def set_client(client: Optional[OpenProjectClient]) -> None:
+    """Use ``client`` for all tools (None: create one from the settings on next use)."""
+    global _client
+    _client = client
+
+
 @asynccontextmanager
 async def _lifespan(server):
-    """Close the OpenProject client's pooled HTTP session when the server stops."""
+    """Server startup/shutdown.
+
+    Startup creates the client from the settings unless one was injected, so a
+    misconfigured server fails right away with a clear message instead of on
+    the first tool call. Shutdown closes its pooled HTTP session.
+    """
+    if _client is None:
+        settings = get_settings()
+        logging.getLogger().setLevel(settings.log_level)
+        set_client(create_client(settings))
     try:
         yield
     finally:
-        if _client is not None:
-            await _client.aclose()
+        client = _client
+        if client is not None and hasattr(client, "aclose"):
+            await client.aclose()
 
 
 # Initialize FastMCP server
@@ -37,39 +80,6 @@ mcp = FastMCP(
     name="openproject-mcp",
     lifespan=_lifespan,
 )
-
-# Initialize OpenProject client as global variable
-_client = None
-
-try:
-    base_url = os.getenv("OPENPROJECT_URL")
-    api_key = os.getenv("OPENPROJECT_API_KEY")
-    proxy = os.getenv("OPENPROJECT_PROXY")
-
-    if not base_url or not api_key:
-        raise ValueError(
-            "Missing required environment variables: OPENPROJECT_URL and OPENPROJECT_API_KEY must be set"
-        )
-
-    _client = OpenProjectClient(
-        base_url=base_url,
-        api_key=api_key,
-        proxy=proxy
-    )
-
-    logger.info("✅ OpenProject MCP Server initialized")
-    logger.info(f"   Server: {base_url}")
-    logger.info(f"   Proxy: {proxy if proxy else 'None'}")
-
-except Exception as e:
-    logger.error(f"❌ Failed to initialize OpenProject client: {e}")
-    raise
-
-
-# Dependency injection helper for tools
-def get_client():
-    """Get OpenProject client instance."""
-    return _client
 
 
 # Import ALL tool modules (decorators auto-register tools)

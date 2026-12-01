@@ -1,14 +1,17 @@
 """Project management tools."""
 
-from typing import Annotated, Optional, Union, Any, Dict, List
+from typing import Annotated, Any, Dict, List, Optional, Union
+
+from pydantic import Field
+
+from src.server import get_client, mcp
 from src.services import projects as project_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
-from pydantic import Field
-from src.utils.formatting import format_success, format_error
 from src.utils.formatting import (
-    format_project_list,
+    format_error,
     format_project_label,
+    format_project_list,
+    format_success,
     project_list_header,
 )
 

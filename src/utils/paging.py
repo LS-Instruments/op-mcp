@@ -7,7 +7,7 @@ through unchanged skipped whole pages: offset=20 with page_size=20 asked for
 page 20, not items 21-40. ``fetch_window`` translates between the two.
 """
 
-from typing import Awaitable, Callable, Dict, Any, Mapping
+from typing import Any, Awaitable, Callable, Dict, Mapping
 
 FetchPage = Callable[[int, int], Awaitable[Mapping[str, Any]]]
 

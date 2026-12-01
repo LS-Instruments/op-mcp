@@ -1,21 +1,21 @@
 """Work package management tools - Priority CRITICAL tools for 12 users."""
 
-from typing import Annotated, Optional, Dict, Any, List, Tuple, Mapping
+from typing import Annotated, Any, Dict, List, Mapping, Optional, Tuple
+
 from pydantic import Field
 
-from src.server import mcp, get_client
-from src.client import ValidationError
 from src.api.types import WorkPackage
+from src.client import ValidationError
+from src.server import get_client, mcp
 from src.services import work_packages as wp_queries
 from src.services.filters import encode
-from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import (
-    format_work_package_list,
-    format_work_package_detail,
-    format_success,
     format_error,
+    format_success,
+    format_work_package_detail,
+    format_work_package_list,
 )
-
+from src.utils.paging import fetch_window, pagination_footer
 
 # All tools take explicit (flat) parameters rather than one wrapped Pydantic
 # model: that gives a self-describing schema, and avoids the opaque object

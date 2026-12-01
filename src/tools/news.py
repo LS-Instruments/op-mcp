@@ -1,19 +1,19 @@
 """News management tools for OpenProject."""
 
 from typing import Annotated, Optional
+
 from pydantic import Field
 
+from src.server import get_client, mcp
 from src.services import news as news_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
-from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import (
-    format_news_list,
-    format_news_detail,
-    format_success,
     format_error,
+    format_news_detail,
+    format_news_list,
+    format_success,
 )
-
+from src.utils.paging import fetch_window, pagination_footer
 
 # ============================================================
 # Pydantic Models for Input Validation

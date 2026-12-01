@@ -2,19 +2,20 @@
 
 import json
 import logging
-from typing import Annotated, Optional, Dict, Any
 from datetime import datetime, timedelta
+from typing import Annotated, Any, Dict, Optional
+
 from pydantic import Field
 
+from src.server import get_client, mcp
 from src.services import reports as report_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
-from src.utils.paging import truncation_warning
 from src.utils.formatting import format_error
+from src.utils.paging import truncation_warning
 from src.utils.report_formatter import (
-    linked_name,
-    format_weekly_report_markdown,
     format_report_data_json,
+    format_weekly_report_markdown,
+    linked_name,
 )
 
 logger = logging.getLogger(__name__)

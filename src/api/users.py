@@ -1,9 +1,8 @@
 """Users, roles and the current user's permissions. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Dict, Optional, Any, cast
+from typing import Any, Dict, Optional, cast
 from urllib.parse import quote
-
 
 from src.api.transport import Transport, normalize_collection
 from src.api.types import Collection, User

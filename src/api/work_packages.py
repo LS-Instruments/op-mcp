@@ -2,9 +2,8 @@
 
 import json
 import logging
-from typing import Any, Dict, Optional, Union, cast, Mapping
+from typing import Any, Dict, Mapping, Optional, Union, cast
 from urllib.parse import quote
-
 
 from src.api.transport import Transport, normalize_collection
 from src.api.types import Collection, WorkPackage

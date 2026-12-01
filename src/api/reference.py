@@ -1,8 +1,7 @@
 """Reference data: work package types, statuses, priorities. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Dict, Optional, Any
-
+from typing import Any, Dict, Optional
 
 from src.api.transport import Transport, normalize_collection
 

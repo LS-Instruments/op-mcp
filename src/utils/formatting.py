@@ -1,6 +1,6 @@
 """Response formatting utilities for consistent output across all tools."""
 
-from typing import Optional, Any, Mapping, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 
 def assignee_label(links: Mapping[str, Any]) -> str:

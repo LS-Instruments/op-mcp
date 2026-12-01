@@ -4,7 +4,6 @@ import logging
 from typing import Any, Dict, List, Optional, cast
 from urllib.parse import quote
 
-
 from src.api.transport import Transport
 from src.api.types import Collection, TimeEntry
 

@@ -14,7 +14,7 @@ import inspect
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Any, Optional
+from typing import Any, Dict, List, Optional
 
 OUTPUT = Path(__file__).resolve().parent.parent.parent / "docs" / "tools.md"
 

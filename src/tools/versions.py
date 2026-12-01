@@ -1,9 +1,11 @@
 """Version/milestone management tools."""
 
 from typing import Annotated, Optional
+
 from pydantic import Field
-from src.server import mcp, get_client
-from src.utils.formatting import format_success, format_error
+
+from src.server import get_client, mcp
+from src.utils.formatting import format_error, format_success
 
 
 @mcp.tool

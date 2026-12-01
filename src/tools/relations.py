@@ -1,12 +1,14 @@
 """Work package relation management tools (follows, blocks, relates, etc.)."""
 
-from typing import Annotated, Optional, Any, Dict
+from typing import Annotated, Any, Dict, Optional
+
 from pydantic import Field
+
+from src.server import get_client, mcp
 from src.services import relations as relation_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
+from src.utils.formatting import format_error, format_success
 from src.utils.paging import truncation_warning
-from src.utils.formatting import format_success, format_error
 
 
 @mcp.tool

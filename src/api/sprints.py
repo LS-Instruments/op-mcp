@@ -1,9 +1,8 @@
 """Sprints (OpenProject 17.3+, Backlogs module). Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Dict, Optional, Any
+from typing import Any, Dict, Optional
 from urllib.parse import quote
-
 
 from src.api.transport import Transport, normalize_collection
 

@@ -4,7 +4,6 @@ import logging
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
-
 from src.api.transport import Transport, normalize_collection
 
 logger = logging.getLogger(__name__)

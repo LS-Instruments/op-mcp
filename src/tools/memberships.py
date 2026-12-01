@@ -1,10 +1,12 @@
 """Membership management tools."""
 
-from typing import Annotated, Optional, List, Any, Dict
+from typing import Annotated, Any, Dict, List, Optional
+
 from pydantic import Field
-from src.server import mcp, get_client
+
+from src.server import get_client, mcp
+from src.utils.formatting import format_error, format_success
 from src.utils.paging import truncation_warning
-from src.utils.formatting import format_success, format_error
 
 
 @mcp.tool

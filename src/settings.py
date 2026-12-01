@@ -12,7 +12,7 @@ value is really needed.
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional, Any
+from typing import Any, Optional
 
 from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict

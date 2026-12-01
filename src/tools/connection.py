@@ -1,7 +1,7 @@
 """Connection and permission checking tools."""
 
 from src import compat
-from src.server import mcp, get_client
+from src.server import get_client, mcp
 
 
 @mcp.tool

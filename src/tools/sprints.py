@@ -6,15 +6,14 @@ intentionally not surfaced: OpenProject 17.5 does not expose them through the
 API v3 (no storyPoints attribute or filter), so any total would be meaningless.
 """
 
-from typing import Optional, Any
+from typing import Any, Optional
 
 from src import compat
+from src.server import get_client, mcp
 from src.services import sprints as sprint_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
-from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import format_error, format_work_package_list
-
+from src.utils.paging import fetch_window, pagination_footer
 
 _STATUS_ICONS = {"in_planning": "📋", "active": "🟢", "completed": "✅"}
 _VALID_STATUS = set(_STATUS_ICONS)

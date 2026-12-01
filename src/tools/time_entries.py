@@ -1,14 +1,16 @@
 """Time entry management tools for time tracking."""
 
-from typing import Annotated, Optional, Any, Dict
+from typing import Annotated, Any, Dict, Optional
+
 from pydantic import Field
+
 from src import compat
+from src.server import get_client, mcp
 from src.services import time_entries as time_entry_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
 from src.utils.durations import hours_to_float
+from src.utils.formatting import format_error, format_success
 from src.utils.paging import truncation_warning
-from src.utils.formatting import format_success, format_error
 
 
 @mcp.tool

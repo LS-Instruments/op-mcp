@@ -12,7 +12,7 @@ import json
 import logging
 import ssl
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Mapping
+from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional
 from urllib.parse import urlparse
 
 import aiohttp

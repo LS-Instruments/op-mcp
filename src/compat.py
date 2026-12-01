@@ -21,9 +21,9 @@ import json
 import re
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
+from src.api.types import Collection, TimeEntry
 from src.client import FeatureUnavailable as FeatureUnavailable  # re-exported
 from src.client import NotFound, OpenProjectAPIError, ValidationError
-from src.api.types import Collection, TimeEntry
 
 # Supported range (ROADMAP §4a): the last four majors, rolling. Keep in step
 # with the matrix in .github/workflows/integration.yml (a unit test checks).

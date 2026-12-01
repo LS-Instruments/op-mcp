@@ -4,8 +4,8 @@ OpenProject MCP Server - FastMCP Implementation
 Main server file that initializes FastMCP and registers all tools.
 """
 
-import os
 import logging
+import os
 import sys
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Optional
@@ -19,9 +19,9 @@ if sys.version_info < (3, 11):
     # Optional[Annotated[...]]: the description and limits moved into a nested
     # anyOf and MCP clients saw a parameter with no type or description.
     # typing_extensions.get_type_hints removes that inserted Optional.
-    import typing_extensions
     import fastmcp.tools.tool
     import fastmcp.utilities.types
+    import typing_extensions
 
     setattr(fastmcp.tools.tool, "get_type_hints", typing_extensions.get_type_hints)
     setattr(fastmcp.utilities.types, "get_type_hints", typing_extensions.get_type_hints)
@@ -104,38 +104,23 @@ mcp = FastMCP(
 logger.info("Loading tool modules...")
 
 try:
-    # Phase 1: Priority tools (7 tools)
-    from src.tools import connection  # 2 tools: test_connection, check_permissions
+    # Importing a tool module registers its tools (the @mcp.tool decorators).
+    # docs/tools.md lists them; sprints need OpenProject 17.3+.
     from src.tools import (
-        work_packages,
-    )  # 7 tools: list, create, update, delete, list_types, list_statuses, list_priorities
-    from src.tools import projects  # 5 tools: list, get, create, update, delete
-
-    # Phase 2: Additional tools (28 tools)
-    from src.tools import (
-        users,
-    )  # 6 tools: list_users, get_user, list_roles, get_role, list_project_members, list_user_projects
-    from src.tools import memberships  # 5 tools: list, get, create, update, delete
-    from src.tools import hierarchy  # 3 tools: set_parent, remove_parent, list_children
-    from src.tools import relations  # 5 tools: create, list, get, update, delete
-    from src.tools import (
-        time_entries,
-    )  # 5 tools: list, create, update, delete, list_activities
-    from src.tools import versions  # 2 tools: list, create
-    from src.tools import (
-        weekly_reports,
-    )  # 4 tools: generate_weekly_report, get_report_data, generate_this_week_report, generate_last_week_report
-    from src.tools import (
+        attachments,
+        connection,
+        hierarchy,
+        memberships,
         news,
-    )  # 5 tools: list_news, create_news, get_news, update_news, delete_news
-
-    # Phase 3: Attachments (5 tools)
-    from src.tools import attachments  # 5 tools: list, get, download, upload, delete
-
-    # Sprints & backlog (4 read-only tools; OpenProject 17.3+)
-    from src.tools import (
+        projects,
+        relations,
         sprints,
-    )  # 4 tools: list_sprints, get_sprint, list_sprint_work_packages, list_backlog_work_packages
+        time_entries,
+        users,
+        versions,
+        weekly_reports,
+        work_packages,
+    )
 
     logger.info("✅ All tool modules loaded successfully")
 except ImportError as e:

@@ -1,7 +1,7 @@
 """Report formatting utilities for weekly reports."""
 
-from typing import Dict, List, Optional, Any, Mapping, Sequence
 from datetime import datetime
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from src.utils.durations import hours_to_float
 

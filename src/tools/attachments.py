@@ -1,13 +1,13 @@
 """Attachment management tools (list, get, download, upload, delete)."""
 
-import os
 import mimetypes
-from typing import Annotated, Dict, Optional, Any
+import os
+from typing import Annotated, Any, Dict, Optional
+
 from pydantic import Field
 
-from src.server import mcp, get_client
-from src.utils.formatting import format_success, format_error
-
+from src.server import get_client, mcp
+from src.utils.formatting import format_error, format_success
 
 # Content types that are safe to render inline as text.
 _TEXT_CONTENT_TYPES = {

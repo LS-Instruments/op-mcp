@@ -96,15 +96,10 @@ async def test_create_minimal_result(monkeypatch):
         work_package_id=1, hours=2, spent_on="2026-11-03", activity_id=3
     )
     assert result == (
-        "✅ Time entry created successfully!\n\n**ID**: #N/A\n**Hours**: 0\n**Date**: N/A\n"
+        "✅ Time entry created successfully!\n\n**ID**: #N/A\n**Hours**: 0.0\n**Date**: N/A\n"
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="create/update_time_entry echo OpenProject's ISO-8601 duration ('PT1H30M') "
-    "instead of hours, unlike list_time_entries",
-)
 @pytest.mark.parametrize("tool", ["create", "update"])
 async def test_write_tools_show_hours_as_a_number(monkeypatch, tool):
     _use(monkeypatch, _Client())
@@ -114,7 +109,7 @@ async def test_write_tools_show_hours_as_a_number(monkeypatch, tool):
         )
     else:
         result = await te.update_time_entry.fn(time_entry_id=501, hours=1.5)
-    assert "**Hours**: 1.5\n" in result
+    assert "**Hours**: 1.5\n" in result  # not OpenProject's "PT1H30M" (#94)
 
 
 async def test_update_sends_only_given_fields(monkeypatch):
@@ -137,7 +132,7 @@ async def test_update_sends_only_given_fields(monkeypatch):
 async def test_update_minimal_result(monkeypatch):
     _use(monkeypatch, _Client(result={}))
     result = await te.update_time_entry.fn(time_entry_id=7, spent_on="2026-11-04")
-    assert result == "✅ Time entry #7 updated successfully!\n\n**Hours**: 0\n**Date**: N/A\n"
+    assert result == "✅ Time entry #7 updated successfully!\n\n**Hours**: 0.0\n**Date**: N/A\n"
 
 
 async def test_update_without_fields(monkeypatch):

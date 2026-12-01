@@ -145,7 +145,7 @@ async def create_time_entry(
 
         text = format_success("Time entry created successfully!\n\n")
         text += f"**ID**: #{result.get('id', 'N/A')}\n"
-        text += f"**Hours**: {result.get('hours', 0)}\n"
+        text += f"**Hours**: {round(hours_to_float(result.get('hours')), 2)}\n"
         text += f"**Date**: {result.get('spentOn', 'N/A')}\n"
 
         embedded = result.get("_embedded", {})
@@ -198,7 +198,7 @@ async def update_time_entry(
         result = await client.update_time_entry(time_entry_id, update_data)
 
         text = format_success(f"Time entry #{time_entry_id} updated successfully!\n\n")
-        text += f"**Hours**: {result.get('hours', 0)}\n"
+        text += f"**Hours**: {round(hours_to_float(result.get('hours')), 2)}\n"
         text += f"**Date**: {result.get('spentOn', 'N/A')}\n"
 
         embedded = result.get("_embedded", {})

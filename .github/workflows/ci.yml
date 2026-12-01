@@ -32,6 +32,10 @@ jobs:
       - name: Ruff
         run: uv run ruff check --output-format=github .
 
+      # Blocking: the code is formatted with ruff format (#46).
+      - name: Ruff format
+        run: uv run ruff format --check --diff .
+
       # Blocking: src/ passes mypy --strict (#45; strict = true in pyproject.toml).
       - name: Mypy
         run: uv run mypy

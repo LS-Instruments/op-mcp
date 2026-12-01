@@ -1393,12 +1393,18 @@ async def list_work_package_activities(work_package_id: int) -> str:
             if activity.get("internal"):
                 text += "  🔒 Internal comment\n"
 
-            # Show details of changes (if available)
-            details = activity.get("details", [])
+            # Show details of changes (if available). In API v3 each detail is a
+            # Formattable ({"format", "raw", "html"}); show its plain text (#93).
+            details = activity.get("details") or []
             if details:
                 text += "  Changes:\n"
                 for detail in details[:3]:  # Show max 3 changes
-                    text += f"    - {detail}\n"
+                    if isinstance(detail, dict):
+                        detail = detail.get("raw") or ""
+                    if detail:
+                        text += f"    - {detail}\n"
+                if len(details) > 3:
+                    text += f"    - ... and {len(details) - 3} more\n"
 
             text += "\n"
 

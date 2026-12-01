@@ -178,7 +178,7 @@ def format_work_package_row(wp: Dict) -> str:
         try:
             updated_dt = datetime.fromisoformat(updated_at.replace('Z', '+00:00'))
             updated_date = updated_dt.strftime('%Y-%m-%d')
-        except:
+        except (ValueError, AttributeError):
             updated_date = 'N/A'
     else:
         updated_date = 'N/A'
@@ -227,7 +227,7 @@ def format_weekly_report_markdown(
     
     # Header
     report.append("# BÁO CÁO TUẦN - AGILE SCRUM\n")
-    report.append(f"*Tự động tạo từ OpenProject*\n")
+    report.append("*Tự động tạo từ OpenProject*\n")
     
     # A. THÔNG TIN CHUNG
     report.append("## A. THÔNG TIN CHUNG\n")
@@ -323,7 +323,7 @@ def format_weekly_report_markdown(
     report.append("## D. NGUỒN LỰC & NĂNG LỰC THỰC THI\n")
     report.append(f"**Quy mô team:** {len(members)} người\n")
     report.append(f"**Capacity tuần:** {metrics['total_hours']:.1f} person-hours\n")
-    report.append(f"**Biến động nhân sự:** _(Cần cập nhật thủ công)_\n")
+    report.append("**Biến động nhân sự:** _(Cần cập nhật thủ công)_\n")
     
     # Time distribution
     if metrics['total_hours'] > 0:

@@ -11,7 +11,7 @@ This script tests:
 import asyncio
 import sys
 import os
-from unittest.mock import Mock, AsyncMock, patch
+from unittest.mock import AsyncMock, patch
 
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

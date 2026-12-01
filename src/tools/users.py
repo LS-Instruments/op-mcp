@@ -3,7 +3,7 @@
 from typing import Optional
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
-from src.utils.formatting import format_success, format_error
+from src.utils.formatting import format_error
 
 
 @mcp.tool

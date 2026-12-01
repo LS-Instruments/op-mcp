@@ -199,7 +199,7 @@ async def create_time_entry(input: CreateTimeEntryInput) -> str:
 
         result = await client.create_time_entry(data)
 
-        text = format_success(f"Time entry created successfully!\n\n")
+        text = format_success("Time entry created successfully!\n\n")
         text += f"**ID**: #{result.get('id', 'N/A')}\n"
         text += f"**Hours**: {result.get('hours', 0)}\n"
         text += f"**Date**: {result.get('spentOn', 'N/A')}\n"
@@ -325,7 +325,7 @@ async def list_time_entry_activities() -> str:
 
         return text
 
-    except Exception as e:
+    except Exception:
         # Return common activities on error
         text = "⚠️  **Common Time Entry Activities:**\n\n"
         text += "- **Management** (ID: 1)\n"

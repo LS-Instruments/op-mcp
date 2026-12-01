@@ -36,7 +36,7 @@ def test_syntax_validation():
         print(f"\n[Checking] {filepath}")
         try:
             py_compile.compile(filepath, doraise=True)
-            print(f"  ✅ Syntax OK")
+            print("  ✅ Syntax OK")
         except py_compile.PyCompileError as e:
             print(f"  ❌ Syntax Error: {e}")
             all_passed = False

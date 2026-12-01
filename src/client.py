@@ -4,12 +4,9 @@ OpenProject API Client
 A comprehensive async client for OpenProject API v3 with proxy support.
 """
 
-import os
 import json
 import logging
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Union
-from datetime import datetime
-import asyncio
 import aiohttp
 from urllib.parse import quote, urlparse
 import base64
@@ -1369,7 +1366,7 @@ class OpenProjectClient:
         if page_size is not None:
             query_params.append(f"pageSize={page_size}")
 
-        endpoint = f"/work_packages?" + "&".join(query_params)
+        endpoint = "/work_packages?" + "&".join(query_params)
         result = await self._request("GET", endpoint)
 
         # Ensure proper response structure

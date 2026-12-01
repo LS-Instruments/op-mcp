@@ -14,6 +14,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+
+      # Blocking: the rule set in pyproject.toml ([tool.ruff.lint]).
+      - name: Ruff
+        run: uv run ruff check --output-format=github .
+
+      # Not blocking yet: the code still has type errors (see #28). Make this
+      # blocking once mypy is clean.
+      - name: Mypy (informational)
+        continue-on-error: true
+        run: uv run mypy
+
   test:
     name: Unit tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
@@ -34,7 +58,8 @@ jobs:
         run: uv sync --locked --extra dev
 
       # Unit tests are network-free; the live smoke tests skip themselves
-      # without OPENPROJECT_SMOKE=1 and real credentials.
+      # without OPENPROJECT_SMOKE=1 and real credentials. Fails below the
+      # coverage floor in pyproject.toml ([tool.coverage.report] fail_under).
       - name: Run tests with coverage
         run: >
           uv run pytest

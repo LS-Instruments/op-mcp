@@ -1,11 +1,12 @@
 """Users, roles and the current user's permissions. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Dict, Optional, Any
+from typing import Dict, Optional, Any, cast
 from urllib.parse import quote
 
 
 from src.api.transport import Transport, normalize_collection
+from src.api.types import Collection, User
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +16,7 @@ class UsersGateway(Transport):
 
     async def get_users(
         self, filters: Optional[str] = None, max_items: int = 1000
-    ) -> Dict[str, Any]:
+    ) -> Collection[User]:
         """
         Retrieve users.
 
@@ -30,9 +31,9 @@ class UsersGateway(Transport):
             encoded_filters = quote(filters)
             endpoint += f"?filters={encoded_filters}"
 
-        return await self._get_all_pages(endpoint, max_items)
+        return cast(Collection[User], await self._get_all_pages(endpoint, max_items))
 
-    async def get_user(self, user_id: int) -> Dict[str, Any]:
+    async def get_user(self, user_id: int) -> User:
         """
         Retrieve a specific user by ID.
 
@@ -42,9 +43,9 @@ class UsersGateway(Transport):
         Returns:
             Dict: User data
         """
-        return await self._request("GET", f"/users/{user_id}")
+        return cast(User, await self._request("GET", f"/users/{user_id}"))
 
-    async def check_permissions(self) -> Dict[str, Any]:
+    async def check_permissions(self) -> User:
         """
         Check user permissions and capabilities.
 
@@ -53,10 +54,10 @@ class UsersGateway(Transport):
         """
         try:
             # Get current user info which includes permissions
-            return await self._request("GET", "/users/me")
+            return cast(User, await self._request("GET", "/users/me"))
         except Exception as e:
             logger.error(f"Failed to check permissions: {e}")
-            return {}
+            return cast(User, {})
 
     async def get_roles(self) -> Dict[str, Any]:
         """

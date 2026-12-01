@@ -582,3 +582,13 @@ async def test_nearly_complete_short_list_has_no_more_line(monkeypatch):
     result = await wp.list_work_packages_nearly_complete.fn()
     assert f"  - #1: 90% - {'A' * 50}\n" in result
     assert "more" not in result and "📄" not in result
+
+
+async def test_nearly_complete_sorts_work_without_progress(monkeypatch):
+    """percentageDone is null when progress isn't set; sorting used to raise TypeError."""
+    elements = [_wp(1, "No progress"), _wp(2, "Ninety", pct=90)]
+    elements[0]["percentageDone"] = None
+    _use(monkeypatch, _Client(elements))
+    result = await wp.list_work_packages_nearly_complete.fn()
+    assert not result.startswith("❌"), result
+    assert result.index("Ninety") < result.index("No progress")

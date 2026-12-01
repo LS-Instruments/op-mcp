@@ -1,11 +1,12 @@
 """Work package management tools - Priority CRITICAL tools for 12 users."""
 
 import json
-from typing import Annotated, Optional, Dict, Any, List, Tuple
+from typing import Annotated, Optional, Dict, Any, List, Tuple, Mapping
 from pydantic import Field
 
 from src.server import mcp, get_client
 from src.client import ValidationError
+from src.api.types import WorkPackage
 from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import (
     format_work_package_list,
@@ -744,7 +745,7 @@ _TRACKED_PLAIN_FIELDS = {
 }
 
 
-def _unrequested_changes(before: Dict[str, Any], after: Dict[str, Any], requested: set[Any]) -> List[str]:
+def _unrequested_changes(before: Mapping[str, Any], after: Mapping[str, Any], requested: set[Any]) -> List[str]:
     """Fields that differ between before and after although the caller did not set them.
 
     OpenProject applies side effects on update: a type change can reset the
@@ -814,7 +815,7 @@ def _href_id(href: Optional[str]) -> str:
     return str(href).rstrip("/").split("/")[-1] if href else ""
 
 
-def _link_value(resource: Dict[str, Any], field: str) -> Optional[str]:
+def _link_value(resource: Mapping[str, Any], field: str) -> Optional[str]:
     """Display value of a field on a work package or form payload, or None if unset."""
     link = (resource.get("_links") or {}).get(field)
     if isinstance(link, dict):
@@ -923,7 +924,7 @@ async def get_work_package_allowed_values(
         if status_id is not None:
             changes["status_id"] = status_id
 
-        current: Optional[Dict[str, Any]] = None
+        current: Optional[WorkPackage] = None
         if work_package_id is not None:
             if project_id is not None:
                 changes["project_id"] = project_id
@@ -1455,9 +1456,10 @@ async def list_overdue_work_packages(
         if not work_packages:
             return "✅ No overdue work packages found!"
 
-        # Calculate days overdue for each task
+        # Calculate days overdue for each task (on copies: the listing adds a key)
         today = date.today()
-        for wp in work_packages:
+        rows: List[Dict[str, Any]] = [dict(wp) for wp in work_packages]
+        for wp in rows:
             due_date_str = wp.get("dueDate")
             if due_date_str:
                 try:
@@ -1470,11 +1472,11 @@ async def list_overdue_work_packages(
                 wp["_days_overdue"] = 0
 
         # Sort by most overdue first
-        work_packages.sort(key=lambda w: w.get("_days_overdue", 0), reverse=True)
+        rows.sort(key=lambda w: w.get("_days_overdue", 0), reverse=True)
 
         # Format response
         text = f"⚠️ **Overdue Work Packages**: {total} task(s) past due date\n\n"
-        text += format_work_package_list(work_packages, show_days_overdue=True)
+        text += format_work_package_list(rows, show_days_overdue=True)
 
         return text
 
@@ -1569,8 +1571,9 @@ async def list_work_packages_due_soon(
         if not work_packages:
             return f"✅ No work packages due in the next {days} day(s)!"
 
-        # Calculate days until due
-        for wp in work_packages:
+        # Calculate days until due (on copies: the listing adds a key)
+        rows: List[Dict[str, Any]] = [dict(wp) for wp in work_packages]
+        for wp in rows:
             due_date_str = wp.get("dueDate")
             if due_date_str:
                 try:
@@ -1583,11 +1586,11 @@ async def list_work_packages_due_soon(
                 wp["_days_until"] = 999
 
         # Sort by soonest first
-        work_packages.sort(key=lambda w: w.get("_days_until", 999))
+        rows.sort(key=lambda w: w.get("_days_until", 999))
 
         # Format response
         text = f"⏰ **Work Packages Due Soon**: {total} task(s) due in next {days} day(s)\n\n"
-        text += format_work_package_list(work_packages, show_days_until=True)
+        text += format_work_package_list(rows, show_days_until=True)
 
         return text
 
@@ -1948,7 +1951,8 @@ async def list_work_packages_nearly_complete(
             return f"✅ No work packages with ≥{min_percentage}% completion found!"
 
         # Sort by percentage done (highest first)
-        work_packages.sort(key=lambda w: w.get("percentageDone", 0), reverse=True)
+        # percentageDone is null when progress isn't set; None doesn't sort with ints
+        work_packages.sort(key=lambda w: w.get("percentageDone") or 0, reverse=True)
 
         # Format response
         text = f"📊 **Nearly Complete Work Packages**: {total} task(s) ≥{min_percentage}% done\n\n"

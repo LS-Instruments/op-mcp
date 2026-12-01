@@ -38,6 +38,18 @@ async def test_aligned_offset_fetches_one_page():
     assert result["total"] == 45
 
 
+async def test_the_fetched_page_is_not_modified():
+    """fetch_window builds its result from a copy (pages may be shared or typed read-only)."""
+    page = {"total": 20, "_embedded": {"elements": ITEMS[10:20]}}  # the last page
+
+    async def fetch_page(number, size):
+        return page
+
+    result = await fetch_window(fetch_page, offset=12, page_size=10)
+    assert _ids(result) == list(range(13, 21))
+    assert [e["id"] for e in page["_embedded"]["elements"]] == list(range(11, 21))
+
+
 async def test_unaligned_offset_spans_two_pages():
     calls = []
     result = await fetch_window(_pager(calls=calls), offset=15, page_size=10)

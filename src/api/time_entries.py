@@ -1,11 +1,12 @@
 """Time entries and their activities. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 from urllib.parse import quote
 
 
 from src.api.transport import Transport
+from src.api.types import Collection, TimeEntry
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +16,7 @@ class TimeEntriesGateway(Transport):
 
     async def get_time_entries(
         self, filters: Optional[str] = None, max_items: int = 1000
-    ) -> Dict[str, Any]:
+    ) -> Collection[TimeEntry]:
         """
         Retrieve time entries.
 
@@ -30,9 +31,9 @@ class TimeEntriesGateway(Transport):
             encoded_filters = quote(filters)
             endpoint += f"?filters={encoded_filters}"
 
-        return await self._get_all_pages(endpoint, max_items)
+        return cast(Collection[TimeEntry], await self._get_all_pages(endpoint, max_items))
 
-    async def create_time_entry(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def create_time_entry(self, data: Dict[str, Any]) -> TimeEntry:
         """
         Create a new time entry.
 
@@ -71,9 +72,9 @@ class TimeEntriesGateway(Transport):
                 "href": f"/api/v3/users/{data['user_id']}"
             }
 
-        return await self._request("POST", "/time_entries", payload)
+        return cast(TimeEntry, await self._request("POST", "/time_entries", payload))
 
-    async def update_time_entry(self, time_entry_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def update_time_entry(self, time_entry_id: int, data: Dict[str, Any]) -> TimeEntry:
         """
         Update an existing time entry.
 
@@ -100,11 +101,11 @@ class TimeEntriesGateway(Transport):
                 "href": f"/api/v3/time_entries/activities/{data['activity_id']}"
             }
 
-        return await self._patch_with_lock(
+        return cast(TimeEntry, await self._patch_with_lock(
             f"/time_entries/{time_entry_id}",
             lambda: self._request("GET", f"/time_entries/{time_entry_id}"),
             payload,
-        )
+        ))
 
     async def delete_time_entry(self, time_entry_id: int) -> bool:
         """

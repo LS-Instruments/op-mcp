@@ -2,11 +2,12 @@
 
 import json
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, cast
 from urllib.parse import quote
 
 
 from src.api.transport import Transport
+from src.api.types import Collection, Membership
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,7 @@ class MembershipsGateway(Transport):
         project_id: Optional[int] = None,
         user_id: Optional[int] = None,
         max_items: int = 1000,
-    ) -> Dict[str, Any]:
+    ) -> Collection[Membership]:
         """
         Retrieve memberships.
 
@@ -45,9 +46,9 @@ class MembershipsGateway(Transport):
             filter_string = quote(json.dumps(filters))
             endpoint += f"?filters={filter_string}"
 
-        return await self._get_all_pages(endpoint, max_items)
+        return cast(Collection[Membership], await self._get_all_pages(endpoint, max_items))
 
-    async def get_membership(self, membership_id: int) -> Dict[str, Any]:
+    async def get_membership(self, membership_id: int) -> Membership:
         """
         Retrieve a specific membership by ID.
 
@@ -57,9 +58,9 @@ class MembershipsGateway(Transport):
         Returns:
             Dict: Membership data
         """
-        return await self._request("GET", f"/memberships/{membership_id}")
+        return cast(Membership, await self._request("GET", f"/memberships/{membership_id}"))
 
-    async def create_membership(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def create_membership(self, data: Dict[str, Any]) -> Membership:
         """
         Create a new membership.
 
@@ -94,9 +95,9 @@ class MembershipsGateway(Transport):
         if "notification_message" in data:
             payload["notificationMessage"] = {"raw": data["notification_message"]}
 
-        return await self._request("POST", "/memberships", payload)
+        return cast(Membership, await self._request("POST", "/memberships", payload))
 
-    async def update_membership(self, membership_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def update_membership(self, membership_id: int, data: Dict[str, Any]) -> Membership:
         """
         Update an existing membership.
 
@@ -123,11 +124,11 @@ class MembershipsGateway(Transport):
         if "notification_message" in data:
             payload["notificationMessage"] = {"raw": data["notification_message"]}
 
-        return await self._patch_with_lock(
+        return cast(Membership, await self._patch_with_lock(
             f"/memberships/{membership_id}",
             lambda: self.get_membership(membership_id),
             payload,
-        )
+        ))
 
     async def delete_membership(self, membership_id: int) -> bool:
         """

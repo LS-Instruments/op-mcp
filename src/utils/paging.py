@@ -7,9 +7,9 @@ through unchanged skipped whole pages: offset=20 with page_size=20 asked for
 page 20, not items 21-40. ``fetch_window`` translates between the two.
 """
 
-from typing import Awaitable, Callable, Dict, Any
+from typing import Awaitable, Callable, Dict, Any, Mapping
 
-FetchPage = Callable[[int, int], Awaitable[Dict[str, Any]]]
+FetchPage = Callable[[int, int], Awaitable[Mapping[str, Any]]]
 
 
 async def fetch_window(fetch_page: FetchPage, offset: int, page_size: int) -> Dict[str, Any]:
@@ -36,8 +36,9 @@ async def fetch_window(fetch_page: FetchPage, offset: int, page_size: int) -> Di
     if page_size < 1:
         raise ValueError("page_size must be >= 1")
     page_index, skip = divmod(offset, page_size)
-    first = await fetch_page(page_index + 1, page_size)
-    embedded = first.setdefault("_embedded", {})
+    first = dict(await fetch_page(page_index + 1, page_size))
+    embedded = dict(first.get("_embedded") or {})
+    first["_embedded"] = embedded
     elements = list(embedded.get("elements") or [])[skip:]
 
     total = first.get("total")
@@ -67,7 +68,7 @@ def pagination_footer(offset: int, shown: int, total: int, noun: str = "") -> st
     return text
 
 
-def truncation_warning(result: Dict[str, Any], noun: str, hint: str = "") -> str:
+def truncation_warning(result: Mapping[str, Any], noun: str, hint: str = "") -> str:
     """Warning line when a fetch-all collection hit its safety cap, else "".
 
     ``result`` is a collection dict from a client method that follows

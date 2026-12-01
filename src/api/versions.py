@@ -1,10 +1,11 @@
 """Versions (milestones / releases). Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Dict, Optional, Any
+from typing import Dict, Optional, Any, cast
 
 
 from src.api.transport import Transport, normalize_collection
+from src.api.types import Collection, Version
 
 logger = logging.getLogger(__name__)
 
@@ -12,7 +13,7 @@ logger = logging.getLogger(__name__)
 class VersionsGateway(Transport):
     """Versions (milestones / releases)."""
 
-    async def get_versions(self, project_id: Optional[int] = None) -> Dict[str, Any]:
+    async def get_versions(self, project_id: Optional[int] = None) -> Collection[Version]:
         """
         Retrieve project versions.
 
@@ -29,9 +30,9 @@ class VersionsGateway(Transport):
 
         result = await self._request("GET", endpoint)
 
-        return normalize_collection(result)
+        return cast(Collection[Version], normalize_collection(result))
 
-    async def create_version(self, project_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def create_version(self, project_id: int, data: Dict[str, Any]) -> Version:
         """
         Create a new project version.
 
@@ -59,4 +60,4 @@ class VersionsGateway(Transport):
         if "status" in data:
             payload["status"] = data["status"]
 
-        return await self._request("POST", "/versions", payload)
+        return cast(Version, await self._request("POST", "/versions", payload))

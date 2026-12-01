@@ -2,11 +2,10 @@
 
 import os
 import mimetypes
-from typing import Dict, Optional
+from typing import Annotated, Dict, Optional
 from pydantic import Field
 
 from src.server import mcp, get_client
-from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
 
 
@@ -30,22 +29,6 @@ _TEXT_EXTENSIONS = (
     ".yml",
     ".log",
 )
-
-
-class UploadAttachmentInput(CoercibleModel):
-    """Input model for uploading an attachment."""
-
-    work_package_id: int = Field(..., description="Work package ID", gt=0)
-    file_path: str = Field(
-        ..., description="Absolute path to the local file to upload", min_length=1
-    )
-    file_name: Optional[str] = Field(
-        None,
-        description="Override the stored file name (defaults to the local file name)",
-    )
-    description: Optional[str] = Field(
-        None, description="Optional attachment description"
-    )
 
 
 def _format_attachment(att: Dict) -> str:
@@ -195,11 +178,13 @@ async def download_attachment(
 
 
 @mcp.tool
-async def upload_attachment(input: UploadAttachmentInput) -> str:
+async def upload_attachment(
+    work_package_id: Annotated[int, Field(description="Work package ID", gt=0)],
+    file_path: Annotated[str, Field(description="Absolute path to the local file to upload", min_length=1)],
+    file_name: Annotated[Optional[str], Field(description="Override the stored file name (defaults to the local file name)")] = None,
+    description: Annotated[Optional[str], Field(description="Optional attachment description")] = None,
+) -> str:
     """Upload a local file as an attachment to a work package.
-
-    Args:
-        input: Upload data including work_package_id and file_path
 
     Returns:
         Success message with the created attachment details
@@ -214,20 +199,20 @@ async def upload_attachment(input: UploadAttachmentInput) -> str:
     try:
         client = get_client()
 
-        if not os.path.isfile(input.file_path):
-            return format_error(f"File not found: {input.file_path}")
+        if not os.path.isfile(file_path):
+            return format_error(f"File not found: {file_path}")
 
-        file_name = input.file_name or os.path.basename(input.file_path)
+        file_name = file_name or os.path.basename(file_path)
         content_type, _ = mimetypes.guess_type(file_name)
 
-        with open(input.file_path, "rb") as f:
+        with open(file_path, "rb") as f:
             content = f.read()
 
         result = await client.upload_attachment(
-            work_package_id=input.work_package_id,
+            work_package_id=work_package_id,
             file_content=content,
             file_name=file_name,
-            description=input.description,
+            description=description,
             content_type=content_type,
         )
 

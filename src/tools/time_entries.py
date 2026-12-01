@@ -1,12 +1,11 @@
 """Time entry management tools for time tracking."""
 
 import re
-from typing import Optional
+from typing import Annotated, Optional
 from pydantic import Field
 from src import compat
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
-from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
 
 
@@ -34,31 +33,6 @@ def _hours_to_float(value) -> float:
         return 0.0
     days, hours, minutes, seconds = (float(g) if g else 0.0 for g in match.groups())
     return days * 24 + hours + minutes / 60 + seconds / 3600
-
-
-class CreateTimeEntryInput(CoercibleModel):
-    """Input model for creating time entries."""
-    work_package_id: int = Field(..., description="Work package ID", gt=0)
-    hours: float = Field(..., description="Hours spent", gt=0)
-    spent_on: str = Field(..., description="Date spent (YYYY-MM-DD)")
-    activity_id: int = Field(..., description="Activity ID; list the allowed ones with list_time_entry_activities(work_package_id=...)", gt=0)
-    comment: Optional[str] = Field(None, description="Optional comment")
-    user_id: Optional[int] = Field(
-        None,
-        gt=0,
-        description="Log the time on behalf of this user (defaults to the "
-        "authenticated user). Requires the 'Log time for other users' project "
-        "permission; the target user must be a project member.",
-    )
-
-
-class UpdateTimeEntryInput(CoercibleModel):
-    """Input model for updating time entries."""
-    time_entry_id: int = Field(..., description="Time entry ID to update", gt=0)
-    hours: Optional[float] = Field(None, description="New hours spent", gt=0)
-    spent_on: Optional[str] = Field(None, description="New date (YYYY-MM-DD)")
-    activity_id: Optional[int] = Field(None, description="New activity ID", gt=0)
-    comment: Optional[str] = Field(None, description="New comment")
 
 
 @mcp.tool
@@ -148,15 +122,18 @@ async def list_time_entries(
 
 
 @mcp.tool
-async def create_time_entry(input: CreateTimeEntryInput) -> str:
+async def create_time_entry(
+    work_package_id: Annotated[int, Field(description="Work package ID", gt=0)],
+    hours: Annotated[float, Field(description="Hours spent", gt=0)],
+    spent_on: Annotated[str, Field(description="Date spent (YYYY-MM-DD)")],
+    activity_id: Annotated[int, Field(description="Activity ID; list the allowed ones with list_time_entry_activities(work_package_id=...)", gt=0)],
+    comment: Annotated[Optional[str], Field(description="Optional comment")] = None,
+    user_id: Annotated[Optional[int], Field(gt=0, description="Log the time on behalf of this user (defaults to the " "authenticated user). Requires the 'Log time for other users' project " "permission; the target user must be a project member.")] = None,
+) -> str:
     """Create a new time entry for a work package.
 
     Activity IDs differ per instance and project: get the allowed ones with
     list_time_entry_activities(work_package_id=...).
-
-    Args:
-        input: Time entry data including work_package_id, hours, date, activity,
-            optional comment, and optional user_id (log on behalf of another user).
 
     Note:
         Setting user_id requires the authenticated user to hold the "Log time for
@@ -179,16 +156,16 @@ async def create_time_entry(input: CreateTimeEntryInput) -> str:
         client = get_client()
 
         data = {
-            "work_package_id": input.work_package_id,
-            "hours": str(input.hours),
-            "spent_on": input.spent_on,
-            "activity_id": input.activity_id,
+            "work_package_id": work_package_id,
+            "hours": str(hours),
+            "spent_on": spent_on,
+            "activity_id": activity_id,
         }
 
-        if input.comment:
-            data["comment"] = input.comment
-        if input.user_id is not None:
-            data["user_id"] = input.user_id
+        if comment:
+            data["comment"] = comment
+        if user_id is not None:
+            data["user_id"] = user_id
 
         result = await client.create_time_entry(data)
 
@@ -215,11 +192,14 @@ async def create_time_entry(input: CreateTimeEntryInput) -> str:
 
 
 @mcp.tool
-async def update_time_entry(input: UpdateTimeEntryInput) -> str:
+async def update_time_entry(
+    time_entry_id: Annotated[int, Field(description="Time entry ID to update", gt=0)],
+    hours: Annotated[Optional[float], Field(description="New hours spent", gt=0)] = None,
+    spent_on: Annotated[Optional[str], Field(description="New date (YYYY-MM-DD)")] = None,
+    activity_id: Annotated[Optional[int], Field(description="New activity ID", gt=0)] = None,
+    comment: Annotated[Optional[str], Field(description="New comment")] = None,
+) -> str:
     """Update an existing time entry.
-
-    Args:
-        input: Time entry update data including time_entry_id and fields to update
 
     Returns:
         Success message with updated time entry details
@@ -229,21 +209,21 @@ async def update_time_entry(input: UpdateTimeEntryInput) -> str:
 
         update_data = {}
 
-        if input.hours is not None:
-            update_data["hours"] = str(input.hours)
-        if input.spent_on is not None:
-            update_data["spent_on"] = input.spent_on
-        if input.activity_id is not None:
-            update_data["activity_id"] = input.activity_id
-        if input.comment is not None:
-            update_data["comment"] = input.comment
+        if hours is not None:
+            update_data["hours"] = str(hours)
+        if spent_on is not None:
+            update_data["spent_on"] = spent_on
+        if activity_id is not None:
+            update_data["activity_id"] = activity_id
+        if comment is not None:
+            update_data["comment"] = comment
 
         if not update_data:
             return format_error("No fields provided to update")
 
-        result = await client.update_time_entry(input.time_entry_id, update_data)
+        result = await client.update_time_entry(time_entry_id, update_data)
 
-        text = format_success(f"Time entry #{input.time_entry_id} updated successfully!\n\n")
+        text = format_success(f"Time entry #{time_entry_id} updated successfully!\n\n")
         text += f"**Hours**: {result.get('hours', 0)}\n"
         text += f"**Date**: {result.get('spentOn', 'N/A')}\n"
 

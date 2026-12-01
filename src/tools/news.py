@@ -1,12 +1,11 @@
 """News management tools for OpenProject."""
 
 import json
-from typing import Optional
+from typing import Annotated, Optional
 from pydantic import Field
 
 from src.server import mcp, get_client
 from src.utils.paging import fetch_window, pagination_footer
-from src.utils.inputs import CoercibleModel
 from src.utils.formatting import (
     format_news_list,
     format_news_detail,
@@ -18,30 +17,6 @@ from src.utils.formatting import (
 # ============================================================
 # Pydantic Models for Input Validation
 # ============================================================
-
-
-class CreateNewsInput(CoercibleModel):
-    """Input model for creating news."""
-
-    project_id: int = Field(..., description="Project ID", gt=0)
-    title: str = Field(
-        ..., description="News headline", min_length=1, max_length=255
-    )
-    summary: str = Field(..., description="Short summary", min_length=1)
-    description: str = Field(..., description="Main content (supports Markdown)")
-
-
-class UpdateNewsInput(CoercibleModel):
-    """Input model for updating news."""
-
-    news_id: int = Field(..., description="News ID to update", gt=0)
-    title: Optional[str] = Field(
-        None, description="New headline", min_length=1, max_length=255
-    )
-    summary: Optional[str] = Field(None, description="New summary", min_length=1)
-    description: Optional[str] = Field(
-        None, description="New content (supports Markdown)"
-    )
 
 
 # ============================================================
@@ -116,7 +91,12 @@ async def list_news(
 
 
 @mcp.tool()
-async def create_news(input: CreateNewsInput) -> str:
+async def create_news(
+    project_id: Annotated[int, Field(description="Project ID", gt=0)],
+    title: Annotated[str, Field(description="News headline", min_length=1, max_length=255)],
+    summary: Annotated[str, Field(description="Short summary", min_length=1)],
+    description: Annotated[str, Field(description="Main content (supports Markdown)")],
+) -> str:
     """Create a new news entry for a project.
 
     This tool creates a news announcement for a project. News entries are visible
@@ -124,9 +104,6 @@ async def create_news(input: CreateNewsInput) -> str:
     or milestone notifications.
 
     Required permissions: Administrator or "Manage news" permission in the project
-
-    Args:
-        input: News creation data including project_id, title, summary, and description
 
     Returns:
         Success message with created news details
@@ -144,10 +121,10 @@ async def create_news(input: CreateNewsInput) -> str:
 
         # Prepare data for API
         data = {
-            "project": input.project_id,
-            "title": input.title,
-            "summary": input.summary,
-            "description": input.description,
+            "project": project_id,
+            "title": title,
+            "summary": summary,
+            "description": description,
         }
 
         # Create news
@@ -160,7 +137,7 @@ async def create_news(input: CreateNewsInput) -> str:
         result = format_success("News entry created successfully!")
         result += f"\n\n**ID**: {news_id}"
         result += f"\n**Title**: {title}"
-        result += f"\n**Summary**: {input.summary[:100]}..."
+        result += f"\n**Summary**: {summary[:100]}..."
 
         return result
 
@@ -198,16 +175,18 @@ async def get_news(news_id: int) -> str:
 
 
 @mcp.tool()
-async def update_news(input: UpdateNewsInput) -> str:
+async def update_news(
+    news_id: Annotated[int, Field(description="News ID to update", gt=0)],
+    title: Annotated[Optional[str], Field(description="New headline", min_length=1, max_length=255)] = None,
+    summary: Annotated[Optional[str], Field(description="New summary", min_length=1)] = None,
+    description: Annotated[Optional[str], Field(description="New content (supports Markdown)")] = None,
+) -> str:
     """Update an existing news entry.
 
     This tool allows you to modify the title, summary, or description of a news entry.
     You only need to provide the fields you want to update.
 
     Required permissions: Administrator or "Manage news" permission in the project
-
-    Args:
-        input: Update data including news_id and fields to modify
 
     Returns:
         Success message with updated news details
@@ -225,12 +204,12 @@ async def update_news(input: UpdateNewsInput) -> str:
 
         # Build update data (only include provided fields)
         data = {}
-        if input.title is not None:
-            data["title"] = input.title
-        if input.summary is not None:
-            data["summary"] = input.summary
-        if input.description is not None:
-            data["description"] = input.description
+        if title is not None:
+            data["title"] = title
+        if summary is not None:
+            data["summary"] = summary
+        if description is not None:
+            data["description"] = description
 
         if not data:
             return format_error(
@@ -238,12 +217,12 @@ async def update_news(input: UpdateNewsInput) -> str:
             )
 
         # Update news
-        news = await client.update_news(input.news_id, data)
+        news = await client.update_news(news_id, data)
 
         # Format response
-        result = format_success(f"News entry #{input.news_id} updated successfully!")
+        result = format_success(f"News entry #{news_id} updated successfully!")
         result += f"\n\n**Title**: {news.get('title')}"
-        if input.summary:
+        if summary:
             result += f"\n**Summary**: {news.get('summary', '')[:100]}..."
 
         return result

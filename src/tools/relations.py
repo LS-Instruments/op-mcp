@@ -1,31 +1,20 @@
 """Work package relation management tools (follows, blocks, relates, etc.)."""
 
-from typing import Optional
+from typing import Annotated, Optional
 from pydantic import Field
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
-from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
 
 
-class CreateRelationInput(CoercibleModel):
-    """Input model for creating work package relations."""
-    from_id: int = Field(..., description="Source work package ID", gt=0)
-    to_id: int = Field(..., description="Target work package ID", gt=0)
-    type: str = Field(..., description="Relation type (relates, duplicates, blocks, precedes, follows, includes, requires, partof)")
-    lag: Optional[int] = Field(None, description="Lag in working days (for precedes/follows)")
-    description: Optional[str] = Field(None, description="Relation description")
-
-
-class UpdateRelationInput(CoercibleModel):
-    """Input model for updating work package relations."""
-    relation_id: int = Field(..., description="Relation ID to update", gt=0)
-    lag: Optional[int] = Field(None, description="New lag in working days")
-    description: Optional[str] = Field(None, description="New description")
-
-
 @mcp.tool
-async def create_work_package_relation(input: CreateRelationInput) -> str:
+async def create_work_package_relation(
+    from_id: Annotated[int, Field(description="Source work package ID", gt=0)],
+    to_id: Annotated[int, Field(description="Target work package ID", gt=0)],
+    type: Annotated[str, Field(description="Relation type (relates, duplicates, blocks, precedes, follows, includes, requires, partof)")],
+    lag: Annotated[Optional[int], Field(description="Lag in working days (for precedes/follows)")] = None,
+    description: Annotated[Optional[str], Field(description="Relation description")] = None,
+) -> str:
     """Create a relation between two work packages.
 
     Relation types:
@@ -37,9 +26,6 @@ async def create_work_package_relation(input: CreateRelationInput) -> str:
     - includes: Work package A includes B (part-of relationship)
     - requires: Work package A requires B
     - partof: Work package A is part of B
-
-    Args:
-        input: Relation data including from_id, to_id, type, and optional lag/description
 
     Returns:
         Success message with created relation details
@@ -57,15 +43,15 @@ async def create_work_package_relation(input: CreateRelationInput) -> str:
         client = get_client()
 
         data = {
-            "from_id": input.from_id,
-            "to_id": input.to_id,
-            "type": input.type,
+            "from_id": from_id,
+            "to_id": to_id,
+            "type": type,
         }
 
-        if input.lag is not None:
-            data["lag"] = input.lag
-        if input.description:
-            data["description"] = input.description
+        if lag is not None:
+            data["lag"] = lag
+        if description:
+            data["description"] = description
 
         result = await client.create_work_package_relation(data)
 
@@ -75,9 +61,9 @@ async def create_work_package_relation(input: CreateRelationInput) -> str:
 
         embedded = result.get("_embedded", {})
         if "from" in embedded:
-            text += f"**From**: {embedded['from'].get('subject', 'Unknown')} (#{input.from_id})\n"
+            text += f"**From**: {embedded['from'].get('subject', 'Unknown')} (#{from_id})\n"
         if "to" in embedded:
-            text += f"**To**: {embedded['to'].get('subject', 'Unknown')} (#{input.to_id})\n"
+            text += f"**To**: {embedded['to'].get('subject', 'Unknown')} (#{to_id})\n"
 
         if result.get('lag'):
             text += f"**Lag**: {result['lag']} days\n"
@@ -172,11 +158,12 @@ async def get_work_package_relation(relation_id: int) -> str:
 
 
 @mcp.tool
-async def update_work_package_relation(input: UpdateRelationInput) -> str:
+async def update_work_package_relation(
+    relation_id: Annotated[int, Field(description="Relation ID to update", gt=0)],
+    lag: Annotated[Optional[int], Field(description="New lag in working days")] = None,
+    description: Annotated[Optional[str], Field(description="New description")] = None,
+) -> str:
     """Update a work package relation (modify lag or description).
-
-    Args:
-        input: Relation update data including relation_id and fields to update
 
     Returns:
         Success message with updated relation details
@@ -186,17 +173,17 @@ async def update_work_package_relation(input: UpdateRelationInput) -> str:
 
         update_data = {}
 
-        if input.lag is not None:
-            update_data["lag"] = input.lag
-        if input.description is not None:
-            update_data["description"] = input.description
+        if lag is not None:
+            update_data["lag"] = lag
+        if description is not None:
+            update_data["description"] = description
 
         if not update_data:
             return format_error("No fields provided to update")
 
-        result = await client.update_work_package_relation(input.relation_id, update_data)
+        result = await client.update_work_package_relation(relation_id, update_data)
 
-        text = format_success(f"Relation #{input.relation_id} updated successfully!\n\n")
+        text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
         text += f"**Type**: {result.get('type', 'Unknown')}\n"
 
         if result.get('lag'):

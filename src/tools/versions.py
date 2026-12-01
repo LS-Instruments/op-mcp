@@ -1,20 +1,9 @@
 """Version/milestone management tools."""
 
-from typing import Optional
+from typing import Annotated, Optional
 from pydantic import Field
 from src.server import mcp, get_client
-from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
-
-
-class CreateVersionInput(CoercibleModel):
-    """Input model for creating versions."""
-    project_id: int = Field(..., description="Project ID", gt=0)
-    name: str = Field(..., description="Version name", min_length=1, max_length=255)
-    description: Optional[str] = Field(None, description="Version description")
-    start_date: Optional[str] = Field(None, description="Start date (YYYY-MM-DD)")
-    due_date: Optional[str] = Field(None, description="Due date (YYYY-MM-DD)")
-    status: Optional[str] = Field(None, description="Status (open, locked, closed)")
 
 
 @mcp.tool
@@ -63,11 +52,15 @@ async def list_versions(project_id: int) -> str:
 
 
 @mcp.tool
-async def create_version(input: CreateVersionInput) -> str:
+async def create_version(
+    project_id: Annotated[int, Field(description="Project ID", gt=0)],
+    name: Annotated[str, Field(description="Version name", min_length=1, max_length=255)],
+    description: Annotated[Optional[str], Field(description="Version description")] = None,
+    start_date: Annotated[Optional[str], Field(description="Start date (YYYY-MM-DD)")] = None,
+    due_date: Annotated[Optional[str], Field(description="Due date (YYYY-MM-DD)")] = None,
+    status: Annotated[Optional[str], Field(description="Status (open, locked, closed)")] = None,
+) -> str:
     """Create a new version/milestone in a project.
-
-    Args:
-        input: Version data including project_id, name, and optional fields
 
     Returns:
         Success message with created version details
@@ -85,19 +78,19 @@ async def create_version(input: CreateVersionInput) -> str:
         client = get_client()
 
         data = {
-            "name": input.name,
+            "name": name,
         }
 
-        if input.description:
-            data["description"] = input.description
-        if input.start_date:
-            data["start_date"] = input.start_date
-        if input.due_date:
-            data["due_date"] = input.due_date
-        if input.status:
-            data["status"] = input.status
+        if description:
+            data["description"] = description
+        if start_date:
+            data["start_date"] = start_date
+        if due_date:
+            data["due_date"] = due_date
+        if status:
+            data["status"] = status
 
-        result = await client.create_version(input.project_id, data)
+        result = await client.create_version(project_id, data)
 
         text = format_success("Version created successfully!\n\n")
         text += f"**Name**: {result.get('name', 'N/A')}\n"

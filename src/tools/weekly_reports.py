@@ -1,35 +1,17 @@
 """Weekly report generation tools."""
 
 import json
-from typing import Optional
+from typing import Annotated, Optional
 from datetime import datetime, timedelta
 from pydantic import Field
 
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
-from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_error
 from src.utils.report_formatter import (
     format_weekly_report_markdown,
     format_report_data_json,
 )
-
-
-class GenerateWeeklyReportInput(CoercibleModel):
-    """Input model for generating weekly reports."""
-    project_id: int = Field(..., description="Project ID to generate report for", gt=0)
-    from_date: str = Field(..., description="Report start date (YYYY-MM-DD)")
-    to_date: str = Field(..., description="Report end date (YYYY-MM-DD)")
-    sprint_goal: Optional[str] = Field(None, description="Optional sprint goal text")
-    team_name: Optional[str] = Field(None, description="Optional team/squad name")
-    format: str = Field("markdown", description="Output format: 'markdown' or 'json'")
-
-
-class GetReportDataInput(CoercibleModel):
-    """Input model for getting raw report data."""
-    project_id: int = Field(..., description="Project ID", gt=0)
-    from_date: str = Field(..., description="Start date (YYYY-MM-DD)")
-    to_date: str = Field(..., description="End date (YYYY-MM-DD)")
 
 
 async def _fetch_all_project_work_packages(client, project_id: int) -> list:
@@ -84,7 +66,14 @@ async def _fetch_all_project_work_packages(client, project_id: int) -> list:
 
 
 
-async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
+async def _generate_weekly_report_impl(
+    project_id: Annotated[int, Field(description="Project ID to generate report for", gt=0)],
+    from_date: Annotated[str, Field(description="Report start date (YYYY-MM-DD)")],
+    to_date: Annotated[str, Field(description="Report end date (YYYY-MM-DD)")],
+    sprint_goal: Annotated[Optional[str], Field(description="Optional sprint goal text")] = None,
+    team_name: Annotated[Optional[str], Field(description="Optional team/squad name")] = None,
+    format: Annotated[str, Field(description="Output format: 'markdown' or 'json'")] = "markdown",
+) -> str:
     """Internal implementation of weekly report generation.
     
     This function does the actual work of generating the report.
@@ -95,8 +84,8 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
         
         # Validate date format
         try:
-            from_dt = datetime.strptime(input.from_date, "%Y-%m-%d")
-            to_dt = datetime.strptime(input.to_date, "%Y-%m-%d")
+            from_dt = datetime.strptime(from_date, "%Y-%m-%d")
+            to_dt = datetime.strptime(to_date, "%Y-%m-%d")
         except ValueError:
             return format_error("Invalid date format. Use YYYY-MM-DD")
         
@@ -105,7 +94,7 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
         
         # Collect all data in parallel (async)
         # 1. Get project info
-        project = await client.get_project(input.project_id)
+        project = await client.get_project(project_id)
         
         # 2. Get work packages - FETCH ALL PROJECT WPs WITHOUT DATE FILTER
         # IMPORTANT: We fetch ALL work packages for the project to ensure we don't miss
@@ -116,8 +105,8 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
         import logging
         logger = logging.getLogger(__name__)
         
-        logger.info(f"Fetching all work packages for project {input.project_id}")
-        all_work_packages = await _fetch_all_project_work_packages(client, input.project_id)
+        logger.info(f"Fetching all work packages for project {project_id}")
+        all_work_packages = await _fetch_all_project_work_packages(client, project_id)
         logger.info(f"Total work packages fetched: {len(all_work_packages)}")
         
         # Filter to keep only WPs relevant to the report week
@@ -191,7 +180,7 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
 
         
         # 3. Get project members
-        members_result = await client.get_memberships(project_id=input.project_id)
+        members_result = await client.get_memberships(project_id=project_id)
         members = members_result.get("_embedded", {}).get("elements", [])
         
         # 4. Get time entries within date range
@@ -199,13 +188,13 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
             {
                 "spentOn": {
                     "operator": "<>d",
-                    "values": [input.from_date, input.to_date]
+                    "values": [from_date, to_date]
                 }
             },
             {
                 "project": {
                     "operator": "=",
-                    "values": [str(input.project_id)]
+                    "values": [str(project_id)]
                 }
             }
         ])
@@ -219,7 +208,7 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
         relations: list = []
         
         # Generate report based on format
-        if input.format.lower() == 'json':
+        if format.lower() == 'json':
             # Return structured JSON data
             data = format_report_data_json(
                 project=project,
@@ -236,10 +225,10 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
                 work_packages=work_packages,
                 time_entries=time_entries,
                 members=members,
-                from_date=input.from_date,
-                to_date=input.to_date,
-                sprint_goal=input.sprint_goal,
-                team_name=input.team_name,
+                from_date=from_date,
+                to_date=to_date,
+                sprint_goal=sprint_goal,
+                team_name=team_name,
                 relations=relations
             )
 
@@ -255,7 +244,14 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
 
 
 @mcp.tool
-async def generate_weekly_report(input: GenerateWeeklyReportInput) -> str:
+async def generate_weekly_report(
+    project_id: Annotated[int, Field(description="Project ID to generate report for", gt=0)],
+    from_date: Annotated[str, Field(description="Report start date (YYYY-MM-DD)")],
+    to_date: Annotated[str, Field(description="Report end date (YYYY-MM-DD)")],
+    sprint_goal: Annotated[Optional[str], Field(description="Optional sprint goal text")] = None,
+    team_name: Annotated[Optional[str], Field(description="Optional team/squad name")] = None,
+    format: Annotated[str, Field(description="Output format: 'markdown' or 'json'")] = "markdown",
+) -> str:
     """Generate comprehensive weekly Agile/Scrum report automatically.
     
     This tool creates a full weekly report following the Agile/Scrum template with
@@ -277,7 +273,6 @@ async def generate_weekly_report(input: GenerateWeeklyReportInput) -> str:
     - Work package relations for dependencies
     
     Args:
-        input: Report parameters including project_id, date range, and optional metadata
         
     Returns:
         Complete weekly report in markdown or JSON format
@@ -292,11 +287,22 @@ async def generate_weekly_report(input: GenerateWeeklyReportInput) -> str:
             "format": "markdown"
         }
     """
-    return await _generate_weekly_report_impl(input)
+    return await _generate_weekly_report_impl(
+        project_id=project_id,
+        from_date=from_date,
+        to_date=to_date,
+        sprint_goal=sprint_goal,
+        team_name=team_name,
+        format=format,
+    )
 
 
 @mcp.tool
-async def get_report_data(input: GetReportDataInput) -> str:
+async def get_report_data(
+    project_id: Annotated[int, Field(description="Project ID", gt=0)],
+    from_date: Annotated[str, Field(description="Start date (YYYY-MM-DD)")],
+    to_date: Annotated[str, Field(description="End date (YYYY-MM-DD)")],
+) -> str:
     """Get raw data for weekly report in JSON format for custom processing.
     
     This tool collects all the data needed for a weekly report but returns it
@@ -315,7 +321,6 @@ async def get_report_data(input: GetReportDataInput) -> str:
     - Identified blockers
     
     Args:
-        input: Project ID and date range
         
     Returns:
         JSON string with all report data structured for custom processing
@@ -332,8 +337,8 @@ async def get_report_data(input: GetReportDataInput) -> str:
         
         # Validate date format
         try:
-            from_dt = datetime.strptime(input.from_date, "%Y-%m-%d")
-            to_dt = datetime.strptime(input.to_date, "%Y-%m-%d")
+            from_dt = datetime.strptime(from_date, "%Y-%m-%d")
+            to_dt = datetime.strptime(to_date, "%Y-%m-%d")
         except ValueError:
             return format_error("Invalid date format. Use YYYY-MM-DD")
         
@@ -341,14 +346,14 @@ async def get_report_data(input: GetReportDataInput) -> str:
             return format_error("from_date must be before or equal to to_date")
         
         # Collect data (with same fix as generate_weekly_report)
-        project = await client.get_project(input.project_id)
+        project = await client.get_project(project_id)
         
         # Use same improved filtering logic as main report function
         import logging
         logger = logging.getLogger(__name__)
         
-        logger.info(f"[get_report_data] Fetching all work packages for project {input.project_id}")
-        all_work_packages = await _fetch_all_project_work_packages(client, input.project_id)
+        logger.info(f"[get_report_data] Fetching all work packages for project {project_id}")
+        all_work_packages = await _fetch_all_project_work_packages(client, project_id)
         logger.info(f"[get_report_data] Total work packages fetched: {len(all_work_packages)}")
         
         # Filter for relevant WPs (same logic as main function)
@@ -398,20 +403,20 @@ async def get_report_data(input: GetReportDataInput) -> str:
         logger.info(f"[get_report_data] Relevant work packages after filtering: {len(work_packages)}")
 
         
-        members_result = await client.get_memberships(project_id=input.project_id)
+        members_result = await client.get_memberships(project_id=project_id)
         members = members_result.get("_embedded", {}).get("elements", [])
         
         time_filters = json.dumps([
             {
                 "spentOn": {
                     "operator": "<>d",
-                    "values": [input.from_date, input.to_date]
+                    "values": [from_date, to_date]
                 }
             },
             {
                 "project": {
                     "operator": "=",
-                    "values": [str(input.project_id)]
+                    "values": [str(project_id)]
                 }
             }
         ])
@@ -430,9 +435,9 @@ async def get_report_data(input: GetReportDataInput) -> str:
         # Add metadata
         result = {
             "metadata": {
-                "project_id": input.project_id,
-                "from_date": input.from_date,
-                "to_date": input.to_date,
+                "project_id": project_id,
+                "from_date": from_date,
+                "to_date": to_date,
                 "generated_at": datetime.now().isoformat(),
                 "work_packages_count": len(work_packages),
                 "time_entries_count": len(time_entries),
@@ -490,16 +495,14 @@ async def generate_this_week_report(project_id: int, team_name: Optional[str] = 
         to_date = sunday.strftime("%Y-%m-%d")
         
         # Generate report
-        input_data = GenerateWeeklyReportInput(
+        return await _generate_weekly_report_impl(
             project_id=project_id,
             from_date=from_date,
             to_date=to_date,
             team_name=team_name,
             sprint_goal=None,
-            format="markdown"
+            format="markdown",
         )
-        
-        return await _generate_weekly_report_impl(input_data)
         
     except Exception as e:
         return format_error(f"Failed to generate this week's report: {str(e)}")
@@ -538,16 +541,14 @@ async def generate_last_week_report(project_id: int, team_name: Optional[str] = 
         to_date = last_sunday.strftime("%Y-%m-%d")
         
         # Generate report
-        input_data = GenerateWeeklyReportInput(
+        return await _generate_weekly_report_impl(
             project_id=project_id,
             from_date=from_date,
             to_date=to_date,
             team_name=team_name,
             sprint_goal=None,
-            format="markdown"
+            format="markdown",
         )
-        
-        return await _generate_weekly_report_impl(input_data)
         
     except Exception as e:
         return format_error(f"Failed to generate last week's report: {str(e)}")

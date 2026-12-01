@@ -134,6 +134,7 @@ async def download_attachment(
     Args:
         attachment_id: The attachment ID
         save_path: Optional file or directory path to save the content to
+            (``~`` is expanded to the home directory)
         max_inline_chars: Maximum number of characters to return inline for text
 
     Returns:
@@ -148,7 +149,7 @@ async def download_attachment(
         size = len(content)
 
         if save_path:
-            path = save_path
+            path = os.path.expanduser(save_path)  # "~/Downloads" (#117)
             if os.path.isdir(path):
                 path = os.path.join(path, file_name)
             with open(path, "wb") as f:
@@ -182,7 +183,10 @@ async def upload_attachment(
     work_package_id: Annotated[int, Field(description="Work package ID", gt=0)],
     file_path: Annotated[
         str,
-        Field(description="Absolute path to the local file to upload", min_length=1),
+        Field(
+            description="Path to the local file to upload (absolute, or starting with ~)",
+            min_length=1,
+        ),
     ],
     file_name: Annotated[
         str | None,
@@ -209,6 +213,7 @@ async def upload_attachment(
     try:
         client = get_client()
 
+        file_path = os.path.expanduser(file_path)  # "~/report.pdf" (#117)
         if not os.path.isfile(file_path):
             return format_error(f"File not found: {file_path}")
 

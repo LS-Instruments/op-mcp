@@ -816,7 +816,7 @@ Upload a local file as an attachment to a work package.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer | yes |  | > 0 | Work package ID |
-| `file_path` | string | yes |  | min length 1 | Absolute path to the local file to upload |
+| `file_path` | string | yes |  | min length 1 | Path to the local file to upload (absolute, or starting with ~) |
 | `file_name` | string | no | `None` |  | Override the stored file name (defaults to the local file name) |
 | `description` | string | no | `None` |  | Optional attachment description |
 

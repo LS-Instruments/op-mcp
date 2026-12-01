@@ -1,6 +1,8 @@
 <br>![status](https://img.shields.io/badge/status-WIP-yellow) ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)<br><br>⚠️ This is an early-stage project. Do not use it productively – contributions welcome!<br>
 
-# OpenProject MCP Server
+# OpenProject MCP Server (`op-mcp`)
+
+This repository was called `openproject-mcp-server` until December 2026 ([#130](https://github.com/LS-Instruments/op-mcp/issues/130)); old links and clones redirect here.
 
 A Model Context Protocol (MCP) server that provides seamless integration with [OpenProject](https://www.openproject.org/) API v3. This server enables LLM applications to interact with OpenProject for project management, work package tracking, and task creation.
 
@@ -38,18 +40,18 @@ powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 `uvx` downloads the server into a cached environment and runs it:
 
 ```bash
-uvx --from git+https://github.com/LS-Instruments/openproject-mcp-server op-mcp --version
+uvx --from git+https://github.com/LS-Instruments/op-mcp op-mcp --version
 ```
 
-Once the package is published on PyPI ([#50](https://github.com/LS-Instruments/openproject-mcp-server/issues/50)), this becomes `uvx op-mcp`.
+Once the package is published on PyPI ([#50](https://github.com/LS-Instruments/op-mcp/issues/50)), this becomes `uvx op-mcp`.
 
 `uvx` resolves the dependencies itself, within the ranges in `pyproject.toml`; it does not use `uv.lock`. To run exactly the dependency versions the tests run against, use a clone (`uv run op-mcp`) or the Docker image.
 
 ### Or run it from a clone (for development)
 
 ```bash
-git clone https://github.com/LS-Instruments/openproject-mcp-server.git
-cd openproject-mcp-server
+git clone https://github.com/LS-Instruments/op-mcp.git
+cd op-mcp
 uv sync
 uv run op-mcp --version
 ```
@@ -104,7 +106,7 @@ op-mcp --env-file /path/to/settings.env    # settings from another file
 op-mcp --help
 ```
 
-Prefix these with `uvx --from git+https://github.com/LS-Instruments/openproject-mcp-server` when running without installing, or with `uv run` from a clone.
+Prefix these with `uvx --from git+https://github.com/LS-Instruments/op-mcp` when running without installing, or with `uv run` from a clone.
 
 **Authentication on the network transports (HTTP and SSE):** these expose every tool, acting with your OpenProject API key, to anyone who can reach the server. They therefore require client keys and refuse to start without them:
 
@@ -115,7 +117,7 @@ op-mcp --transport http
 
 Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport is a local process and needs no keys.
 
-**The old entry scripts** (`openproject-mcp-fastmcp.py`, `openproject-mcp-http.py`, `openproject-mcp-sse.py`) still work, so existing configurations keep running (they read the `.env` next to them, as before), but they are deprecated: switch to `op-mcp`. They will be removed with the first release ([#52](https://github.com/LS-Instruments/openproject-mcp-server/issues/52)).
+**The old entry scripts** (`openproject-mcp-fastmcp.py`, `openproject-mcp-http.py`, `openproject-mcp-sse.py`) still work, so existing configurations keep running (they read the `.env` next to them, as before), but they are deprecated: switch to `op-mcp`. They will be removed with the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)).
 
 The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) describes its layout.
 
@@ -127,7 +129,7 @@ The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](CONTRIBUTING.
 claude mcp add openproject \
   -e OPENPROJECT_URL=https://your-instance.openproject.com \
   -e OPENPROJECT_API_KEY=your-api-key \
-  -- uvx --from git+https://github.com/LS-Instruments/openproject-mcp-server op-mcp
+  -- uvx --from git+https://github.com/LS-Instruments/op-mcp op-mcp
 ```
 
 Check it with `claude mcp list` (it should say `✓ Connected`).
@@ -148,7 +150,7 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/LS-Instruments/openproject-mcp-server",
+        "git+https://github.com/LS-Instruments/op-mcp",
         "op-mcp"
       ],
       "env": {
@@ -160,7 +162,7 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
 }
 ```
 
-To run from a clone instead, use `"command": "uv"` with `"args": ["run", "--directory", "/path/to/openproject-mcp-server", "op-mcp"]`.
+To run from a clone instead, use `"command": "uv"` with `"args": ["run", "--directory", "/path/to/op-mcp", "op-mcp"]`.
 
 If the client can't find `uvx` (desktop apps don't always see your shell's `PATH`), give its full path as `"command"` (`which uvx`, or `where uvx` on Windows). If it fails to connect, check the URL and API key, and run the same command in a terminal: it prints the reason.
 
@@ -191,7 +193,7 @@ MCP_API_KEYS=key-for-alice:Alice,key-for-bob:Bob
 - **Port:** to publish on another host port, change only `-p`, e.g. `-p 9000:8000`. To change the port inside the container, set `-e MCP_HTTP_PORT=9000` and publish that port, `-p 9000:9000`; the healthcheck follows the variable.
 - **Arguments:** anything after the image name replaces the default `--transport http`; without it the server would start on stdio and exit at once. Prefer the environment variables (`MCP_HTTP_PORT`, `LOG_LEVEL`, ...) to arguments.
 - **TLS:** the server speaks plain HTTP; put it behind a reverse proxy that terminates HTTPS when clients reach it over a network.
-- Published images on GHCR come with [#50](https://github.com/LS-Instruments/openproject-mcp-server/issues/50).
+- Published images on GHCR come with [#50](https://github.com/LS-Instruments/op-mcp/issues/50).
 
 ### Cloud deployment (FastMCP Cloud) ☁️
 
@@ -410,5 +412,5 @@ MIT License: see [LICENSE](LICENSE). This is a fork of [AndyEverything/openproje
 
 ## Support
 
-- 🐛 Issues: [GitHub Issues](https://github.com/LS-Instruments/openproject-mcp-server/issues)
-- 🗺️ Plan: [ROADMAP.md](ROADMAP.md) and the [milestones](https://github.com/LS-Instruments/openproject-mcp-server/milestones)
+- 🐛 Issues: [GitHub Issues](https://github.com/LS-Instruments/op-mcp/issues)
+- 🗺️ Plan: [ROADMAP.md](ROADMAP.md) and the [milestones](https://github.com/LS-Instruments/op-mcp/milestones)

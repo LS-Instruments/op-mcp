@@ -33,10 +33,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/LS-Instruments/openproject-mcp-server"
-Repository = "https://github.com/LS-Instruments/openproject-mcp-server"
-Issues = "https://github.com/LS-Instruments/openproject-mcp-server/issues"
-Roadmap = "https://github.com/LS-Instruments/openproject-mcp-server/blob/main/ROADMAP.md"
+Homepage = "https://github.com/LS-Instruments/op-mcp"
+Repository = "https://github.com/LS-Instruments/op-mcp"
+Issues = "https://github.com/LS-Instruments/op-mcp/issues"
+Roadmap = "https://github.com/LS-Instruments/op-mcp/blob/main/ROADMAP.md"
 Upstream = "https://github.com/AndyEverything/openproject-mcp-server"
 
 [project.scripts]

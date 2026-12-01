@@ -1,0 +1,135 @@
+"""docs/compatibility.md and the per-tool OpenProject minimum versions (#68).
+
+The minimums are derived from the code (src/utils/compat_docs.py). These tests
+keep the page current, check that the analysis sees every tool and only real
+endpoints, and guard the compatibility rule: a tool may only use endpoints that
+every supported version from its minimum on offers. New API work that needs a
+newer OpenProject must declare it in compat.FEATURES (and call compat.require).
+"""
+
+import ast
+import asyncio
+
+import pytest
+
+import src.server as server
+from src import compat
+from src.utils import compat_docs as cd
+
+
+@pytest.fixture(scope="module")
+def tools():
+    return {t.name: t for t in cd.tool_versions()}
+
+
+def test_committed_compatibility_page_is_current():
+    assert cd.OUTPUT.read_text() == cd.render(), (
+        "docs/compatibility.md is out of date: run "
+        "`uv run python -m src.utils.compat_docs` and commit the result"
+    )
+
+
+def test_every_registered_tool_is_analysed(tools):
+    assert set(tools) == set(asyncio.run(server.mcp.get_tools()))
+
+
+def test_every_tool_uses_an_endpoint(tools):
+    assert [name for name, t in tools.items() if not t.endpoints] == []
+
+
+def test_every_endpoint_is_a_real_api_endpoint(tools):
+    """Each extracted endpoint is in the newest recorded spec, or proven by a
+    recording; otherwise the analysis misread something (or the API changed)."""
+    specs = cd.recorded_specs()
+    newest = max(specs)
+    unknown = sorted(
+        {
+            e
+            for t in tools.values()
+            for e in t.endpoints
+            if e and not cd.offered(e, specs[newest][1], newest)
+        }
+    )
+    assert unknown == []
+
+
+def test_tools_work_on_every_supported_version_from_their_minimum(tools):
+    """The guard: no tool uses an endpoint a supported version lacks."""
+    assert {name: t.missing for name, t in tools.items() if t.missing} == {}
+
+
+def test_recordings_cover_the_supported_range():
+    assert sorted(cd.recorded_specs()) == list(
+        range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1)
+    )
+
+
+def test_version_gated_tools_get_the_feature_minimum(tools):
+    sprints = {n for n, t in tools.items() if t.module == "sprints"}
+    assert sprints, "the sprint tools are analysed"
+    assert {tools[n].minimum for n in sprints} == {compat.FEATURES["sprints"][0]}
+    assert all(
+        t.minimum == (compat.OLDEST_SUPPORTED_MAJOR, 0)
+        for n, t in tools.items()
+        if n not in sprints
+    )
+
+
+# --- the static analysis -----------------------------------------------------
+
+
+def _expr(source):
+    return ast.parse(source, mode="eval").body
+
+
+@pytest.mark.parametrize(
+    "source,endpoint",
+    [
+        ('"/statuses"', "/statuses"),
+        ('f"/work_packages/{wp_id}/activities"', "/work_packages/{}/activities"),
+        (
+            'f"/projects/{quote(str(p))}/work_packages/form"',
+            "/projects/{}/work_packages/form",
+        ),
+        ('"/work_packages?"', "/work_packages"),
+        (
+            'f"{self.base_url}/api/v3/attachments/{a}/content"',
+            "/attachments/{}/content",
+        ),
+        ('f"/api/v3/projects/{p}"', None),  # a link href in a payload, not a request
+        ('f"{self.base_url}/api/v3{endpoint}"', None),  # the transport's URL builder
+        ('"?filters=x"', None),
+        ('f"?of={child}"', None),
+        ('"application/json"', None),
+    ],
+)
+def test_endpoint_extraction(source, endpoint):
+    assert cd._endpoint(cd._template(_expr(source))) == endpoint
+
+
+@pytest.mark.parametrize(
+    "endpoint,spec_path,match",
+    [
+        ("/work_packages/{}", "/work_packages/{id}", True),
+        ("/projects/{}/work_packages/form", "/projects/{id}/work_packages/form", True),
+        ("/projects/{}", "/projects/{id}/sprints", False),
+        ("/sprints", "/projects/{id}/sprints", False),
+        ("/users/me", "/users/{id}", True),  # a literal segment fits a parameter
+    ],
+)
+def test_endpoint_matches_spec_path(endpoint, spec_path, match):
+    assert cd._matches(endpoint, spec_path) is match
+
+
+def test_an_endpoint_missing_from_an_older_version_is_caught():
+    old, new = (
+        {"/projects", "/projects/{id}"},
+        {"/projects", "/projects/{id}", "/sprints"},
+    )
+    assert cd.offered("/sprints", new) and not cd.offered("/sprints", old)
+
+
+def test_unlisted_endpoints_need_a_recording():
+    """The content endpoint isn't in the spec; only a recorded download counts."""
+    assert cd.offered("/attachments/{}/content", set(), major=None) is False
+    assert cd.offered("/spec.json", set()) is True

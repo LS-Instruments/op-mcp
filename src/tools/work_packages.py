@@ -1306,7 +1306,10 @@ async def list_overdue_work_packages(
             return format_error("page_size must be between 1 and 100")
 
         result = await client.get_work_packages(
-            project_id=project_id, filters=filters, page_size=page_size
+            project_id=project_id,
+            filters=filters,
+            page_size=page_size,
+            sort_by=wp_queries.EARLIEST_DUE_FIRST,
         )
 
         work_packages = result.get("_embedded", {}).get("elements", [])
@@ -1396,7 +1399,10 @@ async def list_work_packages_due_soon(
             return format_error("page_size must be between 1 and 100")
 
         result = await client.get_work_packages(
-            project_id=project_id, filters=filters, page_size=page_size
+            project_id=project_id,
+            filters=filters,
+            page_size=page_size,
+            sort_by=wp_queries.EARLIEST_DUE_FIRST,
         )
 
         work_packages = result.get("_embedded", {}).get("elements", [])
@@ -1701,7 +1707,10 @@ async def list_work_packages_nearly_complete(
             return format_error("page_size must be between 1 and 100")
 
         result = await client.get_work_packages(
-            project_id=project_id, filters=filters, page_size=page_size
+            project_id=project_id,
+            filters=filters,
+            page_size=page_size,
+            sort_by=wp_queries.MOST_COMPLETE_FIRST,
         )
 
         work_packages = result.get("_embedded", {}).get("elements", [])

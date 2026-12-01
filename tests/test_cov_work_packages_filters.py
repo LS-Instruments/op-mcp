@@ -468,7 +468,9 @@ UNASSIGNED = {"assignee": {"operator": "!*", "values": []}}
 )
 async def test_convenience_filters(client, tool, kwargs, expected):
     await getattr(wp, tool).fn(project_id=7, page_size=25, **kwargs)
-    assert client.calls == [
+    # sort_by is checked in test_sorted_shortcut_lists_ask_the_server_to_sort
+    calls = [{k: v for k, v in c.items() if k != "sort_by"} for c in client.calls]
+    assert calls == [
         {"project_id": 7, "filters": json.dumps(expected), "page_size": 25}
     ]
 
@@ -748,3 +750,18 @@ async def test_cut_shortcut_lists_say_so(monkeypatch, tool, total, cut):
     result = await getattr(wp, tool).fn(page_size=3)
     assert fake.calls[0]["page_size"] == 3
     assert (f"📄 Showing first 3 of {total} total" in result) is cut
+
+
+@pytest.mark.parametrize(
+    "tool,order",
+    [
+        ("list_overdue_work_packages", [["dueDate", "asc"]]),
+        ("list_work_packages_due_soon", [["dueDate", "asc"]]),
+        ("list_work_packages_nearly_complete", [["percentageDone", "desc"]]),
+    ],
+)
+async def test_sorted_shortcut_lists_ask_the_server_to_sort(monkeypatch, tool, order):
+    """The server sorts before paging, so the page holds the most urgent items (#124)."""
+    fake = _use(monkeypatch, _Client([]))
+    await getattr(wp, tool).fn()
+    assert json.loads(fake.calls[0]["sort_by"]) == order

@@ -56,6 +56,15 @@ def compact(*filters: Filter | None) -> list[Filter]:
     return [f for f in filters if f is not None]
 
 
+def order_by(*criteria: tuple[str, str]) -> str:
+    """The ``sortBy`` query value, e.g. order_by(("dueDate", "asc")).
+
+    The server sorts before paging, so the first page holds the first items
+    of the whole result, not of an arbitrary page.
+    """
+    return json.dumps([list(c) for c in criteria])
+
+
 def encode(filters: Sequence[Filter]) -> str | None:
     """The ``filters`` query value: JSON, or None for no filters."""
     return json.dumps(list(filters)) if filters else None

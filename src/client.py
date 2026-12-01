@@ -7,7 +7,7 @@ A comprehensive async client for OpenProject API v3 with proxy support.
 import os
 import json
 import logging
-from typing import Dict, List, Optional, Any
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 from datetime import datetime
 import asyncio
 import aiohttp
@@ -19,6 +19,14 @@ from src.version import __version__  # single source: pyproject.toml
 
 # Configure logging
 logger = logging.getLogger(__name__)
+
+
+class OpenProjectAPIError(Exception):
+    """An error response from the OpenProject API. ``status`` is the HTTP status."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
 
 
 
@@ -118,7 +126,7 @@ class OpenProjectClient:
                         error_msg = self._format_error_message(
                             response.status, response_text
                         )
-                        raise Exception(error_msg)
+                        raise OpenProjectAPIError(response.status, error_msg)
 
                     return response_json
 
@@ -149,6 +157,51 @@ class OpenProjectClient:
         """Test the API connection and authentication"""
         logger.info("Testing API connection...")
         return await self._request("GET", "")
+
+    async def _patch_with_lock(
+        self,
+        endpoint: str,
+        read_current: Callable[[], Awaitable[Dict]],
+        payload: Dict,
+        current: Optional[Dict] = None,
+        retries: int = 1,
+    ) -> Dict:
+        """
+        PATCH a resource with OpenProject's optimistic locking.
+
+        Reads the current resource and sends its ``lockVersion`` along with the
+        changes, but only if the resource has one (on OpenProject 17 only work
+        packages do). A failed read raises; it is never papered over with a
+        guessed lock version. On 409 Conflict (someone changed the resource
+        since it was read) the resource is re-read and the PATCH retried, at
+        most ``retries`` times. The retry only re-sends the fields being
+        changed, so unrelated fields edited by the other party are kept.
+
+        Args:
+            endpoint: Resource path, e.g. ``/work_packages/42``
+            read_current: Coroutine factory returning the current resource
+            payload: Fields to change (without lockVersion)
+            current: The resource as already read by the caller, if any
+            retries: Retries after a 409 conflict
+
+        Returns:
+            Dict: The updated resource
+        """
+        attempt = 0
+        while True:
+            if current is None:
+                current = await read_current()
+            body = dict(payload)
+            if "lockVersion" in current:
+                body["lockVersion"] = current["lockVersion"]
+            try:
+                return await self._request("PATCH", endpoint, body)
+            except OpenProjectAPIError as exc:
+                if exc.status != 409 or attempt >= retries:
+                    raise
+                attempt += 1
+                logger.info("409 conflict on %s; re-reading and retrying", endpoint)
+                current = None
 
     async def get_projects(self, filters: Optional[str] = None) -> Dict:
         """
@@ -454,11 +507,7 @@ class OpenProjectClient:
         Returns:
             Dict: Updated work package data
         """
-        # First get current work package to get lock version
-        current_wp = await self.get_work_package(work_package_id)
-
-        # Prepare payload with lock version
-        payload = {"lockVersion": current_wp.get("lockVersion", 0)}
+        payload: Dict[str, Any] = {}
 
         # Add fields to update
         if "subject" in data:
@@ -529,8 +578,10 @@ class OpenProjectClient:
                 else:
                     payload[key] = value
 
-        return await self._request(
-            "PATCH", f"/work_packages/{work_package_id}", payload
+        return await self._patch_with_lock(
+            f"/work_packages/{work_package_id}",
+            lambda: self.get_work_package(work_package_id),
+            payload,
         )
 
     async def delete_work_package(self, work_package_id: int) -> bool:
@@ -673,11 +724,7 @@ class OpenProjectClient:
         Returns:
             Dict: Updated time entry data
         """
-        # First get current time entry to get lock version
-        current_te = await self._request("GET", f"/time_entries/{time_entry_id}")
-
-        # Prepare payload with lock version
-        payload = {"lockVersion": current_te.get("lockVersion", 0)}
+        payload: Dict[str, Any] = {}
 
         # Add fields to update
         if "hours" in data:
@@ -693,7 +740,11 @@ class OpenProjectClient:
                 "href": f"/api/v3/time_entries/activities/{data['activity_id']}"
             }
 
-        return await self._request("PATCH", f"/time_entries/{time_entry_id}", payload)
+        return await self._patch_with_lock(
+            f"/time_entries/{time_entry_id}",
+            lambda: self._request("GET", f"/time_entries/{time_entry_id}"),
+            payload,
+        )
 
     async def delete_time_entry(self, time_entry_id: int) -> bool:
         """
@@ -838,15 +889,7 @@ class OpenProjectClient:
         Returns:
             Dict: Updated project data
         """
-        # First get current project to get lock version if needed
-        try:
-            current_project = await self.get_project(project_id)
-            lock_version = current_project.get("lockVersion", 0)
-        except:
-            lock_version = 0
-
-        # Prepare payload with lock version
-        payload = {"lockVersion": lock_version}
+        payload: Dict[str, Any] = {}
 
         # Add fields to update
         if "name" in data:
@@ -866,7 +909,9 @@ class OpenProjectClient:
                 "href": f"/api/v3/projects/{data['parent_id']}"
             }
 
-        return await self._request("PATCH", f"/projects/{project_id}", payload)
+        return await self._patch_with_lock(
+            f"/projects/{project_id}", lambda: self.get_project(project_id), payload
+        )
 
     async def delete_project(self, project_id: int) -> bool:
         """
@@ -1007,15 +1052,7 @@ class OpenProjectClient:
         Returns:
             Dict: Updated membership data
         """
-        # First get current membership to get lock version if needed
-        try:
-            current_membership = await self.get_membership(membership_id)
-            lock_version = current_membership.get("lockVersion", 0)
-        except:
-            lock_version = 0
-
-        # Prepare payload with lock version
-        payload = {"lockVersion": lock_version}
+        payload: Dict[str, Any] = {}
 
         # Add fields to update
         if "role_ids" in data:
@@ -1031,7 +1068,11 @@ class OpenProjectClient:
         if "notification_message" in data:
             payload["notificationMessage"] = {"raw": data["notification_message"]}
 
-        return await self._request("PATCH", f"/memberships/{membership_id}", payload)
+        return await self._patch_with_lock(
+            f"/memberships/{membership_id}",
+            lambda: self.get_membership(membership_id),
+            payload,
+        )
 
     async def delete_membership(self, membership_id: int) -> bool:
         """
@@ -1071,21 +1112,13 @@ class OpenProjectClient:
         Returns:
             Dict: Updated work package data
         """
-        # First get current work package to get lock version
-        try:
-            current_wp = await self.get_work_package(work_package_id)
-            lock_version = current_wp.get("lockVersion", 0)
-        except:
-            lock_version = 0
-
-        # Prepare payload with parent link
         payload = {
-            "lockVersion": lock_version,
             "_links": {"parent": {"href": f"/api/v3/work_packages/{parent_id}"}},
         }
-
-        return await self._request(
-            "PATCH", f"/work_packages/{work_package_id}", payload
+        return await self._patch_with_lock(
+            f"/work_packages/{work_package_id}",
+            lambda: self.get_work_package(work_package_id),
+            payload,
         )
 
     async def remove_work_package_parent(self, work_package_id: int) -> Dict:
@@ -1098,18 +1131,11 @@ class OpenProjectClient:
         Returns:
             Dict: Updated work package data
         """
-        # First get current work package to get lock version
-        try:
-            current_wp = await self.get_work_package(work_package_id)
-            lock_version = current_wp.get("lockVersion", 0)
-        except:
-            lock_version = 0
-
-        # Prepare payload with null parent link
-        payload = {"lockVersion": lock_version, "_links": {"parent": None}}
-
-        return await self._request(
-            "PATCH", f"/work_packages/{work_package_id}", payload
+        payload = {"_links": {"parent": None}}
+        return await self._patch_with_lock(
+            f"/work_packages/{work_package_id}",
+            lambda: self.get_work_package(work_package_id),
+            payload,
         )
 
     async def list_work_package_children(
@@ -1231,15 +1257,7 @@ class OpenProjectClient:
         Returns:
             Dict: Updated relation data
         """
-        # First get current relation to get lock version if needed
-        try:
-            current_relation = await self.get_work_package_relation(relation_id)
-            lock_version = current_relation.get("lockVersion", 0)
-        except:
-            lock_version = 0
-
-        # Prepare payload with lock version
-        payload = {"lockVersion": lock_version}
+        payload: Dict[str, Any] = {}
 
         # Add fields to update
         if "relation_type" in data:
@@ -1249,7 +1267,11 @@ class OpenProjectClient:
         if "description" in data:
             payload["description"] = data["description"]
 
-        return await self._request("PATCH", f"/relations/{relation_id}", payload)
+        return await self._patch_with_lock(
+            f"/relations/{relation_id}",
+            lambda: self.get_work_package_relation(relation_id),
+            payload,
+        )
 
     async def delete_work_package_relation(self, relation_id: int) -> bool:
         """
@@ -1386,11 +1408,7 @@ class OpenProjectClient:
         Returns:
             Dict: Updated news entry data
         """
-        # First get current news to get lock version
-        current_news = await self.get_news_item(news_id)
-
-        # Prepare payload with lock version
-        payload = {"lockVersion": current_news.get("lockVersion", 0)}
+        payload: Dict[str, Any] = {}
 
         # Add fields to update
         if "title" in data:
@@ -1400,7 +1418,9 @@ class OpenProjectClient:
         if "description" in data:
             payload["description"] = {"raw": data["description"]}
 
-        return await self._request("PATCH", f"/news/{news_id}", payload)
+        return await self._patch_with_lock(
+            f"/news/{news_id}", lambda: self.get_news_item(news_id), payload
+        )
 
     async def delete_news(self, news_id: int) -> bool:
         """

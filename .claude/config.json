@@ -15,20 +15,26 @@
     "name": "OpenProject MCP Server",
     "type": "python-mcp",
     "primaryFiles": [
-      "openproject-mcp.py",
+      "openproject-mcp-fastmcp.py",
+      "src/server.py",
+      "src/client.py",
       "src/tools/*.py",
-      "src/analytics/*.py"
+      "src/api/*.py",
+      "src/services/*.py"
     ]
   },
   "workflow": {
-    "testCommand": "uv run pytest -q",
-    "formatCommand": "uv run black .",
-    "lintCommand": "uv run flake8 .",
-    "runCommand": "uv run python openproject-mcp.py"
+    "installCommand": "uv sync --extra dev",
+    "testCommand": "uv run pytest --cov=src",
+    "formatCommand": "uv run ruff format .",
+    "lintCommand": "uv run ruff check .",
+    "typecheckCommand": "uv run mypy",
+    "docsCommand": "uv run python -m src.utils.tool_docs",
+    "runCommand": "uv run python openproject-mcp-fastmcp.py"
   },
   "context": {
     "alwaysInclude": [
-      "CLAUDE.md",
+      "pyproject.toml",
       "env_example.txt"
     ],
     "exclude": [

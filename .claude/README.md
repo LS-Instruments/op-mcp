@@ -2,6 +2,8 @@
 
 This directory contains Claude Code configuration files to optimize development workflow.
 
+**Note:** Claude Code reads only `agents/` and `commands/` here. `config.json` and `hooks.json` are not Claude Code formats and have no effect; they document the project's commands and suggested hooks. Real settings and hooks go in `.claude/settings.json` (shared) or `.claude/settings.local.json` (personal).
+
 ## 📁 Structure
 
 ```
@@ -9,6 +11,7 @@ This directory contains Claude Code configuration files to optimize development 
 ├── agents/           # Custom subagents
 │   ├── mcp-reviewer.md      # Code review specialist
 │   ├── api-explorer.md      # Fast codebase navigation
+│   ├── api-documenter.md    # API documentation writer
 │   └── test-generator.md    # Pytest test generation
 ├── commands/         # Slash commands
 │   ├── review-tool.md       # /review-tool - Review tool implementation
@@ -16,7 +19,9 @@ This directory contains Claude Code configuration files to optimize development 
 │   ├── test-coverage.md     # /test-coverage - Coverage analysis
 │   ├── api-docs.md          # /api-docs - API documentation lookup
 │   └── optimize-code.md     # /optimize-code - Performance optimization
-├── hooks.json       # Automated workflow hooks
+├── config.json      # Project commands (reference only, not read by Claude Code)
+├── hooks.json       # Suggested hooks (reference only, not read by Claude Code)
+├── TESTING_EXAMPLES.md  # Example prompts for manual testing in an MCP client
 └── README.md        # This file
 ```
 
@@ -46,7 +51,7 @@ Quickly navigate codebase to find patterns and implementations.
 ```
 
 **Best for:**
-- Quick searches (3x faster than Sonnet)
+- Quick searches (runs on Haiku)
 - Finding code patterns
 - Locating specific implementations
 - Understanding codebase structure
@@ -89,7 +94,7 @@ Analyze test coverage and suggest improvements.
 **Example:**
 ```
 /test-coverage
-/test-coverage src/tools/sprint_analytics.py
+/test-coverage src/tools/sprints.py
 ```
 
 ### /api-docs <endpoint>
@@ -106,53 +111,55 @@ Analyze and optimize performance bottlenecks.
 
 **Example:**
 ```
-/optimize-code openproject-mcp.py
+/optimize-code src/tools/work_packages.py
 /optimize-code list_work_packages
 ```
 
-## 🪝 Automated Hooks
+## 🪝 Suggested Hooks (`hooks.json`)
+
+These hooks do not run on their own: Claude Code does not read `hooks.json`. To use one, port its command to the `hooks` section of `.claude/settings.json` (`PreToolUse` / `PostToolUse` with an `Edit|Write` matcher; the hook receives the tool input as JSON on stdin, not in `$TOOL_ARGUMENTS`). A `PreToolUse` hook blocks the call only when it exits with code 2; its stderr is shown to Claude. Any other non-zero exit is a non-blocking error and the edit goes through. The `block` keys in `hooks.json` only describe the intent; Claude Code has no such field.
 
 ### Pre-Tool-Use Hooks
 
-1. **format-python-before-edit**
-   - Auto-runs Black formatter before editing Python files
-   - Non-blocking (doesn't prevent edits if formatting fails)
-
-2. **protect-env-file**
-   - **BLOCKS** attempts to edit `.env` file
+1. **protect-env-file**
+   - **BLOCKS** attempts to edit the `.env` file (exits 2, message on stderr)
    - Prevents accidental credential exposure
-
-3. **validate-python-syntax**
-   - Checks syntax before writing Python files
-   - Non-blocking warning if validation unavailable
 
 ### Post-Tool-Use Hooks
 
-1. **run-tests-after-tool-changes**
-   - Automatically runs pytest after modifying tool files
-   - Non-blocking (shows warning if tests not configured)
+1. **lint-python-after-edit**
+   - Runs `uv run ruff check` on the edited Python file (the CI rule set)
+   - Non-blocking (reports issues, doesn't undo the edit)
 
-2. **update-requirements**
+2. **validate-python-syntax**
+   - Runs `uv run python -m py_compile` on a written Python file
+   - Non-blocking warning on a syntax error
+
+3. **run-tests-after-tool-changes**
+   - Runs `uv run pytest -q -m "not integration"` after changes under `src/` or `tests/`
+   - Non-blocking (shows a warning if tests fail)
+
+4. **update-requirements**
    - Syncs dependencies after `pyproject.toml` changes
-   - Runs `uv sync` automatically
+   - Runs `uv sync --extra dev` (plain `uv sync` would remove pytest, ruff and mypy)
 
 ## 🎯 Model Selection Strategy
 
-### Default: Sonnet 4.5
+### Default: Sonnet
 Use for most development tasks:
 - Bug fixes and features
 - Code reviews
 - Writing tests
 - Documentation
 
-### Use Haiku 4.5 when:
+### Use Haiku when:
 - Quick searches (api-explorer agent)
 - Rapid iteration (10+ calls/session)
 - Simple refactoring
 - Cost optimization needed
-- **Benefit**: 3x cheaper, 2x faster
+- **Benefit**: cheaper and faster than Sonnet
 
-### Use Opus 4.5 when:
+### Use Opus when:
 - Complex architectural decisions
 - Large-scale refactoring
 - Final review before merge
@@ -173,7 +180,7 @@ claude --model haiku
 ## 🚀 Quick Start
 
 ### 1. Verify Setup
-After checkout, Claude Code should auto-discover these configs.
+After checkout, Claude Code discovers the agents and slash commands in `.claude/agents/` and `.claude/commands/`.
 
 ### 2. Test Slash Commands
 ```
@@ -185,8 +192,14 @@ After checkout, Claude Code should auto-discover these configs.
 @api-explorer Find all error handling patterns
 ```
 
-### 4. Check Hooks
-Edit a Python file - Black formatter should run automatically.
+### 4. Run the Checks
+The same checks as CI, after a one-time `uv sync --extra dev` (installs pytest, ruff, mypy and pre-commit). [CONTRIBUTING.md](../CONTRIBUTING.md#checks-to-run-locally) explains each one.
+```bash
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy
+uv run pytest --cov=src    # the coverage floor (fail_under) is enforced only with --cov=src
+```
 
 ## 💡 Best Practices
 
@@ -204,11 +217,10 @@ Edit a Python file - Black formatter should run automatically.
 Spawns 2 agents simultaneously for faster completion.
 
 ### Hook Customization
-Edit `.claude/hooks.json` to:
+Add hooks to `.claude/settings.json` (not `hooks.json`) to:
 - Add custom validation
-- Integrate with CI tools
-- Auto-format on save
-- Run linters
+- Run `uv run ruff format` / `uv run ruff check` after edits
+- Run the unit tests
 
 ### Command Arguments
 Most commands support `$ARGUMENTS`:
@@ -221,9 +233,9 @@ Most commands support `$ARGUMENTS`:
 ## 🔧 Troubleshooting
 
 ### Hooks Not Running
-1. Check `.claude/hooks.json` syntax (valid JSON)
-2. Ensure commands are shell-compatible
-3. Check timeout settings (default: 30s)
+1. Hooks in `.claude/hooks.json` never run; move them to `.claude/settings.json`
+2. Check `.claude/settings.json` syntax (valid JSON) and run `/hooks` to see what is loaded
+3. Ensure commands are shell-compatible and read their input from stdin
 
 ### Subagents Not Found
 1. Verify `.claude/agents/*.md` files exist

@@ -2,9 +2,9 @@
   "hooks": {
     "preToolUse": [
       {
-        "name": "format-python-before-edit",
-        "description": "Auto-format Python files with Black before editing",
-        "command": "if echo \"$TOOL_NAME\" | grep -qE '^(Edit|Write)$'; then file=\"$TOOL_ARGUMENTS\" && if echo \"$file\" | grep -q '\\.py$'; then uv run black \"$file\" 2>/dev/null || echo 'Black formatting skipped'; fi; fi",
+        "name": "lint-python-before-edit",
+        "description": "Lint Python files with ruff (the CI rule set) before editing",
+        "command": "if echo \"$TOOL_NAME\" | grep -qE '^(Edit|Write)$'; then file=\"$TOOL_ARGUMENTS\" && if echo \"$file\" | grep -q '\\.py$'; then uv run ruff check \"$file\" 2>/dev/null || echo 'ruff check reported issues'; fi; fi",
         "block": false
       },
       {
@@ -24,7 +24,7 @@
       {
         "name": "run-tests-after-tool-changes",
         "description": "Run relevant tests after modifying tool files",
-        "command": "if echo \"$TOOL_NAME\" | grep -qE '^(Edit|Write)$'; then if echo \"$TOOL_ARGUMENTS\" | grep -q 'openproject-mcp.py\\|src/tools/'; then echo '🧪 Running tests...'; uv run pytest tests/ -v 2>/dev/null || echo '⚠️  Tests not configured yet'; fi; fi",
+        "command": "if echo \"$TOOL_NAME\" | grep -qE '^(Edit|Write)$'; then if echo \"$TOOL_ARGUMENTS\" | grep -q 'src/\\|tests/'; then echo '🧪 Running tests...'; uv run pytest -q 2>/dev/null || echo '⚠️  Tests failed'; fi; fi",
         "block": false
       },
       {

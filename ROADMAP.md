@@ -72,9 +72,10 @@ release 17.9.8, 2026-11-19, which is also what the LSI instance runs). When a ne
 oldest drops out of the CI matrix and the supported range in the README.
 
 - The client reads `coreVersion` from the API root once and reports it; an unknown version is not an
-  error. OpenProject shows `coreVersion` only to **admin** API keys (checked on 14–17), so for normal
-  users features also fall back to detecting the server's answer (e.g. a 404 explained as "needs
-  17.3+").
+  error. OpenProject shows `coreVersion` only to **admin** API keys (checked on 14–17). Which
+  endpoints a server offers is therefore read from its OpenAPI spec (`/api/v3/spec.json`), which any
+  key can read; filter/field differences use try-and-fall-back. The version only adds detail ("this
+  server runs 16.6.10") for admin keys.
 - Version differences live in **one compat module**, preferring feature detection with fallback over
   version-number checks.
 - Features newer than the oldest supported version (e.g. sprints, 17.3+) fail with a clear "not

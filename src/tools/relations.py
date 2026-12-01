@@ -3,6 +3,7 @@
 from typing import Optional
 from pydantic import Field
 from src.server import mcp, get_client
+from src.utils.paging import truncation_warning
 from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
 
@@ -112,6 +113,7 @@ async def list_work_package_relations(work_package_id: int) -> str:
             return f"Work package #{work_package_id} has no relations."
 
         text = f"✅ **Relations for Work Package #{work_package_id} ({len(relations)}):**\n\n"
+        text += truncation_warning(result, "relations")
         for rel in relations:
             text += f"**Relation #{rel.get('id', 'N/A')}**\n"
             text += f"  Type: {rel.get('type', 'Unknown')}\n"

@@ -381,6 +381,57 @@ class OpenProjectClient:
 
         return result
 
+    async def _get_all_pages(
+        self, endpoint: str, max_items: int = 1000, page_size: int = 100
+    ) -> Dict:
+        """
+        GET every page of a collection endpoint and merge the elements.
+
+        OpenProject collections are paginated (20 per page by default) and the
+        ``offset`` query parameter is a 1-based page number.
+
+        Args:
+            endpoint: Collection path, optionally with a query string
+            max_items: Safety cap on the number of elements fetched
+            page_size: Elements requested per page
+
+        Returns:
+            Dict shaped like a collection response: ``_embedded.elements`` holds
+            the fetched elements, ``total`` the size of the whole collection as
+            reported by the API, and ``count`` the number fetched. ``count`` is
+            lower than ``total`` only when ``max_items`` was reached.
+        """
+        separator = "&" if "?" in endpoint else "?"
+        elements: List[Dict] = []
+        seen_ids = set()
+        total: Optional[int] = None
+        page = 1
+
+        while True:
+            result = await self._request(
+                "GET", f"{endpoint}{separator}offset={page}&pageSize={page_size}"
+            )
+            batch = (result.get("_embedded") or {}).get("elements") or []
+            if total is None:
+                total = result.get("total", len(batch))
+
+            new = [e for e in batch if e.get("id") is None or e.get("id") not in seen_ids]
+            seen_ids.update(e.get("id") for e in new if e.get("id") is not None)
+            elements.extend(new)
+
+            # Stop on an empty page, a page with nothing new (the server ignored
+            # the offset), or once the collection or the safety cap is reached.
+            if not new or len(elements) >= min(total, max_items):
+                break
+            page += 1
+
+        elements = elements[:max_items]
+        return {
+            "_embedded": {"elements": elements},
+            "total": max(total or 0, len(elements)),
+            "count": len(elements),
+        }
+
     async def get_all_projects(
         self,
         filters: Optional[str] = None,
@@ -396,40 +447,12 @@ class OpenProjectClient:
             page_size: Projects requested per page
 
         Returns:
-            Dict shaped like a collection response: ``_embedded.elements`` holds
-            the fetched projects, ``total`` the size of the whole collection as
-            reported by the API, and ``count`` the number fetched. ``count`` is
-            lower than ``total`` only when ``max_items`` was reached.
+            Collection dict with ``total`` and ``count`` (see _get_all_pages)
         """
-        elements: List[Dict] = []
-        seen_ids = set()
-        total: Optional[int] = None
-        page = 1
-
-        while True:
-            result = await self.get_projects(
-                filters, offset=page, page_size=page_size
-            )
-            batch = result["_embedded"]["elements"]
-            if total is None:
-                total = result.get("total", len(batch))
-
-            new = [p for p in batch if p.get("id") not in seen_ids]
-            seen_ids.update(p.get("id") for p in new)
-            elements.extend(new)
-
-            # Stop on an empty page, a page with nothing new (the server ignored
-            # the offset), or once the collection or the safety cap is reached.
-            if not new or len(elements) >= min(total, max_items):
-                break
-            page += 1
-
-        elements = elements[:max_items]
-        return {
-            "_embedded": {"elements": elements},
-            "total": max(total or 0, len(elements)),
-            "count": len(elements),
-        }
+        endpoint = "/projects"
+        if filters:
+            endpoint += f"?filters={quote(filters)}"
+        return await self._get_all_pages(endpoint, max_items, page_size)
 
     async def get_work_packages(
         self,
@@ -580,7 +603,9 @@ class OpenProjectClient:
 
         return result
 
-    async def get_users(self, filters: Optional[str] = None) -> Dict:
+    async def get_users(
+        self, filters: Optional[str] = None, max_items: int = 1000
+    ) -> Dict:
         """
         Retrieve users.
 
@@ -595,15 +620,7 @@ class OpenProjectClient:
             encoded_filters = quote(filters)
             endpoint += f"?filters={encoded_filters}"
 
-        result = await self._request("GET", endpoint)
-
-        # Ensure proper response structure
-        if "_embedded" not in result:
-            result["_embedded"] = {"elements": []}
-        elif "elements" not in result.get("_embedded", {}):
-            result["_embedded"]["elements"] = []
-
-        return result
+        return await self._get_all_pages(endpoint, max_items)
 
     async def get_user(self, user_id: int) -> Dict:
         """
@@ -618,7 +635,10 @@ class OpenProjectClient:
         return await self._request("GET", f"/users/{user_id}")
 
     async def get_memberships(
-        self, project_id: Optional[int] = None, user_id: Optional[int] = None
+        self,
+        project_id: Optional[int] = None,
+        user_id: Optional[int] = None,
+        max_items: int = 1000,
     ) -> Dict:
         """
         Retrieve memberships.
@@ -635,23 +655,17 @@ class OpenProjectClient:
         # Use filters instead of path-based filtering for better compatibility
         filters = []
         if project_id:
-            filters.append({"project": {"operator": "=", "values": [project_id]}})
+            filters.append({"project": {"operator": "=", "values": [str(project_id)]}})
         if user_id:
-            filters.append({"user": {"operator": "=", "values": [str(user_id)]}})
+            # OpenProject calls the member a "principal" (user or group); there
+            # is no "user" filter on memberships (400 InvalidQuery).
+            filters.append({"principal": {"operator": "=", "values": [str(user_id)]}})
 
         if filters:
             filter_string = quote(json.dumps(filters))
             endpoint += f"?filters={filter_string}"
 
-        result = await self._request("GET", endpoint)
-
-        # Ensure proper response structure
-        if "_embedded" not in result:
-            result["_embedded"] = {"elements": []}
-        elif "elements" not in result.get("_embedded", {}):
-            result["_embedded"]["elements"] = []
-
-        return result
+        return await self._get_all_pages(endpoint, max_items)
 
     async def get_statuses(self) -> Dict:
         """
@@ -923,7 +937,9 @@ class OpenProjectClient:
 
         return result
 
-    async def get_time_entries(self, filters: Optional[str] = None) -> Dict:
+    async def get_time_entries(
+        self, filters: Optional[str] = None, max_items: int = 1000
+    ) -> Dict:
         """
         Retrieve time entries.
 
@@ -938,15 +954,7 @@ class OpenProjectClient:
             encoded_filters = quote(filters)
             endpoint += f"?filters={encoded_filters}"
 
-        result = await self._request("GET", endpoint)
-
-        # Ensure proper response structure
-        if "_embedded" not in result:
-            result["_embedded"] = {"elements": []}
-        elif "elements" not in result.get("_embedded", {}):
-            result["_embedded"]["elements"] = []
-
-        return result
+        return await self._get_all_pages(endpoint, max_items)
 
     async def create_time_entry(self, data: Dict) -> Dict:
         """
@@ -1514,7 +1522,9 @@ class OpenProjectClient:
             "POST", f"/work_packages/{from_id}/relations", payload
         )
 
-    async def list_work_package_relations(self, filters: Optional[str] = None) -> Dict:
+    async def list_work_package_relations(
+        self, filters: Optional[str] = None, max_items: int = 1000
+    ) -> Dict:
         """
         List work package relations.
 
@@ -1529,15 +1539,7 @@ class OpenProjectClient:
             encoded_filters = quote(filters)
             endpoint += f"?filters={encoded_filters}"
 
-        result = await self._request("GET", endpoint)
-
-        # Ensure proper response structure
-        if "_embedded" not in result:
-            result["_embedded"] = {"elements": []}
-        elif "elements" not in result.get("_embedded", {}):
-            result["_embedded"]["elements"] = []
-
-        return result
+        return await self._get_all_pages(endpoint, max_items)
 
     async def update_work_package_relation(self, relation_id: int, data: Dict) -> Dict:
         """

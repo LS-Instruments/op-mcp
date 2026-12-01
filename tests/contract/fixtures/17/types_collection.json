@@ -1,0 +1,137 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/1",
+       "title": "Task"
+      }
+     },
+     "_type": "Type",
+     "color": "#1A67A3",
+     "createdAt": "2026-12-01T21:09:17.607Z",
+     "id": 1,
+     "isDefault": true,
+     "isMilestone": false,
+     "name": "Task",
+     "position": 1,
+     "updatedAt": "2026-12-01T21:09:17.607Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/2",
+       "title": "Milestone"
+      }
+     },
+     "_type": "Type",
+     "color": "#35C53F",
+     "createdAt": "2026-12-01T21:09:17.653Z",
+     "id": 2,
+     "isDefault": true,
+     "isMilestone": true,
+     "name": "Milestone",
+     "position": 2,
+     "updatedAt": "2026-12-01T21:09:17.653Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/3",
+       "title": "Summary task"
+      }
+     },
+     "_type": "Type",
+     "color": "#FF922B",
+     "createdAt": "2026-12-01T21:09:17.670Z",
+     "id": 3,
+     "isDefault": true,
+     "isMilestone": false,
+     "name": "Summary task",
+     "position": 3,
+     "updatedAt": "2026-12-01T21:09:17.670Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/4",
+       "title": "Feature"
+      }
+     },
+     "_type": "Type",
+     "color": "#5C7CFA",
+     "createdAt": "2026-12-01T21:09:17.699Z",
+     "id": 4,
+     "isDefault": false,
+     "isMilestone": false,
+     "name": "Feature",
+     "position": 4,
+     "updatedAt": "2026-12-01T21:09:17.699Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/5",
+       "title": "Epic"
+      }
+     },
+     "_type": "Type",
+     "color": "#845EF7",
+     "createdAt": "2026-12-01T21:09:17.709Z",
+     "id": 5,
+     "isDefault": false,
+     "isMilestone": false,
+     "name": "Epic",
+     "position": 5,
+     "updatedAt": "2026-12-01T21:09:17.709Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/6",
+       "title": "User story"
+      }
+     },
+     "_type": "Type",
+     "color": "#00B0F0",
+     "createdAt": "2026-12-01T21:09:17.719Z",
+     "id": 6,
+     "isDefault": false,
+     "isMilestone": false,
+     "name": "User story",
+     "position": 6,
+     "updatedAt": "2026-12-01T21:09:17.719Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/7",
+       "title": "Bug"
+      }
+     },
+     "_type": "Type",
+     "color": "#F03E3E",
+     "createdAt": "2026-12-01T21:09:17.727Z",
+     "id": 7,
+     "isDefault": false,
+     "isMilestone": false,
+     "name": "Bug",
+     "position": 7,
+     "updatedAt": "2026-12-01T21:09:17.727Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/types"
+   }
+  },
+  "_type": "Collection",
+  "count": 7,
+  "total": 7
+ },
+ "coreVersion": "17.9.8",
+ "status": 200
+}

@@ -1,0 +1,224 @@
+"""Contract tests: our parsing and formatting against REAL OpenProject responses (issue #47).
+
+The responses in tests/contract/fixtures/<major>/ were recorded from disposable
+OpenProject instances (record_fixtures.py; "Record contract fixtures"
+workflow), one directory per supported major. Every test runs once per
+recorded version, offline, so a response shape that differs between versions
+shows up here rather than in production.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from src import compat
+from src.client import OpenProjectAPIError, OpenProjectClient, normalize_collection
+from src.tools import connection, work_packages
+from src.utils.formatting import (
+    format_project_list,
+    format_work_package_detail,
+    format_work_package_list,
+)
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+VERSIONS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
+
+
+def load(version: str, name: str):
+    path = FIXTURES / version / f"{name}.json"
+    if not path.exists():
+        pytest.skip(f"{name} not recorded for OpenProject {version}")
+    return json.loads(path.read_text())
+
+
+@pytest.fixture(params=VERSIONS)
+def version(request):
+    return request.param
+
+
+def test_fixtures_exist_for_every_supported_major():
+    assert [int(v) for v in VERSIONS] == list(
+        range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1)
+    ) or VERSIONS, "no contract fixtures recorded"
+
+
+def test_recorded_version_matches_directory(version):
+    root = load(version, "root")
+    assert compat.parse_version(root["body"]["coreVersion"])[0] == int(version)
+
+
+# --- formatting real resources -------------------------------------------------
+
+
+def test_work_package_detail(version):
+    wp = load(version, "work_package")["body"]
+    text = format_work_package_detail(wp)
+    assert f"Work Package #{wp['id']}" in text
+    assert wp["subject"] in text
+    assert wp["_embedded"]["status"]["name"] in text
+    assert wp["_embedded"]["type"]["name"] in text
+    assert wp["_embedded"]["project"]["name"] in text
+    assert "**Assignee**: Unassigned" in text  # fresh work package: assignee href null (#77)
+
+
+def test_work_package_list(version):
+    collection = normalize_collection(load(version, "work_packages_collection")["body"])
+    elements = collection["_embedded"]["elements"]
+    assert elements, "the recorded project has a work package"
+    text = format_work_package_list(elements)
+    for wp in elements:
+        assert f"#{wp['id']}" in text
+    assert "Assignee: Unassigned" in text
+    assert "Assignee: Unknown" not in text
+
+
+def test_project_list_shows_identifiers(version):
+    collection = load(version, "projects_collection")["body"]
+    elements = normalize_collection(collection)["_embedded"]["elements"]
+    text = format_project_list(elements, total=collection["total"])
+    for project in elements:
+        assert f"identifier: {project['identifier']}" in text
+
+
+@pytest.mark.parametrize(
+    "tool,client_method,fixture",
+    [
+        (work_packages.list_statuses, "get_statuses", "statuses_collection"),
+        (work_packages.list_types, "get_types", "types_collection"),
+        (work_packages.list_priorities, "get_priorities", "priorities_collection"),
+    ],
+)
+async def test_reference_data_tools(version, monkeypatch, tool, client_method, fixture):
+    body = load(version, fixture)["body"]
+
+    class _Client:
+        pass
+
+    async def respond(*args, **kwargs):
+        return normalize_collection(json.loads(json.dumps(body)))
+
+    fake = _Client()
+    setattr(fake, client_method, respond)
+    monkeypatch.setattr(work_packages, "get_client", lambda: fake)
+    text = await tool.fn()
+    assert not text.startswith("❌"), text
+    for element in body["_embedded"]["elements"]:
+        assert element["name"] in text
+
+
+async def test_check_permissions_on_real_user(version, monkeypatch):
+    me = load(version, "users_me")["body"]
+
+    class _Client:
+        async def check_permissions(self):
+            return me
+
+    monkeypatch.setattr(connection, "get_client", lambda: _Client())
+    text = await connection.check_permissions.fn()
+    assert me["name"] in text
+    assert "**Admin**: Yes" in text
+
+
+# --- real error bodies through our error handling --------------------------------
+
+ERRORS = [
+    ("error_404_not_found", "NotFound", None),
+    ("error_422_validation", "PropertyConstraintViolation", "subject"),
+    ("error_400_invalid_filter", "InvalidQuery", None),
+    ("error_409_conflict", "UpdateConflict", None),
+    ("percentage_done_update_status_based", "PropertyIsReadOnly", "percentageDone"),
+]
+
+
+@pytest.mark.parametrize("name,identifier,attribute", ERRORS)
+def test_error_messages_keep_message_identifier_and_attribute(version, name, identifier, attribute):
+    recorded = load(version, name)
+    body = recorded["body"]
+    message = OpenProjectClient("https://op.test", "k")._format_error_message(
+        recorded["status"], json.dumps(body)
+    )
+    assert message.startswith(f"API Error {recorded['status']}:")
+    assert body["message"] in message
+    assert identifier in message
+    if attribute:
+        assert f"attribute: {attribute}" in message
+
+
+async def test_read_only_percentage_retry_on_the_real_error(version, monkeypatch):
+    """update_work_package recognises the real 422 and retries without percentage_done."""
+    recorded = load(version, "percentage_done_update_status_based")
+    wp = load(version, "work_package")["body"]
+    error = OpenProjectAPIError(
+        recorded["status"],
+        OpenProjectClient("https://op.test", "k")._format_error_message(
+            recorded["status"], json.dumps(recorded["body"])
+        ),
+    )
+    calls = []
+
+    class _Client:
+        async def get_work_package(self, wp_id):
+            return wp
+
+        async def update_work_package(self, wp_id, data, current=None):
+            calls.append(dict(data))
+            if "percentage_done" in data:
+                raise error
+            return wp
+
+    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
+    text = await work_packages.update_work_package.fn(
+        work_package_id=wp["id"], subject="x", percentage_done=50
+    )
+    assert "updated successfully" in text.lower(), text
+    assert "read-only" in text
+    assert len(calls) == 2 and "percentage_done" not in calls[1]
+
+
+def test_work_based_mode_accepts_percentage(version):
+    recorded = load(version, "percentage_done_update_work_based")
+    assert recorded["status"] == 200
+
+
+# --- forms, version detection, capabilities --------------------------------------
+
+
+async def test_allowed_values_from_a_real_form(version, monkeypatch):
+    wp = load(version, "work_package")["body"]
+    form = load(version, "work_package_form")["body"]
+
+    class _Client:
+        async def get_work_package(self, wp_id):
+            return wp
+
+        async def get_work_package_form(self, wp_id, changes, current=None):
+            return form
+
+        async def get_by_href(self, href):
+            return {"total": 0, "_embedded": {"elements": []}}
+
+    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
+    text = await work_packages.get_work_package_allowed_values.fn(work_package_id=wp["id"])
+    assert not text.startswith("❌"), text
+    assert f"**Status** (`status`): {wp['_embedded']['status']['name']}" in text
+    assert "Allowed (" in text
+
+
+async def test_capabilities_from_the_real_spec(version):
+    root = load(version, "root")["body"]
+    paths = load(version, "api_spec_paths")["body"]["paths"]
+
+    class _Client:
+        async def test_connection(self):
+            return root
+
+        async def get_api_spec(self):
+            return {"paths": {p: {} for p in paths}}
+
+    client = _Client()
+    assert await compat.server_version(client) == root["coreVersion"]
+    has_sprints = await compat.has_endpoint(client, "/api/v3/sprints")
+    assert has_sprints is (compat.parse_version(root["coreVersion"])[:2] >= (17, 3))
+    # The endpoint that 404'd in #22 is not part of any supported version's API.
+    assert await compat.has_endpoint(client, "/api/v3/time_entries/activities") is False

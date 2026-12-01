@@ -58,6 +58,23 @@ class OpenProjectInstance:
         """Synchronous API v3 call (for setup/teardown; tests use the real client)."""
         return _api(self.url, self.api_key, method, path, body)
 
+    def call(self, method: str, path: str, body: Optional[Dict] = None):
+        """(status, parsed body) without raising on error statuses (for recording)."""
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(f"{self.url}/api/v3{path}", data=data, method=method)
+        token = base64.b64encode(f"apikey:{self.api_key}".encode()).decode()
+        req.add_header("Authorization", f"Basic {token}")
+        req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                status, text = resp.status, resp.read().decode()
+        except urllib.error.HTTPError as exc:
+            status, text = exc.code, exc.read().decode()
+        try:
+            return status, (json.loads(text) if text else {})
+        except json.JSONDecodeError:
+            return status, {"_raw": text[:2000]}
+
     def create_scratch_project(self, prefix: str = "mcp-test") -> Dict[str, Any]:
         """Create a uniquely named project with work packages enabled."""
         identifier = f"{prefix}-{secrets.token_hex(4)}"

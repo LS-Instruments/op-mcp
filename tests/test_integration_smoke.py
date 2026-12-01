@@ -10,15 +10,11 @@ the read-back uses ``search_work_packages`` (which matches by subject or ID). Th
 tool imports are at module top so a missing/renamed tool fails collection even
 when this test is skipped.
 
-Enable by pointing at a disposable test project with real credentials:
+Runs against a disposable container (OPENPROJECT_DOCKER=1) or a live instance
+(OPENPROJECT_SMOKE=1 + OPENPROJECT_TEST_PROJECT_ID + credentials); see
+tests/conftest.py. Skipped otherwise.
 
-    OPENPROJECT_SMOKE=1 \\
-    OPENPROJECT_URL=https://your.instance \\
-    OPENPROJECT_API_KEY=... \\
-    OPENPROJECT_TEST_PROJECT_ID=458 \\
-    OPENPROJECT_TEST_TYPE_ID=1 \\
-    OPENPROJECT_TEST_STATUS_ID=... \\  # optional; exercises the status update
-    uv run pytest tests/test_integration_smoke.py -v
+    OPENPROJECT_DOCKER=1 uv run pytest -m integration -v
 """
 
 import os
@@ -33,18 +29,9 @@ from src.tools.work_packages import (
     delete_work_package,
 )
 
-SMOKE = os.getenv("OPENPROJECT_SMOKE") == "1"
-PROJECT_ID = os.getenv("OPENPROJECT_TEST_PROJECT_ID")
-TYPE_ID = os.getenv("OPENPROJECT_TEST_TYPE_ID")
 STATUS_ID = os.getenv("OPENPROJECT_TEST_STATUS_ID")
 
-pytestmark = pytest.mark.skipif(
-    not (SMOKE and PROJECT_ID and TYPE_ID),
-    reason=(
-        "live smoke test disabled; set OPENPROJECT_SMOKE=1 + "
-        "OPENPROJECT_TEST_PROJECT_ID + OPENPROJECT_TEST_TYPE_ID (and real creds)"
-    ),
-)
+pytestmark = pytest.mark.integration
 
 
 def _wp_id(text: str) -> int:
@@ -53,7 +40,7 @@ def _wp_id(text: str) -> int:
     return int(match.group(1))
 
 
-async def test_work_package_crud_roundtrip():
+async def test_work_package_crud_roundtrip(openproject_target):
     # @mcp.tool wraps the coroutine in a FunctionTool; the callable is at `.fn`.
     create = create_work_package.fn
     update = update_work_package.fn
@@ -61,9 +48,9 @@ async def test_work_package_crud_roundtrip():
     delete = delete_work_package.fn
 
     created = await create(
-        project_id=int(PROJECT_ID),
+        project_id=openproject_target.project_id,
         subject="[smoke] flattened create/update payload",
-        type_id=int(TYPE_ID),
+        type_id=openproject_target.type_id,
         description="Temporary work package from the integration smoke test.",
     )
     assert "created successfully" in created.lower(), created
@@ -71,7 +58,7 @@ async def test_work_package_crud_roundtrip():
 
     try:
         # No standalone get_work_package tool exists; read back via search by id.
-        found = await search(query=str(wp_id), project_id=int(PROJECT_ID))
+        found = await search(query=str(wp_id), project_id=openproject_target.project_id)
         assert str(wp_id) in found, found
 
         kwargs = {"work_package_id": wp_id, "subject": "[smoke] updated subject"}

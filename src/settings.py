@@ -12,7 +12,7 @@ value is really needed.
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional, Any
+from typing import Any
 
 from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -33,7 +33,7 @@ class Settings(BaseSettings):
 
     openproject_url: str
     openproject_api_key: SecretStr
-    openproject_proxy: Optional[str] = None
+    openproject_proxy: str | None = None
     log_level: str = "INFO"
 
     @field_validator("openproject_url")

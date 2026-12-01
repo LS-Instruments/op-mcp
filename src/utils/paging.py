@@ -7,14 +7,15 @@ through unchanged skipped whole pages: offset=20 with page_size=20 asked for
 page 20, not items 21-40. ``fetch_window`` translates between the two.
 """
 
-from typing import Awaitable, Callable, Dict, Any, Mapping
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any
 
 FetchPage = Callable[[int, int], Awaitable[Mapping[str, Any]]]
 
 
 async def fetch_window(
     fetch_page: FetchPage, offset: int, page_size: int
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Return the items [offset, offset + page_size) of a collection.
 
     Args:

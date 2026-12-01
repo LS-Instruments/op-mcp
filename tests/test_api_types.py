@@ -7,6 +7,7 @@ type. A wrong annotation (say, percentageDone declared str) fails here.
 """
 
 import json
+import types
 import typing
 from pathlib import Path
 
@@ -39,7 +40,7 @@ def _check(value, hint, path):
     args = typing.get_args(hint)
     if hint is typing.Any:
         return 1
-    if origin is typing.Union:
+    if origin in (typing.Union, types.UnionType):  # Optional[X] and X | None
         if value is None:
             assert type(None) in args, f"{path}: null, but declared {hint}"
             return 1
@@ -49,15 +50,15 @@ def _check(value, hint, path):
         assert isinstance(value, dict), f"{path}: expected an object, got {value!r}"
         hints = get_type_hints(origin or hint)
         if origin is not None:  # a generic like Collection[WorkPackage]: bind T
-            bound = dict(zip(origin.__parameters__, args))
+            bound = dict(zip(origin.__parameters__, args, strict=True))
             hints = {k: _bind(v, bound) for k, v in hints.items()}
         return 1 + sum(
             _check(value[k], hints[k], f"{path}.{k}") for k in hints if k in value
         )
-    if origin in (list, typing.List):
+    if origin in (list, list):
         assert isinstance(value, list), f"{path}: expected a list, got {value!r}"
         return 1 + sum(_check(v, args[0], f"{path}[{i}]") for i, v in enumerate(value))
-    if origin in (dict, typing.Dict):
+    if origin in (dict, dict):
         assert isinstance(value, dict), f"{path}: expected an object, got {value!r}"
         return 1
     if hint is bool:
@@ -68,7 +69,9 @@ def _check(value, hint, path):
             f"{path}: {value!r}"
         )
         return 1
-    assert isinstance(value, hint), f"{path}: expected {hint.__name__}, got {value!r}"
+    assert isinstance(value, hint), (
+        f"{path}: expected {getattr(hint, '__name__', hint)}, got {value!r}"
+    )
     return 1
 
 
@@ -88,6 +91,17 @@ CASES = [
 def test_recorded_responses_fit_the_declared_types(major, name, hint):
     checked = _check(_body(major, name), hint, name)
     assert checked > 5, f"only {checked} fields checked: is the fixture empty?"
+
+
+@pytest.mark.parametrize("value", [True, "50", 1.5])
+def test_the_checker_rejects_wrong_values_in_nullable_fields(value):
+    """X | None fields (percentageDone: int | None) are checked like any other (#46)."""
+    with pytest.raises(AssertionError, match="percentageDone"):
+        _check({"percentageDone": value}, t.WorkPackage, "wp")
+
+
+def test_the_checker_accepts_null_in_nullable_fields():
+    assert _check({"percentageDone": None, "dueDate": None}, t.WorkPackage, "wp") == 3
 
 
 def test_the_checker_catches_a_wrong_annotation():

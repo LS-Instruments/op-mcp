@@ -10,19 +10,19 @@ modules and the API key's permissions (a work package has about 50), and some
 values are lists of links. ``Link`` describes one link.
 """
 
-from typing import Any, Dict, Generic, List, Optional, TypeVar
+from typing import Any, Generic, TypeVar
 
 from typing_extensions import TypedDict
 
 T = TypeVar("T")
 
-Links = Dict[str, Any]
+Links = dict[str, Any]
 
 
 class Link(TypedDict, total=False):
     """A HAL link. ``href`` is null for an unset link (e.g. no assignee)."""
 
-    href: Optional[str]
+    href: str | None
     title: str
     method: str
     templated: bool
@@ -48,7 +48,7 @@ class Named(TypedDict, total=False):
 
 
 class CollectionEmbedded(TypedDict, Generic[T], total=False):
-    elements: List[T]
+    elements: list[T]
 
 
 class Collection(TypedDict, Generic[T], total=False):
@@ -72,7 +72,7 @@ class WorkPackageEmbedded(TypedDict, total=False):
     assignee: Named
     responsible: Named
     version: Named
-    parent: Dict[str, Any]
+    parent: dict[str, Any]
 
 
 class WorkPackage(TypedDict, total=False):
@@ -81,18 +81,18 @@ class WorkPackage(TypedDict, total=False):
     lockVersion: int
     subject: str
     description: Formattable
-    startDate: Optional[str]
-    dueDate: Optional[str]
-    date: Optional[str]
-    duration: Optional[str]
-    estimatedTime: Optional[str]
-    remainingTime: Optional[str]
-    percentageDone: Optional[int]
+    startDate: str | None
+    dueDate: str | None
+    date: str | None
+    duration: str | None
+    estimatedTime: str | None
+    remainingTime: str | None
+    percentageDone: int | None
     scheduleManually: bool
     createdAt: str
     updatedAt: str
-    closedOn: Optional[str]
-    closedAt: Optional[str]
+    closedOn: str | None
+    closedAt: str | None
     _embedded: WorkPackageEmbedded
     _links: Links
 
@@ -157,8 +157,8 @@ class Version(TypedDict, total=False):
     id: int
     name: str
     description: Formattable
-    startDate: Optional[str]
-    endDate: Optional[str]
+    startDate: str | None
+    endDate: str | None
     status: str
     sharing: str
     createdAt: str
@@ -179,8 +179,8 @@ class Relation(TypedDict, total=False):
     name: str
     type: str
     reverseType: str
-    description: Optional[str]
-    lag: Optional[int]
+    description: str | None
+    lag: int | None
     _embedded: RelationEmbedded
     _links: Links
 
@@ -188,7 +188,7 @@ class Relation(TypedDict, total=False):
 class MembershipEmbedded(TypedDict, total=False):
     project: Named
     principal: Named
-    roles: List[Named]
+    roles: list[Named]
 
 
 class Membership(TypedDict, total=False):

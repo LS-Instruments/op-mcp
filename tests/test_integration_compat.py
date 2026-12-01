@@ -14,11 +14,11 @@ import warnings
 import pytest
 
 from src.server import get_client
+from src.tools.connection import test_connection as connection_tool
 from src.tools.relations import (
     create_work_package_relation,
     list_work_package_relations,
 )
-from src.tools.connection import test_connection as connection_tool
 from src.tools.sprints import list_sprints
 from src.tools.time_entries import (
     create_time_entry,
@@ -189,8 +189,8 @@ async def test_version_visible_to_non_admin_keys(
     """
     if openproject_instance is None:
         pytest.skip("needs the disposable container (creates a user)")
-    from src.client import OpenProjectClient
     import src.server as server
+    from src.client import OpenProjectClient
 
     user = openproject_instance.create_user_with_token()
     client = OpenProjectClient(openproject_instance.url, user["api_key"])
@@ -198,7 +198,8 @@ async def test_version_visible_to_non_admin_keys(
     visible = bool(root.get("coreVersion"))
     warnings.warn(
         f"OpenProject {openproject_target.core_version}: coreVersion "
-        f"{'IS' if visible else 'is NOT'} visible to a non-admin API key"
+        f"{'IS' if visible else 'is NOT'} visible to a non-admin API key",
+        stacklevel=1,
     )
 
     monkeypatch.setattr(server, "_client", client)

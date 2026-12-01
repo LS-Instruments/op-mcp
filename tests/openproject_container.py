@@ -16,6 +16,7 @@ Environment variables:
 """
 
 import base64
+import contextlib
 import json
 import os
 import re
@@ -26,8 +27,9 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Optional
+from typing import Any
 
 DEFAULT_IMAGE = "openproject/openproject:17.9.8"
 LABEL = "op-mcp-test=1"
@@ -50,17 +52,17 @@ class OpenProjectInstance:
 
     url: str
     api_key: str
-    container: Optional[str] = None
-    core_version: Optional[str] = None
+    container: str | None = None
+    core_version: str | None = None
     _created_projects: list = field(default_factory=list)
 
     def request(
-        self, method: str, path: str, body: Optional[Dict] = None
-    ) -> Dict[str, Any]:
+        self, method: str, path: str, body: dict | None = None
+    ) -> dict[str, Any]:
         """Synchronous API v3 call (for setup/teardown; tests use the real client)."""
         return _api(self.url, self.api_key, method, path, body)
 
-    def call(self, method: str, path: str, body: Optional[Dict] = None):
+    def call(self, method: str, path: str, body: dict | None = None):
         """(status, parsed body) without raising on error statuses (for recording)."""
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(
@@ -79,7 +81,7 @@ class OpenProjectInstance:
         except json.JSONDecodeError:
             return status, {"_raw": text[:2000]}
 
-    def create_scratch_project(self, prefix: str = "mcp-test") -> Dict[str, Any]:
+    def create_scratch_project(self, prefix: str = "mcp-test") -> dict[str, Any]:
         """Create a uniquely named project with work packages enabled."""
         identifier = f"{prefix}-{secrets.token_hex(4)}"
         project = self.request(
@@ -102,7 +104,7 @@ class OpenProjectInstance:
                 return t["id"]
         return types[0]["id"]
 
-    def create_user_with_token(self) -> Dict[str, Any]:
+    def create_user_with_token(self) -> dict[str, Any]:
         """Create a non-admin, active user and an API token for it.
 
         Returns the user resource with an added ``api_key``. Needs the container
@@ -129,16 +131,14 @@ class OpenProjectInstance:
     def cleanup(self) -> None:
         """Delete the projects this harness created (deletion runs as a background job)."""
         for project_id in reversed(self._created_projects):
-            try:
+            with contextlib.suppress(OpenProjectHarnessError):
                 self.request("DELETE", f"/projects/{project_id}")
-            except OpenProjectHarnessError:
-                pass
         self._created_projects.clear()
 
 
 def _api(
-    url: str, api_key: str, method: str, path: str, body: Optional[Dict] = None
-) -> Dict:
+    url: str, api_key: str, method: str, path: str, body: dict | None = None
+) -> dict:
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(f"{url}/api/v3{path}", data=data, method=method)
     token = base64.b64encode(f"apikey:{api_key}".encode()).decode()
@@ -181,7 +181,7 @@ def container_name(image: str) -> str:
     return f"op-mcp-test-{tag}"
 
 
-def _published_port(name: str) -> Optional[int]:
+def _published_port(name: str) -> int | None:
     result = _docker("port", name, "80/tcp", check=False)
     match = (
         re.search(r":(\d+)\s*$", result.stdout.strip().splitlines()[0])
@@ -196,7 +196,7 @@ def _is_running(name: str) -> bool:
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
-def crash_loop_excerpt(name: str) -> Optional[str]:
+def crash_loop_excerpt(name: str) -> str | None:
     """If the container's processes keep crashing, return the relevant log lines."""
     logs = _docker("logs", "--tail", "400", name, check=False)
     text = logs.stdout + logs.stderr
@@ -216,7 +216,7 @@ def crash_loop_excerpt(name: str) -> Optional[str]:
 def wait_until_ready(
     url: str,
     timeout: float,
-    container: Optional[str] = None,
+    container: str | None = None,
     progress: Callable[[str], None] = _stderr_progress,
 ) -> None:
     """Poll the API root until the app answers (401/200).
@@ -254,7 +254,7 @@ def wait_until_ready(
     )
 
 
-def mint_api_token(name: str, login: Optional[str] = None) -> str:
+def mint_api_token(name: str, login: str | None = None) -> str:
     """Create an API token inside the container, for ``login`` or else the seeded admin."""
     find = (
         f"User.find_by!(login: {json.dumps(login)})"
@@ -289,8 +289,8 @@ def mint_api_token(name: str, login: Optional[str] = None) -> str:
 
 
 def start(
-    image: Optional[str] = None,
-    keep: Optional[bool] = None,
+    image: str | None = None,
+    keep: bool | None = None,
     progress: Callable[[str], None] = _stderr_progress,
 ) -> OpenProjectInstance:
     """Start (or, with keep, reuse) a disposable OpenProject and return its connection."""
@@ -352,7 +352,7 @@ def start(
     )
 
 
-def stop(instance: OpenProjectInstance, keep: Optional[bool] = None) -> None:
+def stop(instance: OpenProjectInstance, keep: bool | None = None) -> None:
     """Remove the container (unless keep), after deleting the harness's projects."""
     keep = os.getenv("OPENPROJECT_DOCKER_KEEP") == "1" if keep is None else keep
     if keep:

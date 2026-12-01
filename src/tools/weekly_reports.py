@@ -2,19 +2,20 @@
 
 import json
 import logging
-from typing import Annotated, Optional, Dict, Any
 from datetime import datetime, timedelta
+from typing import Annotated, Any
+
 from pydantic import Field
 
+from src.server import get_client, mcp
 from src.services import reports as report_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
-from src.utils.paging import truncation_warning
 from src.utils.formatting import format_error
+from src.utils.paging import truncation_warning
 from src.utils.report_formatter import (
-    linked_name,
-    format_weekly_report_markdown,
     format_report_data_json,
+    format_weekly_report_markdown,
+    linked_name,
 )
 
 logger = logging.getLogger(__name__)
@@ -49,16 +50,18 @@ def _relevant_work_packages(
             keyword in status_name for keyword in CLOSED_STATUS_KEYWORDS
         )
         try:
-            if updated_at and from_dt <= _timestamp(updated_at) < end:
-                relevant.append(wp)
-            elif created_at and from_dt <= _timestamp(created_at) < end:
-                relevant.append(wp)
+            # "or" short-circuits like the elif chain it replaces: a date is
+            # only parsed when the checks before it didn't already decide.
+            if (updated_at and from_dt <= _timestamp(updated_at) < end) or (
+                created_at and from_dt <= _timestamp(created_at) < end
+            ):
+                relevant.append(wp)  # updated or created in the range
             elif is_closed_status:
                 closed_on = wp.get("closedOn", "") or wp.get("closedAt", "")
-                if updated_at and recent_closed_from <= _timestamp(updated_at) < end:
-                    relevant.append(wp)
-                elif closed_on and from_dt <= _timestamp(closed_on) < end:
-                    relevant.append(wp)
+                if (
+                    updated_at and recent_closed_from <= _timestamp(updated_at) < end
+                ) or (closed_on and from_dt <= _timestamp(closed_on) < end):
+                    relevant.append(wp)  # closed: updated lately, or closed in range
         except (ValueError, TypeError, AttributeError) as e:
             # Unparseable dates: keep closed work packages rather than lose them.
             logger.warning(f"Failed to parse dates for WP #{wp.get('id')}: {e}")
@@ -123,10 +126,10 @@ async def _generate_weekly_report_impl(
     from_date: Annotated[str, Field(description="Report start date (YYYY-MM-DD)")],
     to_date: Annotated[str, Field(description="Report end date (YYYY-MM-DD)")],
     sprint_goal: Annotated[
-        Optional[str], Field(description="Optional sprint goal text")
+        str | None, Field(description="Optional sprint goal text")
     ] = None,
     team_name: Annotated[
-        Optional[str], Field(description="Optional team/squad name")
+        str | None, Field(description="Optional team/squad name")
     ] = None,
     format: Annotated[
         str, Field(description="Output format: 'markdown' or 'json'")
@@ -172,7 +175,7 @@ async def _generate_weekly_report_impl(
 
         logger.info(f"Relevant work packages after filtering: {len(work_packages)}")
         logger.info("  - Breakdown by status:")
-        status_counts: Dict[str, int] = {}
+        status_counts: dict[str, int] = {}
         for wp in work_packages:
             status = linked_name(wp, "status", "Unknown")
             status_counts[status] = status_counts.get(status, 0) + 1
@@ -240,10 +243,10 @@ async def generate_weekly_report(
     from_date: Annotated[str, Field(description="Report start date (YYYY-MM-DD)")],
     to_date: Annotated[str, Field(description="Report end date (YYYY-MM-DD)")],
     sprint_goal: Annotated[
-        Optional[str], Field(description="Optional sprint goal text")
+        str | None, Field(description="Optional sprint goal text")
     ] = None,
     team_name: Annotated[
-        Optional[str], Field(description="Optional team/squad name")
+        str | None, Field(description="Optional team/squad name")
     ] = None,
     format: Annotated[
         str, Field(description="Output format: 'markdown' or 'json'")
@@ -414,7 +417,7 @@ async def get_report_data(
 
 @mcp.tool
 async def generate_this_week_report(
-    project_id: int, team_name: Optional[str] = None
+    project_id: int, team_name: str | None = None
 ) -> str:
     """Quick shortcut to generate weekly report for the current week (Monday-Sunday).
 
@@ -462,7 +465,7 @@ async def generate_this_week_report(
 
 @mcp.tool
 async def generate_last_week_report(
-    project_id: int, team_name: Optional[str] = None
+    project_id: int, team_name: str | None = None
 ) -> str:
     """Quick shortcut to generate weekly report for last week (Monday-Sunday).
 

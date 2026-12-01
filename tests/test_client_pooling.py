@@ -7,7 +7,7 @@ from aioresponses import aioresponses
 from fastmcp import Client
 
 import src.server as server
-from src.client import OpenProjectClient
+from src.client import OpenProjectAPIError, OpenProjectClient
 
 BASE = "https://op.test"
 STATUSES = f"{BASE}/api/v3/statuses"
@@ -84,6 +84,6 @@ async def test_errors_leave_the_session_usable(status):
         http.get(STATUSES, status=status, body="{}")
         http.get(STATUSES, payload={"ok": True})
         async with OpenProjectClient(BASE, "k") as client:
-            with pytest.raises(Exception):
+            with pytest.raises(OpenProjectAPIError):  # NotFound / ServerError
                 await client._request("GET", "/statuses")
             assert await client._request("GET", "/statuses") == {"ok": True}

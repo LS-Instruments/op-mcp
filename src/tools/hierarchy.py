@@ -1,8 +1,8 @@
 """Work package hierarchy management tools (parent-child relationships)."""
 
-from src.server import mcp, get_client
+from src.server import get_client, mcp
+from src.utils.formatting import format_error, format_success, format_work_package_list
 from src.utils.paging import fetch_window, pagination_footer
-from src.utils.formatting import format_success, format_error, format_work_package_list
 
 
 @mcp.tool

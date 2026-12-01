@@ -17,7 +17,6 @@ platform that already authenticates users in front of the server).
 import hmac
 import logging
 import os
-from typing import Dict, List, Optional
 
 from starlette.middleware import Middleware
 from starlette.responses import JSONResponse
@@ -32,7 +31,7 @@ ALLOW_UNAUTHENTICATED_ENV = "MCP_ALLOW_UNAUTHENTICATED"
 class APIKeyAuth:
     """Validates client API keys against a fixed set."""
 
-    def __init__(self, valid_keys: Optional[Dict[str, str]] = None):
+    def __init__(self, valid_keys: dict[str, str] | None = None):
         """
         Args:
             valid_keys: Dict mapping API keys to user names, e.g.
@@ -40,7 +39,7 @@ class APIKeyAuth:
         """
         self.valid_keys = load_api_keys_from_env() if valid_keys is None else valid_keys
 
-    def validate(self, api_key: Optional[str]) -> Optional[str]:
+    def validate(self, api_key: str | None) -> str | None:
         """Return the user name for a valid key, else None (constant-time compare)."""
         if not api_key:
             return None
@@ -52,9 +51,9 @@ class APIKeyAuth:
         return match
 
 
-def load_api_keys_from_env() -> Dict[str, str]:
+def load_api_keys_from_env() -> dict[str, str]:
     """Load API keys from MCP_API_KEYS (format: key1:User1,key2:User2)."""
-    valid_keys: Dict[str, str] = {}
+    valid_keys: dict[str, str] = {}
     for pair in os.getenv(API_KEYS_ENV, "").split(","):
         if ":" not in pair:
             continue
@@ -64,7 +63,7 @@ def load_api_keys_from_env() -> Dict[str, str]:
     return valid_keys
 
 
-def extract_bearer_token(auth_header: Optional[str]) -> Optional[str]:
+def extract_bearer_token(auth_header: str | None) -> str | None:
     """Extract the token from an ``Authorization: Bearer <token>`` header."""
     if not auth_header:
         return None
@@ -118,7 +117,7 @@ class APIKeyMiddleware:
         await self.app(scope, receive, send)
 
 
-def network_transport_middleware() -> List[Middleware]:
+def network_transport_middleware() -> list[Middleware]:
     """Middleware for the HTTP/SSE transports; refuses to run unauthenticated by accident.
 
     Returns:

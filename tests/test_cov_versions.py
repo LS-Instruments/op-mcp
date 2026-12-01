@@ -3,10 +3,10 @@ gateway (src/api/versions.py). Network-free."""
 
 import pytest
 from aioresponses import aioresponses
+from fixtures.hal import VERSIONS, collection
 
 from src.client import OpenProjectClient
 from src.tools import versions
-from fixtures.hal import VERSIONS, collection
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"

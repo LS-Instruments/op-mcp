@@ -131,18 +131,18 @@ async def test_default_lists_open_work_packages_first_page(client):
         ),
         (
             {"due_before": "2026-12-31"},
-            [OPEN, {"dueDate": {"operator": "<>d", "values": ["2000-01-01", "2026-12-31"]}}],
+            [OPEN, {"dueDate": {"operator": "<>d", "values": ["", "2026-12-31"]}}],
         ),
         (
             {"due_after": "2026-12-01"},
-            [OPEN, {"dueDate": {"operator": "<>d", "values": ["2026-12-01", "2099-12-31"]}}],
+            [OPEN, {"dueDate": {"operator": "<>d", "values": ["2026-12-01", ""]}}],
         ),
         (
             {"created_after": "2026-11-01", "updated_after": "2026-11-15"},
             [
                 OPEN,
-                {"createdAt": {"operator": "<>d", "values": ["2026-11-01", "2099-12-31"]}},
-                {"updatedAt": {"operator": "<>d", "values": ["2026-11-15", "2099-12-31"]}},
+                {"createdAt": {"operator": "<>d", "values": ["2026-11-01", ""]}},
+                {"updatedAt": {"operator": "<>d", "values": ["2026-11-15", ""]}},
             ],
         ),
         (
@@ -178,10 +178,8 @@ async def test_list_filters(client, kwargs, expected):
 )
 async def test_overdue_only_forces_open_status_and_due_before_today(client, extra):
     await wp.list_work_packages.fn(overdue_only=True, **extra)
-    assert _filters(client) == [
-        OPEN,
-        {"dueDate": {"operator": "<>d", "values": ["2000-01-01", "2026-12-01"]}},
-    ]
+    # due one or more days ago, relative to the server's today (#95)
+    assert _filters(client) == [OPEN, {"dueDate": {"operator": "<t-", "values": ["1"]}}]
 
 
 async def test_blank_status_ids_send_no_filter_at_all(client):
@@ -329,7 +327,7 @@ async def test_search_paging_validation(client, kwargs, message):
 # --- convenience listings: filters --------------------------------------------
 
 DUE_TODAY_TO_WEEK = {"dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-08"]}}
-OVERDUE = {"dueDate": {"operator": "<>d", "values": ["2000-01-01", "2026-12-01"]}}
+OVERDUE = {"dueDate": {"operator": "<t-", "values": ["1"]}}
 ASSIGNEE_3 = {"assignee": {"operator": "=", "values": ["3"]}}
 PRIO_3_4 = {"priority": {"operator": "=", "values": ["3", "4"]}}
 TYPE_1_2 = {"type": {"operator": "=", "values": ["1", "2"]}}

@@ -19,6 +19,13 @@ from src.utils.formatting import (
 # parameter that some MCP clients serialize as a JSON string (#1, #36).
 
 
+# Overdue = due one or more days before today. "<t-" ("days ago") is relative
+# to the server's today, so the client's clock and time zone don't matter; it
+# also has no lower bound. (The former "<>d" from 2000-01-01 to today included
+# work due today and missed work due before 2000; #95.)
+OVERDUE_FILTER = {"dueDate": {"operator": "<t-", "values": ["1"]}}
+
+
 @mcp.tool
 async def list_work_packages(
     # Existing parameters (backward compatible)
@@ -112,8 +119,6 @@ async def list_work_packages(
         }
     """
     try:
-        from datetime import date
-
         client = get_client()
 
         # Build filters list
@@ -170,63 +175,23 @@ async def list_work_packages(
                 )
 
         # === DATE FILTERS ===
-        # Overdue filter (special case)
+        # "<>d" (between) includes both dates; an empty bound leaves that side
+        # open. OpenProject has no plain "<d" operator.
         if overdue_only:
-            # Due date < today
-            today = date.today().isoformat()
+            filters_list.append(OVERDUE_FILTER)
+        elif due_before or due_after:
             filters_list.append(
-                {"dueDate": {"operator": "<>d", "values": ["2000-01-01", today]}}
+                {"dueDate": {"operator": "<>d", "values": [due_after or "", due_before or ""]}}
             )
-        else:
-            # Regular due date filters
-            if due_before and due_after:
-                # Date range
-                filters_list.append(
-                    {"dueDate": {"operator": "<>d", "values": [due_after, due_before]}}
-                )
-            elif due_before:
-                # Before specific date (use range from old date to due_before)
-                filters_list.append(
-                    {
-                        "dueDate": {
-                            "operator": "<>d",
-                            "values": ["2000-01-01", due_before],
-                        }
-                    }
-                )
-            elif due_after:
-                # After specific date (use range from due_after to far future)
-                filters_list.append(
-                    {
-                        "dueDate": {
-                            "operator": "<>d",
-                            "values": [due_after, "2099-12-31"],
-                        }
-                    }
-                )
 
-        # Created after filter
         if created_after:
-            # Use date range from created_after to far future
             filters_list.append(
-                {
-                    "createdAt": {
-                        "operator": "<>d",
-                        "values": [created_after, "2099-12-31"],
-                    }
-                }
+                {"createdAt": {"operator": "<>d", "values": [created_after, ""]}}
             )
 
-        # Updated after filter
         if updated_after:
-            # Use date range from updated_after to far future
             filters_list.append(
-                {
-                    "updatedAt": {
-                        "operator": "<>d",
-                        "values": [updated_after, "2099-12-31"],
-                    }
-                }
+                {"updatedAt": {"operator": "<>d", "values": [updated_after, ""]}}
             )
 
         # === PERCENTAGE FILTER ===
@@ -1458,15 +1423,7 @@ async def list_overdue_work_packages(
         filters_list = [
             # Status must be open (not closed)
             {"status": {"operator": "o", "values": []}},
-            # Due date < today (overdue)
-            # Note: OpenProject API doesn't support "<d" operator with single value
-            # Workaround: Use "<>d" (between) with old start date and today
-            {
-                "dueDate": {
-                    "operator": "<>d",
-                    "values": ["2000-01-01", date.today().isoformat()],
-                }
-            },
+            OVERDUE_FILTER,
         ]
 
         # Add optional filters

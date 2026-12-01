@@ -235,7 +235,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
 The full, always-current tool reference is **[docs/tools.md](docs/tools.md)**: every tool with its description and parameters (types, required/optional, defaults, limits). It is generated from the registered tools, and a test fails if it is out of date:
 
 ```bash
-uv run python -m src.utils.tool_docs   # regenerate docs/tools.md after changing a tool
+uv run python -m openproject_mcp.utils.tool_docs   # regenerate docs/tools.md after changing a tool
 ```
 
 Tools are grouped by area: connection and permissions, projects, work packages (incl. allowed values and status transitions, hierarchy and relations), time tracking, users and roles, memberships, versions, news, attachments, sprints and backlog, and reports. All tools take flat parameters.

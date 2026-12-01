@@ -477,7 +477,7 @@ curl https://manage.promete.ai/api/v3
 1. Xem logs trong Claude Code (View → Developer Tools → Console)
 2. Test tool riêng lẻ:
    ```bash
-   uv run python -c "from src.tools.connection import test_connection; import asyncio; print(asyncio.run(test_connection()))"
+   uv run python -c "from openproject_mcp.tools.connection import test_connection; import asyncio; print(asyncio.run(test_connection()))"
    ```
 
 ### Lỗi: "Unicode encoding error" (Windows)

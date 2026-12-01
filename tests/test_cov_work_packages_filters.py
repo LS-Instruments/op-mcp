@@ -731,3 +731,20 @@ async def test_nearly_complete_sorts_work_without_progress(monkeypatch):
     result = await wp.list_work_packages_nearly_complete.fn()
     assert not result.startswith("❌"), result
     assert result.index("Ninety") < result.index("No progress")
+
+
+@pytest.mark.parametrize(
+    "tool", ["list_overdue_work_packages", "list_work_packages_due_soon"]
+)
+@pytest.mark.parametrize("total,cut", [(2, False), (3, False), (40, True)])
+async def test_cut_shortcut_lists_say_so(monkeypatch, tool, total, cut):
+    """Like the other shortcut lists, a list cut at page_size ends with a notice (#121)."""
+    fake = _use(
+        monkeypatch,
+        _Client(
+            [_wp(1, "A", due="2026-11-20"), _wp(2, "B", due="2026-12-03")], total=total
+        ),
+    )
+    result = await getattr(wp, tool).fn(page_size=3)
+    assert fake.calls[0]["page_size"] == 3
+    assert (f"📄 Showing first 3 of {total} total" in result) is cut

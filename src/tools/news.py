@@ -152,7 +152,7 @@ async def create_news(input: CreateNewsInput) -> str:
         news_id = news.get("id")
         title = news.get("title")
 
-        result = format_success(f"News entry created successfully!")
+        result = format_success("News entry created successfully!")
         result += f"\n\n**ID**: {news_id}"
         result += f"\n**Title**: {title}"
         result += f"\n**Summary**: {input.summary[:100]}..."

@@ -54,7 +54,6 @@ def _format_project_hierarchy(projects: list) -> str:
         return "No projects found."
 
     # Build parent-child mapping
-    project_dict = {p.get('id'): p for p in projects}
     parent_map = {}
     root_projects = []
 

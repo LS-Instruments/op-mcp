@@ -1,6 +1,6 @@
 """Response formatting utilities for consistent output across all tools."""
 
-from typing import List, Dict, Any, Optional
+from typing import List, Dict
 
 
 def format_project_list(projects: List[Dict]) -> str:
@@ -125,7 +125,7 @@ def format_work_package_list(
             assignee_name = assignee_link.get("title", "Unknown")
             text += f"  Assignee: {assignee_name}\n"
         else:
-            text += f"  Assignee: Unassigned\n"
+            text += "  Assignee: Unassigned\n"
 
         # Date fields with enhanced display for overdue/due soon
         if wp.get('startDate'):
@@ -189,7 +189,7 @@ def format_work_package_detail(wp: Dict) -> str:
         assignee_name = assignee_link.get("title", "Unknown")
         text += f"**Assignee**: {assignee_name}\n"
     else:
-        text += f"**Assignee**: Unassigned\n"
+        text += "**Assignee**: Unassigned\n"
 
     # Dates
     if wp.get('startDate'):
@@ -332,7 +332,7 @@ def format_news_list(news_items: List[Dict]) -> str:
         if created_at and created_at != 'Unknown':
             try:
                 created_date = created_at.split('T')[0]
-            except:
+            except AttributeError:
                 created_date = created_at
         else:
             created_date = created_at
@@ -385,7 +385,7 @@ def format_news_detail(news_item: Dict) -> str:
             created_date = created_at.split('T')[0]
             created_time = created_at.split('T')[1].split('.')[0] if 'T' in created_at else ''
             created_display = f"{created_date} {created_time}"
-        except:
+        except (AttributeError, IndexError):
             created_display = created_at
     else:
         created_display = created_at
@@ -411,8 +411,8 @@ def format_news_detail(news_item: Dict) -> str:
             text += f"## Description\n\n{desc_text}\n\n"
     
     # Links section
-    text += f"---\n"
-    text += f"**Links**:\n"
+    text += "---\n"
+    text += "**Links**:\n"
     if 'self' in links:
         text += f"- [View in OpenProject]({links['self'].get('href', '#')})\n"
     if 'project' in links:

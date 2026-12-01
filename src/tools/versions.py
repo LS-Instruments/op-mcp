@@ -1,9 +1,11 @@
 """Version/milestone management tools."""
 
-from typing import Annotated, Optional
+from typing import Annotated
+
 from pydantic import Field
-from src.server import mcp, get_client
-from src.utils.formatting import format_success, format_error
+
+from src.server import get_client, mcp
+from src.utils.formatting import format_error, format_success
 
 
 @mcp.tool
@@ -57,17 +59,13 @@ async def create_version(
     name: Annotated[
         str, Field(description="Version name", min_length=1, max_length=255)
     ],
-    description: Annotated[
-        Optional[str], Field(description="Version description")
-    ] = None,
+    description: Annotated[str | None, Field(description="Version description")] = None,
     start_date: Annotated[
-        Optional[str], Field(description="Start date (YYYY-MM-DD)")
+        str | None, Field(description="Start date (YYYY-MM-DD)")
     ] = None,
-    due_date: Annotated[
-        Optional[str], Field(description="Due date (YYYY-MM-DD)")
-    ] = None,
+    due_date: Annotated[str | None, Field(description="Due date (YYYY-MM-DD)")] = None,
     status: Annotated[
-        Optional[str], Field(description="Status (open, locked, closed)")
+        str | None, Field(description="Status (open, locked, closed)")
     ] = None,
 ) -> str:
     """Create a new version/milestone in a project.

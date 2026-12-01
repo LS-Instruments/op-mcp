@@ -2,7 +2,7 @@
 
 import json
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 import aiohttp
 
@@ -17,7 +17,7 @@ class AttachmentsGateway(Transport):
 
     async def list_work_package_attachments(
         self, work_package_id: int
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         List attachments of a work package.
 
@@ -31,7 +31,7 @@ class AttachmentsGateway(Transport):
             "GET", f"/work_packages/{work_package_id}/attachments"
         )
 
-    async def get_attachment(self, attachment_id: int) -> Dict[str, Any]:
+    async def get_attachment(self, attachment_id: int) -> dict[str, Any]:
         """
         Retrieve a single attachment's metadata.
 
@@ -43,7 +43,7 @@ class AttachmentsGateway(Transport):
         """
         return await self._request("GET", f"/attachments/{attachment_id}")
 
-    async def download_attachment(self, attachment_id: int) -> Dict[str, Any]:
+    async def download_attachment(self, attachment_id: int) -> dict[str, Any]:
         """
         Download an attachment's binary content.
 
@@ -98,9 +98,9 @@ class AttachmentsGateway(Transport):
         work_package_id: int,
         file_content: bytes,
         file_name: str,
-        description: Optional[str] = None,
-        content_type: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        description: str | None = None,
+        content_type: str | None = None,
+    ) -> dict[str, Any]:
         """
         Upload a file as an attachment to a work package (multipart/form-data).
 
@@ -116,7 +116,7 @@ class AttachmentsGateway(Transport):
         """
         url = f"{self.base_url}/api/v3/work_packages/{work_package_id}/attachments"
 
-        metadata: Dict[str, Any] = {"fileName": file_name}
+        metadata: dict[str, Any] = {"fileName": file_name}
         if description:
             metadata["description"] = {"raw": description}
 

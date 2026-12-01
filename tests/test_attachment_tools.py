@@ -5,10 +5,10 @@ Client-side request code for attachments is covered in tests/test_client_http.py
 
 import pytest
 from pydantic import ValidationError
+from tool_args import validate_args
 
 from src.tools import attachments
 from src.tools.attachments import _format_attachment, _looks_like_text
-from tool_args import validate_args
 
 
 class _Client:

@@ -12,6 +12,7 @@ import pytest
 from aioresponses import aioresponses
 
 from src import compat
+from src.api.errors import error_details
 from src.client import (
     AuthError,
     Conflict,
@@ -25,7 +26,6 @@ from src.client import (
     TransportError,
     ValidationError,
 )
-from src.api.errors import error_details
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"

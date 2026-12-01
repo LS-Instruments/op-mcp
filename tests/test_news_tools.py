@@ -8,9 +8,9 @@ import json
 
 import pytest
 from pydantic import ValidationError
+from tool_args import validate_args
 
 from src.tools import news as news_module
-from tool_args import validate_args
 from src.utils.formatting import format_news_detail, format_news_list
 
 

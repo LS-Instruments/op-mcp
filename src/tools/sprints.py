@@ -6,15 +6,14 @@ intentionally not surfaced: OpenProject 17.5 does not expose them through the
 API v3 (no storyPoints attribute or filter), so any total would be meaningless.
 """
 
-from typing import Optional, Any
+from typing import Any
 
 from src import compat
+from src.server import get_client, mcp
 from src.services import sprints as sprint_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
-from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import format_error, format_work_package_list
-
+from src.utils.paging import fetch_window, pagination_footer
 
 _STATUS_ICONS = {"in_planning": "📋", "active": "🟢", "completed": "✅"}
 _VALID_STATUS = set(_STATUS_ICONS)
@@ -57,8 +56,8 @@ def _format_sprint(sprint: dict[str, Any]) -> str:
 
 @mcp.tool
 async def list_sprints(
-    project_id: Optional[int] = None,
-    status: Optional[str] = None,
+    project_id: int | None = None,
+    status: str | None = None,
     offset: int = 0,
     page_size: int = 25,
 ) -> str:
@@ -164,7 +163,7 @@ async def get_sprint(sprint_id: int) -> str:
 @mcp.tool
 async def list_sprint_work_packages(
     sprint_id: int,
-    project_id: Optional[int] = None,
+    project_id: int | None = None,
     active_only: bool = False,
     page_size: int = 50,
 ) -> str:
@@ -215,8 +214,8 @@ async def list_sprint_work_packages(
 @mcp.tool
 async def list_backlog_work_packages(
     project_id: int,
-    type_ids: Optional[str] = None,
-    priority_ids: Optional[str] = None,
+    type_ids: str | None = None,
+    priority_ids: str | None = None,
     active_only: bool = True,
     page_size: int = 50,
 ) -> str:

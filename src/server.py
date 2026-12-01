@@ -4,11 +4,12 @@ OpenProject MCP Server - FastMCP Implementation
 Main server file that initializes FastMCP and registers all tools.
 """
 
-import os
+import importlib
 import logging
+import os
 import sys
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator, Optional
 
 from fastmcp import FastMCP
 
@@ -19,12 +20,13 @@ if sys.version_info < (3, 11):
     # Optional[Annotated[...]]: the description and limits moved into a nested
     # anyOf and MCP clients saw a parameter with no type or description.
     # typing_extensions.get_type_hints removes that inserted Optional.
-    import typing_extensions
     import fastmcp.tools.tool
     import fastmcp.utilities.types
+    import typing_extensions
 
-    setattr(fastmcp.tools.tool, "get_type_hints", typing_extensions.get_type_hints)
-    setattr(fastmcp.utilities.types, "get_type_hints", typing_extensions.get_type_hints)
+    # FastMCP doesn't export the name, hence the ignore (mypy --strict).
+    fastmcp.tools.tool.get_type_hints = typing_extensions.get_type_hints  # type: ignore[attr-defined]
+    fastmcp.utilities.types.get_type_hints = typing_extensions.get_type_hints  # type: ignore[attr-defined]
 
 from src.client import OpenProjectClient
 from src.settings import Settings, get_settings
@@ -40,10 +42,10 @@ logger = logging.getLogger(__name__)
 # The OpenProject client used by all tools. Not created at import: get_client()
 # builds it from the settings on first use (normally at server startup, see
 # _lifespan), and set_client() injects one (tests, embedding code).
-_client: Optional[OpenProjectClient] = None
+_client: OpenProjectClient | None = None
 
 
-def create_client(settings: Optional[Settings] = None) -> OpenProjectClient:
+def create_client(settings: Settings | None = None) -> OpenProjectClient:
     """A new OpenProjectClient from the settings (environment / .env)."""
     settings = settings or get_settings()
     client = OpenProjectClient(
@@ -67,7 +69,7 @@ def get_client() -> OpenProjectClient:
     return _client
 
 
-def set_client(client: Optional[OpenProjectClient]) -> None:
+def set_client(client: OpenProjectClient | None) -> None:
     """Use ``client`` for all tools (None: create one from the settings on next use)."""
     global _client
     _client = client
@@ -100,42 +102,31 @@ mcp = FastMCP(
 )
 
 
-# Import ALL tool modules (decorators auto-register tools)
+# Importing a tool module registers its tools (the @mcp.tool decorators), and
+# MCP clients list the tools in registration order: most-used areas first.
+# Imported by name, so import sorting can't reorder them. docs/tools.md lists
+# the tools; sprints need OpenProject 17.3+.
+TOOL_MODULES = (
+    "connection",
+    "work_packages",
+    "projects",
+    "users",
+    "memberships",
+    "hierarchy",
+    "relations",
+    "time_entries",
+    "versions",
+    "weekly_reports",
+    "news",
+    "attachments",
+    "sprints",
+)
+
 logger.info("Loading tool modules...")
 
 try:
-    # Phase 1: Priority tools (7 tools)
-    from src.tools import connection  # 2 tools: test_connection, check_permissions
-    from src.tools import (
-        work_packages,
-    )  # 7 tools: list, create, update, delete, list_types, list_statuses, list_priorities
-    from src.tools import projects  # 5 tools: list, get, create, update, delete
-
-    # Phase 2: Additional tools (28 tools)
-    from src.tools import (
-        users,
-    )  # 6 tools: list_users, get_user, list_roles, get_role, list_project_members, list_user_projects
-    from src.tools import memberships  # 5 tools: list, get, create, update, delete
-    from src.tools import hierarchy  # 3 tools: set_parent, remove_parent, list_children
-    from src.tools import relations  # 5 tools: create, list, get, update, delete
-    from src.tools import (
-        time_entries,
-    )  # 5 tools: list, create, update, delete, list_activities
-    from src.tools import versions  # 2 tools: list, create
-    from src.tools import (
-        weekly_reports,
-    )  # 4 tools: generate_weekly_report, get_report_data, generate_this_week_report, generate_last_week_report
-    from src.tools import (
-        news,
-    )  # 5 tools: list_news, create_news, get_news, update_news, delete_news
-
-    # Phase 3: Attachments (5 tools)
-    from src.tools import attachments  # 5 tools: list, get, download, upload, delete
-
-    # Sprints & backlog (4 read-only tools; OpenProject 17.3+)
-    from src.tools import (
-        sprints,
-    )  # 4 tools: list_sprints, get_sprint, list_sprint_work_packages, list_backlog_work_packages
+    for _module in TOOL_MODULES:
+        importlib.import_module(f"src.tools.{_module}")
 
     logger.info("✅ All tool modules loaded successfully")
 except ImportError as e:

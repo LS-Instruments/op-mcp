@@ -1,13 +1,13 @@
 """Attachment management tools (list, get, download, upload, delete)."""
 
-import os
 import mimetypes
-from typing import Annotated, Dict, Optional, Any
+import os
+from typing import Annotated, Any
+
 from pydantic import Field
 
-from src.server import mcp, get_client
-from src.utils.formatting import format_success, format_error
-
+from src.server import get_client, mcp
+from src.utils.formatting import format_error, format_success
 
 # Content types that are safe to render inline as text.
 _TEXT_CONTENT_TYPES = {
@@ -31,7 +31,7 @@ _TEXT_EXTENSIONS = (
 )
 
 
-def _format_attachment(att: Dict[str, Any]) -> str:
+def _format_attachment(att: dict[str, Any]) -> str:
     """Format a single attachment resource as markdown."""
     aid = att.get("id", "N/A")
     name = att.get("fileName", "unnamed")
@@ -120,7 +120,7 @@ async def get_attachment(attachment_id: int) -> str:
 @mcp.tool
 async def download_attachment(
     attachment_id: int,
-    save_path: Optional[str] = None,
+    save_path: str | None = None,
     max_inline_chars: int = 50000,
 ) -> str:
     """Download an attachment's content.
@@ -185,13 +185,13 @@ async def upload_attachment(
         Field(description="Absolute path to the local file to upload", min_length=1),
     ],
     file_name: Annotated[
-        Optional[str],
+        str | None,
         Field(
             description="Override the stored file name (defaults to the local file name)"
         ),
     ] = None,
     description: Annotated[
-        Optional[str], Field(description="Optional attachment description")
+        str | None, Field(description="Optional attachment description")
     ] = None,
 ) -> str:
     """Upload a local file as an attachment to a work package.

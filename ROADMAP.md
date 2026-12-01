@@ -158,7 +158,7 @@ scheduled before Wave 3.
 ### E. Documentation
 | Pri | Initiative |
 |---|---|
-| **P0** | Ship the **`LICENSE`** (+ `NOTICE`) — drafts ready in `licensing/`, **gated on the pending legal risk-memo sign-off** (`licensing/01-RISK-DECISION-memo.md`). The one gap that is a compliance blocker, not polish. |
+| **P0** | ~~Ship the **`LICENSE`** (+ `NOTICE`)~~ **Done (#8):** shipped after LS Instruments approved option A of the licensing risk memo (rely on the declared MIT; maintain the fork independently). `NOTICE` credits the upstream authors and contributors. |
 | **P0** | **Auto-generate the tool catalog** from the registered `@mcp.tool` set — permanently fixes the undercount (40→71), ~15 undocumented tools, the *phantom* `get_work_package`, and the broken numbering. Repoint/remove the 4 dead README links + the upstream MseeP badge; fix stale `black openproject-mcp.py` commands. |
 | **P2** | **mkdocs-material** site (architecture, deployment, auth/security, auto-generated tool + client reference) on GH Pages; add **CONTRIBUTING.md** (from the workflow) + auto-fed **CHANGELOG.md**. |
 | **P3** | i18n structure (canonical English `docs/`, translations under `docs/vi/`). |
@@ -168,7 +168,7 @@ scheduled before Wave 3.
 **Wave 0 — Stabilize the floor (fast; critical + safety net).**
 CI scaffold + coverage baseline + ruff/mypy/pre-commit (B-P0); fix the **auth hole** and the
 **lockVersion lost-update** risk (A-P0); delete the legacy monolith + dead code (A-P0);
-single-source version + metadata (D-P0); ship **LICENSE** once the memo is signed (E-P0);
+single-source version + metadata (D-P0); ship **LICENSE** once the memo is signed (E-P0, done in #8);
 auto-generate the tool catalog + fix README links (E-P0); register **`get_work_package`** (C-P0).
 *Exit criterion: every PR runs lint+types+tests+coverage in CI.*
 

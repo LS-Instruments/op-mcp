@@ -6,6 +6,7 @@ Network-free: the formatter only takes already-fetched HAL dicts.
 import copy
 
 import pytest
+from fixtures.hal import PROJECTS, WORK_PACKAGES
 
 from src.utils.report_formatter import (
     calculate_metrics,
@@ -15,7 +16,6 @@ from src.utils.report_formatter import (
     format_work_package_row,
     group_by_status,
 )
-from fixtures.hal import PROJECTS, WORK_PACKAGES
 
 PROJECT = PROJECTS[0]  # id 98, "CS Tasks"
 

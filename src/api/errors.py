@@ -21,8 +21,9 @@ MultipleErrors response), so callers can test ``exc.has("PropertyIsReadOnly",
 """
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Optional, Tuple, Type
+from typing import Any
 
 
 class OpenProjectError(Exception):
@@ -46,8 +47,8 @@ class ErrorDetail:
     (e.g. "percentageDone"), when the error is about a field.
     """
 
-    identifier: Optional[str] = None
-    attribute: Optional[str] = None
+    identifier: str | None = None
+    attribute: str | None = None
     message: str = ""
 
 
@@ -71,9 +72,9 @@ class OpenProjectAPIError(OpenProjectError):
     ) -> None:
         super().__init__(message)
         self.status = status
-        self.details: Tuple[ErrorDetail, ...] = tuple(details)
+        self.details: tuple[ErrorDetail, ...] = tuple(details)
 
-    def has(self, identifier: str, attribute: Optional[str] = None) -> bool:
+    def has(self, identifier: str, attribute: str | None = None) -> bool:
         """Whether OpenProject reported ``identifier`` (on ``attribute``, if given)."""
         return any(
             detail.identifier == identifier
@@ -102,7 +103,7 @@ class ServerError(OpenProjectAPIError):
     """5xx: the server (or a proxy in front of it) failed."""
 
 
-_BY_STATUS: Dict[int, Type[OpenProjectAPIError]] = {
+_BY_STATUS: dict[int, type[OpenProjectAPIError]] = {
     400: ValidationError,
     401: AuthError,
     403: AuthError,
@@ -113,7 +114,7 @@ _BY_STATUS: Dict[int, Type[OpenProjectAPIError]] = {
 }
 
 
-def error_details(body: Any) -> List[ErrorDetail]:
+def error_details(body: Any) -> list[ErrorDetail]:
     """The error objects in an OpenProject error body (JSON text or parsed).
 
     A single error gives one detail; a MultipleErrors body gives one per entry
@@ -131,7 +132,7 @@ def error_details(body: Any) -> List[ErrorDetail]:
     return [_detail(error) for error in errors if isinstance(error, dict)]
 
 
-def _detail(error: Dict[str, Any]) -> ErrorDetail:
+def _detail(error: dict[str, Any]) -> ErrorDetail:
     identifier = str(error.get("errorIdentifier") or "").rsplit(":", 1)[-1] or None
     details = (error.get("_embedded") or {}).get("details") or {}
     attribute = details.get("attribute") if isinstance(details, dict) else None

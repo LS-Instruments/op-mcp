@@ -263,10 +263,7 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
     # Description
     if wp.get("description"):
         desc = wp["description"]
-        if isinstance(desc, dict):
-            desc_text = desc.get("raw", "")
-        else:
-            desc_text = str(desc)
+        desc_text = desc.get("raw", "") if isinstance(desc, dict) else str(desc)
         if desc_text:
             text += f"\n**Description**:\n{desc_text}\n"
 

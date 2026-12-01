@@ -21,10 +21,7 @@ class ReferenceDataGateway(Transport):
         Returns:
             Dict: API response containing types
         """
-        if project_id:
-            endpoint = f"/projects/{project_id}/types"
-        else:
-            endpoint = "/types"
+        endpoint = f"/projects/{project_id}/types" if project_id else "/types"
 
         result = await self._request("GET", endpoint)
 

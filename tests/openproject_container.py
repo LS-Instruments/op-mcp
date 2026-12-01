@@ -16,6 +16,7 @@ Environment variables:
 """
 
 import base64
+import contextlib
 import json
 import os
 import re
@@ -130,10 +131,8 @@ class OpenProjectInstance:
     def cleanup(self) -> None:
         """Delete the projects this harness created (deletion runs as a background job)."""
         for project_id in reversed(self._created_projects):
-            try:
+            with contextlib.suppress(OpenProjectHarnessError):
                 self.request("DELETE", f"/projects/{project_id}")
-            except OpenProjectHarnessError:
-                pass
         self._created_projects.clear()
 
 

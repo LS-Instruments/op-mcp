@@ -31,10 +31,7 @@ class SprintsGateway(Transport):
         Returns:
             Dict: API response containing sprints
         """
-        if project_id:
-            endpoint = f"/projects/{project_id}/sprints"
-        else:
-            endpoint = "/sprints"
+        endpoint = f"/projects/{project_id}/sprints" if project_id else "/sprints"
 
         query_params = []
         if filters:

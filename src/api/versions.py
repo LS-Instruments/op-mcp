@@ -22,10 +22,7 @@ class VersionsGateway(Transport):
         Returns:
             Dict: API response containing versions
         """
-        if project_id:
-            endpoint = f"/projects/{project_id}/versions"
-        else:
-            endpoint = "/versions"
+        endpoint = f"/projects/{project_id}/versions" if project_id else "/versions"
 
         result = await self._request("GET", endpoint)
 

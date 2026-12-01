@@ -17,6 +17,7 @@ Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
   (they answer 422 "Entity filter does not exist").
 """
 
+import contextlib
 import json
 import re
 from typing import Any
@@ -52,10 +53,10 @@ def _cache(client: Any) -> dict[str, Any]:
     cache = getattr(client, _CACHE_ATTR, None)
     if cache is None:
         cache = {}
-        try:
+        with contextlib.suppress(
+            AttributeError
+        ):  # objects without __dict__ (some fakes)
             setattr(client, _CACHE_ATTR, cache)
-        except AttributeError:  # objects without __dict__ (e.g. some fakes)
-            pass
     return cache
 
 

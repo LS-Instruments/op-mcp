@@ -161,10 +161,7 @@ async def get_project(
 
         if project.get("description"):
             desc = project["description"]
-            if isinstance(desc, dict):
-                desc_text = desc.get("raw", "")
-            else:
-                desc_text = str(desc)
+            desc_text = desc.get("raw", "") if isinstance(desc, dict) else str(desc)
             if desc_text:
                 text += f"\n**Description**:\n{desc_text}\n"
 

@@ -50,16 +50,18 @@ def _relevant_work_packages(
             keyword in status_name for keyword in CLOSED_STATUS_KEYWORDS
         )
         try:
-            if updated_at and from_dt <= _timestamp(updated_at) < end:
-                relevant.append(wp)
-            elif created_at and from_dt <= _timestamp(created_at) < end:
-                relevant.append(wp)
+            # "or" short-circuits like the elif chain it replaces: a date is
+            # only parsed when the checks before it didn't already decide.
+            if (updated_at and from_dt <= _timestamp(updated_at) < end) or (
+                created_at and from_dt <= _timestamp(created_at) < end
+            ):
+                relevant.append(wp)  # updated or created in the range
             elif is_closed_status:
                 closed_on = wp.get("closedOn", "") or wp.get("closedAt", "")
-                if updated_at and recent_closed_from <= _timestamp(updated_at) < end:
-                    relevant.append(wp)
-                elif closed_on and from_dt <= _timestamp(closed_on) < end:
-                    relevant.append(wp)
+                if (
+                    updated_at and recent_closed_from <= _timestamp(updated_at) < end
+                ) or (closed_on and from_dt <= _timestamp(closed_on) < end):
+                    relevant.append(wp)  # closed: updated lately, or closed in range
         except (ValueError, TypeError, AttributeError) as e:
             # Unparseable dates: keep closed work packages rather than lose them.
             logger.warning(f"Failed to parse dates for WP #{wp.get('id')}: {e}")

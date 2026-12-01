@@ -1161,18 +1161,6 @@ class OpenProjectClient:
         return result
 
     # Alias for backward compatibility and consistency with tool naming
-    async def get_work_package_children(
-        self,
-        parent_id: int,
-        include_descendants: bool = False,
-        offset: Optional[int] = None,
-        page_size: Optional[int] = None,
-    ) -> Dict:
-        """Alias for list_work_package_children."""
-        return await self.list_work_package_children(
-            parent_id, include_descendants, offset, page_size
-        )
-
     async def create_work_package_relation(self, data: Dict) -> Dict:
         """
         Create a relationship between work packages.

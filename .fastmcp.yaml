@@ -54,7 +54,6 @@ exclude:
   - data/**
   - logs/**
   - certs/**
-  - openproject-mcp.legacy.py
   - openproject-mcp-http.py
   - openproject-mcp-fastmcp.py  # stdio version, not needed for cloud
   - test_*.py

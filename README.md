@@ -342,10 +342,12 @@ Test the OpenProject connection
 ```
 
 #### 2. `list_projects`
-List all projects you have access to.
+List all projects you have access to. The tool follows OpenProject's pagination, so the list is complete (up to a safety cap of 1000; if the cap is hit, the header says "Showing N of TOTAL" instead of implying completeness). Each project is shown with its ID **and identifier**, because names are not unique.
 
 **Parameters:**
 - `active_only` (boolean, optional): Show only active projects (default: true)
+- `show_hierarchy` (boolean, optional): Show parent/child structure (default: false)
+- `name_contains` (string, optional): Only projects whose name or identifier contains this text (case-insensitive)
 
 **Example:**
 ```
@@ -359,7 +361,7 @@ List work packages with advanced filtering capabilities - the most powerful sear
 - `project_id` (integer, optional): Filter by project
 - `assignee_id` (integer, optional): Filter by assignee
 - `active_only` (boolean, optional): Only open tasks (default: true)
-- `offset` (integer, optional): Pagination offset (default: 0)
+- `offset` (integer, optional): 0-based index of the first result (default: 0); the response says which `offset` gives the next page
 - `page_size` (integer, optional): Results per page (default: 20, max: 100)
 
 **Advanced Filters (NEW - 18 parameters):**
@@ -403,7 +405,7 @@ Search work packages by subject or ID using server-side filtering.
 - `query` (string, required): Search text to match against work package subject or ID
 - `project_id` (integer, optional): Limit search to a specific project
 - `active_only` (boolean, optional): Search only open work packages (default: true)
-- `offset` (integer, optional): Starting index for pagination (default: 0)
+- `offset` (integer, optional): 0-based index of the first result (default: 0); the response says which `offset` gives the next page
 - `page_size` (integer, optional): Number of results per page (default: 20, max: 100)
 
 **Example:**
@@ -469,10 +471,20 @@ List all available work package statuses.
 List all available work package priorities.
 
 #### 12. `get_work_package`
-Get detailed information about a specific work package.
+Get the full details of a single work package: full description, type, status, priority, project (with ID and identifier), assignee, parent, version, dates, progress and lock version. List and search tools return only summaries, so read a work package with this tool before updating it.
 
 **Parameters:**
 - `work_package_id` (integer, required): Work package ID
+
+#### 12a. `get_work_package_allowed_values`
+Show which values a work package's fields accept before writing them, using OpenProject's work package form (a dry run, nothing is saved). For an existing work package the allowed statuses are the workflow transitions from its current state. Pass a proposed `type_id`, `status_id` or `project_id` to preview a change: the output shows each field's current value, the value OpenProject would set (a type change can reset the status, for example), the allowed values in that state, and any validation errors the change would get.
+
+**Parameters:**
+- `work_package_id` (integer, optional): Existing work package (edit form). Omit to check a new work package in `project_id` (create form)
+- `project_id` (integer, optional): With `work_package_id`, preview a move to this project; without, the project of the new work package
+- `type_id` (integer, optional): Preview a change to this type
+- `status_id` (integer, optional): Preview a change to this status
+- `fields` (string, optional): Comma-separated API field names to report (default: `status,type,priority,assignee,version`)
 
 #### 13. `update_work_package`
 Update an existing work package.
@@ -487,6 +499,9 @@ Update an existing work package.
 - `assignee_id` (integer, optional): User ID to assign to
 - `percentage_done` (integer, optional): Completion percentage (0-100). **Known instance behavior:** on some OpenProject instances progress is derived from status and `percentageDone` is read-only — sending it returns HTTP 422 `PropertyIsReadOnly`. The tool detects this, skips `percentage_done`, and still applies the other fields (with a note in the response).
 - `schedule_manually` (boolean, optional): Switch the work package to manual scheduling. When `True`, its dates are pinned as given and not shifted by its relations/predecessors — needed to set a date the dependencies would otherwise reject (HTTP 422); when `False`, it follows automatic scheduling.
+- `project_id` (integer, optional): Move the work package to another project. It keeps its ID, relations and comments, and its children move with it. The target project must enable its type, and its status and custom fields must be valid there; otherwise OpenProject rejects the move with a 422 validation error, which the tool reports line by line.
+
+OpenProject can change fields you did not ask for (a type change can reset the status, a status change can recompute % complete, a date change can shift the other date). The response lists these under "Also changed by OpenProject (not requested)".
 
 #### 13. `delete_work_package`
 Delete a work package.
@@ -714,7 +729,7 @@ Delete a project.
 Get detailed information about a specific project.
 
 **Parameters:**
-- `project_id` (integer, required): Project ID
+- `project_id` (integer or string, required): Project ID, or the project identifier (e.g. `tasks`)
 
 #### 25. `create_membership`
 Create a new project membership.
@@ -912,7 +927,7 @@ List sprints, optionally scoped to a project (OpenProject 17.3+, Backlogs module
 **Parameters:**
 - `project_id` (integer, optional): List sprints for a specific project
 - `status` (string, optional): Filter by `in_planning`, `active`, or `completed`
-- `offset` (integer, optional): Pagination offset (default: 0)
+- `offset` (integer, optional): 0-based index of the first result (default: 0); the response says which `offset` gives the next page
 - `page_size` (integer, optional): Results per page (default: 25, max: 100)
 
 #### 47. `get_sprint`
@@ -1015,7 +1030,7 @@ All these tools have been tested and work correctly with admin privileges:
 
 **Work Package Management:**
 - `list_work_packages`, `search_work_packages`, `list_types`, `create_work_package`, `update_work_package`
-- `delete_work_package`, `get_work_package`, `list_statuses`, `list_priorities`
+- `delete_work_package`, `get_work_package`, `get_work_package_allowed_values`, `list_statuses`, `list_priorities`
 
 **Work Package Hierarchy & Relations:**
 - `set_work_package_parent`, `remove_work_package_parent`, `list_work_package_children`

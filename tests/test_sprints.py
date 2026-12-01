@@ -98,7 +98,7 @@ async def test_list_sprints_filters_status_client_side(use_client):
     assert "Active one" in result
     assert "Planning one" not in result
     assert "(1 shown)" in result
-    assert client.sprint_queries == [{"project_id": 5, "offset": 0, "page_size": 25}]
+    assert client.sprint_queries == [{"project_id": 5, "offset": 1, "page_size": 25}]  # page 1
 
 
 async def test_list_sprints_no_match(use_client):
@@ -110,7 +110,9 @@ async def test_list_sprints_no_match(use_client):
 async def test_list_sprints_pagination_hint(use_client):
     client = use_client(sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 3)], total=5)
     result = await sprints.list_sprints.fn(offset=2, page_size=2)
-    assert "Showing 3–4 of 5. Use offset=4 for the next page." in result
+    assert "Showing 3-4 of 5 total" in result
+    assert "`offset=4` to see the next page" in result
+    # item offset 2 with page_size 2 is OpenProject page 2
     assert client.sprint_queries == [{"project_id": None, "offset": 2, "page_size": 2}]
 
 

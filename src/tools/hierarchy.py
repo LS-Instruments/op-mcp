@@ -1,6 +1,7 @@
 """Work package hierarchy management tools (parent-child relationships)."""
 
 from src.server import mcp, get_client
+from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import format_success, format_error, format_work_package_list
 
 
@@ -68,7 +69,7 @@ async def list_work_package_children(
 
     Args:
         work_package_id: ID of the parent work package
-        offset: Starting index for pagination (default: 0)
+        offset: 0-based index of the first child (default: 0)
         page_size: Number of results per page (default: 20, max: 100)
 
     Returns:
@@ -77,10 +78,12 @@ async def list_work_package_children(
     try:
         client = get_client()
 
-        result = await client.list_work_package_children(
-            parent_id=work_package_id,
-            offset=offset,
-            page_size=page_size
+        result = await fetch_window(
+            lambda page, size: client.list_work_package_children(
+                parent_id=work_package_id, offset=page, page_size=size
+            ),
+            offset,
+            page_size,
         )
 
         children = result.get("_embedded", {}).get("elements", [])
@@ -92,10 +95,7 @@ async def list_work_package_children(
         text = f"✅ **Children of Work Package #{work_package_id}:**\n\n"
         text += format_work_package_list(children)
 
-        # Add pagination info
-        if total > page_size:
-            text += f"\n📄 **Pagination**: Showing {offset + 1}-{offset + len(children)} of {total} total\n"
-            text += f"   Use `offset={offset + page_size}` to see next page\n"
+        text += pagination_footer(offset, len(children), total)
 
         return text
 

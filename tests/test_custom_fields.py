@@ -50,7 +50,12 @@ class _ToolClient:
         self.created = dict(data)
         return {"id": 1, "subject": data["subject"], "_embedded": {}}
 
-    async def update_work_package(self, wp_id, data):
+    async def get_work_package(self, wp_id):
+        # update_work_package reads the work package first (to report changes
+        # OpenProject made on its own, #19).
+        return {"id": wp_id, "lockVersion": 1, "_links": {}}
+
+    async def update_work_package(self, wp_id, data, current=None):
         self.updated = dict(data)
         return {"id": wp_id, "subject": "S", "_embedded": {}}
 

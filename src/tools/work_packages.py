@@ -1,12 +1,14 @@
 """Work package management tools - Priority CRITICAL tools for 12 users."""
 
 import json
-from typing import Annotated, Optional, Dict, Any
+from typing import Annotated, Optional, Dict, Any, List
 from pydantic import Field
 
 from src.server import mcp, get_client
+from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import (
     format_work_package_list,
+    format_work_package_detail,
     format_success,
     format_error,
 )
@@ -58,7 +60,7 @@ async def list_work_packages(
         project_id: Optional project ID to filter by
         assignee_id: Optional user ID to filter by assignee (ignored if unassigned_only=True)
         active_only: If True, only show open work packages (default: True)
-        offset: Starting index for pagination (default: 0)
+        offset: 0-based index of the first result (default: 0)
         page_size: Number of results per page (default: 20, max: 100)
 
         # Multi-value filters (comma-separated IDs)
@@ -303,8 +305,12 @@ async def list_work_packages(
         if page_size < 1 or page_size > 100:
             return format_error("page_size must be between 1 and 100")
 
-        result = await client.get_work_packages(
-            project_id=project_id, filters=filters, offset=offset, page_size=page_size
+        result = await fetch_window(
+            lambda page, size: client.get_work_packages(
+                project_id=project_id, filters=filters, offset=page, page_size=size
+            ),
+            offset,
+            page_size,
         )
 
         work_packages = result.get("_embedded", {}).get("elements", [])
@@ -313,10 +319,7 @@ async def list_work_packages(
         # Format response
         text = format_work_package_list(work_packages)
 
-        # Add pagination info
-        if total > page_size:
-            text += f"\n📄 **Pagination**: Showing {offset + 1}-{offset + len(work_packages)} of {total} total\n"
-            text += f"   Use `offset={offset + page_size}` to see next page\n"
+        text += pagination_footer(offset, len(work_packages), total)
 
         return text
 
@@ -341,7 +344,7 @@ async def search_work_packages(
         query: Search text to match against work package subject or ID
         project_id: Optional project ID to limit search to a specific project
         active_only: If True, only search open work packages (default: True)
-        offset: Starting index for pagination (default: 0)
+        offset: 0-based index of the first result (default: 0)
         page_size: Number of results per page (default: 20, max: 100)
 
     Returns:
@@ -388,8 +391,12 @@ async def search_work_packages(
         if page_size < 1 or page_size > 100:
             return format_error("page_size must be between 1 and 100")
 
-        result = await client.get_work_packages(
-            project_id=project_id, filters=filters, offset=offset, page_size=page_size
+        result = await fetch_window(
+            lambda page, size: client.get_work_packages(
+                project_id=project_id, filters=filters, offset=page, page_size=size
+            ),
+            offset,
+            page_size,
         )
 
         work_packages = result.get("_embedded", {}).get("elements", [])
@@ -407,10 +414,7 @@ async def search_work_packages(
         text = f"🔍 **Search Results for '{query}'**: Found {total} work package(s)\n\n"
         text += format_work_package_list(work_packages)
 
-        # Add pagination info
-        if total > page_size:
-            text += f"\n📄 **Pagination**: Showing {offset + 1}-{offset + len(work_packages)} of {total} total\n"
-            text += f"   Use `offset={offset + page_size}` to see next page\n"
+        text += pagination_footer(offset, len(work_packages), total)
 
         return text
 
@@ -586,6 +590,17 @@ async def update_work_package(
             "otherwise push out; when False, it follows automatic scheduling."
         ),
     ] = None,
+    project_id: Annotated[
+        Optional[int],
+        Field(
+            gt=0,
+            description="Move the work package to this project. The target "
+            "project must enable the work package's type, and its status and "
+            "custom fields must be valid there, otherwise OpenProject rejects "
+            "the move (422). Check first with get_work_package_allowed_values "
+            "if unsure.",
+        ),
+    ] = None,
     custom_fields: Annotated[
         Optional[Dict[str, Any]],
         Field(
@@ -608,6 +623,10 @@ async def update_work_package(
         subject, description, type_id, status_id, priority_id, assignee_id,
         start_date, due_date, percentage_done, version_id, schedule_manually:
         Optional fields; only provided values are applied.
+        project_id: Moves the work package to another project (same work
+        package ID; relations and comments are kept). Its child work packages
+        move with it and stay attached. The version is cleared if it is not
+        available in the target project; check the response.
 
     Note:
         percentage_done is read-only on some OpenProject instances (progress is
@@ -641,6 +660,8 @@ async def update_work_package(
             data["version_id"] = version_id
         if schedule_manually is not None:
             data["schedule_manually"] = schedule_manually
+        if project_id is not None:
+            data["project_id"] = project_id
 
         # Add date fields (use camelCase for API)
         if start_date is not None:
@@ -660,9 +681,16 @@ async def update_work_package(
         # OpenProject instances (progress is derived from status). If the API rejects
         # it as read-only, drop that field and retry once so the rest of the update
         # still applies rather than failing the whole request.
+        # Fetch once: the lock version for the PATCH, and the "before" state for
+        # reporting fields OpenProject changed on its own (see _unrequested_changes).
+        current = await client.get_work_package(work_package_id)
+        requested_keys = set(data)
+
         readonly_note = ""
         try:
-            result = await client.update_work_package(work_package_id, data)
+            result = await client.update_work_package(
+                work_package_id, data, current=current
+            )
         except Exception as exc:
             # Detect via the stable v3 error identifier ("PropertyIsReadOnly") and
             # API attribute name ("percentageDone"), both present in the 422 body,
@@ -687,7 +715,9 @@ async def update_work_package(
                     "(progress is derived from status), and no other fields were "
                     "provided to update."
                 )
-            result = await client.update_work_package(work_package_id, data)
+            result = await client.update_work_package(
+                work_package_id, data, current=current
+            )
             readonly_note = (
                 "\n⚠️ percentage_done is read-only on this instance and was "
                 "skipped; the other fields were updated."
@@ -702,6 +732,12 @@ async def update_work_package(
 
         # Add embedded data
         embedded = result.get("_embedded", {})
+        if "project" in embedded:
+            project = embedded["project"]
+            text += (
+                f"**Project**: {project.get('name', 'Unknown')} "
+                f"(ID: {project.get('id')})\n"
+            )
         if "type" in embedded:
             text += f"**Type**: {embedded['type'].get('name', 'Unknown')}\n"
         if "status" in embedded:
@@ -719,10 +755,312 @@ async def update_work_package(
             text += f"**Progress**: {result['percentageDone']}%\n"
 
         text += readonly_note
+
+        side_effects = _unrequested_changes(current, result, requested_keys)
+        if side_effects:
+            text += "\n⚠️ Also changed by OpenProject (not requested):\n"
+            for change in side_effects:
+                text += f"  - {change}\n"
+            text += (
+                "Check these are acceptable; use get_work_package_allowed_values "
+                "to see which values are allowed now.\n"
+            )
         return text
 
     except Exception as e:
         return format_error(f"Failed to update work package: {str(e)}")
+
+
+# Fields compared before/after an update, with the update_work_package
+# parameter (data key) that requests a change to each.
+_TRACKED_LINK_FIELDS = {
+    "status": "status_id",
+    "type": "type_id",
+    "priority": "priority_id",
+    "assignee": "assignee_id",
+    "responsible": None,
+    "version": "version_id",
+    "project": "project_id",
+    "parent": None,
+}
+_TRACKED_PLAIN_FIELDS = {
+    "startDate": "startDate",
+    "dueDate": "dueDate",
+    "percentageDone": "percentage_done",
+}
+
+
+def _unrequested_changes(before: Dict, after: Dict, requested: set) -> List[str]:
+    """Fields that differ between before and after although the caller did not set them.
+
+    OpenProject applies side effects on update: a type change can reset the
+    status, a status change can recompute % complete, a date change can shift
+    the other date. These are reported so they are not missed.
+    """
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return []
+    changes = []
+    before_links = before.get("_links") or {}
+    after_links = after.get("_links") or {}
+    for field, key in _TRACKED_LINK_FIELDS.items():
+        if key in requested or field not in after_links:
+            continue
+        old_href = (before_links.get(field) or {}).get("href")
+        new_href = (after_links.get(field) or {}).get("href")
+        if old_href != new_href:
+            old = _link_value(before, field) or "none"
+            new = _link_value(after, field) or "none"
+            changes.append(f"{field}: {old} → {new}")
+    for field, key in _TRACKED_PLAIN_FIELDS.items():
+        if key in requested or field not in after:
+            continue
+        if before.get(field) != after.get(field):
+            old = before.get(field)
+            new = after.get(field)
+            changes.append(
+                f"{field}: {'none' if old is None else old} → {'none' if new is None else new}"
+            )
+    return changes
+
+
+@mcp.tool
+async def get_work_package(
+    work_package_id: Annotated[
+        int, Field(gt=0, description="Work package ID to retrieve")
+    ],
+) -> str:
+    """Get the full details of a single work package by ID.
+
+    Unlike list/search tools (which return summaries), this returns the full
+    description plus project (with identifier), parent, version, assignee,
+    dates, progress and lock version -- read it before updating a work package.
+
+    Args:
+        work_package_id: ID of the work package
+
+    Returns:
+        Formatted work package details, or an error message
+    """
+    try:
+        client = get_client()
+        wp = await client.get_work_package(work_package_id)
+        return format_work_package_detail(wp)
+    except Exception as e:
+        return format_error(
+            f"Failed to get work package #{work_package_id}: {str(e)}"
+        )
+
+
+DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "version"]
+ALLOWED_VALUES_LIMIT = 50
+
+
+def _href_id(href: Optional[str]) -> str:
+    return str(href).rstrip("/").split("/")[-1] if href else ""
+
+
+def _link_value(resource: Dict, field: str) -> Optional[str]:
+    """Display value of a field on a work package or form payload, or None if unset."""
+    link = (resource.get("_links") or {}).get(field)
+    if isinstance(link, dict):
+        if not link.get("href"):
+            return None
+        return f"{link.get('title') or '?'} (ID: {_href_id(link['href'])})"
+    if field in resource and not isinstance(resource[field], dict):
+        value = resource[field]
+        return None if value is None else str(value)
+    return None
+
+
+def _describe_error(error: Dict) -> List[str]:
+    """Readable lines for an OpenProject error object (single or MultipleErrors)."""
+    subs = (error.get("_embedded") or {}).get("errors") or []
+    if subs:
+        return [line for sub in subs for line in _describe_error(sub)]
+    message = error.get("message") or "Invalid value"
+    attribute = ((error.get("_embedded") or {}).get("details") or {}).get("attribute")
+    return [f"{message} (attribute: {attribute})" if attribute else message]
+
+
+async def _allowed_values(client, field_schema: Dict) -> Optional[tuple]:
+    """Allowed values of a schema field as ([(id, name)], total), or None if unrestricted."""
+    embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
+    if isinstance(embedded, list):
+        return [(str(v.get("id", "")), v.get("name") or v.get("title") or "?") for v in embedded], len(embedded)
+
+    linked = (field_schema.get("_links") or {}).get("allowedValues")
+    if isinstance(linked, list):
+        return [(_href_id(v.get("href")), v.get("title") or "?") for v in linked], len(linked)
+    if isinstance(linked, dict) and linked.get("href"):
+        href = linked["href"]
+        href += ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
+        collection = await client.get_by_href(href)
+        elements = (collection.get("_embedded") or {}).get("elements") or []
+        values = [(str(v.get("id", "")), v.get("name") or v.get("title") or "?") for v in elements]
+        return values, collection.get("total", len(values))
+
+    plain = field_schema.get("allowedValues")
+    if isinstance(plain, list):
+        return [("", str(v)) for v in plain], len(plain)
+    return None
+
+
+@mcp.tool
+async def get_work_package_allowed_values(
+    work_package_id: Annotated[
+        Optional[int],
+        Field(
+            gt=0,
+            description="Existing work package to check (uses its edit form). "
+            "Omit to check a new work package in project_id (create form).",
+        ),
+    ] = None,
+    project_id: Annotated[
+        Optional[int],
+        Field(
+            gt=0,
+            description="With work_package_id: preview moving it to this project. "
+            "Without: the project a new work package would be created in.",
+        ),
+    ] = None,
+    type_id: Annotated[
+        Optional[int],
+        Field(gt=0, description="Preview a change to (or a new work package of) this type"),
+    ] = None,
+    status_id: Annotated[
+        Optional[int], Field(gt=0, description="Preview a change to this status")
+    ] = None,
+    fields: Annotated[
+        Optional[str],
+        Field(
+            description="Comma-separated API field names to report, e.g. "
+            "'status,type,assignee,responsible,version,priority,category'. "
+            "Default: status,type,priority,assignee,version."
+        ),
+    ] = None,
+) -> str:
+    """Show which values a work package's fields accept, before writing them.
+
+    Uses OpenProject's work package form, a dry run that saves nothing. For an
+    existing work package the allowed statuses are the workflow transitions
+    from its current state, so this answers "which status can I move it to?".
+
+    Pass type_id / status_id / project_id to preview a change: the output shows
+    each field's current value and the value OpenProject would set (a type
+    change can reset the status, for example), the allowed values in that
+    state, and the validation errors an update with these changes would get.
+    Use it before update_work_package when changing type, status or project.
+
+    Returns:
+        Per field: current value, value after the proposed change, and allowed
+        values as "ID: name"; followed by any validation errors
+    """
+    try:
+        if work_package_id is None and project_id is None:
+            return format_error("Provide work_package_id, or project_id for a new work package")
+
+        client = get_client()
+        changes: Dict[str, Any] = {}
+        if type_id is not None:
+            changes["type_id"] = type_id
+        if status_id is not None:
+            changes["status_id"] = status_id
+
+        current: Optional[Dict] = None
+        if work_package_id is not None:
+            if project_id is not None:
+                changes["project_id"] = project_id
+            current = await client.get_work_package(work_package_id)
+            form = await client.get_work_package_form(
+                work_package_id, changes, current=current
+            )
+            text = f"✅ Allowed values for work package #{work_package_id}"
+        else:
+            form = await client.get_create_form(project_id, changes)
+            text = f"✅ Allowed values for a new work package in project {project_id}"
+
+        if changes:
+            text += " with proposed changes: " + ", ".join(
+                f"{k}={v}" for k, v in changes.items()
+            )
+        text += "\n(dry run, nothing was saved)\n\n"
+
+        embedded = form.get("_embedded") or {}
+        schema = embedded.get("schema") or {}
+        payload = embedded.get("payload") or {}
+
+        requested = (
+            [f.strip() for f in fields.split(",") if f.strip()]
+            if fields
+            else DEFAULT_ALLOWED_VALUE_FIELDS
+        )
+        unknown = []
+        for field in requested:
+            field_schema = schema.get(field)
+            if not isinstance(field_schema, dict):
+                unknown.append(field)
+                continue
+
+            label = field_schema.get("name") or field
+            # The form payload only carries writable fields; a field missing
+            # from it is unchanged, not unset.
+            in_payload = field in (payload.get("_links") or {}) or field in payload
+            after = _link_value(payload, field) or "none"
+            line = f"**{label}** (`{field}`)"
+            if current is not None:
+                before = _link_value(current, field) or "none"
+                line += f": {before}"
+                if in_payload and after != before:
+                    line += f" → **{after}** after the change"
+                    if field == "status":
+                        # Observed on OpenProject 17: the allowed statuses are
+                        # the transitions from the *saved* status.
+                        line += (
+                            " (allowed statuses below are the transitions from the "
+                            "saved status; re-check after the update)"
+                        )
+            else:
+                line += f": {after}"
+            if field_schema.get("writable") is False:
+                line += " (read-only)"
+            text += line + "\n"
+
+            allowed = await _allowed_values(client, field_schema)
+            if allowed is None:
+                text += "  Allowed: any value\n"
+                continue
+            values, total = allowed
+            if not values:
+                text += "  Allowed: none\n"
+                continue
+            shown = values[:ALLOWED_VALUES_LIMIT]
+            count = f"{len(shown)} of {total}" if total > len(shown) else str(len(shown))
+            listed = ", ".join(f"{vid}: {name}" if vid else name for vid, name in shown)
+            text += f"  Allowed ({count}): {listed}\n"
+
+        if unknown:
+            known = sorted(
+                k for k, v in schema.items()
+                if isinstance(v, dict) and "type" in v and not k.startswith("_")
+            )
+            text += f"\n⚠️ Unknown field(s): {', '.join(unknown)}. Available: {', '.join(known)}\n"
+
+        errors = dict(embedded.get("validationErrors") or {})
+        if work_package_id is None:
+            # A create-form preview has no subject yet; that error is noise.
+            errors.pop("subject", None)
+        if errors:
+            text += "\n⚠️ Validation errors (an update with these changes would be rejected):\n"
+            for field, error in errors.items():
+                for message in _describe_error(error if isinstance(error, dict) else {}):
+                    text += f"  - {field}: {message}\n"
+        elif changes:
+            text += "\nNo validation errors: OpenProject would accept these changes.\n"
+
+        return text
+
+    except Exception as e:
+        return format_error(f"Failed to get allowed values: {str(e)}")
 
 
 @mcp.tool

@@ -1,13 +1,42 @@
 """Response formatting utilities for consistent output across all tools."""
 
-from typing import List, Dict
+from typing import List, Dict, Optional
 
 
-def format_project_list(projects: List[Dict]) -> str:
+def format_project_label(project: Dict) -> str:
+    """One-line project label: bold name plus ID and identifier."""
+    label = f"**{project.get('name', 'Unnamed')}** (ID: {project.get('id')}"
+    if project.get('identifier'):
+        label += f", identifier: {project['identifier']}"
+    return label + ")"
+
+
+def project_list_header(
+    shown: int, total: Optional[int] = None, view: Optional[str] = None
+) -> str:
+    """Header line for a project list that never implies a truncated list is complete.
+
+    Args:
+        shown: Number of projects included in the output
+        total: Size of the whole collection as reported by the API
+        view: Optional view description appended to the header
+    """
+    suffix = f" in {view}" if view else ""
+    if total is not None and total > shown:
+        return (
+            f"⚠️ Showing {shown} of {total} project(s){suffix} -- the list is "
+            f"truncated. Narrow it with name_contains to find a specific project.\n\n"
+        )
+    return f"✅ Found {shown} project(s){suffix}:\n\n"
+
+
+def format_project_list(projects: List[Dict], total: Optional[int] = None) -> str:
     """Format project list with consistent styling.
 
     Args:
         projects: List of project dictionaries from API
+        total: Size of the whole collection as reported by the API. When it is
+            larger than len(projects), the header says the list is truncated.
 
     Returns:
         Formatted markdown string
@@ -15,9 +44,9 @@ def format_project_list(projects: List[Dict]) -> str:
     if not projects:
         return "No projects found."
 
-    text = f"✅ Found {len(projects)} project(s):\n\n"
+    text = project_list_header(len(projects), total)
     for project in projects:
-        text += f"- **{project.get('name', 'Unnamed')}** (ID: {project.get('id')})\n"
+        text += f"- {format_project_label(project)}\n"
         text += f"  Status: {'Active' if project.get('active') else 'Inactive'}\n"
         if project.get('description'):
             desc = project.get('description', {})
@@ -181,15 +210,38 @@ def format_work_package_detail(wp: Dict) -> str:
         text += f"**Priority**: {embedded['priority'].get('name', 'Unknown')}\n"
     if "project" in embedded:
         project = embedded['project']
-        text += f"**Project**: {project.get('name', 'Unknown')}\n"
+        project_text = f"{project.get('name', 'Unknown')} (ID: {project.get('id')}"
+        if project.get('identifier'):
+            project_text += f", identifier: {project['identifier']}"
+        text += f"**Project**: {project_text})\n"
+    elif (links.get("project") or {}).get("href"):
+        project_link = links["project"]
+        text += (
+            f"**Project**: {project_link.get('title', 'Unknown')} "
+            f"(ID: {_id_from_href(project_link['href'])})\n"
+        )
 
     # Assignee is in _links
     assignee_link = links.get("assignee")
-    if assignee_link:
+    if assignee_link and assignee_link.get("href"):
         assignee_name = assignee_link.get("title", "Unknown")
         text += f"**Assignee**: {assignee_name}\n"
     else:
         text += "**Assignee**: Unassigned\n"
+
+    # Parent and version are in _links (href is null when unset)
+    parent_link = links.get("parent") or {}
+    if parent_link.get("href"):
+        text += (
+            f"**Parent**: #{_id_from_href(parent_link['href'])} "
+            f"{parent_link.get('title', '')}".rstrip() + "\n"
+        )
+    version_link = links.get("version") or {}
+    if version_link.get("href"):
+        text += (
+            f"**Version**: {version_link.get('title', 'Unknown')} "
+            f"(ID: {_id_from_href(version_link['href'])})\n"
+        )
 
     # Dates
     if wp.get('startDate'):
@@ -214,8 +266,15 @@ def format_work_package_detail(wp: Dict) -> str:
     # Progress
     if 'percentageDone' in wp:
         text += f"\n**Progress**: {wp['percentageDone']}%\n"
+    if 'lockVersion' in wp:
+        text += f"**Lock Version**: {wp['lockVersion']}\n"
 
     return text
+
+
+def _id_from_href(href: str) -> str:
+    """Return the trailing ID segment of an API href (/api/v3/x/42 -> '42')."""
+    return str(href).rstrip("/").split("/")[-1]
 
 
 def format_user_list(users: List[Dict]) -> str:

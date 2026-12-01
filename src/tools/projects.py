@@ -1,51 +1,95 @@
 """Project management tools."""
 
 import json
-from typing import Optional
+from typing import Annotated, Optional, Union
 from src.server import mcp, get_client
 from pydantic import Field
 from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
-from src.utils.formatting import format_project_list
+from src.utils.formatting import (
+    format_project_list,
+    format_project_label,
+    project_list_header,
+)
 
 
 @mcp.tool
-async def list_projects(active_only: bool = True, show_hierarchy: bool = False) -> str:
-    """List all OpenProject projects.
+async def list_projects(
+    active_only: bool = True,
+    show_hierarchy: bool = False,
+    name_contains: Annotated[
+        Optional[str],
+        Field(
+            description="Only projects whose name or identifier contains this "
+            "text (case-insensitive). Use it to resolve a project by name."
+        ),
+    ] = None,
+) -> str:
+    """List OpenProject projects, following pagination so none are missed.
+
+    Each project is shown with its numeric ID and its identifier. Project names
+    are not unique (e.g. "Tasks" vs "CS Tasks"), so check the identifier before
+    using a project, or narrow the list with name_contains.
 
     Args:
         active_only: If True, only show active projects (default: True)
         show_hierarchy: If True, display projects in hierarchical structure (default: False)
+        name_contains: Optional case-insensitive filter on name or identifier
 
     Returns:
-        Formatted list of projects with their status and basic information
+        Formatted list of projects. The header states the total reported by
+        OpenProject and warns if the list had to be truncated.
     """
     try:
         client = get_client()
 
-        # Build filters
-        filters = None
+        filters_list = []
         if active_only:
-            filters = json.dumps([{"active": {"operator": "=", "values": ["t"]}}])
+            filters_list.append({"active": {"operator": "=", "values": ["t"]}})
+        if name_contains and name_contains.strip():
+            filters_list.append(
+                {
+                    "name_and_identifier": {
+                        "operator": "~",
+                        "values": [name_contains.strip()],
+                    }
+                }
+            )
+        filters = json.dumps(filters_list) if filters_list else None
 
-        result = await client.get_projects(filters)
+        result = await client.get_all_projects(filters)
         projects = result.get("_embedded", {}).get("elements", [])
+        total = result.get("total", len(projects))
 
         if not show_hierarchy:
-            return format_project_list(projects)
+            return format_project_list(projects, total=total)
 
-        # Format with hierarchy
-        return _format_project_hierarchy(projects)
+        return _format_project_hierarchy(projects, total=total)
 
     except Exception as e:
         return f"❌ Failed to list projects: {str(e)}"
 
 
-def _format_project_hierarchy(projects: list) -> str:
+def _parent_id(project: dict) -> Optional[int]:
+    """Return the parent project ID from a project's _links, or None."""
+    href = (project.get("_links", {}).get("parent") or {}).get("href")
+    if not href:
+        return None
+    try:
+        return int(href.rstrip("/").split("/")[-1])
+    except ValueError:
+        return None
+
+
+def _format_project_hierarchy(projects: list, total: Optional[int] = None) -> str:
     """Format projects in hierarchical structure.
+
+    A project whose parent is not in the result set (filtered out, inactive, or
+    not visible) is shown as a root, so every project appears exactly once.
 
     Args:
         projects: List of project dictionaries
+        total: Size of the whole collection as reported by the API
 
     Returns:
         Formatted hierarchical string
@@ -53,64 +97,66 @@ def _format_project_hierarchy(projects: list) -> str:
     if not projects:
         return "No projects found."
 
-    # Build parent-child mapping
-    parent_map = {}
+    ids_present = {p.get("id") for p in projects}
+    children_map: dict = {}
     root_projects = []
 
     for project in projects:
-        parent_link = project.get('_links', {}).get('parent', {})
-        if parent_link and parent_link.get('href'):
-            # Extract parent ID from href (/api/v3/projects/{id})
-            parent_id = int(parent_link['href'].split('/')[-1])
-            if parent_id not in parent_map:
-                parent_map[parent_id] = []
-            parent_map[parent_id].append(project)
+        parent_id = _parent_id(project)
+        if parent_id is not None and parent_id in ids_present:
+            children_map.setdefault(parent_id, []).append(project)
         else:
             root_projects.append(project)
 
-    # Recursive function to format project tree
+    shown: set = set()
+
     def format_tree(project, indent=0):
+        if project.get("id") in shown:  # guard against cycles
+            return ""
+        shown.add(project.get("id"))
         prefix = "  " * indent
-        text = f"{prefix}- **{project.get('name', 'Unnamed')}** (ID: {project.get('id')})\n"
+        text = f"{prefix}- {format_project_label(project)}\n"
         text += f"{prefix}  Status: {'Active' if project.get('active') else 'Inactive'}\n"
-
-        # Add children
-        children = parent_map.get(project.get('id'), [])
-        for child in children:
+        parent_id = _parent_id(project)
+        if indent == 0 and parent_id is not None:
+            text += f"{prefix}  Parent: project {parent_id} (not in this list)\n"
+        for child in children_map.get(project.get("id"), []):
             text += format_tree(child, indent + 1)
-
         return text
 
-    # Format output
-    text = f"✅ Found {len(projects)} project(s) in hierarchical view:\n\n"
+    text = project_list_header(len(projects), total, view="hierarchical view")
     for root in root_projects:
         text += format_tree(root)
-
-    # List orphaned subprojects (whose parents are not in the result set)
-    all_shown_ids = {p.get('id') for p in root_projects}
-    for children in parent_map.values():
-        all_shown_ids.update(child.get('id') for child in children)
-
-    orphaned = [p for p in projects if p.get('id') not in all_shown_ids]
-    if orphaned:
-        text += "\n**Subprojects (parent not shown)**:\n"
-        for project in orphaned:
-            text += f"- **{project.get('name', 'Unnamed')}** (ID: {project.get('id')})\n"
 
     return text
 
 
 @mcp.tool
-async def get_project(project_id: int) -> str:
+async def get_project(
+    project_id: Annotated[
+        Union[int, str],
+        Field(
+            description="Numeric project ID, or the project's identifier "
+            "(e.g. 'tasks'). The identifier is unique, unlike the name."
+        ),
+    ],
+) -> str:
     """Get detailed information about a specific project.
 
     Args:
-        project_id: The project ID
+        project_id: The numeric project ID or the project identifier
 
     Returns:
         Detailed project information including description and settings
     """
     try:
+        if isinstance(project_id, str):
+            project_id = project_id.strip()
+            if not project_id or "/" in project_id:
+                return "❌ Failed to get project: invalid project ID or identifier"
+            if project_id.isdigit():
+                project_id = int(project_id)
+
         client = get_client()
         project = await client.get_project(project_id)
 

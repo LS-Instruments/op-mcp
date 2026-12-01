@@ -232,11 +232,6 @@ async def test_list_news_empty(use_client):
     assert await news_module.list_news.fn() == "✅ No news entries found."
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="list_news passes the 0-based item offset straight through as "
-    "OpenProject's 1-based page number (offset=20 fetches page 20, not page 2)",
-)
 async def test_list_news_offset_maps_to_page_number(use_client):
     client = use_client(_FakeClient([_news()]))
 

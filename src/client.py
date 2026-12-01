@@ -6,11 +6,11 @@ A comprehensive async client for OpenProject API v3 with proxy support.
 
 import json
 import logging
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Union
 import asyncio
 
 import aiohttp
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 import base64
 import ssl
 from dataclasses import dataclass
@@ -217,15 +217,58 @@ class OpenProjectClient:
             logger.error(f"Network error: {str(e)}")
             raise Exception(f"Network error accessing {url}: {str(e)}")
 
+    @staticmethod
+    def _describe_api_error(error: Dict) -> str:
+        """One line for an OpenProject error object: message, identifier, attribute."""
+        message = error.get("message") or "Unknown error"
+        identifier = str(error.get("errorIdentifier") or "").rsplit(":", 1)[-1]
+        details = (error.get("_embedded") or {}).get("details") or {}
+        extras = []
+        if identifier:
+            extras.append(identifier)
+        if details.get("attribute"):
+            extras.append(f"attribute: {details['attribute']}")
+        return f"{message} [{', '.join(extras)}]" if extras else message
+
     def _format_error_message(self, status: int, response_text: str) -> str:
-        """Format error message based on HTTP status code"""
-        base_msg = f"API Error {status}: {response_text}"
+        """Format error message based on HTTP status code.
+
+        OpenProject returns errors as JSON (``message``, ``errorIdentifier``,
+        ``_embedded.details.attribute``; validation failures with several
+        problems use ``MultipleErrors`` with ``_embedded.errors``). Those are
+        turned into readable lines that keep the server's messages verbatim
+        together with the error identifier and attribute, so callers can still
+        match on them (e.g. ``PropertyIsReadOnly`` / ``percentageDone``).
+        Non-JSON bodies are passed through as-is.
+        """
+        try:
+            error = json.loads(response_text) if response_text else None
+        except (json.JSONDecodeError, TypeError):
+            error = None
+
+        if isinstance(error, dict) and (
+            error.get("_type") == "Error" or "errorIdentifier" in error
+        ):
+            sub_errors = (error.get("_embedded") or {}).get("errors") or []
+            if sub_errors:
+                base_msg = f"API Error {status}: {error.get('message', '')}".rstrip()
+                for sub in sub_errors:
+                    if isinstance(sub, dict):
+                        base_msg += f"\n  - {self._describe_api_error(sub)}"
+            else:
+                base_msg = f"API Error {status}: {self._describe_api_error(error)}"
+        else:
+            base_msg = f"API Error {status}: {response_text}"
 
         error_hints = {
             401: "Authentication failed. Please check your API key.",
             403: "Access denied. The user lacks required permissions.",
             404: "Resource not found. Please verify the URL and resource exists.",
             407: "Proxy authentication required.",
+            409: "Conflict: the resource was changed by someone else in the "
+            "meantime (stale lockVersion). Re-read it and retry.",
+            422: "Validation failed: OpenProject rejected one or more values "
+            "(see the messages above).",
             500: "Internal server error. Please try again later.",
             502: "Bad gateway. The server or proxy is not responding correctly.",
             503: "Service unavailable. The server might be under maintenance.",
@@ -295,20 +338,38 @@ class OpenProjectClient:
                 logger.info("409 conflict on %s; re-reading and retrying", endpoint)
                 current = None
 
-    async def get_projects(self, filters: Optional[str] = None) -> Dict:
+    async def get_projects(
+        self,
+        filters: Optional[str] = None,
+        offset: Optional[int] = None,
+        page_size: Optional[int] = None,
+    ) -> Dict:
         """
-        Retrieve all projects.
+        Retrieve one page of projects.
+
+        Note that this returns a single page (OpenProject's default page size is
+        20). Use get_all_projects() when the complete list is needed.
 
         Args:
             filters: Optional JSON-encoded filter string
+            offset: Optional page number (OpenProject's ``offset`` is 1-based
+                and counts pages, not items)
+            page_size: Optional number of projects per page
 
         Returns:
-            Dict: API response containing projects
+            Dict: API response containing projects (``total`` is the size of
+            the whole collection, not of this page)
         """
         endpoint = "/projects"
+        query_params = []
         if filters:
-            encoded_filters = quote(filters)
-            endpoint += f"?filters={encoded_filters}"
+            query_params.append(f"filters={quote(filters)}")
+        if offset is not None:
+            query_params.append(f"offset={offset}")
+        if page_size is not None:
+            query_params.append(f"pageSize={page_size}")
+        if query_params:
+            endpoint += "?" + "&".join(query_params)
 
         result = await self._request("GET", endpoint)
 
@@ -319,6 +380,56 @@ class OpenProjectClient:
             result["_embedded"]["elements"] = []
 
         return result
+
+    async def get_all_projects(
+        self,
+        filters: Optional[str] = None,
+        max_items: int = 1000,
+        page_size: int = 100,
+    ) -> Dict:
+        """
+        Retrieve every project matching the filters, following pagination.
+
+        Args:
+            filters: Optional JSON-encoded filter string
+            max_items: Safety cap on the number of projects fetched
+            page_size: Projects requested per page
+
+        Returns:
+            Dict shaped like a collection response: ``_embedded.elements`` holds
+            the fetched projects, ``total`` the size of the whole collection as
+            reported by the API, and ``count`` the number fetched. ``count`` is
+            lower than ``total`` only when ``max_items`` was reached.
+        """
+        elements: List[Dict] = []
+        seen_ids = set()
+        total: Optional[int] = None
+        page = 1
+
+        while True:
+            result = await self.get_projects(
+                filters, offset=page, page_size=page_size
+            )
+            batch = result["_embedded"]["elements"]
+            if total is None:
+                total = result.get("total", len(batch))
+
+            new = [p for p in batch if p.get("id") not in seen_ids]
+            seen_ids.update(p.get("id") for p in new)
+            elements.extend(new)
+
+            # Stop on an empty page, a page with nothing new (the server ignored
+            # the offset), or once the collection or the safety cap is reached.
+            if not new or len(elements) >= min(total, max_items):
+                break
+            page += 1
+
+        elements = elements[:max_items]
+        return {
+            "_embedded": {"elements": elements},
+            "total": max(total or 0, len(elements)),
+            "count": len(elements),
+        }
 
     async def get_work_packages(
         self,
@@ -588,75 +699,57 @@ class OpenProjectClient:
         """
         return await self._request("GET", f"/work_packages/{work_package_id}")
 
-    async def update_work_package(self, work_package_id: int, data: Dict) -> Dict:
+    @staticmethod
+    def _build_wp_payload(data: Dict) -> Dict:
         """
-        Update an existing work package.
+        Translate tool-level work package fields into an API v3 request body.
+
+        Shared by update_work_package and the form endpoints, so a form preview
+        sends exactly what an update would. The caller adds ``lockVersion``.
 
         Args:
-            work_package_id: The work package ID
-            data: Update data including fields to modify
+            data: Fields keyed as the tools use them (subject, type_id,
+                status_id, project_id, startDate, customFieldN, ...)
 
         Returns:
-            Dict: Updated work package data
+            Dict: Request body (plain attributes plus ``_links``)
         """
         payload: Dict[str, Any] = {}
+        links: Dict[str, Any] = {}
 
-        # Add fields to update
+        link_fields = {
+            "type_id": ("type", "types"),
+            "status_id": ("status", "statuses"),
+            "priority_id": ("priority", "priorities"),
+            "assignee_id": ("assignee", "users"),
+            "version_id": ("version", "versions"),
+            # Setting the project moves the work package to another project.
+            "project_id": ("project", "projects"),
+        }
+        for key, (link, collection) in link_fields.items():
+            if key in data:
+                links[link] = {"href": f"/api/v3/{collection}/{data[key]}"}
+
         if "subject" in data:
             payload["subject"] = data["subject"]
         if "description" in data:
             payload["description"] = {"raw": data["description"]}
-        if "type_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["type"] = {"href": f"/api/v3/types/{data['type_id']}"}
-        if "status_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["status"] = {
-                "href": f"/api/v3/statuses/{data['status_id']}"
-            }
-        if "priority_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["priority"] = {
-                "href": f"/api/v3/priorities/{data['priority_id']}"
-            }
-        if "assignee_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["assignee"] = {
-                "href": f"/api/v3/users/{data['assignee_id']}"
-            }
-        if "version_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["version"] = {
-                "href": f"/api/v3/versions/{data['version_id']}"
-            }
         if "percentage_done" in data:
             payload["percentageDone"] = data["percentage_done"]
         if "schedule_manually" in data:
             payload["scheduleManually"] = data["schedule_manually"]
         if "parent_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
             if data["parent_id"] is None:
-                # Remove parent
-                payload["_links"]["parent"] = {"href": None}
+                links["parent"] = {"href": None}  # remove parent
             else:
-                # Set parent
-                payload["_links"]["parent"] = {
+                links["parent"] = {
                     "href": f"/api/v3/work_packages/{data['parent_id']}"
                 }
 
-        # Add date fields (ISO 8601 format: YYYY-MM-DD)
-        if "startDate" in data:
-            payload["startDate"] = data["startDate"]
-        if "dueDate" in data:
-            payload["dueDate"] = data["dueDate"]
-        if "date" in data:
-            payload["date"] = data["date"]
+        # Date fields (ISO 8601 format: YYYY-MM-DD)
+        for key in ("startDate", "dueDate", "date"):
+            if key in data:
+                payload[key] = data[key]
 
         # Custom fields (customField1, customField2, ...): list/user/version-type
         # values arrive as {"href": ...} and go under _links; text/number/date
@@ -664,17 +757,108 @@ class OpenProjectClient:
         for key, value in data.items():
             if key.startswith("customField"):
                 if isinstance(value, dict) and "href" in value:
-                    if "_links" not in payload:
-                        payload["_links"] = {}
-                    payload["_links"][key] = value
+                    links[key] = value
                 else:
                     payload[key] = value
 
+        if links:
+            payload["_links"] = links
+        return payload
+
+    async def update_work_package(
+        self,
+        work_package_id: int,
+        data: Dict,
+        current: Optional[Dict] = None,
+    ) -> Dict:
+        """
+        Update an existing work package.
+
+        Args:
+            work_package_id: The work package ID
+            data: Update data including fields to modify
+            current: The work package as just fetched, if the caller already
+                has it; used for the first attempt instead of reading again
+                (a 409 conflict still re-reads)
+
+        Returns:
+            Dict: Updated work package data
+        """
         return await self._patch_with_lock(
             f"/work_packages/{work_package_id}",
             lambda: self.get_work_package(work_package_id),
-            payload,
+            self._build_wp_payload(data),
+            current=current,
         )
+
+    async def get_work_package_form(
+        self,
+        work_package_id: int,
+        changes: Optional[Dict] = None,
+        current: Optional[Dict] = None,
+    ) -> Dict:
+        """
+        Fetch the edit form of a work package, optionally with proposed changes.
+
+        The form is a dry run: nothing is saved. Its ``_embedded.payload`` shows
+        the values OpenProject would end up with, ``_embedded.schema`` the
+        allowed values for each field in that state, and
+        ``_embedded.validationErrors`` what an update would be rejected for.
+
+        Args:
+            work_package_id: The work package ID
+            changes: Proposed changes, keyed as for update_work_package
+            current: The work package as just fetched, if the caller has it
+
+        Returns:
+            Dict: Form resource
+        """
+        if current is None:
+            current = await self.get_work_package(work_package_id)
+        payload = self._build_wp_payload(changes or {})
+        if "lockVersion" in current:
+            payload["lockVersion"] = current["lockVersion"]
+        return await self._request(
+            "POST", f"/work_packages/{work_package_id}/form", payload
+        )
+
+    async def get_create_form(
+        self, project_id: Union[int, str], changes: Optional[Dict] = None
+    ) -> Dict:
+        """
+        Fetch the create form for a new work package in a project.
+
+        Args:
+            project_id: Project ID or identifier
+            changes: Proposed initial values, keyed as for update_work_package
+
+        Returns:
+            Dict: Form resource (see get_work_package_form)
+        """
+        return await self._request(
+            "POST",
+            f"/projects/{quote(str(project_id), safe='')}/work_packages/form",
+            self._build_wp_payload(changes or {}),
+        )
+
+    async def get_by_href(self, href: str) -> Dict:
+        """
+        GET a resource by the href found in an API response's ``_links``.
+
+        Args:
+            href: Link such as ``/api/v3/projects/5/available_assignees``
+
+        Returns:
+            Dict: API response
+        """
+        parsed = urlparse(href)
+        path, query = parsed.path, parsed.query
+        marker = "/api/v3"
+        if marker in path:
+            path = path.split(marker, 1)[1]
+        if not path.startswith("/"):
+            raise ValueError(f"Unexpected API link: {href}")
+        return await self._request("GET", path + (f"?{query}" if query else ""))
 
     async def delete_work_package(self, work_package_id: int) -> bool:
         """
@@ -1033,17 +1217,19 @@ class OpenProjectClient:
         await self._request("DELETE", f"/projects/{project_id}")
         return True
 
-    async def get_project(self, project_id: int) -> Dict:
+    async def get_project(self, project_id: Union[int, str]) -> Dict:
         """
-        Retrieve a specific project by ID.
+        Retrieve a specific project by numeric ID or identifier.
 
         Args:
-            project_id: The project ID
+            project_id: The project ID, or the project identifier string
 
         Returns:
             Dict: Project data
         """
-        return await self._request("GET", f"/projects/{project_id}")
+        return await self._request(
+            "GET", f"/projects/{quote(str(project_id), safe='')}"
+        )
 
     async def get_subprojects(self, parent_id: int) -> Dict:
         """
@@ -1059,7 +1245,7 @@ class OpenProjectClient:
         filters = json.dumps([{
             "parent_id": {"operator": "=", "values": [str(parent_id)]}
         }])
-        return await self.get_projects(filters)
+        return await self.get_all_projects(filters)
 
     async def validate_parent_project(self, parent_id: int, child_id: Optional[int] = None) -> bool:
         """

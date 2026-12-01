@@ -25,6 +25,9 @@ class _FakeClient:
     async def get_projects(self, filters=None):
         return hal.collection(hal.PROJECTS)
 
+    async def get_all_projects(self, filters=None):
+        return hal.collection(hal.PROJECTS)
+
     async def get_project(self, project_id):
         return {
             **hal.PROJECTS[0],
@@ -61,7 +64,7 @@ def fake_client(monkeypatch):
 
 EXPECTED = {
     'list_work_packages': '✅ Found 2 work package(s):\n\n### 🔄 #101: Calibrate laser module\n**Status**: In progress\n  Type: Task\n  Priority: 🟠 High\n  Assignee: Ada Lovelace\n  Start: 2026-11-02\n  Due: 2026-11-20\n\n### 📋 #102: Write release notes\n**Status**: New\n  Type: Feature\n  Priority: Normal\n  Assignee: Unknown\n\n',
-    'list_projects': '✅ Found 2 project(s):\n\n- **CS Tasks** (ID: 98)\n  Status: Active\n  Description: Customer service tasks...\n\n- **Tasks** (ID: 465)\n  Status: Active\n\n',
+    'list_projects': '✅ Found 2 project(s):\n\n- **CS Tasks** (ID: 98, identifier: tasks)\n  Status: Active\n  Description: Customer service tasks...\n\n- **Tasks** (ID: 465, identifier: tasks-2)\n  Status: Active\n\n',
     'get_project': '✅ Project #98\n\n**Name**: CS Tasks\n**Identifier**: tasks\n**Status**: Active\n**Public**: No\n\n**Description**:\nCustomer service tasks\n\n**Created**: 2025-01-01T00:00:00Z\n**Updated**: 2026-11-01T00:00:00Z\n',
     'list_statuses': '✅ **Available Work Package Statuses:**\n\n- **New** (ID: 1)\n  Position: 1\n  ✓ Default status\n- **In progress** (ID: 7)\n  Position: 7\n- **Closed** (ID: 13)\n  Position: 13\n  ✓ Closed status\n',
     'list_types': '✅ **Available Work Package Types:**\n\n- **Task** (ID: 1)\n  ✓ Default type\n- **Milestone** (ID: 2)\n  ✓ Milestone\n',

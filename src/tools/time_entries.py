@@ -1,38 +1,12 @@
 """Time entry management tools for time tracking."""
 
-import re
 from typing import Annotated, Optional
 from pydantic import Field
 from src import compat
 from src.server import mcp, get_client
+from src.utils.durations import hours_to_float
 from src.utils.paging import truncation_warning
 from src.utils.formatting import format_success, format_error
-
-
-# OpenProject returns a time entry's ``hours`` as an ISO-8601 duration
-# string (e.g. "PT4H", "PT1H30M"), not a number.
-_ISO8601_DURATION = re.compile(
-    r"^P(?:([\d.]+)D)?(?:T(?:([\d.]+)H)?(?:([\d.]+)M)?(?:([\d.]+)S)?)?$"
-)
-
-
-def _hours_to_float(value) -> float:
-    """Convert an OpenProject duration to a number of hours.
-
-    Time-entry ``hours`` come back as an ISO-8601 duration string such as
-    ``"PT4H"`` or ``"PT1H30M"``. Returns ``0.0`` for missing/empty or
-    unparseable values so one malformed entry can't break the whole
-    listing; numeric values pass through unchanged.
-    """
-    if value is None:
-        return 0.0
-    if isinstance(value, (int, float)):
-        return float(value)
-    match = _ISO8601_DURATION.match(str(value).strip())
-    if not match:
-        return 0.0
-    days, hours, minutes, seconds = (float(g) if g else 0.0 for g in match.groups())
-    return days * 24 + hours + minutes / 60 + seconds / 3600
 
 
 @mcp.tool
@@ -94,7 +68,7 @@ async def list_time_entries(
         total_hours = 0.0
 
         for entry in entries:
-            hours = _hours_to_float(entry.get("hours"))
+            hours = hours_to_float(entry.get("hours"))
             text += f"**Time Entry #{entry.get('id', 'N/A')}**\n"
             text += f"  Hours: {round(hours, 2)}\n"
             text += f"  Date: {entry.get('spentOn', 'N/A')}\n"

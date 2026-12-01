@@ -1,7 +1,7 @@
 """Time-entry hours and list filters in list_time_entries. Network-free.
 
 OpenProject returns a time entry's ``hours`` as an ISO-8601 duration ("PT4H");
-summing those raw strings used to raise TypeError. ``_hours_to_float`` parses
+summing those raw strings used to raise TypeError. ``hours_to_float`` parses
 them and the tool shows numeric hours plus a total. The work-package filter
 (entity_* vs work_package by version) is covered in tests/test_compat.py.
 """
@@ -11,7 +11,7 @@ import json
 import pytest
 
 from src.tools import time_entries
-from src.tools.time_entries import _hours_to_float
+from src.utils.durations import hours_to_float
 
 
 class _Client:
@@ -56,10 +56,16 @@ def use_client(monkeypatch):
         (None, 0.0),
         (2.5, 2.5),
         (3, 3.0),
+        ("2", 2.0),
+        ("1.25", 1.25),
+        ("P", 0.0),
+        ("nan-ish", 0.0),
+        ("nan", 0.0),
+        ("inf", 0.0),
     ],
 )
 def test_hours_to_float(value, expected):
-    assert _hours_to_float(value) == pytest.approx(expected)
+    assert hours_to_float(value) == pytest.approx(expected)
 
 
 async def test_durations_are_shown_as_hours_and_summed(use_client):

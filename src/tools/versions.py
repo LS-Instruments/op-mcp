@@ -86,7 +86,7 @@ async def create_version(
         if start_date:
             data["start_date"] = start_date
         if due_date:
-            data["due_date"] = due_date
+            data["end_date"] = due_date  # the client maps end_date to OpenProject's endDate
         if status:
             data["status"] = status
 

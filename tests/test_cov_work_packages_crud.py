@@ -419,15 +419,13 @@ async def test_activities_listing(monkeypatch):
         "    - a\n"
         "    - b\n"
         "    - c\n"
+        "    - ... and 1 more\n"
         "\n"
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="activity details are Formattable objects in API v3; the tool prints the dict repr",
-)
 async def test_activity_details_show_their_text(monkeypatch):
+    """Details are Formattable objects in API v3; the tool shows their text (#93)."""
     activity = {
         "id": 3,
         "_type": "Activity",
@@ -443,6 +441,35 @@ async def test_activity_details_show_their_text(monkeypatch):
     _use(monkeypatch, _Client(result={"_embedded": {"elements": [activity]}}))
     result = await wp.list_work_package_activities.fn(work_package_id=5)
     assert "    - Status changed from New to In progress\n" in result
+    assert "'format'" not in result
+
+
+def _formattable(raw):
+    return {"format": "custom", "raw": raw, "html": f"<p>{raw}</p>"}
+
+
+async def test_activity_details_beyond_three_are_counted(monkeypatch):
+    activity = {
+        "id": 4,
+        "_type": "Activity",
+        "createdAt": "2026-11-30T09:00:00Z",
+        "details": [_formattable(f"Change {i}") for i in range(1, 6)] + [_formattable("")],
+    }
+    _use(monkeypatch, _Client(result={"_embedded": {"elements": [activity]}}))
+    result = await wp.list_work_package_activities.fn(work_package_id=5)
+    assert [line for line in result.splitlines() if line.startswith("    - ")] == [
+        "    - Change 1",
+        "    - Change 2",
+        "    - Change 3",
+        "    - ... and 3 more",
+    ]
+
+
+async def test_plain_string_details_are_still_shown(monkeypatch):
+    activity = {"id": 5, "_type": "Activity", "details": ["Subject changed"]}
+    _use(monkeypatch, _Client(result={"_embedded": {"elements": [activity]}}))
+    result = await wp.list_work_package_activities.fn(work_package_id=5)
+    assert "    - Subject changed\n" in result
 
 
 # --- types / statuses / priorities ----------------------------------------------------

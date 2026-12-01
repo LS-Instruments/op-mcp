@@ -7,7 +7,7 @@ A comprehensive async client for OpenProject API v3 with proxy support.
 import os
 import json
 import logging
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Union
 from datetime import datetime
 import asyncio
 import aiohttp
@@ -150,20 +150,38 @@ class OpenProjectClient:
         logger.info("Testing API connection...")
         return await self._request("GET", "")
 
-    async def get_projects(self, filters: Optional[str] = None) -> Dict:
+    async def get_projects(
+        self,
+        filters: Optional[str] = None,
+        offset: Optional[int] = None,
+        page_size: Optional[int] = None,
+    ) -> Dict:
         """
-        Retrieve all projects.
+        Retrieve one page of projects.
+
+        Note that this returns a single page (OpenProject's default page size is
+        20). Use get_all_projects() when the complete list is needed.
 
         Args:
             filters: Optional JSON-encoded filter string
+            offset: Optional page number (OpenProject's ``offset`` is 1-based
+                and counts pages, not items)
+            page_size: Optional number of projects per page
 
         Returns:
-            Dict: API response containing projects
+            Dict: API response containing projects (``total`` is the size of
+            the whole collection, not of this page)
         """
         endpoint = "/projects"
+        query_params = []
         if filters:
-            encoded_filters = quote(filters)
-            endpoint += f"?filters={encoded_filters}"
+            query_params.append(f"filters={quote(filters)}")
+        if offset is not None:
+            query_params.append(f"offset={offset}")
+        if page_size is not None:
+            query_params.append(f"pageSize={page_size}")
+        if query_params:
+            endpoint += "?" + "&".join(query_params)
 
         result = await self._request("GET", endpoint)
 
@@ -174,6 +192,56 @@ class OpenProjectClient:
             result["_embedded"]["elements"] = []
 
         return result
+
+    async def get_all_projects(
+        self,
+        filters: Optional[str] = None,
+        max_items: int = 1000,
+        page_size: int = 100,
+    ) -> Dict:
+        """
+        Retrieve every project matching the filters, following pagination.
+
+        Args:
+            filters: Optional JSON-encoded filter string
+            max_items: Safety cap on the number of projects fetched
+            page_size: Projects requested per page
+
+        Returns:
+            Dict shaped like a collection response: ``_embedded.elements`` holds
+            the fetched projects, ``total`` the size of the whole collection as
+            reported by the API, and ``count`` the number fetched. ``count`` is
+            lower than ``total`` only when ``max_items`` was reached.
+        """
+        elements: List[Dict] = []
+        seen_ids = set()
+        total: Optional[int] = None
+        page = 1
+
+        while True:
+            result = await self.get_projects(
+                filters, offset=page, page_size=page_size
+            )
+            batch = result["_embedded"]["elements"]
+            if total is None:
+                total = result.get("total", len(batch))
+
+            new = [p for p in batch if p.get("id") not in seen_ids]
+            seen_ids.update(p.get("id") for p in new)
+            elements.extend(new)
+
+            # Stop on an empty page, a page with nothing new (the server ignored
+            # the offset), or once the collection or the safety cap is reached.
+            if not new or len(elements) >= min(total, max_items):
+                break
+            page += 1
+
+        elements = elements[:max_items]
+        return {
+            "_embedded": {"elements": elements},
+            "total": max(total or 0, len(elements)),
+            "count": len(elements),
+        }
 
     async def get_work_packages(
         self,
@@ -881,17 +949,19 @@ class OpenProjectClient:
         await self._request("DELETE", f"/projects/{project_id}")
         return True
 
-    async def get_project(self, project_id: int) -> Dict:
+    async def get_project(self, project_id: Union[int, str]) -> Dict:
         """
-        Retrieve a specific project by ID.
+        Retrieve a specific project by numeric ID or identifier.
 
         Args:
-            project_id: The project ID
+            project_id: The project ID, or the project identifier string
 
         Returns:
             Dict: Project data
         """
-        return await self._request("GET", f"/projects/{project_id}")
+        return await self._request(
+            "GET", f"/projects/{quote(str(project_id), safe='')}"
+        )
 
     async def get_subprojects(self, parent_id: int) -> Dict:
         """
@@ -907,7 +977,7 @@ class OpenProjectClient:
         filters = json.dumps([{
             "parent_id": {"operator": "=", "values": [str(parent_id)]}
         }])
-        return await self.get_projects(filters)
+        return await self.get_all_projects(filters)
 
     async def validate_parent_project(self, parent_id: int, child_id: Optional[int] = None) -> bool:
         """

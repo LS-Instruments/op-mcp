@@ -3,11 +3,40 @@
 from typing import List, Dict, Any, Optional
 
 
-def format_project_list(projects: List[Dict]) -> str:
+def format_project_label(project: Dict) -> str:
+    """One-line project label: bold name plus ID and identifier."""
+    label = f"**{project.get('name', 'Unnamed')}** (ID: {project.get('id')}"
+    if project.get('identifier'):
+        label += f", identifier: {project['identifier']}"
+    return label + ")"
+
+
+def project_list_header(
+    shown: int, total: Optional[int] = None, view: Optional[str] = None
+) -> str:
+    """Header line for a project list that never implies a truncated list is complete.
+
+    Args:
+        shown: Number of projects included in the output
+        total: Size of the whole collection as reported by the API
+        view: Optional view description appended to the header
+    """
+    suffix = f" in {view}" if view else ""
+    if total is not None and total > shown:
+        return (
+            f"⚠️ Showing {shown} of {total} project(s){suffix} -- the list is "
+            f"truncated. Narrow it with name_contains to find a specific project.\n\n"
+        )
+    return f"✅ Found {shown} project(s){suffix}:\n\n"
+
+
+def format_project_list(projects: List[Dict], total: Optional[int] = None) -> str:
     """Format project list with consistent styling.
 
     Args:
         projects: List of project dictionaries from API
+        total: Size of the whole collection as reported by the API. When it is
+            larger than len(projects), the header says the list is truncated.
 
     Returns:
         Formatted markdown string
@@ -15,9 +44,9 @@ def format_project_list(projects: List[Dict]) -> str:
     if not projects:
         return "No projects found."
 
-    text = f"✅ Found {len(projects)} project(s):\n\n"
+    text = project_list_header(len(projects), total)
     for project in projects:
-        text += f"- **{project.get('name', 'Unnamed')}** (ID: {project.get('id')})\n"
+        text += f"- {format_project_label(project)}\n"
         text += f"  Status: {'Active' if project.get('active') else 'Inactive'}\n"
         if project.get('description'):
             desc = project.get('description', {})

@@ -327,10 +327,12 @@ Test the OpenProject connection
 ```
 
 #### 2. `list_projects`
-List all projects you have access to.
+List all projects you have access to. The tool follows OpenProject's pagination, so the list is complete (up to a safety cap of 1000; if the cap is hit, the header says "Showing N of TOTAL" instead of implying completeness). Each project is shown with its ID **and identifier**, because names are not unique.
 
 **Parameters:**
 - `active_only` (boolean, optional): Show only active projects (default: true)
+- `show_hierarchy` (boolean, optional): Show parent/child structure (default: false)
+- `name_contains` (string, optional): Only projects whose name or identifier contains this text (case-insensitive)
 
 **Example:**
 ```
@@ -699,7 +701,7 @@ Delete a project.
 Get detailed information about a specific project.
 
 **Parameters:**
-- `project_id` (integer, required): Project ID
+- `project_id` (integer or string, required): Project ID, or the project identifier (e.g. `tasks`)
 
 #### 25. `create_membership`
 Create a new project membership.

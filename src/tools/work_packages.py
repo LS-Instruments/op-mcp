@@ -727,6 +727,34 @@ async def update_work_package(
 
 
 @mcp.tool
+async def get_work_package(
+    work_package_id: Annotated[
+        int, Field(gt=0, description="Work package ID to retrieve")
+    ],
+) -> str:
+    """Get the full details of a single work package by ID.
+
+    Unlike list/search tools (which return summaries), this returns the full
+    description plus project (with identifier), parent, version, assignee,
+    dates, progress and lock version -- read it before updating a work package.
+
+    Args:
+        work_package_id: ID of the work package
+
+    Returns:
+        Formatted work package details, or an error message
+    """
+    try:
+        client = get_client()
+        wp = await client.get_work_package(work_package_id)
+        return format_work_package_detail(wp)
+    except Exception as e:
+        return format_error(
+            f"Failed to get work package #{work_package_id}: {str(e)}"
+        )
+
+
+@mcp.tool
 async def delete_work_package(work_package_id: int) -> str:
     """Delete a work package (task).
 

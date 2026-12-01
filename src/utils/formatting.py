@@ -181,15 +181,38 @@ def format_work_package_detail(wp: Dict) -> str:
         text += f"**Priority**: {embedded['priority'].get('name', 'Unknown')}\n"
     if "project" in embedded:
         project = embedded['project']
-        text += f"**Project**: {project.get('name', 'Unknown')}\n"
+        project_text = f"{project.get('name', 'Unknown')} (ID: {project.get('id')}"
+        if project.get('identifier'):
+            project_text += f", identifier: {project['identifier']}"
+        text += f"**Project**: {project_text})\n"
+    elif (links.get("project") or {}).get("href"):
+        project_link = links["project"]
+        text += (
+            f"**Project**: {project_link.get('title', 'Unknown')} "
+            f"(ID: {_id_from_href(project_link['href'])})\n"
+        )
 
     # Assignee is in _links
     assignee_link = links.get("assignee")
-    if assignee_link:
+    if assignee_link and assignee_link.get("href"):
         assignee_name = assignee_link.get("title", "Unknown")
         text += f"**Assignee**: {assignee_name}\n"
     else:
         text += f"**Assignee**: Unassigned\n"
+
+    # Parent and version are in _links (href is null when unset)
+    parent_link = links.get("parent") or {}
+    if parent_link.get("href"):
+        text += (
+            f"**Parent**: #{_id_from_href(parent_link['href'])} "
+            f"{parent_link.get('title', '')}".rstrip() + "\n"
+        )
+    version_link = links.get("version") or {}
+    if version_link.get("href"):
+        text += (
+            f"**Version**: {version_link.get('title', 'Unknown')} "
+            f"(ID: {_id_from_href(version_link['href'])})\n"
+        )
 
     # Dates
     if wp.get('startDate'):
@@ -214,8 +237,15 @@ def format_work_package_detail(wp: Dict) -> str:
     # Progress
     if 'percentageDone' in wp:
         text += f"\n**Progress**: {wp['percentageDone']}%\n"
+    if 'lockVersion' in wp:
+        text += f"**Lock Version**: {wp['lockVersion']}\n"
 
     return text
+
+
+def _id_from_href(href: str) -> str:
+    """Return the trailing ID segment of an API href (/api/v3/x/42 -> '42')."""
+    return str(href).rstrip("/").split("/")[-1]
 
 
 def format_user_list(users: List[Dict]) -> str:

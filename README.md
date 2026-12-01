@@ -454,7 +454,7 @@ List all available work package statuses.
 List all available work package priorities.
 
 #### 12. `get_work_package`
-Get detailed information about a specific work package.
+Get the full details of a single work package: full description, type, status, priority, project (with ID and identifier), assignee, parent, version, dates, progress and lock version. List and search tools return only summaries, so read a work package with this tool before updating it.
 
 **Parameters:**
 - `work_package_id` (integer, required): Work package ID

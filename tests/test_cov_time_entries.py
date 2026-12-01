@@ -66,7 +66,11 @@ def _use(monkeypatch, fake):
 async def test_create_sends_payload_and_reports_details(monkeypatch):
     fake = _use(monkeypatch, _Client())
     result = await te.create_time_entry.fn(
-        work_package_id=101, hours=1.5, spent_on="2026-11-03", activity_id=3, comment="Alignment"
+        work_package_id=101,
+        hours=1.5,
+        spent_on="2026-11-03",
+        activity_id=3,
+        comment="Alignment",
     )
     assert fake.calls == [
         (
@@ -121,7 +125,12 @@ async def test_update_sends_only_given_fields(monkeypatch):
         (
             "update",
             501,
-            {"hours": "2.25", "spent_on": "2026-11-04", "activity_id": 4, "comment": ""},
+            {
+                "hours": "2.25",
+                "spent_on": "2026-11-04",
+                "activity_id": 4,
+                "comment": "",
+            },
         )
     ]
     assert result.startswith("✅ Time entry #501 updated successfully!\n\n")
@@ -132,12 +141,18 @@ async def test_update_sends_only_given_fields(monkeypatch):
 async def test_update_minimal_result(monkeypatch):
     _use(monkeypatch, _Client(result={}))
     result = await te.update_time_entry.fn(time_entry_id=7, spent_on="2026-11-04")
-    assert result == "✅ Time entry #7 updated successfully!\n\n**Hours**: 0.0\n**Date**: N/A\n"
+    assert (
+        result
+        == "✅ Time entry #7 updated successfully!\n\n**Hours**: 0.0\n**Date**: N/A\n"
+    )
 
 
 async def test_update_without_fields(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    assert await te.update_time_entry.fn(time_entry_id=7) == "❌ Error: No fields provided to update"
+    assert (
+        await te.update_time_entry.fn(time_entry_id=7)
+        == "❌ Error: No fields provided to update"
+    )
     assert fake.calls == []
 
 
@@ -159,12 +174,23 @@ async def test_delete(monkeypatch, client_kwargs, expected):
     [
         (lambda: te.list_time_entries.fn(), "Failed to list time entries"),
         (
-            lambda: te.create_time_entry.fn(work_package_id=1, hours=1, spent_on="2026-11-03", activity_id=3),
+            lambda: te.create_time_entry.fn(
+                work_package_id=1, hours=1, spent_on="2026-11-03", activity_id=3
+            ),
             "Failed to create time entry",
         ),
-        (lambda: te.update_time_entry.fn(time_entry_id=1, hours=1), "Failed to update time entry"),
-        (lambda: te.delete_time_entry.fn(time_entry_id=1), "Failed to delete time entry"),
-        (lambda: te.list_time_entry_activities.fn(project_id=3), "Failed to list time entry activities"),
+        (
+            lambda: te.update_time_entry.fn(time_entry_id=1, hours=1),
+            "Failed to update time entry",
+        ),
+        (
+            lambda: te.delete_time_entry.fn(time_entry_id=1),
+            "Failed to delete time entry",
+        ),
+        (
+            lambda: te.list_time_entry_activities.fn(project_id=3),
+            "Failed to list time entry activities",
+        ),
     ],
 )
 async def test_api_failure_is_reported(monkeypatch, call, prefix):

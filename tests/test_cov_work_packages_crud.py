@@ -160,7 +160,9 @@ async def test_create_minimal(monkeypatch):
 async def test_create_output_from_recorded_response(monkeypatch, version):
     body = _recorded(version, "work_package_created")
     _use(monkeypatch, _Client(result=body))
-    result = await wp.create_work_package.fn(project_id=1, subject=body["subject"], type_id=1)
+    result = await wp.create_work_package.fn(
+        project_id=1, subject=body["subject"], type_id=1
+    )
     assert result.startswith(f"✅ Work package #{body['id']} created successfully!")
     assert f"**Type**: {body['_embedded']['type']['name']}\n" in result
     assert f"**Status**: {body['_embedded']['status']['name']}\n" in result
@@ -210,7 +212,9 @@ async def test_update_sends_every_provided_field(monkeypatch):
 
 async def test_update_output_lists_resulting_fields(monkeypatch):
     _use(monkeypatch, _Client(current=dict(FULL_RESULT, subject="Old subject")))
-    result = await wp.update_work_package.fn(work_package_id=101, subject="Calibrate laser module")
+    result = await wp.update_work_package.fn(
+        work_package_id=101, subject="Calibrate laser module"
+    )
     assert result == (
         "✅ Work package #101 updated successfully!\n\n"
         "**Subject**: Calibrate laser module\n"
@@ -238,15 +242,22 @@ async def test_update_reports_unrequested_status_change(monkeypatch, version):
     after = json.loads(json.dumps(before))
     after["_links"]["status"] = {"href": "/api/v3/statuses/999", "title": "Rejected"}
     _use(monkeypatch, _Client(current=before, result=after))
-    result = await wp.update_work_package.fn(work_package_id=before["id"], subject="Renamed")
+    result = await wp.update_work_package.fn(
+        work_package_id=before["id"], subject="Renamed"
+    )
     status = before["_links"]["status"]
     old_id = status["href"].rstrip("/").split("/")[-1]
     assert "⚠️ Also changed by OpenProject (not requested):\n" in result
-    assert f"  - status: {status['title']} (ID: {old_id}) → Rejected (ID: 999)\n" in result
+    assert (
+        f"  - status: {status['title']} (ID: {old_id}) → Rejected (ID: 999)\n" in result
+    )
 
 
 async def test_update_requested_fields_are_not_reported_as_side_effects(monkeypatch):
-    before = {"_links": {"status": {"href": "/api/v3/statuses/1", "title": "New"}}, "dueDate": None}
+    before = {
+        "_links": {"status": {"href": "/api/v3/statuses/1", "title": "New"}},
+        "dueDate": None,
+    }
     after = {
         "id": 1,
         "subject": "x",
@@ -352,7 +363,14 @@ async def test_add_comment_passes_arguments_and_reports(monkeypatch):
         work_package_id=101, comment="Done with alignment", internal=True
     )
     assert fake.calls == [
-        ("comment", {"work_package_id": 101, "comment": "Done with alignment", "internal": True})
+        (
+            "comment",
+            {
+                "work_package_id": 101,
+                "comment": "Done with alignment",
+                "internal": True,
+            },
+        )
     ]
     assert result == (
         "✅ Comment added to work package #101 successfully!\n\n"
@@ -453,7 +471,8 @@ async def test_activity_details_beyond_three_are_counted(monkeypatch):
         "id": 4,
         "_type": "Activity",
         "createdAt": "2026-11-30T09:00:00Z",
-        "details": [_formattable(f"Change {i}") for i in range(1, 6)] + [_formattable("")],
+        "details": [_formattable(f"Change {i}") for i in range(1, 6)]
+        + [_formattable("")],
     }
     _use(monkeypatch, _Client(result={"_embedded": {"elements": [activity]}}))
     result = await wp.list_work_package_activities.fn(work_package_id=5)
@@ -503,7 +522,9 @@ async def test_list_types_passes_project(monkeypatch):
         ("list_priorities", "priorities_collection", "  ✓ Default priority\n"),
     ],
 )
-async def test_reference_lists_from_recorded_responses(monkeypatch, version, tool, fixture, default_mark):
+async def test_reference_lists_from_recorded_responses(
+    monkeypatch, version, tool, fixture, default_mark
+):
     body = _recorded(version, fixture)
     _use(monkeypatch, _Client(result=body))
     result = await getattr(wp, tool).fn()
@@ -513,9 +534,13 @@ async def test_reference_lists_from_recorded_responses(monkeypatch, version, too
         assert f"- **{element['name']}** (ID: {element['id']})\n" in result
     assert result.count(default_mark) == sum(1 for e in elements if e.get("isDefault"))
     if tool == "list_statuses":
-        assert result.count("  ✓ Closed status\n") == sum(1 for e in elements if e.get("isClosed"))
+        assert result.count("  ✓ Closed status\n") == sum(
+            1 for e in elements if e.get("isClosed")
+        )
     if tool == "list_types":
-        assert result.count("  ✓ Milestone\n") == sum(1 for e in elements if e.get("isMilestone"))
+        assert result.count("  ✓ Milestone\n") == sum(
+            1 for e in elements if e.get("isMilestone")
+        )
 
 
 # --- get_work_package_allowed_values: remaining branches ---------------------------
@@ -540,13 +565,20 @@ class _FormClient:
 async def test_allowed_values_requires_a_target(monkeypatch):
     _use(monkeypatch, _FormClient({}))
     result = await wp.get_work_package_allowed_values.fn()
-    assert result == "❌ Error: Provide work_package_id, or project_id for a new work package"
+    assert (
+        result
+        == "❌ Error: Provide work_package_id, or project_id for a new work package"
+    )
 
 
 async def test_allowed_values_status_preview_plain_values_and_bare_errors(monkeypatch):
     form = {
         "_embedded": {
-            "payload": {"_links": {"status": {"href": "/api/v3/statuses/7", "title": "In progress"}}},
+            "payload": {
+                "_links": {
+                    "status": {"href": "/api/v3/statuses/7", "title": "In progress"}
+                }
+            },
             "schema": {
                 "status": {"type": "Status", "name": "Status", "writable": True},
                 "scheduleMode": {
@@ -574,7 +606,10 @@ async def test_allowed_values_status_preview_plain_values_and_bare_errors(monkey
     )
     assert fake.form_calls == [{"status_id": 7}]
     assert "with proposed changes: status_id=7" in result
-    assert "New (ID: 1) → **In progress (ID: 7)** after the change (allowed statuses below" in result
+    assert (
+        "New (ID: 1) → **In progress (ID: 7)** after the change (allowed statuses below"
+        in result
+    )
     assert "  Allowed (2): manual, automatic\n" in result
     assert "  - status: Status is invalid.\n" in result
     assert "  - status: Invalid value (attribute: status)\n" in result
@@ -593,15 +628,33 @@ async def test_allowed_values_failure_is_reported(monkeypatch):
 @pytest.mark.parametrize(
     "call, prefix",
     [
-        (lambda: wp.create_work_package.fn(project_id=1, subject="s", type_id=1), "Failed to create work package"),
-        (lambda: wp.delete_work_package.fn(work_package_id=1), "Failed to delete work package"),
+        (
+            lambda: wp.create_work_package.fn(project_id=1, subject="s", type_id=1),
+            "Failed to create work package",
+        ),
+        (
+            lambda: wp.delete_work_package.fn(work_package_id=1),
+            "Failed to delete work package",
+        ),
         (lambda: wp.list_types.fn(), "Failed to list work package types"),
         (lambda: wp.list_statuses.fn(), "Failed to list work package statuses"),
         (lambda: wp.list_priorities.fn(), "Failed to list work package priorities"),
-        (lambda: wp.assign_work_package.fn(work_package_id=1, assignee_id=2), "Failed to assign work package"),
-        (lambda: wp.unassign_work_package.fn(work_package_id=1), "Failed to unassign work package"),
-        (lambda: wp.add_work_package_comment.fn(work_package_id=1, comment="c"), "Failed to add comment"),
-        (lambda: wp.list_work_package_activities.fn(work_package_id=1), "Failed to list activities"),
+        (
+            lambda: wp.assign_work_package.fn(work_package_id=1, assignee_id=2),
+            "Failed to assign work package",
+        ),
+        (
+            lambda: wp.unassign_work_package.fn(work_package_id=1),
+            "Failed to unassign work package",
+        ),
+        (
+            lambda: wp.add_work_package_comment.fn(work_package_id=1, comment="c"),
+            "Failed to add comment",
+        ),
+        (
+            lambda: wp.list_work_package_activities.fn(work_package_id=1),
+            "Failed to list activities",
+        ),
     ],
 )
 async def test_api_failure_is_reported(monkeypatch, call, prefix):

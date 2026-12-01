@@ -174,9 +174,7 @@ async def get_work_package_metadata(project_id: Optional[int] = None) -> str:
     """Fetch all metadata in parallel (3x faster)."""
     # Parallel execution
     types_result, statuses_result, priorities_result = await asyncio.gather(
-        client.get_types(project_id),
-        client.get_statuses(),
-        client.get_priorities()
+        client.get_types(project_id), client.get_statuses(), client.get_priorities()
     )
     # ... format combined response
 ```

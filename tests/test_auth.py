@@ -28,7 +28,12 @@ def _app():
 
 @pytest.mark.parametrize(
     "headers",
-    [{}, {"Authorization": "Bearer wrong"}, {"X-API-Key": "wrong"}, {"Authorization": "Basic alice-key"}],
+    [
+        {},
+        {"Authorization": "Bearer wrong"},
+        {"X-API-Key": "wrong"},
+        {"Authorization": "Basic alice-key"},
+    ],
 )
 def test_rejects_missing_or_invalid_keys(headers):
     response = _app().post("/mcp", headers=headers)
@@ -52,7 +57,9 @@ def test_accepts_valid_keys_and_records_user(headers, user):
 
 
 def test_key_parsing(monkeypatch):
-    monkeypatch.setenv("MCP_API_KEYS", " alice-key : Alice , bad-entry, :NoKey, bob-key:Bob")
+    monkeypatch.setenv(
+        "MCP_API_KEYS", " alice-key : Alice , bad-entry, :NoKey, bob-key:Bob"
+    )
     assert load_api_keys_from_env() == KEYS
     assert extract_bearer_token("Bearer  tok ") == "tok"
     assert extract_bearer_token("Bearer") is None
@@ -81,6 +88,8 @@ def test_real_mcp_http_app_is_protected(monkeypatch):
     app = mcp.http_app(middleware=network_transport_middleware())
     with TestClient(app) as client:
         denied = client.post("/mcp/", json={})
-        allowed = client.post("/mcp/", json={}, headers={"Authorization": "Bearer alice-key"})
+        allowed = client.post(
+            "/mcp/", json={}, headers={"Authorization": "Bearer alice-key"}
+        )
     assert denied.status_code == 401
     assert allowed.status_code != 401

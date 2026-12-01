@@ -21,7 +21,10 @@ def _pager(items=ITEMS, calls=None):
         if calls is not None:
             calls.append((page, size))
         start = (page - 1) * size
-        return {"total": len(items), "_embedded": {"elements": items[start : start + size]}}
+        return {
+            "total": len(items),
+            "_embedded": {"elements": items[start : start + size]},
+        }
 
     return fetch_page
 
@@ -92,26 +95,39 @@ class _WpClient:
     def __init__(self):
         self.offsets = []
 
-    async def get_work_packages(self, project_id=None, filters=None, offset=None, page_size=None):
+    async def get_work_packages(
+        self, project_id=None, filters=None, offset=None, page_size=None
+    ):
         self.offsets.append(offset)
         start = (offset - 1) * page_size
-        return {"total": 45, "_embedded": {"elements": [
-            {"id": i, "subject": f"WP {i}", "_embedded": {}, "_links": {}}
-            for i in range(start + 1, min(start + page_size, 45) + 1)
-        ]}}
+        return {
+            "total": 45,
+            "_embedded": {
+                "elements": [
+                    {"id": i, "subject": f"WP {i}", "_embedded": {}, "_links": {}}
+                    for i in range(start + 1, min(start + page_size, 45) + 1)
+                ]
+            },
+        }
 
     async def list_work_package_children(self, parent_id, offset=None, page_size=None):
         return await self.get_work_packages(offset=offset, page_size=page_size)
 
     async def get_news(self, filters=None, sort_by=None, offset=None, page_size=None):
         self.offsets.append(offset)
-        return {"total": 45, "_embedded": {"elements": [
-            {"id": 1, "title": "N", "_links": {}, "_embedded": {}}
-        ]}}
+        return {
+            "total": 45,
+            "_embedded": {
+                "elements": [{"id": 1, "title": "N", "_links": {}, "_embedded": {}}]
+            },
+        }
 
     async def get_sprints(self, project_id=None, offset=None, page_size=None):
         self.offsets.append(offset)
-        return {"total": 45, "_embedded": {"elements": [{"id": 1, "name": "S", "_links": {}}]}}
+        return {
+            "total": 45,
+            "_embedded": {"elements": [{"id": 1, "name": "S", "_links": {}}]},
+        }
 
 
 async def test_list_work_packages_second_page(monkeypatch):
@@ -131,7 +147,9 @@ async def test_search_and_children_and_news_and_sprints_use_page_numbers(monkeyp
         monkeypatch.setattr(module, "get_client", lambda: fake)
 
     await wp.search_work_packages.fn(query="x", offset=40, page_size=20)
-    await hierarchy.list_work_package_children.fn(work_package_id=1, offset=20, page_size=20)
+    await hierarchy.list_work_package_children.fn(
+        work_package_id=1, offset=20, page_size=20
+    )
     await news.list_news.fn(offset=40, page_size=20)
     await sprints.list_sprints.fn(offset=20, page_size=20)
 

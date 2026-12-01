@@ -28,7 +28,7 @@ class FakeClient:
         start = (offset - 1) * page_size
         return {
             "total": len(self.children),
-            "_embedded": {"elements": self.children[start:start + page_size]},
+            "_embedded": {"elements": self.children[start : start + page_size]},
         }
 
 
@@ -50,10 +50,13 @@ def child(i):
 
 
 async def test_set_parent(use):
-    fake = use(updated={
-        "id": 102, "subject": "Write release notes",
-        "_embedded": {"parent": {"id": 101, "subject": "Calibrate laser module"}},
-    })
+    fake = use(
+        updated={
+            "id": 102,
+            "subject": "Write release notes",
+            "_embedded": {"parent": {"id": 101, "subject": "Calibrate laser module"}},
+        }
+    )
 
     text = await hierarchy.set_work_package_parent.fn(child_id=102, parent_id=101)
 
@@ -129,12 +132,18 @@ async def test_list_children_invalid_window_is_an_error(use, kwargs):
 @pytest.mark.parametrize(
     "call,message",
     [
-        (lambda: hierarchy.set_work_package_parent.fn(child_id=1, parent_id=2),
-         "Failed to set parent"),
-        (lambda: hierarchy.remove_work_package_parent.fn(work_package_id=1),
-         "Failed to remove parent"),
-        (lambda: hierarchy.list_work_package_children.fn(work_package_id=1),
-         "Failed to list children"),
+        (
+            lambda: hierarchy.set_work_package_parent.fn(child_id=1, parent_id=2),
+            "Failed to set parent",
+        ),
+        (
+            lambda: hierarchy.remove_work_package_parent.fn(work_package_id=1),
+            "Failed to remove parent",
+        ),
+        (
+            lambda: hierarchy.list_work_package_children.fn(work_package_id=1),
+            "Failed to list children",
+        ),
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):

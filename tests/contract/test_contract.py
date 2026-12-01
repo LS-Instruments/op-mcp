@@ -38,7 +38,9 @@ def version(request):
 
 
 def test_fixtures_exist_for_every_supported_major():
-    supported = list(range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1))
+    supported = list(
+        range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1)
+    )
     assert [int(v) for v in VERSIONS] == supported, (
         "record fixtures for every supported major (Record contract fixtures workflow)"
     )
@@ -60,7 +62,9 @@ def test_work_package_detail(version):
     assert wp["_embedded"]["status"]["name"] in text
     assert wp["_embedded"]["type"]["name"] in text
     assert wp["_embedded"]["project"]["name"] in text
-    assert "**Assignee**: Unassigned" in text  # fresh work package: assignee href null (#77)
+    assert (
+        "**Assignee**: Unassigned" in text
+    )  # fresh work package: assignee href null (#77)
 
 
 def test_work_package_list(version):
@@ -133,7 +137,9 @@ ERRORS = [
 
 
 @pytest.mark.parametrize("name,identifier,attribute", ERRORS)
-def test_error_messages_keep_message_identifier_and_attribute(version, name, identifier, attribute):
+def test_error_messages_keep_message_identifier_and_attribute(
+    version, name, identifier, attribute
+):
     recorded = load(version, name)
     body = recorded["body"]
     message = OpenProjectClient("https://op.test", "k")._format_error_message(
@@ -197,7 +203,9 @@ async def test_allowed_values_from_a_real_form(version, monkeypatch):
             return {"total": 0, "_embedded": {"elements": []}}
 
     monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.get_work_package_allowed_values.fn(work_package_id=wp["id"])
+    text = await work_packages.get_work_package_allowed_values.fn(
+        work_package_id=wp["id"]
+    )
     assert not text.startswith("❌"), text
     assert f"**Status** (`status`): {wp['_embedded']['status']['name']}" in text
     assert "Allowed (" in text

@@ -58,8 +58,11 @@ class _FakeClient:
 
     async def update_news(self, news_id, data):
         self._record("update_news", news_id, data)
-        return {"id": news_id, "title": data.get("title", "Old Title"),
-                "summary": data.get("summary", "Old summary")}
+        return {
+            "id": news_id,
+            "title": data.get("title", "Old Title"),
+            "summary": data.get("summary", "Old summary"),
+        }
 
     async def delete_news(self, news_id):
         self._record("delete_news", news_id)
@@ -102,7 +105,9 @@ def test_create_input_accepts_max_length_title():
 @pytest.mark.parametrize(
     "overrides",
     [
-        pytest.param({"summary": None, "description": None}, id="missing-summary-and-description"),
+        pytest.param(
+            {"summary": None, "description": None}, id="missing-summary-and-description"
+        ),
         pytest.param({"title": "A" * 256}, id="title-too-long"),
         pytest.param({"title": ""}, id="title-empty"),
         pytest.param({"summary": ""}, id="summary-empty"),
@@ -117,7 +122,9 @@ def test_create_input_rejects_invalid_data(overrides):
 
 
 def test_update_input_allows_partial_updates():
-    model = validate_args(news_module.update_news, news_id=10, description="New description only")
+    model = validate_args(
+        news_module.update_news, news_id=10, description="New description only"
+    )
     assert model.news_id == 10
     assert model.title is None
     assert model.summary is None
@@ -179,8 +186,12 @@ def test_format_news_list_defaults_for_missing_links():
 
 
 def test_format_news_detail():
-    item = _news(5, "Detailed News Entry", summary="Short summary here",
-                 description={"raw": "# Main Content\n\nThis is the full content"})
+    item = _news(
+        5,
+        "Detailed News Entry",
+        summary="Short summary here",
+        description={"raw": "# Main Content\n\nThis is the full content"},
+    )
     result = format_news_detail(item)
     assert result.startswith("📰 News Entry #5\n\n# Detailed News Entry\n\n")
     assert "**Project**: My Project\n" in result
@@ -209,7 +220,7 @@ async def test_list_news_formats_entries_and_builds_query(use_client):
 
     assert result.startswith("📰 News List (1 item):")
     assert "Test News" in result
-    (name, _, kwargs), = client.calls
+    ((name, _, kwargs),) = client.calls
     assert name == "get_news"
     assert json.loads(kwargs["filters"]) == [
         {"project_id": {"operator": "=", "values": ["1"]}}
@@ -245,16 +256,25 @@ async def test_create_news_sends_fields_and_reports_id(use_client):
     client = use_client(_FakeClient())
 
     result = await news_module.create_news.fn(
-        project_id=1, title="New News Entry",
-                              summary="Summary", description="Content"
+        project_id=1, title="New News Entry", summary="Summary", description="Content"
     )
 
     assert result.startswith("✅ News entry created successfully!")
     assert "**ID**: 10" in result
     assert "**Title**: New News Entry" in result
     assert client.calls == [
-        ("create_news", ({"project": 1, "title": "New News Entry",
-                          "summary": "Summary", "description": "Content"},), {})
+        (
+            "create_news",
+            (
+                {
+                    "project": 1,
+                    "title": "New News Entry",
+                    "summary": "Summary",
+                    "description": "Content",
+                },
+            ),
+            {},
+        )
     ]
 
 
@@ -272,9 +292,7 @@ async def test_get_news_returns_detail(use_client):
 async def test_update_news_sends_only_provided_fields(use_client):
     client = use_client(_FakeClient())
 
-    result = await news_module.update_news.fn(
-        news_id=5, title="Updated Title"
-    )
+    result = await news_module.update_news.fn(news_id=5, title="Updated Title")
 
     assert result.startswith("✅ News entry #5 updated successfully!")
     assert "**Title**: Updated Title" in result
@@ -285,9 +303,7 @@ async def test_update_news_sends_only_provided_fields(use_client):
 async def test_update_news_shows_summary_when_updated(use_client):
     use_client(_FakeClient())
 
-    result = await news_module.update_news.fn(
-        news_id=5, summary="New summary"
-    )
+    result = await news_module.update_news.fn(news_id=5, summary="New summary")
 
     assert "**Summary**: New summary..." in result
 
@@ -313,15 +329,29 @@ async def test_delete_news(use_client):
 @pytest.mark.parametrize(
     "call, prefix",
     [
-        pytest.param(lambda: news_module.list_news.fn(), "Failed to list news", id="list"),
-        pytest.param(lambda: news_module.get_news.fn(news_id=5), "Failed to get news entry", id="get"),
-        pytest.param(lambda: news_module.create_news.fn(**_VALID_CREATE), "Failed to create news", id="create"),
+        pytest.param(
+            lambda: news_module.list_news.fn(), "Failed to list news", id="list"
+        ),
+        pytest.param(
+            lambda: news_module.get_news.fn(news_id=5),
+            "Failed to get news entry",
+            id="get",
+        ),
+        pytest.param(
+            lambda: news_module.create_news.fn(**_VALID_CREATE),
+            "Failed to create news",
+            id="create",
+        ),
         pytest.param(
             lambda: news_module.update_news.fn(news_id=5, title="t"),
             "Failed to update news",
             id="update",
         ),
-        pytest.param(lambda: news_module.delete_news.fn(news_id=5), "Failed to delete news", id="delete"),
+        pytest.param(
+            lambda: news_module.delete_news.fn(news_id=5),
+            "Failed to delete news",
+            id="delete",
+        ),
     ],
 )
 async def test_api_errors_are_returned_as_error_messages(use_client, call, prefix):

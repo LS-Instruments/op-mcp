@@ -26,6 +26,8 @@ if __name__ == "__main__":
     print("🚀 Starting OpenProject MCP Server (HTTP)")
     print(f"   Host: {host}")
     print(f"   Port: {port}")
-    print(f"   Authentication: {'API keys' if middleware else 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}")
+    print(
+        f"   Authentication: {'API keys' if middleware else 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}"
+    )
 
     mcp.run(transport="http", host=host, port=port, middleware=middleware)

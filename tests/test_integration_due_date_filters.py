@@ -53,23 +53,34 @@ async def test_overdue_and_open_ended_due_date_filters(openproject_target):
     try:
         for label, due_date in due.items():
             text = await create_work_package.fn(
-                project_id=pid, subject=f"{marker} {label}", type_id=tid, due_date=due_date
+                project_id=pid,
+                subject=f"{marker} {label}",
+                type_id=tid,
+                due_date=due_date,
             )
             assert "created successfully" in text.lower(), text
             created.append(_wp_id(text))
 
-        overdue = await list_work_packages.fn(project_id=pid, overdue_only=True, page_size=100)
+        overdue = await list_work_packages.fn(
+            project_id=pid, overdue_only=True, page_size=100
+        )
         assert _listed(overdue, marker) == {"before-2000", "yesterday"}, overdue
 
-        overdue_tool = await list_overdue_work_packages.fn(project_id=pid, page_size=100)
-        assert _listed(overdue_tool, marker) == {"before-2000", "yesterday"}, overdue_tool
+        overdue_tool = await list_overdue_work_packages.fn(
+            project_id=pid, page_size=100
+        )
+        assert _listed(overdue_tool, marker) == {"before-2000", "yesterday"}, (
+            overdue_tool
+        )
 
         before = await list_work_packages.fn(
             project_id=pid, due_before=due["today"], page_size=100
         )
         assert _listed(before, marker) == {"before-2000", "yesterday", "today"}, before
 
-        after = await list_work_packages.fn(project_id=pid, due_after=due["today"], page_size=100)
+        after = await list_work_packages.fn(
+            project_id=pid, due_after=due["today"], page_size=100
+        )
         assert _listed(after, marker) == {"today", "tomorrow", "after-2099"}, after
     finally:
         for wp_id in created:

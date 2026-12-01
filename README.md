@@ -377,10 +377,13 @@ Remove a kept container with `docker rm -f op-mcp-test-17.9.8`. The harness live
 ### Linting and Type Checks
 
 ```bash
+uv run ruff format .       # format the code; CI checks it (ruff format --check)
 uv run ruff check .        # blocking in CI
 uv run mypy                # strict, blocking in CI
-uv run pre-commit install  # optional: run ruff on every commit
+uv run pre-commit install  # optional: run ruff format and ruff check on every commit
 ```
+
+The commit that reformatted the code is listed in `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so `git blame` skips it (GitHub does this automatically).
 
 CI (GitHub Actions) runs all of these on every pull request.
 

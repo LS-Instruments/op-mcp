@@ -66,7 +66,9 @@ class WorkPackagesGateway(Transport):
         Returns:
             Dict: Work package data
         """
-        return cast(WorkPackage, await self._request("GET", f"/work_packages/{work_package_id}"))
+        return cast(
+            WorkPackage, await self._request("GET", f"/work_packages/{work_package_id}")
+        )
 
     async def create_work_package(self, data: Dict[str, Any]) -> WorkPackage:
         """
@@ -188,9 +190,7 @@ class WorkPackagesGateway(Transport):
             if data["parent_id"] is None:
                 links["parent"] = {"href": None}  # remove parent
             else:
-                links["parent"] = {
-                    "href": f"/api/v3/work_packages/{data['parent_id']}"
-                }
+                links["parent"] = {"href": f"/api/v3/work_packages/{data['parent_id']}"}
 
         # Date fields (ISO 8601 format: YYYY-MM-DD)
         for key in ("startDate", "dueDate", "date"):
@@ -230,12 +230,15 @@ class WorkPackagesGateway(Transport):
         Returns:
             Dict: Updated work package data
         """
-        return cast(WorkPackage, await self._patch_with_lock(
-            f"/work_packages/{work_package_id}",
-            lambda: self.get_work_package(work_package_id),
-            self._build_wp_payload(data),
-            current=current,
-        ))
+        return cast(
+            WorkPackage,
+            await self._patch_with_lock(
+                f"/work_packages/{work_package_id}",
+                lambda: self.get_work_package(work_package_id),
+                self._build_wp_payload(data),
+                current=current,
+            ),
+        )
 
     async def get_work_package_form(
         self,
@@ -314,12 +317,7 @@ class WorkPackagesGateway(Transport):
         Returns:
             Dict: API response containing the created activity
         """
-        payload: Dict[str, Any] = {
-            "comment": {
-                "format": "markdown",
-                "raw": comment
-            }
-        }
+        payload: Dict[str, Any] = {"comment": {"format": "markdown", "raw": comment}}
 
         if internal:
             payload["internal"] = internal
@@ -360,11 +358,14 @@ class WorkPackagesGateway(Transport):
         payload = {
             "_links": {"parent": {"href": f"/api/v3/work_packages/{parent_id}"}},
         }
-        return cast(WorkPackage, await self._patch_with_lock(
-            f"/work_packages/{work_package_id}",
-            lambda: self.get_work_package(work_package_id),
-            payload,
-        ))
+        return cast(
+            WorkPackage,
+            await self._patch_with_lock(
+                f"/work_packages/{work_package_id}",
+                lambda: self.get_work_package(work_package_id),
+                payload,
+            ),
+        )
 
     async def remove_work_package_parent(self, work_package_id: int) -> WorkPackage:
         """
@@ -377,11 +378,14 @@ class WorkPackagesGateway(Transport):
             Dict: Updated work package data
         """
         payload = {"_links": {"parent": None}}
-        return cast(WorkPackage, await self._patch_with_lock(
-            f"/work_packages/{work_package_id}",
-            lambda: self.get_work_package(work_package_id),
-            payload,
-        ))
+        return cast(
+            WorkPackage,
+            await self._patch_with_lock(
+                f"/work_packages/{work_package_id}",
+                lambda: self.get_work_package(work_package_id),
+                payload,
+            ),
+        )
 
     async def list_work_package_children(
         self,

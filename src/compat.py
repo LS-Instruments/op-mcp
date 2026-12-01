@@ -40,9 +40,10 @@ Version = Tuple[int, ...]
 
 
 def parse_version(text: Optional[str]) -> Optional[Version]:
-    """"17.9.8" -> (17, 9, 8); None for missing or unparseable values."""
+    """ "17.9.8" -> (17, 9, 8); None for missing or unparseable values."""
     numbers = re.findall(r"\d+", text or "")
     return tuple(int(n) for n in numbers[:3]) if numbers else None
+
 
 _CACHE_ATTR = "_compat_cache"
 
@@ -153,7 +154,9 @@ async def require(client: Any, feature: str) -> None:
         )
 
 
-async def explain_unavailable(client: Any, feature: str, exc: Exception) -> Optional[str]:
+async def explain_unavailable(
+    client: Any, feature: str, exc: Exception
+) -> Optional[str]:
     """A clear message for a 404 that likely means ``feature`` is missing, else None.
 
     Fallback for when the version is unknown: OpenProject hides ``coreVersion``
@@ -190,7 +193,9 @@ def _time_entry_wp_filters(variant: str, work_package_id: int) -> List[Dict[str,
             {"entity_type": {"operator": "=", "values": ["WorkPackage"]}},
             {"entity_id": {"operator": "=", "values": [str(work_package_id)]}},
         ]
-    return [{"work_package": {"operator": "=", "values": [str(work_package_id)]}}]  # 14-15
+    return [
+        {"work_package": {"operator": "=", "values": [str(work_package_id)]}}
+    ]  # 14-15
 
 
 async def get_time_entries_for_work_package(
@@ -220,7 +225,9 @@ async def get_time_entries_for_work_package(
     for variant in variants:
         filters = _time_entry_wp_filters(variant, work_package_id) + other_filters
         try:
-            result: Collection[TimeEntry] = await client.get_time_entries(json.dumps(filters))
+            result: Collection[TimeEntry] = await client.get_time_entries(
+                json.dumps(filters)
+            )
         except Exception as exc:
             if not _is_rejected_query(exc):
                 raise

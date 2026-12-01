@@ -31,7 +31,9 @@ class TimeEntriesGateway(Transport):
             encoded_filters = quote(filters)
             endpoint += f"?filters={encoded_filters}"
 
-        return cast(Collection[TimeEntry], await self._get_all_pages(endpoint, max_items))
+        return cast(
+            Collection[TimeEntry], await self._get_all_pages(endpoint, max_items)
+        )
 
     async def create_time_entry(self, data: Dict[str, Any]) -> TimeEntry:
         """
@@ -68,13 +70,13 @@ class TimeEntriesGateway(Transport):
         if "user_id" in data:
             if "_links" not in payload:
                 payload["_links"] = {}
-            payload["_links"]["user"] = {
-                "href": f"/api/v3/users/{data['user_id']}"
-            }
+            payload["_links"]["user"] = {"href": f"/api/v3/users/{data['user_id']}"}
 
         return cast(TimeEntry, await self._request("POST", "/time_entries", payload))
 
-    async def update_time_entry(self, time_entry_id: int, data: Dict[str, Any]) -> TimeEntry:
+    async def update_time_entry(
+        self, time_entry_id: int, data: Dict[str, Any]
+    ) -> TimeEntry:
         """
         Update an existing time entry.
 
@@ -101,11 +103,14 @@ class TimeEntriesGateway(Transport):
                 "href": f"/api/v3/time_entries/activities/{data['activity_id']}"
             }
 
-        return cast(TimeEntry, await self._patch_with_lock(
-            f"/time_entries/{time_entry_id}",
-            lambda: self._request("GET", f"/time_entries/{time_entry_id}"),
-            payload,
-        ))
+        return cast(
+            TimeEntry,
+            await self._patch_with_lock(
+                f"/time_entries/{time_entry_id}",
+                lambda: self._request("GET", f"/time_entries/{time_entry_id}"),
+                payload,
+            ),
+        )
 
     async def delete_time_entry(self, time_entry_id: int) -> bool:
         """

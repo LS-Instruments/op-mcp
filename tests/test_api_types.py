@@ -51,7 +51,9 @@ def _check(value, hint, path):
         if origin is not None:  # a generic like Collection[WorkPackage]: bind T
             bound = dict(zip(origin.__parameters__, args))
             hints = {k: _bind(v, bound) for k, v in hints.items()}
-        return 1 + sum(_check(value[k], hints[k], f"{path}.{k}") for k in hints if k in value)
+        return 1 + sum(
+            _check(value[k], hints[k], f"{path}.{k}") for k in hints if k in value
+        )
     if origin in (list, typing.List):
         assert isinstance(value, list), f"{path}: expected a list, got {value!r}"
         return 1 + sum(_check(v, args[0], f"{path}[{i}]") for i, v in enumerate(value))
@@ -62,7 +64,9 @@ def _check(value, hint, path):
         assert isinstance(value, bool), f"{path}: expected bool, got {value!r}"
         return 1
     if hint is int:
-        assert isinstance(value, int) and not isinstance(value, bool), f"{path}: {value!r}"
+        assert isinstance(value, int) and not isinstance(value, bool), (
+            f"{path}: {value!r}"
+        )
         return 1
     assert isinstance(value, hint), f"{path}: expected {hint.__name__}, got {value!r}"
     return 1

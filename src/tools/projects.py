@@ -104,7 +104,9 @@ def _format_project_hierarchy(projects: list[Any], total: Optional[int] = None) 
         shown.add(project.get("id"))
         prefix = "  " * indent
         text = f"{prefix}- {format_project_label(project)}\n"
-        text += f"{prefix}  Status: {'Active' if project.get('active') else 'Inactive'}\n"
+        text += (
+            f"{prefix}  Status: {'Active' if project.get('active') else 'Inactive'}\n"
+        )
         parent_id = _parent_id(project)
         if indent == 0 and parent_id is not None:
             text += f"{prefix}  Parent: project {parent_id} (not in this list)\n"
@@ -154,18 +156,18 @@ async def get_project(
         text += f"**Status**: {'Active' if project.get('active') else 'Inactive'}\n"
         text += f"**Public**: {'Yes' if project.get('public') else 'No'}\n"
 
-        if project.get('description'):
-            desc = project['description']
+        if project.get("description"):
+            desc = project["description"]
             if isinstance(desc, dict):
-                desc_text = desc.get('raw', '')
+                desc_text = desc.get("raw", "")
             else:
                 desc_text = str(desc)
             if desc_text:
                 text += f"\n**Description**:\n{desc_text}\n"
 
-        if project.get('createdAt'):
+        if project.get("createdAt"):
             text += f"\n**Created**: {project['createdAt']}\n"
-        if project.get('updatedAt'):
+        if project.get("updatedAt"):
             text += f"**Updated**: {project['updatedAt']}\n"
 
         return text
@@ -176,12 +178,27 @@ async def get_project(
 
 @mcp.tool
 async def create_project(
-    name: Annotated[str, Field(description="Project name", min_length=1, max_length=255)],
-    identifier: Annotated[str, Field(description="Project identifier (lowercase, no spaces)", min_length=1, max_length=100)],
-    description: Annotated[Optional[str], Field(description="Project description")] = None,
-    public: Annotated[Optional[bool], Field(description="Whether project is public")] = None,
+    name: Annotated[
+        str, Field(description="Project name", min_length=1, max_length=255)
+    ],
+    identifier: Annotated[
+        str,
+        Field(
+            description="Project identifier (lowercase, no spaces)",
+            min_length=1,
+            max_length=100,
+        ),
+    ],
+    description: Annotated[
+        Optional[str], Field(description="Project description")
+    ] = None,
+    public: Annotated[
+        Optional[bool], Field(description="Whether project is public")
+    ] = None,
     status: Annotated[Optional[str], Field(description="Project status")] = None,
-    parent_id: Annotated[Optional[int], Field(description="Parent project ID for sub-projects", gt=0)] = None,
+    parent_id: Annotated[
+        Optional[int], Field(description="Parent project ID for sub-projects", gt=0)
+    ] = None,
 ) -> str:
     """Create a new project.
 
@@ -231,10 +248,23 @@ async def create_project(
 @mcp.tool
 async def add_subproject(
     parent_id: Annotated[int, Field(description="Parent project ID", gt=0)],
-    name: Annotated[str, Field(description="Subproject name", min_length=1, max_length=255)],
-    identifier: Annotated[str, Field(description="Subproject identifier (lowercase, no spaces)", min_length=1, max_length=100)],
-    description: Annotated[Optional[str], Field(description="Subproject description")] = None,
-    public: Annotated[Optional[bool], Field(description="Whether subproject is public")] = None,
+    name: Annotated[
+        str, Field(description="Subproject name", min_length=1, max_length=255)
+    ],
+    identifier: Annotated[
+        str,
+        Field(
+            description="Subproject identifier (lowercase, no spaces)",
+            min_length=1,
+            max_length=100,
+        ),
+    ],
+    description: Annotated[
+        Optional[str], Field(description="Subproject description")
+    ] = None,
+    public: Annotated[
+        Optional[bool], Field(description="Whether subproject is public")
+    ] = None,
 ) -> str:
     """Add a subproject to an existing project.
 
@@ -259,10 +289,12 @@ async def add_subproject(
         # Validate parent project exists and is active
         try:
             parent_project = await client.get_project(parent_id)
-            if not parent_project.get('active', False):
+            if not parent_project.get("active", False):
                 return format_error(f"Parent project #{parent_id} is not active")
         except Exception as e:
-            return format_error(f"Parent project #{parent_id} not found or inaccessible: {str(e)}")
+            return format_error(
+                f"Parent project #{parent_id} not found or inaccessible: {str(e)}"
+            )
 
         # Create subproject with parent_id
         data = {
@@ -319,10 +351,14 @@ async def get_subprojects(parent_id: int) -> str:
         subprojects = result.get("_embedded", {}).get("elements", [])
 
         if not subprojects:
-            text = format_success(f"No subprojects found for project: {parent_project.get('name', 'Unknown')} (ID: #{parent_id})")
+            text = format_success(
+                f"No subprojects found for project: {parent_project.get('name', 'Unknown')} (ID: #{parent_id})"
+            )
             return text
 
-        text = format_success(f"Subprojects of: {parent_project.get('name', 'Unknown')} (ID: #{parent_id})\n\n")
+        text = format_success(
+            f"Subprojects of: {parent_project.get('name', 'Unknown')} (ID: #{parent_id})\n\n"
+        )
         text += f"Found {len(subprojects)} subproject(s):\n\n"
 
         for idx, proj in enumerate(subprojects, 1):
@@ -342,12 +378,24 @@ async def get_subprojects(parent_id: int) -> str:
 @mcp.tool
 async def update_project(
     project_id: Annotated[int, Field(description="Project ID to update", gt=0)],
-    name: Annotated[Optional[str], Field(description="New project name", min_length=1, max_length=255)] = None,
-    identifier: Annotated[Optional[str], Field(description="New project identifier", min_length=1, max_length=100)] = None,
-    description: Annotated[Optional[str], Field(description="New project description")] = None,
-    public: Annotated[Optional[bool], Field(description="Whether project is public")] = None,
+    name: Annotated[
+        Optional[str],
+        Field(description="New project name", min_length=1, max_length=255),
+    ] = None,
+    identifier: Annotated[
+        Optional[str],
+        Field(description="New project identifier", min_length=1, max_length=100),
+    ] = None,
+    description: Annotated[
+        Optional[str], Field(description="New project description")
+    ] = None,
+    public: Annotated[
+        Optional[bool], Field(description="Whether project is public")
+    ] = None,
     status: Annotated[Optional[str], Field(description="New project status")] = None,
-    parent_id: Annotated[Optional[int], Field(description="New parent project ID", gt=0)] = None,
+    parent_id: Annotated[
+        Optional[int], Field(description="New parent project ID", gt=0)
+    ] = None,
 ) -> str:
     """Update an existing project.
 

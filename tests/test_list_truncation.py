@@ -39,7 +39,10 @@ async def test_collection_methods_follow_pagination():
     for method, kwargs in [
         ("get_users", {}),
         ("get_memberships", {"project_id": 98}),
-        ("get_time_entries", {"filters": '[{"project":{"operator":"=","values":["98"]}}]'}),
+        (
+            "get_time_entries",
+            {"filters": '[{"project":{"operator":"=","values":["98"]}}]'},
+        ),
         ("list_work_package_relations", {"filters": None}),
     ]:
         client = _PagedClient(n=250)
@@ -92,7 +95,12 @@ class _FakeClient:
 
     async def get_memberships(self, **kwargs):
         self.membership_kwargs.append(kwargs)
-        return self._result({"_links": {"principal": {"title": "A", "href": "/api/v3/users/3"}}, "_embedded": {}})
+        return self._result(
+            {
+                "_links": {"principal": {"title": "A", "href": "/api/v3/users/3"}},
+                "_embedded": {},
+            }
+        )
 
     async def get_time_entries(self, filters=None):
         return self._result({"id": 1, "hours": "PT1H", "_embedded": {}})

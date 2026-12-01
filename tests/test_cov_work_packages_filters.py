@@ -50,7 +50,9 @@ class _Client:
         start = (page - 1) * size
         return {
             "total": self.total,
-            "_embedded": {"elements": [dict(e) for e in self.elements[start : start + size]]},
+            "_embedded": {
+                "elements": [dict(e) for e in self.elements[start : start + size]]
+            },
         }
 
 
@@ -97,7 +99,12 @@ def _wp(wp_id, subject, due=None, pct=None, created=None):
 async def test_default_lists_open_work_packages_first_page(client):
     await wp.list_work_packages.fn()
     assert client.calls == [
-        {"project_id": None, "filters": json.dumps([OPEN]), "offset": 1, "page_size": 20}
+        {
+            "project_id": None,
+            "filters": json.dumps([OPEN]),
+            "offset": 1,
+            "page_size": 20,
+        }
     ]
 
 
@@ -105,7 +112,10 @@ async def test_default_lists_open_work_packages_first_page(client):
     "kwargs, expected",
     [
         ({"active_only": False}, [ANY_STATUS]),
-        ({"status_ids": " 1, 7,,"}, [{"status": {"operator": "=", "values": ["1", "7"]}}]),
+        (
+            {"status_ids": " 1, 7,,"},
+            [{"status": {"operator": "=", "values": ["1", "7"]}}],
+        ),
         (
             {"status_ids": "13", "active_only": False, "overdue_only": False},
             [{"status": {"operator": "=", "values": ["13"]}}],
@@ -127,7 +137,15 @@ async def test_default_lists_open_work_packages_first_page(client):
         ({"priority_ids": ",", "type_ids": " ", "version_ids": ",,"}, [OPEN]),
         (
             {"due_after": "2026-12-01", "due_before": "2026-12-31"},
-            [OPEN, {"dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-31"]}}],
+            [
+                OPEN,
+                {
+                    "dueDate": {
+                        "operator": "<>d",
+                        "values": ["2026-12-01", "2026-12-31"],
+                    }
+                },
+            ],
         ),
         (
             {"due_before": "2026-12-31"},
@@ -153,7 +171,10 @@ async def test_default_lists_open_work_packages_first_page(client):
                 {"percentageDone": {"operator": "<=", "values": ["80"]}},
             ],
         ),
-        ({"percentage_done_min": 0}, [OPEN, {"percentageDone": {"operator": ">=", "values": ["0"]}}]),
+        (
+            {"percentage_done_min": 0},
+            [OPEN, {"percentageDone": {"operator": ">=", "values": ["0"]}}],
+        ),
         (
             {"percentage_done_max": 100},
             [OPEN, {"percentageDone": {"operator": "<=", "values": ["100"]}}],
@@ -174,7 +195,11 @@ async def test_list_filters(client, kwargs, expected):
 
 @pytest.mark.parametrize(
     "extra",
-    [{}, {"active_only": False}, {"due_before": "2030-01-01", "due_after": "2029-01-01"}],
+    [
+        {},
+        {"active_only": False},
+        {"due_before": "2030-01-01", "due_after": "2029-01-01"},
+    ],
 )
 async def test_overdue_only_forces_open_status_and_due_before_today(client, extra):
     await wp.list_work_packages.fn(overdue_only=True, **extra)
@@ -199,7 +224,15 @@ async def test_all_filters_combined(client):
         parent_id=101,
     )
     names = [next(iter(f)) for f in _filters(client)]
-    assert names == ["status", "assignee", "type", "dueDate", "percentageDone", "author", "parent"]
+    assert names == [
+        "status",
+        "assignee",
+        "type",
+        "dueDate",
+        "percentageDone",
+        "author",
+        "parent",
+    ]
 
 
 # --- list_work_packages: validation ------------------------------------------
@@ -238,7 +271,9 @@ async def test_list_validation_errors_do_not_call_api(client, kwargs, message):
 async def test_percentage_range_out_of_bounds_is_rejected(client, bounds, named):
     """Both bounds are checked against 0-100 when both are given (#92)."""
     low, high = bounds
-    result = await wp.list_work_packages.fn(percentage_done_min=low, percentage_done_max=high)
+    result = await wp.list_work_packages.fn(
+        percentage_done_min=low, percentage_done_max=high
+    )
     assert result.startswith("❌ Error:")
     assert f"{named} must be between 0 and 100" in result
     assert client.calls == []
@@ -272,24 +307,33 @@ async def test_list_empty(client):
 
 @pytest.mark.parametrize("query", ["", "   "])
 async def test_search_rejects_empty_query(client, query):
-    assert await wp.search_work_packages.fn(query=query) == "❌ Error: Search query cannot be empty"
+    assert (
+        await wp.search_work_packages.fn(query=query)
+        == "❌ Error: Search query cannot be empty"
+    )
     assert client.calls == []
 
 
-@pytest.mark.parametrize(
-    "active_only, status", [(True, OPEN), (False, ANY_STATUS)]
-)
+@pytest.mark.parametrize("active_only, status", [(True, OPEN), (False, ANY_STATUS)])
 async def test_search_filters(client, active_only, status):
-    await wp.search_work_packages.fn(query="  laser ", project_id=98, active_only=active_only)
+    await wp.search_work_packages.fn(
+        query="  laser ", project_id=98, active_only=active_only
+    )
     assert client.calls[0]["project_id"] == 98
     assert client.calls[0]["offset"] == 1
-    assert _filters(client) == [{"subjectOrId": {"operator": "**", "values": ["laser"]}}, status]
+    assert _filters(client) == [
+        {"subjectOrId": {"operator": "**", "values": ["laser"]}},
+        status,
+    ]
 
 
 @pytest.mark.parametrize(
     "kwargs, expected",
     [
-        ({"project_id": 5}, "🔍 No work packages found matching 'nope' in project #5 (active only)"),
+        (
+            {"project_id": 5},
+            "🔍 No work packages found matching 'nope' in project #5 (active only)",
+        ),
         ({"active_only": False}, "🔍 No work packages found matching 'nope'"),
     ],
 )
@@ -300,7 +344,9 @@ async def test_search_no_results(client, kwargs, expected):
 async def test_search_results(monkeypatch):
     _use(monkeypatch, _Client(hal.WORK_PACKAGES, total=2))
     result = await wp.search_work_packages.fn(query="laser")
-    assert result.startswith("🔍 **Search Results for 'laser'**: Found 2 work package(s)\n\n✅ Found 2")
+    assert result.startswith(
+        "🔍 **Search Results for 'laser'**: Found 2 work package(s)\n\n✅ Found 2"
+    )
     assert "#101: Calibrate laser module" in result
 
 
@@ -320,13 +366,17 @@ async def test_search_paging(monkeypatch):
     ],
 )
 async def test_search_paging_validation(client, kwargs, message):
-    assert await wp.search_work_packages.fn(query="x", **kwargs) == f"❌ Error: {message}"
+    assert (
+        await wp.search_work_packages.fn(query="x", **kwargs) == f"❌ Error: {message}"
+    )
     assert client.calls == []
 
 
 # --- convenience listings: filters --------------------------------------------
 
-DUE_TODAY_TO_WEEK = {"dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-08"]}}
+DUE_TODAY_TO_WEEK = {
+    "dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-08"]}
+}
 OVERDUE = {"dueDate": {"operator": "<t-", "values": ["1"]}}
 ASSIGNEE_3 = {"assignee": {"operator": "=", "values": ["3"]}}
 PRIO_3_4 = {"priority": {"operator": "=", "values": ["3", "4"]}}
@@ -343,14 +393,23 @@ UNASSIGNED = {"assignee": {"operator": "!*", "values": []}}
             {"assignee_id": 3, "priority_ids": "3, 4", "type_ids": "1,2"},
             [OPEN, OVERDUE, ASSIGNEE_3, PRIO_3_4, TYPE_1_2],
         ),
-        ("list_overdue_work_packages", {"priority_ids": ",", "type_ids": " "}, [OPEN, OVERDUE]),
+        (
+            "list_overdue_work_packages",
+            {"priority_ids": ",", "type_ids": " "},
+            [OPEN, OVERDUE],
+        ),
         ("list_work_packages_due_soon", {}, [OPEN, DUE_TODAY_TO_WEEK]),
         (
             "list_work_packages_due_soon",
             {"days": 30, "assignee_id": 3, "priority_ids": "3,4"},
             [
                 OPEN,
-                {"dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-31"]}},
+                {
+                    "dueDate": {
+                        "operator": "<>d",
+                        "values": ["2026-12-01", "2026-12-31"],
+                    }
+                },
                 ASSIGNEE_3,
                 PRIO_3_4,
             ],
@@ -369,7 +428,12 @@ UNASSIGNED = {"assignee": {"operator": "!*", "values": []}}
         (
             "list_work_packages_created_recently",
             {"days": 3, "active_only": False, "assignee_id": 3, "type_ids": "1,2"},
-            [{"createdAt": {"operator": "<t", "values": ["3"]}}, ANY_STATUS, ASSIGNEE_3, TYPE_1_2],
+            [
+                {"createdAt": {"operator": "<t", "values": ["3"]}},
+                ANY_STATUS,
+                ASSIGNEE_3,
+                TYPE_1_2,
+            ],
         ),
         (
             "list_high_priority_work_packages",
@@ -379,7 +443,12 @@ UNASSIGNED = {"assignee": {"operator": "!*", "values": []}}
         (
             "list_high_priority_work_packages",
             {"active_only": False, "assignee_id": 3, "type_ids": "1,2"},
-            [{"priority": {"operator": "=", "values": ["3"]}}, ANY_STATUS, ASSIGNEE_3, TYPE_1_2],
+            [
+                {"priority": {"operator": "=", "values": ["3"]}},
+                ANY_STATUS,
+                ASSIGNEE_3,
+                TYPE_1_2,
+            ],
         ),
         (
             "list_work_packages_nearly_complete",
@@ -389,13 +458,19 @@ UNASSIGNED = {"assignee": {"operator": "!*", "values": []}}
         (
             "list_work_packages_nearly_complete",
             {"min_percentage": 95, "active_only": False, "assignee_id": 3},
-            [{"percentageDone": {"operator": ">=", "values": ["95"]}}, ANY_STATUS, ASSIGNEE_3],
+            [
+                {"percentageDone": {"operator": ">=", "values": ["95"]}},
+                ANY_STATUS,
+                ASSIGNEE_3,
+            ],
         ),
     ],
 )
 async def test_convenience_filters(client, tool, kwargs, expected):
     await getattr(wp, tool).fn(project_id=7, page_size=25, **kwargs)
-    assert client.calls == [{"project_id": 7, "filters": json.dumps(expected), "page_size": 25}]
+    assert client.calls == [
+        {"project_id": 7, "filters": json.dumps(expected), "page_size": 25}
+    ]
 
 
 CONVENIENCE = [
@@ -422,9 +497,21 @@ async def test_convenience_page_size_validation(client, tool, page_size):
         ("list_work_packages_due_soon", {"days": 0}, "days must be at least 1"),
         ("list_work_packages_due_soon", {"days": 366}, "days cannot exceed 365"),
         ("list_work_packages_created_recently", {"days": 0}, "days must be at least 1"),
-        ("list_work_packages_created_recently", {"days": 366}, "days cannot exceed 365"),
-        ("list_work_packages_nearly_complete", {"min_percentage": 0}, "min_percentage must be between 1 and 99"),
-        ("list_work_packages_nearly_complete", {"min_percentage": 100}, "min_percentage must be between 1 and 99"),
+        (
+            "list_work_packages_created_recently",
+            {"days": 366},
+            "days cannot exceed 365",
+        ),
+        (
+            "list_work_packages_nearly_complete",
+            {"min_percentage": 0},
+            "min_percentage must be between 1 and 99",
+        ),
+        (
+            "list_work_packages_nearly_complete",
+            {"min_percentage": 100},
+            "min_percentage must be between 1 and 99",
+        ),
     ],
 )
 async def test_convenience_argument_validation(client, tool, kwargs, message):
@@ -436,11 +523,27 @@ async def test_convenience_argument_validation(client, tool, kwargs, message):
     "tool, kwargs, expected",
     [
         ("list_overdue_work_packages", {}, "✅ No overdue work packages found!"),
-        ("list_work_packages_due_soon", {"days": 3}, "✅ No work packages due in the next 3 day(s)!"),
+        (
+            "list_work_packages_due_soon",
+            {"days": 3},
+            "✅ No work packages due in the next 3 day(s)!",
+        ),
         ("list_unassigned_work_packages", {}, "✅ No unassigned work packages found!"),
-        ("list_work_packages_created_recently", {"days": 2}, "✅ No work packages created in the last 2 day(s)!"),
-        ("list_high_priority_work_packages", {}, "✅ No high priority work packages found!"),
-        ("list_work_packages_nearly_complete", {"min_percentage": 90}, "✅ No work packages with ≥90% completion found!"),
+        (
+            "list_work_packages_created_recently",
+            {"days": 2},
+            "✅ No work packages created in the last 2 day(s)!",
+        ),
+        (
+            "list_high_priority_work_packages",
+            {},
+            "✅ No high priority work packages found!",
+        ),
+        (
+            "list_work_packages_nearly_complete",
+            {"min_percentage": 90},
+            "✅ No work packages with ≥90% completion found!",
+        ),
     ],
 )
 async def test_convenience_empty_results(client, tool, kwargs, expected):
@@ -454,9 +557,18 @@ async def test_convenience_empty_results(client, tool, kwargs, expected):
         ("list_overdue_work_packages", "Failed to list overdue work packages"),
         ("list_work_packages_due_soon", "Failed to list work packages due soon"),
         ("list_unassigned_work_packages", "Failed to list unassigned work packages"),
-        ("list_work_packages_created_recently", "Failed to list recently created work packages"),
-        ("list_high_priority_work_packages", "Failed to list high priority work packages"),
-        ("list_work_packages_nearly_complete", "Failed to list nearly complete work packages"),
+        (
+            "list_work_packages_created_recently",
+            "Failed to list recently created work packages",
+        ),
+        (
+            "list_high_priority_work_packages",
+            "Failed to list high priority work packages",
+        ),
+        (
+            "list_work_packages_nearly_complete",
+            "Failed to list nearly complete work packages",
+        ),
     ],
 )
 async def test_api_failure_is_reported(monkeypatch, tool, prefix):
@@ -466,7 +578,10 @@ async def test_api_failure_is_reported(monkeypatch, tool, prefix):
 
 async def test_search_api_failure_is_reported(monkeypatch):
     _use(monkeypatch, _Failing())
-    assert await wp.search_work_packages.fn(query="x") == "❌ Error: Failed to search work packages: boom"
+    assert (
+        await wp.search_work_packages.fn(query="x")
+        == "❌ Error: Failed to search work packages: boom"
+    )
 
 
 # --- convenience listings: output ---------------------------------------------
@@ -508,10 +623,14 @@ async def test_due_soon_sorted_soonest_first_with_labels(monkeypatch):
         ),
     )
     result = await wp.list_work_packages_due_soon.fn(days=7)
-    assert result.startswith("⏰ **Work Packages Due Soon**: 5 task(s) due in next 7 day(s)\n\n")
+    assert result.startswith(
+        "⏰ **Work Packages Due Soon**: 5 task(s) due in next 7 day(s)\n\n"
+    )
     order = [result.index(f"#{i}:") for i in (2, 3, 1)]
     assert order == sorted(order)
-    assert result.index("#1:") < result.index("#4:") and result.index("#1:") < result.index("#5:")
+    assert result.index("#1:") < result.index("#4:") and result.index(
+        "#1:"
+    ) < result.index("#5:")
     assert "Due: 2026-12-01 🔴 **Due today!**" in result
     assert "Due: 2026-12-02 🟠 **Due tomorrow**" in result
     assert "Due: 2026-12-06 ⏰ **Due in 5 days**" in result
@@ -521,12 +640,26 @@ async def test_due_soon_sorted_soonest_first_with_labels(monkeypatch):
 @pytest.mark.parametrize(
     "tool, header, footer_noun",
     [
-        ("list_unassigned_work_packages", "👤 **Unassigned Work Packages**: 60 task(s) without assignee", "total unassigned tasks"),
-        ("list_high_priority_work_packages", "🔴 **High Priority Work Packages**: 60 task(s)", "total"),
-        ("list_work_packages_created_recently", "🆕 **Recently Created Work Packages**: 60 task(s) created in last 7 day(s)", "total"),
+        (
+            "list_unassigned_work_packages",
+            "👤 **Unassigned Work Packages**: 60 task(s) without assignee",
+            "total unassigned tasks",
+        ),
+        (
+            "list_high_priority_work_packages",
+            "🔴 **High Priority Work Packages**: 60 task(s)",
+            "total",
+        ),
+        (
+            "list_work_packages_created_recently",
+            "🆕 **Recently Created Work Packages**: 60 task(s) created in last 7 day(s)",
+            "total",
+        ),
     ],
 )
-async def test_capped_listings_say_how_many_are_shown(monkeypatch, tool, header, footer_noun):
+async def test_capped_listings_say_how_many_are_shown(
+    monkeypatch, tool, header, footer_noun
+):
     _use(monkeypatch, _Client([_wp(i, f"T{i}") for i in range(1, 3)], total=60))
     result = await getattr(wp, tool).fn(page_size=2)
     assert result.startswith(header + "\n\n")
@@ -535,7 +668,11 @@ async def test_capped_listings_say_how_many_are_shown(monkeypatch, tool, header,
 
 @pytest.mark.parametrize(
     "tool",
-    ["list_unassigned_work_packages", "list_high_priority_work_packages", "list_work_packages_created_recently"],
+    [
+        "list_unassigned_work_packages",
+        "list_high_priority_work_packages",
+        "list_work_packages_created_recently",
+    ],
 )
 async def test_uncapped_listings_have_no_footer(monkeypatch, tool):
     _use(monkeypatch, _Client([_wp(1, "Only")]))
@@ -568,7 +705,9 @@ async def test_nearly_complete_sorted_with_summary(monkeypatch):
     items = [_wp(i, f"Task {i}", pct=80 + i) for i in range(1, 13)]
     _use(monkeypatch, _Client(items, total=40))
     result = await wp.list_work_packages_nearly_complete.fn(page_size=12)
-    assert result.startswith("📊 **Nearly Complete Work Packages**: 40 task(s) ≥80% done\n\n")
+    assert result.startswith(
+        "📊 **Nearly Complete Work Packages**: 40 task(s) ≥80% done\n\n"
+    )
     summary = result.split("**Completion Summary**:\n", 1)[1]
     lines = summary.splitlines()
     assert lines[0] == "  - #12: 92% - Task 12"

@@ -36,7 +36,9 @@ SECTIONS = {
 }
 
 # Docstring sections that describe the Python function rather than the tool.
-_DEV_SECTIONS = re.compile(r"^\s*(Args|Arguments|Returns|Raises|Examples?|Yields)\s*:\s*$")
+_DEV_SECTIONS = re.compile(
+    r"^\s*(Args|Arguments|Returns|Raises|Examples?|Yields)\s*:\s*$"
+)
 
 
 def _description(text: str) -> str:
@@ -78,9 +80,12 @@ def _rules(schema: Dict[str, Any]) -> str:
         merged.update({k: v for k, v in option.items() if k != "type"})
     rules = []
     for key, text in (
-        ("exclusiveMinimum", "> {}"), ("minimum", "≥ {}"),
-        ("exclusiveMaximum", "< {}"), ("maximum", "≤ {}"),
-        ("minLength", "min length {}"), ("maxLength", "max length {}"),
+        ("exclusiveMinimum", "> {}"),
+        ("minimum", "≥ {}"),
+        ("exclusiveMaximum", "< {}"),
+        ("maximum", "≤ {}"),
+        ("minLength", "min length {}"),
+        ("maxLength", "max length {}"),
     ):
         if key in merged:
             rules.append(text.format(merged[key]))
@@ -98,10 +103,16 @@ def _parameters(schema: Dict[str, Any]) -> str:
     if not properties:
         return "_No parameters._\n"
     required = set(schema.get("required") or [])
-    rows = ["| Parameter | Type | Required | Default | Rules | Description |",
-            "|---|---|---|---|---|---|"]
+    rows = [
+        "| Parameter | Type | Required | Default | Rules | Description |",
+        "|---|---|---|---|---|---|",
+    ]
     for name, prop in properties.items():
-        default = "" if name in required or "default" not in prop else f"`{prop['default']!r}`"
+        default = (
+            ""
+            if name in required or "default" not in prop
+            else f"`{prop['default']!r}`"
+        )
         rows.append(
             f"| `{name}` | {_type(prop)} | {'yes' if name in required else 'no'} | "
             f"{_cell(default)} | {_cell(_rules(prop))} | {_cell(prop.get('description', ''))} |"
@@ -124,7 +135,9 @@ def render(tools: Optional[Dict[str, Any]] = None) -> str:
         grouped.setdefault(module, []).append(tool)
     unknown = sorted(set(grouped) - set(SECTIONS))
     if unknown:
-        raise ValueError(f"add a section title for tool module(s): {', '.join(unknown)}")
+        raise ValueError(
+            f"add a section title for tool module(s): {', '.join(unknown)}"
+        )
 
     lines = [
         "# Tool reference",
@@ -146,8 +159,13 @@ def render(tools: Optional[Dict[str, Any]] = None) -> str:
             continue
         lines += [f"## {title}", ""]
         for tool in sorted(grouped[module], key=lambda t: t.name):
-            lines += [f"### `{tool.name}`", "", _description(tool.description), "",
-                      _parameters(tool.parameters)]
+            lines += [
+                f"### `{tool.name}`",
+                "",
+                _description(tool.description),
+                "",
+                _parameters(tool.parameters),
+            ]
     return "\n".join(lines).rstrip() + "\n"
 
 

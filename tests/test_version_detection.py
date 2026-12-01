@@ -31,7 +31,13 @@ class _Root:
 
 @pytest.mark.parametrize(
     "text,expected",
-    [("17.9.8", (17, 9, 8)), ("14.6", (14, 6)), ("16.6.10-slim", (16, 6, 10)), ("", None), (None, None)],
+    [
+        ("17.9.8", (17, 9, 8)),
+        ("14.6", (14, 6)),
+        ("16.6.10-slim", (16, 6, 10)),
+        ("", None),
+        (None, None),
+    ],
 )
 def test_parse_version(text, expected):
     assert compat.parse_version(text) == expected
@@ -39,7 +45,13 @@ def test_parse_version(text, expected):
 
 @pytest.mark.parametrize(
     "version,fragment",
-    [("13.4.1", "older than the supported"), ("14.0.0", None), ("17.9.8", None), ("18.0.0", "newer than the tested"), (None, None)],
+    [
+        ("13.4.1", "older than the supported"),
+        ("14.0.0", None),
+        ("17.9.8", None),
+        ("18.0.0", "newer than the tested"),
+        (None, None),
+    ],
 )
 def test_support_warning(version, fragment):
     warning = compat.support_warning(version)
@@ -69,10 +81,15 @@ async def test_require_allows_new_enough_servers(version):
 async def test_require_refuses_old_servers_with_clear_message():
     with pytest.raises(compat.FeatureUnavailable) as exc:
         await compat.require(_Root("16.6.10"), "sprints")
-    assert str(exc.value) == "Sprints and backlogs need OpenProject 17.3 or later; this server runs 16.6.10."
+    assert (
+        str(exc.value)
+        == "Sprints and backlogs need OpenProject 17.3 or later; this server runs 16.6.10."
+    )
 
 
-@pytest.mark.parametrize("client", [_Root(version=None), _Root(error=OpenProjectAPIError(401, "x"))])
+@pytest.mark.parametrize(
+    "client", [_Root(version=None), _Root(error=OpenProjectAPIError(401, "x"))]
+)
 async def test_require_goes_ahead_when_version_unknown(client):
     await compat.require(client, "sprints")
 
@@ -109,7 +126,9 @@ async def test_connection_reports_version_and_support(monkeypatch, version, expe
 
 def test_supported_range_matches_ci_matrix():
     """compat's range and the integration matrix must name the same majors."""
-    workflow = Path(__file__).resolve().parent.parent / ".github/workflows/integration.yml"
+    workflow = (
+        Path(__file__).resolve().parent.parent / ".github/workflows/integration.yml"
+    )
     matrix = re.findall(r'^\s+- "(\d+)\.\d+\.\d+"', workflow.read_text(), re.M)
     assert sorted(int(m) for m in matrix) == list(
         range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1)
@@ -127,18 +146,27 @@ class _Hidden(_Root):
         self.sprint_status = sprint_status
 
     async def get_sprints(self, **kwargs):
-        raise OpenProjectAPIError(self.sprint_status, f"API Error {self.sprint_status}: x")
+        raise OpenProjectAPIError(
+            self.sprint_status, f"API Error {self.sprint_status}: x"
+        )
 
 
 async def test_404_explained_when_version_hidden():
-    message = await compat.explain_unavailable(_Root(None), "sprints", OpenProjectAPIError(404, "x"))
+    message = await compat.explain_unavailable(
+        _Root(None), "sprints", OpenProjectAPIError(404, "x")
+    )
     assert "need OpenProject 17.3 or later" in message
     assert "isn't reported to this API key" in message
 
 
 async def test_404_not_explained_on_new_enough_servers():
     # On 17.3+ a 404 means the specific sprint/project doesn't exist.
-    assert await compat.explain_unavailable(_Root("17.9.8"), "sprints", OpenProjectAPIError(404, "x")) is None
+    assert (
+        await compat.explain_unavailable(
+            _Root("17.9.8"), "sprints", OpenProjectAPIError(404, "x")
+        )
+        is None
+    )
 
 
 async def test_404_explained_when_version_has_no_number():
@@ -150,7 +178,12 @@ async def test_404_explained_when_version_has_no_number():
 
 
 async def test_other_errors_not_explained():
-    assert await compat.explain_unavailable(_Root(None), "sprints", OpenProjectAPIError(403, "x")) is None
+    assert (
+        await compat.explain_unavailable(
+            _Root(None), "sprints", OpenProjectAPIError(403, "x")
+        )
+        is None
+    )
 
 
 async def test_sprint_tool_with_hidden_version(monkeypatch):
@@ -162,7 +195,10 @@ async def test_sprint_tool_with_hidden_version(monkeypatch):
 
 # --- endpoint detection from /api/v3/spec.json (#75) -------------------------
 
-SPEC_17 = {"openapi": "3.1.2", "paths": {"/api/v3/work_packages": {}, "/api/v3/sprints": {}}}
+SPEC_17 = {
+    "openapi": "3.1.2",
+    "paths": {"/api/v3/work_packages": {}, "/api/v3/sprints": {}},
+}
 SPEC_16 = {"openapi": "3.1.2", "paths": {"/api/v3/work_packages": {}}}
 
 
@@ -171,7 +207,12 @@ class _Spec(_Root):
 
     def __init__(self, spec=None, spec_error=None, version=None):
         super().__init__(version)
-        self.spec, self.spec_error, self.spec_calls, self.sprint_calls = spec, spec_error, 0, 0
+        self.spec, self.spec_error, self.spec_calls, self.sprint_calls = (
+            spec,
+            spec_error,
+            0,
+            0,
+        )
 
     async def get_api_spec(self):
         self.spec_calls += 1
@@ -187,7 +228,12 @@ class _Spec(_Root):
 async def test_has_endpoint():
     assert await compat.has_endpoint(_Spec(SPEC_17), "/api/v3/sprints") is True
     assert await compat.has_endpoint(_Spec(SPEC_16), "/api/v3/sprints") is False
-    assert await compat.has_endpoint(_Spec(spec_error=OpenProjectAPIError(403, "x")), "/api/v3/sprints") is None
+    assert (
+        await compat.has_endpoint(
+            _Spec(spec_error=OpenProjectAPIError(403, "x")), "/api/v3/sprints"
+        )
+        is None
+    )
 
 
 async def test_spec_read_once_and_denial_remembered():

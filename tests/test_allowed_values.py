@@ -63,9 +63,7 @@ FORM = {
                 "name": "Assignee",
                 "writable": True,
                 "_links": {
-                    "allowedValues": {
-                        "href": "/api/v3/projects/98/available_assignees"
-                    }
+                    "allowedValues": {"href": "/api/v3/projects/98/available_assignees"}
                 },
             },
             "version": {

@@ -31,9 +31,13 @@ async def list_users(name: Optional[str] = None, status: Optional[str] = None) -
             return "No users found."
 
         text = f"✅ **Found {len(users)} user(s):**\n\n"
-        text += truncation_warning(result, "users", "Narrow the list with the status or name filters.")
+        text += truncation_warning(
+            result, "users", "Narrow the list with the status or name filters."
+        )
         for user in users:
-            text += f"- **{user.get('name', 'Unknown')}** (ID: {user.get('id', 'N/A')})\n"
+            text += (
+                f"- **{user.get('name', 'Unknown')}** (ID: {user.get('id', 'N/A')})\n"
+            )
             text += f"  Email: {user.get('email', 'N/A')}\n"
             text += f"  Login: {user.get('login', 'N/A')}\n"
             text += f"  Status: {user.get('status', 'N/A')}\n"
@@ -68,9 +72,9 @@ async def get_user(user_id: int) -> str:
         text += f"**Status**: {user.get('status', 'N/A')}\n"
         text += f"**Admin**: {'Yes' if user.get('admin') else 'No'}\n"
 
-        if user.get('createdAt'):
+        if user.get("createdAt"):
             text += f"**Created**: {user['createdAt']}\n"
-        if user.get('updatedAt'):
+        if user.get("updatedAt"):
             text += f"**Updated**: {user['updatedAt']}\n"
 
         return text
@@ -97,7 +101,9 @@ async def list_roles() -> str:
 
         text = "✅ **Available Roles:**\n\n"
         for role in roles:
-            text += f"- **{role.get('name', 'Unnamed')}** (ID: {role.get('id', 'N/A')})\n"
+            text += (
+                f"- **{role.get('name', 'Unnamed')}** (ID: {role.get('id', 'N/A')})\n"
+            )
 
         return text
 

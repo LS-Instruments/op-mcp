@@ -22,8 +22,6 @@ from src.utils.formatting import (
 # parameter that some MCP clients serialize as a JSON string (#1, #36).
 
 
-
-
 @mcp.tool
 async def list_work_packages(
     # Existing parameters (backward compatible)
@@ -524,7 +522,9 @@ async def update_work_package(
         except ValidationError as exc:
             # The 422 carries the stable v3 error identifier and the API attribute
             # (checked on OpenProject 14-17), not just a localizable message.
-            if percentage_done is None or not exc.has("PropertyIsReadOnly", "percentageDone"):
+            if percentage_done is None or not exc.has(
+                "PropertyIsReadOnly", "percentageDone"
+            ):
                 raise
             data.pop("percentage_done", None)
             if not data:
@@ -608,7 +608,9 @@ _TRACKED_PLAIN_FIELDS = {
 }
 
 
-def _unrequested_changes(before: Mapping[str, Any], after: Mapping[str, Any], requested: set[Any]) -> List[str]:
+def _unrequested_changes(
+    before: Mapping[str, Any], after: Mapping[str, Any], requested: set[Any]
+) -> List[str]:
     """Fields that differ between before and after although the caller did not set them.
 
     OpenProject applies side effects on update: a type change can reset the
@@ -665,9 +667,7 @@ async def get_work_package(
         wp = await client.get_work_package(work_package_id)
         return format_work_package_detail(wp)
     except Exception as e:
-        return format_error(
-            f"Failed to get work package #{work_package_id}: {str(e)}"
-        )
+        return format_error(f"Failed to get work package #{work_package_id}: {str(e)}")
 
 
 DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "version"]
@@ -707,17 +707,25 @@ async def _allowed_values(
     """Allowed values of a schema field as ([(id, name)], total), or None if unrestricted."""
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
-        return [(str(v.get("id", "")), v.get("name") or v.get("title") or "?") for v in embedded], len(embedded)
+        return [
+            (str(v.get("id", "")), v.get("name") or v.get("title") or "?")
+            for v in embedded
+        ], len(embedded)
 
     linked = (field_schema.get("_links") or {}).get("allowedValues")
     if isinstance(linked, list):
-        return [(_href_id(v.get("href")), v.get("title") or "?") for v in linked], len(linked)
+        return [(_href_id(v.get("href")), v.get("title") or "?") for v in linked], len(
+            linked
+        )
     if isinstance(linked, dict) and linked.get("href"):
         href = linked["href"]
         href += ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
         collection = await client.get_by_href(href)
         elements = (collection.get("_embedded") or {}).get("elements") or []
-        values = [(str(v.get("id", "")), v.get("name") or v.get("title") or "?") for v in elements]
+        values = [
+            (str(v.get("id", "")), v.get("name") or v.get("title") or "?")
+            for v in elements
+        ]
         return values, collection.get("total", len(values))
 
     plain = field_schema.get("allowedValues")
@@ -746,7 +754,9 @@ async def get_work_package_allowed_values(
     ] = None,
     type_id: Annotated[
         Optional[int],
-        Field(gt=0, description="Preview a change to (or a new work package of) this type"),
+        Field(
+            gt=0, description="Preview a change to (or a new work package of) this type"
+        ),
     ] = None,
     status_id: Annotated[
         Optional[int], Field(gt=0, description="Preview a change to this status")
@@ -778,7 +788,9 @@ async def get_work_package_allowed_values(
     """
     try:
         if work_package_id is None and project_id is None:
-            return format_error("Provide work_package_id, or project_id for a new work package")
+            return format_error(
+                "Provide work_package_id, or project_id for a new work package"
+            )
 
         client = get_client()
         changes: Dict[str, Any] = {}
@@ -856,13 +868,16 @@ async def get_work_package_allowed_values(
                 text += "  Allowed: none\n"
                 continue
             shown = values[:ALLOWED_VALUES_LIMIT]
-            count = f"{len(shown)} of {total}" if total > len(shown) else str(len(shown))
+            count = (
+                f"{len(shown)} of {total}" if total > len(shown) else str(len(shown))
+            )
             listed = ", ".join(f"{vid}: {name}" if vid else name for vid, name in shown)
             text += f"  Allowed ({count}): {listed}\n"
 
         if unknown:
             known = sorted(
-                k for k, v in schema.items()
+                k
+                for k, v in schema.items()
                 if isinstance(v, dict) and "type" in v and not k.startswith("_")
             )
             text += f"\n⚠️ Unknown field(s): {', '.join(unknown)}. Available: {', '.join(known)}\n"
@@ -874,7 +889,9 @@ async def get_work_package_allowed_values(
         if errors:
             text += "\n⚠️ Validation errors (an update with these changes would be rejected):\n"
             for field, error in errors.items():
-                for message in _describe_error(error if isinstance(error, dict) else {}):
+                for message in _describe_error(
+                    error if isinstance(error, dict) else {}
+                ):
                     text += f"  - {field}: {message}\n"
         elif changes:
             text += "\nNo validation errors: OpenProject would accept these changes.\n"
@@ -1277,7 +1294,9 @@ async def list_overdue_work_packages(
         client = get_client()
 
         # Build filters list
-        filters = encode(wp_queries.overdue_filters(assignee_id, priority_ids, type_ids))
+        filters = encode(
+            wp_queries.overdue_filters(assignee_id, priority_ids, type_ids)
+        )
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1363,7 +1382,9 @@ async def list_work_packages_due_soon(
             return format_error("days cannot exceed 365")
 
         today = date.today()
-        filters = encode(wp_queries.due_soon_filters(days, today, assignee_id, priority_ids))
+        filters = encode(
+            wp_queries.due_soon_filters(days, today, assignee_id, priority_ids)
+        )
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1441,7 +1462,9 @@ async def list_unassigned_work_packages(
         client = get_client()
 
         # Build filters list
-        filters = encode(wp_queries.unassigned_filters(active_only, priority_ids, type_ids))
+        filters = encode(
+            wp_queries.unassigned_filters(active_only, priority_ids, type_ids)
+        )
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1504,7 +1527,6 @@ async def list_work_packages_created_recently(
         }
     """
     try:
-
         client = get_client()
 
         # Validate days parameter
@@ -1515,7 +1537,11 @@ async def list_work_packages_created_recently(
 
         # Calculate date range
         # Note: Use <t operator for "ago" (created less than N days ago)
-        filters = encode(wp_queries.created_recently_filters(days, active_only, assignee_id, type_ids))
+        filters = encode(
+            wp_queries.created_recently_filters(
+                days, active_only, assignee_id, type_ids
+            )
+        )
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1588,7 +1614,9 @@ async def list_high_priority_work_packages(
 
         # Build filters - assume priority ID 3 is "High"
         # Users can override by using list_work_packages with specific priority_ids
-        filters = encode(wp_queries.high_priority_filters(active_only, assignee_id, type_ids))
+        filters = encode(
+            wp_queries.high_priority_filters(active_only, assignee_id, type_ids)
+        )
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
@@ -1657,7 +1685,9 @@ async def list_work_packages_nearly_complete(
             return format_error("min_percentage must be between 1 and 99")
 
         # Build filters
-        filters = encode(wp_queries.nearly_complete_filters(min_percentage, active_only, assignee_id))
+        filters = encode(
+            wp_queries.nearly_complete_filters(min_percentage, active_only, assignee_id)
+        )
 
         # Validate page_size
         if page_size < 1 or page_size > 100:

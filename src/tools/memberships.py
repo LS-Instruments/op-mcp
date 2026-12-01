@@ -9,8 +9,7 @@ from src.utils.formatting import format_success, format_error
 
 @mcp.tool
 async def list_memberships(
-    project_id: Optional[int] = None,
-    user_id: Optional[int] = None
+    project_id: Optional[int] = None, user_id: Optional[int] = None
 ) -> str:
     """List memberships (project members).
 
@@ -31,7 +30,9 @@ async def list_memberships(
             return "No memberships found."
 
         text = f"✅ **Found {len(memberships)} membership(s):**\n\n"
-        text += truncation_warning(result, "memberships", "Filter by project_id or user_id.")
+        text += truncation_warning(
+            result, "memberships", "Filter by project_id or user_id."
+        )
         for member in memberships:
             links = member.get("_links", {})
 
@@ -98,9 +99,9 @@ async def get_membership(membership_id: int) -> str:
             role_names = [r.get("title", "Unknown") for r in role_links]
             text += f"**Roles**: {', '.join(role_names)}\n"
 
-        if member.get('createdAt'):
+        if member.get("createdAt"):
             text += f"**Created**: {member['createdAt']}\n"
-        if member.get('updatedAt'):
+        if member.get("updatedAt"):
             text += f"**Updated**: {member['updatedAt']}\n"
 
         return text
@@ -112,11 +113,24 @@ async def get_membership(membership_id: int) -> str:
 @mcp.tool
 async def create_membership(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
-    user_id: Annotated[Optional[int], Field(description="User ID (required if group_id not provided)", gt=0)] = None,
-    group_id: Annotated[Optional[int], Field(description="Group ID (required if user_id not provided)", gt=0)] = None,
-    role_ids: Annotated[Optional[List[int]], Field(description="List of role IDs")] = None,
-    role_id: Annotated[Optional[int], Field(description="Single role ID (alternative to role_ids)", gt=0)] = None,
-    notification_message: Annotated[Optional[str], Field(description="Optional notification message")] = None,
+    user_id: Annotated[
+        Optional[int],
+        Field(description="User ID (required if group_id not provided)", gt=0),
+    ] = None,
+    group_id: Annotated[
+        Optional[int],
+        Field(description="Group ID (required if user_id not provided)", gt=0),
+    ] = None,
+    role_ids: Annotated[
+        Optional[List[int]], Field(description="List of role IDs")
+    ] = None,
+    role_id: Annotated[
+        Optional[int],
+        Field(description="Single role ID (alternative to role_ids)", gt=0),
+    ] = None,
+    notification_message: Annotated[
+        Optional[str], Field(description="Optional notification message")
+    ] = None,
 ) -> str:
     """Create a new membership (add user/group to project).
 
@@ -177,9 +191,16 @@ async def create_membership(
 @mcp.tool
 async def update_membership(
     membership_id: Annotated[int, Field(description="Membership ID to update", gt=0)],
-    role_ids: Annotated[Optional[List[int]], Field(description="New list of role IDs")] = None,
-    role_id: Annotated[Optional[int], Field(description="Single role ID (alternative to role_ids)", gt=0)] = None,
-    notification_message: Annotated[Optional[str], Field(description="Optional notification message")] = None,
+    role_ids: Annotated[
+        Optional[List[int]], Field(description="New list of role IDs")
+    ] = None,
+    role_id: Annotated[
+        Optional[int],
+        Field(description="Single role ID (alternative to role_ids)", gt=0),
+    ] = None,
+    notification_message: Annotated[
+        Optional[str], Field(description="Optional notification message")
+    ] = None,
 ) -> str:
     """Update an existing membership (change roles).
 

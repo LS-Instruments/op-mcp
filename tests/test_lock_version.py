@@ -19,7 +19,9 @@ class _ScriptedClient(OpenProjectClient):
 
     def __init__(self, resource=None, patch_responses=(), get_error=None):
         super().__init__("https://op.test", "key")
-        self.resource = resource if resource is not None else {"id": 1, "lockVersion": 7}
+        self.resource = (
+            resource if resource is not None else {"id": 1, "lockVersion": 7}
+        )
         self.patch_responses = list(patch_responses)
         self.get_error = get_error
         self.calls = []
@@ -28,14 +30,20 @@ class _ScriptedClient(OpenProjectClient):
         self.calls.append((method, endpoint, data))
         if method == "GET":
             if self.get_error:
-                raise OpenProjectAPIError(self.get_error, f"API Error {self.get_error}: read failed")
+                raise OpenProjectAPIError(
+                    self.get_error, f"API Error {self.get_error}: read failed"
+                )
             current = dict(self.resource)
             if "lockVersion" in current:
-                current["lockVersion"] += sum(1 for c in self.calls if c[0] == "GET") - 1
+                current["lockVersion"] += (
+                    sum(1 for c in self.calls if c[0] == "GET") - 1
+                )
             return current
         response = self.patch_responses.pop(0) if self.patch_responses else {"id": 1}
         if isinstance(response, int):
-            raise OpenProjectAPIError(response, f"API Error {response}: {json.dumps({'message': 'x'})}")
+            raise OpenProjectAPIError(
+                response, f"API Error {response}: {json.dumps({'message': 'x'})}"
+            )
         return response
 
     def patches(self):
@@ -53,7 +61,7 @@ async def test_failed_read_raises_and_sends_nothing():
 async def test_lock_version_sent_when_resource_has_one():
     client = _ScriptedClient()
     await client.update_work_package(1, {"subject": "S"})
-    (_, endpoint, body), = client.patches()
+    ((_, endpoint, body),) = client.patches()
     assert endpoint == "/work_packages/1"
     assert body == {"subject": "S", "lockVersion": 7}
 
@@ -61,7 +69,7 @@ async def test_lock_version_sent_when_resource_has_one():
 async def test_no_lock_version_for_resources_without_one():
     client = _ScriptedClient(resource={"id": 354, "name": "CS Tasks"})
     await client.update_project(354, {"name": "Renamed"})
-    (_, _, body), = client.patches()
+    ((_, _, body),) = client.patches()
     assert body == {"name": "Renamed"}
 
 

@@ -24,11 +24,7 @@ async def test_tool_passes_user_id(monkeypatch):
     monkeypatch.setattr(te, "get_client", lambda: fake)
 
     await te.create_time_entry.fn(
-        work_package_id=1,
-            hours=2,
-            spent_on="2026-09-01",
-            activity_id=3,
-            user_id=58
+        work_package_id=1, hours=2, spent_on="2026-09-01", activity_id=3, user_id=58
     )
 
     assert fake.calls[0]["user_id"] == 58

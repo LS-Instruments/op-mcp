@@ -13,11 +13,16 @@ class _PagedClient:
         self.total = total
         self.pages = []
 
-    async def get_work_packages(self, project_id=None, filters=None, offset=None, page_size=None):
+    async def get_work_packages(
+        self, project_id=None, filters=None, offset=None, page_size=None
+    ):
         self.pages.append(offset)
         start = (offset - 1) * page_size
         ids = range(start + 1, min(start + page_size, self.total) + 1)
-        return {"total": self.total, "_embedded": {"elements": [{"id": i} for i in ids]}}
+        return {
+            "total": self.total,
+            "_embedded": {"elements": [{"id": i} for i in ids]},
+        }
 
 
 async def test_fetches_every_page_by_page_number():

@@ -37,13 +37,21 @@ class _Client:
         return {"coreVersion": "17.9.8"}
 
     async def get_sprints(self, project_id=None, offset=0, page_size=25):
-        self.sprint_queries.append({"project_id": project_id, "offset": offset, "page_size": page_size})
+        self.sprint_queries.append(
+            {"project_id": project_id, "offset": offset, "page_size": page_size}
+        )
         total = len(self.sprint_list) if self.total is None else self.total
         return {"_embedded": {"elements": self.sprint_list}, "total": total}
 
-    async def get_work_packages(self, project_id=None, filters=None, page_size=None, **kwargs):
+    async def get_work_packages(
+        self, project_id=None, filters=None, page_size=None, **kwargs
+    ):
         self.wp_queries.append(
-            {"project_id": project_id, "filters": json.loads(filters), "page_size": page_size}
+            {
+                "project_id": project_id,
+                "filters": json.loads(filters),
+                "page_size": page_size,
+            }
         )
         return {"_embedded": {"elements": []}, "total": 0}
 
@@ -60,7 +68,13 @@ def use_client(monkeypatch):
 
 @pytest.mark.parametrize(
     "label,expected",
-    [("In planning", "in_planning"), ("Active", "active"), ("in-planning", "in_planning"), ("", ""), (None, "")],
+    [
+        ("In planning", "in_planning"),
+        ("Active", "active"),
+        ("in-planning", "in_planning"),
+        ("", ""),
+        (None, ""),
+    ],
 )
 def test_norm_status(label, expected):
     assert _norm_status(label) == expected
@@ -89,16 +103,26 @@ def test_format_sprint():
 
 
 def test_format_sprint_without_project_or_dates():
-    assert _format_sprint({"id": 3, "name": "Bare"}) == "❓ **Bare** (ID: 3)\n  Status: unknown\n"
+    assert (
+        _format_sprint({"id": 3, "name": "Bare"})
+        == "❓ **Bare** (ID: 3)\n  Status: unknown\n"
+    )
 
 
 async def test_list_sprints_filters_status_client_side(use_client):
-    client = use_client(sprint_list=[_sprint(1, "Planning one", "in_planning"), _sprint(2, "Active one", "active")])
+    client = use_client(
+        sprint_list=[
+            _sprint(1, "Planning one", "in_planning"),
+            _sprint(2, "Active one", "active"),
+        ]
+    )
     result = await sprints.list_sprints.fn(project_id=5, status="active")
     assert "Active one" in result
     assert "Planning one" not in result
     assert "(1 shown)" in result
-    assert client.sprint_queries == [{"project_id": 5, "offset": 1, "page_size": 25}]  # page 1
+    assert client.sprint_queries == [
+        {"project_id": 5, "offset": 1, "page_size": 25}
+    ]  # page 1
 
 
 async def test_list_sprints_no_match(use_client):
@@ -108,7 +132,9 @@ async def test_list_sprints_no_match(use_client):
 
 
 async def test_list_sprints_pagination_hint(use_client):
-    client = use_client(sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 3)], total=5)
+    client = use_client(
+        sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 3)], total=5
+    )
     result = await sprints.list_sprints.fn(offset=2, page_size=2)
     assert "Showing 3-4 of 5 total" in result
     assert "`offset=4` to see the next page" in result
@@ -135,7 +161,9 @@ async def test_list_sprints_rejects_bad_arguments(use_client, kwargs, message):
 @pytest.mark.parametrize("active_only,status_op", [(False, "*"), (True, "o")])
 async def test_sprint_work_packages_filter(use_client, active_only, status_op):
     client = use_client()
-    result = await sprints.list_sprint_work_packages.fn(sprint_id=12, project_id=5, active_only=active_only)
+    result = await sprints.list_sprint_work_packages.fn(
+        sprint_id=12, project_id=5, active_only=active_only
+    )
     assert result == "No work packages found in sprint #12."
     assert client.wp_queries == [
         {
@@ -151,7 +179,9 @@ async def test_sprint_work_packages_filter(use_client, active_only, status_op):
 
 async def test_backlog_filter(use_client):
     client = use_client()
-    result = await sprints.list_backlog_work_packages.fn(project_id=5, type_ids="1, 2,", priority_ids="3")
+    result = await sprints.list_backlog_work_packages.fn(
+        project_id=5, type_ids="1, 2,", priority_ids="3"
+    )
     assert result == "Product backlog for project #5 is empty."
     assert client.wp_queries == [
         {

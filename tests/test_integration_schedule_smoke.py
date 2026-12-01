@@ -43,9 +43,7 @@ async def test_schedule_manually_pins_date_past_relation(openproject_target):
     try:
         # A finishes 2026-09-30; make B follow A, so B is scheduled after A.
         await update(work_package_id=a, start_date="2026-09-01", due_date="2026-09-30")
-        rel = await relate(
-            from_id=b, to_id=a, type="follows"
-        )
+        rel = await relate(from_id=b, to_id=a, type="follows")
         assert "❌" not in rel, rel
 
         # An internally-consistent (start <= due) range that lands BEFORE A finishes,
@@ -54,9 +52,9 @@ async def test_schedule_manually_pins_date_past_relation(openproject_target):
 
         # WITHOUT manual scheduling -> the relation refuses the early dates.
         auto = await update(work_package_id=b, **early)
-        assert (
-            "❌" in auto or "failed to update" in auto.lower()
-        ), f"expected the follows relation to reject the early dates, got: {auto}"
+        assert "❌" in auto or "failed to update" in auto.lower(), (
+            f"expected the follows relation to reject the early dates, got: {auto}"
+        )
 
         # WITH manual scheduling -> accepted (relation constraint bypassed, links kept).
         manual = await update(work_package_id=b, schedule_manually=True, **early)

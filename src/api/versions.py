@@ -13,7 +13,9 @@ logger = logging.getLogger(__name__)
 class VersionsGateway(Transport):
     """Versions (milestones / releases)."""
 
-    async def get_versions(self, project_id: Optional[int] = None) -> Collection[Version]:
+    async def get_versions(
+        self, project_id: Optional[int] = None
+    ) -> Collection[Version]:
         """
         Retrieve project versions.
 

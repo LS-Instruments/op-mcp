@@ -69,11 +69,18 @@ async def test_create_sends_all_fields_and_formats_result(use):
         from_id=2, to_id=1, type="follows", lag=2, description="Wait for calibration"
     )
 
-    assert fake.calls == [(
-        "create",
-        {"from_id": 2, "to_id": 1, "type": "follows", "lag": 2,
-         "description": "Wait for calibration"},
-    )]
+    assert fake.calls == [
+        (
+            "create",
+            {
+                "from_id": 2,
+                "to_id": 1,
+                "type": "follows",
+                "lag": 2,
+                "description": "Wait for calibration",
+            },
+        )
+    ]
     assert text.startswith("✅")
     assert "**ID**: #77" in text
     assert "**Type**: follows" in text
@@ -86,7 +93,9 @@ async def test_create_sends_all_fields_and_formats_result(use):
 async def test_create_minimal_omits_optional_fields(use):
     fake = use(response={"id": 5, "type": "relates"})
 
-    text = await relations.create_work_package_relation.fn(from_id=3, to_id=4, type="relates")
+    text = await relations.create_work_package_relation.fn(
+        from_id=3, to_id=4, type="relates"
+    )
 
     assert fake.calls == [("create", {"from_id": 3, "to_id": 4, "type": "relates"})]
     assert "**ID**: #5" in text
@@ -113,7 +122,7 @@ async def test_list_filters_by_involved_work_package(use):
 
     text = await relations.list_work_package_relations.fn(work_package_id=2)
 
-    (name, filters), = fake.calls
+    ((name, filters),) = fake.calls
     assert name == "list"
     assert json.loads(filters) == [{"involved": {"operator": "=", "values": ["2"]}}]
     assert text.startswith("✅ **Relations for Work Package #2 (1):**")
@@ -223,16 +232,28 @@ async def test_delete(use, ok, prefix):
 @pytest.mark.parametrize(
     "call,message",
     [
-        (lambda: relations.create_work_package_relation.fn(from_id=2, to_id=1, type="follows"),
-         "Failed to create relation"),
-        (lambda: relations.list_work_package_relations.fn(work_package_id=2),
-         "Failed to list relations"),
-        (lambda: relations.get_work_package_relation.fn(relation_id=1),
-         "Failed to get relation"),
-        (lambda: relations.update_work_package_relation.fn(relation_id=1, lag=1),
-         "Failed to update relation"),
-        (lambda: relations.delete_work_package_relation.fn(relation_id=1),
-         "Failed to delete relation"),
+        (
+            lambda: relations.create_work_package_relation.fn(
+                from_id=2, to_id=1, type="follows"
+            ),
+            "Failed to create relation",
+        ),
+        (
+            lambda: relations.list_work_package_relations.fn(work_package_id=2),
+            "Failed to list relations",
+        ),
+        (
+            lambda: relations.get_work_package_relation.fn(relation_id=1),
+            "Failed to get relation",
+        ),
+        (
+            lambda: relations.update_work_package_relation.fn(relation_id=1, lag=1),
+            "Failed to update relation",
+        ),
+        (
+            lambda: relations.delete_work_package_relation.fn(relation_id=1),
+            "Failed to delete relation",
+        ),
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):

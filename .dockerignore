@@ -7,5 +7,11 @@
 !LICENSE
 !NOTICE
 !openproject_mcp/
+# The wheel build applies .gitignore, as outside Docker: anything ignored
+# under openproject_mcp/ stays out of the package.
+!.gitignore
+# And never settings files, wherever they are.
+**/.env
+**/.env.*
 **/__pycache__
 **/*.pyc

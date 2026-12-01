@@ -149,6 +149,41 @@ def test_refuses_to_start_without_client_keys():
     assert "Refusing to start without authentication" in out.stderr
 
 
+def test_healthy_behind_a_proxy():
+    """The probe is local: proxy variables set in the container don't break it."""
+    run = _docker(
+        "run",
+        "-d",
+        *SETTINGS,
+        "-e",
+        "MCP_API_KEYS=image-test-key:Tester",
+        "-e",
+        "http_proxy=http://proxy.invalid:3128",
+        "-e",
+        "HTTP_PROXY=http://proxy.invalid:3128",
+        "-e",
+        "no_proxy=localhost",
+        "--health-interval=1s",
+        "--health-start-period=0s",
+        IMAGE,
+    )
+    assert run.returncode == 0, run.stderr
+    container = run.stdout.strip()
+    try:
+        status = ""
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            status = _docker(
+                "inspect", "--format", "{{.State.Health.Status}}", container
+            ).stdout.strip()
+            if status in ("healthy", "unhealthy"):
+                break
+            time.sleep(1)
+        assert status == "healthy"
+    finally:
+        _docker("rm", "-f", container)
+
+
 def test_healthy_and_authenticated(server):
     _, url = server
     assert _request(f"{url}/health") == (200, '{"status":"ok"}')

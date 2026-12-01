@@ -367,7 +367,7 @@ def format_weekly_report_markdown(
     if next_week_wps:
         for i, wp in enumerate(next_week_wps, 1):
             assignee = linked_name(wp, 'assignee', 'Unassigned')
-            due_date = wp.get('dueDate', 'TBD')
+            due_date = wp.get('dueDate') or 'TBD'  # dueDate is null when unset (#91)
             report.append(f"{i}. #{wp.get('id')} {wp.get('subject', 'N/A')} ({assignee} - ETA: {due_date})")
     else:
         report.append("_(Cần lập kế hoạch)_")

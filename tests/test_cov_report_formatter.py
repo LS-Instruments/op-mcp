@@ -422,11 +422,6 @@ def test_markdown_next_week_defaults():
     assert "1. #1 Work package 1 (Unassigned - ETA: TBD)" in report
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="section G uses wp.get('dueDate', 'TBD'), but OpenProject sends "
-    "dueDate: null for undated work packages, so the report prints 'ETA: None'",
-)
 def test_markdown_next_week_null_due_date_is_tbd():
     report = render([make_wp(1, status="New", due_date=None)])
     assert "ETA: None" not in report

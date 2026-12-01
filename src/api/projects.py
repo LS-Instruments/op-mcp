@@ -2,11 +2,12 @@
 
 import json
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional, Union, cast
 from urllib.parse import quote
 
 
 from src.api.transport import Transport, normalize_collection
+from src.api.types import Collection, Project
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,7 @@ class ProjectsGateway(Transport):
         filters: Optional[str] = None,
         offset: Optional[int] = None,
         page_size: Optional[int] = None,
-    ) -> Dict[str, Any]:
+    ) -> Collection[Project]:
         """
         Retrieve one page of projects.
 
@@ -49,14 +50,14 @@ class ProjectsGateway(Transport):
 
         result = await self._request("GET", endpoint)
 
-        return normalize_collection(result)
+        return cast(Collection[Project], normalize_collection(result))
 
     async def get_all_projects(
         self,
         filters: Optional[str] = None,
         max_items: int = 1000,
         page_size: int = 100,
-    ) -> Dict[str, Any]:
+    ) -> Collection[Project]:
         """
         Retrieve every project matching the filters, following pagination.
 
@@ -71,9 +72,9 @@ class ProjectsGateway(Transport):
         endpoint = "/projects"
         if filters:
             endpoint += f"?filters={quote(filters)}"
-        return await self._get_all_pages(endpoint, max_items, page_size)
+        return cast(Collection[Project], await self._get_all_pages(endpoint, max_items, page_size))
 
-    async def get_project(self, project_id: Union[int, str]) -> Dict[str, Any]:
+    async def get_project(self, project_id: Union[int, str]) -> Project:
         """
         Retrieve a specific project by numeric ID or identifier.
 
@@ -83,11 +84,11 @@ class ProjectsGateway(Transport):
         Returns:
             Dict: Project data
         """
-        return await self._request(
+        return cast(Project, await self._request(
             "GET", f"/projects/{quote(str(project_id), safe='')}"
-        )
+        ))
 
-    async def create_project(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def create_project(self, data: Dict[str, Any]) -> Project:
         """
         Create a new project.
 
@@ -118,9 +119,9 @@ class ProjectsGateway(Transport):
                 "href": f"/api/v3/projects/{data['parent_id']}"
             }
 
-        return await self._request("POST", "/projects", payload)
+        return cast(Project, await self._request("POST", "/projects", payload))
 
-    async def update_project(self, project_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def update_project(self, project_id: int, data: Dict[str, Any]) -> Project:
         """
         Update an existing project.
 
@@ -151,9 +152,9 @@ class ProjectsGateway(Transport):
                 "href": f"/api/v3/projects/{data['parent_id']}"
             }
 
-        return await self._patch_with_lock(
+        return cast(Project, await self._patch_with_lock(
             f"/projects/{project_id}", lambda: self.get_project(project_id), payload
-        )
+        ))
 
     async def delete_project(self, project_id: int) -> bool:
         """
@@ -168,7 +169,7 @@ class ProjectsGateway(Transport):
         await self._request("DELETE", f"/projects/{project_id}")
         return True
 
-    async def get_subprojects(self, parent_id: int) -> Dict[str, Any]:
+    async def get_subprojects(self, parent_id: int) -> Collection[Project]:
         """
         Retrieve direct subprojects of a parent project.
 

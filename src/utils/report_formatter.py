@@ -1,12 +1,12 @@
 """Report formatting utilities for weekly reports."""
 
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Mapping, Sequence
 from datetime import datetime
 
 from src.utils.durations import hours_to_float
 
 
-def linked_name(resource: Dict[str, Any], key: str, default: str = "") -> str:
+def linked_name(resource: Mapping[str, Any], key: str, default: str = "") -> str:
     """Name of a linked resource (status, type, assignee, activity, ...).
 
     A single resource carries it as ``_embedded.<key>.name``. Elements of a
@@ -22,7 +22,7 @@ def linked_name(resource: Dict[str, Any], key: str, default: str = "") -> str:
     return link.get("title") or default
 
 
-def calculate_metrics(work_packages: List[Dict[str, Any]], time_entries: List[Dict[str, Any]]) -> Dict[str, Any]:
+def calculate_metrics(work_packages: Sequence[Mapping[str, Any]], time_entries: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     """Calculate key metrics from work packages and time entries.
     
     Args:
@@ -88,7 +88,9 @@ def calculate_metrics(work_packages: List[Dict[str, Any]], time_entries: List[Di
     return metrics
 
 
-def group_by_status(work_packages: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+def group_by_status(
+    work_packages: Sequence[Mapping[str, Any]],
+) -> Dict[str, List[Mapping[str, Any]]]:
     """Group work packages by status category.
     
     Args:
@@ -97,7 +99,7 @@ def group_by_status(work_packages: List[Dict[str, Any]]) -> Dict[str, List[Dict[
     Returns:
         Dictionary with keys: done, in_progress, planned, blocked, other
     """
-    groups: Dict[str, List[Dict[str, Any]]] = {
+    groups: Dict[str, List[Mapping[str, Any]]] = {
         'done': [],
         'in_progress': [],
         'planned': [],
@@ -133,7 +135,7 @@ def group_by_status(work_packages: List[Dict[str, Any]]) -> Dict[str, List[Dict[
     return groups
 
 
-def detect_blockers(work_packages: List[Dict[str, Any]], relations: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+def detect_blockers(work_packages: Sequence[Mapping[str, Any]], relations: Optional[Sequence[Mapping[str, Any]]] = None) -> List[Dict[str, Any]]:
     """Detect blocked work packages and their blockers.
     
     Args:
@@ -159,7 +161,7 @@ def detect_blockers(work_packages: List[Dict[str, Any]], relations: Optional[Lis
     return blockers
 
 
-def format_work_package_row(wp: Dict[str, Any]) -> str:
+def format_work_package_row(wp: Mapping[str, Any]) -> str:
     """Format a single work package as a markdown table row.
     
     Args:
@@ -194,15 +196,15 @@ def format_work_package_row(wp: Dict[str, Any]) -> str:
 
 
 def format_weekly_report_markdown(
-    project: Dict[str, Any],
-    work_packages: List[Dict[str, Any]],
-    time_entries: List[Dict[str, Any]],
-    members: List[Dict[str, Any]],
+    project: Mapping[str, Any],
+    work_packages: Sequence[Mapping[str, Any]],
+    time_entries: Sequence[Mapping[str, Any]],
+    members: Sequence[Mapping[str, Any]],
     from_date: str,
     to_date: str,
     sprint_goal: Optional[str] = None,
     team_name: Optional[str] = None,
-    relations: Optional[List[Dict[str, Any]]] = None
+    relations: Optional[Sequence[Mapping[str, Any]]] = None
 ) -> str:
     """Format complete weekly report in markdown.
     
@@ -393,11 +395,11 @@ def format_weekly_report_markdown(
 
 
 def format_report_data_json(
-    project: Dict[str, Any],
-    work_packages: List[Dict[str, Any]],
-    time_entries: List[Dict[str, Any]],
-    members: List[Dict[str, Any]],
-    relations: Optional[List[Dict[str, Any]]] = None
+    project: Mapping[str, Any],
+    work_packages: Sequence[Mapping[str, Any]],
+    time_entries: Sequence[Mapping[str, Any]],
+    members: Sequence[Mapping[str, Any]],
+    relations: Optional[Sequence[Mapping[str, Any]]] = None
 ) -> Dict[str, Any]:
     """Format report data as structured JSON for custom processing.
     

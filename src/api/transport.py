@@ -12,7 +12,7 @@ import json
 import logging
 import ssl
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Mapping
 from urllib.parse import urlparse
 
 import aiohttp
@@ -312,9 +312,9 @@ class Transport:
     async def _patch_with_lock(
         self,
         endpoint: str,
-        read_current: Callable[[], Awaitable[Dict[str, Any]]],
-        payload: Dict[str, Any],
-        current: Optional[Dict[str, Any]] = None,
+        read_current: Callable[[], Awaitable[Mapping[str, Any]]],
+        payload: Mapping[str, Any],
+        current: Optional[Mapping[str, Any]] = None,
         retries: int = 1,
     ) -> Dict[str, Any]:
         """

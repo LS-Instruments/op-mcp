@@ -23,6 +23,7 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 from src.client import FeatureUnavailable as FeatureUnavailable  # re-exported
 from src.client import NotFound, OpenProjectAPIError, ValidationError
+from src.api.types import Collection, TimeEntry
 
 # Supported range (ROADMAP §4a): the last four majors, rolling. Keep in step
 # with the matrix in .github/workflows/integration.yml (a unit test checks).
@@ -194,7 +195,7 @@ def _time_entry_wp_filters(variant: str, work_package_id: int) -> List[Dict[str,
 
 async def get_time_entries_for_work_package(
     client: Any, work_package_id: int, other_filters: List[Dict[str, Any]]
-) -> Dict[str, Any]:
+) -> Collection[TimeEntry]:
     """Time entries of one work package, using whichever filter the server supports.
 
     Args:
@@ -219,7 +220,7 @@ async def get_time_entries_for_work_package(
     for variant in variants:
         filters = _time_entry_wp_filters(variant, work_package_id) + other_filters
         try:
-            result: Dict[str, Any] = await client.get_time_entries(json.dumps(filters))
+            result: Collection[TimeEntry] = await client.get_time_entries(json.dumps(filters))
         except Exception as exc:
             if not _is_rejected_query(exc):
                 raise

@@ -2,11 +2,12 @@
 
 import json
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional, Union, cast, Mapping
 from urllib.parse import quote
 
 
 from src.api.transport import Transport, normalize_collection
+from src.api.types import Collection, WorkPackage
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ class WorkPackagesGateway(Transport):
         filters: Optional[str] = None,
         offset: Optional[int] = None,
         page_size: Optional[int] = None,
-    ) -> Dict[str, Any]:
+    ) -> Collection[WorkPackage]:
         """
         Retrieve work packages.
 
@@ -53,9 +54,9 @@ class WorkPackagesGateway(Transport):
 
         result = await self._request("GET", endpoint)
 
-        return normalize_collection(result)
+        return cast(Collection[WorkPackage], normalize_collection(result))
 
-    async def get_work_package(self, work_package_id: int) -> Dict[str, Any]:
+    async def get_work_package(self, work_package_id: int) -> WorkPackage:
         """
         Retrieve a specific work package by ID.
 
@@ -65,9 +66,9 @@ class WorkPackagesGateway(Transport):
         Returns:
             Dict: Work package data
         """
-        return await self._request("GET", f"/work_packages/{work_package_id}")
+        return cast(WorkPackage, await self._request("GET", f"/work_packages/{work_package_id}"))
 
-    async def create_work_package(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def create_work_package(self, data: Dict[str, Any]) -> WorkPackage:
         """
         Create a new work package.
 
@@ -142,10 +143,10 @@ class WorkPackagesGateway(Transport):
                     payload[key] = value
 
         # Create work package
-        return await self._request("POST", "/work_packages", payload)
+        return cast(WorkPackage, await self._request("POST", "/work_packages", payload))
 
     @staticmethod
-    def _build_wp_payload(data: Dict[str, Any]) -> Dict[str, Any]:
+    def _build_wp_payload(data: Mapping[str, Any]) -> Dict[str, Any]:
         """
         Translate tool-level work package fields into an API v3 request body.
 
@@ -213,9 +214,9 @@ class WorkPackagesGateway(Transport):
     async def update_work_package(
         self,
         work_package_id: int,
-        data: Dict[str, Any],
-        current: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        data: Mapping[str, Any],
+        current: Optional[Mapping[str, Any]] = None,
+    ) -> WorkPackage:
         """
         Update an existing work package.
 
@@ -229,18 +230,18 @@ class WorkPackagesGateway(Transport):
         Returns:
             Dict: Updated work package data
         """
-        return await self._patch_with_lock(
+        return cast(WorkPackage, await self._patch_with_lock(
             f"/work_packages/{work_package_id}",
             lambda: self.get_work_package(work_package_id),
             self._build_wp_payload(data),
             current=current,
-        )
+        ))
 
     async def get_work_package_form(
         self,
         work_package_id: int,
-        changes: Optional[Dict[str, Any]] = None,
-        current: Optional[Dict[str, Any]] = None,
+        changes: Optional[Mapping[str, Any]] = None,
+        current: Optional[Mapping[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
         Fetch the edit form of a work package, optionally with proposed changes.
@@ -345,7 +346,7 @@ class WorkPackagesGateway(Transport):
 
     async def set_work_package_parent(
         self, work_package_id: int, parent_id: int
-    ) -> Dict[str, Any]:
+    ) -> WorkPackage:
         """
         Set a parent for a work package (create parent-child relationship).
 
@@ -359,13 +360,13 @@ class WorkPackagesGateway(Transport):
         payload = {
             "_links": {"parent": {"href": f"/api/v3/work_packages/{parent_id}"}},
         }
-        return await self._patch_with_lock(
+        return cast(WorkPackage, await self._patch_with_lock(
             f"/work_packages/{work_package_id}",
             lambda: self.get_work_package(work_package_id),
             payload,
-        )
+        ))
 
-    async def remove_work_package_parent(self, work_package_id: int) -> Dict[str, Any]:
+    async def remove_work_package_parent(self, work_package_id: int) -> WorkPackage:
         """
         Remove parent relationship from a work package (make it top-level).
 
@@ -376,11 +377,11 @@ class WorkPackagesGateway(Transport):
             Dict: Updated work package data
         """
         payload = {"_links": {"parent": None}}
-        return await self._patch_with_lock(
+        return cast(WorkPackage, await self._patch_with_lock(
             f"/work_packages/{work_package_id}",
             lambda: self.get_work_package(work_package_id),
             payload,
-        )
+        ))
 
     async def list_work_package_children(
         self,
@@ -388,7 +389,7 @@ class WorkPackagesGateway(Transport):
         include_descendants: bool = False,
         offset: Optional[int] = None,
         page_size: Optional[int] = None,
-    ) -> Dict[str, Any]:
+    ) -> Collection[WorkPackage]:
         """
         List all child work packages of a parent.
 
@@ -422,4 +423,4 @@ class WorkPackagesGateway(Transport):
         endpoint = "/work_packages?" + "&".join(query_params)
         result = await self._request("GET", endpoint)
 
-        return normalize_collection(result)
+        return cast(Collection[WorkPackage], normalize_collection(result))

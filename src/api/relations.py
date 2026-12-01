@@ -1,11 +1,12 @@
 """Relations between work packages. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, cast
 from urllib.parse import quote
 
 
 from src.api.transport import Transport
+from src.api.types import Collection, Relation
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +14,7 @@ logger = logging.getLogger(__name__)
 class RelationsGateway(Transport):
     """Relations between work packages."""
 
-    async def create_work_package_relation(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def create_work_package_relation(self, data: Dict[str, Any]) -> Relation:
         """
         Create a relationship between work packages.
 
@@ -43,13 +44,13 @@ class RelationsGateway(Transport):
             payload["description"] = data["description"]
 
         # POST to /api/v3/work_packages/{id}/relations
-        return await self._request(
+        return cast(Relation, await self._request(
             "POST", f"/work_packages/{from_id}/relations", payload
-        )
+        ))
 
     async def list_work_package_relations(
         self, filters: Optional[str] = None, max_items: int = 1000
-    ) -> Dict[str, Any]:
+    ) -> Collection[Relation]:
         """
         List work package relations.
 
@@ -64,9 +65,9 @@ class RelationsGateway(Transport):
             encoded_filters = quote(filters)
             endpoint += f"?filters={encoded_filters}"
 
-        return await self._get_all_pages(endpoint, max_items)
+        return cast(Collection[Relation], await self._get_all_pages(endpoint, max_items))
 
-    async def get_work_package_relation(self, relation_id: int) -> Dict[str, Any]:
+    async def get_work_package_relation(self, relation_id: int) -> Relation:
         """
         Retrieve a specific work package relation by ID.
 
@@ -76,9 +77,9 @@ class RelationsGateway(Transport):
         Returns:
             Dict: Relation data
         """
-        return await self._request("GET", f"/relations/{relation_id}")
+        return cast(Relation, await self._request("GET", f"/relations/{relation_id}"))
 
-    async def update_work_package_relation(self, relation_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def update_work_package_relation(self, relation_id: int, data: Dict[str, Any]) -> Relation:
         """
         Update an existing work package relation.
 
@@ -99,11 +100,11 @@ class RelationsGateway(Transport):
         if "description" in data:
             payload["description"] = data["description"]
 
-        return await self._patch_with_lock(
+        return cast(Relation, await self._patch_with_lock(
             f"/relations/{relation_id}",
             lambda: self.get_work_package_relation(relation_id),
             payload,
-        )
+        ))
 
     async def delete_work_package_relation(self, relation_id: int) -> bool:
         """

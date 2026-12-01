@@ -16,8 +16,8 @@ When invoked:
 ## Where documentation lives
 
 - **`docs/tools.md`** - the tool reference. It is **generated** by `src/utils/tool_docs.py` from the registered tools. Never edit it by hand, and never write a second, hand-maintained tool catalog elsewhere (README, guides): link to `docs/tools.md` instead.
-- **Tool docstrings** in `src/tools/<area>.py` - become the tool description that MCP clients see and that `docs/tools.md` shows. The `Args:`, `Returns:`, `Raises:` and `Example:` sections are stripped from the generated reference (`_DEV_SECTIONS` in `tool_docs.py`), so anything a client must know goes in the docstring body, not only in `Args:`.
-- **Parameter descriptions** - the `Field(description=...)` inside each parameter's `Annotated[...]`, plus its type, limits (`gt`, `ge`, `le`, ...) and default. These become the parameter table in `docs/tools.md`.
+- **Tool docstrings** in `src/tools/<area>.py` - MCP clients see the whole docstring as the tool description. `docs/tools.md` shows it without the `Args:`/`Arguments:`, `Returns:`, `Raises:`, `Example(s):` and `Yields:` sections (`_DEV_SECTIONS` in `tool_docs.py`), so anything a reader of the reference must know goes in the docstring body, not only in `Args:`.
+- **Parameter descriptions** - the `Field(description=...)` of a parameter declared as `Annotated[..., Field(...)]`, plus its type, limits (`gt`, `ge`, `le`, ...) and default. These become the parameter table in `docs/tools.md`. Many parameters are plain annotations with defaults (`sprint_id: int`, `name: str | None = None`) and show an empty Description cell; to document one, change it to `Annotated[..., Field(description=...)]`.
 - **`README.md`** - installation, configuration (environment variables from `env_example.txt`), deployment (stdio, HTTP, SSE), development checks. Its "Available Tools" section links to `docs/tools.md`.
 - **`ROADMAP.md`** - planned work.
 - **`docs/guides/`**, **`docs/examples/`**, **`docs/prompts/`**, `docs/cheat_sheet_vi.md` and the Vietnamese `HUONG_DAN_*.md` files - hand-written guides. They may name tools, but must use current tool and parameter names (check against `docs/tools.md`).
@@ -31,13 +31,13 @@ When invoked:
 - Version-gated tools say which OpenProject version they need (supported: 14-17; sprints need 17.3+, see `src/compat.py`)
 - Error behaviour matches the code: tools never raise; they return text, errors via `format_error(...)` ("❌ Error: ...") and successes via `format_success(...)` ("✅ ...") from `src/utils/formatting.py`
 
-Adding a tool module: add its module name and section title to `SECTIONS` in `src/utils/tool_docs.py`, or generation fails with "add a section title for tool module(s)".
+Adding a tool module: add it to `TOOL_MODULES` in `src/server.py` (modules register in that order), and its module name and section title to `SECTIONS` in `src/utils/tool_docs.py`, or generation fails with "add a section title for tool module(s)".
 
 ## OpenProject API facts to check against
 
 - Requests go to `<OPENPROJECT_URL>/api/v3/...` with HTTP Basic auth `apikey:<OPENPROJECT_API_KEY>` (`src/api/transport.py`)
 - The HTTP and SSE transports of this server additionally require a client key (`MCP_API_KEYS`, sent as `Authorization: Bearer <key>` or `X-API-Key`); see `src/auth.py`. stdio needs none.
-- Collections are paginated (`offset` is a 1-based page number, `pageSize` the page size); filters are JSON built in `src/services/` (`src/services/filters.py`)
+- API collections are paginated (the API's `offset` is a 1-based page number, `pageSize` the page size). The tools' own `offset` parameter is different: a 0-based item index, which `fetch_window` in `src/utils/paging.py` translates into the API's page. Tool docs must describe the 0-based item index. Filters are JSON built in `src/services/` (`src/services/filters.py`)
 - Updates send the resource's `lockVersion` when it has one (`Transport._patch_with_lock`); a stale one gives 409 Conflict, which is retried once after a re-read
 - Typed errors and their HTTP statuses are in `src/api/errors.py`; the user-facing messages are built in `Transport._format_error_message`
 - Real responses for each supported major are recorded in `tests/contract/fixtures/<major>/`; use them when describing response shapes
@@ -65,13 +65,15 @@ Adding a tool module: add its module name and section title to `SECTIONS` in `sr
 
 ### 3. Verify
 
+The dev tools need `uv sync --extra dev` once (see `CONTRIBUTING.md`).
+
 ```bash
 uv run python -m src.utils.tool_docs --check   # exit 1 if docs/tools.md is stale
 uv run pytest -q tests/test_tool_docs.py        # same check, as CI runs it
 uv run ruff check . && uv run ruff format --check .   # docstring edits are Python edits
 ```
 
-Run `uv run pytest -q -m "not integration"` if you changed anything beyond docstrings and descriptions.
+If you changed anything beyond docstrings and descriptions (a signature, a type, a limit or default, a switch to `Annotated[..., Field(...)]`), also run `uv run mypy` and `uv run pytest -q -m "not integration"`. The full set of checks CI runs is in `CONTRIBUTING.md`.
 
 ## Do not
 

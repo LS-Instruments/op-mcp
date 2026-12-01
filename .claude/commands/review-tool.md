@@ -5,8 +5,9 @@ Review the MCP tool implementation provided in $ARGUMENTS (find it with
 
 1. **Correctness**
    - `@mcp.tool` async function in the right `src/tools/<area>.py`, returning `str`
-   - Flat `Annotated[..., Field(...)]` parameters with the right limits (`gt=0` for IDs,
-     lengths, choices) and descriptions; optional ones have a default (`None` when unset means "not given")
+   - Flat parameters; limits (`gt=0` for IDs, lengths, choices) and descriptions in
+     `Annotated[..., Field(...)]` where needed (plain annotations with defaults are fine
+     otherwise); optional ones have a default (`None` when unset means "not given")
    - Never raises: errors come back as `format_error(...)`, success as `format_success(...)`
      or a formatter from `src/utils/formatting.py`
    - Every `await` present; no blocking I/O in the coroutine
@@ -21,12 +22,14 @@ Review the MCP tool implementation provided in $ARGUMENTS (find it with
    - Version-gated endpoints use `compat.require(client, feature)`; works on OpenProject 14-17
 
 3. **Code Quality and Tests**
-   - Docstring's first paragraph reads well as the client-facing description
+   - The whole docstring reads well as the client-facing description (MCP clients see all
+     of it, `Args:`/`Returns:`/`Example:` included)
    - Unit tests fake the client with `monkeypatch.setattr(<module>, "get_client", ...)` and
      call `<tool>.fn(...)`: success, API error, invalid input
    - `docs/tools.md` regenerated (`uv run python -m src.utils.tool_docs`)
-   - `uv run pytest -q -m "not integration"`, `uv run ruff check .`,
-     `uv run ruff format --check .` and `uv run mypy` pass
+   - `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy` and
+     `uv run pytest --cov=src` (coverage floor included) pass; see "Checks to run locally"
+     in `CONTRIBUTING.md` (needs `uv sync --extra dev` once)
 
 4. **Security**
    - Values that end up in a URL path are ints or validated strings (no `/`); filter

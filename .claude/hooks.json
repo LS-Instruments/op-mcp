@@ -4,7 +4,7 @@
       {
         "name": "protect-env-file",
         "description": "Prevent editing .env file",
-        "command": "if echo \"$TOOL_NAME\" | grep -qE '^(Edit|Write)$'; then if echo \"$TOOL_ARGUMENTS\" | grep -qE '(^|/)\\.env$'; then echo '❌ Cannot edit .env file - contains sensitive credentials'; exit 1; fi; fi",
+        "command": "if echo \"$TOOL_NAME\" | grep -qE '^(Edit|Write)$'; then if echo \"$TOOL_ARGUMENTS\" | grep -qE '(^|/)\\.env$'; then echo '❌ Cannot edit .env file - contains sensitive credentials' >&2; exit 2; fi; fi",
         "block": true
       }
     ],

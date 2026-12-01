@@ -117,12 +117,12 @@ Analyze and optimize performance bottlenecks.
 
 ## 🪝 Suggested Hooks (`hooks.json`)
 
-These hooks do not run on their own: Claude Code does not read `hooks.json`. To use one, port its command to the `hooks` section of `.claude/settings.json` (`PreToolUse` / `PostToolUse` with an `Edit|Write` matcher; the hook receives the tool input as JSON on stdin, not in `$TOOL_ARGUMENTS`).
+These hooks do not run on their own: Claude Code does not read `hooks.json`. To use one, port its command to the `hooks` section of `.claude/settings.json` (`PreToolUse` / `PostToolUse` with an `Edit|Write` matcher; the hook receives the tool input as JSON on stdin, not in `$TOOL_ARGUMENTS`). A `PreToolUse` hook blocks the call only when it exits with code 2; its stderr is shown to Claude. Any other non-zero exit is a non-blocking error and the edit goes through. The `block` keys in `hooks.json` only describe the intent; Claude Code has no such field.
 
 ### Pre-Tool-Use Hooks
 
 1. **protect-env-file**
-   - **BLOCKS** attempts to edit the `.env` file
+   - **BLOCKS** attempts to edit the `.env` file (exits 2, message on stderr)
    - Prevents accidental credential exposure
 
 ### Post-Tool-Use Hooks
@@ -193,10 +193,12 @@ After checkout, Claude Code discovers the agents and slash commands in `.claude/
 ```
 
 ### 4. Run the Checks
+The same checks as CI, after a one-time `uv sync --extra dev` (installs pytest, ruff, mypy and pre-commit). [CONTRIBUTING.md](../CONTRIBUTING.md#checks-to-run-locally) explains each one.
 ```bash
-uv run pytest -q -m "not integration"
-uv run ruff check . && uv run ruff format --check .
+uv run ruff format --check .
+uv run ruff check .
 uv run mypy
+uv run pytest --cov=src    # the coverage floor (fail_under) is enforced only with --cov=src
 ```
 
 ## 💡 Best Practices

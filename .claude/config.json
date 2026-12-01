@@ -25,7 +25,7 @@
   },
   "workflow": {
     "installCommand": "uv sync --extra dev",
-    "testCommand": "uv run pytest -q -m \"not integration\"",
+    "testCommand": "uv run pytest --cov=src",
     "formatCommand": "uv run ruff format .",
     "lintCommand": "uv run ruff check .",
     "typecheckCommand": "uv run mypy",

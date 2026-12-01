@@ -14,8 +14,8 @@ You review code in this FastMCP server for the OpenProject API v3. Check changes
 
 ## Architecture to Review Against
 
-- `src/server.py` creates the FastMCP app `mcp` and imports every `src/tools/<area>.py`; tools register with `@mcp.tool`. `get_client()` returns the shared `OpenProjectClient`.
-- `src/client.py` is a facade over per-area gateways in `src/api/*.py`. `transport.py` is the HTTP core (`_request`, one pooled aiohttp session, error formatting, paging, lockVersion retry); every other module is one area's gateway.
+- `src/server.py` creates the FastMCP app `mcp` and imports the `src/tools/<area>.py` modules named in `TOOL_MODULES`, in that order; tools register with `@mcp.tool`, and clients list them in registration order. `get_client()` returns the shared `OpenProjectClient`.
+- `src/client.py` is a facade over per-area gateways in `src/api/*.py`. `transport.py` is the HTTP core (`_request`, one pooled aiohttp session, error formatting, paging, lockVersion retry) and also holds cross-cutting calls (`get_api_spec`, `test_connection`); `errors.py` and `types.py` are described below; the other modules are one gateway per area (`projects.py`, `work_packages.py`, `reference.py`, ...).
 - `src/api/errors.py`: typed errors. `OpenProjectAPIError(status, ...)` returns the subclass for the status (`AuthError`, `NotFound`, `Conflict`, `ValidationError`, `ServerError`); `exc.has(identifier, attribute)` tests OpenProject's error identifiers.
 - `src/api/types.py`: TypedDicts for the main resources (`WorkPackage`, `Project`, `Collection[T]`, ...).
 - `src/services/*.py`: pure functions that build filter JSON (`src/services/filters.py`: `where`, `any_of`, `between`, `status`, `OPEN`, `OVERDUE`, `compact`, `encode`).
@@ -24,16 +24,16 @@ You review code in this FastMCP server for the OpenProject API v3. Check changes
 ## What to Check
 
 1. **Tools**
-   - Registered with `@mcp.tool` in the right `src/tools/<area>.py`; the module is imported in `src/server.py`
-   - Flat parameters: `Annotated[int, Field(gt=0, description=...)]` etc., no input models
-   - The docstring describes what the tool does and returns (it becomes the tool description in `docs/tools.md`)
+   - Registered with `@mcp.tool` in the right `src/tools/<area>.py`; a new area module is added to `TOOL_MODULES` in `src/server.py` and given a section title in `SECTIONS` in `src/utils/tool_docs.py`
+   - Flat parameters, no input models: plain annotations with defaults (`offset: int = 0`) or `Annotated[int, Field(gt=0, description=...)]` where a constraint or description is needed
+   - The docstring describes what the tool does and returns: MCP clients see the whole docstring as the tool description; `docs/tools.md` drops only its Args/Arguments/Returns/Raises/Examples/Yields sections
    - `docs/tools.md` regenerated (`uv run python -m src.utils.tool_docs`) when tools change
 
 2. **Layering**
    - New API calls go into the matching `src/api/<area>.py` gateway, not into tools
    - Tools don't build filter JSON; they call `src/services/` and pass `encode(...)` to the client
    - Return types use the TypedDicts in `src/api/types.py` where one exists
-   - Paged lists use `fetch_window` / `pagination_footer` or `truncation_warning` from `src/utils/paging.py`
+   - Paged lists use `fetch_window` / `pagination_footer` or `truncation_warning` from `src/utils/paging.py`; the tool's `offset` is a 0-based item index that `fetch_window` turns into the API's 1-based page
 
 3. **Errors**
    - Tools never raise: every path returns a string; failures go through `format_error(...)` (`❌ Error:` prefix)
@@ -50,9 +50,9 @@ You review code in this FastMCP server for the OpenProject API v3. Check changes
    - Lists show IDs and key fields; details show labelled fields
 
 6. **Python**
-   - Passes `uv run mypy` (strict on `src/`), `uv run ruff check .` and `uv run ruff format .`
+   - Typed for `mypy --strict` on `src/` and consistent with the ruff rules in `pyproject.toml`. You can't run commands: don't report checks as passing; tell the author to run the checks in `CONTRIBUTING.md` ("Checks to run locally", after `uv sync --extra dev`)
    - No blocking I/O in async functions; the session is reused, not opened per request
-   - Tests: tool tests fake `get_client` in the tool module and call `tool.fn(...)`; gateway tests use aioresponses; `uv run pytest -q -m "not integration"` passes with the coverage floor
+   - Tests: tool tests fake `get_client` in the tool module and call `tool.fn(...)`; gateway tests use aioresponses; new code is tested, since `uv run pytest -q -m "not integration" --cov=src` must stay above the coverage floor (`fail_under` in `pyproject.toml`; only `--cov=src` enforces it, as CI runs it)
 
 ## Review Process
 

@@ -2,7 +2,7 @@
 
 Example prompts for testing the server by hand from an MCP client (Claude Desktop, Claude Code). Each example names the tool the client should call. Parameters and defaults for every tool are in [`docs/tools.md`](../docs/tools.md).
 
-These are manual checks against a real OpenProject instance. The automated tests are in `tests/` (`uv run pytest -q -m "not integration"`).
+These are manual checks against a real OpenProject instance. The automated tests are in `tests/`; [CONTRIBUTING.md](../CONTRIBUTING.md#tests) explains how to run them.
 
 Replace the IDs below with real project, work package, user and sprint IDs from your instance.
 
@@ -14,13 +14,13 @@ Replace the IDs below with real project, work package, user and sprint IDs from 
 Test the OpenProject connection
 ```
 
-Tool: `test_connection`. Expected: connection status, the OpenProject version, and whether that version is supported (14-17).
+Tool: `test_connection`. Expected: connection status, the OpenProject version, and whether that version is supported (14-17). The version is shown only with an admin API key; for other keys OpenProject hides it, and the output says it was not reported.
 
 ```text
-Which user am I connected as, and what can I do?
+Which user am I connected as? Am I an admin?
 ```
 
-Tool: `check_permissions`.
+Tool: `check_permissions`. Expected: name, email, login, status and the admin flag. It lists no project permissions.
 
 ---
 
@@ -109,13 +109,13 @@ Tools: `set_work_package_parent`, `list_work_package_children`, `remove_work_pac
 ```text
 Which time activities can I log on #456?
 Log 1.5 hours on #456 today as Development, comment "code review"
-Show my time entries for last week
+Show the time entries of user 7 for last week
 Log 2 hours on #456 for user 9
 ```
 
-Tools: `list_time_entry_activities` (with `work_package_id`), `create_time_entry`, `list_time_entries`.
+Tools: `list_time_entry_activities` (with `work_package_id`), `create_time_entry`, `list_time_entries` (`user_id`, `from_date`, `to_date`).
 
-**Expected:** activity IDs come from `list_time_entry_activities`; they differ per instance and project. Logging for another user needs the "Log time for other users" permission, otherwise you get a clear error.
+**Expected:** activity IDs come from `list_time_entry_activities`; they differ per instance and project. `list_time_entries` filters by a numeric `user_id` and has no "me"; without it, it lists every user's entries you can see. To find your own ID, look yourself up with `list_users` (`name`). Logging for another user needs the "Log time for other users" permission, otherwise you get a clear error.
 
 ---
 
@@ -160,7 +160,7 @@ Give me the raw report data for project 3 for November 2026
 
 Tools: `generate_this_week_report`, `generate_last_week_report`, `generate_weekly_report`, `get_report_data` (JSON).
 
-**Expected:** the report has the sections A-H (general information, executive summary, delivery, capacity, impediments, quality, next week plan, sprint health).
+**Expected:** the report has the sections A-H, with Vietnamese headings (general information, executive summary, delivery, capacity, impediments, quality, next week plan, sprint health).
 
 ---
 
@@ -168,13 +168,13 @@ Tools: `generate_this_week_report`, `generate_last_week_report`, `generate_weekl
 
 ```text
 List the attachments of #456
-Download attachment 88 to ~/Downloads
+Download attachment 88 to /Users/me/Downloads
 Upload /path/to/spec.pdf to #456
 List the news of project 3
-Post news in project 3: title "Maintenance on Friday", summary "Server down 18:00-20:00"
+Post news in project 3: title "Maintenance on Friday", summary "Server down 18:00-20:00", text "The server is down for maintenance on Friday from 18:00 to 20:00."
 ```
 
-Tools: `list_attachments`, `download_attachment` (`save_path`), `upload_attachment` (absolute `file_path`), `list_news`, `create_news`.
+Tools: `list_attachments`, `download_attachment` (`save_path`: a folder or file path; `~` is not expanded, so use an absolute path), `upload_attachment` (absolute `file_path`), `list_news`, `create_news` (`title`, `summary` and `description` are all required).
 
 ---
 
@@ -194,9 +194,11 @@ Tools: `list_attachments`, `download_attachment` (`save_path`), `upload_attachme
 ```text
 1. List active sprints in project 3
 2. Which work packages are in sprint 5?
-3. Which of them are at least 80% done?
+3. Show the progress of each of them
 4. Close #456 (check the allowed statuses first)
 ```
+
+Step 3 needs one `get_work_package` call per item: the `list_sprint_work_packages` output shows no progress, and `list_work_packages_nearly_complete` has no sprint filter.
 
 ### Weekly reporting
 
@@ -236,15 +238,17 @@ Cho tôi xem các task trong sprint 5                     → list_sprint_work_p
 
 ## 📊 Expected Response Patterns
 
-- **Success:** starts with ✅ (`format_success` in `src/utils/formatting.py`), Markdown with IDs.
-- **Error:** starts with `❌ Error:` (`format_error`). Tools return errors as text; they don't raise.
-- **Cut list:** a ⚠️ line says the list is incomplete and how to narrow it.
+- **Success:** Markdown with IDs. It usually opens with ✅ (`format_success` in `src/utils/formatting.py`) or a header emoji for the area (🔍 search, ⏰ due soon, 🏃 sprints, 📥 backlog, ...). An empty result is a plain line such as `No work packages found.`
+- **Error:** starts with ❌. Most tools use `format_error` (`❌ Error: ...`); the connection tools, `list_projects` and `get_project` write `❌ Connection failed: ...` or `❌ Failed to ...`. Tools return errors as text; they don't raise.
+- **Paged list:** a `📄 **Pagination**: Showing a-b of N total` footer with the `offset` for the next page (`pagination_footer` in `src/utils/paging.py`).
+- **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the safety limit and how to narrow it (`truncation_warning`, or `project_list_header` for projects). A ⚠️ alone doesn't mean a cut list: `list_overdue_work_packages` uses it as its title.
+- **Shortcut lists:** the overdue, due-soon, unassigned, recently created, high-priority, nearly-complete, sprint and backlog tools return at most `page_size` items (default 50) and take no `offset`. Most end with `📄 Showing first N of M`; overdue and due-soon print no notice, so only the total in their header shows the list was cut. Raise `page_size`, or use `list_work_packages` with `offset`, to see the rest.
 
 ---
 
 ## 🐛 Known Limitations
 
-1. **Supported versions:** OpenProject 14-17. `test_connection` warns about other versions.
+1. **Supported versions:** OpenProject 14-17. With an admin API key, `test_connection` warns about other versions; other keys don't see the version, so there is no warning.
 2. **Sprints:** need OpenProject 17.3+ and the Backlogs module in the project.
 3. **High priority:** `list_high_priority_work_packages` assumes priority ID 3 = High. Check with `list_priorities` and use `list_work_packages` with `priority_ids` if your instance differs.
 4. **Time entry activities:** configured per instance and project; always look them up with `list_time_entry_activities`.

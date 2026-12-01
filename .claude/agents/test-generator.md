@@ -6,6 +6,7 @@ tools:
   - Write
   - Glob
   - Grep
+  - Bash
 model: sonnet
 ---
 
@@ -36,8 +37,8 @@ You write pytest tests for this FastMCP server and its OpenProject API client. R
 ```python
 import pytest
 from aioresponses import aioresponses
-
 from fixtures.hal import VERSIONS, collection
+
 from src.client import OpenProjectAPIError, OpenProjectClient
 from src.tools import versions
 
@@ -80,8 +81,10 @@ async def test_list_versions_not_found(use):
 async def test_gateway_get_versions():
     async with OpenProjectClient("https://op.test", "k") as client:
         with aioresponses() as http:
-            http.get("https://op.test/api/v3/projects/98/versions",
-                     payload=collection(VERSIONS))
+            http.get(
+                "https://op.test/api/v3/projects/98/versions",
+                payload=collection(VERSIONS),
+            )
             result = await client.get_versions(98)
     assert result["_embedded"]["elements"] == VERSIONS
 ```
@@ -95,11 +98,13 @@ All tests live in `tests/` (the only test path pytest collects):
 - `tests/test_characterization.py` - pinned output of the main tools; update on purpose only
 - `tests/contract/test_contract.py` - parsing and formatting against recorded responses in `tests/contract/fixtures/<major>/<name>.json` (14-17; `load(version, name)` skips if not recorded). Record with `tests/contract/record_fixtures.py`
 - `tests/test_mcp_e2e.py` - through the MCP protocol with a fastmcp `Client`, on recorded OpenProject 17 responses
-- `tests/test_integration_*.py` - `pytestmark = pytest.mark.integration`; use the `openproject_target` fixture; run with `OPENPROJECT_DOCKER=1 uv run pytest -m integration` against a disposable container; skipped otherwise
+- `tests/test_integration_*.py` - `pytestmark = pytest.mark.integration`; use the `openproject_target` fixture; run with `OPENPROJECT_DOCKER=1 uv run pytest -m integration` against a disposable container, or with `OPENPROJECT_SMOKE=1` + `OPENPROJECT_TEST_PROJECT_ID` and real credentials against a live instance; skipped if neither is set
 - `tests/conftest.py` - guard client, `openproject_target` and container fixtures
 
 ## Before Finishing
 
-- `uv run pytest -q -m "not integration"` passes; the coverage floor is `fail_under` in `pyproject.toml` (currently 93) and may only go up.
-- `uv run ruff check .` and `uv run ruff format .` are clean.
+Run the checks from `CONTRIBUTING.md` ("Checks to run locally"); the dev tools need `uv sync --extra dev` first. Report a check as passing only if you ran it.
+
+- `uv run pytest -q -m "not integration" --cov=src` passes. `--cov=src` is what enforces the coverage floor (`fail_under` in `[tool.coverage.report]` of `pyproject.toml`, currently 93), as CI does; the floor may only go up.
+- `uv run ruff format .` leaves nothing to change and `uv run ruff check .` is clean.
 - If tools were added or changed, regenerate `docs/tools.md` with `uv run python -m src.utils.tool_docs`.

@@ -66,10 +66,6 @@ target-version = "py310"
 # I: sorted imports; UP: pyupgrade for Python 3.10+; B: bugbear; SIM: simplify (#46).
 select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM"]
 
-[tool.ruff.lint.per-file-ignores]
-# Tool modules are imported for their registration side effects.
-"src/server.py" = ["F401"]
-
 [tool.mypy]
 python_version = "3.10"
 files = ["src"]

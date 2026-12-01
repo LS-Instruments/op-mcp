@@ -4,12 +4,12 @@ OpenProject MCP Server - FastMCP Implementation
 Main server file that initializes FastMCP and registers all tools.
 """
 
+import importlib
 import logging
 import os
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Optional
 
 from fastmcp import FastMCP
 
@@ -102,27 +102,31 @@ mcp = FastMCP(
 )
 
 
-# Import ALL tool modules (decorators auto-register tools)
+# Importing a tool module registers its tools (the @mcp.tool decorators), and
+# MCP clients list the tools in registration order: most-used areas first.
+# Imported by name, so import sorting can't reorder them. docs/tools.md lists
+# the tools; sprints need OpenProject 17.3+.
+TOOL_MODULES = (
+    "connection",
+    "work_packages",
+    "projects",
+    "users",
+    "memberships",
+    "hierarchy",
+    "relations",
+    "time_entries",
+    "versions",
+    "weekly_reports",
+    "news",
+    "attachments",
+    "sprints",
+)
+
 logger.info("Loading tool modules...")
 
 try:
-    # Importing a tool module registers its tools (the @mcp.tool decorators).
-    # docs/tools.md lists them; sprints need OpenProject 17.3+.
-    from src.tools import (
-        attachments,
-        connection,
-        hierarchy,
-        memberships,
-        news,
-        projects,
-        relations,
-        sprints,
-        time_entries,
-        users,
-        versions,
-        weekly_reports,
-        work_packages,
-    )
+    for _module in TOOL_MODULES:
+        importlib.import_module(f"src.tools.{_module}")
 
     logger.info("✅ All tool modules loaded successfully")
 except ImportError as e:

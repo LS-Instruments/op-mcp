@@ -132,6 +132,15 @@ async def test_proxy_is_used_when_configured(http):
 # --- query strings ----------------------------------------------------------------
 
 
+async def test_work_packages_sort_is_sent_to_the_server(client, http):
+    """sort_by becomes sortBy, so the server sorts before paging (#124)."""
+    http.get(re.compile(rf"{API}/projects/5/work_packages.*"), payload={})
+    order = json.dumps([["dueDate", "asc"]])
+    await client.get_work_packages(project_id=5, page_size=3, sort_by=order)
+    ((_, url, _),) = _calls(http)
+    assert _query(url) == {"pageSize": "3", "sortBy": order}
+
+
 async def test_work_packages_query(client, http):
     http.get(re.compile(rf"{API}/projects/5/work_packages.*"), payload={})
     http.get(re.compile(rf"{API}/work_packages\?.*"), payload={})

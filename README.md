@@ -89,7 +89,10 @@ OPENPROJECT_API_KEY=your-api-key-here
 | `OPENPROJECT_API_KEY` | Yes | API key from your OpenProject user profile | `8169846b42461e6e...` |
 | `OPENPROJECT_PROXY` | No | HTTP proxy URL if needed | `http://proxy.company.com:8080` |
 | `LOG_LEVEL` | No | Logging level (DEBUG, INFO, WARNING, ERROR) | `INFO` |
-| `TEST_CONNECTION_ON_STARTUP` | No | Test API connection when server starts | `true` |
+| `MCP_API_KEYS` | HTTP/SSE only | Client keys for the network transports (see "Authentication on the network transports") | `key1:Alice,key2:Bob` |
+| `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the network transports without client keys, on purpose | `1` |
+
+Settings are read from the environment and from the `.env` file in the project root; environment variables win. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing or invalid, the server stops right away with a message naming the variable. The API key is never written to logs or error messages.
 
 ### Getting an API Key
 

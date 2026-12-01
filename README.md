@@ -346,7 +346,7 @@ List work packages with advanced filtering capabilities - the most powerful sear
 - `project_id` (integer, optional): Filter by project
 - `assignee_id` (integer, optional): Filter by assignee
 - `active_only` (boolean, optional): Only open tasks (default: true)
-- `offset` (integer, optional): Pagination offset (default: 0)
+- `offset` (integer, optional): 0-based index of the first result (default: 0); the response says which `offset` gives the next page
 - `page_size` (integer, optional): Results per page (default: 20, max: 100)
 
 **Advanced Filters (NEW - 18 parameters):**
@@ -390,7 +390,7 @@ Search work packages by subject or ID using server-side filtering.
 - `query` (string, required): Search text to match against work package subject or ID
 - `project_id` (integer, optional): Limit search to a specific project
 - `active_only` (boolean, optional): Search only open work packages (default: true)
-- `offset` (integer, optional): Starting index for pagination (default: 0)
+- `offset` (integer, optional): 0-based index of the first result (default: 0); the response says which `offset` gives the next page
 - `page_size` (integer, optional): Number of results per page (default: 20, max: 100)
 
 **Example:**
@@ -912,7 +912,7 @@ List sprints, optionally scoped to a project (OpenProject 17.3+, Backlogs module
 **Parameters:**
 - `project_id` (integer, optional): List sprints for a specific project
 - `status` (string, optional): Filter by `in_planning`, `active`, or `completed`
-- `offset` (integer, optional): Pagination offset (default: 0)
+- `offset` (integer, optional): 0-based index of the first result (default: 0); the response says which `offset` gives the next page
 - `page_size` (integer, optional): Results per page (default: 25, max: 100)
 
 #### 47. `get_sprint`

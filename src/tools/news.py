@@ -5,6 +5,7 @@ from typing import Optional
 from pydantic import Field
 
 from src.server import mcp, get_client
+from src.utils.paging import fetch_window, pagination_footer
 from src.utils.inputs import CoercibleModel
 from src.utils.formatting import (
     format_news_list,
@@ -60,7 +61,7 @@ async def list_news(
     Args:
         project_id: Optional project ID to filter news by project
         sort_by_created: If True, sort by creation date descending (newest first)
-        offset: Starting index for pagination (default: 0)
+        offset: 0-based index of the first entry (default: 0)
         page_size: Number of results per page (default: 20)
 
     Returns:
@@ -89,8 +90,12 @@ async def list_news(
             sort_by = json.dumps([["created_at", "desc"]])
 
         # Fetch news
-        result = await client.get_news(
-            filters=filters, sort_by=sort_by, offset=offset, page_size=page_size
+        result = await fetch_window(
+            lambda page, size: client.get_news(
+                filters=filters, sort_by=sort_by, offset=page, page_size=size
+            ),
+            offset,
+            page_size,
         )
 
         # Extract news items
@@ -102,7 +107,7 @@ async def list_news(
         # Format and return
         formatted = format_news_list(news_items)
         total = result.get("total", len(news_items))
-        formatted += f"\n---\nShowing {len(news_items)} of {total} total news entries"
+        formatted += pagination_footer(offset, len(news_items), total, "news entries")
 
         return formatted
 

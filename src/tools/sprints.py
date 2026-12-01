@@ -10,6 +10,7 @@ import json
 from typing import Optional
 
 from src.server import mcp, get_client
+from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import format_error, format_work_package_list
 
 
@@ -67,7 +68,7 @@ async def list_sprints(
     Args:
         project_id: Optional project ID. If omitted, lists all visible sprints.
         status: Optional status filter: 'in_planning', 'active', or 'completed'.
-        offset: Pagination offset (default: 0).
+        offset: 0-based index of the first sprint (default: 0).
         page_size: Results per page (default: 25, max: 100).
 
     Returns:
@@ -85,10 +86,15 @@ async def list_sprints(
             return format_error("page_size must be between 1 and 100")
 
         client = get_client()
-        result = await client.get_sprints(
-            project_id=project_id, offset=offset, page_size=page_size
+        result = await fetch_window(
+            lambda page, size: client.get_sprints(
+                project_id=project_id, offset=page, page_size=size
+            ),
+            offset,
+            page_size,
         )
         sprints = result.get("_embedded", {}).get("elements", [])
+        page_count = len(sprints)  # before the client-side status filter
 
         # Status is filtered client-side (the API models it via _links.status).
         if status is not None:
@@ -110,9 +116,8 @@ async def list_sprints(
         for sprint in sprints:
             text += _format_sprint(sprint) + "\n"
 
-        if not status and total > offset + len(sprints):
-            text += f"📄 Showing {offset + 1}–{offset + len(sprints)} of {total}. "
-            text += f"Use offset={offset + page_size} for the next page.\n"
+        if not status:
+            text += pagination_footer(offset, page_count, total)
 
         return text
 

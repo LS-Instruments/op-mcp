@@ -5,6 +5,7 @@ from typing import Annotated, Optional, Dict, Any, List
 from pydantic import Field
 
 from src.server import mcp, get_client
+from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import (
     format_work_package_list,
     format_work_package_detail,
@@ -59,7 +60,7 @@ async def list_work_packages(
         project_id: Optional project ID to filter by
         assignee_id: Optional user ID to filter by assignee (ignored if unassigned_only=True)
         active_only: If True, only show open work packages (default: True)
-        offset: Starting index for pagination (default: 0)
+        offset: 0-based index of the first result (default: 0)
         page_size: Number of results per page (default: 20, max: 100)
 
         # Multi-value filters (comma-separated IDs)
@@ -304,8 +305,12 @@ async def list_work_packages(
         if page_size < 1 or page_size > 100:
             return format_error("page_size must be between 1 and 100")
 
-        result = await client.get_work_packages(
-            project_id=project_id, filters=filters, offset=offset, page_size=page_size
+        result = await fetch_window(
+            lambda page, size: client.get_work_packages(
+                project_id=project_id, filters=filters, offset=page, page_size=size
+            ),
+            offset,
+            page_size,
         )
 
         work_packages = result.get("_embedded", {}).get("elements", [])
@@ -314,10 +319,7 @@ async def list_work_packages(
         # Format response
         text = format_work_package_list(work_packages)
 
-        # Add pagination info
-        if total > page_size:
-            text += f"\n📄 **Pagination**: Showing {offset + 1}-{offset + len(work_packages)} of {total} total\n"
-            text += f"   Use `offset={offset + page_size}` to see next page\n"
+        text += pagination_footer(offset, len(work_packages), total)
 
         return text
 
@@ -342,7 +344,7 @@ async def search_work_packages(
         query: Search text to match against work package subject or ID
         project_id: Optional project ID to limit search to a specific project
         active_only: If True, only search open work packages (default: True)
-        offset: Starting index for pagination (default: 0)
+        offset: 0-based index of the first result (default: 0)
         page_size: Number of results per page (default: 20, max: 100)
 
     Returns:
@@ -389,8 +391,12 @@ async def search_work_packages(
         if page_size < 1 or page_size > 100:
             return format_error("page_size must be between 1 and 100")
 
-        result = await client.get_work_packages(
-            project_id=project_id, filters=filters, offset=offset, page_size=page_size
+        result = await fetch_window(
+            lambda page, size: client.get_work_packages(
+                project_id=project_id, filters=filters, offset=page, page_size=size
+            ),
+            offset,
+            page_size,
         )
 
         work_packages = result.get("_embedded", {}).get("elements", [])
@@ -408,10 +414,7 @@ async def search_work_packages(
         text = f"🔍 **Search Results for '{query}'**: Found {total} work package(s)\n\n"
         text += format_work_package_list(work_packages)
 
-        # Add pagination info
-        if total > page_size:
-            text += f"\n📄 **Pagination**: Showing {offset + 1}-{offset + len(work_packages)} of {total} total\n"
-            text += f"   Use `offset={offset + page_size}` to see next page\n"
+        text += pagination_footer(offset, len(work_packages), total)
 
         return text
 

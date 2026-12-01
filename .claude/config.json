@@ -29,7 +29,7 @@
   "context": {
     "alwaysInclude": [
       "CLAUDE.md",
-      ".env.example"
+      "env_example.txt"
     ],
     "exclude": [
       ".env",

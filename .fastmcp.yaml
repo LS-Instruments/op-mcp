@@ -40,7 +40,7 @@ include:
   - pyproject.toml
   - README.md
   - HUONG_DAN_SU_DUNG.md
-  - .env.example
+  - env_example.txt
 
 # Files to exclude from deployment
 exclude:

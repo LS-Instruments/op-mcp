@@ -121,6 +121,7 @@ async def test_check_permissions_on_real_user(version, monkeypatch):
 
     monkeypatch.setattr(connection, "get_client", lambda: _Client())
     text = await connection.check_permissions.fn()
+    assert f"**ID**: {me['id']}\n" in text  # for user_id / assignee_id = "me" (#118)
     assert me["name"] in text
     assert "**Admin**: Yes" in text
 

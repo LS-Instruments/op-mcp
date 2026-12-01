@@ -23,10 +23,11 @@ The server offers **73 tools**. Parameters are passed directly (flat), as listed
 
 ### `check_permissions`
 
-Check current user permissions and capabilities.
+Show who the API key belongs to: user ID, name, login, status, admin.
 
-Returns information about the authenticated user including their permissions.
-Useful for debugging permission-related issues.
+The ID is the connected user's: pass it as user_id or assignee_id when a
+request is about "me" (e.g. list_time_entries, list_work_packages). Also
+useful for debugging permission problems (admin or not).
 
 _No parameters._
 

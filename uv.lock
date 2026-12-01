@@ -1553,6 +1553,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
     { name = "starlette" },
+    { name = "typing-extensions", marker = "python_full_version < '3.11'" },
     { name = "uvicorn" },
 ]
 
@@ -1585,6 +1586,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17,<0.18" },
     { name = "starlette", specifier = ">=0.27.0" },
+    { name = "typing-extensions", marker = "python_full_version < '3.11'", specifier = ">=4.12.2" },
     { name = "uvicorn", specifier = ">=0.24.0" },
 ]
 provides-extras = ["dev"]

@@ -6,7 +6,7 @@ download/upload happy paths).
 
 import pytest
 
-from src.tools import attachments
+from openproject_mcp.tools import attachments
 
 PDF = {
     "id": 11,

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from src.utils.report_formatter import (
+from openproject_mcp.utils.report_formatter import (
     calculate_metrics,
     detect_blockers,
     format_weekly_report_markdown,

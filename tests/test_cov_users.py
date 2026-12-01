@@ -1,5 +1,5 @@
-"""Unit tests for the user and role tools (src/tools/users.py) and the users
-gateway (src/api/users.py). Network-free: tools get a fake client, the gateway
+"""Unit tests for the user and role tools (openproject_mcp/tools/users.py) and the users
+gateway (openproject_mcp/api/users.py). Network-free: tools get a fake client, the gateway
 is tested over aiohttp faked with aioresponses."""
 
 import json
@@ -11,8 +11,8 @@ import pytest
 from aioresponses import aioresponses
 from fixtures.hal import PROJECTS, USERS, collection
 
-from src.client import OpenProjectAPIError, OpenProjectClient
-from src.tools import users
+from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
+from openproject_mcp.tools import users
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"
@@ -291,7 +291,7 @@ async def test_client_errors_become_error_messages(use, call, message):
     assert "API Error 403: denied" in text
 
 
-# --- gateway (src/api/users.py) ----------------------------------------------------
+# --- gateway (openproject_mcp/api/users.py) ----------------------------------------------------
 
 
 @pytest.fixture

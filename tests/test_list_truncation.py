@@ -8,9 +8,9 @@ warning, which also made weekly-report hours incomplete. Network-free.
 import json
 from urllib.parse import parse_qs, unquote, urlparse
 
-from src.client import OpenProjectClient
-from src.tools import memberships, time_entries, users
-from src.utils.paging import truncation_warning
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.tools import memberships, time_entries, users
+from openproject_mcp.utils.paging import truncation_warning
 
 
 class _PagedClient(OpenProjectClient):

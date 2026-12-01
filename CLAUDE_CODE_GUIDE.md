@@ -166,7 +166,7 @@ Analyze test coverage and generate missing tests.
 # Examples:
 /test-coverage                          # All code
 /test-coverage openproject-mcp.py       # Main file
-/test-coverage src/tools/               # Tools directory
+/test-coverage openproject_mcp/tools/               # Tools directory
 ```
 
 **Output:**
@@ -200,7 +200,7 @@ Performance analysis and optimization suggestions.
 # Examples:
 /optimize-code openproject-mcp.py
 /optimize-code list_work_packages
-/optimize-code src/analytics/
+/optimize-code openproject_mcp/analytics/
 ```
 
 **Analyzes:**
@@ -361,7 +361,7 @@ Implement the authentication logic
 ### Post-Tool-Use Hooks (Run AFTER actions)
 
 #### 1. run-tests-after-tool-changes
-- **Trigger**: After editing `openproject-mcp.py` or `src/tools/`
+- **Trigger**: After editing `openproject-mcp.py` or `openproject_mcp/tools/`
 - **Action**: Runs `pytest tests/ -v`
 - **Blocking**: No (shows results)
 - **Why**: Catch breaking changes immediately
@@ -482,7 +482,7 @@ Refactor work package tools to use shared validation
 # Opus plans, then switches to Sonnet for execution
 
 # 2. Test coverage check
-/test-coverage src/tools/
+/test-coverage openproject_mcp/tools/
 
 # 3. Generate missing tests
 @test-generator Create tests for shared validation

@@ -6,8 +6,8 @@ import pytest
 from aioresponses import aioresponses
 from fastmcp import Client
 
-import src.server as server
-from src.client import OpenProjectAPIError, OpenProjectClient
+import openproject_mcp.server as server
+from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
 
 BASE = "https://op.test"
 STATUSES = f"{BASE}/api/v3/statuses"

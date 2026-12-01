@@ -13,7 +13,7 @@ import json
 import pytest
 from fixtures import hal
 
-from src.tools import work_packages as wp
+from openproject_mcp.tools import work_packages as wp
 
 TODAY = dt.date(2026, 12, 1)
 OPEN = {"status": {"operator": "o", "values": []}}

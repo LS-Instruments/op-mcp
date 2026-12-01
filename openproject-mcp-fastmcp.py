@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""
-OpenProject MCP Server - Stdio Transport Entry Point
+"""Deprecated: use the `op-mcp` command (see the README); removed at the first release (#52).
 
-This is the entry point for stdio transport (Claude Code desktop).
-FastMCP-based implementation with automatic tool registration.
+Kept so existing MCP client configs and deployments keep working. The same as
+`op-mcp --transport stdio`, reading the .env next to this file.
 """
 
-from src.server import mcp
+import sys
+from pathlib import Path
+
+from openproject_mcp.cli import main
+from openproject_mcp.server import mcp  # noqa: F401  (deployments that import it from here)
 
 if __name__ == "__main__":
-    # Run with stdio transport (default for Claude Code)
-    mcp.run(transport="stdio")
+    env_file = Path(__file__).resolve().parent / ".env"
+    argv = ["--transport", "stdio"] + (
+        ["--env-file", str(env_file)] if env_file.is_file() else []
+    )
+    sys.exit(main(argv))

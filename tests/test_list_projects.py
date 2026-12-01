@@ -8,8 +8,8 @@ the identifier in the output, the name filter and the hierarchy view.
 import json
 from urllib.parse import parse_qs, urlparse
 
-from src.client import OpenProjectClient
-from src.tools import projects as pj
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.tools import projects as pj
 
 
 def _project(pid, name, identifier, parent=None, active=True):

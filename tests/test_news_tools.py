@@ -1,4 +1,4 @@
-"""Unit tests for the news tools (src/tools/news.py) and their formatters.
+"""Unit tests for the news tools (openproject_mcp/tools/news.py) and their formatters.
 
 Network-free: each tool test swaps the module's ``get_client`` for a small fake
 that records calls and returns OpenProject-shaped HAL data.
@@ -10,8 +10,8 @@ import pytest
 from pydantic import ValidationError
 from tool_args import validate_args
 
-from src.tools import news as news_module
-from src.utils.formatting import format_news_detail, format_news_list
+from openproject_mcp.tools import news as news_module
+from openproject_mcp.utils.formatting import format_news_detail, format_news_list
 
 
 def _news(news_id=1, title="Test News", summary="Summary", **extra):

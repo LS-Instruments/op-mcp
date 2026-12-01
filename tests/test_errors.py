@@ -11,9 +11,9 @@ import aiohttp
 import pytest
 from aioresponses import aioresponses
 
-from src import compat
-from src.api.errors import error_details
-from src.client import (
+from openproject_mcp import compat
+from openproject_mcp.api.errors import error_details
+from openproject_mcp.client import (
     AuthError,
     Conflict,
     ErrorDetail,

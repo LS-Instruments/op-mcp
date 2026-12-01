@@ -149,7 +149,7 @@ scheduled before Wave 3.
 ### D. Distribution & release
 | Pri | Initiative |
 |---|---|
-| **P0** | **Make it installable:** rename to an importable package `openproject_mcp/`; add `[project.scripts]` `op-mcp = "openproject_mcp.cli:main"`; **collapse the 3 entrypoints into one CLI with `--transport {stdio,http,sse}`**. Unblocks `uvx op-mcp` + clean MCP config. |
+| **P0** | ~~**Make it installable:**~~ **Done (#48):** the `op-mcp` distribution and command, the `openproject_mcp` package, one CLI with `--transport`. Originally: rename to an importable package `openproject_mcp/`; add `[project.scripts]` `op-mcp = "openproject_mcp.cli:main"`; **collapse the 3 entrypoints into one CLI with `--transport {stdio,http,sse}`**. Unblocks `uvx op-mcp` + clean MCP config. |
 | **P0** | **Single-source the version** (kill 1.0.0-vs-2.0.0); fill real authors + `[project.urls]`. |
 | **P1** | **Rewrite the Dockerfile:** multi-stage `uv` build, pinned `python:3.12-slim`, non-root `USER`, **HTTP** CMD + `EXPOSE` + `HEALTHCHECK /health`, install from lockfile. |
 | **P1** | **Release pipeline:** GH Actions on tag → build wheel → publish to **PyPI (OIDC/Trusted Publishing)** + push image to **GHCR**. |

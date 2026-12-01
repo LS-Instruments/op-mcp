@@ -6,8 +6,8 @@ pin milestone dates onto committed targets). These tests mock the client / reque
 layer, so they are network-free.
 """
 
-from src.client import OpenProjectClient
-from src.tools import work_packages as wp
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.tools import work_packages as wp
 
 
 class _CaptureClient:

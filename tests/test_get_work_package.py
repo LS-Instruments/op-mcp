@@ -1,6 +1,6 @@
 """Unit coverage for the get_work_package tool (issue #5). Network-free."""
 
-from src.tools import work_packages as wp
+from openproject_mcp.tools import work_packages as wp
 
 WP = {
     "id": 4711,

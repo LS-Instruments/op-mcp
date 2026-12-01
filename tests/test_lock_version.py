@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from src.client import OpenProjectAPIError, OpenProjectClient
+from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
 
 
 class _ScriptedClient(OpenProjectClient):

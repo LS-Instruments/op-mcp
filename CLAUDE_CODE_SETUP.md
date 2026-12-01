@@ -1,5 +1,7 @@
 # Claude Code Testing Guide - FastMCP OpenProject
 
+> **Current setup:** the server is now the `op-mcp` command; see the [README](README.md#connecting-an-mcp-client-claude-code-claude-desktop) for MCP client configs. The `openproject-mcp-fastmcp.py` configs below still work but are deprecated (#48).
+
 ## Quick Setup (5 phút)
 
 ### Bước 1: Backup Config Hiện Tại
@@ -211,7 +213,7 @@ Progress: 50%
 **Verify manually**:
 ```bash
 cd d:\Promete\Project\mcp-openproject\openproject-mcp-server
-uv run python openproject-mcp-fastmcp.py
+uv run op-mcp
 # Should see: "Loading tool modules..." and "Tool modules loaded successfully"
 ```
 
@@ -229,7 +231,7 @@ OPENPROJECT_API_KEY=your_actual_api_key_here
 
 2. Test connection manually:
 ```bash
-uv run python -c "import asyncio, src.tools.connection as c; print(asyncio.run(c.test_connection.fn()))"
+uv run python -c "import asyncio, openproject_mcp.tools.connection as c; print(asyncio.run(c.test_connection.fn()))"
 ```
 
 3. Check OpenProject is accessible:
@@ -247,7 +249,7 @@ curl https://manage.promete.ai/api/v3
 2. Test individual tool:
 ```bash
 cd d:\Promete\Project\mcp-openproject\openproject-mcp-server
-uv run python -c "from src.tools.connection import test_connection; import asyncio; print(asyncio.run(test_connection()))"
+uv run python -c "from openproject_mcp.tools.connection import test_connection; import asyncio; print(asyncio.run(test_connection()))"
 ```
 
 ---
@@ -264,7 +266,7 @@ cd d:\Promete\Project\mcp-openproject\openproject-mcp-server
 set MCP_API_KEYS=test-key:TestUser
 
 # Start server
-uv run python openproject-mcp-http.py
+uv run op-mcp --transport http
 ```
 
 ### Test with curl
@@ -316,7 +318,7 @@ curl -H "Authorization: Bearer test-key" \
 ## Quick Reference
 
 **Config Location**: `%APPDATA%\Claude\claude_desktop_config.json`
-**Server Entry Point**: `openproject-mcp-fastmcp.py`
+**Server Entry Point**: `op-mcp` (`openproject_mcp/cli.py`)
 **Tests**: `uv run pytest` (unit); `OPENPROJECT_DOCKER=1 uv run pytest -m integration` (against a disposable OpenProject)
 **Environment**: `.env`
 **Logs**: Claude Code → View → Developer Tools → Console

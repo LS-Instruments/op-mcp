@@ -1,4 +1,4 @@
-"""The typed resource shapes (src/api/types.py, issue #44) match real responses.
+"""The typed resource shapes (openproject_mcp/api/types.py, issue #44) match real responses.
 
 TypedDicts are annotations only, so nothing checks them at runtime. This test
 does: every field a type declares, when present in a response recorded from
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from typing_extensions import get_type_hints, is_typeddict
 
-from src.api import types as t
+from openproject_mcp.api import types as t
 
 FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures"
 MAJORS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)

@@ -238,9 +238,9 @@ Cho tôi xem các task trong sprint 5                     → list_sprint_work_p
 
 ## 📊 Expected Response Patterns
 
-- **Success:** Markdown with IDs. It usually opens with ✅ (`format_success` in `src/utils/formatting.py`) or a header emoji for the area (🔍 search, ⏰ due soon, 🏃 sprints, 📥 backlog, ...). An empty result is a plain line such as `No work packages found.`
+- **Success:** Markdown with IDs. It usually opens with ✅ (`format_success` in `openproject_mcp/utils/formatting.py`) or a header emoji for the area (🔍 search, ⏰ due soon, 🏃 sprints, 📥 backlog, ...). An empty result is a plain line such as `No work packages found.`
 - **Error:** starts with ❌. Most tools use `format_error` (`❌ Error: ...`); the connection tools, `list_projects` and `get_project` write `❌ Connection failed: ...` or `❌ Failed to ...`. Tools return errors as text; they don't raise.
-- **Paged list:** a `📄 **Pagination**: Showing a-b of N total` footer with the `offset` for the next page (`pagination_footer` in `src/utils/paging.py`).
+- **Paged list:** a `📄 **Pagination**: Showing a-b of N total` footer with the `offset` for the next page (`pagination_footer` in `openproject_mcp/utils/paging.py`).
 - **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the safety limit and how to narrow it (`truncation_warning`, or `project_list_header` for projects). A ⚠️ alone doesn't mean a cut list: `list_overdue_work_packages` uses it as its title.
 - **Shortcut lists:** the overdue, due-soon, unassigned, recently created, high-priority, nearly-complete, sprint and backlog tools return at most `page_size` items (default 50) and take no `offset`. Most end with `📄 Showing first N of M`; overdue and due-soon print no notice, so only the total in their header shows the list was cut. Raise `page_size`, or use `list_work_packages` with `offset`, to see the rest.
 

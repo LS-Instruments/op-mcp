@@ -10,8 +10,8 @@ import json
 
 import pytest
 
-from src.tools import time_entries
-from src.utils.durations import hours_to_float
+from openproject_mcp.tools import time_entries
+from openproject_mcp.utils.durations import hours_to_float
 
 
 class _Client:

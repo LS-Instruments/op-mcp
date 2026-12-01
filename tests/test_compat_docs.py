@@ -1,6 +1,6 @@
 """docs/compatibility.md and the per-tool OpenProject minimum versions (#68).
 
-The minimums are derived from the code (src/utils/compat_docs.py). These tests
+The minimums are derived from the code (openproject_mcp/utils/compat_docs.py). These tests
 keep the page current, check that the analysis sees every tool and only real
 endpoints, and guard the compatibility rule: a tool may only use endpoints that
 every supported version from its minimum on offers. New API work that needs a
@@ -12,9 +12,9 @@ import asyncio
 
 import pytest
 
-import src.server as server
-from src import compat
-from src.utils import compat_docs as cd
+import openproject_mcp.server as server
+from openproject_mcp import compat
+from openproject_mcp.utils import compat_docs as cd
 
 
 @pytest.fixture(scope="module")
@@ -25,7 +25,7 @@ def tools():
 def test_committed_compatibility_page_is_current():
     assert cd.OUTPUT.read_text() == cd.render(), (
         "docs/compatibility.md is out of date: run "
-        "`uv run python -m src.utils.compat_docs` and commit the result"
+        "`uv run python -m openproject_mcp.utils.compat_docs` and commit the result"
     )
 
 

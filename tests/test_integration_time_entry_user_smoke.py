@@ -13,9 +13,9 @@ import re
 
 import pytest
 
-from src.server import get_client
-from src.tools.time_entries import create_time_entry
-from src.tools.work_packages import create_work_package, delete_work_package
+from openproject_mcp.server import get_client
+from openproject_mcp.tools.time_entries import create_time_entry
+from openproject_mcp.tools.work_packages import create_work_package, delete_work_package
 
 pytestmark = pytest.mark.integration
 

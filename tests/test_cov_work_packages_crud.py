@@ -1,4 +1,4 @@
-"""Write tools and reference listings in src/tools/work_packages.py. Network-free.
+"""Write tools and reference listings in openproject_mcp/tools/work_packages.py. Network-free.
 
 create/update/delete, assign/unassign, comments and activities, list_types /
 list_statuses / list_priorities (also against real recorded responses), and
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from src.tools import work_packages as wp
+from openproject_mcp.tools import work_packages as wp
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
 VERSIONS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)

@@ -19,7 +19,7 @@ You write pytest tests for this FastMCP server and its OpenProject API client. R
 1. **Happy path** - the tool calls the right client method with the right arguments and formats the result
 2. **Errors** - the client raises (`NotFound`, `ValidationError`, `TransportError`, ...); the tool returns a `❌ Error: ...` string, never raises
 3. **Parameter rules** - `Field(...)` constraints on the flat tool parameters
-4. **Gateways** - the HTTP request a `src/api/<area>.py` method sends and how it parses the response
+4. **Gateways** - the HTTP request a `openproject_mcp/api/<area>.py` method sends and how it parses the response
 5. **Version differences** - behaviour against recorded responses from OpenProject 14-17
 
 ## Conventions
@@ -28,7 +28,7 @@ You write pytest tests for this FastMCP server and its OpenProject API client. R
 - **Fake the client** in the tool module: `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`. The fake only needs the methods the tool calls.
 - **Call the tool's coroutine** as `await <module>.<tool>.fn(...)`. Tools return a string: success starts with `✅` (`format_success`) or a tool-specific header; errors start with `❌ Error:` (`format_error`).
 - **Async**: `asyncio_mode = "auto"`, so plain `async def test_...` works; no `@pytest.mark.asyncio` needed.
-- **Errors**: `OpenProjectAPIError(status, message)` returns the subclass for the status (404 gives `NotFound`); import errors from `src.client`.
+- **Errors**: `OpenProjectAPIError(status, message)` returns the subclass for the status (404 gives `NotFound`); import errors from `openproject_mcp.client`.
 - **Parameter rules**: `tool.fn(...)` skips Pydantic validation. Check constraints with `validate_args(tool, ...)` from `tests/tool_args.py` (raises `pydantic.ValidationError`).
 - **Test data**: realistic HAL resources in `tests/fixtures/hal.py` (`collection(...)`, `PROJECTS`, `VERSIONS`, ...), imported as `from fixtures.hal import ...`.
 
@@ -39,8 +39,8 @@ import pytest
 from aioresponses import aioresponses
 from fixtures.hal import VERSIONS, collection
 
-from src.client import OpenProjectAPIError, OpenProjectClient
-from src.tools import versions
+from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
+from openproject_mcp.tools import versions
 
 
 class FakeClient:
@@ -105,6 +105,6 @@ All tests live in `tests/` (the only test path pytest collects):
 
 Run the checks from `CONTRIBUTING.md` ("Checks to run locally"); the dev tools need `uv sync --extra dev` first. Report a check as passing only if you ran it.
 
-- `uv run pytest -q -m "not integration" --cov=src` passes. `--cov=src` is what enforces the coverage floor (`fail_under` in `[tool.coverage.report]` of `pyproject.toml`, currently 93), as CI does; the floor may only go up.
+- `uv run pytest -q -m "not integration" --cov=openproject_mcp` passes. `--cov=openproject_mcp` is what enforces the coverage floor (`fail_under` in `[tool.coverage.report]` of `pyproject.toml`, currently 93), as CI does; the floor may only go up.
 - `uv run ruff format .` leaves nothing to change and `uv run ruff check .` is clean.
-- If tools were added or changed, regenerate `docs/tools.md` with `uv run python -m src.utils.tool_docs`.
+- If tools were added or changed, regenerate `docs/tools.md` with `uv run python -m openproject_mcp.utils.tool_docs`.

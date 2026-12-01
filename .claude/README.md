@@ -94,7 +94,7 @@ Analyze test coverage and suggest improvements.
 **Example:**
 ```
 /test-coverage
-/test-coverage src/tools/sprints.py
+/test-coverage openproject_mcp/tools/sprints.py
 ```
 
 ### /api-docs <endpoint>
@@ -111,7 +111,7 @@ Analyze and optimize performance bottlenecks.
 
 **Example:**
 ```
-/optimize-code src/tools/work_packages.py
+/optimize-code openproject_mcp/tools/work_packages.py
 /optimize-code list_work_packages
 ```
 
@@ -136,7 +136,7 @@ These hooks do not run on their own: Claude Code does not read `hooks.json`. To 
    - Non-blocking warning on a syntax error
 
 3. **run-tests-after-tool-changes**
-   - Runs `uv run pytest -q -m "not integration"` after changes under `src/` or `tests/`
+   - Runs `uv run pytest -q -m "not integration"` after changes under `openproject_mcp/` or `tests/`
    - Non-blocking (shows a warning if tests fail)
 
 4. **update-requirements**
@@ -198,7 +198,7 @@ The same checks as CI, after a one-time `uv sync --extra dev` (installs pytest, 
 uv run ruff format --check .
 uv run ruff check .
 uv run mypy
-uv run pytest --cov=src    # the coverage floor (fail_under) is enforced only with --cov=src
+uv run pytest --cov=openproject_mcp    # the coverage floor (fail_under) is enforced only with --cov=openproject_mcp
 ```
 
 ## 💡 Best Practices

@@ -6,10 +6,10 @@ import pkgutil
 import pytest
 from aioresponses import aioresponses
 
-import src.api as api
-from src.api.projects import ProjectsGateway
-from src.api.transport import Transport, normalize_collection
-from src.client import OpenProjectClient
+import openproject_mcp.api as api
+from openproject_mcp.api.projects import ProjectsGateway
+from openproject_mcp.api.transport import Transport, normalize_collection
+from openproject_mcp.client import OpenProjectClient
 
 
 @pytest.mark.parametrize(
@@ -27,7 +27,7 @@ def test_normalize_collection(response, elements):
 
 def _gateways():
     for info in pkgutil.iter_modules(api.__path__):
-        module = __import__(f"src.api.{info.name}", fromlist=["*"])
+        module = __import__(f"openproject_mcp.api.{info.name}", fromlist=["*"])
         for _, cls in inspect.getmembers(module, inspect.isclass):
             if (
                 issubclass(cls, Transport)

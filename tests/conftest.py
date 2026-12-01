@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import pytest
 
-import src.server as server
+import openproject_mcp.server as server
 
 
 class _NoNetworkClient:
@@ -98,7 +98,7 @@ def openproject_scratch(openproject_instance):
 async def openproject_target(openproject_instance, openproject_scratch, monkeypatch):
     """Point the server's client at a real OpenProject and return a scratch target."""
     if openproject_instance is not None:
-        from src.client import OpenProjectClient
+        from openproject_mcp.client import OpenProjectClient
 
         client = OpenProjectClient(
             openproject_instance.url, openproject_instance.api_key

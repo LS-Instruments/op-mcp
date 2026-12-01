@@ -3,8 +3,8 @@ the readable OpenProject error messages it relies on. Network-free."""
 
 import json
 
-from src.client import OpenProjectClient
-from src.tools import work_packages as wp
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.tools import work_packages as wp
 
 
 class _RecordingClient(OpenProjectClient):

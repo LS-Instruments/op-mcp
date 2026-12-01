@@ -24,54 +24,44 @@ A Model Context Protocol (MCP) server that provides seamless integration with [O
 
 ## Installation
 
-### 1. Install uv (if not already installed)
+The server is the `op-mcp` command. It needs [uv](https://docs.astral.sh/uv/):
 
-**macOS/Linux:**
 ```bash
+# macOS/Linux
 curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-**Windows:**
-```powershell
+# Windows (PowerShell)
 powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-**Alternative (using pip):**
+### Run it without installing (recommended)
+
+`uvx` downloads the server into a cached environment and runs it:
+
 ```bash
-pip install uv
+uvx --from git+https://github.com/LS-Instruments/openproject-mcp-server op-mcp --version
 ```
 
-### 2. Clone and Setup the Project
+Once the package is published on PyPI ([#50](https://github.com/LS-Instruments/openproject-mcp-server/issues/50)), this becomes `uvx op-mcp`.
+
+### Or run it from a clone (for development)
 
 ```bash
-git clone https://github.com/yourusername/openproject-mcp.git
-cd openproject-mcp
-```
-
-### 3. Create Virtual Environment and Install Dependencies
-
-```bash
-# Create virtual environment and install dependencies in one command
+git clone https://github.com/LS-Instruments/openproject-mcp-server.git
+cd openproject-mcp-server
 uv sync
+uv run op-mcp --version
 ```
 
-**Alternative (manual steps):**
-```bash
-# Create virtual environment
-uv venv
+`python -m openproject_mcp` works too.
 
-# Install dependencies
-uv pip install -r requirements.txt
-```
+### Configure
 
-### 4. Configure Environment
+Give the server your OpenProject URL and API key, either as environment variables (in an MCP client's config, see below) or in a `.env` file:
 
 ```bash
-# Copy the environment template
-cp env_example.txt .env
+cp env_example.txt .env   # then edit it
 ```
 
-Edit `.env` and add your OpenProject configuration:
 ```env
 OPENPROJECT_URL=https://your-instance.openproject.com
 OPENPROJECT_API_KEY=your-api-key-here
@@ -89,8 +79,9 @@ OPENPROJECT_API_KEY=your-api-key-here
 | `LOG_LEVEL` | No | Logging level (DEBUG, INFO, WARNING, ERROR) | `INFO` |
 | `MCP_API_KEYS` | HTTP/SSE only | Client keys for the network transports (see "Authentication on the network transports") | `key1:Alice,key2:Bob` |
 | `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the network transports without client keys, on purpose | `1` |
+| `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | No | Default address for `--transport http` | `0.0.0.0`, `8000` |
 
-Settings are read from the environment and from the `.env` file in the project root; environment variables win. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing or invalid, the server stops right away with a message naming the variable. The API key is never written to logs or error messages.
+Settings are read from the environment and from a `.env` file in the directory `op-mcp` runs in (or the file `--env-file` names); environment variables win. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing or invalid, the server stops right away with a message naming the variable. The API key is never written to logs or error messages.
 
 ### Getting an API Key
 
@@ -102,35 +93,17 @@ Settings are read from the environment and from the `.env` file in the project r
 
 ## Usage
 
-### Deployment Options
+### Running the server
 
-This MCP server can be deployed in two ways:
-
-1. **Local (stdio)**: Run on your local machine for personal use
-2. **Cloud (SSE)**: Deploy to FastMCP Cloud for team/organization access
-
-### Option 1: Local Deployment (stdio)
-
-#### Running the Server
-
-**Using uv (recommended):**
 ```bash
-uv run python openproject-mcp-fastmcp.py
+op-mcp                                     # stdio (default): an MCP client starts the server
+op-mcp --transport http --port 8000        # a network server, for several clients
+op-mcp --transport sse                     # the older SSE network transport
+op-mcp --env-file /path/to/settings.env    # settings from another file
+op-mcp --help
 ```
 
-**Alternative (manual activation):**
-```bash
-# Activate virtual environment
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# Run the server
-python openproject-mcp-fastmcp.py
-```
-
-**File Structure:**
-- `openproject-mcp-fastmcp.py` - Stdio transport (for local Claude Desktop)
-- `openproject-mcp-sse.py` - SSE transport (for FastMCP Cloud)
-- `openproject-mcp-http.py` - HTTP transport (self-hosted network server)
+Prefix these with `uvx --from git+https://github.com/LS-Instruments/openproject-mcp-server` when running without installing, or with `uv run` from a clone.
 
 **Authentication on the network transports (HTTP and SSE):** these expose every tool, acting with your OpenProject API key, to anyone who can reach the server. They therefore require client keys and refuse to start without them:
 
@@ -138,79 +111,46 @@ python openproject-mcp-fastmcp.py
 MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob"
 ```
 
-Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport (`openproject-mcp-fastmcp.py`) is a local process and needs no keys.
-- `src/` - Core implementation using FastMCP framework
-  - `src/server.py` - FastMCP server initialization
-  - `src/client.py` - OpenProject API client (transport and per-area gateways in `src/api/`, typed errors and responses in `src/api/errors.py` and `src/api/types.py`)
-  - `src/services/` - OpenProject query logic (filter JSON) as pure, unit-tested functions
-  - `src/tools/` - All 40+ MCP tools organized by category: they validate input, call a service and the client, and format the result
+Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport is a local process and needs no keys.
 
-#### Integration with Claude Desktop
+**The old entry scripts** (`openproject-mcp-fastmcp.py`, `openproject-mcp-http.py`, `openproject-mcp-sse.py`) still work, so existing configurations keep running, but they are deprecated: switch to `op-mcp`. They will be removed with the first release ([#52](https://github.com/LS-Instruments/openproject-mcp-server/issues/52)).
 
-**Quick Install Using CLI (Recommended):**
+The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) describes its layout.
 
-This command works for both **Claude Desktop** and **Claude Code (VSCode extension)**.
+### Connecting an MCP client (Claude Code, Claude Desktop)
 
-```powershell
-# Windows - Replace <YOUR_PROJECT_PATH> with your actual path
-claude mcp add openproject-fastmcp "<YOUR_PROJECT_PATH>\.venv\Scripts\python.exe" "<YOUR_PROJECT_PATH>\openproject-mcp-fastmcp.py" -e "PYTHONPATH=<YOUR_PROJECT_PATH>" -e "OPENPROJECT_URL=https://your-instance.com" -e "OPENPROJECT_API_KEY=your-api-key"
-```
+**Claude Code** (CLI or VS Code extension):
 
 ```bash
-# macOS/Linux - Replace <YOUR_PROJECT_PATH> with your actual path
-claude mcp add openproject-fastmcp "<YOUR_PROJECT_PATH>/.venv/bin/python" "<YOUR_PROJECT_PATH>/openproject-mcp-fastmcp.py" -e "PYTHONPATH=<YOUR_PROJECT_PATH>" -e "OPENPROJECT_URL=https://your-instance.com" -e "OPENPROJECT_API_KEY=your-api-key"
+claude mcp add openproject \
+  -e OPENPROJECT_URL=https://your-instance.openproject.com \
+  -e OPENPROJECT_API_KEY=your-api-key \
+  -- uvx --from git+https://github.com/LS-Instruments/openproject-mcp-server op-mcp
 ```
 
-**Example (Windows):**
-```powershell
-# If you cloned the project to C:\Users\YourName\openproject-mcp-server
-claude mcp add openproject-fastmcp "C:\Users\YourName\openproject-mcp-server\.venv\Scripts\python.exe" "C:\Users\YourName\openproject-mcp-server\openproject-mcp-fastmcp.py" -e "PYTHONPATH=C:\Users\YourName\openproject-mcp-server" -e "OPENPROJECT_URL=https://manage.example.com" -e "OPENPROJECT_API_KEY=abc123xyz456"
-```
+Check it with `claude mcp list` (it should say `✓ Connected`).
 
-**Example (macOS/Linux):**
+To use a server running with `--transport http` instead, add it by URL with one of its client keys:
+
 ```bash
-# If you cloned the project to /home/yourname/openproject-mcp-server
-claude mcp add openproject-fastmcp "/home/yourname/openproject-mcp-server/.venv/bin/python" "/home/yourname/openproject-mcp-server/openproject-mcp-fastmcp.py" -e "PYTHONPATH=/home/yourname/openproject-mcp-server" -e "OPENPROJECT_URL=https://manage.example.com" -e "OPENPROJECT_API_KEY=abc123xyz456"
+claude mcp add --transport http openproject http://your-server:8000/mcp \
+  -H "Authorization: Bearer key-for-alice"
 ```
 
-**Important:** Replace the following values:
-- `<YOUR_PROJECT_PATH>` with your actual installation directory
-- `https://your-instance.com` with your OpenProject URL
-- `your-api-key` with your API key from Account Settings
+**Claude Desktop:** add this to its config file (Windows: `%APPDATA%\Claude\claude_desktop_config.json`; macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`; Linux: `~/.config/Claude/claude_desktop_config.json`) and restart Claude Desktop:
 
-**Verify Installation:**
-```powershell
-claude mcp list
-```
-
-You should see:
-```
-openproject-fastmcp: ... - ✓ Connected
-```
-
-After running the command, restart Claude Desktop or reload VSCode window.
-
----
-
-**Manual Configuration:**
-
-Add this configuration to your Claude Desktop config file:
-
-**Config file locations:**
-- **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
-- **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- **Linux**: `~/.config/Claude/claude_desktop_config.json`
-
-**Windows Configuration:**
 ```json
 {
   "mcpServers": {
-    "openproject-fastmcp": {
-      "command": "D:\\Promete\\Project\\mcp-openproject\\openproject-mcp-server\\.venv\\Scripts\\python.exe",
-      "args": ["D:\\Promete\\Project\\mcp-openproject\\openproject-mcp-server\\openproject-mcp-fastmcp.py"],
+    "openproject": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/LS-Instruments/openproject-mcp-server",
+        "op-mcp"
+      ],
       "env": {
-        "PYTHONPATH": "D:\\Promete\\Project\\mcp-openproject\\openproject-mcp-server",
-        "OPENPROJECT_URL": "https://your-instance.com",
+        "OPENPROJECT_URL": "https://your-instance.openproject.com",
         "OPENPROJECT_API_KEY": "your-api-key"
       }
     }
@@ -218,44 +158,11 @@ Add this configuration to your Claude Desktop config file:
 }
 ```
 
-**macOS/Linux Configuration:**
-```json
-{
-  "mcpServers": {
-    "openproject-fastmcp": {
-      "command": "/path/to/project/.venv/bin/python",
-      "args": ["/path/to/project/openproject-mcp-fastmcp.py"],
-      "env": {
-        "PYTHONPATH": "/path/to/project",
-        "OPENPROJECT_URL": "https://your-instance.com",
-        "OPENPROJECT_API_KEY": "your-api-key"
-      }
-    }
-  }
-}
-```
+To run from a clone instead, use `"command": "uv"` with `"args": ["run", "--directory", "/path/to/openproject-mcp-server", "op-mcp"]`.
 
-**Note:** Using environment variables in config is more secure than storing credentials in `.env` file.
+If the client can't find `uvx` (desktop apps don't always see your shell's `PATH`), give its full path as `"command"` (`which uvx`, or `where uvx` on Windows). If it fails to connect, check the URL and API key, and run the same command in a terminal: it prints the reason.
 
-**Verification:**
-
-Check if the server is connected:
-```powershell
-claude mcp list
-```
-
-You should see:
-```
-openproject-fastmcp: ... - ✓ Connected
-```
-
-If you see `✗ Failed to connect`, check:
-1. Python path is correct
-2. `openproject-mcp-fastmcp.py` file exists
-3. Environment variables are set correctly
-4. Restart Claude Desktop after configuration changes
-
-### Option 2: Cloud Deployment (FastMCP Cloud) ☁️
+### Cloud deployment (FastMCP Cloud) ☁️
 
 Deploy to FastMCP Cloud for centralized access across your organization. This eliminates the need for each user to install Python and run the server locally.
 

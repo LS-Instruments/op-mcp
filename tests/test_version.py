@@ -4,8 +4,8 @@ import re
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
-import src.version as v
-from src.client import OpenProjectClient
+import openproject_mcp.version as v
+from openproject_mcp.client import OpenProjectClient
 
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
 DECLARED = re.search(r'^version\s*=\s*"([^"]+)"', PYPROJECT.read_text(), re.M).group(1)

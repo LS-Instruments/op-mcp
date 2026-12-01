@@ -24,14 +24,14 @@ Quickly find and report on:
 
 ## Where Things Live
 
-- `src/server.py` - creates the FastMCP app (`mcp`), `get_client()`, imports the tool modules listed in `TOOL_MODULES` (in that order)
-- `src/tools/<area>.py` - the tools; each is an `async def` decorated with `@mcp.tool` (or `@mcp.tool()`) returning a string. Parameters are flat and the function signature is the parameter list: some are `Annotated[..., Field(...)]`, many are plain annotations with defaults (`sprint_id: int`, `name: str | None = None`), so don't search for `Field(` to find a tool's parameters
-- `src/client.py` - `OpenProjectClient`, a facade that combines the per-area gateways
-- `src/api/<area>.py` - one gateway per area (`ProjectsGateway`, `WorkPackagesGateway`, ...); `src/api/transport.py` is the HTTP core (`_request`, `_send`, `_get_all_pages`, `_patch_with_lock`, error messages, Basic auth `apikey:<key>` in `_encode_api_key`) and also holds cross-cutting client methods such as `get_api_spec` and `test_connection`; `src/api/errors.py` typed errors; `src/api/types.py` TypedDicts
-- `src/services/<area>.py` - pure functions that build filter JSON; `src/services/filters.py` has `where`, `any_of`, `between`, `status`, `OPEN`, `OVERDUE`, `compact`, `encode`
-- `src/compat.py` - OpenProject version and endpoint detection, `require(client, feature)`
-- `src/utils/formatting.py` (`format_error`, `format_success`, list/detail formatters), `src/utils/paging.py` (`fetch_window`, `pagination_footer`, `truncation_warning`)
-- `src/auth.py` - API-key middleware that protects this server's own HTTP/SSE transports (not OpenProject auth)
+- `openproject_mcp/server.py` - creates the FastMCP app (`mcp`), `get_client()`, imports the tool modules listed in `TOOL_MODULES` (in that order)
+- `openproject_mcp/tools/<area>.py` - the tools; each is an `async def` decorated with `@mcp.tool` (or `@mcp.tool()`) returning a string. Parameters are flat and the function signature is the parameter list: some are `Annotated[..., Field(...)]`, many are plain annotations with defaults (`sprint_id: int`, `name: str | None = None`), so don't search for `Field(` to find a tool's parameters
+- `openproject_mcp/client.py` - `OpenProjectClient`, a facade that combines the per-area gateways
+- `openproject_mcp/api/<area>.py` - one gateway per area (`ProjectsGateway`, `WorkPackagesGateway`, ...); `openproject_mcp/api/transport.py` is the HTTP core (`_request`, `_send`, `_get_all_pages`, `_patch_with_lock`, error messages, Basic auth `apikey:<key>` in `_encode_api_key`) and also holds cross-cutting client methods such as `get_api_spec` and `test_connection`; `openproject_mcp/api/errors.py` typed errors; `openproject_mcp/api/types.py` TypedDicts
+- `openproject_mcp/services/<area>.py` - pure functions that build filter JSON; `openproject_mcp/services/filters.py` has `where`, `any_of`, `between`, `status`, `OPEN`, `OVERDUE`, `compact`, `encode`
+- `openproject_mcp/compat.py` - OpenProject version and endpoint detection, `require(client, feature)`
+- `openproject_mcp/utils/formatting.py` (`format_error`, `format_success`, list/detail formatters), `openproject_mcp/utils/paging.py` (`fetch_window`, `pagination_footer`, `truncation_warning`)
+- `openproject_mcp/auth.py` - API-key middleware that protects this server's own HTTP/SSE transports (not OpenProject auth)
 - `docs/tools.md` - generated reference of every registered tool and its parameters (read this first for "what tools exist")
 - `tests/` - unit tests; `tests/contract/fixtures/<major>/*.json` - recorded real responses for OpenProject 14-17
 
@@ -44,27 +44,27 @@ Quickly find and report on:
 
 ## Common Search Patterns
 
-### Find Tool Definitions (in `src/tools/`)
+### Find Tool Definitions (in `openproject_mcp/tools/`)
 ```
 pattern: "^@mcp\.tool" with -A 1, or "async def tool_name\("
 ```
 
-### Find API Calls (in `src/api/`)
+### Find API Calls (in `openproject_mcp/api/`)
 ```
 pattern: "^    async def [a-z]"                                  # every public gateway method
 pattern: "self\._(request|patch_with_lock|get_all_pages|send)\("   # every HTTP call; use -A 1, the verb may be on the next line
 ```
 Every update (PATCH) goes through `_patch_with_lock` (it reads the lockVersion and retries once on 409); collections through `_get_all_pages` or `_request` plus `normalize_collection`; attachment content through `_send`.
 
-### Find Filter Building (in `src/services/`)
+### Find Filter Building (in `openproject_mcp/services/`)
 ```
 pattern: "where\(|any_of\(|between\(|encode\("
 ```
 
 ### Find Error Handling
 ```
-pattern: "except .* as e" or "format_error\(" (in src/tools/)
-pattern: "class \w+\(OpenProject(API)?Error\)" (in src/api/errors.py)
+pattern: "except .* as e" or "format_error\(" (in openproject_mcp/tools/)
+pattern: "class \w+\(OpenProject(API)?Error\)" (in openproject_mcp/api/errors.py)
 ```
 
 ### Find Pagination

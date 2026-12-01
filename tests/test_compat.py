@@ -1,12 +1,12 @@
-"""Version-difference handling in src/compat.py (issue #31). Network-free."""
+"""Version-difference handling in openproject_mcp/compat.py (issue #31). Network-free."""
 
 import json
 
 import pytest
 
-from src import compat
-from src.client import OpenProjectAPIError
-from src.tools import time_entries
+from openproject_mcp import compat
+from openproject_mcp.client import OpenProjectAPIError
+from openproject_mcp.tools import time_entries
 
 
 class _Server:

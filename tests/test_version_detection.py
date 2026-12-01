@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from src import compat
-from src.client import OpenProjectAPIError
-from src.tools import connection, sprints
+from openproject_mcp import compat
+from openproject_mcp.client import OpenProjectAPIError
+from openproject_mcp.tools import connection, sprints
 
 
 class _Root:

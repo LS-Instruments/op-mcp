@@ -7,9 +7,9 @@ OpenProject's ``offset`` is a 1-based page number; the tools' ``offset`` is a
 
 import pytest
 
-from src.tools import hierarchy, news, sprints
-from src.tools import work_packages as wp
-from src.utils.paging import fetch_window, pagination_footer
+from openproject_mcp.tools import hierarchy, news, sprints
+from openproject_mcp.tools import work_packages as wp
+from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
 ITEMS = [{"id": i} for i in range(1, 46)]  # 45 items
 

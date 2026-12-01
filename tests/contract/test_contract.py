@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from src import compat
-from src.client import OpenProjectClient, normalize_collection
-from src.tools import connection, work_packages
-from src.utils.formatting import (
+from openproject_mcp import compat
+from openproject_mcp.client import OpenProjectClient, normalize_collection
+from openproject_mcp.tools import connection, work_packages
+from openproject_mcp.utils.formatting import (
     format_project_list,
     format_work_package_detail,
     format_work_package_list,

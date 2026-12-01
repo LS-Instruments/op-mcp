@@ -43,9 +43,9 @@ self._session = aiohttp.ClientSession(
 - Significant improvement for burst operations
 
 **Files Modified:**
-- [src/client.py:49-75](src/client.py#L49-L75) - Session initialization
-- [src/client.py:82-146](src/client.py#L82-L146) - Using persistent session
-- [src/server.py:90-119](src/server.py#L90-L119) - Cleanup handlers
+- [openproject_mcp/client.py:49-75](openproject_mcp/client.py#L49-L75) - Session initialization
+- [openproject_mcp/client.py:82-146](openproject_mcp/client.py#L82-L146) - Using persistent session
+- [openproject_mcp/server.py:90-119](openproject_mcp/server.py#L90-L119) - Cleanup handlers
 
 ## 2. Metadata Caching (HIGH IMPACT)
 
@@ -83,10 +83,10 @@ async def get_statuses(self, use_cache: bool = True) -> Dict:
 - `get_priorities()` - Work package priorities
 
 **Files Modified:**
-- [src/client.py:63-64](src/client.py#L63-L64) - Cache initialization
-- [src/client.py:309-348](src/client.py#L309-L348) - `get_types` with caching
-- [src/client.py:407-440](src/client.py#L407-L440) - `get_statuses` with caching
-- [src/client.py:442-475](src/client.py#L442-L475) - `get_priorities` with caching
+- [openproject_mcp/client.py:63-64](openproject_mcp/client.py#L63-L64) - Cache initialization
+- [openproject_mcp/client.py:309-348](openproject_mcp/client.py#L309-L348) - `get_types` with caching
+- [openproject_mcp/client.py:407-440](openproject_mcp/client.py#L407-L440) - `get_statuses` with caching
+- [openproject_mcp/client.py:442-475](openproject_mcp/client.py#L442-L475) - `get_priorities` with caching
 
 ## 3. Fast Work Package Creation (HIGH IMPACT)
 
@@ -123,8 +123,8 @@ async def create_work_package_fast(self, data: Dict) -> Dict:
 - Automatic fallback ensures reliability
 
 **Files Modified:**
-- [src/client.py:309-375](src/client.py#L309-L375) - Fast creation method
-- [src/tools/work_packages.py:158-159](src/tools/work_packages.py#L158-L159) - Using fast method
+- [openproject_mcp/client.py:309-375](openproject_mcp/client.py#L309-L375) - Fast creation method
+- [openproject_mcp/tools/work_packages.py:158-159](openproject_mcp/tools/work_packages.py#L158-L159) - Using fast method
 
 ## 4. String Concatenation Optimization (MEDIUM IMPACT)
 
@@ -155,10 +155,10 @@ return "".join(parts)
 - Negligible overhead for small lists (<20 items)
 
 **Files Modified:**
-- [src/utils/formatting.py:6-39](src/utils/formatting.py#L6-L39) - `format_project_list`
-- [src/utils/formatting.py:42-73](src/utils/formatting.py#L42-L73) - `format_work_package_list`
-- [src/utils/formatting.py:139-166](src/utils/formatting.py#L139-L166) - `format_user_list`
-- [src/utils/formatting.py:169-212](src/utils/formatting.py#L169-L212) - `format_time_entry_list`
+- [openproject_mcp/utils/formatting.py:6-39](openproject_mcp/utils/formatting.py#L6-L39) - `format_project_list`
+- [openproject_mcp/utils/formatting.py:42-73](openproject_mcp/utils/formatting.py#L42-L73) - `format_work_package_list`
+- [openproject_mcp/utils/formatting.py:139-166](openproject_mcp/utils/formatting.py#L139-L166) - `format_user_list`
+- [openproject_mcp/utils/formatting.py:169-212](openproject_mcp/utils/formatting.py#L169-L212) - `format_time_entry_list`
 
 ## 5. Bulk Metadata Fetch Tool (MEDIUM IMPACT)
 
@@ -185,7 +185,7 @@ async def get_work_package_metadata(project_id: Optional[int] = None) -> str:
 - Better UX for initial setup/discovery
 
 **Files Modified:**
-- [src/tools/work_packages.py:397-482](src/tools/work_packages.py#L397-L482) - New bulk tool
+- [openproject_mcp/tools/work_packages.py:397-482](openproject_mcp/tools/work_packages.py#L397-L482) - New bulk tool
 
 ## Benchmark Results
 
@@ -214,14 +214,14 @@ async def get_work_package_metadata(project_id: Optional[int] = None) -> str:
 ## Configuration
 
 ### Cache TTL
-Adjust cache duration in `src/client.py`:
+Adjust cache duration in `openproject_mcp/client.py`:
 
 ```python
 self._cache_ttl = 300  # 5 minutes (default)
 ```
 
 ### Connection Pool Size
-Adjust limits in `src/client.py`:
+Adjust limits in `openproject_mcp/client.py`:
 
 ```python
 connector = aiohttp.TCPConnector(
@@ -280,8 +280,8 @@ grep "Cache hit" logs/server.log
 
 Expected output:
 ```
-2025-01-15 10:30:45 - src.client - DEBUG - Cache hit for statuses (age: 45.2s)
-2025-01-15 10:30:46 - src.client - DEBUG - Cache hit for priorities (age: 12.8s)
+2025-01-15 10:30:45 - openproject_mcp.client - DEBUG - Cache hit for statuses (age: 45.2s)
+2025-01-15 10:30:46 - openproject_mcp.client - DEBUG - Cache hit for priorities (age: 12.8s)
 ```
 
 ## Testing

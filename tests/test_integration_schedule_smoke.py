@@ -15,8 +15,8 @@ import re
 
 import pytest
 
-from src.tools.relations import create_work_package_relation
-from src.tools.work_packages import (
+from openproject_mcp.tools.relations import create_work_package_relation
+from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
     update_work_package,

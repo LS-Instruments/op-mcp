@@ -8,8 +8,8 @@ mock the client, so they are network-free.
 
 import json
 
-from src.client import OpenProjectClient, ValidationError
-from src.tools import work_packages as wp
+from openproject_mcp.client import OpenProjectClient, ValidationError
+from openproject_mcp.tools import work_packages as wp
 
 CLIENT = OpenProjectClient("https://op.test", "k")
 

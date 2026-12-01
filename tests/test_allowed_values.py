@@ -1,8 +1,8 @@
 """Unit coverage for get_work_package_allowed_values and the unrequested-change
 report in update_work_package (issue #19). Network-free."""
 
-from src.client import OpenProjectClient
-from src.tools import work_packages as wp
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.tools import work_packages as wp
 
 # Work package 5253 as in the issue: a Bug "In development".
 CURRENT = {

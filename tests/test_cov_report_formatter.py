@@ -1,4 +1,4 @@
-"""Unit tests for src/utils/report_formatter.py (weekly report building blocks).
+"""Unit tests for openproject_mcp/utils/report_formatter.py (weekly report building blocks).
 
 Network-free: the formatter only takes already-fetched HAL dicts.
 """
@@ -8,7 +8,7 @@ import copy
 import pytest
 from fixtures.hal import PROJECTS, WORK_PACKAGES
 
-from src.utils.report_formatter import (
+from openproject_mcp.utils.report_formatter import (
     calculate_metrics,
     detect_blockers,
     format_report_data_json,

@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from src.tools.news import (
+from openproject_mcp.tools.news import (
     create_news,
     delete_news,
     get_news,

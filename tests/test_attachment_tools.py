@@ -7,8 +7,8 @@ import pytest
 from pydantic import ValidationError
 from tool_args import validate_args
 
-from src.tools import attachments
-from src.tools.attachments import _format_attachment, _looks_like_text
+from openproject_mcp.tools import attachments
+from openproject_mcp.tools.attachments import _format_attachment, _looks_like_text
 
 
 class _Client:

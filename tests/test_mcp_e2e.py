@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 from fastmcp import Client
 
-import src.server as server
-from src.client import OpenProjectAPIError, normalize_collection
+import openproject_mcp.server as server
+from openproject_mcp.client import OpenProjectAPIError, normalize_collection
 
 FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures" / "17"
 
@@ -56,7 +56,7 @@ def recorded(monkeypatch):
     monkeypatch.setattr(server, "_client", fake)
     # Tools look the client up through their module's get_client binding.
     for module in ("work_packages", "projects"):
-        monkeypatch.setattr(f"src.tools.{module}.get_client", lambda: fake)
+        monkeypatch.setattr(f"openproject_mcp.tools.{module}.get_client", lambda: fake)
     return fake
 
 

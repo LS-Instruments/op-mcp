@@ -7,7 +7,9 @@ it. Which variant a server accepts is remembered per client, so the fallback
 costs one extra request once, not on every call.
 
 Version-gated features (FEATURES) fail early with FeatureUnavailable and a
-clear message when the server is known to be too old (#30).
+clear message when the server is known not to offer them: from the version
+(admin keys only, #30) or from the endpoints listed in /api/v3/spec.json
+(any key, #75).
 
 Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
 - Time entries per work package: 16+ filter through the polymorphic
@@ -17,7 +19,7 @@ Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
 
 import json
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 from src.client import OpenProjectAPIError
 
@@ -26,9 +28,10 @@ from src.client import OpenProjectAPIError
 OLDEST_SUPPORTED_MAJOR = 14
 NEWEST_TESTED_MAJOR = 17
 
-# Features newer than the oldest supported version: feature -> (minimum, label).
-FEATURES: Dict[str, Tuple[Tuple[int, int], str]] = {
-    "sprints": ((17, 3), "Sprints and backlogs"),
+# Features newer than the oldest supported version:
+# feature -> (minimum version, label, endpoint that proves the server offers it).
+FEATURES: Dict[str, Tuple[Tuple[int, int], str, str]] = {
+    "sprints": ((17, 3), "Sprints and backlogs", "/api/v3/sprints"),
 }
 
 Version = Tuple[int, ...]
@@ -70,6 +73,35 @@ async def server_version(client) -> Optional[str]:
     return cache["core_version"]
 
 
+async def api_paths(client) -> Optional[FrozenSet[str]]:
+    """The endpoint paths the server's OpenAPI spec lists, once per client.
+
+    Works for non-admin keys, unlike the version. Returns None when the spec
+    can't be read: a denial (4xx) is remembered, a transient failure (5xx,
+    network) is not, so a later call can retry.
+    """
+    cache = _cache(client)
+    if "api_paths" in cache:
+        return cache["api_paths"]
+    try:
+        spec = await client.get_api_spec()
+    except OpenProjectAPIError as exc:
+        if 400 <= exc.status < 500:
+            cache["api_paths"] = None
+        return None
+    except Exception:
+        return None
+    paths = spec.get("paths") if isinstance(spec, dict) else None
+    cache["api_paths"] = frozenset(paths) if isinstance(paths, dict) else None
+    return cache["api_paths"]
+
+
+async def has_endpoint(client, path: str) -> Optional[bool]:
+    """Whether the server offers ``path`` (e.g. "/api/v3/sprints"); None if unknown."""
+    paths = await api_paths(client)
+    return None if paths is None else path in paths
+
+
 def remember_version(client, version: Optional[str]) -> None:
     """Store a version already read from the API root (e.g. by test_connection)."""
     _cache(client)["core_version"] = version or None
@@ -95,21 +127,28 @@ def support_warning(version: Optional[str]) -> Optional[str]:
 
 
 async def require(client, feature: str) -> None:
-    """Raise FeatureUnavailable if the server is known to be too old for ``feature``.
+    """Raise FeatureUnavailable if the server is known not to offer ``feature``.
 
-    When the version is unknown (not reported, or the lookup failed) the call
-    goes ahead, and the server's own answer decides.
+    1. Version (admin keys only): precise message naming the server version.
+    2. API spec (any key): the feature's endpoint is not in /api/v3/spec.json.
+    If neither is available, the call goes ahead and the server's answer
+    decides (see explain_unavailable).
     """
-    minimum, label = FEATURES[feature]
+    minimum, label, endpoint = FEATURES[feature]
+    needed = ".".join(map(str, minimum))
     try:
         version = await server_version(client)
     except Exception:
-        return
+        version = None
     parsed = parse_version(version)
     if parsed is not None and parsed[:2] < minimum:
         raise FeatureUnavailable(
-            f"{label} need OpenProject {'.'.join(map(str, minimum))} or later; "
-            f"this server runs {version}."
+            f"{label} need OpenProject {needed} or later; this server runs {version}."
+        )
+    if await has_endpoint(client, endpoint) is False:
+        raise FeatureUnavailable(
+            f"{label} are not available on this server: its API doesn't offer them "
+            f"(they need OpenProject {needed} or later)."
         )
 
 
@@ -123,7 +162,7 @@ async def explain_unavailable(client, feature: str, exc: Exception) -> Optional[
     """
     if not (isinstance(exc, OpenProjectAPIError) and exc.status == 404):
         return None
-    minimum, label = FEATURES[feature]
+    minimum, label, _ = FEATURES[feature]
     needed = ".".join(map(str, minimum))
     try:
         version = await server_version(client)

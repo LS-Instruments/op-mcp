@@ -230,6 +230,12 @@ async def list_work_packages(
             )
 
         # === PERCENTAGE FILTER ===
+        for name, value in (
+            ("percentage_done_min", percentage_done_min),
+            ("percentage_done_max", percentage_done_max),
+        ):
+            if value is not None and not 0 <= value <= 100:
+                return format_error(f"{name} must be between 0 and 100")
         if percentage_done_min is not None and percentage_done_max is not None:
             # Range filter
             if percentage_done_min > percentage_done_max:
@@ -255,8 +261,6 @@ async def list_work_packages(
             )
         elif percentage_done_min is not None:
             # Minimum only
-            if percentage_done_min < 0 or percentage_done_min > 100:
-                return format_error("percentage_done_min must be between 0 and 100")
             filters_list.append(
                 {
                     "percentageDone": {
@@ -267,8 +271,6 @@ async def list_work_packages(
             )
         elif percentage_done_max is not None:
             # Maximum only
-            if percentage_done_max < 0 or percentage_done_max > 100:
-                return format_error("percentage_done_max must be between 0 and 100")
             filters_list.append(
                 {
                     "percentageDone": {

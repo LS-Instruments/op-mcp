@@ -1,8 +1,8 @@
 """The server's version, defined once in pyproject.toml.
 
 Read from the installed package metadata. When the package is not installed
-(e.g. the Docker image installs only requirements.txt and runs from the source
-tree), it falls back to the pyproject.toml next to the sources.
+(sources run directly, e.g. with PYTHONPATH pointing at a checkout), it falls
+back to the pyproject.toml next to the sources.
 """
 
 import re

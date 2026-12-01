@@ -1,9 +1,11 @@
-.git/
-__pycache__/
-*.pyc
-.env
-.vscode/
-.DS_Store
-.dockerignore
-.gitignore
-.venv/
+# Allow-list: the image is built from the package, its metadata and the
+# lockfile only, so local files (.env, .venv, caches, tests) never reach it.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!NOTICE
+!openproject_mcp/
+**/__pycache__
+**/*.pyc

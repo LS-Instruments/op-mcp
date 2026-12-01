@@ -235,13 +235,8 @@ async def test_relevance_includes_whole_last_day(fake, fetch):
     assert included_ids(data) == [1]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the closed-status check reads only _embedded.status, but elements of a "
-    "real work-package collection carry the status in _links.status.title, so "
-    "recently closed work packages are dropped",
-)
 async def test_relevance_closed_status_from_links(fake):
+    """Recently closed items whose status is only in _links are kept (#89)."""
     item = wp(1, "Closed", updated_at="2026-10-19T12:00:00Z")
     del item["_embedded"]["status"]
     fake.work_packages = [item]

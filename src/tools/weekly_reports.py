@@ -9,6 +9,7 @@ from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
 from src.utils.formatting import format_error
 from src.utils.report_formatter import (
+    linked_name,
     format_weekly_report_markdown,
     format_report_data_json,
 )
@@ -122,7 +123,7 @@ async def _generate_weekly_report_impl(
         for wp in all_work_packages:
             updated_at = wp.get('updatedAt', '')
             created_at = wp.get('createdAt', '')
-            status_name = wp.get('_embedded', {}).get('status', {}).get('name', '').lower()
+            status_name = linked_name(wp, 'status').lower()
             
             is_closed_status = any(keyword in status_name for keyword in closed_status_keywords)
             
@@ -173,7 +174,7 @@ async def _generate_weekly_report_impl(
         logger.info("  - Breakdown by status:")
         status_counts = {}
         for wp in work_packages:
-            status = wp.get('_embedded', {}).get('status', {}).get('name', 'Unknown')
+            status = linked_name(wp, 'status', 'Unknown')
             status_counts[status] = status_counts.get(status, 0) + 1
         for status, count in status_counts.items():
             logger.info(f"    {status}: {count}")
@@ -363,7 +364,7 @@ async def get_report_data(
         for wp in all_work_packages:
             updated_at = wp.get('updatedAt', '')
             created_at = wp.get('createdAt', '')
-            status_name = wp.get('_embedded', {}).get('status', {}).get('name', '').lower()
+            status_name = linked_name(wp, 'status').lower()
             
             is_closed_status = any(keyword in status_name for keyword in closed_status_keywords)
             

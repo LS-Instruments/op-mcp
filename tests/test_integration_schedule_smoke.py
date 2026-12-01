@@ -2,9 +2,8 @@
 
 Skipped by default. Enable with a disposable test project:
 
-    OPENPROJECT_SMOKE=1 OPENPROJECT_URL=... OPENPROJECT_API_KEY=... \\
-    OPENPROJECT_TEST_PROJECT_ID=<id> [OPENPROJECT_TEST_TYPE_ID=1] \\
-    uv run pytest tests/test_integration_schedule_smoke.py -v
+    OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_schedule_smoke.py -v        # disposable container
+    OPENPROJECT_SMOKE=1 OPENPROJECT_TEST_PROJECT_ID=<id> uv run pytest tests/test_integration_schedule_smoke.py -v  # live
 
 It creates two work packages with a "follows" relation, then shows that a date the
 relation would reject is refused WITHOUT schedule_manually and accepted WITH it.
@@ -12,7 +11,6 @@ Cleans up the work packages it creates (which also removes the relation). Requir
 an instance whose scheduling enforces relation constraints (default OpenProject).
 """
 
-import os
 import re
 
 import pytest
@@ -24,17 +22,7 @@ from src.tools.work_packages import (
 )
 from src.tools.relations import create_work_package_relation, CreateRelationInput
 
-SMOKE = os.getenv("OPENPROJECT_SMOKE") == "1"
-PROJECT_ID = os.getenv("OPENPROJECT_TEST_PROJECT_ID")
-TYPE_ID = os.getenv("OPENPROJECT_TEST_TYPE_ID", "1")
-
-pytestmark = pytest.mark.skipif(
-    not (SMOKE and PROJECT_ID),
-    reason=(
-        "live scheduling test disabled; set OPENPROJECT_SMOKE=1 + "
-        "OPENPROJECT_TEST_PROJECT_ID (and real creds) to run"
-    ),
-)
+pytestmark = pytest.mark.integration
 
 
 def _wp_id(text: str) -> int:
@@ -43,13 +31,13 @@ def _wp_id(text: str) -> int:
     return int(match.group(1))
 
 
-async def test_schedule_manually_pins_date_past_relation():
+async def test_schedule_manually_pins_date_past_relation(openproject_target):
     create = create_work_package.fn
     update = update_work_package.fn
     delete = delete_work_package.fn
     relate = create_work_package_relation.fn
 
-    pid, tid = int(PROJECT_ID), int(TYPE_ID)
+    pid, tid = openproject_target.project_id, openproject_target.type_id
     a = _wp_id(await create(project_id=pid, subject="[sched] predecessor", type_id=tid))
     b = _wp_id(await create(project_id=pid, subject="[sched] successor", type_id=tid))
     try:

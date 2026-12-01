@@ -1,0 +1,273 @@
+"""Disposable OpenProject instances for integration tests (issue #7).
+
+Starts the all-in-one ``openproject/openproject`` image (bundles PostgreSQL),
+waits until the API answers, mints an API token for the seeded admin, and
+creates a scratch project. Nothing touches a real instance, so tests can
+create and delete freely without using up IDs there.
+
+Uses only the ``docker`` CLI and the standard library, so it has no extra
+dependencies and works the same locally and in CI.
+
+Environment variables:
+    OPENPROJECT_DOCKER_IMAGE  image to run (default: DEFAULT_IMAGE)
+    OPENPROJECT_DOCKER_KEEP   "1" keeps the container after the test session
+                              and reuses it next time (skips the slow boot)
+    OPENPROJECT_DOCKER_BOOT_TIMEOUT  seconds to wait for the API (default 900)
+"""
+
+import base64
+import json
+import os
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, Optional
+
+DEFAULT_IMAGE = "openproject/openproject:17.9.8"
+LABEL = "op-mcp-test=1"
+# supervisord restarts crashing processes; more exits than this means a crash loop.
+MAX_PROCESS_EXITS = 5
+PROGRESS_EVERY = 30  # seconds
+
+
+def _stderr_progress(message: str) -> None:
+    print(f"[openproject-harness] {message}", file=sys.stderr, flush=True)
+
+
+class OpenProjectHarnessError(RuntimeError):
+    """The disposable instance could not be started or prepared."""
+
+
+@dataclass
+class OpenProjectInstance:
+    """A running OpenProject reachable at ``url`` with an admin ``api_key``."""
+
+    url: str
+    api_key: str
+    container: Optional[str] = None
+    core_version: Optional[str] = None
+    _created_projects: list = field(default_factory=list)
+
+    def request(self, method: str, path: str, body: Optional[Dict] = None) -> Dict[str, Any]:
+        """Synchronous API v3 call (for setup/teardown; tests use the real client)."""
+        return _api(self.url, self.api_key, method, path, body)
+
+    def create_scratch_project(self, prefix: str = "mcp-test") -> Dict[str, Any]:
+        """Create a uniquely named project with work packages enabled."""
+        identifier = f"{prefix}-{secrets.token_hex(4)}"
+        project = self.request(
+            "POST", "/projects", {"name": identifier, "identifier": identifier}
+        )
+        self._created_projects.append(project["id"])
+        return project
+
+    def type_id(self, project_id: int, name: str = "Task") -> int:
+        """ID of a work package type enabled in the project (by name, else the first)."""
+        types = self.request("GET", f"/projects/{project_id}/types")["_embedded"]["elements"]
+        if not types:
+            raise OpenProjectHarnessError(f"project {project_id} has no work package types")
+        for t in types:
+            if t.get("name") == name:
+                return t["id"]
+        return types[0]["id"]
+
+    def cleanup(self) -> None:
+        """Delete the projects this harness created (deletion runs as a background job)."""
+        for project_id in reversed(self._created_projects):
+            try:
+                self.request("DELETE", f"/projects/{project_id}")
+            except OpenProjectHarnessError:
+                pass
+        self._created_projects.clear()
+
+
+def _api(url: str, api_key: str, method: str, path: str, body: Optional[Dict] = None) -> Dict:
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(f"{url}/api/v3{path}", data=data, method=method)
+    token = base64.b64encode(f"apikey:{api_key}".encode()).decode()
+    req.add_header("Authorization", f"Basic {token}")
+    req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            text = resp.read().decode()
+    except urllib.error.HTTPError as exc:
+        raise OpenProjectHarnessError(
+            f"{method} {path} -> HTTP {exc.code}: {exc.read().decode()[:300]}"
+        ) from exc
+    return json.loads(text) if text else {}
+
+
+def _docker(*args: str, check: bool = True, timeout: int = 600) -> subprocess.CompletedProcess:
+    try:
+        result = subprocess.run(
+            ["docker", *args], capture_output=True, text=True, timeout=timeout
+        )
+    except FileNotFoundError as exc:
+        raise OpenProjectHarnessError("docker CLI not found") from exc
+    if check and result.returncode != 0:
+        raise OpenProjectHarnessError(
+            f"docker {' '.join(args[:2])} failed: {result.stderr.strip()[:500]}"
+        )
+    return result
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def container_name(image: str) -> str:
+    tag = re.sub(r"[^a-zA-Z0-9_.-]", "-", image.rsplit(":", 1)[-1])
+    return f"op-mcp-test-{tag}"
+
+
+def _published_port(name: str) -> Optional[int]:
+    result = _docker("port", name, "80/tcp", check=False)
+    match = re.search(r":(\d+)\s*$", result.stdout.strip().splitlines()[0]) if result.stdout.strip() else None
+    return int(match.group(1)) if match else None
+
+
+def _is_running(name: str) -> bool:
+    result = _docker("inspect", "-f", "{{.State.Running}}", name, check=False)
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+def crash_loop_excerpt(name: str) -> Optional[str]:
+    """If the container's processes keep crashing, return the relevant log lines."""
+    logs = _docker("logs", "--tail", "400", name, check=False)
+    text = logs.stdout + logs.stderr
+    exits = re.findall(r"exited: (\w+) \(exit status", text)
+    if len(exits) <= MAX_PROCESS_EXITS:
+        return None
+    # Show the first error block before the restarts, which names the cause.
+    lines = [line for line in text.splitlines() if line.strip()]
+    errors = [
+        line for line in lines if re.search(r"error|DETECTED|fatal|exception", line, re.I)
+    ]
+    return "\n".join((errors or lines)[:12])
+
+
+def wait_until_ready(
+    url: str,
+    timeout: float,
+    container: Optional[str] = None,
+    progress: Callable[[str], None] = _stderr_progress,
+) -> None:
+    """Poll the API root until the app answers (401/200).
+
+    Reports progress every PROGRESS_EVERY seconds and fails fast when the
+    container's processes are crash-looping, instead of waiting out ``timeout``.
+    """
+    start = time.monotonic()
+    next_report = start + PROGRESS_EVERY
+    last = "no response"
+    while time.monotonic() - start < timeout:
+        try:
+            with urllib.request.urlopen(f"{url}/api/v3", timeout=10) as resp:
+                if resp.status == 200:
+                    return
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:  # API is up and requires authentication
+                return
+            last = f"HTTP {exc.code}"
+        except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as exc:
+            last = type(exc).__name__
+        now = time.monotonic()
+        if now >= next_report:
+            progress(f"waiting for OpenProject: {now - start:.0f}s, API: {last}")
+            next_report = now + PROGRESS_EVERY
+            if container:
+                excerpt = crash_loop_excerpt(container)
+                if excerpt:
+                    raise OpenProjectHarnessError(
+                        f"container {container} is crash-looping; log excerpt:\n{excerpt}"
+                    )
+        time.sleep(5)
+    raise OpenProjectHarnessError(f"OpenProject at {url} not ready after {timeout:.0f}s ({last})")
+
+
+def mint_api_token(name: str) -> str:
+    """Create an API token for the seeded admin user inside the container."""
+    ruby = (
+        "user = User.where(admin: true).order(:id).first; "
+        "token = Token::API.create!(user: user); "
+        "puts \"TOKEN=#{token.plain_value}\""
+    )
+    result = _docker(
+        "exec", "-u", "app", "-w", "/app", name,
+        "bundle", "exec", "rails", "runner", ruby,
+        timeout=600,
+    )
+    match = re.search(r"TOKEN=(\S+)", result.stdout)
+    if not match:
+        raise OpenProjectHarnessError(
+            f"could not mint an API token: {result.stdout[-300:]} {result.stderr[-300:]}"
+        )
+    return match.group(1)
+
+
+def start(
+    image: Optional[str] = None,
+    keep: Optional[bool] = None,
+    progress: Callable[[str], None] = _stderr_progress,
+) -> OpenProjectInstance:
+    """Start (or, with keep, reuse) a disposable OpenProject and return its connection."""
+    image = image or os.getenv("OPENPROJECT_DOCKER_IMAGE", DEFAULT_IMAGE)
+    keep = os.getenv("OPENPROJECT_DOCKER_KEEP") == "1" if keep is None else keep
+    timeout = float(os.getenv("OPENPROJECT_DOCKER_BOOT_TIMEOUT", "900"))
+    name = container_name(image)
+
+    if keep and _is_running(name):
+        port = _published_port(name)
+        progress(f"reusing running container {name}")
+    else:
+        progress(f"starting {image} as {name}")
+        _docker("rm", "-f", name, check=False)
+        port = _free_port()
+        _docker(
+            "run", "-d", "--name", name, "--label", LABEL,
+            "-p", f"127.0.0.1:{port}:80",
+            # SECRET_KEY_BASE (not OPENPROJECT_*): 17.x refuses the default key.
+            "-e", f"SECRET_KEY_BASE={secrets.token_hex(64)}",
+            "-e", f"OPENPROJECT_HOST__NAME=127.0.0.1:{port}",
+            "-e", "OPENPROJECT_HTTPS=false",
+            "-e", "OPENPROJECT_DEFAULT__LANGUAGE=en",
+            "-e", f"OPENPROJECT_SEED__ADMIN__USER__PASSWORD={secrets.token_urlsafe(16)}",
+            "-e", "OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET=false",
+            image,
+        )
+    if not port:
+        raise OpenProjectHarnessError(f"container {name} has no published port")
+
+    url = f"http://127.0.0.1:{port}"
+    try:
+        started = time.monotonic()
+        wait_until_ready(url, timeout, container=name, progress=progress)
+        progress(f"API up after {time.monotonic() - started:.0f}s; minting an admin API token")
+        api_key = mint_api_token(name)
+        root = _api(url, api_key, "GET", "")
+        progress(f"ready: OpenProject {root.get('coreVersion', '?')} at {url}")
+    except Exception:
+        if not keep:
+            _docker("rm", "-f", name, check=False)
+        raise
+    return OpenProjectInstance(
+        url=url, api_key=api_key, container=name, core_version=root.get("coreVersion")
+    )
+
+
+def stop(instance: OpenProjectInstance, keep: Optional[bool] = None) -> None:
+    """Remove the container (unless keep), after deleting the harness's projects."""
+    keep = os.getenv("OPENPROJECT_DOCKER_KEEP") == "1" if keep is None else keep
+    if keep:
+        instance.cleanup()
+        return
+    if instance.container:
+        _docker("rm", "-f", instance.container, check=False)

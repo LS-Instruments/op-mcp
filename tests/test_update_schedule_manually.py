@@ -14,7 +14,10 @@ class _CaptureClient:
     def __init__(self):
         self.calls = []
 
-    async def update_work_package(self, wp_id, data):
+    async def get_work_package(self, wp_id):
+        return {"id": wp_id, "lockVersion": 1}
+
+    async def update_work_package(self, wp_id, data, current=None):
         self.calls.append(dict(data))
         return {"id": wp_id, "subject": "S", "_embedded": {}}
 

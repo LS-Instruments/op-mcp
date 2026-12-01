@@ -13,7 +13,10 @@ class _FakeClient:
     def __init__(self):
         self.calls = []
 
-    async def update_work_package(self, wp_id, data):
+    async def get_work_package(self, wp_id):
+        return {"id": wp_id, "lockVersion": 1}
+
+    async def update_work_package(self, wp_id, data, current=None):
         self.calls.append(dict(data))
         if "percentage_done" in data:
             raise Exception(
@@ -53,7 +56,10 @@ async def test_percentage_readonly_only_field_returns_clear_message(monkeypatch)
 
 async def test_non_readonly_error_is_not_swallowed(monkeypatch):
     class _BoomClient:
-        async def update_work_package(self, wp_id, data):
+        async def get_work_package(self, wp_id):
+            return {"id": wp_id, "lockVersion": 1}
+
+        async def update_work_package(self, wp_id, data, current=None):
             raise Exception("API Error 404: not found")
 
     monkeypatch.setattr(wp, "get_client", lambda: _BoomClient())
@@ -72,7 +78,10 @@ async def test_percentage_readonly_detected_via_identifier_when_localized(monkey
         def __init__(self):
             self.calls = []
 
-        async def update_work_package(self, wp_id, data):
+        async def get_work_package(self, wp_id):
+            return {"id": wp_id, "lockVersion": 1}
+
+        async def update_work_package(self, wp_id, data, current=None):
             self.calls.append(dict(data))
             if "percentage_done" in data:
                 raise Exception(

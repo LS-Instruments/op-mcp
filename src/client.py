@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Any, Union
 from datetime import datetime
 import asyncio
 import aiohttp
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 import base64
 import ssl
 
@@ -554,86 +554,57 @@ class OpenProjectClient:
         """
         return await self._request("GET", f"/work_packages/{work_package_id}")
 
-    async def update_work_package(self, work_package_id: int, data: Dict) -> Dict:
+    @staticmethod
+    def _build_wp_payload(data: Dict) -> Dict:
         """
-        Update an existing work package.
+        Translate tool-level work package fields into an API v3 request body.
+
+        Shared by update_work_package and the form endpoints, so a form preview
+        sends exactly what an update would. The caller adds ``lockVersion``.
 
         Args:
-            work_package_id: The work package ID
-            data: Update data including fields to modify
+            data: Fields keyed as the tools use them (subject, type_id,
+                status_id, project_id, startDate, customFieldN, ...)
 
         Returns:
-            Dict: Updated work package data
+            Dict: Request body (plain attributes plus ``_links``)
         """
-        # First get current work package to get lock version
-        current_wp = await self.get_work_package(work_package_id)
+        payload: Dict[str, Any] = {}
+        links: Dict[str, Any] = {}
 
-        # Prepare payload with lock version
-        payload = {"lockVersion": current_wp.get("lockVersion", 0)}
+        link_fields = {
+            "type_id": ("type", "types"),
+            "status_id": ("status", "statuses"),
+            "priority_id": ("priority", "priorities"),
+            "assignee_id": ("assignee", "users"),
+            "version_id": ("version", "versions"),
+            # Setting the project moves the work package to another project.
+            "project_id": ("project", "projects"),
+        }
+        for key, (link, collection) in link_fields.items():
+            if key in data:
+                links[link] = {"href": f"/api/v3/{collection}/{data[key]}"}
 
-        # Add fields to update
         if "subject" in data:
             payload["subject"] = data["subject"]
         if "description" in data:
             payload["description"] = {"raw": data["description"]}
-        if "type_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["type"] = {"href": f"/api/v3/types/{data['type_id']}"}
-        if "status_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["status"] = {
-                "href": f"/api/v3/statuses/{data['status_id']}"
-            }
-        if "priority_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["priority"] = {
-                "href": f"/api/v3/priorities/{data['priority_id']}"
-            }
-        if "assignee_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["assignee"] = {
-                "href": f"/api/v3/users/{data['assignee_id']}"
-            }
-        if "version_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["version"] = {
-                "href": f"/api/v3/versions/{data['version_id']}"
-            }
-        if "project_id" in data:
-            # Moves the work package to another project.
-            if "_links" not in payload:
-                payload["_links"] = {}
-            payload["_links"]["project"] = {
-                "href": f"/api/v3/projects/{data['project_id']}"
-            }
         if "percentage_done" in data:
             payload["percentageDone"] = data["percentage_done"]
         if "schedule_manually" in data:
             payload["scheduleManually"] = data["schedule_manually"]
         if "parent_id" in data:
-            if "_links" not in payload:
-                payload["_links"] = {}
             if data["parent_id"] is None:
-                # Remove parent
-                payload["_links"]["parent"] = {"href": None}
+                links["parent"] = {"href": None}  # remove parent
             else:
-                # Set parent
-                payload["_links"]["parent"] = {
+                links["parent"] = {
                     "href": f"/api/v3/work_packages/{data['parent_id']}"
                 }
 
-        # Add date fields (ISO 8601 format: YYYY-MM-DD)
-        if "startDate" in data:
-            payload["startDate"] = data["startDate"]
-        if "dueDate" in data:
-            payload["dueDate"] = data["dueDate"]
-        if "date" in data:
-            payload["date"] = data["date"]
+        # Date fields (ISO 8601 format: YYYY-MM-DD)
+        for key in ("startDate", "dueDate", "date"):
+            if key in data:
+                payload[key] = data[key]
 
         # Custom fields (customField1, customField2, ...): list/user/version-type
         # values arrive as {"href": ...} and go under _links; text/number/date
@@ -641,15 +612,109 @@ class OpenProjectClient:
         for key, value in data.items():
             if key.startswith("customField"):
                 if isinstance(value, dict) and "href" in value:
-                    if "_links" not in payload:
-                        payload["_links"] = {}
-                    payload["_links"][key] = value
+                    links[key] = value
                 else:
                     payload[key] = value
+
+        if links:
+            payload["_links"] = links
+        return payload
+
+    async def update_work_package(
+        self,
+        work_package_id: int,
+        data: Dict,
+        current: Optional[Dict] = None,
+    ) -> Dict:
+        """
+        Update an existing work package.
+
+        Args:
+            work_package_id: The work package ID
+            data: Update data including fields to modify
+            current: The work package as just fetched, if the caller already
+                has it; its lockVersion is used instead of fetching again
+
+        Returns:
+            Dict: Updated work package data
+        """
+        if current is None:
+            current = await self.get_work_package(work_package_id)
+
+        payload = {"lockVersion": current.get("lockVersion", 0)}
+        payload.update(self._build_wp_payload(data))
 
         return await self._request(
             "PATCH", f"/work_packages/{work_package_id}", payload
         )
+
+    async def get_work_package_form(
+        self,
+        work_package_id: int,
+        changes: Optional[Dict] = None,
+        current: Optional[Dict] = None,
+    ) -> Dict:
+        """
+        Fetch the edit form of a work package, optionally with proposed changes.
+
+        The form is a dry run: nothing is saved. Its ``_embedded.payload`` shows
+        the values OpenProject would end up with, ``_embedded.schema`` the
+        allowed values for each field in that state, and
+        ``_embedded.validationErrors`` what an update would be rejected for.
+
+        Args:
+            work_package_id: The work package ID
+            changes: Proposed changes, keyed as for update_work_package
+            current: The work package as just fetched, if the caller has it
+
+        Returns:
+            Dict: Form resource
+        """
+        if current is None:
+            current = await self.get_work_package(work_package_id)
+        payload = {"lockVersion": current.get("lockVersion", 0)}
+        payload.update(self._build_wp_payload(changes or {}))
+        return await self._request(
+            "POST", f"/work_packages/{work_package_id}/form", payload
+        )
+
+    async def get_create_form(
+        self, project_id: Union[int, str], changes: Optional[Dict] = None
+    ) -> Dict:
+        """
+        Fetch the create form for a new work package in a project.
+
+        Args:
+            project_id: Project ID or identifier
+            changes: Proposed initial values, keyed as for update_work_package
+
+        Returns:
+            Dict: Form resource (see get_work_package_form)
+        """
+        return await self._request(
+            "POST",
+            f"/projects/{quote(str(project_id), safe='')}/work_packages/form",
+            self._build_wp_payload(changes or {}),
+        )
+
+    async def get_by_href(self, href: str) -> Dict:
+        """
+        GET a resource by the href found in an API response's ``_links``.
+
+        Args:
+            href: Link such as ``/api/v3/projects/5/available_assignees``
+
+        Returns:
+            Dict: API response
+        """
+        parsed = urlparse(href)
+        path, query = parsed.path, parsed.query
+        marker = "/api/v3"
+        if marker in path:
+            path = path.split(marker, 1)[1]
+        if not path.startswith("/"):
+            raise ValueError(f"Unexpected API link: {href}")
+        return await self._request("GET", path + (f"?{query}" if query else ""))
 
     async def delete_work_package(self, work_package_id: int) -> bool:
         """

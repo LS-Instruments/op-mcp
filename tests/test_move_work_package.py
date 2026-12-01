@@ -119,7 +119,10 @@ async def test_read_only_retry_still_works_with_real_error_text(monkeypatch):
     calls = []
 
     class _Client:
-        async def update_work_package(self, wp_id, data):
+        async def get_work_package(self, wp_id):
+            return {"id": wp_id, "lockVersion": 1}
+
+        async def update_work_package(self, wp_id, data, current=None):
             calls.append(dict(data))
             if "percentage_done" in data:
                 raise Exception(

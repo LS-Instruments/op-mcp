@@ -461,6 +461,16 @@ Get the full details of a single work package: full description, type, status, p
 **Parameters:**
 - `work_package_id` (integer, required): Work package ID
 
+#### 12a. `get_work_package_allowed_values`
+Show which values a work package's fields accept before writing them, using OpenProject's work package form (a dry run, nothing is saved). For an existing work package the allowed statuses are the workflow transitions from its current state. Pass a proposed `type_id`, `status_id` or `project_id` to preview a change: the output shows each field's current value, the value OpenProject would set (a type change can reset the status, for example), the allowed values in that state, and any validation errors the change would get.
+
+**Parameters:**
+- `work_package_id` (integer, optional): Existing work package (edit form). Omit to check a new work package in `project_id` (create form)
+- `project_id` (integer, optional): With `work_package_id`, preview a move to this project; without, the project of the new work package
+- `type_id` (integer, optional): Preview a change to this type
+- `status_id` (integer, optional): Preview a change to this status
+- `fields` (string, optional): Comma-separated API field names to report (default: `status,type,priority,assignee,version`)
+
 #### 13. `update_work_package`
 Update an existing work package.
 
@@ -475,6 +485,8 @@ Update an existing work package.
 - `percentage_done` (integer, optional): Completion percentage (0-100). **Known instance behavior:** on some OpenProject instances progress is derived from status and `percentageDone` is read-only — sending it returns HTTP 422 `PropertyIsReadOnly`. The tool detects this, skips `percentage_done`, and still applies the other fields (with a note in the response).
 - `schedule_manually` (boolean, optional): Switch the work package to manual scheduling. When `True`, its dates are pinned as given and not shifted by its relations/predecessors — needed to set a date the dependencies would otherwise reject (HTTP 422); when `False`, it follows automatic scheduling.
 - `project_id` (integer, optional): Move the work package to another project. It keeps its ID, relations and comments, and its children move with it. The target project must enable its type, and its status and custom fields must be valid there; otherwise OpenProject rejects the move with a 422 validation error, which the tool reports line by line.
+
+OpenProject can change fields you did not ask for (a type change can reset the status, a status change can recompute % complete, a date change can shift the other date). The response lists these under "Also changed by OpenProject (not requested)".
 
 #### 13. `delete_work_package`
 Delete a work package.
@@ -980,7 +992,7 @@ All these tools have been tested and work correctly with admin privileges:
 
 **Work Package Management:**
 - `list_work_packages`, `search_work_packages`, `list_types`, `create_work_package`, `update_work_package`
-- `delete_work_package`, `get_work_package`, `list_statuses`, `list_priorities`
+- `delete_work_package`, `get_work_package`, `get_work_package_allowed_values`, `list_statuses`, `list_priorities`
 
 **Work Package Hierarchy & Relations:**
 - `set_work_package_parent`, `remove_work_package_parent`, `list_work_package_children`

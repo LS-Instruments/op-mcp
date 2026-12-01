@@ -68,7 +68,7 @@ async def create_work_package_relation(input: CreateRelationInput) -> str:
 
         result = await client.create_work_package_relation(data)
 
-        text = format_success(f"Relation created successfully!\n\n")
+        text = format_success("Relation created successfully!\n\n")
         text += f"**ID**: #{result.get('id', 'N/A')}\n"
         text += f"**Type**: {result.get('type', 'Unknown')}\n"
 

@@ -7,7 +7,6 @@ from pydantic import Field
 from src.server import mcp, get_client
 from src.utils.formatting import (
     format_work_package_list,
-    format_work_package_detail,
     format_success,
     format_error,
 )
@@ -113,7 +112,7 @@ async def list_work_packages(
         }
     """
     try:
-        from datetime import date, datetime
+        from datetime import date
 
         client = get_client()
 
@@ -929,7 +928,7 @@ async def unassign_work_package(work_package_id: int) -> str:
 
         text = format_success(f"Work package #{wp_id} unassigned successfully!\n\n")
         text += f"**Subject**: {wp_subject}\n"
-        text += f"**Assigned to**: Unassigned\n"
+        text += "**Assigned to**: Unassigned\n"
 
         embedded = result.get("_embedded", {})
         if "type" in embedded:
@@ -977,7 +976,6 @@ async def add_work_package_comment(
 
         activity_id = result.get("id", "N/A")
         comment_data = result.get("comment", {})
-        comment_html = comment_data.get("html", "")
         comment_raw = comment_data.get("raw", comment)
 
         text = format_success(
@@ -1055,12 +1053,12 @@ async def list_work_package_activities(work_package_id: int) -> str:
 
             # Show if internal
             if activity.get("internal"):
-                text += f"  🔒 Internal comment\n"
+                text += "  🔒 Internal comment\n"
 
             # Show details of changes (if available)
             details = activity.get("details", [])
             if details:
-                text += f"  Changes:\n"
+                text += "  Changes:\n"
                 for detail in details[:3]:  # Show max 3 changes
                     text += f"    - {detail}\n"
 
@@ -1172,7 +1170,7 @@ async def list_overdue_work_packages(
                     due_date = datetime.strptime(due_date_str, "%Y-%m-%d").date()
                     days_overdue = (today - due_date).days
                     wp["_days_overdue"] = days_overdue
-                except:
+                except ValueError:
                     wp["_days_overdue"] = 0
             else:
                 wp["_days_overdue"] = 0
@@ -1285,7 +1283,7 @@ async def list_work_packages_due_soon(
                     due_date = datetime.strptime(due_date_str, "%Y-%m-%d").date()
                     days_until = (due_date - today).days
                     wp["_days_until"] = days_until
-                except:
+                except ValueError:
                     wp["_days_until"] = 999
             else:
                 wp["_days_until"] = 999
@@ -1425,7 +1423,6 @@ async def list_work_packages_created_recently(
         }
     """
     try:
-        from datetime import date, timedelta, datetime
 
         client = get_client()
 

@@ -1,6 +1,5 @@
 """Work package hierarchy management tools (parent-child relationships)."""
 
-from typing import Optional
 from src.server import mcp, get_client
 from src.utils.formatting import format_success, format_error, format_work_package_list
 
@@ -51,7 +50,7 @@ async def remove_work_package_parent(work_package_id: int) -> str:
 
         # Update to remove parent (set to null)
         data = {"parent_id": None}
-        result = await client.update_work_package(work_package_id, data)
+        await client.update_work_package(work_package_id, data)
 
         return format_success(f"Removed parent from work package #{work_package_id}")
 

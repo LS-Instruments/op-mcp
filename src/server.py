@@ -45,7 +45,7 @@ try:
         proxy=proxy
     )
 
-    logger.info(f"✅ OpenProject MCP Server initialized")
+    logger.info("✅ OpenProject MCP Server initialized")
     logger.info(f"   Server: {base_url}")
     logger.info(f"   Proxy: {proxy if proxy else 'None'}")
 

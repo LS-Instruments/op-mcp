@@ -1,6 +1,6 @@
 """Work package relation management tools (follows, blocks, relates, etc.)."""
 
-from typing import Annotated, Optional
+from typing import Annotated, Optional, Any, Dict
 from pydantic import Field
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
@@ -171,7 +171,7 @@ async def update_work_package_relation(
     try:
         client = get_client()
 
-        update_data = {}
+        update_data: Dict[str, Any] = {}
 
         if lag is not None:
             update_data["lag"] = lag

@@ -141,6 +141,14 @@ async def test_404_not_explained_on_new_enough_servers():
     assert await compat.explain_unavailable(_Root("17.9.8"), "sprints", OpenProjectAPIError(404, "x")) is None
 
 
+async def test_404_explained_when_version_has_no_number():
+    # parse_version returns None for it; indexing that raised TypeError (#45).
+    message = await compat.explain_unavailable(
+        _Root("unknown"), "sprints", OpenProjectAPIError(404, "x")
+    )
+    assert "need OpenProject 17.3 or later" in message
+
+
 async def test_other_errors_not_explained():
     assert await compat.explain_unavailable(_Root(None), "sprints", OpenProjectAPIError(403, "x")) is None
 

@@ -78,7 +78,7 @@ class WorkPackagesGateway(Transport):
             Dict: Created work package data
         """
         # Prepare initial payload for form
-        form_payload = {"_links": {}}
+        form_payload: Dict[str, Any] = {"_links": {}}
 
         # Set required links
         if "project" in data:
@@ -313,7 +313,7 @@ class WorkPackagesGateway(Transport):
         Returns:
             Dict: API response containing the created activity
         """
-        payload = {
+        payload: Dict[str, Any] = {
             "comment": {
                 "format": "markdown",
                 "raw": comment

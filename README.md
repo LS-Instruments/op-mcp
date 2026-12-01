@@ -377,7 +377,7 @@ Remove a kept container with `docker rm -f op-mcp-test-17.9.8`. The harness live
 
 ```bash
 uv run ruff check .        # blocking in CI
-uv run mypy                # informational in CI for now
+uv run mypy                # blocking in CI
 uv run pre-commit install  # optional: run ruff on every commit
 ```
 

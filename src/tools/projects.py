@@ -1,7 +1,7 @@
 """Project management tools."""
 
 import json
-from typing import Annotated, Optional, Union
+from typing import Annotated, Optional, Union, Any, Dict
 from src.server import mcp, get_client
 from pydantic import Field
 from src.utils.formatting import format_success, format_error
@@ -210,7 +210,7 @@ async def create_project(
     try:
         client = get_client()
 
-        data = {
+        data: Dict[str, Any] = {
             "name": name,
             "identifier": identifier,
         }
@@ -368,7 +368,7 @@ async def update_project(
     try:
         client = get_client()
 
-        update_data = {}
+        update_data: Dict[str, Any] = {}
 
         if name is not None:
             update_data["name"] = name

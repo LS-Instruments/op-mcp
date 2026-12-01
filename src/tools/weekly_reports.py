@@ -2,7 +2,7 @@
 
 import json
 import logging
-from typing import Annotated, Optional
+from typing import Annotated, Optional, Dict
 from datetime import datetime, timedelta
 from pydantic import Field
 
@@ -160,7 +160,7 @@ async def _generate_weekly_report_impl(
         
         logger.info(f"Relevant work packages after filtering: {len(work_packages)}")
         logger.info("  - Breakdown by status:")
-        status_counts = {}
+        status_counts: Dict[str, int] = {}
         for wp in work_packages:
             status = linked_name(wp, 'status', 'Unknown')
             status_counts[status] = status_counts.get(status, 0) + 1

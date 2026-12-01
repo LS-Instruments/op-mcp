@@ -1,6 +1,6 @@
 """Membership management tools."""
 
-from typing import Annotated, Optional, List
+from typing import Annotated, Optional, List, Any, Dict
 from pydantic import Field
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
@@ -133,7 +133,7 @@ async def create_membership(
     try:
         client = get_client()
 
-        data = {"project_id": project_id}
+        data: Dict[str, Any] = {"project_id": project_id}
 
         # Add user or group
         if user_id:
@@ -189,7 +189,7 @@ async def update_membership(
     try:
         client = get_client()
 
-        update_data = {}
+        update_data: Dict[str, Any] = {}
 
         if role_ids:
             update_data["role_ids"] = role_ids

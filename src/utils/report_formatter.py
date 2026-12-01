@@ -97,7 +97,7 @@ def group_by_status(work_packages: List[Dict]) -> Dict[str, List[Dict]]:
     Returns:
         Dictionary with keys: done, in_progress, planned, blocked, other
     """
-    groups = {
+    groups: Dict[str, List[Dict]] = {
         'done': [],
         'in_progress': [],
         'planned': [],
@@ -133,7 +133,7 @@ def group_by_status(work_packages: List[Dict]) -> Dict[str, List[Dict]]:
     return groups
 
 
-def detect_blockers(work_packages: List[Dict], relations: List[Dict] = None) -> List[Dict]:
+def detect_blockers(work_packages: List[Dict], relations: Optional[List[Dict]] = None) -> List[Dict]:
     """Detect blocked work packages and their blockers.
     
     Args:
@@ -202,7 +202,7 @@ def format_weekly_report_markdown(
     to_date: str,
     sprint_goal: Optional[str] = None,
     team_name: Optional[str] = None,
-    relations: List[Dict] = None
+    relations: Optional[List[Dict]] = None
 ) -> str:
     """Format complete weekly report in markdown.
     
@@ -397,7 +397,7 @@ def format_report_data_json(
     work_packages: List[Dict],
     time_entries: List[Dict],
     members: List[Dict],
-    relations: List[Dict] = None
+    relations: Optional[List[Dict]] = None
 ) -> Dict[str, Any]:
     """Format report data as structured JSON for custom processing.
     

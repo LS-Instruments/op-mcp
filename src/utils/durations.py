@@ -6,13 +6,14 @@ OpenProject returns a time entry's ``hours`` as an ISO-8601 duration string
 
 import math
 import re
+from typing import Any
 
 _ISO8601_DURATION = re.compile(
     r"^P(?:([\d.]+)D)?(?:T(?:([\d.]+)H)?(?:([\d.]+)M)?(?:([\d.]+)S)?)?$"
 )
 
 
-def hours_to_float(value) -> float:
+def hours_to_float(value: Any) -> float:
     """Convert an OpenProject duration to a number of hours.
 
     Time-entry ``hours`` come back as an ISO-8601 duration string such as

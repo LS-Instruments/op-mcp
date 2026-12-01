@@ -14,7 +14,7 @@ import inspect
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Any, Optional
 
 OUTPUT = Path(__file__).resolve().parent.parent.parent / "docs" / "tools.md"
 
@@ -57,7 +57,7 @@ def _description(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text)
 
 
-def _type(schema: Dict) -> str:
+def _type(schema: Dict[str, Any]) -> str:
     options = schema.get("anyOf") or [schema]
     names = []
     for option in options:
@@ -72,8 +72,8 @@ def _type(schema: Dict) -> str:
     return " or ".join(names) or "any"
 
 
-def _rules(schema: Dict) -> str:
-    merged: Dict = {}
+def _rules(schema: Dict[str, Any]) -> str:
+    merged: Dict[str, Any] = {}
     for option in schema.get("anyOf") or [schema]:
         merged.update({k: v for k, v in option.items() if k != "type"})
     rules = []
@@ -89,11 +89,11 @@ def _rules(schema: Dict) -> str:
     return ", ".join(rules)
 
 
-def _cell(text) -> str:
+def _cell(text: Any) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ").strip()
 
 
-def _parameters(schema: Dict) -> str:
+def _parameters(schema: Dict[str, Any]) -> str:
     properties = schema.get("properties") or {}
     if not properties:
         return "_No parameters._\n"
@@ -109,16 +109,16 @@ def _parameters(schema: Dict) -> str:
     return "\n".join(rows) + "\n"
 
 
-async def _tools():
+async def _tools() -> Dict[str, Any]:
     import src.server as server  # imports every tool module
 
     return await server.mcp.get_tools()
 
 
-def render(tools=None) -> str:
+def render(tools: Optional[Dict[str, Any]] = None) -> str:
     """The full docs/tools.md text."""
     tools = tools if tools is not None else asyncio.run(_tools())
-    grouped: Dict[str, List] = {}
+    grouped: Dict[str, List[Any]] = {}
     for tool in tools.values():
         module = tool.fn.__module__.rsplit(".", 1)[-1]
         grouped.setdefault(module, []).append(tool)
@@ -151,7 +151,7 @@ def render(tools=None) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def main(argv=None) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     text = render()
     if "--check" in argv:

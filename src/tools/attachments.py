@@ -2,7 +2,7 @@
 
 import os
 import mimetypes
-from typing import Annotated, Dict, Optional
+from typing import Annotated, Dict, Optional, Any
 from pydantic import Field
 
 from src.server import mcp, get_client
@@ -31,7 +31,7 @@ _TEXT_EXTENSIONS = (
 )
 
 
-def _format_attachment(att: Dict) -> str:
+def _format_attachment(att: Dict[str, Any]) -> str:
     """Format a single attachment resource as markdown."""
     aid = att.get("id", "N/A")
     name = att.get("fileName", "unnamed")

@@ -1,7 +1,7 @@
 """Project management tools."""
 
 import json
-from typing import Annotated, Optional, Union, Any, Dict
+from typing import Annotated, Optional, Union, Any, Dict, List
 from src.server import mcp, get_client
 from pydantic import Field
 from src.utils.formatting import format_success, format_error
@@ -69,7 +69,7 @@ async def list_projects(
         return f"❌ Failed to list projects: {str(e)}"
 
 
-def _parent_id(project: dict) -> Optional[int]:
+def _parent_id(project: dict[str, Any]) -> Optional[int]:
     """Return the parent project ID from a project's _links, or None."""
     href = (project.get("_links", {}).get("parent") or {}).get("href")
     if not href:
@@ -80,7 +80,7 @@ def _parent_id(project: dict) -> Optional[int]:
         return None
 
 
-def _format_project_hierarchy(projects: list, total: Optional[int] = None) -> str:
+def _format_project_hierarchy(projects: list[Any], total: Optional[int] = None) -> str:
     """Format projects in hierarchical structure.
 
     A project whose parent is not in the result set (filtered out, inactive, or
@@ -97,7 +97,7 @@ def _format_project_hierarchy(projects: list, total: Optional[int] = None) -> st
         return "No projects found."
 
     ids_present = {p.get("id") for p in projects}
-    children_map: dict = {}
+    children_map: Dict[Any, List[Dict[str, Any]]] = {}
     root_projects = []
 
     for project in projects:
@@ -107,9 +107,9 @@ def _format_project_hierarchy(projects: list, total: Optional[int] = None) -> st
         else:
             root_projects.append(project)
 
-    shown: set = set()
+    shown: set[Any] = set()
 
-    def format_tree(project, indent=0):
+    def format_tree(project: Dict[str, Any], indent: int = 0) -> str:
         if project.get("id") in shown:  # guard against cycles
             return ""
         shown.add(project.get("id"))

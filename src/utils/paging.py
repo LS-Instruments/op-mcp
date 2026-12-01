@@ -7,12 +7,12 @@ through unchanged skipped whole pages: offset=20 with page_size=20 asked for
 page 20, not items 21-40. ``fetch_window`` translates between the two.
 """
 
-from typing import Awaitable, Callable, Dict
+from typing import Awaitable, Callable, Dict, Any
 
-FetchPage = Callable[[int, int], Awaitable[Dict]]
+FetchPage = Callable[[int, int], Awaitable[Dict[str, Any]]]
 
 
-async def fetch_window(fetch_page: FetchPage, offset: int, page_size: int) -> Dict:
+async def fetch_window(fetch_page: FetchPage, offset: int, page_size: int) -> Dict[str, Any]:
     """Return the items [offset, offset + page_size) of a collection.
 
     Args:
@@ -67,7 +67,7 @@ def pagination_footer(offset: int, shown: int, total: int, noun: str = "") -> st
     return text
 
 
-def truncation_warning(result: Dict, noun: str, hint: str = "") -> str:
+def truncation_warning(result: Dict[str, Any], noun: str, hint: str = "") -> str:
     """Warning line when a fetch-all collection hit its safety cap, else "".
 
     ``result`` is a collection dict from a client method that follows

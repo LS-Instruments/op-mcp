@@ -2,7 +2,7 @@
 
 import json
 import logging
-from typing import Annotated, Optional, Dict
+from typing import Annotated, Optional, Dict, Any
 from datetime import datetime, timedelta
 from pydantic import Field
 
@@ -25,7 +25,7 @@ def _timestamp(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
 
 
-def _relevant_work_packages(work_packages: list, from_dt: datetime, to_dt: datetime) -> list:
+def _relevant_work_packages(work_packages: list[Any], from_dt: datetime, to_dt: datetime) -> list[Any]:
     """The work packages relevant to the report range from_dt..to_dt (whole days).
 
     A work package is relevant if it was updated or created in the range, or if
@@ -61,7 +61,7 @@ def _relevant_work_packages(work_packages: list, from_dt: datetime, to_dt: datet
     return relevant
 
 
-async def _fetch_all_project_work_packages(client, project_id: int) -> list:
+async def _fetch_all_project_work_packages(client: Any, project_id: int) -> list[Any]:
     """Fetch ALL work packages for a project without date filters.
     
     This helper function retrieves the complete set of work packages for a project
@@ -194,7 +194,7 @@ async def _generate_weekly_report_impl(
         # 5. Relations are not loaded: detect_blockers() only looks at statuses.
         # (The previous fetch called a client method that never existed, so it
         # always yielded nothing.) Load them here once blocker detection uses them.
-        relations: list = []
+        relations: list[Any] = []
         
         # Generate report based on format
         if format.lower() == 'json':

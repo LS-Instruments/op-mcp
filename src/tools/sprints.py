@@ -7,7 +7,7 @@ API v3 (no storyPoints attribute or filter), so any total would be meaningless.
 """
 
 import json
-from typing import Optional
+from typing import Optional, Any
 
 from src import compat
 from src.server import mcp, get_client
@@ -24,7 +24,7 @@ def _norm_status(value: str) -> str:
     return (value or "").strip().lower().replace(" ", "_").replace("-", "_")
 
 
-def _sprint_status(sprint: dict) -> str:
+def _sprint_status(sprint: dict[str, Any]) -> str:
     """Read a sprint's status.
 
     The API exposes status via ``_links.status`` (title), not a top-level field.
@@ -35,7 +35,7 @@ def _sprint_status(sprint: dict) -> str:
     return _norm_status(status) or "unknown"
 
 
-def _format_sprint(sprint: dict) -> str:
+def _format_sprint(sprint: dict[str, Any]) -> str:
     """Format a single sprint for display."""
     sid = sprint.get("id", "N/A")
     name = sprint.get("name", "Unnamed")

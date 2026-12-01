@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 class RelationsGateway(Transport):
     """Relations between work packages."""
 
-    async def create_work_package_relation(self, data: Dict) -> Dict:
+    async def create_work_package_relation(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Create a relationship between work packages.
 
@@ -49,7 +49,7 @@ class RelationsGateway(Transport):
 
     async def list_work_package_relations(
         self, filters: Optional[str] = None, max_items: int = 1000
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         List work package relations.
 
@@ -66,7 +66,7 @@ class RelationsGateway(Transport):
 
         return await self._get_all_pages(endpoint, max_items)
 
-    async def get_work_package_relation(self, relation_id: int) -> Dict:
+    async def get_work_package_relation(self, relation_id: int) -> Dict[str, Any]:
         """
         Retrieve a specific work package relation by ID.
 
@@ -78,7 +78,7 @@ class RelationsGateway(Transport):
         """
         return await self._request("GET", f"/relations/{relation_id}")
 
-    async def update_work_package_relation(self, relation_id: int, data: Dict) -> Dict:
+    async def update_work_package_relation(self, relation_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Update an existing work package relation.
 

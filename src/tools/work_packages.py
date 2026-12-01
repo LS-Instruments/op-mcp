@@ -1,7 +1,7 @@
 """Work package management tools - Priority CRITICAL tools for 12 users."""
 
 import json
-from typing import Annotated, Optional, Dict, Any, List
+from typing import Annotated, Optional, Dict, Any, List, Tuple
 from pydantic import Field
 
 from src.server import mcp, get_client
@@ -790,7 +790,7 @@ _TRACKED_PLAIN_FIELDS = {
 }
 
 
-def _unrequested_changes(before: Dict, after: Dict, requested: set) -> List[str]:
+def _unrequested_changes(before: Dict[str, Any], after: Dict[str, Any], requested: set[Any]) -> List[str]:
     """Fields that differ between before and after although the caller did not set them.
 
     OpenProject applies side effects on update: a type change can reset the
@@ -860,7 +860,7 @@ def _href_id(href: Optional[str]) -> str:
     return str(href).rstrip("/").split("/")[-1] if href else ""
 
 
-def _link_value(resource: Dict, field: str) -> Optional[str]:
+def _link_value(resource: Dict[str, Any], field: str) -> Optional[str]:
     """Display value of a field on a work package or form payload, or None if unset."""
     link = (resource.get("_links") or {}).get(field)
     if isinstance(link, dict):
@@ -873,7 +873,7 @@ def _link_value(resource: Dict, field: str) -> Optional[str]:
     return None
 
 
-def _describe_error(error: Dict) -> List[str]:
+def _describe_error(error: Dict[str, Any]) -> List[str]:
     """Readable lines for an OpenProject error object (single or MultipleErrors)."""
     subs = (error.get("_embedded") or {}).get("errors") or []
     if subs:
@@ -883,7 +883,9 @@ def _describe_error(error: Dict) -> List[str]:
     return [f"{message} (attribute: {attribute})" if attribute else message]
 
 
-async def _allowed_values(client, field_schema: Dict) -> Optional[tuple]:
+async def _allowed_values(
+    client: Any, field_schema: Dict[str, Any]
+) -> Optional[Tuple[List[Tuple[str, str]], int]]:
     """Allowed values of a schema field as ([(id, name)], total), or None if unrestricted."""
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
@@ -967,7 +969,7 @@ async def get_work_package_allowed_values(
         if status_id is not None:
             changes["status_id"] = status_id
 
-        current: Optional[Dict] = None
+        current: Optional[Dict[str, Any]] = None
         if work_package_id is not None:
             if project_id is not None:
                 changes["project_id"] = project_id

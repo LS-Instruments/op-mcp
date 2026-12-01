@@ -19,7 +19,7 @@ class MembershipsGateway(Transport):
         project_id: Optional[int] = None,
         user_id: Optional[int] = None,
         max_items: int = 1000,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Retrieve memberships.
 
@@ -47,7 +47,7 @@ class MembershipsGateway(Transport):
 
         return await self._get_all_pages(endpoint, max_items)
 
-    async def get_membership(self, membership_id: int) -> Dict:
+    async def get_membership(self, membership_id: int) -> Dict[str, Any]:
         """
         Retrieve a specific membership by ID.
 
@@ -59,7 +59,7 @@ class MembershipsGateway(Transport):
         """
         return await self._request("GET", f"/memberships/{membership_id}")
 
-    async def create_membership(self, data: Dict) -> Dict:
+    async def create_membership(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Create a new membership.
 
@@ -96,7 +96,7 @@ class MembershipsGateway(Transport):
 
         return await self._request("POST", "/memberships", payload)
 
-    async def update_membership(self, membership_id: int, data: Dict) -> Dict:
+    async def update_membership(self, membership_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Update an existing membership.
 

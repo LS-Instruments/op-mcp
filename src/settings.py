@@ -12,7 +12,7 @@ value is really needed.
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Any
 
 from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,7 +53,7 @@ class Settings(BaseSettings):
 
     @field_validator("openproject_proxy", mode="before")
     @classmethod
-    def _empty_proxy_is_none(cls, value):
+    def _empty_proxy_is_none(cls, value: Any) -> Any:
         return value or None  # "OPENPROJECT_PROXY=" in .env means no proxy
 
     @field_validator("log_level")
@@ -62,7 +62,7 @@ class Settings(BaseSettings):
         return value.strip().upper() or "INFO"
 
 
-def load_settings(**overrides) -> Settings:
+def load_settings(**overrides: Any) -> Settings:
     """Read the settings, turning validation errors into a readable ConfigurationError."""
     try:
         return Settings(**overrides)

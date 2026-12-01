@@ -8,7 +8,7 @@ import os
 import logging
 import sys
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import AsyncIterator, Optional
 
 from fastmcp import FastMCP
 
@@ -23,8 +23,8 @@ if sys.version_info < (3, 11):
     import fastmcp.tools.tool
     import fastmcp.utilities.types
 
-    fastmcp.tools.tool.get_type_hints = typing_extensions.get_type_hints
-    fastmcp.utilities.types.get_type_hints = typing_extensions.get_type_hints
+    setattr(fastmcp.tools.tool, "get_type_hints", typing_extensions.get_type_hints)
+    setattr(fastmcp.utilities.types, "get_type_hints", typing_extensions.get_type_hints)
 
 from src.client import OpenProjectClient
 from src.settings import Settings, get_settings
@@ -71,7 +71,7 @@ def set_client(client: Optional[OpenProjectClient]) -> None:
 
 
 @asynccontextmanager
-async def _lifespan(server):
+async def _lifespan(server: FastMCP) -> AsyncIterator[None]:
     """Server startup/shutdown.
 
     Startup creates the client from the settings unless one was injected, so a

@@ -19,7 +19,7 @@ class ProjectsGateway(Transport):
         filters: Optional[str] = None,
         offset: Optional[int] = None,
         page_size: Optional[int] = None,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Retrieve one page of projects.
 
@@ -56,7 +56,7 @@ class ProjectsGateway(Transport):
         filters: Optional[str] = None,
         max_items: int = 1000,
         page_size: int = 100,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Retrieve every project matching the filters, following pagination.
 
@@ -73,7 +73,7 @@ class ProjectsGateway(Transport):
             endpoint += f"?filters={quote(filters)}"
         return await self._get_all_pages(endpoint, max_items, page_size)
 
-    async def get_project(self, project_id: Union[int, str]) -> Dict:
+    async def get_project(self, project_id: Union[int, str]) -> Dict[str, Any]:
         """
         Retrieve a specific project by numeric ID or identifier.
 
@@ -87,7 +87,7 @@ class ProjectsGateway(Transport):
             "GET", f"/projects/{quote(str(project_id), safe='')}"
         )
 
-    async def create_project(self, data: Dict) -> Dict:
+    async def create_project(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Create a new project.
 
@@ -120,7 +120,7 @@ class ProjectsGateway(Transport):
 
         return await self._request("POST", "/projects", payload)
 
-    async def update_project(self, project_id: int, data: Dict) -> Dict:
+    async def update_project(self, project_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Update an existing project.
 
@@ -168,7 +168,7 @@ class ProjectsGateway(Transport):
         await self._request("DELETE", f"/projects/{project_id}")
         return True
 
-    async def get_subprojects(self, parent_id: int) -> Dict:
+    async def get_subprojects(self, parent_id: int) -> Dict[str, Any]:
         """
         Retrieve direct subprojects of a parent project.
 

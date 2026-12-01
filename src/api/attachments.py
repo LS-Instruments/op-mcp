@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 class AttachmentsGateway(Transport):
     """Work package attachments (list, metadata, download, upload, delete)."""
 
-    async def list_work_package_attachments(self, work_package_id: int) -> Dict:
+    async def list_work_package_attachments(self, work_package_id: int) -> Dict[str, Any]:
         """
         List attachments of a work package.
 
@@ -29,7 +29,7 @@ class AttachmentsGateway(Transport):
             "GET", f"/work_packages/{work_package_id}/attachments"
         )
 
-    async def get_attachment(self, attachment_id: int) -> Dict:
+    async def get_attachment(self, attachment_id: int) -> Dict[str, Any]:
         """
         Retrieve a single attachment's metadata.
 
@@ -41,7 +41,7 @@ class AttachmentsGateway(Transport):
         """
         return await self._request("GET", f"/attachments/{attachment_id}")
 
-    async def download_attachment(self, attachment_id: int) -> Dict:
+    async def download_attachment(self, attachment_id: int) -> Dict[str, Any]:
         """
         Download an attachment's binary content.
 
@@ -98,7 +98,7 @@ class AttachmentsGateway(Transport):
         file_name: str,
         description: Optional[str] = None,
         content_type: Optional[str] = None,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Upload a file as an attachment to a work package (multipart/form-data).
 

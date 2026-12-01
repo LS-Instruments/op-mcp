@@ -1,7 +1,7 @@
 """Users, roles and the current user's permissions. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Dict, Optional
+from typing import Dict, Optional, Any
 from urllib.parse import quote
 
 
@@ -15,7 +15,7 @@ class UsersGateway(Transport):
 
     async def get_users(
         self, filters: Optional[str] = None, max_items: int = 1000
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Retrieve users.
 
@@ -32,7 +32,7 @@ class UsersGateway(Transport):
 
         return await self._get_all_pages(endpoint, max_items)
 
-    async def get_user(self, user_id: int) -> Dict:
+    async def get_user(self, user_id: int) -> Dict[str, Any]:
         """
         Retrieve a specific user by ID.
 
@@ -44,7 +44,7 @@ class UsersGateway(Transport):
         """
         return await self._request("GET", f"/users/{user_id}")
 
-    async def check_permissions(self) -> Dict:
+    async def check_permissions(self) -> Dict[str, Any]:
         """
         Check user permissions and capabilities.
 
@@ -58,7 +58,7 @@ class UsersGateway(Transport):
             logger.error(f"Failed to check permissions: {e}")
             return {}
 
-    async def get_roles(self) -> Dict:
+    async def get_roles(self) -> Dict[str, Any]:
         """
         Retrieve available roles.
 
@@ -69,7 +69,7 @@ class UsersGateway(Transport):
 
         return normalize_collection(result)
 
-    async def get_role(self, role_id: int) -> Dict:
+    async def get_role(self, role_id: int) -> Dict[str, Any]:
         """
         Retrieve a specific role by ID.
 

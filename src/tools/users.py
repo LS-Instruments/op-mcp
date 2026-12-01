@@ -1,6 +1,8 @@
 """User and role management tools."""
 
 from typing import Optional
+from src.services import users as user_queries
+from src.services.filters import encode
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
 from src.utils.formatting import format_error
@@ -20,14 +22,7 @@ async def list_users(name: Optional[str] = None, status: Optional[str] = None) -
     try:
         client = get_client()
 
-        filters = []
-        if name:
-            filters.append({"name": {"operator": "~", "values": [name]}})
-        if status:
-            filters.append({"status": {"operator": "=", "values": [status]}})
-
-        import json
-        filters_json = json.dumps(filters) if filters else None
+        filters_json = encode(user_queries.list_filters(name, status))
 
         result = await client.get_users(filters_json)
         users = result.get("_embedded", {}).get("elements", [])

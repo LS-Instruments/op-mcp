@@ -1,7 +1,8 @@
 """Project management tools."""
 
-import json
 from typing import Annotated, Optional, Union, Any, Dict, List
+from src.services import projects as project_queries
+from src.services.filters import encode
 from src.server import mcp, get_client
 from pydantic import Field
 from src.utils.formatting import format_success, format_error
@@ -42,19 +43,7 @@ async def list_projects(
     try:
         client = get_client()
 
-        filters_list = []
-        if active_only:
-            filters_list.append({"active": {"operator": "=", "values": ["t"]}})
-        if name_contains and name_contains.strip():
-            filters_list.append(
-                {
-                    "name_and_identifier": {
-                        "operator": "~",
-                        "values": [name_contains.strip()],
-                    }
-                }
-            )
-        filters = json.dumps(filters_list) if filters_list else None
+        filters = encode(project_queries.list_filters(active_only, name_contains))
 
         result = await client.get_all_projects(filters)
         projects = result.get("_embedded", {}).get("elements", [])

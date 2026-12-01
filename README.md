@@ -141,8 +141,9 @@ MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob"
 Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport (`openproject-mcp-fastmcp.py`) is a local process and needs no keys.
 - `src/` - Core implementation using FastMCP framework
   - `src/server.py` - FastMCP server initialization
-  - `src/client.py` - OpenProject API client
-  - `src/tools/` - All 40+ MCP tools organized by category
+  - `src/client.py` - OpenProject API client (transport and per-area gateways in `src/api/`, typed errors and responses in `src/api/errors.py` and `src/api/types.py`)
+  - `src/services/` - OpenProject query logic (filter JSON) as pure, unit-tested functions
+  - `src/tools/` - All 40+ MCP tools organized by category: they validate input, call a service and the client, and format the result
 
 #### Integration with Claude Desktop
 

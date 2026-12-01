@@ -2,6 +2,8 @@
 
 from typing import Annotated, Optional, Any, Dict
 from pydantic import Field
+from src.services import relations as relation_queries
+from src.services.filters import encode
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
 from src.utils.formatting import format_success, format_error
@@ -90,8 +92,7 @@ async def list_work_package_relations(work_package_id: int) -> str:
         client = get_client()
 
         # Get relations for a specific work package
-        import json
-        filters = json.dumps([{"involved": {"operator": "=", "values": [str(work_package_id)]}}])
+        filters = encode(relation_queries.involving(work_package_id))
         result = await client.list_work_package_relations(filters)
         relations = result.get("_embedded", {}).get("elements", [])
 

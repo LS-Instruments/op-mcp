@@ -6,10 +6,11 @@ intentionally not surfaced: OpenProject 17.5 does not expose them through the
 API v3 (no storyPoints attribute or filter), so any total would be meaningless.
 """
 
-import json
 from typing import Optional, Any
 
 from src import compat
+from src.services import sprints as sprint_queries
+from src.services.filters import encode
 from src.server import mcp, get_client
 from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import format_error, format_work_package_list
@@ -184,14 +185,11 @@ async def list_sprint_work_packages(
 
         client = get_client()
         await compat.require(client, "sprints")
-        filters = [{"sprint": {"operator": "=", "values": [str(sprint_id)]}}]
-        filters.append(
-            {"status": {"operator": "o" if active_only else "*", "values": []}}
-        )
+        filters = sprint_queries.sprint_work_package_filters(sprint_id, active_only)
 
         result = await client.get_work_packages(
             project_id=project_id,
-            filters=json.dumps(filters),
+            filters=encode(filters),
             page_size=page_size,
         )
         work_packages = result.get("_embedded", {}).get("elements", [])
@@ -240,22 +238,11 @@ async def list_backlog_work_packages(
 
         client = get_client()
         await compat.require(client, "sprints")
-        filters = [{"sprint": {"operator": "!*", "values": []}}]
-        filters.append(
-            {"status": {"operator": "o" if active_only else "*", "values": []}}
-        )
-        if type_ids:
-            type_list = [t.strip() for t in type_ids.split(",") if t.strip()]
-            if type_list:
-                filters.append({"type": {"operator": "=", "values": type_list}})
-        if priority_ids:
-            prio_list = [p.strip() for p in priority_ids.split(",") if p.strip()]
-            if prio_list:
-                filters.append({"priority": {"operator": "=", "values": prio_list}})
+        filters = sprint_queries.backlog_filters(active_only, type_ids, priority_ids)
 
         result = await client.get_work_packages(
             project_id=project_id,
-            filters=json.dumps(filters),
+            filters=encode(filters),
             page_size=page_size,
         )
         work_packages = result.get("_embedded", {}).get("elements", [])

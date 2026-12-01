@@ -621,8 +621,9 @@ async def update_work_package(
         start_date, due_date, percentage_done, version_id, schedule_manually:
         Optional fields; only provided values are applied.
         project_id: Moves the work package to another project (same work
-        package ID; relations and comments are kept). Check its children with
-        list_work_package_children afterwards.
+        package ID; relations and comments are kept). Its child work packages
+        move with it and stay attached. The version is cleared if it is not
+        available in the target project; check the response.
 
     Note:
         percentage_done is read-only on some OpenProject instances (progress is

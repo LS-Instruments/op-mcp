@@ -1,10 +1,11 @@
 """Typed configuration (issue #34).
 
-Read from the environment and from a ``.env`` file in the current directory
-(``op-mcp --env-file`` loads another file into the environment); real
-environment variables win over ``.env``. Variable names
-are unchanged: OPENPROJECT_URL, OPENPROJECT_API_KEY, OPENPROJECT_PROXY,
-LOG_LEVEL.
+Read from the environment and from one ``.env`` file; real environment
+variables win over the file. Which file: by default ``.env`` in the current
+directory; ``use_env_file()`` picks another one, or none (``op-mcp
+--env-file`` and the deprecated scripts use it). Exactly one file is read,
+never the named file plus the current directory's. Variable names are
+unchanged: OPENPROJECT_URL, OPENPROJECT_API_KEY, OPENPROJECT_PROXY, LOG_LEVEL.
 
 The API key is a SecretStr, so it never appears in logs, reprs or validation
 errors; use ``settings.openproject_api_key.get_secret_value()`` where the
@@ -12,8 +13,10 @@ value is really needed.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
 from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -22,9 +25,28 @@ class ConfigurationError(RuntimeError):
     """Required settings are missing or invalid."""
 
 
+DEFAULT_ENV_FILE = Path(".env")  # relative: the current directory when settings load
+
+# The settings file in use; changed only through use_env_file().
+_env_file: Path | None = DEFAULT_ENV_FILE
+
+
+def use_env_file(path: Path | None) -> None:
+    """Read settings from this file (``None``: from the environment only).
+
+    The file is also loaded into ``os.environ`` (without overriding real
+    variables), for the settings read outside this class: MCP_API_KEYS,
+    MCP_HTTP_HOST/PORT, MCP_ALLOW_UNAUTHENTICATED, LOG_LEVEL at import.
+    """
+    global _env_file
+    _env_file = path
+    if path is not None:
+        load_dotenv(path, override=False)
+    get_settings.cache_clear()
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",  # relative: the current directory when settings load
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -63,7 +85,7 @@ class Settings(BaseSettings):
 def load_settings(**overrides: Any) -> Settings:
     """Read the settings, turning validation errors into a readable ConfigurationError."""
     try:
-        return Settings(**overrides)
+        return Settings(**{"_env_file": _env_file, **overrides})
     except ValidationError as exc:
         problems = []
         for error in exc.errors():

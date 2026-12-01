@@ -30,6 +30,7 @@ if sys.version_info < (3, 11):
 
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.settings import Settings, get_settings
+from openproject_mcp.version import __version__
 
 # Configure logging (LOG_LEVEL from the environment here; the .env value is
 # applied at startup, once the settings are read).
@@ -98,6 +99,7 @@ async def _lifespan(server: FastMCP) -> AsyncIterator[None]:
 # Initialize FastMCP server
 mcp = FastMCP(
     name="openproject-mcp",
+    version=__version__,  # serverInfo.version, as `op-mcp --version` prints it
     lifespan=_lifespan,
 )
 

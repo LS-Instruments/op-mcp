@@ -43,6 +43,8 @@ uvx --from git+https://github.com/LS-Instruments/openproject-mcp-server op-mcp -
 
 Once the package is published on PyPI ([#50](https://github.com/LS-Instruments/openproject-mcp-server/issues/50)), this becomes `uvx op-mcp`.
 
+`uvx` resolves the dependencies itself, within the ranges in `pyproject.toml`; it does not use `uv.lock`. To run exactly the dependency versions the tests run against, use a clone (`uv run op-mcp`) or the Docker image.
+
 ### Or run it from a clone (for development)
 
 ```bash
@@ -56,16 +58,15 @@ uv run op-mcp --version
 
 ### Configure
 
-Give the server your OpenProject URL and API key, either as environment variables (in an MCP client's config, see below) or in a `.env` file:
-
-```bash
-cp env_example.txt .env   # then edit it
-```
+The server needs your OpenProject URL and API key:
 
 ```env
 OPENPROJECT_URL=https://your-instance.openproject.com
 OPENPROJECT_API_KEY=your-api-key-here
 ```
+
+- **For an MCP client** (Claude Code, Claude Desktop) that starts the server: put them in the client's config as environment variables, as shown in [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop). The client decides which directory the server starts in, so a `.env` file there is not reliable; to use a file anyway, pass `--env-file /absolute/path/to/file` in the arguments.
+- **When you run `op-mcp` yourself** (e.g. `--transport http`): put them in a file named `.env` in the directory you run it from, or in any file you pass with `--env-file`. In a clone, `cp env_example.txt .env` gives you a commented template.
 
 ## Configuration
 
@@ -81,7 +82,7 @@ OPENPROJECT_API_KEY=your-api-key-here
 | `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the network transports without client keys, on purpose | `1` |
 | `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | No | Default address for `--transport http` | `0.0.0.0`, `8000` |
 
-Settings are read from the environment and from a `.env` file in the directory `op-mcp` runs in (or the file `--env-file` names); environment variables win. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing or invalid, the server stops right away with a message naming the variable. The API key is never written to logs or error messages.
+Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing or invalid, the server stops right away with a message naming the variable. The API key is never written to logs or error messages.
 
 ### Getting an API Key
 
@@ -108,12 +109,13 @@ Prefix these with `uvx --from git+https://github.com/LS-Instruments/openproject-
 **Authentication on the network transports (HTTP and SSE):** these expose every tool, acting with your OpenProject API key, to anyone who can reach the server. They therefore require client keys and refuse to start without them:
 
 ```bash
-MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob"
+export MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob"   # or put the line, without export, in the .env file
+op-mcp --transport http
 ```
 
 Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport is a local process and needs no keys.
 
-**The old entry scripts** (`openproject-mcp-fastmcp.py`, `openproject-mcp-http.py`, `openproject-mcp-sse.py`) still work, so existing configurations keep running, but they are deprecated: switch to `op-mcp`. They will be removed with the first release ([#52](https://github.com/LS-Instruments/openproject-mcp-server/issues/52)).
+**The old entry scripts** (`openproject-mcp-fastmcp.py`, `openproject-mcp-http.py`, `openproject-mcp-sse.py`) still work, so existing configurations keep running (they read the `.env` next to them, as before), but they are deprecated: switch to `op-mcp`. They will be removed with the first release ([#52](https://github.com/LS-Instruments/openproject-mcp-server/issues/52)).
 
 The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) describes its layout.
 

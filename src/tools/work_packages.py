@@ -1009,6 +1009,13 @@ async def get_work_package_allowed_values(
                 line += f": {before}"
                 if in_payload and after != before:
                     line += f" → **{after}** after the change"
+                    if field == "status":
+                        # Observed on OpenProject 17: the allowed statuses are
+                        # the transitions from the *saved* status.
+                        line += (
+                            " (allowed statuses below are the transitions from the "
+                            "saved status; re-check after the update)"
+                        )
             else:
                 line += f": {after}"
             if field_schema.get("writable") is False:

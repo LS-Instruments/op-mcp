@@ -948,22 +948,37 @@ class OpenProjectClient:
         await self._request("DELETE", f"/time_entries/{time_entry_id}")
         return True
 
-    async def get_time_entry_activities(self) -> Dict:
+    async def get_time_entry_activities(
+        self,
+        work_package_id: Optional[int] = None,
+        project_id: Optional[int] = None,
+    ) -> List[Dict]:
         """
-        Retrieve available time entry activities.
+        Time entry activities allowed in a context, from the time entry form.
+
+        OpenProject has no activities collection endpoint (``GET
+        /time_entries/activities`` is 404 on 14-17); activities are
+        project-scoped and listed as the form's allowed values. The form is a
+        dry run: nothing is created.
+
+        Args:
+            work_package_id: Work package the time would be logged on
+            project_id: Project the time would be logged in (if no work package)
 
         Returns:
-            Dict: API response containing activities
+            List of activity dicts (``id``, ``name``, ``default`` ...); empty if
+            the server lists none for this context
         """
-        result = await self._request("GET", "/time_entries/activities")
-
-        # Ensure proper response structure
-        if "_embedded" not in result:
-            result["_embedded"] = {"elements": []}
-        elif "elements" not in result.get("_embedded", {}):
-            result["_embedded"]["elements"] = []
-
-        return result
+        links: Dict[str, Any] = {}
+        if work_package_id:
+            links["workPackage"] = {"href": f"/api/v3/work_packages/{work_package_id}"}
+        elif project_id:
+            links["project"] = {"href": f"/api/v3/projects/{project_id}"}
+        form = await self._request(
+            "POST", "/time_entries/form", {"_links": links} if links else {}
+        )
+        activity = (form.get("_embedded") or {}).get("schema", {}).get("activity", {})
+        return list((activity.get("_embedded") or {}).get("allowedValues") or [])
 
     async def get_versions(self, project_id: Optional[int] = None) -> Dict:
         """

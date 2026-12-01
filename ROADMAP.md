@@ -206,8 +206,9 @@ mkdocs-material, CONTRIBUTING, CHANGELOG, i18n (E-P2/P3).
 
 ## 10. Tracking on GitHub
 
-Each wave is a milestone; open issues exist only for the current and the next wave, so the list stays
-current. Labels: `area:architecture`, `area:testing`, `area:api`, `area:distribution`, `area:docs`
+Each wave is a milestone, and every backlog item in §6 has an issue in its wave's milestone, so the
+whole plan is visible on GitHub. Issues for later waves are refined (scope, details) when their wave
+starts. Labels: `area:architecture`, `area:testing`, `area:api`, `area:distribution`, `area:docs`
 (workstreams A–E), `area:compat` (version compatibility), and `P0`–`P2`.
 
 | Wave | Milestone |
@@ -220,4 +221,5 @@ current. Labels: `area:architecture`, `area:testing`, `area:api`, `area:distribu
 | 5 — Docs site | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/6](https://github.com/LS-Instruments/openproject-mcp-server/milestone/6) |
 
 This document holds the *why* and the sequencing; the milestones hold the *what* and the status.
-When a wave is finished, create the issues for the wave after next.
+New work goes in as an issue in the right milestone; when it changes the plan, update this document
+too.

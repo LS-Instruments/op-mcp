@@ -121,6 +121,8 @@ async def list_sprints(
     except compat.FeatureUnavailable as e:
         return format_error(str(e))
     except Exception as e:
+        if explained := await compat.explain_unavailable(get_client(), "sprints", e):
+            return format_error(explained)
         return format_error(f"Failed to list sprints: {str(e)}")
 
 
@@ -148,6 +150,8 @@ async def get_sprint(sprint_id: int) -> str:
     except compat.FeatureUnavailable as e:
         return format_error(str(e))
     except Exception as e:
+        if explained := await compat.explain_unavailable(get_client(), "sprints", e):
+            return format_error(explained)
         return format_error(f"Failed to get sprint #{sprint_id}: {str(e)}")
 
 
@@ -200,6 +204,8 @@ async def list_sprint_work_packages(
     except compat.FeatureUnavailable as e:
         return format_error(str(e))
     except Exception as e:
+        if explained := await compat.explain_unavailable(get_client(), "sprints", e):
+            return format_error(explained)
         return format_error(f"Failed to list sprint work packages: {str(e)}")
 
 
@@ -262,4 +268,6 @@ async def list_backlog_work_packages(
     except compat.FeatureUnavailable as e:
         return format_error(str(e))
     except Exception as e:
+        if explained := await compat.explain_unavailable(get_client(), "sprints", e):
+            return format_error(explained)
         return format_error(f"Failed to list backlog: {str(e)}")

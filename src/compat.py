@@ -113,6 +113,31 @@ async def require(client, feature: str) -> None:
         )
 
 
+async def explain_unavailable(client, feature: str, exc: Exception) -> Optional[str]:
+    """A clear message for a 404 that likely means ``feature`` is missing, else None.
+
+    Fallback for when the version is unknown: OpenProject hides ``coreVersion``
+    from non-admin API keys (checked on 14-17, #30), so ``require`` can't
+    decide early for most users. A 404 from a feature endpoint is then
+    explained instead of surfacing raw.
+    """
+    if not (isinstance(exc, OpenProjectAPIError) and exc.status == 404):
+        return None
+    minimum, label = FEATURES[feature]
+    needed = ".".join(map(str, minimum))
+    try:
+        version = await server_version(client)
+    except Exception:
+        version = None
+    if version and parse_version(version)[:2] >= minimum:
+        return None  # new enough: the 404 is about the specific resource
+    return (
+        f"{label} are not available here: they need OpenProject {needed} or later "
+        "(with the Backlogs module enabled), and this server didn't provide them. "
+        "Its version isn't reported to this API key, so it couldn't be checked first."
+    )
+
+
 def _is_rejected_query(exc: Exception) -> bool:
     """A validation-type rejection (400/422), as opposed to auth, 404 or server errors."""
     return isinstance(exc, OpenProjectAPIError) and exc.status in (400, 422)

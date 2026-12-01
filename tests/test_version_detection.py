@@ -114,3 +114,39 @@ def test_supported_range_matches_ci_matrix():
     assert sorted(int(m) for m in matrix) == list(
         range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1)
     )
+
+
+# --- fallback when the version is hidden (non-admin keys) --------------------
+
+
+class _Hidden(_Root):
+    """Non-admin key: no coreVersion; sprint endpoints 404 like on < 17.3."""
+
+    def __init__(self, version=None, sprint_status=404):
+        super().__init__(version)
+        self.sprint_status = sprint_status
+
+    async def get_sprints(self, **kwargs):
+        raise OpenProjectAPIError(self.sprint_status, f"API Error {self.sprint_status}: x")
+
+
+async def test_404_explained_when_version_hidden():
+    message = await compat.explain_unavailable(_Root(None), "sprints", OpenProjectAPIError(404, "x"))
+    assert "need OpenProject 17.3 or later" in message
+    assert "isn't reported to this API key" in message
+
+
+async def test_404_not_explained_on_new_enough_servers():
+    # On 17.3+ a 404 means the specific sprint/project doesn't exist.
+    assert await compat.explain_unavailable(_Root("17.9.8"), "sprints", OpenProjectAPIError(404, "x")) is None
+
+
+async def test_other_errors_not_explained():
+    assert await compat.explain_unavailable(_Root(None), "sprints", OpenProjectAPIError(403, "x")) is None
+
+
+async def test_sprint_tool_with_hidden_version(monkeypatch):
+    monkeypatch.setattr(sprints, "get_client", lambda: _Hidden())
+    result = await sprints.list_sprints.fn()
+    assert result.startswith("❌")
+    assert "need OpenProject 17.3 or later" in result

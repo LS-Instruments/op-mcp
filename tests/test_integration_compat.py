@@ -202,3 +202,9 @@ async def test_version_visible_to_non_admin_keys(openproject_instance, openproje
     assert result.startswith("✅"), result
     if not visible:
         assert "not reported to this API key" in result, result
+
+    # Without the version, sprint tools still explain a missing feature (fallback).
+    sprints_result = await list_sprints.fn()
+    version = _version_tuple(openproject_target.core_version)
+    if version is not None and version < (17, 3):
+        assert "need OpenProject 17.3 or later" in sprints_result, sprints_result

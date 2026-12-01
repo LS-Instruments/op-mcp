@@ -383,6 +383,8 @@ uv run mypy                # strict, blocking in CI
 uv run pre-commit install  # optional: run ruff format and ruff check on every commit
 ```
 
+The commit that reformatted the code is listed in `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so `git blame` skips it (GitHub does this automatically).
+
 CI (GitHub Actions) runs all of these on every pull request.
 
 ### Adding Dependencies

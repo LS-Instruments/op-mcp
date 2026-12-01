@@ -143,51 +143,64 @@ short:
 
 ## Releasing
 
-A release publishes the package to PyPI as `op-mcp` and the Docker image to
-GHCR as `ghcr.io/ls-instruments/op-mcp`. Pushing a version tag starts
-`.github/workflows/release.yml`, which does both (#50).
+Releases are automated with [release-please](https://github.com/googleapis/release-please)
+(#51) and published by `.github/workflows/release.yml` (#50): the package to
+PyPI as `op-mcp`, the Docker image to GHCR as `ghcr.io/ls-instruments/op-mcp`.
 
-1. **Set the version** in a pull request: `uv version 2.1.0` updates
-   `pyproject.toml` and `uv.lock`. Merge it as usual.
-2. **Tag the merge commit on `main`** and push the tag:
+**Commit messages decide the version**, so follow Conventional Commits:
+`fix:` makes a patch release, `feat:` a minor one, and `feat!:` or a
+`BREAKING CHANGE:` footer a major one (after the first release, a breaking
+change to a tool's name, parameters or output; see #52). `security:`,
+`perf:` and `build:` commits are listed too; `docs:`, `test:`, `ci:`,
+`refactor:`, `style:` and `chore:` are left out of the changelog.
 
-   ```bash
-   git switch main && git pull
-   git tag -a v2.1.0 -m "op-mcp 2.1.0"
-   git push origin v2.1.0
-   ```
-
-3. **The workflow checks before it publishes.** The tag must be `v` plus the
-   version in `pyproject.toml`. It runs the tests, builds the wheel and sdist
-   and installs each, and builds the image and runs
+1. **The release pull request.** On every push to `main`, release-please
+   opens or updates a pull request titled `chore: release X.Y.Z`. It bumps the
+   version in `pyproject.toml` and `uv.lock` and adds the `CHANGELOG.md` entry,
+   written from the commits since the last release. Edit its changelog text
+   if it needs it. Its CI checks don't start by themselves (it is opened with
+   the workflow's token); the release job runs them all before publishing.
+2. **Merging it is the release.** release-please then tags `vX.Y.Z` and
+   creates the GitHub release, and the same workflow run publishes it.
+3. **Checks before publishing.** The workflow runs the tests, builds the
+   wheel and sdist and installs each, and builds the image and runs
    `tests/test_docker_image.py` against it (plus an arm64 build). Only then
-   does it publish to PyPI (with attestations) and push the image for
-   linux/amd64 and linux/arm64 (with a provenance attestation); the image job
-   checks the amd64 image again right before pushing it, from the same
-   build. If any check fails, nothing is published.
-4. **Image tags:** a final version gets `2.1.0`, `2.1`, `2` and `latest`. A
-   pre-release such as `2.1.0rc1` (tag `v2.1.0rc1`) gets only its own version.
-5. **If a publish job fails** (a registry outage, say), re-run that job from
-   the Actions page. PyPI never accepts a version twice: once a version is on
-   PyPI, a broken release is fixed with a new patch version, not a re-upload.
+   does it publish to PyPI (with attestations), push the image for
+   linux/amd64 and linux/arm64 (with a provenance attestation; the amd64
+   image is checked again right before the push, from the same build), and
+   attach the wheel and sdist to the GitHub release. If any check fails,
+   nothing is published.
+4. **Image tags:** a final version gets `2.1.0`, `2.1`, `2` and `latest`; a
+   pre-release such as `2.1.0rc1` gets only its own version.
+5. **To choose the version yourself** (the first release, a pre-release), put
+   `Release-As: 2.1.0` in the body of a commit on `main`; the release pull
+   request then proposes that version.
+6. **If a publish job fails** (a registry outage, say), re-run the failed
+   jobs from the Actions page. PyPI never accepts a version twice: once a
+   version is on PyPI, a broken release is fixed with a new patch release,
+   not a re-upload.
 
-To try the pipeline without publishing, run the Release workflow from the
-Actions tab (*Run workflow*), on any branch or tag: only a pushed tag
-publishes. Pull requests that change `release.yml` do the same dry run.
+Pushing a tag by hand publishes nothing. Pull requests that change the
+release setup (`release.yml`, `release-please-config.json`,
+`.release-please-manifest.json`), and manual runs of the Release workflow
+(Actions → Release → *Run workflow*), are dry runs: the same build and
+checks, plus the release pull request release-please would open; nothing is
+published.
 
 **One-time setup** (before the first release, #52):
 
 - **PyPI**, by an account that will own the project: add a *pending* Trusted
   Publisher at <https://pypi.org/manage/account/publishing/> with project name
-  `op-mcp`, owner `LS-Instruments`, repository `op-mcp`,
-  workflow `release.yml` and environment `pypi`. The first upload creates the
-  project; no API token is ever stored.
+  `op-mcp`, owner `LS-Instruments`, repository `op-mcp`, workflow
+  `release.yml` and environment `pypi`. The first upload creates the project;
+  no API token is ever stored.
 - **GitHub environment `pypi`** (Settings → Environments; it is created on the
   first run otherwise): add yourself as a required reviewer if each PyPI
   upload should be approved by hand. If you restrict its deployment branches,
-  allow the tags `v*`, or the publish job can't run.
-- **Tags** (optional): a tag ruleset for `v*` (Settings → Rules) limits who
-  can create a release tag, since pushing one publishes.
+  allow `main`, where releases run.
+- **Actions may create pull requests** (Settings → Actions → General →
+  "Allow GitHub Actions to create and approve pull requests"): release-please
+  needs it for the release pull request. It is on for this repository.
 - **GHCR:** the first push creates the `op-mcp` package as private. Make it
   public in the organization's Packages → `op-mcp` → Package settings. The
   image's `org.opencontainers.image.source` label links it to this

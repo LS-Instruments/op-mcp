@@ -80,7 +80,7 @@ async def list_work_package_children(
         client = get_client()
 
         result = await fetch_window(
-            lambda page, size: client.get_work_package_children(
+            lambda page, size: client.list_work_package_children(
                 parent_id=work_package_id, offset=page, page_size=size
             ),
             offset,

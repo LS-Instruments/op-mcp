@@ -129,6 +129,15 @@ python openproject-mcp-fastmcp.py
 **File Structure:**
 - `openproject-mcp-fastmcp.py` - Stdio transport (for local Claude Desktop)
 - `openproject-mcp-sse.py` - SSE transport (for FastMCP Cloud)
+- `openproject-mcp-http.py` - HTTP transport (self-hosted network server)
+
+**Authentication on the network transports (HTTP and SSE):** these expose every tool, acting with your OpenProject API key, to anyone who can reach the server. They therefore require client keys and refuse to start without them:
+
+```bash
+MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob"
+```
+
+Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport (`openproject-mcp-fastmcp.py`) is a local process and needs no keys.
 - `src/` - Core implementation using FastMCP framework
   - `src/server.py` - FastMCP server initialization
   - `src/client.py` - OpenProject API client
@@ -278,6 +287,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
      - OPENPROJECT_URL
      - OPENPROJECT_API_KEY
      - OPENPROJECT_PROXY
+     - MCP_API_KEYS
    ```
 
 3. **Deploy to FastMCP Cloud:**
@@ -296,6 +306,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
    - `OPENPROJECT_URL`: Your OpenProject instance URL
    - `OPENPROJECT_API_KEY`: Your API key
    - `OPENPROJECT_PROXY`: (Optional) Proxy URL if needed
+   - `MCP_API_KEYS`: Client keys, `key1:Name1,key2:Name2` (required; see "Authentication on the network transports" above)
 
 5. **Users connect via Claude Desktop** with SSE transport:
    ```json
@@ -303,7 +314,8 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
      "mcpServers": {
        "openproject": {
          "url": "https://mcp.fastmcp.com/sse/openproject-mcp",
-         "transport": "sse"
+         "transport": "sse",
+         "headers": { "Authorization": "Bearer <your client key>" }
        }
      }
    }

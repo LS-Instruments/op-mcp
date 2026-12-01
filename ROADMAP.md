@@ -1,9 +1,10 @@
 # openproject-mcp-server — Modernization Roadmap
 
-> Status: **DRAFT for review** · Author: architecture review (LS Instruments fork) · Context: the
-> project is now an independently-maintained ("sail-alone") fork and has an explicit mandate to
-> modernize to best-practice architecture **even at the cost of breaking changes**, since there is no
-> upstream-compatibility constraint.
+> Status: **Adopted** (2026-12-01) · Tracked on GitHub as one milestone per wave (see §10) · Author:
+> architecture review (LS Instruments fork) · Context: the project is an independently-maintained
+> ("sail-alone") fork with a mandate to modernize to best-practice architecture. Breaking changes to
+> our own tool interface are allowed **until the first release** (Wave 3); OpenProject servers are
+> supported across the **last four major versions** (§4a).
 
 This roadmap is grounded in a four-part audit of the *current* code (architecture, testing, API
 coverage, distribution & documentation), not on assumptions. Where the audits found something that
@@ -40,6 +41,10 @@ net exists (Workstream B). Each workstream has a Definition of Done (§5) and a 
 | **D. Distribution** | **F** | **Not installable** — no console entry point, `src` package layout, entrypoints not in the wheel, version 1.0.0-vs-2.0.0 split, root-running stdio Docker image, no publish, no tags. |
 | **E. Documentation** | **D** | README exists but its tool catalog is materially wrong (claims 40, reality 71; a *phantom* documented tool; dead links); **no `LICENSE` file**; no contributor/architecture/changelog docs. |
 
+*Progress since the audit (2026-12-01):* CI runs the unit tests on every PR (#23, coverage baseline
+18%); `get_work_package`, full project listing and work-package move/allowed-values landed via #20;
+list truncation and paging fixes via #21.
+
 **Cross-cutting root cause:** too much is **hand-maintained and has drifted** — the tool catalog, the
 version string, `requirements.txt`, the docs. The highest-leverage theme across D and E is
 **automation & single-source-of-truth**.
@@ -55,22 +60,50 @@ version string, `requirements.txt`, the docs. The highest-leverage theme across 
 4. **Fork-divergence is explicit.** These are breaking changes aimed at *our* trunk, not upstream PRs.
    The narrow-upstream-PR discipline no longer applies to Workstreams A/B/D/E.
 5. **Verify feasibility before promising.** Several API items (project archive, cost entries, meetings)
-   need a live smoke before we commit estimates; wiki-content and story-points are **not in the API**.
+   need a smoke test on the version matrix before we commit estimates; wiki-content and story-points
+   are **not in the API**.
+6. **Compatibility is designed in, not bolted on.** Every API change states its minimum OpenProject
+   version and is tested on all supported versions (§4a).
+
+## 4a. Compatibility policy
+
+**OpenProject servers: the last four major versions, rolling.** Today that is **14–17** (newest
+release 17.9.8, 2026-11-19, which is also what the LSI instance runs). When a new major ships, the
+oldest drops out of the CI matrix and the supported range in the README.
+
+- The client reads `coreVersion` from the API root once and reports it; an unknown version is not an
+  error.
+- Version differences live in **one compat module**, preferring feature detection with fallback over
+  version-number checks.
+- Features newer than the oldest supported version (e.g. sprints, 17.3+) fail with a clear "not
+  available on OpenProject X" message instead of a raw 400/404.
+- Integration tests run against one disposable container per supported major (nightly and on PRs
+  touching the client/tools).
+
+**Our MCP tool interface (tool and parameter names):** may change freely **until the first published
+release** (Wave 3). From then on: semantic versioning, deprecation before removal, and every breaking
+change announced in the CHANGELOG. Interface clean-ups (e.g. unified input models) are therefore
+scheduled before Wave 3.
 
 ## 5. Definitions of Done (per workstream)
 
 - **A. Architecture:** `mypy --strict` + `ruff` clean; `client.py` split into per-domain gateways over
   one pooled transport; typed `Settings`/`SecretStr`; injected client (no import-time global); typed
-  error taxonomy; no bare `except`; single input-model convention; legacy monolith deleted.
+  error taxonomy (incl. "feature not available on this version"); no bare `except`; single input-model
+  convention; legacy monolith deleted; OpenProject version detected and differences confined to the
+  compat module.
 - **B. Testing:** one pytest suite; coverage measured with an enforced floor (→ 80% on `src/`, `client.py`
-  & `formatting.py` prioritized); hermetic integration (testcontainers/CI service container); a few
-  MCP-protocol e2e; all of it green in CI on every PR.
-- **C. API coverage:** all P0 + P1 gaps shipped, each with unit + live-smoke; a published, honest
-  "what's covered / what's intentionally not" matrix.
+  & `formatting.py` prioritized); hermetic integration (testcontainers/CI service container) run as a
+  **matrix over the supported OpenProject majors**; a few MCP-protocol e2e; all of it green in CI.
+- **C. API coverage:** all P0 + P1 gaps shipped, each with unit tests, its minimum OpenProject version
+  recorded, and green on the version matrix; a published, honest feature × version table ("what's
+  covered / what's intentionally not").
 - **D. Distribution:** `uvx op-mcp` and `pipx install` work; one `--transport` CLI; multi-stage non-root
-  image on GHCR; tag-driven PyPI (OIDC) + image publish; single-sourced version; CHANGELOG.
+  image on GHCR; tag-driven PyPI (OIDC) + image publish; single-sourced version; CHANGELOG; semantic
+  versioning of the tool interface from the first release; supported OpenProject range in release
+  notes.
 - **E. Documentation:** `LICENSE` shipped; auto-generated tool reference; mkdocs-material site
-  (architecture, deploy, auth/security) on GH Pages; CONTRIBUTING; no dead links.
+  (architecture, deploy, auth/security, supported versions) on GH Pages; CONTRIBUTING; no dead links.
 
 ## 6. Workstream backlogs (prioritized)
 
@@ -136,21 +169,24 @@ single-source version + metadata (D-P0); ship **LICENSE** once the memo is signe
 auto-generate the tool catalog + fix README links (E-P0); register **`get_work_package`** (C-P0).
 *Exit criterion: every PR runs lint+types+tests+coverage in CI.*
 
-**Wave 1 — Build the net wider, then re-architect (highest risk).**
-First extend tests: hermetic integration harness + characterization tests of current behavior +
-`client.py` unit coverage (B-P1). *Then*, behind that net: pooled `httpx` client, typed
-settings/DI, split the god-object into gateways, unify input models, exception taxonomy (A-P1).
-Migrate the root test scripts as you touch each module (B-P1).
+**Wave 1 — Build the net wider (incl. compatibility), then re-architect (highest risk).**
+First extend tests: hermetic integration harness and the **OpenProject 14–17 matrix** +
+characterization tests of current behavior + `client.py` unit coverage (B-P1). Add **version detection
+and the compat module**, and fix the pre-17 differences the matrix finds. *Then*, behind that net:
+pooled `httpx` client, typed settings/DI, split the god-object into gateways, unify input models,
+exception taxonomy (A-P1). Migrate the root test scripts as you touch each module (B-P1).
 
 **Wave 2 — Service layer & typing polish.**
 `src/services/*`, typed responses, ruff/mypy-strict clean, contract + a few MCP e2e tests (A-P2, B-P2).
 
-**Wave 3 — Distribution.**
+**Wave 3 — Distribution and first release.**
 `op-mcp` CLI + package rename, Dockerfile rewrite, PyPI+GHCR publish pipeline, semantic-release (D).
+The first published release freezes the tool interface under semantic versioning (§4a).
 
 **Wave 4 — API expansion (continuous, value-ordered).**
 C-P0 (schema/`available_*`, watchers) → C-P1 (queries, notifications, CF discovery, categories,
-versions CRUD, comment edit/delete) → C-P2. One resource per PR, each unit-tested + live-smoked.
+versions CRUD, comment edit/delete) → C-P2. One resource per PR, each unit-tested and green on the
+version matrix, with its minimum OpenProject version recorded.
 
 **Wave 5 — Docs site.**
 mkdocs-material, CONTRIBUTING, CHANGELOG, i18n (E-P2/P3).
@@ -168,10 +204,20 @@ mkdocs-material, CONTRIBUTING, CHANGELOG, i18n (E-P2/P3).
 
 ---
 
-### Suggested first 6 tickets (Wave 0)
-1. `ci: add GitHub Actions (ruff+black+mypy+pytest+coverage, py3.10–3.12)`
-2. `security(http): enforce APIKeyAuth on network transports (or remove the false advertisement)`
-3. `fix(client): stop defaulting lockVersion to 0 on failed fetch; add 409 retry`
-4. `chore: delete legacy monolith + dead as_model/auth; single-source version & metadata`
-5. `feat(work_packages): register get_work_package tool`
-6. `docs: auto-generate tool catalog; fix LICENSE/dead links` (LICENSE pending legal sign-off)
+## 10. Tracking on GitHub
+
+Each wave is a milestone; open issues exist only for the current and the next wave, so the list stays
+current. Labels: `area:architecture`, `area:testing`, `area:api`, `area:distribution`, `area:docs`
+(workstreams A–E), `area:compat` (version compatibility), and `P0`–`P2`.
+
+| Wave | Milestone |
+|---|---|
+| 0 — Stabilize the floor | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/1](https://github.com/LS-Instruments/openproject-mcp-server/milestone/1) |
+| 1 — Safety net, compatibility, re-architecture | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/2](https://github.com/LS-Instruments/openproject-mcp-server/milestone/2) |
+| 2 — Service layer & typing | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/3](https://github.com/LS-Instruments/openproject-mcp-server/milestone/3) |
+| 3 — Distribution & first release | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/4](https://github.com/LS-Instruments/openproject-mcp-server/milestone/4) |
+| 4 — API expansion | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/5](https://github.com/LS-Instruments/openproject-mcp-server/milestone/5) |
+| 5 — Docs site | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/6](https://github.com/LS-Instruments/openproject-mcp-server/milestone/6) |
+
+This document holds the *why* and the sequencing; the milestones hold the *what* and the status.
+When a wave is finished, create the issues for the wave after next.

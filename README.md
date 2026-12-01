@@ -967,18 +967,20 @@ uv pip install -e ".[dev]"
 ### Running Tests
 
 ```bash
-uv run pytest tests/
+uv sync --extra dev   # once: installs pytest, ruff, mypy, pre-commit
+uv run pytest         # unit tests (network-free)
+uv run pytest --cov   # with coverage; fails below the floor in pyproject.toml
 ```
 
-### Code Formatting
+### Linting and Type Checks
 
 ```bash
-# Format code
-uv run black openproject-mcp.py
-
-# Lint code
-uv run flake8 openproject-mcp.py
+uv run ruff check .        # blocking in CI
+uv run mypy                # informational in CI for now
+uv run pre-commit install  # optional: run ruff on every commit
 ```
+
+CI (GitHub Actions) runs all of these on every pull request.
 
 ### Adding Dependencies
 

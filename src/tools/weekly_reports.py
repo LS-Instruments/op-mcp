@@ -7,7 +7,7 @@ from pydantic import Field
 
 from src.server import mcp, get_client
 from src.utils.inputs import CoercibleModel
-from src.utils.formatting import format_success, format_error
+from src.utils.formatting import format_error
 from src.utils.report_formatter import (
     format_weekly_report_markdown,
     format_report_data_json,
@@ -50,7 +50,7 @@ async def _fetch_all_project_work_packages(client, project_id: int) -> list:
     """
     all_work_packages = []
     page_size = 500
-    offset = 0
+    page = 1  # OpenProject's `offset` is a 1-based page number, not an item index
     
     # CRITICAL: Add status filter to get ALL work packages (open + closed)
     # Operator "*" means "all statuses" including closed
@@ -62,7 +62,7 @@ async def _fetch_all_project_work_packages(client, project_id: int) -> list:
         wp_result = await client.get_work_packages(
             project_id=project_id,
             filters=filters_json,
-            offset=offset,
+            offset=page,
             page_size=page_size
         )
         
@@ -74,10 +74,10 @@ async def _fetch_all_project_work_packages(client, project_id: int) -> list:
         
         # Check if there are more pages
         total = wp_result.get("total", 0)
-        if offset + page_size >= total:
+        if len(all_work_packages) >= total:
             break
-            
-        offset += page_size
+
+        page += 1
     
     return all_work_packages
 
@@ -180,7 +180,7 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
                     work_packages.append(wp)
         
         logger.info(f"Relevant work packages after filtering: {len(work_packages)}")
-        logger.info(f"  - Breakdown by status:")
+        logger.info("  - Breakdown by status:")
         status_counts = {}
         for wp in work_packages:
             status = wp.get('_embedded', {}).get('status', {}).get('name', 'Unknown')
@@ -212,20 +212,10 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
         te_result = await client.get_time_entries(filters=time_filters)
         time_entries = te_result.get("_embedded", {}).get("elements", [])
         
-        # 5. Get relations for dependency analysis (optional, may not have many)
-        relations = []
-        try:
-            # Get relations for all work packages (this might be slow for large projects)
-            # For now, we'll collect relations from the first few WPs only
-            for wp in work_packages[:10]:  # Limit to avoid too many API calls
-                try:
-                    rel_result = await client.get_relations(work_package_id=wp['id'])
-                    wp_relations = rel_result.get("_embedded", {}).get("elements", [])
-                    relations.extend(wp_relations)
-                except:
-                    pass  # Ignore if relations endpoint fails
-        except:
-            pass  # Relations are optional
+        # 5. Relations are not loaded: detect_blockers() only looks at statuses.
+        # (The previous fetch called a client method that never existed, so it
+        # always yielded nothing.) Load them here once blocker detection uses them.
+        relations: list = []
         
         # Generate report based on format
         if input.format.lower() == 'json':

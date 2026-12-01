@@ -402,7 +402,7 @@ uv sync
 
 ## Compatibility
 
-- **OpenProject versions:** the last four major versions are supported (currently **14–17**). Every pull request that touches the client or the tools runs the integration tests against each of them in disposable containers (`.github/workflows/integration.yml`). See [ROADMAP.md](ROADMAP.md) §4a for the policy.
+- **OpenProject versions:** the last four major versions are supported (currently **14–17**). [docs/compatibility.md](docs/compatibility.md) lists each tool's minimum version and the API endpoints it uses, generated from the code and the API specs recorded from each version. Every pull request that touches the client or the tools runs the integration tests against each of them in disposable containers (`.github/workflows/integration.yml`). See [ROADMAP.md](ROADMAP.md) §4a for the policy.
 - **Version-specific features:** sprints and backlogs need OpenProject 17.3 or later; on older servers the sprint tools say so instead of failing with a raw error.
 - **Version detection:** `test_connection` shows the OpenProject version and whether it is supported. OpenProject reports its version only to admin API keys; for other keys, the server checks which endpoints the instance offers (from its API description) instead.
 - **Instance settings matter too.** Whether `update_work_package` can set `percentage_done` (% Complete) depends on the instance's progress calculation mode, set by an administrator under **Administration › Work packages › Progress tracking › Progress calculation mode** (OpenProject 14.6 and later; before 14.6 it was **Progress calculation** under *Work packages › Settings*):

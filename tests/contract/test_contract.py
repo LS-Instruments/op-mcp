@@ -245,6 +245,20 @@ async def test_allowed_values_shows_whether_percentage_done_is_writable(
     assert line.endswith("(read-only)") is read_only, line
 
 
+def test_attachment_upload_and_download(version):
+    """The client's upload works, and the content endpoint the download tool uses
+    (not in the API spec) serves the file back, on every version (#68)."""
+    uploaded = load(version, "attachment_uploaded")
+    content = load(version, "attachment_content")
+    attachment = uploaded["body"]
+    assert uploaded["status"] == 201
+    assert attachment["_links"]["downloadLocation"]["href"] == (
+        f"/api/v3/attachments/{attachment['id']}/content"
+    )
+    assert content["status"] == 200
+    assert content["body"]["matchesUpload"] is True
+
+
 async def test_capabilities_from_the_real_spec(version):
     root = load(version, "root")["body"]
     paths = load(version, "api_spec_paths")["body"]["paths"]

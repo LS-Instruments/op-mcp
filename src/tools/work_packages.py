@@ -587,6 +587,17 @@ async def update_work_package(
             "otherwise push out; when False, it follows automatic scheduling."
         ),
     ] = None,
+    project_id: Annotated[
+        Optional[int],
+        Field(
+            gt=0,
+            description="Move the work package to this project. The target "
+            "project must enable the work package's type, and its status and "
+            "custom fields must be valid there, otherwise OpenProject rejects "
+            "the move (422). Check first with get_work_package_allowed_values "
+            "if unsure.",
+        ),
+    ] = None,
     custom_fields: Annotated[
         Optional[Dict[str, Any]],
         Field(
@@ -609,6 +620,9 @@ async def update_work_package(
         subject, description, type_id, status_id, priority_id, assignee_id,
         start_date, due_date, percentage_done, version_id, schedule_manually:
         Optional fields; only provided values are applied.
+        project_id: Moves the work package to another project (same work
+        package ID; relations and comments are kept). Check its children with
+        list_work_package_children afterwards.
 
     Note:
         percentage_done is read-only on some OpenProject instances (progress is
@@ -642,6 +656,8 @@ async def update_work_package(
             data["version_id"] = version_id
         if schedule_manually is not None:
             data["schedule_manually"] = schedule_manually
+        if project_id is not None:
+            data["project_id"] = project_id
 
         # Add date fields (use camelCase for API)
         if start_date is not None:
@@ -703,6 +719,12 @@ async def update_work_package(
 
         # Add embedded data
         embedded = result.get("_embedded", {})
+        if "project" in embedded:
+            project = embedded["project"]
+            text += (
+                f"**Project**: {project.get('name', 'Unknown')} "
+                f"(ID: {project.get('id')})\n"
+            )
         if "type" in embedded:
             text += f"**Type**: {embedded['type'].get('name', 'Unknown')}\n"
         if "status" in embedded:

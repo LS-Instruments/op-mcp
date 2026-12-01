@@ -126,15 +126,58 @@ class OpenProjectClient:
                 logger.error(f"Network error: {str(e)}")
                 raise Exception(f"Network error accessing {url}: {str(e)}")
 
+    @staticmethod
+    def _describe_api_error(error: Dict) -> str:
+        """One line for an OpenProject error object: message, identifier, attribute."""
+        message = error.get("message") or "Unknown error"
+        identifier = str(error.get("errorIdentifier") or "").rsplit(":", 1)[-1]
+        details = (error.get("_embedded") or {}).get("details") or {}
+        extras = []
+        if identifier:
+            extras.append(identifier)
+        if details.get("attribute"):
+            extras.append(f"attribute: {details['attribute']}")
+        return f"{message} [{', '.join(extras)}]" if extras else message
+
     def _format_error_message(self, status: int, response_text: str) -> str:
-        """Format error message based on HTTP status code"""
-        base_msg = f"API Error {status}: {response_text}"
+        """Format error message based on HTTP status code.
+
+        OpenProject returns errors as JSON (``message``, ``errorIdentifier``,
+        ``_embedded.details.attribute``; validation failures with several
+        problems use ``MultipleErrors`` with ``_embedded.errors``). Those are
+        turned into readable lines that keep the server's messages verbatim
+        together with the error identifier and attribute, so callers can still
+        match on them (e.g. ``PropertyIsReadOnly`` / ``percentageDone``).
+        Non-JSON bodies are passed through as-is.
+        """
+        try:
+            error = json.loads(response_text) if response_text else None
+        except (json.JSONDecodeError, TypeError):
+            error = None
+
+        if isinstance(error, dict) and (
+            error.get("_type") == "Error" or "errorIdentifier" in error
+        ):
+            sub_errors = (error.get("_embedded") or {}).get("errors") or []
+            if sub_errors:
+                base_msg = f"API Error {status}: {error.get('message', '')}".rstrip()
+                for sub in sub_errors:
+                    if isinstance(sub, dict):
+                        base_msg += f"\n  - {self._describe_api_error(sub)}"
+            else:
+                base_msg = f"API Error {status}: {self._describe_api_error(error)}"
+        else:
+            base_msg = f"API Error {status}: {response_text}"
 
         error_hints = {
             401: "Authentication failed. Please check your API key.",
             403: "Access denied. The user lacks required permissions.",
             404: "Resource not found. Please verify the URL and resource exists.",
             407: "Proxy authentication required.",
+            409: "Conflict: the resource was changed by someone else in the "
+            "meantime (stale lockVersion). Re-read it and retry.",
+            422: "Validation failed: OpenProject rejected one or more values "
+            "(see the messages above).",
             500: "Internal server error. Please try again later.",
             502: "Bad gateway. The server or proxy is not responding correctly.",
             503: "Service unavailable. The server might be under maintenance.",
@@ -560,6 +603,13 @@ class OpenProjectClient:
                 payload["_links"] = {}
             payload["_links"]["version"] = {
                 "href": f"/api/v3/versions/{data['version_id']}"
+            }
+        if "project_id" in data:
+            # Moves the work package to another project.
+            if "_links" not in payload:
+                payload["_links"] = {}
+            payload["_links"]["project"] = {
+                "href": f"/api/v3/projects/{data['project_id']}"
             }
         if "percentage_done" in data:
             payload["percentageDone"] = data["percentage_done"]

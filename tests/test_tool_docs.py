@@ -23,6 +23,22 @@ def test_every_tool_is_documented_once():
     assert f"**{len(tools)} tools**" in text
 
 
+def test_optional_parameters_keep_type_and_description_at_the_top():
+    """On Python 3.10, FastMCP nested `Annotated[Optional[X], Field(...)] = None`
+    in a second anyOf, hiding the type and description from clients (#86)."""
+    tools = asyncio.run(server.mcp.get_tools())
+    nested = [
+        f"{tool.name}.{name}"
+        for tool in tools.values()
+        for name, prop in (tool.parameters.get("properties") or {}).items()
+        if any("anyOf" in option for option in prop.get("anyOf") or [])
+    ]
+    assert not nested, f"parameters with a nested anyOf: {nested}"
+    parent_id = tools["create_project"].parameters["properties"]["parent_id"]
+    assert parent_id["description"] == "Parent project ID for sub-projects"
+    assert {"type": "integer", "exclusiveMinimum": 0} in parent_id["anyOf"]
+
+
 def test_python_only_docstring_sections_are_left_out():
     text = tool_docs.OUTPUT.read_text()
     for header in ("\nArgs:\n", "\nReturns:\n", "\nExample:\n", "\ninput: "):

@@ -29,6 +29,7 @@ dependencies = [
     "uvicorn>=0.24.0",  # Required for SSE transport
     "starlette>=0.27.0",  # Required for SSE transport
     "pydantic-settings>=2.0",
+    "typing-extensions>=4.12.2; python_version < '3.11'",  # get_type_hints fix (src/server.py)
 ]
 
 [project.urls]

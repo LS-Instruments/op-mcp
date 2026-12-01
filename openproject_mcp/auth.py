@@ -9,6 +9,9 @@ API key -- to anyone who can reach the port, so they require a client key:
 Clients send one of the keys as ``Authorization: Bearer <key>`` or as an
 ``X-API-Key: <key>`` header. Requests without a valid key get HTTP 401.
 
+One route is open without a key: ``GET /health`` (health.py), the liveness
+probe, which reveals nothing but "up".
+
 Without MCP_API_KEYS the network transports refuse to start, unless
 MCP_ALLOW_UNAUTHENTICATED=1 is set explicitly (local testing, or a hosting
 platform that already authenticates users in front of the server).
@@ -21,6 +24,8 @@ import os
 from starlette.middleware import Middleware
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from openproject_mcp.health import HEALTH_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +78,15 @@ def extract_bearer_token(auth_header: str | None) -> str | None:
     return token.strip()
 
 
+def _is_health_probe(scope: Scope) -> bool:
+    """Exactly ``GET``/``HEAD /health``: nothing else is let through without a key."""
+    return (
+        scope["type"] == "http"
+        and scope.get("path") == HEALTH_PATH
+        and scope.get("method") in ("GET", "HEAD")
+    )
+
+
 class APIKeyMiddleware:
     """ASGI middleware rejecting HTTP requests without a valid client API key.
 
@@ -84,7 +98,7 @@ class APIKeyMiddleware:
         self.auth = auth
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "lifespan":
+        if scope["type"] == "lifespan" or _is_health_probe(scope):
             await self.app(scope, receive, send)
             return
 

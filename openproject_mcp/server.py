@@ -29,6 +29,7 @@ if sys.version_info < (3, 11):
     fastmcp.utilities.types.get_type_hints = typing_extensions.get_type_hints  # type: ignore[attr-defined]
 
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.health import HEALTH_PATH, health
 from openproject_mcp.settings import Settings, get_settings
 from openproject_mcp.version import __version__
 
@@ -102,6 +103,9 @@ mcp = FastMCP(
     version=__version__,  # serverInfo.version, as `op-mcp --version` prints it
     lifespan=_lifespan,
 )
+
+# GET /health on the network transports (the Docker HEALTHCHECK); see health.py.
+mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)(health)
 
 
 # Importing a tool module registers its tools (the @mcp.tool decorators), and

@@ -46,7 +46,7 @@ are accepted under the [MIT License](LICENSE).
 5. **Keep it up to date** by merging `main` into your branch. Don't rebase or
    force-push a branch others have pulled.
 6. **CI must pass**: lint, format, types, unit tests on Python 3.10, 3.11 and
-   3.12, and, when the PR touches `openproject_mcp/` or the dependencies, the integration
+   3.12, the Docker image checks, and, when the PR touches `openproject_mcp/` or the dependencies, the integration
    tests against every supported OpenProject version.
 7. **Pull requests are merged with a merge commit**, not squashed or rebased,
    so each commit and its message stay in the history (and
@@ -100,6 +100,7 @@ Tools take flat parameters (`Annotated[..., Field(...)]`), register with
 | Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 14–17 instances. |
 | MCP end to end | `tests/test_mcp_e2e.py` | The full path through an in-memory MCP client. |
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |
+| Docker image | `tests/test_docker_image.py` (skipped unless `OP_MCP_IMAGE` is set) | The built image: non-root, HTTP with a healthcheck, authentication. `docker build -t op-mcp:dev . && OP_MCP_IMAGE=op-mcp:dev uv run pytest tests/test_docker_image.py`; CI builds and checks the image on every PR. |
 
 Run the integration tests locally with Docker (see the
 [README](README.md#integration-tests-against-a-disposable-openproject) for more

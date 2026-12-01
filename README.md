@@ -164,6 +164,35 @@ To run from a clone instead, use `"command": "uv"` with `"args": ["run", "--dire
 
 If the client can't find `uvx` (desktop apps don't always see your shell's `PATH`), give its full path as `"command"` (`which uvx`, or `where uvx` on Windows). If it fails to connect, check the URL and API key, and run the same command in a terminal: it prints the reason.
 
+### Docker (HTTP server)
+
+The image runs `op-mcp --transport http` on port 8000 as a non-root user, with the dependencies from `uv.lock`. Build it from a clone and run it with your OpenProject settings and at least one client key:
+
+```bash
+docker build -t op-mcp .
+docker run -d --name op-mcp -p 8000:8000 \
+  -e OPENPROJECT_URL=https://your-instance.openproject.com \
+  -e OPENPROJECT_API_KEY=your-api-key \
+  -e MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob" \
+  op-mcp
+```
+
+Or keep the settings in a file and pass `--env-file op-mcp.env` in place of the three `-e` options. Docker reads that file literally: one `KEY=value` per line, no quotes and no `export` (quotes would become part of the value, and a quoted client key would never match):
+
+```env
+OPENPROJECT_URL=https://your-instance.openproject.com
+OPENPROJECT_API_KEY=your-api-key
+MCP_API_KEYS=key-for-alice:Alice,key-for-bob:Bob
+```
+
+ MCP clients connect to `http://your-server:8000/mcp` with `Authorization: Bearer key-for-alice` (see "Connecting an MCP client" above). Without `MCP_API_KEYS` the container exits with "Refusing to start without authentication".
+
+- **Health:** `GET /health` answers `{"status":"ok"}` without a client key, and the image's `HEALTHCHECK` uses it, so `docker ps` shows `healthy`. It checks that the server is up, not that OpenProject is reachable (the `test_connection` tool does that).
+- **Port:** to publish on another host port, change only `-p`, e.g. `-p 9000:8000`. To change the port inside the container, set `-e MCP_HTTP_PORT=9000` and publish that port, `-p 9000:9000`; the healthcheck follows the variable.
+- **Arguments:** anything after the image name replaces the default `--transport http`; without it the server would start on stdio and exit at once. Prefer the environment variables (`MCP_HTTP_PORT`, `LOG_LEVEL`, ...) to arguments.
+- **TLS:** the server speaks plain HTTP; put it behind a reverse proxy that terminates HTTPS when clients reach it over a network.
+- Published images on GHCR come with [#50](https://github.com/LS-Instruments/openproject-mcp-server/issues/50).
+
 ### Cloud deployment (FastMCP Cloud) ☁️
 
 Deploy to FastMCP Cloud for centralized access across your organization. This eliminates the need for each user to install Python and run the server locally.

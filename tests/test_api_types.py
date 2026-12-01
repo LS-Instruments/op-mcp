@@ -49,7 +49,7 @@ def _check(value, hint, path):
         assert isinstance(value, dict), f"{path}: expected an object, got {value!r}"
         hints = get_type_hints(origin or hint)
         if origin is not None:  # a generic like Collection[WorkPackage]: bind T
-            bound = dict(zip(origin.__parameters__, args))
+            bound = dict(zip(origin.__parameters__, args, strict=True))
             hints = {k: _bind(v, bound) for k, v in hints.items()}
         return 1 + sum(
             _check(value[k], hints[k], f"{path}.{k}") for k in hints if k in value

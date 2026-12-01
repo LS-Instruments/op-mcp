@@ -198,7 +198,8 @@ async def test_version_visible_to_non_admin_keys(
     visible = bool(root.get("coreVersion"))
     warnings.warn(
         f"OpenProject {openproject_target.core_version}: coreVersion "
-        f"{'IS' if visible else 'is NOT'} visible to a non-admin API key"
+        f"{'IS' if visible else 'is NOT'} visible to a non-admin API key",
+        stacklevel=1,
     )
 
     monkeypatch.setattr(server, "_client", client)

@@ -24,8 +24,9 @@ if sys.version_info < (3, 11):
     import fastmcp.utilities.types
     import typing_extensions
 
-    setattr(fastmcp.tools.tool, "get_type_hints", typing_extensions.get_type_hints)
-    setattr(fastmcp.utilities.types, "get_type_hints", typing_extensions.get_type_hints)
+    # FastMCP doesn't export the name, hence the ignore (mypy --strict).
+    fastmcp.tools.tool.get_type_hints = typing_extensions.get_type_hints  # type: ignore[attr-defined]
+    fastmcp.utilities.types.get_type_hints = typing_extensions.get_type_hints  # type: ignore[attr-defined]
 
 from src.client import OpenProjectClient
 from src.settings import Settings, get_settings

@@ -63,8 +63,8 @@ target-version = "py310"
 
 [tool.ruff.lint]
 # Blocking in CI. E4/E7/E9 + F: pyflakes and core pycodestyle (bugs, dead code);
-# I: sorted imports; UP: pyupgrade for Python 3.10+ (#46).
-select = ["E4", "E7", "E9", "F", "I", "UP"]
+# I: sorted imports; UP: pyupgrade for Python 3.10+; B: bugbear (#46).
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 # Tool modules are imported for their registration side effects.

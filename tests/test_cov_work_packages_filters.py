@@ -229,15 +229,20 @@ async def test_list_validation_errors_do_not_call_api(client, kwargs, message):
     assert client.calls == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="percentage range bounds are only checked against 0-100 when one bound is given",
+@pytest.mark.parametrize(
+    "bounds,named",
+    [
+        ((-10, 50), "percentage_done_min"),
+        ((20, 150), "percentage_done_max"),
+        ((-5, 101), "percentage_done_min"),
+    ],
 )
-@pytest.mark.parametrize("bounds", [(-10, 50), (20, 150)])
-async def test_percentage_range_out_of_bounds_is_rejected(client, bounds):
+async def test_percentage_range_out_of_bounds_is_rejected(client, bounds, named):
+    """Both bounds are checked against 0-100 when both are given (#92)."""
     low, high = bounds
     result = await wp.list_work_packages.fn(percentage_done_min=low, percentage_done_max=high)
     assert result.startswith("❌ Error:")
+    assert f"{named} must be between 0 and 100" in result
     assert client.calls == []
 
 

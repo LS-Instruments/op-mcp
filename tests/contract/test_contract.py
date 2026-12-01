@@ -38,9 +38,10 @@ def version(request):
 
 
 def test_fixtures_exist_for_every_supported_major():
-    assert [int(v) for v in VERSIONS] == list(
-        range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1)
-    ) or VERSIONS, "no contract fixtures recorded"
+    supported = list(range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1))
+    assert [int(v) for v in VERSIONS] == supported, (
+        "record fixtures for every supported major (Record contract fixtures workflow)"
+    )
 
 
 def test_recorded_version_matches_directory(version):

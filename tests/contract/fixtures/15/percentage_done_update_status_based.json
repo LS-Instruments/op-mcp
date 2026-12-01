@@ -1,0 +1,14 @@
+{
+ "body": {
+  "_embedded": {
+   "details": {
+    "attribute": "percentageDone"
+   }
+  },
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyIsReadOnly",
+  "message": "% Complete was attempted to be written but is not writable."
+ },
+ "coreVersion": "15.5.1",
+ "status": 422
+}

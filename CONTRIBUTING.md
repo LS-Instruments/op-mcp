@@ -39,7 +39,7 @@ are accepted under the [MIT License](LICENSE).
    The summary says what changes; the body says why, and what someone reading
    the history needs to know. Each commit should pass the checks.
 4. **Open the pull request** against `main` of
-   `LS-Instruments/openproject-mcp-server` (from a fork if you can't push
+   `LS-Instruments/op-mcp` (from a fork if you can't push
    branches here). Use the main commit's subject as the title, and put
    `Closes #<issue>` in the description, with what changed, why, and how you
    checked it.
@@ -179,7 +179,7 @@ publishes. Pull requests that change `release.yml` do the same dry run.
 
 - **PyPI**, by an account that will own the project: add a *pending* Trusted
   Publisher at <https://pypi.org/manage/account/publishing/> with project name
-  `op-mcp`, owner `LS-Instruments`, repository `openproject-mcp-server`,
+  `op-mcp`, owner `LS-Instruments`, repository `op-mcp`,
   workflow `release.yml` and environment `pypi`. The first upload creates the
   project; no API token is ever stored.
 - **GitHub environment `pypi`** (Settings → Environments; it is created on the

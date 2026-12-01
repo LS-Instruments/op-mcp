@@ -254,4 +254,4 @@ Cho tôi xem các task trong sprint 5                     → list_sprint_work_p
 4. **Time entry activities:** configured per instance and project; always look them up with `list_time_entry_activities`.
 5. **Permissions:** news, memberships and logging time for others need project permissions.
 
-Found a bug? Open an issue: https://github.com/LS-Instruments/openproject-mcp-server/issues
+Found a bug? Open an issue: https://github.com/LS-Instruments/op-mcp/issues

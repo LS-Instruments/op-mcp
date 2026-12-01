@@ -38,7 +38,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM ${PYTHON_IMAGE}
 LABEL org.opencontainers.image.title="op-mcp" \
       org.opencontainers.image.description="OpenProject MCP server (HTTP transport)" \
-      org.opencontainers.image.source="https://github.com/LS-Instruments/openproject-mcp-server" \
+      org.opencontainers.image.source="https://github.com/LS-Instruments/op-mcp" \
       org.opencontainers.image.licenses="MIT"
 # A fixed numeric UID, so platforms that require a non-root user
 # (e.g. Kubernetes runAsNonRoot) can verify it.
@@ -57,7 +57,9 @@ USER 10001:10001
 EXPOSE 8000
 # Liveness only: does not contact OpenProject (see openproject_mcp/health.py).
 # Follows MCP_HTTP_PORT, so change the port with that variable, not --port.
+# Ignores http_proxy & co. (ProxyHandler({})): the probe is local, and a
+# corporate proxy set in the container must not make a working server unhealthy.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('MCP_HTTP_PORT', '8000') + '/health', timeout=4)"]
+    CMD ["python", "-c", "import os, urllib.request as u; u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:' + os.environ.get('MCP_HTTP_PORT', '8000') + '/health', timeout=4)"]
 ENTRYPOINT ["op-mcp"]
 CMD ["--transport", "http"]

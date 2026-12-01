@@ -3,11 +3,12 @@
 OpenProject MCP Server - SSE Transport Entry Point
 
 This is the entry point for SSE transport (FastMCP Cloud).
-FastMCP-based implementation with automatic tool registration.
+Requires client API keys (MCP_API_KEYS); see src/auth.py.
 """
 
 from src.server import mcp
+from src.auth import network_transport_middleware
 
 if __name__ == "__main__":
-    # Run with SSE transport (for FastMCP Cloud deployment)
-    mcp.run(transport="sse")
+    # Exits with a clear message if no keys are configured (unless explicitly allowed).
+    mcp.run(transport="sse", middleware=network_transport_middleware())

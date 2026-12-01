@@ -3,6 +3,18 @@
 from typing import List, Dict, Optional
 
 
+def assignee_label(links: Dict) -> str:
+    """Assignee name from a work package's _links, or "Unassigned".
+
+    OpenProject marks an unassigned work package with an assignee link whose
+    href is null, so a present link alone doesn't mean someone is assigned (#77).
+    """
+    assignee = links.get("assignee") or {}
+    if not assignee.get("href"):
+        return "Unassigned"
+    return assignee.get("title") or "Unknown"
+
+
 def format_project_label(project: Dict) -> str:
     """One-line project label: bold name plus ID and identifier."""
     label = f"**{project.get('name', 'Unnamed')}** (ID: {project.get('id')}"
@@ -148,13 +160,7 @@ def format_work_package_list(
                 priority_display = priority_name
             text += f"  Priority: {priority_display}\n"
 
-        # Assignee is in _links
-        assignee_link = links.get("assignee")
-        if assignee_link:
-            assignee_name = assignee_link.get("title", "Unknown")
-            text += f"  Assignee: {assignee_name}\n"
-        else:
-            text += "  Assignee: Unassigned\n"
+        text += f"  Assignee: {assignee_label(links)}\n"
 
         # Date fields with enhanced display for overdue/due soon
         if wp.get('startDate'):
@@ -221,13 +227,7 @@ def format_work_package_detail(wp: Dict) -> str:
             f"(ID: {_id_from_href(project_link['href'])})\n"
         )
 
-    # Assignee is in _links
-    assignee_link = links.get("assignee")
-    if assignee_link and assignee_link.get("href"):
-        assignee_name = assignee_link.get("title", "Unknown")
-        text += f"**Assignee**: {assignee_name}\n"
-    else:
-        text += "**Assignee**: Unassigned\n"
+    text += f"**Assignee**: {assignee_label(links)}\n"
 
     # Parent and version are in _links (href is null when unset)
     parent_link = links.get("parent") or {}

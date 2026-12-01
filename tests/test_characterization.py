@@ -63,7 +63,7 @@ def fake_client(monkeypatch):
 
 
 EXPECTED = {
-    'list_work_packages': '✅ Found 2 work package(s):\n\n### 🔄 #101: Calibrate laser module\n**Status**: In progress\n  Type: Task\n  Priority: 🟠 High\n  Assignee: Ada Lovelace\n  Start: 2026-11-02\n  Due: 2026-11-20\n\n### 📋 #102: Write release notes\n**Status**: New\n  Type: Feature\n  Priority: Normal\n  Assignee: Unknown\n\n',
+    'list_work_packages': '✅ Found 2 work package(s):\n\n### 🔄 #101: Calibrate laser module\n**Status**: In progress\n  Type: Task\n  Priority: 🟠 High\n  Assignee: Ada Lovelace\n  Start: 2026-11-02\n  Due: 2026-11-20\n\n### 📋 #102: Write release notes\n**Status**: New\n  Type: Feature\n  Priority: Normal\n  Assignee: Unassigned\n\n',
     'list_projects': '✅ Found 2 project(s):\n\n- **CS Tasks** (ID: 98, identifier: tasks)\n  Status: Active\n  Description: Customer service tasks...\n\n- **Tasks** (ID: 465, identifier: tasks-2)\n  Status: Active\n\n',
     'get_project': '✅ Project #98\n\n**Name**: CS Tasks\n**Identifier**: tasks\n**Status**: Active\n**Public**: No\n\n**Description**:\nCustomer service tasks\n\n**Created**: 2025-01-01T00:00:00Z\n**Updated**: 2026-11-01T00:00:00Z\n',
     'list_statuses': '✅ **Available Work Package Statuses:**\n\n- **New** (ID: 1)\n  Position: 1\n  ✓ Default status\n- **In progress** (ID: 7)\n  Position: 7\n- **Closed** (ID: 13)\n  Position: 13\n  ✓ Closed status\n',
@@ -74,9 +74,6 @@ EXPECTED = {
     'list_versions': '✅ **Versions for Project #98 (1):**\n\n**Version 1** (ID: 181)\n  Description: First release\n  Start: 2026-01-01\n  End: 2026-12-31\n  Status: open\n\n',
 }
 
-
-# Known quirk, pinned as-is: an unassigned work package (assignee link with
-# href null) is shown as "Assignee: Unknown" instead of "Unassigned".
 
 CALLS = {
     'list_work_packages': lambda: wp.list_work_packages.fn(project_id=98),

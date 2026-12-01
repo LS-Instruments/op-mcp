@@ -7,7 +7,8 @@ import pytest
 from pydantic import ValidationError
 
 from src.tools import attachments
-from src.tools.attachments import UploadAttachmentInput, _format_attachment, _looks_like_text
+from src.tools.attachments import _format_attachment, _looks_like_text
+from tool_args import validate_args
 
 
 class _Client:
@@ -24,7 +25,10 @@ class _Client:
 
 
 def test_upload_input_defaults():
-    model = UploadAttachmentInput(work_package_id=1024, file_path="/tmp/report.pdf", description="Monthly report")
+    model = validate_args(
+        attachments.upload_attachment,
+        work_package_id=1024, file_path="/tmp/report.pdf", description="Monthly report",
+    )
     assert model.model_dump() == {
         "work_package_id": 1024,
         "file_path": "/tmp/report.pdf",
@@ -44,7 +48,7 @@ def test_upload_input_defaults():
 )
 def test_upload_input_rejects_invalid(kwargs):
     with pytest.raises(ValidationError):
-        UploadAttachmentInput(**kwargs)
+        validate_args(attachments.upload_attachment, **kwargs)
 
 
 def test_format_attachment():
@@ -118,7 +122,7 @@ async def test_upload_missing_file(monkeypatch, tmp_path):
     monkeypatch.setattr(attachments, "get_client", lambda: client)
     missing = tmp_path / "nope.txt"
     result = await attachments.upload_attachment.fn(
-        input=UploadAttachmentInput(work_package_id=7, file_path=str(missing))
+        work_package_id=7, file_path=str(missing)
     )
     assert result.startswith("❌") and f"File not found: {missing}" in result
     assert client.uploads == []
@@ -130,7 +134,7 @@ async def test_upload_sends_file(monkeypatch, tmp_path):
     local = tmp_path / "local.txt"
     local.write_bytes(b"data")
     result = await attachments.upload_attachment.fn(
-        input=UploadAttachmentInput(work_package_id=7, file_path=str(local), file_name="notes.csv", description="d")
+        work_package_id=7, file_path=str(local), file_name="notes.csv", description="d"
     )
     assert "uploaded successfully" in result
     assert client.uploads == [

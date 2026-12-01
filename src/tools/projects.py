@@ -4,7 +4,6 @@ import json
 from typing import Annotated, Optional, Union
 from src.server import mcp, get_client
 from pydantic import Field
-from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
 from src.utils.formatting import (
     format_project_list,
@@ -186,42 +185,16 @@ async def get_project(
         return f"❌ Failed to get project: {str(e)}"
 
 
-class CreateProjectInput(CoercibleModel):
-    """Input model for creating projects."""
-    name: str = Field(..., description="Project name", min_length=1, max_length=255)
-    identifier: str = Field(..., description="Project identifier (lowercase, no spaces)", min_length=1, max_length=100)
-    description: Optional[str] = Field(None, description="Project description")
-    public: Optional[bool] = Field(None, description="Whether project is public")
-    status: Optional[str] = Field(None, description="Project status")
-    parent_id: Optional[int] = Field(None, description="Parent project ID for sub-projects", gt=0)
-
-
-class AddSubprojectInput(CoercibleModel):
-    """Input model for adding subprojects."""
-    parent_id: int = Field(..., description="Parent project ID", gt=0)
-    name: str = Field(..., description="Subproject name", min_length=1, max_length=255)
-    identifier: str = Field(..., description="Subproject identifier (lowercase, no spaces)", min_length=1, max_length=100)
-    description: Optional[str] = Field(None, description="Subproject description")
-    public: Optional[bool] = Field(None, description="Whether subproject is public")
-
-
-class UpdateProjectInput(CoercibleModel):
-    """Input model for updating projects."""
-    project_id: int = Field(..., description="Project ID to update", gt=0)
-    name: Optional[str] = Field(None, description="New project name", min_length=1, max_length=255)
-    identifier: Optional[str] = Field(None, description="New project identifier", min_length=1, max_length=100)
-    description: Optional[str] = Field(None, description="New project description")
-    public: Optional[bool] = Field(None, description="Whether project is public")
-    status: Optional[str] = Field(None, description="New project status")
-    parent_id: Optional[int] = Field(None, description="New parent project ID", gt=0)
-
-
 @mcp.tool
-async def create_project(input: CreateProjectInput) -> str:
+async def create_project(
+    name: Annotated[str, Field(description="Project name", min_length=1, max_length=255)],
+    identifier: Annotated[str, Field(description="Project identifier (lowercase, no spaces)", min_length=1, max_length=100)],
+    description: Annotated[Optional[str], Field(description="Project description")] = None,
+    public: Annotated[Optional[bool], Field(description="Whether project is public")] = None,
+    status: Annotated[Optional[str], Field(description="Project status")] = None,
+    parent_id: Annotated[Optional[int], Field(description="Parent project ID for sub-projects", gt=0)] = None,
+) -> str:
     """Create a new project.
-
-    Args:
-        input: Project data including name, identifier, and optional fields
 
     Returns:
         Success message with created project details
@@ -238,18 +211,18 @@ async def create_project(input: CreateProjectInput) -> str:
         client = get_client()
 
         data = {
-            "name": input.name,
-            "identifier": input.identifier,
+            "name": name,
+            "identifier": identifier,
         }
 
-        if input.description is not None:
-            data["description"] = input.description
-        if input.public is not None:
-            data["public"] = input.public
-        if input.status is not None:
-            data["status"] = input.status
-        if input.parent_id is not None:
-            data["parent_id"] = input.parent_id
+        if description is not None:
+            data["description"] = description
+        if public is not None:
+            data["public"] = public
+        if status is not None:
+            data["status"] = status
+        if parent_id is not None:
+            data["parent_id"] = parent_id
 
         result = await client.create_project(data)
 
@@ -267,14 +240,17 @@ async def create_project(input: CreateProjectInput) -> str:
 
 
 @mcp.tool
-async def add_subproject(input: AddSubprojectInput) -> str:
+async def add_subproject(
+    parent_id: Annotated[int, Field(description="Parent project ID", gt=0)],
+    name: Annotated[str, Field(description="Subproject name", min_length=1, max_length=255)],
+    identifier: Annotated[str, Field(description="Subproject identifier (lowercase, no spaces)", min_length=1, max_length=100)],
+    description: Annotated[Optional[str], Field(description="Subproject description")] = None,
+    public: Annotated[Optional[bool], Field(description="Whether subproject is public")] = None,
+) -> str:
     """Add a subproject to an existing project.
 
     This is a convenient wrapper around create_project that makes it easier to create
     subprojects with proper parent-child relationships.
-
-    Args:
-        input: Subproject data including parent_id, name, identifier, and optional fields
 
     Returns:
         Success message with created subproject and parent project details
@@ -293,23 +269,23 @@ async def add_subproject(input: AddSubprojectInput) -> str:
 
         # Validate parent project exists and is active
         try:
-            parent_project = await client.get_project(input.parent_id)
+            parent_project = await client.get_project(parent_id)
             if not parent_project.get('active', False):
-                return format_error(f"Parent project #{input.parent_id} is not active")
+                return format_error(f"Parent project #{parent_id} is not active")
         except Exception as e:
-            return format_error(f"Parent project #{input.parent_id} not found or inaccessible: {str(e)}")
+            return format_error(f"Parent project #{parent_id} not found or inaccessible: {str(e)}")
 
         # Create subproject with parent_id
         data = {
-            "name": input.name,
-            "identifier": input.identifier,
-            "parent_id": input.parent_id,
+            "name": name,
+            "identifier": identifier,
+            "parent_id": parent_id,
         }
 
-        if input.description is not None:
-            data["description"] = input.description
-        if input.public is not None:
-            data["public"] = input.public
+        if description is not None:
+            data["description"] = description
+        if public is not None:
+            data["public"] = public
 
         result = await client.create_project(data)
 
@@ -319,7 +295,7 @@ async def add_subproject(input: AddSubprojectInput) -> str:
         text += f"**Subproject ID**: #{result.get('id', 'N/A')}\n"
         text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
         text += f"**Public**: {'Yes' if result.get('public') else 'No'}\n"
-        text += f"\n**Parent Project**: {parent_project.get('name', 'N/A')} (ID: #{input.parent_id})\n"
+        text += f"\n**Parent Project**: {parent_project.get('name', 'N/A')} (ID: #{parent_id})\n"
 
         return text
 
@@ -375,11 +351,16 @@ async def get_subprojects(parent_id: int) -> str:
 
 
 @mcp.tool
-async def update_project(input: UpdateProjectInput) -> str:
+async def update_project(
+    project_id: Annotated[int, Field(description="Project ID to update", gt=0)],
+    name: Annotated[Optional[str], Field(description="New project name", min_length=1, max_length=255)] = None,
+    identifier: Annotated[Optional[str], Field(description="New project identifier", min_length=1, max_length=100)] = None,
+    description: Annotated[Optional[str], Field(description="New project description")] = None,
+    public: Annotated[Optional[bool], Field(description="Whether project is public")] = None,
+    status: Annotated[Optional[str], Field(description="New project status")] = None,
+    parent_id: Annotated[Optional[int], Field(description="New parent project ID", gt=0)] = None,
+) -> str:
     """Update an existing project.
-
-    Args:
-        input: Project update data including project_id and fields to update
 
     Returns:
         Success message with updated project details
@@ -389,25 +370,25 @@ async def update_project(input: UpdateProjectInput) -> str:
 
         update_data = {}
 
-        if input.name is not None:
-            update_data["name"] = input.name
-        if input.identifier is not None:
-            update_data["identifier"] = input.identifier
-        if input.description is not None:
-            update_data["description"] = input.description
-        if input.public is not None:
-            update_data["public"] = input.public
-        if input.status is not None:
-            update_data["status"] = input.status
-        if input.parent_id is not None:
-            update_data["parent_id"] = input.parent_id
+        if name is not None:
+            update_data["name"] = name
+        if identifier is not None:
+            update_data["identifier"] = identifier
+        if description is not None:
+            update_data["description"] = description
+        if public is not None:
+            update_data["public"] = public
+        if status is not None:
+            update_data["status"] = status
+        if parent_id is not None:
+            update_data["parent_id"] = parent_id
 
         if not update_data:
             return format_error("No fields provided to update")
 
-        result = await client.update_project(input.project_id, update_data)
+        result = await client.update_project(project_id, update_data)
 
-        text = format_success(f"Project #{input.project_id} updated successfully!\n\n")
+        text = format_success(f"Project #{project_id} updated successfully!\n\n")
         text += f"**Name**: {result.get('name', 'N/A')}\n"
         text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
         text += f"**Public**: {'Yes' if result.get('public') else 'No'}\n"

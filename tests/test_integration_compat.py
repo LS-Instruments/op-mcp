@@ -15,15 +15,12 @@ import pytest
 
 from src.server import get_client
 from src.tools.relations import (
-    CreateRelationInput,
     create_work_package_relation,
     list_work_package_relations,
 )
 from src.tools.connection import test_connection as connection_tool
 from src.tools.sprints import list_sprints
 from src.tools.time_entries import (
-    CreateTimeEntryInput,
-    UpdateTimeEntryInput,
     create_time_entry,
     list_time_entries,
     list_time_entry_activities,
@@ -79,9 +76,7 @@ async def test_list_time_entries_filtered_by_work_package(openproject_target):
         if not activities:
             pytest.skip("no time-entry activities in this project")
         created = await create_time_entry.fn(
-            input=CreateTimeEntryInput(
-                work_package_id=wp, hours=1.5, spent_on="2026-09-01", activity_id=activities[0]
-            )
+            work_package_id=wp, hours=1.5, spent_on="2026-09-01", activity_id=activities[0]
         )
         assert "created successfully" in created.lower(), created
 
@@ -102,16 +97,14 @@ async def test_time_entry_activity_is_stored(openproject_target):
         first, second = activities[-1], activities[-2]  # avoid the default (usually first)
 
         created = await create_time_entry.fn(
-            input=CreateTimeEntryInput(
-                work_package_id=wp, hours=1, spent_on="2026-09-01", activity_id=first
-            )
+            work_package_id=wp, hours=1, spent_on="2026-09-01", activity_id=first
         )
         assert "created successfully" in created.lower(), created
         entry_id = _id(created)
         assert await _activity_of(entry_id) == first
 
         updated = await update_time_entry.fn(
-            input=UpdateTimeEntryInput(time_entry_id=entry_id, activity_id=second)
+            time_entry_id=entry_id, activity_id=second
         )
         assert "❌" not in updated, updated
         assert await _activity_of(entry_id) == second
@@ -143,7 +136,7 @@ async def test_list_relations_of_work_package(openproject_target):
     b = await _new_wp(openproject_target, "[compat] relation b")
     try:
         created = await create_work_package_relation.fn(
-            input=CreateRelationInput(from_id=b, to_id=a, type="follows")
+            from_id=b, to_id=a, type="follows"
         )
         assert "❌" not in created, created
 

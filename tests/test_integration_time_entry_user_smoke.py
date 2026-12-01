@@ -15,7 +15,7 @@ import pytest
 
 from src.server import get_client
 from src.tools.work_packages import create_work_package, delete_work_package
-from src.tools.time_entries import create_time_entry, CreateTimeEntryInput
+from src.tools.time_entries import create_time_entry
 
 pytestmark = pytest.mark.integration
 
@@ -56,13 +56,11 @@ async def test_create_time_entry_attributes_to_user(openproject_target):
         )
 
         res = await create_time_entry.fn(
-            input=CreateTimeEntryInput(
-                work_package_id=wp,
+            work_package_id=wp,
                 hours=1,
                 spent_on="2026-09-01",
                 activity_id=activity_id,
-                user_id=my_id,
-            )
+                user_id=my_id
         )
         assert "created successfully" in res.lower(), res
 

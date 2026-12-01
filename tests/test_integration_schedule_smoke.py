@@ -20,7 +20,7 @@ from src.tools.work_packages import (
     update_work_package,
     delete_work_package,
 )
-from src.tools.relations import create_work_package_relation, CreateRelationInput
+from src.tools.relations import create_work_package_relation
 
 pytestmark = pytest.mark.integration
 
@@ -44,7 +44,7 @@ async def test_schedule_manually_pins_date_past_relation(openproject_target):
         # A finishes 2026-09-30; make B follow A, so B is scheduled after A.
         await update(work_package_id=a, start_date="2026-09-01", due_date="2026-09-30")
         rel = await relate(
-            input=CreateRelationInput(from_id=b, to_id=a, type="follows")
+            from_id=b, to_id=a, type="follows"
         )
         assert "❌" not in rel, rel
 

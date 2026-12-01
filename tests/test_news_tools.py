@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from src.tools import news as news_module
-from src.tools.news import CreateNewsInput, UpdateNewsInput
+from tool_args import validate_args
 from src.utils.formatting import format_news_detail, format_news_list
 
 
@@ -76,7 +76,7 @@ def use_client(monkeypatch):
 
 
 # ------------------------------------------------------------------
-# Input models
+# Tool arguments (validated from the flat tool signatures, #36)
 # ------------------------------------------------------------------
 
 _VALID_CREATE = {
@@ -88,14 +88,15 @@ _VALID_CREATE = {
 
 
 def test_create_input_accepts_valid_data():
-    model = CreateNewsInput(**_VALID_CREATE)
+    model = validate_args(news_module.create_news, **_VALID_CREATE)
     assert model.project_id == 1
     assert model.title == "Test News"
     assert model.description.startswith("# Test")
 
 
 def test_create_input_accepts_max_length_title():
-    assert len(CreateNewsInput(**{**_VALID_CREATE, "title": "A" * 255}).title) == 255
+    long_title = {**_VALID_CREATE, "title": "A" * 255}
+    assert len(validate_args(news_module.create_news, **long_title).title) == 255
 
 
 @pytest.mark.parametrize(
@@ -112,11 +113,11 @@ def test_create_input_accepts_max_length_title():
 def test_create_input_rejects_invalid_data(overrides):
     data = {k: v for k, v in {**_VALID_CREATE, **overrides}.items() if v is not None}
     with pytest.raises(ValidationError):
-        CreateNewsInput(**data)
+        validate_args(news_module.create_news, **data)
 
 
 def test_update_input_allows_partial_updates():
-    model = UpdateNewsInput(news_id=10, description="New description only")
+    model = validate_args(news_module.update_news, news_id=10, description="New description only")
     assert model.news_id == 10
     assert model.title is None
     assert model.summary is None
@@ -135,7 +136,7 @@ def test_update_input_allows_partial_updates():
 )
 def test_update_input_rejects_invalid_data(data):
     with pytest.raises(ValidationError):
-        UpdateNewsInput(**data)
+        validate_args(news_module.update_news, **data)
 
 
 # ------------------------------------------------------------------
@@ -244,8 +245,8 @@ async def test_create_news_sends_fields_and_reports_id(use_client):
     client = use_client(_FakeClient())
 
     result = await news_module.create_news.fn(
-        input=CreateNewsInput(project_id=1, title="New News Entry",
-                              summary="Summary", description="Content")
+        project_id=1, title="New News Entry",
+                              summary="Summary", description="Content"
     )
 
     assert result.startswith("✅ News entry created successfully!")
@@ -272,7 +273,7 @@ async def test_update_news_sends_only_provided_fields(use_client):
     client = use_client(_FakeClient())
 
     result = await news_module.update_news.fn(
-        input=UpdateNewsInput(news_id=5, title="Updated Title")
+        news_id=5, title="Updated Title"
     )
 
     assert result.startswith("✅ News entry #5 updated successfully!")
@@ -285,7 +286,7 @@ async def test_update_news_shows_summary_when_updated(use_client):
     use_client(_FakeClient())
 
     result = await news_module.update_news.fn(
-        input=UpdateNewsInput(news_id=5, summary="New summary")
+        news_id=5, summary="New summary"
     )
 
     assert "**Summary**: New summary..." in result
@@ -294,7 +295,7 @@ async def test_update_news_shows_summary_when_updated(use_client):
 async def test_update_news_without_fields_is_rejected_before_calling_api(use_client):
     client = use_client(_FakeClient())
 
-    result = await news_module.update_news.fn(input=UpdateNewsInput(news_id=5))
+    result = await news_module.update_news.fn(news_id=5)
 
     assert result.startswith("❌ Error: No fields provided to update.")
     assert client.calls == []
@@ -309,17 +310,14 @@ async def test_delete_news(use_client):
     assert client.calls == [("delete_news", (5,), {})]
 
 
-_CREATE = CreateNewsInput(**_VALID_CREATE)
-
-
 @pytest.mark.parametrize(
     "call, prefix",
     [
         pytest.param(lambda: news_module.list_news.fn(), "Failed to list news", id="list"),
         pytest.param(lambda: news_module.get_news.fn(news_id=5), "Failed to get news entry", id="get"),
-        pytest.param(lambda: news_module.create_news.fn(input=_CREATE), "Failed to create news", id="create"),
+        pytest.param(lambda: news_module.create_news.fn(**_VALID_CREATE), "Failed to create news", id="create"),
         pytest.param(
-            lambda: news_module.update_news.fn(input=UpdateNewsInput(news_id=5, title="t")),
+            lambda: news_module.update_news.fn(news_id=5, title="t"),
             "Failed to update news",
             id="update",
         ),

@@ -1,29 +1,10 @@
 """Membership management tools."""
 
-from typing import Optional, List
+from typing import Annotated, Optional, List
 from pydantic import Field
 from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
-from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
-
-
-class CreateMembershipInput(CoercibleModel):
-    """Input model for creating memberships."""
-    project_id: int = Field(..., description="Project ID", gt=0)
-    user_id: Optional[int] = Field(None, description="User ID (required if group_id not provided)", gt=0)
-    group_id: Optional[int] = Field(None, description="Group ID (required if user_id not provided)", gt=0)
-    role_ids: Optional[List[int]] = Field(None, description="List of role IDs")
-    role_id: Optional[int] = Field(None, description="Single role ID (alternative to role_ids)", gt=0)
-    notification_message: Optional[str] = Field(None, description="Optional notification message")
-
-
-class UpdateMembershipInput(CoercibleModel):
-    """Input model for updating memberships."""
-    membership_id: int = Field(..., description="Membership ID to update", gt=0)
-    role_ids: Optional[List[int]] = Field(None, description="New list of role IDs")
-    role_id: Optional[int] = Field(None, description="Single role ID (alternative to role_ids)", gt=0)
-    notification_message: Optional[str] = Field(None, description="Optional notification message")
 
 
 @mcp.tool
@@ -129,11 +110,15 @@ async def get_membership(membership_id: int) -> str:
 
 
 @mcp.tool
-async def create_membership(input: CreateMembershipInput) -> str:
+async def create_membership(
+    project_id: Annotated[int, Field(description="Project ID", gt=0)],
+    user_id: Annotated[Optional[int], Field(description="User ID (required if group_id not provided)", gt=0)] = None,
+    group_id: Annotated[Optional[int], Field(description="Group ID (required if user_id not provided)", gt=0)] = None,
+    role_ids: Annotated[Optional[List[int]], Field(description="List of role IDs")] = None,
+    role_id: Annotated[Optional[int], Field(description="Single role ID (alternative to role_ids)", gt=0)] = None,
+    notification_message: Annotated[Optional[str], Field(description="Optional notification message")] = None,
+) -> str:
     """Create a new membership (add user/group to project).
-
-    Args:
-        input: Membership data including project_id, user_id/group_id, and role(s)
 
     Returns:
         Success message with created membership details
@@ -148,26 +133,26 @@ async def create_membership(input: CreateMembershipInput) -> str:
     try:
         client = get_client()
 
-        data = {"project_id": input.project_id}
+        data = {"project_id": project_id}
 
         # Add user or group
-        if input.user_id:
-            data["user_id"] = input.user_id
-        elif input.group_id:
-            data["group_id"] = input.group_id
+        if user_id:
+            data["user_id"] = user_id
+        elif group_id:
+            data["group_id"] = group_id
         else:
             return format_error("Either user_id or group_id is required")
 
         # Add roles
-        if input.role_ids:
-            data["role_ids"] = input.role_ids
-        elif input.role_id:
-            data["role_id"] = input.role_id
+        if role_ids:
+            data["role_ids"] = role_ids
+        elif role_id:
+            data["role_id"] = role_id
         else:
             return format_error("Either role_ids or role_id is required")
 
-        if input.notification_message:
-            data["notification_message"] = input.notification_message
+        if notification_message:
+            data["notification_message"] = notification_message
 
         result = await client.create_membership(data)
 
@@ -190,11 +175,13 @@ async def create_membership(input: CreateMembershipInput) -> str:
 
 
 @mcp.tool
-async def update_membership(input: UpdateMembershipInput) -> str:
+async def update_membership(
+    membership_id: Annotated[int, Field(description="Membership ID to update", gt=0)],
+    role_ids: Annotated[Optional[List[int]], Field(description="New list of role IDs")] = None,
+    role_id: Annotated[Optional[int], Field(description="Single role ID (alternative to role_ids)", gt=0)] = None,
+    notification_message: Annotated[Optional[str], Field(description="Optional notification message")] = None,
+) -> str:
     """Update an existing membership (change roles).
-
-    Args:
-        input: Membership update data including membership_id and new role(s)
 
     Returns:
         Success message with updated membership details
@@ -204,20 +191,20 @@ async def update_membership(input: UpdateMembershipInput) -> str:
 
         update_data = {}
 
-        if input.role_ids:
-            update_data["role_ids"] = input.role_ids
-        elif input.role_id:
-            update_data["role_id"] = input.role_id
+        if role_ids:
+            update_data["role_ids"] = role_ids
+        elif role_id:
+            update_data["role_id"] = role_id
 
-        if input.notification_message:
-            update_data["notification_message"] = input.notification_message
+        if notification_message:
+            update_data["notification_message"] = notification_message
 
         if not update_data:
             return format_error("No fields provided to update")
 
-        result = await client.update_membership(input.membership_id, update_data)
+        result = await client.update_membership(membership_id, update_data)
 
-        text = format_success(f"Membership #{input.membership_id} updated successfully!\n\n")
+        text = format_success(f"Membership #{membership_id} updated successfully!\n\n")
 
         embedded = result.get("_embedded", {})
         if "roles" in embedded:

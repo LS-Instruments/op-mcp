@@ -9,8 +9,6 @@ import re
 import pytest
 
 from src.tools.news import (
-    CreateNewsInput,
-    UpdateNewsInput,
     create_news,
     delete_news,
     get_news,
@@ -23,12 +21,10 @@ pytestmark = pytest.mark.integration
 
 async def test_news_create_read_update_delete(openproject_target):
     created = await create_news.fn(
-        input=CreateNewsInput(
-            project_id=openproject_target.project_id,
+        project_id=openproject_target.project_id,
             title="[news-it] Release 2.0",
             summary="Short summary",
-            description="Body with **markdown**",
-        )
+            description="Body with **markdown**"
     )
     match = re.search(r"\*\*ID\*\*: (\d+)", created)  # create_news prints "**ID**: <id>"
     assert match, created
@@ -41,7 +37,7 @@ async def test_news_create_read_update_delete(openproject_target):
         assert "[news-it] Release 2.0" in listed, listed
 
         updated = await update_news.fn(
-            input=UpdateNewsInput(news_id=news_id, title="[news-it] Release 2.0.1")
+            news_id=news_id, title="[news-it] Release 2.0.1"
         )
         assert "❌" not in updated, updated
         assert "[news-it] Release 2.0.1" in await get_news.fn(news_id=news_id)

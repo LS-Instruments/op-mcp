@@ -14,11 +14,9 @@ from src.utils.formatting import (
 )
 
 
-# create_work_package / update_work_package use explicit (flat) parameters rather
-# than a single wrapped Pydantic model. This produces a self-describing object
-# schema and avoids the opaque-parameter encoding that some MCP clients serialize
-# as a JSON string. The other tools keep wrapped models with the CoercibleModel
-# base as a safety net (see src/utils/inputs.py).
+# All tools take explicit (flat) parameters rather than one wrapped Pydantic
+# model: that gives a self-describing schema, and avoids the opaque object
+# parameter that some MCP clients serialize as a JSON string (#1, #36).
 
 
 @mcp.tool

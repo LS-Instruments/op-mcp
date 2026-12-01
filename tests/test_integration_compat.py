@@ -203,8 +203,25 @@ async def test_version_visible_to_non_admin_keys(openproject_instance, openproje
     if not visible:
         assert "not reported to this API key" in result, result
 
-    # Without the version, sprint tools still explain a missing feature (fallback).
+    # A non-admin key can read the API spec (#75), so endpoint detection works...
+    from src import compat
+
+    paths = await compat.api_paths(client)
+    assert paths is not None, "a non-admin key could not read /api/v3/spec.json"
+
+    # ...and sprint tools refuse up front on servers that don't offer sprints.
     sprints_result = await list_sprints.fn()
     version = _version_tuple(openproject_target.core_version)
     if version is not None and version < (17, 3):
-        assert "need OpenProject 17.3 or later" in sprints_result, sprints_result
+        assert "its API doesn't offer them" in sprints_result, sprints_result
+
+
+async def test_spec_lists_sprints_only_from_17_3(openproject_target):
+    """/api/v3/spec.json lists the sprint endpoints exactly on 17.3+ (#75)."""
+    from src import compat
+
+    version = _version_tuple(openproject_target.core_version)
+    if version is None:
+        pytest.skip("server version unknown")
+    offered = await compat.has_endpoint(get_client(), "/api/v3/sprints")
+    assert offered is (version >= (17, 3)), (openproject_target.core_version, offered)

@@ -150,6 +150,15 @@ class OpenProjectClient:
 
         return base_msg
 
+    async def get_api_spec(self) -> Dict:
+        """
+        The server's OpenAPI description (``/api/v3/spec.json``).
+
+        Lists every endpoint this OpenProject offers; used for capability
+        detection (src/compat.py), since ``coreVersion`` is admin-only.
+        """
+        return await self._request("GET", "/spec.json")
+
     async def test_connection(self) -> Dict:
         """Test the API connection and authentication"""
         logger.info("Testing API connection...")

@@ -1336,6 +1336,8 @@ async def list_overdue_work_packages(
         # Format response
         text = f"⚠️ **Overdue Work Packages**: {total} task(s) past due date\n\n"
         text += format_work_package_list(rows, show_days_overdue=True)
+        if total > page_size:  # the list is cut; say so like the other lists (#121)
+            text += f"\n📄 Showing first {page_size} of {total} total\n"
 
         return text
 
@@ -1423,6 +1425,8 @@ async def list_work_packages_due_soon(
         # Format response
         text = f"⏰ **Work Packages Due Soon**: {total} task(s) due in next {days} day(s)\n\n"
         text += format_work_package_list(rows, show_days_until=True)
+        if total > page_size:  # the list is cut; say so like the other lists (#121)
+            text += f"\n📄 Showing first {page_size} of {total} total\n"
 
         return text
 

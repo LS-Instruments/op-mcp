@@ -1,0 +1,240 @@
+name: Release
+
+# Pushing a version tag (v2.1.0, matching the version in pyproject.toml)
+# publishes that version: the wheel and sdist to PyPI with Trusted Publishing
+# (OIDC, no stored token) and the Docker image to GHCR (linux/amd64 and
+# linux/arm64). Everything is built and checked before anything is published.
+#
+# On pull requests that change this workflow, and on manual runs (even one
+# started on a tag), the same build and checks run but nothing is published:
+# a dry run. Only a pushed tag publishes.
+#
+# One-time setup and the release steps: CONTRIBUTING.md, "Releasing" (#50).
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a release half-way through publishing.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/ls-instruments/op-mcp
+
+jobs:
+  build:
+    name: Build and check the package
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # No dependency cache: a release is built from scratch.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(uv version --short)" >> "$GITHUB_OUTPUT"
+
+      - name: The tag must match the version
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match the version in pyproject.toml ($VERSION); tag the release v$VERSION, or change the version first."
+            exit 1
+          fi
+
+      - name: Run the tests
+        run: |
+          uv sync --locked --extra dev
+          uv run pytest --cov=openproject_mcp
+
+      - name: Build the wheel and sdist
+        run: uv build --out-dir dist
+
+      - name: Check the package metadata
+        run: uvx twine check --strict dist/*
+
+      # [tool.hatch.build.targets.sdist] in pyproject.toml: nothing else.
+      - name: The sdist holds only the package
+        run: |
+          extra=$(tar -tzf dist/*.tar.gz | grep -vE '^op_mcp-[^/]+/(openproject_mcp/.*|README\.md|LICENSE|NOTICE|pyproject\.toml|PKG-INFO|\.gitignore)$' || true)
+          if [ -n "$extra" ]; then
+            echo "::error::Unexpected files in the sdist:"
+            echo "$extra"
+            exit 1
+          fi
+
+      # Install each artifact in a fresh environment, as users will.
+      - name: Smoke-test the wheel and the sdist
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for artifact in dist/*.whl dist/*.tar.gz; do
+            got=$(uvx --isolated --no-cache --from "$artifact" op-mcp --version)
+            echo "$artifact: $got"
+            test "$got" = "op-mcp $VERSION"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  image:
+    name: Build and check the image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build (linux/amd64, for the checks)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: op-mcp:release-check
+          cache-from: type=gha,scope=release-amd64
+          cache-to: type=gha,scope=release-amd64,mode=max
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Check the image
+        env:
+          OP_MCP_IMAGE: op-mcp:release-check
+        run: |
+          uv sync --locked --extra dev
+          uv run pytest tests/test_docker_image.py -v
+
+      # The arm64 build is published too: make sure it builds before anything is.
+      - name: Build (linux/arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha,scope=release-arm64
+          cache-to: type=gha,scope=release-arm64,mode=max
+
+  pypi:
+    name: Publish to PyPI
+    needs: [build, image]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    # The PyPI Trusted Publisher is bound to this workflow and environment.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/op-mcp/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write  # OIDC token for Trusted Publishing; nothing else
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      # Also uploads PEP 740 attestations (signed provenance) for each file.
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  ghcr:
+    name: Publish the image to GHCR
+    needs: [build, image]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write  # signing the provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Build and check again on this job's builder, then push from the same
+      # builder: the published amd64 layers are the ones just checked.
+      - name: Build (linux/amd64, for the checks)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: op-mcp:release-check
+          cache-from: |
+            type=gha,scope=release-amd64
+            type=gha,scope=release-arm64
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Check the image
+        env:
+          OP_MCP_IMAGE: op-mcp:release-check
+        run: |
+          uv sync --locked --extra dev
+          uv run pytest tests/test_docker_image.py -v
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 2.1.0 always; 2.1, 2 and latest only for final (non-pre-release) versions.
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=${{ needs.build.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+          flavor: latest=auto
+
+      - name: Build and push (linux/amd64, linux/arm64)
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: |
+            type=gha,scope=release-amd64
+            type=gha,scope=release-arm64
+          sbom: true
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

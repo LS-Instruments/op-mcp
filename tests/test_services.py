@@ -26,6 +26,7 @@ from openproject_mcp.services.filters import (
     between,
     compact,
     encode,
+    order_by,
     status,
     where,
 )
@@ -286,3 +287,13 @@ def test_reports():
         {"spentOn": {"operator": "<>d", "values": ["2026-11-02", "2026-11-08"]}},
         {"project": {"operator": "=", "values": ["98"]}},
     ]
+
+
+def test_order_by():
+    assert json.loads(order_by(("dueDate", "asc"))) == [["dueDate", "asc"]]
+    assert json.loads(order_by(("a", "asc"), ("b", "desc"))) == [
+        ["a", "asc"],
+        ["b", "desc"],
+    ]
+    assert json.loads(wp.EARLIEST_DUE_FIRST) == [["dueDate", "asc"]]
+    assert json.loads(wp.MOST_COMPLETE_FIRST) == [["percentageDone", "desc"]]

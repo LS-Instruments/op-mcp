@@ -14,9 +14,15 @@ from openproject_mcp.services.filters import (
     any_of,
     between,
     compact,
+    order_by,
     status,
     where,
 )
+
+# Orders the shortcut lists need from the server, so the page they fetch holds
+# the most urgent items of all that match, not of an arbitrary page (#124).
+EARLIEST_DUE_FIRST = order_by(("dueDate", "asc"))  # most overdue / soonest due
+MOST_COMPLETE_FIRST = order_by(("percentageDone", "desc"))
 
 # Priority ID OpenProject's default data seeds as "High".
 HIGH_PRIORITY_ID = 3

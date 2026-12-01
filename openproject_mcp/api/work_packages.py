@@ -21,6 +21,7 @@ class WorkPackagesGateway(Transport):
         filters: str | None = None,
         offset: int | None = None,
         page_size: int | None = None,
+        sort_by: str | None = None,
     ) -> Collection[WorkPackage]:
         """
         Retrieve work packages.
@@ -30,6 +31,8 @@ class WorkPackagesGateway(Transport):
             filters: Optional JSON-encoded filter string
             offset: Optional starting index for pagination
             page_size: Optional number of results per page
+            sort_by: Optional JSON-encoded sort criteria, applied by the server
+                before paging (e.g. [["dueDate", "asc"]])
 
         Returns:
             Dict: API response containing work packages
@@ -48,6 +51,8 @@ class WorkPackagesGateway(Transport):
             query_params.append(f"offset={offset}")
         if page_size is not None:
             query_params.append(f"pageSize={page_size}")
+        if sort_by:
+            query_params.append(f"sortBy={quote(sort_by)}")
 
         if query_params:
             endpoint += "?" + "&".join(query_params)

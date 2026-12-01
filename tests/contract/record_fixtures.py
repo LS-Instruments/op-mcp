@@ -8,8 +8,12 @@ supported major (the "Record contract fixtures" workflow does this on CI):
     uv run python tests/contract/record_fixtures.py openproject/openproject:17.9.8
 """
 
+import base64
 import json
+import secrets
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
@@ -19,6 +23,54 @@ sys.path.insert(0, str(HERE.parent))  # tests/ (openproject_container)
 import openproject_container as oc  # noqa: E402
 
 FIXTURES = HERE / "fixtures"
+
+
+ATTACHMENT_TEXT = b"contract fixture attachment\n"
+
+
+def _send(instance, method: str, url: str, body=None, content_type=None):
+    """(status, final URL, content type, body bytes); follows redirects."""
+    req = urllib.request.Request(url, data=body, method=method)
+    token = base64.b64encode(f"apikey:{instance.api_key}".encode()).decode()
+    req.add_header("Authorization", f"Basic {token}")
+    if content_type:
+        req.add_header("Content-Type", content_type)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return (
+                resp.status,
+                resp.geturl(),
+                resp.headers.get_content_type(),
+                resp.read(),
+            )
+    except urllib.error.HTTPError as exc:
+        return exc.code, url, exc.headers.get_content_type(), exc.read()
+
+
+def upload_attachment(instance, wp_id: int, name: str, data: bytes):
+    """Upload like the client does: multipart with a metadata and a file part."""
+    boundary = "openproject-mcp-" + secrets.token_hex(8)
+    body = (
+        (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="metadata"\r\n'
+            "Content-Type: application/json\r\n\r\n"
+            + json.dumps({"fileName": name})
+            + f"\r\n--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{name}"\r\n'
+            "Content-Type: text/plain\r\n\r\n"
+        ).encode()
+        + data
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
+    status, _, _, raw = _send(
+        instance,
+        "POST",
+        f"{instance.url}/api/v3/work_packages/{wp_id}/attachments",
+        body,
+        f"multipart/form-data; boundary={boundary}",
+    )
+    return status, json.loads(raw) if raw else {}
 
 
 def set_status_based_progress(container: str) -> bool:
@@ -158,6 +210,31 @@ def record(image: str) -> Path:
                 *instance.call(
                     "POST", f"/work_packages/{wp_id}/form", {"lockVersion": lock}
                 ),
+            )
+
+        # Attachments: the content endpoint isn't in the API spec, so record
+        # that it works (#68): upload a file, then fetch its downloadLocation.
+        status, attachment = upload_attachment(
+            instance, wp_id, "contract.txt", ATTACHMENT_TEXT
+        )
+        save("attachment_uploaded", status, attachment)
+        download = ((attachment.get("_links") or {}).get("downloadLocation") or {}).get(
+            "href", ""
+        )
+        if download:
+            status, final_url, content_type, content = _send(
+                instance, "GET", instance.url + download
+            )
+            save(
+                "attachment_content",
+                status,
+                {
+                    "downloadLocation": download,
+                    "redirected": final_url != instance.url + download,
+                    "contentType": content_type,
+                    "bytes": len(content),
+                    "matchesUpload": content == ATTACHMENT_TEXT,
+                },
             )
 
         status, spec = instance.call("GET", "/spec.json")

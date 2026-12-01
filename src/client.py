@@ -6,7 +6,18 @@ OpenProjectClient combines them, so ``client.get_projects(...)`` etc. work as
 before; import from here.
 """
 
-from src.api.errors import OpenProjectAPIError
+from src.api.errors import (
+    AuthError,
+    Conflict,
+    ErrorDetail,
+    FeatureUnavailable,
+    NotFound,
+    OpenProjectAPIError,
+    OpenProjectError,
+    ServerError,
+    TransportError,
+    ValidationError,
+)
 from src.api.transport import (
     ATTACHMENT_TIMEOUT,
     DEFAULT_TIMEOUT,
@@ -27,8 +38,17 @@ from src.api.reference import ReferenceDataGateway
 
 __all__ = [
     "ATTACHMENT_TIMEOUT",
+    "AuthError",
+    "Conflict",
     "DEFAULT_TIMEOUT",
+    "ErrorDetail",
+    "FeatureUnavailable",
+    "NotFound",
     "OpenProjectAPIError",
+    "OpenProjectError",
+    "ServerError",
+    "TransportError",
+    "ValidationError",
     "OpenProjectClient",
     "Transport",
     "normalize_collection",

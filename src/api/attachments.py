@@ -79,10 +79,7 @@ class AttachmentsGateway(Transport):
                 "GET", location, allow_redirects=True, timeout=ATTACHMENT_TIMEOUT
             )
         if response.status >= 400:
-            raise OpenProjectAPIError(
-                response.status,
-                self._format_error_message(response.status, response.text),
-            )
+            raise self._api_error(response.status, response.text)
         content = response.body
 
         return {

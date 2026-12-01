@@ -21,7 +21,8 @@ import json
 import re
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
-from src.client import OpenProjectAPIError
+from src.client import FeatureUnavailable as FeatureUnavailable  # re-exported
+from src.client import NotFound, OpenProjectAPIError, ValidationError
 
 # Supported range (ROADMAP §4a): the last four majors, rolling. Keep in step
 # with the matrix in .github/workflows/integration.yml (a unit test checks).
@@ -35,10 +36,6 @@ FEATURES: Dict[str, Tuple[Tuple[int, int], str, str]] = {
 }
 
 Version = Tuple[int, ...]
-
-
-class FeatureUnavailable(Exception):
-    """The connected OpenProject is too old for a feature."""
 
 
 def parse_version(text: Optional[str]) -> Optional[Version]:
@@ -163,7 +160,7 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> Opti
     decide early for most users. A 404 from a feature endpoint is then
     explained instead of surfacing raw.
     """
-    if not (isinstance(exc, OpenProjectAPIError) and exc.status == 404):
+    if not isinstance(exc, NotFound):
         return None
     minimum, label, _ = FEATURES[feature]
     needed = ".".join(map(str, minimum))
@@ -183,7 +180,7 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> Opti
 
 def _is_rejected_query(exc: Exception) -> bool:
     """A validation-type rejection (400/422), as opposed to auth, 404 or server errors."""
-    return isinstance(exc, OpenProjectAPIError) and exc.status in (400, 422)
+    return isinstance(exc, ValidationError)
 
 
 def _time_entry_wp_filters(variant: str, work_package_id: int) -> List[Dict[str, Any]]:

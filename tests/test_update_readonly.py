@@ -6,7 +6,23 @@ rest of the update still applies, without swallowing unrelated errors. These tes
 mock the client, so they are network-free.
 """
 
+import json
+
+from src.client import OpenProjectClient, ValidationError
 from src.tools import work_packages as wp
+
+CLIENT = OpenProjectClient("https://op.test", "k")
+
+
+def _read_only_error(attribute="percentageDone", message="% Complete is not writable."):
+    """A 422 PropertyIsReadOnly, built the way the client builds it from the body."""
+    body = {
+        "_type": "Error",
+        "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyIsReadOnly",
+        "message": message,
+        "_embedded": {"details": {"attribute": attribute}},
+    }
+    return CLIENT._api_error(422, json.dumps(body))
 
 
 class _FakeClient:
@@ -19,11 +35,14 @@ class _FakeClient:
     async def update_work_package(self, wp_id, data, current=None):
         self.calls.append(dict(data))
         if "percentage_done" in data:
-            raise Exception(
-                "API Error 422: PropertyIsReadOnly - "
-                "Percentage done was attempted to be written but is not writable."
-            )
+            raise _read_only_error()
         return {"id": wp_id, "subject": "S", "_embedded": {}}
+
+
+def test_the_client_builds_a_typed_read_only_error():
+    error = _read_only_error()
+    assert isinstance(error, ValidationError)
+    assert error.has("PropertyIsReadOnly", "percentageDone")
 
 
 async def test_percentage_readonly_retries_without_field(monkeypatch):
@@ -84,12 +103,7 @@ async def test_percentage_readonly_detected_via_identifier_when_localized(monkey
         async def update_work_package(self, wp_id, data, current=None):
             self.calls.append(dict(data))
             if "percentage_done" in data:
-                raise Exception(
-                    'API Error 422: {"_type":"Error","errorIdentifier":'
-                    '"urn:openproject-org:api:v3:errors:PropertyIsReadOnly",'
-                    '"message":"Fertigstellungsgrad ist schreibgeschuetzt.",'
-                    '"_embedded":{"details":{"attribute":"percentageDone"}}}'
-                )
+                raise _read_only_error(message="Fertigstellungsgrad ist schreibgeschuetzt.")
             return {"id": wp_id, "subject": "S", "_embedded": {}}
 
     fake = _LocalizedClient()
@@ -102,3 +116,40 @@ async def test_percentage_readonly_detected_via_identifier_when_localized(monkey
     assert "updated successfully" in result.lower()
     assert len(fake.calls) == 2
     assert "percentage_done" not in fake.calls[1]
+
+
+class _RejectingClient:
+    """Rejects every update with ``error`` (no retry may succeed)."""
+
+    def __init__(self, error):
+        self.error = error
+        self.calls = []
+
+    async def get_work_package(self, wp_id):
+        return {"id": wp_id, "lockVersion": 1}
+
+    async def update_work_package(self, wp_id, data, current=None):
+        self.calls.append(dict(data))
+        raise self.error
+
+
+async def test_read_only_on_another_field_is_not_retried(monkeypatch):
+    fake = _RejectingClient(_read_only_error(attribute="subject"))
+    monkeypatch.setattr(wp, "get_client", lambda: fake)
+    result = await wp.update_work_package.fn(work_package_id=1, subject="x", percentage_done=50)
+    assert result.startswith("❌")
+    assert len(fake.calls) == 1
+
+
+async def test_message_text_alone_does_not_trigger_the_retry(monkeypatch):
+    # The old check matched words in the message; only the identifier counts now.
+    body = {
+        "_type": "Error",
+        "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+        "message": "Percentage done is read-only for closed work packages.",
+    }
+    fake = _RejectingClient(CLIENT._api_error(422, json.dumps(body)))
+    monkeypatch.setattr(wp, "get_client", lambda: fake)
+    result = await wp.update_work_package.fn(work_package_id=1, status_id=2, percentage_done=50)
+    assert result.startswith("❌")
+    assert len(fake.calls) == 1

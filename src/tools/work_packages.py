@@ -5,6 +5,7 @@ from typing import Annotated, Optional, Dict, Any, List, Tuple
 from pydantic import Field
 
 from src.server import mcp, get_client
+from src.client import ValidationError
 from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import (
     format_work_package_list,
@@ -656,22 +657,10 @@ async def update_work_package(
             result = await client.update_work_package(
                 work_package_id, data, current=current
             )
-        except Exception as exc:
-            # Detect via the stable v3 error identifier ("PropertyIsReadOnly") and
-            # API attribute name ("percentageDone"), both present in the 422 body,
-            # rather than the localizable human message -- so this keeps working if
-            # OpenProject rewords or translates the error text.
-            low = str(exc).lower()
-            pct_read_only = (
-                percentage_done is not None
-                and "percentage" in low
-                and (
-                    "propertyisreadonly" in low
-                    or "readonly" in low.replace("-", "").replace(" ", "")
-                    or "not writable" in low
-                )
-            )
-            if not pct_read_only:
+        except ValidationError as exc:
+            # The 422 carries the stable v3 error identifier and the API attribute
+            # (checked on OpenProject 14-17), not just a localizable message.
+            if percentage_done is None or not exc.has("PropertyIsReadOnly", "percentageDone"):
                 raise
             data.pop("percentage_done", None)
             if not data:

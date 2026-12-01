@@ -2,30 +2,23 @@
 """
 OpenProject MCP Server - HTTP Transport Entry Point
 
-This is the entry point for HTTP transport (claude.com + 12 users).
-Includes API Key authentication for user tracking.
+Requires client API keys (MCP_API_KEYS); see src/auth.py.
 """
 
 import os
 from src.server import mcp
-from src.auth import load_api_keys_from_env
+from src.auth import network_transport_middleware
 
 if __name__ == "__main__":
-    # Load API keys for authentication
-    api_keys = load_api_keys_from_env()
+    # Exits with a clear message if no keys are configured (unless explicitly allowed).
+    middleware = network_transport_middleware()
 
-    # Get host and port from environment
     host = os.getenv("MCP_HTTP_HOST", "0.0.0.0")
     port = int(os.getenv("MCP_HTTP_PORT", "8000"))
 
-    print(f"🚀 Starting OpenProject MCP Server (HTTP)")
+    print("🚀 Starting OpenProject MCP Server (HTTP)")
     print(f"   Host: {host}")
     print(f"   Port: {port}")
-    print(f"   API Keys: {len(api_keys)} loaded")
+    print(f"   Authentication: {'API keys' if middleware else 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}")
 
-    # Run with HTTP transport
-    mcp.run(
-        transport="http",
-        host=host,
-        port=port
-    )
+    mcp.run(transport="http", host=host, port=port, middleware=middleware)

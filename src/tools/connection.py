@@ -1,5 +1,6 @@
 """Connection and permission checking tools."""
 
+from src import compat
 from src.server import mcp, get_client
 
 
@@ -7,17 +8,28 @@ from src.server import mcp, get_client
 async def test_connection() -> str:
     """Test the connection to the OpenProject API.
 
-    Returns connection status and instance version information.
-    This is useful for validating your API credentials and server connectivity.
+    Returns the connection status, the OpenProject version and whether that
+    version is supported (the last four major versions; see ROADMAP.md).
+    Useful for validating your API credentials and server connectivity.
     """
     try:
         client = get_client()
         result = await client.test_connection()
+        version = result.get("coreVersion") or None
+        compat.remember_version(client, version)
 
         text = "✅ API connection successful!\n\n"
-        text += f"**Instance Version**: {result.get('instanceVersion', 'Unknown')}\n"
-        text += f"**Core Version**: {result.get('coreVersion', 'Unknown')}\n"
-
+        if result.get("instanceName"):
+            text += f"**Instance**: {result['instanceName']}\n"
+        if version:
+            text += f"**OpenProject version**: {version}\n"
+            warning = compat.support_warning(version)
+            text += f"\n⚠️ {warning}\n" if warning else "**Supported**: yes\n"
+        else:
+            text += (
+                "**OpenProject version**: not reported to this API key; "
+                "version-specific checks are skipped.\n"
+            )
         return text
 
     except Exception as e:

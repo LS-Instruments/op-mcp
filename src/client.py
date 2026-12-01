@@ -15,11 +15,11 @@ from urllib.parse import quote
 import base64
 import ssl
 
+from src.version import __version__  # single source: pyproject.toml
+
 # Configure logging
 logger = logging.getLogger(__name__)
 
-# Version information
-__version__ = "2.0.0"
 
 
 class OpenProjectClient:

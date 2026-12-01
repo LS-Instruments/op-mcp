@@ -162,8 +162,9 @@ GHCR as `ghcr.io/ls-instruments/op-mcp`. Pushing a version tag starts
    and installs each, and builds the image and runs
    `tests/test_docker_image.py` against it (plus an arm64 build). Only then
    does it publish to PyPI (with attestations) and push the image for
-   linux/amd64 and linux/arm64 (with a provenance attestation). If any check
-   fails, nothing is published.
+   linux/amd64 and linux/arm64 (with a provenance attestation); the image job
+   checks the amd64 image again right before pushing it, from the same
+   build. If any check fails, nothing is published.
 4. **Image tags:** a final version gets `2.1.0`, `2.1`, `2` and `latest`. A
    pre-release such as `2.1.0rc1` (tag `v2.1.0rc1`) gets only its own version.
 5. **If a publish job fails** (a registry outage, say), re-run that job from
@@ -171,8 +172,8 @@ GHCR as `ghcr.io/ls-instruments/op-mcp`. Pushing a version tag starts
    PyPI, a broken release is fixed with a new patch version, not a re-upload.
 
 To try the pipeline without publishing, run the Release workflow from the
-Actions tab (*Run workflow*). Pull requests that change `release.yml` do the
-same dry run.
+Actions tab (*Run workflow*), on any branch or tag: only a pushed tag
+publishes. Pull requests that change `release.yml` do the same dry run.
 
 **One-time setup** (before the first release, #52):
 

@@ -18,7 +18,12 @@ from urllib.parse import urlparse
 import aiohttp
 from multidict import CIMultiDict
 
-from src.api.errors import OpenProjectAPIError
+from src.api.errors import (
+    Conflict,
+    OpenProjectAPIError,
+    TransportError,
+    error_details,
+)
 from src.version import __version__  # single source: pyproject.toml
 
 logger = logging.getLogger(__name__)
@@ -127,10 +132,17 @@ class Transport:
             logger.error(f"Invalid JSON response: {text[:200]}...")
             response_json = {}
         if response.status >= 400:
-            raise OpenProjectAPIError(
-                response.status, self._format_error_message(response.status, text)
-            )
+            raise self._api_error(response.status, text)
         return response_json
+
+    def _api_error(self, status: int, response_text: str) -> OpenProjectAPIError:
+        """The typed error for an error response: readable message plus the
+        error objects (identifier, attribute) OpenProject sent."""
+        return OpenProjectAPIError(
+            status,
+            self._format_error_message(status, response_text),
+            error_details(response_text),
+        )
 
     async def _get_session(self) -> aiohttp.ClientSession:
         """The client's pooled HTTP session, created on first use.
@@ -195,7 +207,8 @@ class Transport:
             The fully read response (status, headers, body)
 
         Raises:
-            Exception: on network errors ("Network error accessing <url>: ...")
+            TransportError: no response ("Network error accessing <url>: ..."),
+                including timeouts
         """
         session = await self._get_session()
         params: Dict[str, Any] = {
@@ -215,9 +228,10 @@ class Transport:
                 return _HTTPResponse(
                     response.status, CIMultiDict(response.headers), await response.read()
                 )
-        except aiohttp.ClientError as e:
-            logger.error(f"Network error: {str(e)}")
-            raise Exception(f"Network error accessing {url}: {str(e)}")
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            reason = str(e) or type(e).__name__  # a timeout has no message
+            logger.error(f"Network error: {reason}")
+            raise TransportError(f"Network error accessing {url}: {reason}") from e
 
     @staticmethod
     def _describe_api_error(error: Dict[str, Any]) -> str:
@@ -333,8 +347,8 @@ class Transport:
                 body["lockVersion"] = current["lockVersion"]
             try:
                 return await self._request("PATCH", endpoint, body)
-            except OpenProjectAPIError as exc:
-                if exc.status != 409 or attempt >= retries:
+            except Conflict:
+                if attempt >= retries:
                     raise
                 attempt += 1
                 logger.info("409 conflict on %s; re-reading and retrying", endpoint)

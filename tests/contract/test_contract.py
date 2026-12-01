@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from src import compat
-from src.client import OpenProjectAPIError, OpenProjectClient, normalize_collection
+from src.client import OpenProjectClient, normalize_collection
 from src.tools import connection, work_packages
 from src.utils.formatting import (
     format_project_list,
@@ -150,11 +150,8 @@ async def test_read_only_percentage_retry_on_the_real_error(version, monkeypatch
     """update_work_package recognises the real 422 and retries without percentage_done."""
     recorded = load(version, "percentage_done_update_status_based")
     wp = load(version, "work_package")["body"]
-    error = OpenProjectAPIError(
-        recorded["status"],
-        OpenProjectClient("https://op.test", "k")._format_error_message(
-            recorded["status"], json.dumps(recorded["body"])
-        ),
+    error = OpenProjectClient("https://op.test", "k")._api_error(
+        recorded["status"], json.dumps(recorded["body"])
     )
     calls = []
 

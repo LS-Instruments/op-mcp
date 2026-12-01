@@ -125,9 +125,7 @@ async def test_read_only_retry_still_works_with_real_error_text(monkeypatch):
         async def update_work_package(self, wp_id, data, current=None):
             calls.append(dict(data))
             if "percentage_done" in data:
-                raise Exception(
-                    CLIENT._format_error_message(422, json.dumps(READ_ONLY))
-                )
+                raise CLIENT._api_error(422, json.dumps(READ_ONLY))
             return {"id": wp_id, "subject": "S", "_embedded": {}}
 
     monkeypatch.setattr(wp, "get_client", lambda: _Client())

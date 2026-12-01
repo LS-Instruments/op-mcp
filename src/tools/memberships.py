@@ -3,6 +3,7 @@
 from typing import Optional, List
 from pydantic import Field
 from src.server import mcp, get_client
+from src.utils.paging import truncation_warning
 from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
 
@@ -49,6 +50,7 @@ async def list_memberships(
             return "No memberships found."
 
         text = f"✅ **Found {len(memberships)} membership(s):**\n\n"
+        text += truncation_warning(result, "memberships", "Filter by project_id or user_id.")
         for member in memberships:
             links = member.get("_links", {})
 

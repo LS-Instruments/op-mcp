@@ -2,6 +2,7 @@
 
 from typing import Optional
 from src.server import mcp, get_client
+from src.utils.paging import truncation_warning
 from src.utils.formatting import format_success, format_error
 
 
@@ -35,6 +36,7 @@ async def list_users(name: Optional[str] = None, status: Optional[str] = None) -
             return "No users found."
 
         text = f"✅ **Found {len(users)} user(s):**\n\n"
+        text += truncation_warning(result, "users", "Narrow the list with the status or name filters.")
         for user in users:
             text += f"- **{user.get('name', 'Unknown')}** (ID: {user.get('id', 'N/A')})\n"
             text += f"  Email: {user.get('email', 'N/A')}\n"
@@ -161,6 +163,7 @@ async def list_project_members(project_id: int) -> str:
             return f"No members found for project #{project_id}."
 
         text = f"✅ **Project #{project_id} Members ({len(memberships)}):**\n\n"
+        text += truncation_warning(result, "memberships")
         for member in memberships:
             links = member.get("_links", {})
 
@@ -200,16 +203,14 @@ async def list_user_projects(user_id: int) -> str:
     try:
         client = get_client()
 
-        import json
-        filters = json.dumps([{"principal": {"operator": "=", "values": [str(user_id)]}}])
-
-        result = await client.get_memberships(filters)
+        result = await client.get_memberships(user_id=user_id)
         memberships = result.get("_embedded", {}).get("elements", [])
 
         if not memberships:
             return f"User #{user_id} is not a member of any projects."
 
         text = f"✅ **Projects for User #{user_id} ({len(memberships)}):**\n\n"
+        text += truncation_warning(result, "memberships")
         for member in memberships:
             embedded = member.get("_embedded", {})
 

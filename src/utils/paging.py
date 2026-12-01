@@ -65,3 +65,20 @@ def pagination_footer(offset: int, shown: int, total: int, noun: str = "") -> st
     if offset + shown < total:
         text += f"   Use `offset={offset + shown}` to see the next page\n"
     return text
+
+
+def truncation_warning(result: Dict, noun: str, hint: str = "") -> str:
+    """Warning line when a fetch-all collection hit its safety cap, else "".
+
+    ``result`` is a collection dict from a client method that follows
+    pagination (``count`` fetched, ``total`` reported by the API).
+    """
+    elements = (result.get("_embedded") or {}).get("elements") or []
+    count = result.get("count", len(elements))
+    total = result.get("total", count)
+    if total <= count:
+        return ""
+    text = f"⚠️ Showing {count} of {total} {noun}: the list was cut at the safety limit."
+    if hint:
+        text += f" {hint}"
+    return text + "\n\n"

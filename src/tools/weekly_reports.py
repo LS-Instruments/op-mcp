@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from pydantic import Field
 
 from src.server import mcp, get_client
+from src.utils.paging import truncation_warning
 from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
 from src.utils.report_formatter import (
@@ -251,7 +252,12 @@ async def _generate_weekly_report_impl(input: GenerateWeeklyReportInput) -> str:
                 team_name=input.team_name,
                 relations=relations
             )
-            
+
+            warnings = truncation_warning(
+                te_result, "time entries", "Hours in this report are incomplete."
+            ) + truncation_warning(members_result, "members")
+            if warnings:
+                report = warnings + report
             return report
         
     except Exception as e:
@@ -444,6 +450,16 @@ async def get_report_data(input: GetReportDataInput) -> str:
             },
             "data": data
         }
+        warnings = [
+            w.strip()
+            for w in (
+                truncation_warning(te_result, "time entries", "Hours are incomplete."),
+                truncation_warning(members_result, "members"),
+            )
+            if w
+        ]
+        if warnings:
+            result["metadata"]["warnings"] = warnings
         
         return json.dumps(result, indent=2, ensure_ascii=False)
         

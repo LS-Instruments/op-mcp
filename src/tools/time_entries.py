@@ -4,6 +4,7 @@ import re
 from typing import Optional
 from pydantic import Field
 from src.server import mcp, get_client
+from src.utils.paging import truncation_warning
 from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
 
@@ -115,6 +116,11 @@ async def list_time_entries(
             return "No time entries found."
 
         text = f"✅ **Found {len(entries)} time entr{'y' if len(entries) == 1 else 'ies'}:**\n\n"
+        text += truncation_warning(
+            result,
+            "time entries",
+            "Totals below cover only the entries shown; narrow the filters.",
+        )
         total_hours = 0.0
 
         for entry in entries:

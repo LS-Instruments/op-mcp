@@ -1,0 +1,62 @@
+"""Versions (milestones / releases). Part of OpenProjectClient (issue #35)."""
+
+import logging
+from typing import Dict, Optional
+
+
+from src.api.transport import Transport, normalize_collection
+
+logger = logging.getLogger(__name__)
+
+
+class VersionsGateway(Transport):
+    """Versions (milestones / releases)."""
+
+    async def get_versions(self, project_id: Optional[int] = None) -> Dict:
+        """
+        Retrieve project versions.
+
+        Args:
+            project_id: Optional project ID to filter versions by project
+
+        Returns:
+            Dict: API response containing versions
+        """
+        if project_id:
+            endpoint = f"/projects/{project_id}/versions"
+        else:
+            endpoint = "/versions"
+
+        result = await self._request("GET", endpoint)
+
+        return normalize_collection(result)
+
+    async def create_version(self, project_id: int, data: Dict) -> Dict:
+        """
+        Create a new project version.
+
+        Args:
+            project_id: The project ID
+            data: Version data including name, description, etc.
+
+        Returns:
+            Dict: Created version data
+        """
+        # Prepare payload
+        payload = {
+            "_links": {"definingProject": {"href": f"/api/v3/projects/{project_id}"}}
+        }
+
+        # Set required fields
+        if "name" in data:
+            payload["name"] = data["name"]
+        if "description" in data:
+            payload["description"] = {"raw": data["description"]}
+        if "start_date" in data:
+            payload["startDate"] = data["start_date"]
+        if "end_date" in data:
+            payload["endDate"] = data["end_date"]
+        if "status" in data:
+            payload["status"] = data["status"]
+
+        return await self._request("POST", "/versions", payload)

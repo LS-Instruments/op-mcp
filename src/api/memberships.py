@@ -1,0 +1,143 @@
+"""Project memberships. Part of OpenProjectClient (issue #35)."""
+
+import json
+import logging
+from typing import Any, Dict, Optional
+from urllib.parse import quote
+
+
+from src.api.transport import Transport
+
+logger = logging.getLogger(__name__)
+
+
+class MembershipsGateway(Transport):
+    """Project memberships."""
+
+    async def get_memberships(
+        self,
+        project_id: Optional[int] = None,
+        user_id: Optional[int] = None,
+        max_items: int = 1000,
+    ) -> Dict:
+        """
+        Retrieve memberships.
+
+        Args:
+            project_id: Optional project ID to filter memberships by project
+            user_id: Optional user ID to filter memberships by user
+
+        Returns:
+            Dict: API response containing memberships
+        """
+        endpoint = "/memberships"
+
+        # Use filters instead of path-based filtering for better compatibility
+        filters = []
+        if project_id:
+            filters.append({"project": {"operator": "=", "values": [str(project_id)]}})
+        if user_id:
+            # OpenProject calls the member a "principal" (user or group); there
+            # is no "user" filter on memberships (400 InvalidQuery).
+            filters.append({"principal": {"operator": "=", "values": [str(user_id)]}})
+
+        if filters:
+            filter_string = quote(json.dumps(filters))
+            endpoint += f"?filters={filter_string}"
+
+        return await self._get_all_pages(endpoint, max_items)
+
+    async def get_membership(self, membership_id: int) -> Dict:
+        """
+        Retrieve a specific membership by ID.
+
+        Args:
+            membership_id: The membership ID
+
+        Returns:
+            Dict: Membership data
+        """
+        return await self._request("GET", f"/memberships/{membership_id}")
+
+    async def create_membership(self, data: Dict) -> Dict:
+        """
+        Create a new membership.
+
+        Args:
+            data: Membership data including project, user/group, and roles
+
+        Returns:
+            Dict: Created membership data
+        """
+        # Prepare payload
+        payload = {"_links": {}}
+
+        # Set required fields
+        if "project_id" in data:
+            payload["_links"]["project"] = {
+                "href": f"/api/v3/projects/{data['project_id']}"
+            }
+        if "user_id" in data:
+            payload["_links"]["principal"] = {
+                "href": f"/api/v3/users/{data['user_id']}"
+            }
+        elif "group_id" in data:
+            payload["_links"]["principal"] = {
+                "href": f"/api/v3/groups/{data['group_id']}"
+            }
+        if "role_ids" in data:
+            payload["_links"]["roles"] = [
+                {"href": f"/api/v3/roles/{role_id}"} for role_id in data["role_ids"]
+            ]
+        elif "role_id" in data:
+            payload["_links"]["roles"] = [{"href": f"/api/v3/roles/{data['role_id']}"}]
+        if "notification_message" in data:
+            payload["notificationMessage"] = {"raw": data["notification_message"]}
+
+        return await self._request("POST", "/memberships", payload)
+
+    async def update_membership(self, membership_id: int, data: Dict) -> Dict:
+        """
+        Update an existing membership.
+
+        Args:
+            membership_id: The membership ID
+            data: Update data including fields to modify
+
+        Returns:
+            Dict: Updated membership data
+        """
+        payload: Dict[str, Any] = {}
+
+        # Add fields to update
+        if "role_ids" in data:
+            if "_links" not in payload:
+                payload["_links"] = {}
+            payload["_links"]["roles"] = [
+                {"href": f"/api/v3/roles/{role_id}"} for role_id in data["role_ids"]
+            ]
+        elif "role_id" in data:
+            if "_links" not in payload:
+                payload["_links"] = {}
+            payload["_links"]["roles"] = [{"href": f"/api/v3/roles/{data['role_id']}"}]
+        if "notification_message" in data:
+            payload["notificationMessage"] = {"raw": data["notification_message"]}
+
+        return await self._patch_with_lock(
+            f"/memberships/{membership_id}",
+            lambda: self.get_membership(membership_id),
+            payload,
+        )
+
+    async def delete_membership(self, membership_id: int) -> bool:
+        """
+        Delete a membership.
+
+        Args:
+            membership_id: The membership ID
+
+        Returns:
+            bool: True if successful
+        """
+        await self._request("DELETE", f"/memberships/{membership_id}")
+        return True

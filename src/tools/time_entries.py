@@ -3,6 +3,7 @@
 import re
 from typing import Optional
 from pydantic import Field
+from src import compat
 from src.server import mcp, get_client
 from src.utils.inputs import CoercibleModel
 from src.utils.formatting import format_success, format_error
@@ -39,7 +40,7 @@ class CreateTimeEntryInput(CoercibleModel):
     work_package_id: int = Field(..., description="Work package ID", gt=0)
     hours: float = Field(..., description="Hours spent", gt=0)
     spent_on: str = Field(..., description="Date spent (YYYY-MM-DD)")
-    activity_id: int = Field(..., description="Activity ID (1=Management, 2=Specification, 3=Development, 4=Testing)", gt=0)
+    activity_id: int = Field(..., description="Activity ID; list the allowed ones with list_time_entry_activities(work_package_id=...)", gt=0)
     comment: Optional[str] = Field(None, description="Optional comment")
     user_id: Optional[int] = Field(
         None,
@@ -82,16 +83,6 @@ async def list_time_entries(
 
         import json
         filters = []
-        if work_package_id:
-            # Time entries filter by work package through the generic "entity"
-            # filter (entity_type=WorkPackage + entity_id); the /time_entries
-            # query has no "work_package" filter.
-            filters.append(
-                {"entity_type": {"operator": "=", "values": ["WorkPackage"]}}
-            )
-            filters.append(
-                {"entity_id": {"operator": "=", "values": [str(work_package_id)]}}
-            )
         if user_id:
             filters.append({"user_id": {"operator": "=", "values": [str(user_id)]}})
         if from_date or to_date:
@@ -106,9 +97,14 @@ async def list_time_entries(
                 }
             )
 
-        filters_json = json.dumps(filters) if filters else None
-
-        result = await client.get_time_entries(filters_json)
+        if work_package_id:
+            # The work package filter differs by OpenProject version (entity_*
+            # on 16+, work_package on 14-15); src/compat.py picks the right one.
+            result = await compat.get_time_entries_for_work_package(
+                client, work_package_id, filters
+            )
+        else:
+            result = await client.get_time_entries(json.dumps(filters) if filters else None)
         entries = result.get("_embedded", {}).get("elements", [])
 
         if not entries:
@@ -149,11 +145,8 @@ async def list_time_entries(
 async def create_time_entry(input: CreateTimeEntryInput) -> str:
     """Create a new time entry for a work package.
 
-    Activity IDs (common values):
-    - 1: Management
-    - 2: Specification
-    - 3: Development
-    - 4: Testing
+    Activity IDs differ per instance and project: get the allowed ones with
+    list_time_entry_activities(work_package_id=...).
 
     Args:
         input: Time entry data including work_package_id, hours, date, activity,
@@ -286,45 +279,51 @@ async def delete_time_entry(time_entry_id: int) -> str:
 
 
 @mcp.tool
-async def list_time_entry_activities() -> str:
-    """List available time entry activities.
+async def list_time_entry_activities(
+    work_package_id: Optional[int] = None,
+    project_id: Optional[int] = None,
+) -> str:
+    """List the time entry activities OpenProject allows, with their IDs.
 
-    Note: This endpoint may return 404 on some OpenProject instances, but
-    common activity IDs are: 1=Management, 2=Specification, 3=Development, 4=Testing
+    Activities are configured per instance and can be enabled per project, so
+    pass the work package (or project) the time will be logged on to get the
+    exact list. Use the IDs as activity_id in create_time_entry/update_time_entry.
+
+    Args:
+        work_package_id: Work package the time will be logged on (most precise)
+        project_id: Project the time will be logged in (if no work package)
 
     Returns:
-        List of available activities or common activity IDs
+        Allowed activities with their IDs, or an explanation if none are listed
     """
     try:
         client = get_client()
-
-        result = await client.get_time_entry_activities()
-        activities = result.get("_embedded", {}).get("elements", [])
+        activities = await client.get_time_entry_activities(
+            work_package_id=work_package_id, project_id=project_id
+        )
 
         if not activities:
-            # Fallback to common activity IDs
-            text = "⚠️  **Common Time Entry Activities:**\n\n"
-            text += "- **Management** (ID: 1)\n"
-            text += "- **Specification** (ID: 2)\n"
-            text += "- **Development** (ID: 3)\n"
-            text += "- **Testing** (ID: 4)\n"
-            text += "\nNote: Use these IDs when creating/updating time entries.\n"
-            return text
+            if not (work_package_id or project_id):
+                return format_error(
+                    "OpenProject lists time entry activities per project. Pass the "
+                    "work_package_id (or project_id) the time will be logged on."
+                )
+            return format_error(
+                "No time entry activities are enabled for this "
+                + ("work package's project." if work_package_id else "project.")
+            )
 
-        text = "✅ **Available Time Entry Activities:**\n\n"
+        scope = (
+            f" for work package #{work_package_id}" if work_package_id
+            else f" in project #{project_id}" if project_id else ""
+        )
+        text = f"✅ **Time entry activities{scope}:**\n\n"
         for activity in activities:
-            text += f"- **{activity.get('name', 'Unnamed')}** (ID: {activity.get('id', 'N/A')})\n"
-            if activity.get("isDefault"):
-                text += "  ✓ Default activity\n"
-
+            text += f"- **{activity.get('name', 'Unnamed')}** (ID: {activity.get('id', 'N/A')})"
+            if activity.get("default") or activity.get("isDefault"):
+                text += " (default)"
+            text += "\n"
         return text
 
-    except Exception:
-        # Return common activities on error
-        text = "⚠️  **Common Time Entry Activities:**\n\n"
-        text += "- **Management** (ID: 1)\n"
-        text += "- **Specification** (ID: 2)\n"
-        text += "- **Development** (ID: 3)\n"
-        text += "- **Testing** (ID: 4)\n"
-        text += "\nNote: API endpoint unavailable. Use these common IDs.\n"
-        return text
+    except Exception as e:
+        return format_error(f"Failed to list time entry activities: {str(e)}")

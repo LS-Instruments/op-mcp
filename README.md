@@ -972,6 +972,27 @@ uv run pytest         # unit tests (network-free)
 uv run pytest --cov   # with coverage; fails below the floor in pyproject.toml
 ```
 
+#### Integration tests against a disposable OpenProject
+
+Tests marked `integration` need a real OpenProject. They never touch your instance unless you point them at it on purpose:
+
+```bash
+# Disposable container (needs Docker): starts openproject/openproject:17.9.8 on
+# 127.0.0.1, creates an admin API token and a scratch project, removes it afterwards.
+OPENPROJECT_DOCKER=1 uv run pytest -m integration -v
+
+# Keep the container between runs (skips the ~1 minute boot next time):
+OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1 uv run pytest -m integration -v
+
+# Another OpenProject version:
+OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:16.6.10 uv run pytest -m integration -v
+
+# A live instance instead (creates and deletes work packages in that project):
+OPENPROJECT_SMOKE=1 OPENPROJECT_TEST_PROJECT_ID=<id> uv run pytest -m integration -v
+```
+
+Remove a kept container with `docker rm -f op-mcp-test-17.9.8`. The harness lives in `tests/openproject_container.py` and the fixtures in `tests/conftest.py`.
+
 ### Linting and Type Checks
 
 ```bash

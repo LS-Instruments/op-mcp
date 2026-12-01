@@ -1,0 +1,343 @@
+"""HTTP-level unit tests for OpenProjectClient (issue #32). Network-free.
+
+aiohttp is faked with aioresponses, so these tests check what actually goes
+over the wire: URLs and query strings, headers, request bodies, and how
+responses and errors come back. They are the safety net for the planned
+client refactors (#33 pooled HTTP client, #35 split into gateways).
+"""
+
+import base64
+import json
+import re
+from urllib.parse import parse_qs, urlsplit
+
+import aiohttp
+import pytest
+from aioresponses import aioresponses
+
+from src.client import OpenProjectAPIError, OpenProjectClient
+from src.version import __version__
+
+BASE = "https://op.test"
+API = f"{BASE}/api/v3"
+
+
+@pytest.fixture
+async def client():
+    async with OpenProjectClient(f"{BASE}/", "secret-key") as c:
+        yield c
+
+
+@pytest.fixture
+def http():
+    with aioresponses() as mocked:
+        yield mocked
+
+
+def _calls(http, method=None):
+    """[(method, url, kwargs)] in the order made (aioresponses keys by method+URL)."""
+    out = []
+    for (m, url), calls in http.requests.items():
+        for call in calls:
+            out.append((m, str(url), call.kwargs))
+    return [c for c in out if method is None or c[0] == method]
+
+
+def _query(url):
+    return {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+
+
+# --- construction and headers -------------------------------------------------
+
+
+def test_headers_and_base_url(client):
+    assert client.base_url == BASE  # trailing slash removed
+    expected = base64.b64encode(b"apikey:secret-key").decode()
+    assert client.headers["Authorization"] == f"Basic {expected}"
+    assert client.headers["Content-Type"] == "application/json"
+    assert client.headers["Accept"] == "application/json"
+    assert client.headers["User-Agent"] == f"OpenProject-MCP/{__version__}"
+
+
+# --- _request -------------------------------------------------------------------
+
+
+async def test_get_returns_json_and_sends_headers(client, http):
+    http.get(f"{API}/statuses", payload={"_type": "Collection", "total": 2})
+    assert await client._request("GET", "/statuses") == {"_type": "Collection", "total": 2}
+    (_, url, kwargs), = _calls(http)
+    assert url == f"{API}/statuses"
+    assert kwargs["headers"]["Authorization"].startswith("Basic ")
+    assert kwargs["json"] is None
+    assert "proxy" not in kwargs
+
+
+async def test_post_sends_json_body(client, http):
+    http.post(f"{API}/projects", payload={"id": 1}, status=201)
+    await client._request("POST", "/projects", {"name": "X"})
+    (_, _, kwargs), = _calls(http)
+    assert kwargs["json"] == {"name": "X"}
+
+
+async def test_empty_and_invalid_json_bodies_become_empty_dicts(client, http):
+    http.delete(f"{API}/news/1", status=204, body="")
+    http.get(f"{API}/broken", status=200, body="<html>not json</html>")
+    assert await client._request("DELETE", "/news/1") == {}
+    assert await client._request("GET", "/broken") == {}
+
+
+@pytest.mark.parametrize(
+    "status,hint",
+    [
+        (400, None),
+        (401, "Authentication failed"),
+        (403, "Access denied"),
+        (404, "Resource not found"),
+        (409, None),
+        (422, None),
+        (500, "Internal server error"),
+        (502, "Bad gateway"),
+        (503, "Service unavailable"),
+    ],
+)
+async def test_error_statuses_raise_with_status_and_hint(client, http, status, hint):
+    http.get(f"{API}/work_packages/1", status=status, body='{"message": "nope"}')
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client._request("GET", "/work_packages/1")
+    assert exc.value.status == status
+    assert str(exc.value).startswith(f"API Error {status}:")
+    if hint:
+        assert hint in str(exc.value)
+
+
+async def test_network_errors_are_reported_with_url(client, http):
+    http.get(f"{API}/statuses", exception=aiohttp.ClientConnectionError("refused"))
+    with pytest.raises(Exception) as exc:
+        await client._request("GET", "/statuses")
+    assert f"Network error accessing {API}/statuses" in str(exc.value)
+    assert "refused" in str(exc.value)
+
+
+async def test_proxy_is_used_when_configured(http):
+    http.get(f"{API}/statuses", payload={})
+    async with OpenProjectClient(BASE, "k", proxy="http://proxy.local:3128") as proxied:
+        await proxied._request("GET", "/statuses")
+    (_, _, kwargs), = _calls(http)
+    assert kwargs["proxy"] == "http://proxy.local:3128"
+
+
+# --- query strings ----------------------------------------------------------------
+
+
+async def test_work_packages_query(client, http):
+    http.get(re.compile(rf"{API}/projects/5/work_packages.*"), payload={})
+    http.get(re.compile(rf"{API}/work_packages\?.*"), payload={})
+    filters = json.dumps([{"status": {"operator": "o", "values": []}}])
+    await client.get_work_packages(project_id=5, filters=filters, offset=2, page_size=10)
+    await client.get_work_packages(filters=filters)
+    (_, project_url, _), (_, global_url, _) = _calls(http)
+    assert urlsplit(project_url).path == "/api/v3/projects/5/work_packages"
+    assert _query(project_url) == {"filters": filters, "offset": "2", "pageSize": "10"}
+    assert urlsplit(global_url).path == "/api/v3/work_packages"
+    assert _query(global_url) == {"filters": filters}
+
+
+async def test_collections_get_an_elements_list_even_when_empty(client, http):
+    http.get(re.compile(rf"{API}/work_packages.*"), payload={"total": 0})
+    result = await client.get_work_packages()
+    assert result["_embedded"]["elements"] == []
+
+
+async def test_news_query_includes_sort(client, http):
+    http.get(re.compile(rf"{API}/news.*"), payload={})
+    sort = json.dumps([["created_at", "desc"]])
+    await client.get_news(sort_by=sort, offset=1, page_size=5)
+    (_, url, _), = _calls(http)
+    assert _query(url) == {"sortBy": sort, "offset": "1", "pageSize": "5"}
+
+
+# --- request bodies ---------------------------------------------------------------
+
+
+async def test_create_work_package_payload(client, http):
+    # OpenProject's form returns its payload under _embedded.payload; the client
+    # reads form["payload"], so the form answer is currently ignored and the
+    # client's own payload is sent (one extra request per create). Pinned here
+    # as current behaviour; revisit with the service layer (#43).
+    http.post(f"{API}/work_packages/form", payload={"_embedded": {"payload": {"ignored": True}}})
+    http.post(f"{API}/work_packages", payload={"id": 99}, status=201)
+    result = await client.create_work_package({
+        "project": 5, "type": 1, "subject": "S", "description": "D",
+        "priority_id": 8, "assignee_id": 3, "version_id": 2,
+        "startDate": "2026-01-01", "dueDate": "2026-01-31",
+        "customField4": "text", "customField7": {"href": "/api/v3/custom_options/12"},
+    })
+    assert result == {"id": 99}
+    (_, form_url, form_kwargs), (_, create_url, create_kwargs) = _calls(http, "POST")
+    assert form_url == f"{API}/work_packages/form"
+    assert form_kwargs["json"] == {
+        "_links": {"project": {"href": "/api/v3/projects/5"}, "type": {"href": "/api/v3/types/1"}},
+        "subject": "S",
+    }
+    assert create_url == f"{API}/work_packages"
+    assert create_kwargs["json"] == {
+        "_links": {
+            "project": {"href": "/api/v3/projects/5"},
+            "type": {"href": "/api/v3/types/1"},
+            "priority": {"href": "/api/v3/priorities/8"},
+            "assignee": {"href": "/api/v3/users/3"},
+            "version": {"href": "/api/v3/versions/2"},
+            "customField7": {"href": "/api/v3/custom_options/12"},
+        },
+        "subject": "S",
+        "lockVersion": 0,
+        "description": {"raw": "D"},
+        "startDate": "2026-01-01",
+        "dueDate": "2026-01-31",
+        "customField4": "text",
+    }
+
+
+async def test_create_time_entry_payload(client, http):
+    http.post(f"{API}/time_entries", payload={"id": 1}, status=201)
+    await client.create_time_entry({
+        "work_package_id": 7, "hours": 1.5, "spent_on": "2026-09-01",
+        "comment": "c", "activity_id": 3, "user_id": 4,
+    })
+    (_, _, kwargs), = _calls(http)
+    assert kwargs["json"] == {
+        "_links": {
+            "workPackage": {"href": "/api/v3/work_packages/7"},
+            "activity": {"href": "/api/v3/time_entries/activities/3"},
+            "user": {"href": "/api/v3/users/4"},
+        },
+        "hours": "PT1.5H",
+        "spentOn": "2026-09-01",
+        "comment": {"raw": "c"},
+    }
+
+
+@pytest.mark.parametrize("internal", [False, True])
+async def test_add_comment_payload(client, http, internal):
+    http.post(f"{API}/work_packages/7/activities", payload={"id": 1}, status=201)
+    await client.add_work_package_comment(7, "**hi**", internal=internal)
+    (_, _, kwargs), = _calls(http)
+    expected = {"comment": {"format": "markdown", "raw": "**hi**"}}
+    if internal:
+        expected["internal"] = True
+    assert kwargs["json"] == expected
+
+
+async def test_create_project_payload(client, http):
+    http.post(f"{API}/projects", payload={"id": 1}, status=201)
+    await client.create_project({
+        "name": "N", "identifier": "n", "description": "D", "public": False, "parent_id": 3,
+    })
+    (_, _, kwargs), = _calls(http)
+    assert kwargs["json"] == {
+        "name": "N", "identifier": "n", "description": {"raw": "D"}, "public": False,
+        "_links": {"parent": {"href": "/api/v3/projects/3"}},
+    }
+
+
+@pytest.mark.parametrize(
+    "data,principal,roles",
+    [
+        ({"project_id": 5, "user_id": 3, "role_ids": [1, 2]}, "/api/v3/users/3", ["/api/v3/roles/1", "/api/v3/roles/2"]),
+        ({"project_id": 5, "group_id": 9, "role_id": 4}, "/api/v3/groups/9", ["/api/v3/roles/4"]),
+    ],
+)
+async def test_create_membership_payload(client, http, data, principal, roles):
+    http.post(f"{API}/memberships", payload={"id": 1}, status=201)
+    await client.create_membership(data)
+    (_, _, kwargs), = _calls(http)
+    links = kwargs["json"]["_links"]
+    assert links["project"] == {"href": "/api/v3/projects/5"}
+    assert links["principal"] == {"href": principal}
+    assert [r["href"] for r in links["roles"]] == roles
+
+
+async def test_create_relation(client, http):
+    http.post(f"{API}/work_packages/2/relations", payload={"id": 1}, status=201)
+    await client.create_work_package_relation({"from_id": 2, "to_id": 1, "type": "follows", "lag": 3})
+    (_, url, kwargs), = _calls(http)
+    assert url == f"{API}/work_packages/2/relations"
+    assert kwargs["json"] == {
+        "_links": {"to": {"href": "/api/v3/work_packages/1"}}, "type": "follows", "lag": 3,
+    }
+    with pytest.raises(ValueError):
+        await client.create_work_package_relation({"to_id": 1})
+
+
+@pytest.mark.parametrize(
+    "call,path",
+    [
+        (lambda c: c.delete_work_package(1), "/work_packages/1"),
+        (lambda c: c.delete_project(1), "/projects/1"),
+        (lambda c: c.delete_time_entry(1), "/time_entries/1"),
+        (lambda c: c.delete_membership(1), "/memberships/1"),
+        (lambda c: c.delete_work_package_relation(1), "/relations/1"),
+        (lambda c: c.delete_news(1), "/news/1"),
+        (lambda c: c.delete_attachment(1), "/attachments/1"),
+    ],
+)
+async def test_deletes_return_true(client, http, call, path):
+    http.delete(f"{API}{path}", status=204, body="")
+    assert await call(client) is True
+    (method, url, _), = _calls(http)
+    assert (method, url) == ("DELETE", f"{API}{path}")
+
+
+# --- attachments (own request code) -------------------------------------------------
+
+
+META = {"id": 5, "fileName": "report.pdf", "contentType": "application/pdf"}
+
+
+async def test_download_direct(client, http):
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", body=b"%PDF-1.7", status=200)
+    result = await client.download_attachment(5)
+    assert result == {"content": b"%PDF-1.7", "file_name": "report.pdf", "content_type": "application/pdf"}
+
+
+async def test_download_follows_redirect_without_credentials(client, http):
+    storage = "https://storage.example/bucket/report.pdf?sig=abc"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": storage})
+    http.get(storage, body=b"bytes")
+    result = await client.download_attachment(5)
+    assert result["content"] == b"bytes"
+    content_call = [c for c in _calls(http) if c[1].endswith("/content")][0]
+    storage_call = [c for c in _calls(http) if c[1].startswith("https://storage.example")][0]
+    assert content_call[2]["allow_redirects"] is False
+    assert "Authorization" in content_call[2]["headers"]
+    assert "headers" not in storage_call[2]  # no API credentials sent to storage
+
+
+async def test_download_errors(client, http):
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302)  # no Location
+    with pytest.raises(Exception, match="missing a Location header"):
+        await client.download_attachment(5)
+
+    http.get(f"{API}/attachments/6", payload={**META, "id": 6})
+    http.get(f"{API}/attachments/6/content", status=404, body='{"message": "gone"}')
+    with pytest.raises(Exception, match="API Error 404"):
+        await client.download_attachment(6)
+
+
+async def test_upload_is_multipart_without_json_content_type(client, http):
+    http.post(f"{API}/work_packages/7/attachments", payload={"id": 11}, status=201)
+    result = await client.upload_attachment(7, b"data", "notes.txt", description="d", content_type="text/plain")
+    assert result == {"id": 11}
+    (_, _, kwargs), = _calls(http)
+    assert isinstance(kwargs["data"], aiohttp.FormData)
+    assert "Content-Type" not in kwargs["headers"]  # aiohttp sets the multipart boundary
+    assert kwargs["headers"]["Authorization"] == client.headers["Authorization"]
+
+
+async def test_upload_error_is_raised(client, http):
+    http.post(f"{API}/work_packages/7/attachments", status=422, body='{"message": "too big"}')
+    with pytest.raises(Exception, match="API Error 422"):
+        await client.upload_attachment(7, b"data", "notes.txt")

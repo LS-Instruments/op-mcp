@@ -150,3 +150,69 @@ async def test_sprint_tool_with_hidden_version(monkeypatch):
     result = await sprints.list_sprints.fn()
     assert result.startswith("❌")
     assert "need OpenProject 17.3 or later" in result
+
+
+# --- endpoint detection from /api/v3/spec.json (#75) -------------------------
+
+SPEC_17 = {"openapi": "3.1.2", "paths": {"/api/v3/work_packages": {}, "/api/v3/sprints": {}}}
+SPEC_16 = {"openapi": "3.1.2", "paths": {"/api/v3/work_packages": {}}}
+
+
+class _Spec(_Root):
+    """Hidden version (non-admin key) with a readable (or failing) spec."""
+
+    def __init__(self, spec=None, spec_error=None, version=None):
+        super().__init__(version)
+        self.spec, self.spec_error, self.spec_calls, self.sprint_calls = spec, spec_error, 0, 0
+
+    async def get_api_spec(self):
+        self.spec_calls += 1
+        if self.spec_error:
+            raise self.spec_error
+        return self.spec
+
+    async def get_sprints(self, **kwargs):
+        self.sprint_calls += 1
+        return {"total": 0, "_embedded": {"elements": []}}
+
+
+async def test_has_endpoint():
+    assert await compat.has_endpoint(_Spec(SPEC_17), "/api/v3/sprints") is True
+    assert await compat.has_endpoint(_Spec(SPEC_16), "/api/v3/sprints") is False
+    assert await compat.has_endpoint(_Spec(spec_error=OpenProjectAPIError(403, "x")), "/api/v3/sprints") is None
+
+
+async def test_spec_read_once_and_denial_remembered():
+    client = _Spec(spec_error=OpenProjectAPIError(403, "x"))
+    await compat.api_paths(client)
+    await compat.api_paths(client)
+    assert client.spec_calls == 1
+
+
+async def test_transient_spec_failure_is_retried():
+    client = _Spec(spec_error=OpenProjectAPIError(503, "x"))
+    assert await compat.api_paths(client) is None
+    client.spec_error, client.spec = None, SPEC_17
+    assert "/api/v3/sprints" in await compat.api_paths(client)
+
+
+async def test_require_uses_spec_when_version_hidden():
+    await compat.require(_Spec(SPEC_17), "sprints")
+    with pytest.raises(compat.FeatureUnavailable) as exc:
+        await compat.require(_Spec(SPEC_16), "sprints")
+    assert "not available on this server: its API doesn't offer them" in str(exc.value)
+    assert "need OpenProject 17.3 or later" in str(exc.value)
+
+
+async def test_version_message_wins_when_visible():
+    with pytest.raises(compat.FeatureUnavailable) as exc:
+        await compat.require(_Spec(SPEC_16, version="16.6.10"), "sprints")
+    assert "this server runs 16.6.10" in str(exc.value)
+
+
+async def test_sprint_tool_stops_before_calling_on_spec_without_sprints(monkeypatch):
+    client = _Spec(SPEC_16)
+    monkeypatch.setattr(sprints, "get_client", lambda: client)
+    result = await sprints.list_sprints.fn()
+    assert result.startswith("❌") and "its API doesn't offer them" in result
+    assert client.sprint_calls == 0

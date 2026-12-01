@@ -79,7 +79,7 @@ source = ["src"]
 
 [tool.coverage.report]
 # Floor at the measured baseline so coverage can only go up (raise it as tests land).
-fail_under = 47
+fail_under = 93
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

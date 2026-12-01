@@ -1,0 +1,243 @@
+"""Unit tests for the work package relation tools (src/tools/relations.py). Network-free."""
+
+import json
+
+import pytest
+
+from src.tools import relations
+
+RELATION = {
+    "_type": "Relation",
+    "id": 77,
+    "type": "follows",
+    "lag": 2,
+    "description": "Wait for calibration",
+    "_embedded": {
+        "from": {"id": 2, "subject": "Write release notes"},
+        "to": {"id": 1, "subject": "Calibrate laser module"},
+    },
+}
+
+
+class FakeClient:
+    """Records the calls the relation tools make and returns canned responses."""
+
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    async def _answer(self, name, *args):
+        self.calls.append((name, *args))
+        if self.error:
+            raise self.error
+        return self.response
+
+    async def create_work_package_relation(self, data):
+        return await self._answer("create", data)
+
+    async def list_work_package_relations(self, filters):
+        return await self._answer("list", filters)
+
+    async def get_work_package_relation(self, relation_id):
+        return await self._answer("get", relation_id)
+
+    async def update_work_package_relation(self, relation_id, data):
+        return await self._answer("update", relation_id, data)
+
+    async def delete_work_package_relation(self, relation_id):
+        return await self._answer("delete", relation_id)
+
+
+@pytest.fixture
+def use(monkeypatch):
+    def install(**kwargs):
+        fake = FakeClient(**kwargs)
+        monkeypatch.setattr(relations, "get_client", lambda: fake)
+        return fake
+
+    return install
+
+
+# --- create ------------------------------------------------------------------------
+
+
+async def test_create_sends_all_fields_and_formats_result(use):
+    fake = use(response=RELATION)
+
+    text = await relations.create_work_package_relation.fn(
+        from_id=2, to_id=1, type="follows", lag=2, description="Wait for calibration"
+    )
+
+    assert fake.calls == [(
+        "create",
+        {"from_id": 2, "to_id": 1, "type": "follows", "lag": 2,
+         "description": "Wait for calibration"},
+    )]
+    assert text.startswith("✅")
+    assert "**ID**: #77" in text
+    assert "**Type**: follows" in text
+    assert "**From**: Write release notes (#2)" in text
+    assert "**To**: Calibrate laser module (#1)" in text
+    assert "**Lag**: 2 days" in text
+    assert "**Description**: Wait for calibration" in text
+
+
+async def test_create_minimal_omits_optional_fields(use):
+    fake = use(response={"id": 5, "type": "relates"})
+
+    text = await relations.create_work_package_relation.fn(from_id=3, to_id=4, type="relates")
+
+    assert fake.calls == [("create", {"from_id": 3, "to_id": 4, "type": "relates"})]
+    assert "**ID**: #5" in text
+    assert "**From**" not in text and "**To**" not in text
+    assert "**Lag**" not in text and "**Description**" not in text
+
+
+async def test_create_keeps_zero_lag(use):
+    fake = use(response={"id": 5, "type": "precedes", "lag": 0})
+
+    text = await relations.create_work_package_relation.fn(
+        from_id=3, to_id=4, type="precedes", lag=0
+    )
+
+    assert fake.calls[0][1]["lag"] == 0
+    assert "**Lag**" not in text  # zero lag is not worth a line
+
+
+# --- list --------------------------------------------------------------------------
+
+
+async def test_list_filters_by_involved_work_package(use):
+    fake = use(response={"total": 1, "count": 1, "_embedded": {"elements": [RELATION]}})
+
+    text = await relations.list_work_package_relations.fn(work_package_id=2)
+
+    (name, filters), = fake.calls
+    assert name == "list"
+    assert json.loads(filters) == [{"involved": {"operator": "=", "values": ["2"]}}]
+    assert text.startswith("✅ **Relations for Work Package #2 (1):**")
+    assert "**Relation #77**" in text
+    assert "Type: follows" in text
+    assert "From: Write release notes (#2)" in text
+    assert "To: Calibrate laser module (#1)" in text
+    assert "Lag: 2 days" in text
+    assert "Description: Wait for calibration" in text
+    assert "⚠️" not in text
+
+
+async def test_list_relation_without_embedded_parts(use):
+    use(response={"_embedded": {"elements": [{"id": 9, "type": "blocks"}]}})
+
+    text = await relations.list_work_package_relations.fn(work_package_id=4)
+
+    assert "**Relation #9**" in text
+    assert "Type: blocks" in text
+    assert "From:" not in text and "Lag:" not in text and "Description:" not in text
+
+
+@pytest.mark.parametrize("response", [{}, {"_embedded": {"elements": []}}])
+async def test_list_empty(use, response):
+    use(response=response)
+    text = await relations.list_work_package_relations.fn(work_package_id=8)
+    assert text == "Work package #8 has no relations."
+
+
+async def test_list_warns_when_truncated(use):
+    use(response={"total": 478, "count": 1, "_embedded": {"elements": [RELATION]}})
+    text = await relations.list_work_package_relations.fn(work_package_id=2)
+    assert "⚠️ Showing 1 of 478 relations" in text
+
+
+# --- get ---------------------------------------------------------------------------
+
+
+async def test_get_formats_relation(use):
+    fake = use(response=RELATION)
+
+    text = await relations.get_work_package_relation.fn(relation_id=77)
+
+    assert fake.calls == [("get", 77)]
+    assert text.startswith("✅ **Relation #77**")
+    assert "**From**: Write release notes (#2)" in text
+    assert "**To**: Calibrate laser module (#1)" in text
+    assert "**Lag**: 2 days" in text
+    assert "**Description**: Wait for calibration" in text
+
+
+async def test_get_minimal(use):
+    use(response={"id": 3, "type": "relates"})
+    text = await relations.get_work_package_relation.fn(relation_id=3)
+    assert "**Type**: relates" in text
+    assert "**From**" not in text and "**Lag**" not in text
+
+
+# --- update ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "kwargs,sent",
+    [
+        ({"lag": 3}, {"lag": 3}),
+        ({"lag": 0}, {"lag": 0}),
+        ({"description": ""}, {"description": ""}),  # clearing is allowed
+        ({"lag": 1, "description": "x"}, {"lag": 1, "description": "x"}),
+    ],
+)
+async def test_update_sends_given_fields(use, kwargs, sent):
+    fake = use(response={"id": 77, "type": "follows", "lag": 3, "description": "x"})
+
+    text = await relations.update_work_package_relation.fn(relation_id=77, **kwargs)
+
+    assert fake.calls == [("update", 77, sent)]
+    assert text.startswith("✅")
+    assert "Relation #77 updated" in text
+    assert "**Type**: follows" in text
+    assert "**Lag**: 3 days" in text
+    assert "**Description**: x" in text
+
+
+async def test_update_without_fields_is_rejected_before_calling(use):
+    fake = use(response={})
+    text = await relations.update_work_package_relation.fn(relation_id=77)
+    assert text.startswith("❌")
+    assert "No fields provided" in text
+    assert fake.calls == []
+
+
+# --- delete ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("ok,prefix", [(True, "✅"), (False, "❌")])
+async def test_delete(use, ok, prefix):
+    fake = use(response=ok)
+    text = await relations.delete_work_package_relation.fn(relation_id=12)
+    assert fake.calls == [("delete", 12)]
+    assert text.startswith(prefix)
+    assert "#12" in text
+
+
+# --- errors ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "call,message",
+    [
+        (lambda: relations.create_work_package_relation.fn(from_id=2, to_id=1, type="follows"),
+         "Failed to create relation"),
+        (lambda: relations.list_work_package_relations.fn(work_package_id=2),
+         "Failed to list relations"),
+        (lambda: relations.get_work_package_relation.fn(relation_id=1),
+         "Failed to get relation"),
+        (lambda: relations.update_work_package_relation.fn(relation_id=1, lag=1),
+         "Failed to update relation"),
+        (lambda: relations.delete_work_package_relation.fn(relation_id=1),
+         "Failed to delete relation"),
+    ],
+)
+async def test_client_errors_become_error_messages(use, call, message):
+    use(error=RuntimeError("API Error 404: not found"))
+    text = await call()
+    assert text.startswith("❌")
+    assert message in text
+    assert "API Error 404: not found" in text

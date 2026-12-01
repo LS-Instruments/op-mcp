@@ -457,9 +457,15 @@ async def update_work_package(
         available in the target project; check the response.
 
     Note:
-        percentage_done is read-only on some OpenProject instances (progress is
-        derived from status/work). If the instance rejects it, that field is
-        skipped and the remaining fields are still applied.
+        Whether percentage_done can be written depends on the instance's
+        "Progress calculation mode" (OpenProject 14.6+: Administration > Work
+        packages > Progress tracking). Status-based: % Complete follows the
+        status and is read-only. Work-based (the default): it can be written,
+        and if Work is set, OpenProject adjusts Remaining work to match. If the
+        server rejects percentage_done as read-only, that field is skipped and
+        the other fields are still applied. To check first, call
+        get_work_package_allowed_values(work_package_id, fields="percentageDone"):
+        it shows "(read-only)" when % Complete can't be written.
 
     Returns:
         Success message with updated work package details

@@ -461,7 +461,7 @@ LOG_LEVEL=DEBUG
 
 ## License
 
-The upstream project declares the MIT License; this fork's LICENSE file is pending (see [#8](https://github.com/LS-Instruments/openproject-mcp-server/issues/8)).
+MIT License: see [LICENSE](LICENSE). This is a fork of [AndyEverything/openproject-mcp-server](https://github.com/AndyEverything/openproject-mcp-server), which declares the MIT License; [NOTICE](NOTICE) records the provenance and credits the upstream authors and contributors.
 
 ## Acknowledgments
 

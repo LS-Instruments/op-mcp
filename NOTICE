@@ -1,0 +1,69 @@
+openproject-mcp-server: provenance and attribution
+==================================================
+
+This repository is a fork of the open-source project
+
+    AndyEverything/openproject-mcp-server
+    https://github.com/AndyEverything/openproject-mcp-server
+
+forked at commit a3a71f48257406ecb52ae61d6cdfdfdd2b0746ed.
+
+
+License of the original project
+-------------------------------
+
+The original project is distributed under the MIT License, as its README
+("This project is licensed under the MIT License") and its pyproject.toml
+(`license = {text = "MIT"}` and the "License :: OSI Approved :: MIT License"
+classifier) declare. At the time of forking the upstream repository did not
+include a LICENSE file. This fork adds the MIT license text (see LICENSE),
+crediting the upstream copyright holders, in accordance with that declared
+licensing intent.
+
+Contributions to the upstream repository were submitted under its declared MIT
+terms. Upstream authors of the code at the fork point, with thanks:
+
+  - AndyEverything (Andreas Alles): repository owner and maintainer; the
+    original server (initial commit) and the README
+  - Soumyabrata Karmakar (@soumyabrataKarmakar): many of the original tools and
+    client methods, upstream pull request #5
+  - Nguyễn Trung Hậu (@haunguyendev): the modular FastMCP structure under src/,
+    which carried the earlier tools over, and many new tools, upstream pull
+    requests #10 and #11
+  - Nicola Brisotto (@breezeight): migration to uv, upstream pull request #2
+  - Srikanth Macha (@Srikanth-Macha): Dockerfile and .dockerignore, upstream
+    pull request #14
+  - Lawrence Sinclair (@lwsinclair): README badge, upstream pull request #3
+
+
+Code from upstream pull requests not merged upstream
+----------------------------------------------------
+
+Integrated into this fork from community pull requests opened against the
+upstream repository under its declared MIT terms, with thanks:
+
+  - Work package attachment tools: Ivan Matveev (@i-matveev), upstream pull
+    request #24
+  - Custom fields on work packages: Roland Obermair (@roromedia), upstream pull
+    request #16
+  - Docker stdio entrypoint repair: @DongyulSeo (commit author) and @thedyps,
+    upstream pull request #21
+  - Sprint and backlog tools: Rémy Macherel (@MacherelR), upstream pull request
+    #25 (adapted: read-only tools, status filtered client-side; see also
+    upstream issue #20)
+
+
+Modifications by LS Instruments AG
+----------------------------------
+
+Modifications and additions made by LS Instruments AG (2026 onward) are
+licensed under the MIT License and are Copyright (c) 2026 LS Instruments AG.
+Among them: support for OpenProject 14 to 17 with version and endpoint
+detection, integration and contract tests against real OpenProject instances,
+API-key authentication enforced on the network transports, typed settings,
+errors and responses, a client split into a transport core and per-area
+gateways, a service layer for OpenProject queries, flat tool parameters, a
+generated tool reference, and many fixes. The git history records them in
+detail.
+
+Nothing in this NOTICE modifies the terms of the MIT License in LICENSE.

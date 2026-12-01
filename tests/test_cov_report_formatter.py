@@ -229,13 +229,8 @@ def test_detect_blockers_none():
     assert detect_blockers(WORK_PACKAGES, relations=[]) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="detect_blockers reads only _embedded.status, while group_by_status/"
-    "calculate_metrics fall back to _links.status.title (the shape of a real "
-    "collection element), so the report counts a blocked item but lists no blocker",
-)
 def test_detect_blockers_uses_links_status_like_grouping():
+    """A collection element carries its status only in _links (#89)."""
     wp = make_wp(1, status=None, links_status="Blocked")
     assert len(group_by_status([wp])["blocked"]) == 1
     assert [b["id"] for b in detect_blockers([wp])] == [1]

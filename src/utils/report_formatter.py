@@ -6,6 +6,22 @@ from datetime import datetime
 from src.utils.durations import hours_to_float
 
 
+def linked_name(resource: Dict, key: str, default: str = "") -> str:
+    """Name of a linked resource (status, type, assignee, activity, ...).
+
+    A single resource carries it as ``_embedded.<key>.name``. Elements of a
+    collection response have no ``_embedded`` block, only ``_links.<key>.title``
+    (#89), so fall back to that, also when the embedded name is a placeholder
+    "Unknown". An unset link (href null) has no title and yields ``default``.
+    """
+    embedded = (resource.get("_embedded") or {}).get(key) or {}
+    name = embedded.get("name")
+    if name and name.lower() != "unknown":
+        return name
+    link = (resource.get("_links") or {}).get(key) or {}
+    return link.get("title") or default
+
+
 def calculate_metrics(work_packages: List[Dict], time_entries: List[Dict]) -> Dict:
     """Calculate key metrics from work packages and time entries.
     
@@ -32,14 +48,7 @@ def calculate_metrics(work_packages: List[Dict], time_entries: List[Dict]) -> Di
     
     # Count work packages by status and type
     for wp in work_packages:
-        # Status analysis - try _embedded first, fallback to _links.status.title
-        status_obj = wp.get('_embedded', {}).get('status', {})
-        status_name = status_obj.get('name', '').lower()
-        
-        # Fallback: if no status in _embedded, try _links
-        if not status_name or status_name == 'unknown':
-            status_link = wp.get('_links', {}).get('status', {})
-            status_name = status_link.get('title', '').lower()
+        status_name = linked_name(wp, 'status').lower()
         
         # Handle empty status by treating as planned
         if not status_name or status_name == 'unknown':
@@ -57,7 +66,7 @@ def calculate_metrics(work_packages: List[Dict], time_entries: List[Dict]) -> Di
             metrics['planned_count'] += 1
             
         # Type analysis
-        wp_type = wp.get('_embedded', {}).get('type', {}).get('name', '').lower()
+        wp_type = linked_name(wp, 'type').lower()
         if 'bug' in wp_type or 'defect' in wp_type:
             metrics['bug_count'] += 1
         elif 'feature' in wp_type or 'story' in wp_type or 'task' in wp_type:
@@ -68,7 +77,7 @@ def calculate_metrics(work_packages: List[Dict], time_entries: List[Dict]) -> Di
         hours = hours_to_float(te.get('hours'))
         metrics['total_hours'] += hours
         
-        activity = te.get('_embedded', {}).get('activity', {}).get('name', '').lower()
+        activity = linked_name(te, 'activity').lower()
         if 'development' in activity or 'implement' in activity:
             metrics['dev_hours'] += hours
         elif 'test' in activity or 'qa' in activity:
@@ -98,14 +107,7 @@ def group_by_status(work_packages: List[Dict]) -> Dict[str, List[Dict]]:
     }
     
     for wp in work_packages:
-        # Try _embedded first, fallback to _links.status.title
-        status_obj = wp.get('_embedded', {}).get('status', {})
-        status_name = status_obj.get('name', '').lower()
-        
-        # Fallback: if no status in _embedded, try _links
-        if not status_name or status_name == 'unknown':
-            status_link = wp.get('_links', {}).get('status', {})
-            status_name = status_link.get('title', '').lower()
+        status_name = linked_name(wp, 'status').lower()
         
         # If status still empty or Unknown, default to 'planned'
         if not status_name or status_name == 'unknown':
@@ -144,13 +146,13 @@ def detect_blockers(work_packages: List[Dict], relations: List[Dict] = None) -> 
     blockers = []
     
     for wp in work_packages:
-        status_name = wp.get('_embedded', {}).get('status', {}).get('name', '').lower()
+        status_name = linked_name(wp, 'status').lower()
         if 'blocked' in status_name:
             blockers.append({
                 'id': wp.get('id'),
                 'subject': wp.get('subject'),
-                'assignee': wp.get('_embedded', {}).get('assignee', {}).get('name', 'Unassigned'),
-                'status': wp.get('_embedded', {}).get('status', {}).get('name'),
+                'assignee': linked_name(wp, 'assignee', 'Unassigned'),
+                'status': linked_name(wp, 'status') or None,
                 'reason': 'Status marked as blocked'
             })
     
@@ -170,8 +172,7 @@ def format_work_package_row(wp: Dict) -> str:
     subject = wp.get('subject', 'No subject')[:50]  # Truncate long subjects
     
     # Get assignee
-    assignee = wp.get('_embedded', {}).get('assignee', {})
-    assignee_name = assignee.get('name', 'Unassigned') if assignee else 'Unassigned'
+    assignee_name = linked_name(wp, 'assignee', 'Unassigned')
     
     # Get dates
     due_date = wp.get('dueDate', 'N/A')
@@ -186,8 +187,8 @@ def format_work_package_row(wp: Dict) -> str:
         updated_date = 'N/A'
     
     # Get status and type
-    status = wp.get('_embedded', {}).get('status', {}).get('name', 'Unknown')
-    wp_type = wp.get('_embedded', {}).get('type', {}).get('name', 'Task')
+    status = linked_name(wp, 'status', 'Unknown')
+    wp_type = linked_name(wp, 'type', 'Task')
     
     return f"| [{wp_type} #{wp_id}] | {subject} | {assignee_name} | {due_date or updated_date} | {status} |"
 
@@ -317,7 +318,7 @@ def format_weekly_report_markdown(
         for wp in grouped_wps['de_scoped']:
             wp_id = wp.get('id', 'N/A')
             subject = wp.get('subject', 'No subject')[:40]
-            status = wp.get('_embedded', {}).get('status', {}).get('name', 'Unknown')
+            status = linked_name(wp, 'status', 'Unknown')
             report.append(f"| #{wp_id} {subject} | _(Cần cập nhật)_ | {status} |")
         report.append("")
     
@@ -365,7 +366,7 @@ def format_weekly_report_markdown(
     next_week_wps = grouped_wps['planned'][:5]
     if next_week_wps:
         for i, wp in enumerate(next_week_wps, 1):
-            assignee = wp.get('_embedded', {}).get('assignee', {}).get('name', 'Unassigned')
+            assignee = linked_name(wp, 'assignee', 'Unassigned')
             due_date = wp.get('dueDate', 'TBD')
             report.append(f"{i}. #{wp.get('id')} {wp.get('subject', 'N/A')} ({assignee} - ETA: {due_date})")
     else:

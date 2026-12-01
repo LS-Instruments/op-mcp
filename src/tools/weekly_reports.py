@@ -1,6 +1,7 @@
 """Weekly report generation tools."""
 
 import json
+import logging
 from typing import Annotated, Optional
 from datetime import datetime, timedelta
 from pydantic import Field
@@ -9,9 +10,55 @@ from src.server import mcp, get_client
 from src.utils.paging import truncation_warning
 from src.utils.formatting import format_error
 from src.utils.report_formatter import (
+    linked_name,
     format_weekly_report_markdown,
     format_report_data_json,
 )
+
+logger = logging.getLogger(__name__)
+
+CLOSED_STATUS_KEYWORDS = ("closed", "done", "resolved", "completed", "finished")
+
+
+def _timestamp(value: str) -> datetime:
+    """An OpenProject timestamp ("2026-12-06T13:00:00Z") as a naive UTC datetime."""
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
+
+
+def _relevant_work_packages(work_packages: list, from_dt: datetime, to_dt: datetime) -> list:
+    """The work packages relevant to the report range from_dt..to_dt (whole days).
+
+    A work package is relevant if it was updated or created in the range, or if
+    it has a closed status and was updated within the 30 days up to the end of
+    the range (or has a closing date in the range). The range covers all of its
+    last day: to_dt is that day's midnight, so the bound is the next midnight
+    (#90).
+    """
+    end = to_dt + timedelta(days=1)
+    recent_closed_from = to_dt - timedelta(days=30)
+    relevant = []
+    for wp in work_packages:
+        updated_at = wp.get("updatedAt", "")
+        created_at = wp.get("createdAt", "")
+        status_name = linked_name(wp, "status").lower()
+        is_closed_status = any(keyword in status_name for keyword in CLOSED_STATUS_KEYWORDS)
+        try:
+            if updated_at and from_dt <= _timestamp(updated_at) < end:
+                relevant.append(wp)
+            elif created_at and from_dt <= _timestamp(created_at) < end:
+                relevant.append(wp)
+            elif is_closed_status:
+                closed_on = wp.get("closedOn", "") or wp.get("closedAt", "")
+                if updated_at and recent_closed_from <= _timestamp(updated_at) < end:
+                    relevant.append(wp)
+                elif closed_on and from_dt <= _timestamp(closed_on) < end:
+                    relevant.append(wp)
+        except (ValueError, TypeError, AttributeError) as e:
+            # Unparseable dates: keep closed work packages rather than lose them.
+            logger.warning(f"Failed to parse dates for WP #{wp.get('id')}: {e}")
+            if is_closed_status:
+                relevant.append(wp)
+    return relevant
 
 
 async def _fetch_all_project_work_packages(client, project_id: int) -> list:
@@ -109,71 +156,13 @@ async def _generate_weekly_report_impl(
         all_work_packages = await _fetch_all_project_work_packages(client, project_id)
         logger.info(f"Total work packages fetched: {len(all_work_packages)}")
         
-        # Filter to keep only WPs relevant to the report week
-        # A work package is relevant if:
-        # 1. It was updated during the report week, OR
-        # 2. It was created during the report week, OR  
-        # 3. It has a closed/done/resolved status that was set recently (within 30 days of report end)
-        #    This ensures we capture tasks completed in or near the report week
-        
-        work_packages = []
-        closed_status_keywords = ['closed', 'done', 'resolved', 'completed', 'finished']
-        
-        for wp in all_work_packages:
-            updated_at = wp.get('updatedAt', '')
-            created_at = wp.get('createdAt', '')
-            status_name = wp.get('_embedded', {}).get('status', {}).get('name', '').lower()
-            
-            is_closed_status = any(keyword in status_name for keyword in closed_status_keywords)
-            
-            try:
-                # Check if updated in report week
-                if updated_at:
-                    updated_dt = datetime.fromisoformat(updated_at.replace('Z', '+00:00'))
-                    if from_dt <= updated_dt.replace(tzinfo=None) <= to_dt:
-                        work_packages.append(wp)
-                        continue
-                
-                # Check if created in report week
-                if created_at:
-                    created_dt = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
-                    if from_dt <= created_dt.replace(tzinfo=None) <= to_dt:
-                        work_packages.append(wp)
-                        continue
-                
-                # For closed tasks: include if closed within 30 days of report end
-                # This captures tasks that were completed recently but not necessarily updated
-                if is_closed_status:
-                    # Check updatedAt to see if it was recently closed
-                    if updated_at:
-                        updated_dt = datetime.fromisoformat(updated_at.replace('Z', '+00:00'))
-                        # Include if updated within 30 days before report end
-                        cutoff_date = to_dt - timedelta(days=30)
-                        if cutoff_date <= updated_dt.replace(tzinfo=None) <= to_dt:
-                            work_packages.append(wp)
-                            continue
-                    
-                    # Also include if closed date fields exist and are in range
-                    # Some statuses might have specific date fields
-                    closed_on = wp.get('closedOn', '') or wp.get('closedAt', '')
-                    if closed_on:
-                        closed_dt = datetime.fromisoformat(closed_on.replace('Z', '+00:00'))
-                        if from_dt <= closed_dt.replace(tzinfo=None) <= to_dt:
-                            work_packages.append(wp)
-                            continue
-                            
-            except Exception as e:
-                # If date parsing fails, be conservative and include it
-                logger.warning(f"Failed to parse dates for WP #{wp.get('id')}: {e}")
-                # Only include if it's a closed status to be safe
-                if is_closed_status:
-                    work_packages.append(wp)
+        work_packages = _relevant_work_packages(all_work_packages, from_dt, to_dt)
         
         logger.info(f"Relevant work packages after filtering: {len(work_packages)}")
         logger.info("  - Breakdown by status:")
         status_counts = {}
         for wp in work_packages:
-            status = wp.get('_embedded', {}).get('status', {}).get('name', 'Unknown')
+            status = linked_name(wp, 'status', 'Unknown')
             status_counts[status] = status_counts.get(status, 0) + 1
         for status, count in status_counts.items():
             logger.info(f"    {status}: {count}")
@@ -356,49 +345,7 @@ async def get_report_data(
         all_work_packages = await _fetch_all_project_work_packages(client, project_id)
         logger.info(f"[get_report_data] Total work packages fetched: {len(all_work_packages)}")
         
-        # Filter for relevant WPs (same logic as main function)
-        work_packages = []
-        closed_status_keywords = ['closed', 'done', 'resolved', 'completed', 'finished']
-        
-        for wp in all_work_packages:
-            updated_at = wp.get('updatedAt', '')
-            created_at = wp.get('createdAt', '')
-            status_name = wp.get('_embedded', {}).get('status', {}).get('name', '').lower()
-            
-            is_closed_status = any(keyword in status_name for keyword in closed_status_keywords)
-            
-            try:
-                if updated_at:
-                    updated_dt = datetime.fromisoformat(updated_at.replace('Z', '+00:00'))
-                    if from_dt <= updated_dt.replace(tzinfo=None) <= to_dt:
-                        work_packages.append(wp)
-                        continue
-                
-                if created_at:
-                    created_dt = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
-                    if from_dt <= created_dt.replace(tzinfo=None) <= to_dt:
-                        work_packages.append(wp)
-                        continue
-                
-                if is_closed_status:
-                    if updated_at:
-                        updated_dt = datetime.fromisoformat(updated_at.replace('Z', '+00:00'))
-                        cutoff_date = to_dt - timedelta(days=30)
-                        if cutoff_date <= updated_dt.replace(tzinfo=None) <= to_dt:
-                            work_packages.append(wp)
-                            continue
-                    
-                    closed_on = wp.get('closedOn', '') or wp.get('closedAt', '')
-                    if closed_on:
-                        closed_dt = datetime.fromisoformat(closed_on.replace('Z', '+00:00'))
-                        if from_dt <= closed_dt.replace(tzinfo=None) <= to_dt:
-                            work_packages.append(wp)
-                            continue
-                            
-            except Exception as e:
-                logger.warning(f"[get_report_data] Failed to parse dates for WP #{wp.get('id')}: {e}")
-                if is_closed_status:
-                    work_packages.append(wp)
+        work_packages = _relevant_work_packages(all_work_packages, from_dt, to_dt)
         
         logger.info(f"[get_report_data] Relevant work packages after filtering: {len(work_packages)}")
 

@@ -1,9 +1,9 @@
 [project]
 name = "openproject-mcp-server"
-version = "1.0.0"
+version = "2.0.0"
 description = "A Model Context Protocol (MCP) server for OpenProject API v3 integration"
 authors = [
-    {name = "Your Name", email = "your.email@example.com"}
+    {name = "LS Instruments AG"},
 ]
 readme = "README.md"
 license = {text = "MIT"}
@@ -30,6 +30,13 @@ dependencies = [
     "starlette>=0.27.0",  # Required for SSE transport
 ]
 
+[project.urls]
+Homepage = "https://github.com/LS-Instruments/openproject-mcp-server"
+Repository = "https://github.com/LS-Instruments/openproject-mcp-server"
+Issues = "https://github.com/LS-Instruments/openproject-mcp-server/issues"
+Roadmap = "https://github.com/LS-Instruments/openproject-mcp-server/blob/main/ROADMAP.md"
+Upstream = "https://github.com/AndyEverything/openproject-mcp-server"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
@@ -48,7 +55,7 @@ packages = ["src"]
 
 [tool.black]
 line-length = 88
-target-version = ['py38']
+target-version = ['py310']
 
 [tool.flake8]
 max-line-length = 88

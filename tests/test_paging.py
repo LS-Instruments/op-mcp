@@ -88,7 +88,7 @@ class _WpClient:
             for i in range(start + 1, min(start + page_size, 45) + 1)
         ]}}
 
-    async def get_work_package_children(self, parent_id, offset=None, page_size=None):
+    async def list_work_package_children(self, parent_id, offset=None, page_size=None):
         return await self.get_work_packages(offset=offset, page_size=page_size)
 
     async def get_news(self, filters=None, sort_by=None, offset=None, page_size=None):

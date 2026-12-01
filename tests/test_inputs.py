@@ -1,4 +1,4 @@
-"""Tests for tolerant input handling (CoercibleModel + as_model).
+"""Tests for tolerant input handling (CoercibleModel).
 
 These verify the server accepts both the object and the JSON-string encoding of
 wrapped tool inputs, so it works regardless of how an MCP client serializes
@@ -13,7 +13,7 @@ from typing import Optional
 import pytest
 from pydantic import BaseModel
 
-from src.utils.inputs import CoercibleModel, as_model
+from src.utils.inputs import CoercibleModel
 
 
 class Demo(CoercibleModel):
@@ -52,31 +52,6 @@ def test_coercible_invalid_json_raises():
     with pytest.raises(Exception):
         Demo.model_validate("{not valid json")
 
-
-# --- as_model helper ---
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        {"project_id": 1, "subject": "x", "type_id": 3},
-        '{"project_id": 1, "subject": "x", "type_id": 3}',
-        Demo(project_id=1, subject="x", type_id=3),
-    ],
-)
-def test_as_model_accepts_all_encodings(value):
-    m = as_model(Demo, value)
-    assert m.project_id == 1 and m.type_id == 3
-
-
-def test_as_model_rejects_bad_type():
-    with pytest.raises(TypeError):
-        as_model(Demo, 123)
-
-
-def test_as_model_rejects_invalid_payload():
-    with pytest.raises(Exception):
-        as_model(Demo, '{"subject": "missing required fields"}')
 
 
 # --- Tripwire: every wrapped *Input model must be coercible ---

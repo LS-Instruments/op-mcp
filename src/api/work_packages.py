@@ -20,7 +20,7 @@ class WorkPackagesGateway(Transport):
         filters: Optional[str] = None,
         offset: Optional[int] = None,
         page_size: Optional[int] = None,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Retrieve work packages.
 
@@ -55,7 +55,7 @@ class WorkPackagesGateway(Transport):
 
         return normalize_collection(result)
 
-    async def get_work_package(self, work_package_id: int) -> Dict:
+    async def get_work_package(self, work_package_id: int) -> Dict[str, Any]:
         """
         Retrieve a specific work package by ID.
 
@@ -67,7 +67,7 @@ class WorkPackagesGateway(Transport):
         """
         return await self._request("GET", f"/work_packages/{work_package_id}")
 
-    async def create_work_package(self, data: Dict) -> Dict:
+    async def create_work_package(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Create a new work package.
 
@@ -145,7 +145,7 @@ class WorkPackagesGateway(Transport):
         return await self._request("POST", "/work_packages", payload)
 
     @staticmethod
-    def _build_wp_payload(data: Dict) -> Dict:
+    def _build_wp_payload(data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Translate tool-level work package fields into an API v3 request body.
 
@@ -213,9 +213,9 @@ class WorkPackagesGateway(Transport):
     async def update_work_package(
         self,
         work_package_id: int,
-        data: Dict,
-        current: Optional[Dict] = None,
-    ) -> Dict:
+        data: Dict[str, Any],
+        current: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         """
         Update an existing work package.
 
@@ -239,9 +239,9 @@ class WorkPackagesGateway(Transport):
     async def get_work_package_form(
         self,
         work_package_id: int,
-        changes: Optional[Dict] = None,
-        current: Optional[Dict] = None,
-    ) -> Dict:
+        changes: Optional[Dict[str, Any]] = None,
+        current: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         """
         Fetch the edit form of a work package, optionally with proposed changes.
 
@@ -268,8 +268,8 @@ class WorkPackagesGateway(Transport):
         )
 
     async def get_create_form(
-        self, project_id: Union[int, str], changes: Optional[Dict] = None
-    ) -> Dict:
+        self, project_id: Union[int, str], changes: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
         """
         Fetch the create form for a new work package in a project.
 
@@ -301,7 +301,7 @@ class WorkPackagesGateway(Transport):
 
     async def add_work_package_comment(
         self, work_package_id: int, comment: str, internal: bool = False
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Add a comment/activity to a work package.
 
@@ -327,7 +327,7 @@ class WorkPackagesGateway(Transport):
             "POST", f"/work_packages/{work_package_id}/activities", payload
         )
 
-    async def get_work_package_activities(self, work_package_id: int) -> Dict:
+    async def get_work_package_activities(self, work_package_id: int) -> Dict[str, Any]:
         """
         Retrieve activities (comments, changes) for a work package.
 
@@ -345,7 +345,7 @@ class WorkPackagesGateway(Transport):
 
     async def set_work_package_parent(
         self, work_package_id: int, parent_id: int
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Set a parent for a work package (create parent-child relationship).
 
@@ -365,7 +365,7 @@ class WorkPackagesGateway(Transport):
             payload,
         )
 
-    async def remove_work_package_parent(self, work_package_id: int) -> Dict:
+    async def remove_work_package_parent(self, work_package_id: int) -> Dict[str, Any]:
         """
         Remove parent relationship from a work package (make it top-level).
 
@@ -388,7 +388,7 @@ class WorkPackagesGateway(Transport):
         include_descendants: bool = False,
         offset: Optional[int] = None,
         page_size: Optional[int] = None,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         List all child work packages of a parent.
 

@@ -27,7 +27,7 @@ DEFAULT_TIMEOUT = 30  # seconds per API request
 ATTACHMENT_TIMEOUT = 120  # seconds for attachment downloads/uploads
 
 
-def normalize_collection(result: Dict) -> Dict:
+def normalize_collection(result: Dict[str, Any]) -> Dict[str, Any]:
     """Make sure a collection response has ``_embedded.elements`` (a list)."""
     embedded = result.get("_embedded")
     if not isinstance(embedded, dict):
@@ -42,7 +42,7 @@ class _HTTPResponse:
     """A fully read HTTP response (status, headers, body)."""
 
     status: int
-    headers: CIMultiDict
+    headers: CIMultiDict[str]
     body: bytes
 
     @property
@@ -92,8 +92,8 @@ class Transport:
         return base64.b64encode(credentials.encode()).decode()
 
     async def _request(
-        self, method: str, endpoint: str, data: Optional[Dict] = None
-    ) -> Dict:
+        self, method: str, endpoint: str, data: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
         """
         Execute an API request.
 
@@ -118,7 +118,7 @@ class Transport:
         logger.debug(f"Response status: {response.status}")
         return self._parse_json_response(response)
 
-    def _parse_json_response(self, response: "_HTTPResponse") -> Dict:
+    def _parse_json_response(self, response: "_HTTPResponse") -> Dict[str, Any]:
         """JSON body of a response, or OpenProjectAPIError for status >= 400."""
         text = response.text
         try:
@@ -168,7 +168,7 @@ class Transport:
     async def __aenter__(self) -> "Transport":
         return self
 
-    async def __aexit__(self, *exc_info) -> None:
+    async def __aexit__(self, *exc_info: object) -> None:
         await self.aclose()
 
     async def _send(
@@ -220,7 +220,7 @@ class Transport:
             raise Exception(f"Network error accessing {url}: {str(e)}")
 
     @staticmethod
-    def _describe_api_error(error: Dict) -> str:
+    def _describe_api_error(error: Dict[str, Any]) -> str:
         """One line for an OpenProject error object: message, identifier, attribute."""
         message = error.get("message") or "Unknown error"
         identifier = str(error.get("errorIdentifier") or "").rsplit(":", 1)[-1]
@@ -281,7 +281,7 @@ class Transport:
 
         return base_msg
 
-    async def get_api_spec(self) -> Dict:
+    async def get_api_spec(self) -> Dict[str, Any]:
         """
         The server's OpenAPI description (``/api/v3/spec.json``).
 
@@ -290,7 +290,7 @@ class Transport:
         """
         return await self._request("GET", "/spec.json")
 
-    async def test_connection(self) -> Dict:
+    async def test_connection(self) -> Dict[str, Any]:
         """Test the API connection and authentication"""
         logger.info("Testing API connection...")
         return await self._request("GET", "")
@@ -298,11 +298,11 @@ class Transport:
     async def _patch_with_lock(
         self,
         endpoint: str,
-        read_current: Callable[[], Awaitable[Dict]],
-        payload: Dict,
-        current: Optional[Dict] = None,
+        read_current: Callable[[], Awaitable[Dict[str, Any]]],
+        payload: Dict[str, Any],
+        current: Optional[Dict[str, Any]] = None,
         retries: int = 1,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         PATCH a resource with OpenProject's optimistic locking.
 
@@ -342,7 +342,7 @@ class Transport:
 
     async def _get_all_pages(
         self, endpoint: str, max_items: int = 1000, page_size: int = 100
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         GET every page of a collection endpoint and merge the elements.
 
@@ -361,8 +361,8 @@ class Transport:
             lower than ``total`` only when ``max_items`` was reached.
         """
         separator = "&" if "?" in endpoint else "?"
-        elements: List[Dict] = []
-        seen_ids: set = set()
+        elements: List[Dict[str, Any]] = []
+        seen_ids: set[Any] = set()
         total: Optional[int] = None
         page = 1
 
@@ -391,7 +391,7 @@ class Transport:
             "count": len(elements),
         }
 
-    async def get_by_href(self, href: str) -> Dict:
+    async def get_by_href(self, href: str) -> Dict[str, Any]:
         """
         GET a resource by the href found in an API response's ``_links``.
 

@@ -1,9 +1,9 @@
 """Response formatting utilities for consistent output across all tools."""
 
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Any
 
 
-def assignee_label(links: Dict) -> str:
+def assignee_label(links: Dict[str, Any]) -> str:
     """Assignee name from a work package's _links, or "Unassigned".
 
     OpenProject marks an unassigned work package with an assignee link whose
@@ -15,7 +15,7 @@ def assignee_label(links: Dict) -> str:
     return assignee.get("title") or "Unknown"
 
 
-def format_project_label(project: Dict) -> str:
+def format_project_label(project: Dict[str, Any]) -> str:
     """One-line project label: bold name plus ID and identifier."""
     label = f"**{project.get('name', 'Unnamed')}** (ID: {project.get('id')}"
     if project.get('identifier'):
@@ -42,7 +42,7 @@ def project_list_header(
     return f"✅ Found {shown} project(s){suffix}:\n\n"
 
 
-def format_project_list(projects: List[Dict], total: Optional[int] = None) -> str:
+def format_project_list(projects: List[Dict[str, Any]], total: Optional[int] = None) -> str:
     """Format project list with consistent styling.
 
     Args:
@@ -73,7 +73,7 @@ def format_project_list(projects: List[Dict], total: Optional[int] = None) -> st
 
 
 def format_work_package_list(
-    work_packages: List[Dict],
+    work_packages: List[Dict[str, Any]],
     show_days_overdue: bool = False,
     show_days_until: bool = False
 ) -> str:
@@ -191,7 +191,7 @@ def format_work_package_list(
     return text
 
 
-def format_work_package_detail(wp: Dict) -> str:
+def format_work_package_detail(wp: Dict[str, Any]) -> str:
     """Format single work package with full details.
 
     Args:
@@ -277,7 +277,7 @@ def _id_from_href(href: str) -> str:
     return str(href).rstrip("/").split("/")[-1]
 
 
-def format_user_list(users: List[Dict]) -> str:
+def format_user_list(users: List[Dict[str, Any]]) -> str:
     """Format user list.
 
     Args:
@@ -301,7 +301,7 @@ def format_user_list(users: List[Dict]) -> str:
     return text
 
 
-def format_time_entry_list(time_entries: List[Dict]) -> str:
+def format_time_entry_list(time_entries: List[Dict[str, Any]]) -> str:
     """Format time entry list.
 
     Args:
@@ -367,7 +367,7 @@ def format_success(message: str) -> str:
     return f"✅ {message}"
 
 
-def format_news_list(news_items: List[Dict]) -> str:
+def format_news_list(news_items: List[Dict[str, Any]]) -> str:
     """Format news list with project, author, and dates.
 
     Args:
@@ -417,7 +417,7 @@ def format_news_list(news_items: List[Dict]) -> str:
     return text
 
 
-def format_news_detail(news_item: Dict) -> str:
+def format_news_detail(news_item: Dict[str, Any]) -> str:
     """Format detailed news entry with full content.
 
     Args:

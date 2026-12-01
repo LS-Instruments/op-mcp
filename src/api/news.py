@@ -19,7 +19,7 @@ class NewsGateway(Transport):
         sort_by: Optional[str] = None,
         offset: Optional[int] = None,
         page_size: Optional[int] = None,
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Retrieve news entries with filtering and pagination.
 
@@ -54,7 +54,7 @@ class NewsGateway(Transport):
 
         return normalize_collection(result)
 
-    async def get_news_item(self, news_id: int) -> Dict:
+    async def get_news_item(self, news_id: int) -> Dict[str, Any]:
         """
         Retrieve a specific news entry by ID.
 
@@ -66,7 +66,7 @@ class NewsGateway(Transport):
         """
         return await self._request("GET", f"/news/{news_id}")
 
-    async def create_news(self, data: Dict) -> Dict:
+    async def create_news(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Create a new news entry.
 
@@ -99,7 +99,7 @@ class NewsGateway(Transport):
 
         return await self._request("POST", "/news", payload)
 
-    async def update_news(self, news_id: int, data: Dict) -> Dict:
+    async def update_news(self, news_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Update an existing news entry.
 

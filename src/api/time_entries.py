@@ -15,7 +15,7 @@ class TimeEntriesGateway(Transport):
 
     async def get_time_entries(
         self, filters: Optional[str] = None, max_items: int = 1000
-    ) -> Dict:
+    ) -> Dict[str, Any]:
         """
         Retrieve time entries.
 
@@ -32,7 +32,7 @@ class TimeEntriesGateway(Transport):
 
         return await self._get_all_pages(endpoint, max_items)
 
-    async def create_time_entry(self, data: Dict) -> Dict:
+    async def create_time_entry(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Create a new time entry.
 
@@ -73,7 +73,7 @@ class TimeEntriesGateway(Transport):
 
         return await self._request("POST", "/time_entries", payload)
 
-    async def update_time_entry(self, time_entry_id: int, data: Dict) -> Dict:
+    async def update_time_entry(self, time_entry_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Update an existing time entry.
 
@@ -123,7 +123,7 @@ class TimeEntriesGateway(Transport):
         self,
         work_package_id: Optional[int] = None,
         project_id: Optional[int] = None,
-    ) -> List[Dict]:
+    ) -> List[Dict[str, Any]]:
         """
         Time entry activities allowed in a context, from the time entry form.
 

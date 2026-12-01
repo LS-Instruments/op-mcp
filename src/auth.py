@@ -21,6 +21,7 @@ from typing import Dict, List, Optional
 
 from starlette.middleware import Middleware
 from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
@@ -79,11 +80,11 @@ class APIKeyMiddleware:
     On success the user name is stored in ``scope["state"]["mcp_user"]``.
     """
 
-    def __init__(self, app, auth: APIKeyAuth):
+    def __init__(self, app: ASGIApp, auth: APIKeyAuth) -> None:
         self.app = app
         self.auth = auth
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
             await self.app(scope, receive, send)
             return

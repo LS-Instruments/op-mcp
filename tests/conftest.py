@@ -78,27 +78,27 @@ def openproject_scratch(openproject_instance):
 
 
 @pytest.fixture
-def openproject_target(openproject_instance, openproject_scratch, monkeypatch):
+async def openproject_target(openproject_instance, openproject_scratch, monkeypatch):
     """Point the server's client at a real OpenProject and return a scratch target."""
     if openproject_instance is not None:
         import src.server as server
         from src.client import OpenProjectClient
 
-        monkeypatch.setattr(
-            server,
-            "_client",
-            OpenProjectClient(openproject_instance.url, openproject_instance.api_key),
-        )
+        client = OpenProjectClient(openproject_instance.url, openproject_instance.api_key)
+        monkeypatch.setattr(server, "_client", client)
         project_id, type_id = openproject_scratch
-        return OpenProjectTarget(
+        yield OpenProjectTarget(
             project_id, type_id, "docker", openproject_instance.core_version
         )
+        await client.aclose()
+        return
     if LIVE:
-        return OpenProjectTarget(
+        yield OpenProjectTarget(
             int(os.environ["OPENPROJECT_TEST_PROJECT_ID"]),
             int(os.getenv("OPENPROJECT_TEST_TYPE_ID", "1")),
             "live",
         )
+        return
     pytest.skip(
         "integration test: set OPENPROJECT_DOCKER=1 (disposable container) or "
         "OPENPROJECT_SMOKE=1 + OPENPROJECT_TEST_PROJECT_ID and real credentials"

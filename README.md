@@ -405,7 +405,12 @@ uv sync
 - **OpenProject versions:** the last four major versions are supported (currently **14–17**). Every pull request that touches the client or the tools runs the integration tests against each of them in disposable containers (`.github/workflows/integration.yml`). See [ROADMAP.md](ROADMAP.md) §4a for the policy.
 - **Version-specific features:** sprints and backlogs need OpenProject 17.3 or later; on older servers the sprint tools say so instead of failing with a raw error.
 - **Version detection:** `test_connection` shows the OpenProject version and whether it is supported. OpenProject reports its version only to admin API keys; for other keys, the server checks which endpoints the instance offers (from its API description) instead.
-- **Instance settings matter too:** for example, `percentage_done` is read-only when OpenProject derives progress from status (status-based progress calculation); `update_work_package` then skips it and says so.
+- **Instance settings matter too.** Whether `update_work_package` can set `percentage_done` (% Complete) depends on the instance's progress calculation mode, set by an administrator under **Administration › Work packages › Progress tracking › Progress calculation mode** (OpenProject 14.6 and later; before 14.6 it was **Progress calculation** under *Work packages › Settings*):
+  - **Work-based** (the default): % Complete can be written. If *Work* is set, OpenProject keeps *Work*, *Remaining work* and % Complete consistent, so writing % Complete changes *Remaining work*.
+  - **Status-based**: each status sets a fixed % Complete, so it changes only with the status, and writing it fails with HTTP 422 `PropertyIsReadOnly`.
+  - In OpenProject 14.0–14.5, % Complete is read-only in both modes (in 14.5, unless a feature flag is on).
+
+  `update_work_package` handles all of these: if the server rejects `percentage_done` as read-only, it skips that field, applies the rest and says so. To check beforehand, `get_work_package_allowed_values(work_package_id, fields="percentageDone")` shows "(read-only)" when % Complete can't be written; it reads OpenProject's own `writable` flag from the work package form. See OpenProject's guides on [progress tracking](https://www.openproject.org/docs/user-guide/time-and-costs/progress-tracking/) and [its settings](https://www.openproject.org/docs/system-admin-guide/manage-work-packages/work-package-progress-tracking/).
 - **Time entry activities** differ per instance and project: list the allowed ones with `list_time_entry_activities(work_package_id=...)` before logging time.
 
 ### Permission Requirements

@@ -151,6 +151,14 @@ def record(image: str) -> Path:
                     {"lockVersion": lock, "percentageDone": 70},
                 ),
             )
+            # The form's schema in this mode: does it mark % Complete read-only,
+            # so a client could tell before writing (#6)?
+            save(
+                "work_package_form_status_based",
+                *instance.call(
+                    "POST", f"/work_packages/{wp_id}/form", {"lockVersion": lock}
+                ),
+            )
 
         status, spec = instance.call("GET", "/spec.json")
         save(

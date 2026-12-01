@@ -211,6 +211,40 @@ async def test_allowed_values_from_a_real_form(version, monkeypatch):
     assert "Allowed (" in text
 
 
+@pytest.mark.parametrize(
+    "form_fixture,read_only",
+    [("work_package_form", False), ("work_package_form_status_based", True)],
+    ids=["work-based", "status-based"],
+)
+async def test_allowed_values_shows_whether_percentage_done_is_writable(
+    version, monkeypatch, form_fixture, read_only
+):
+    """The form tells before writing whether % Complete is writable (#6).
+
+    In status-based progress mode OpenProject derives % Complete from the
+    status: the form's schema marks it writable=false, and a PATCH would fail
+    with 422 PropertyIsReadOnly (percentage_done_update_status_based).
+    """
+    wp = load(version, "work_package")["body"]
+    form = load(version, form_fixture)["body"]
+    assert form["_embedded"]["schema"]["percentageDone"]["writable"] is not read_only
+
+    class _Client:
+        async def get_work_package(self, wp_id):
+            return wp
+
+        async def get_work_package_form(self, wp_id, changes, current=None):
+            return form
+
+    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
+    text = await work_packages.get_work_package_allowed_values.fn(
+        work_package_id=wp["id"], fields="percentageDone"
+    )
+    line = next(row for row in text.splitlines() if "(`percentageDone`)" in row)
+    assert line.startswith("**% Complete** (`percentageDone`)"), text
+    assert line.endswith("(read-only)") is read_only, line
+
+
 async def test_capabilities_from_the_real_spec(version):
     root = load(version, "root")["body"]
     paths = load(version, "api_spec_paths")["body"]["paths"]

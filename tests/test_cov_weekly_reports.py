@@ -222,17 +222,39 @@ async def test_relevance_filter_keeps_relevant_subset(fake):
 
 
 @pytest.mark.parametrize("fetch", [generate_json, report_data], ids=["generate_weekly_report", "get_report_data"])
-@pytest.mark.xfail(
-    strict=True,
-    reason="to_date is parsed as midnight, so work packages updated during the "
-    "last day of the report range (e.g. Sunday 13:00) are dropped",
-)
 async def test_relevance_includes_whole_last_day(fake, fetch):
+    """Work updated during the last day of the range is in the report (#90)."""
     fake.work_packages = [wp(1, updated_at=f"{TO}T13:00:00Z")]
     data = await fetch()
     if fetch is report_data:
         data = data["data"]
     assert included_ids(data) == [1]
+
+
+@pytest.mark.parametrize("fetch", [generate_json, report_data], ids=["generate_weekly_report", "get_report_data"])
+@pytest.mark.parametrize(
+    "item,included",
+    [
+        (wp(1, updated_at=f"{FROM}T00:00:00Z"), True),  # first instant of the range
+        (wp(1, updated_at=f"{TO}T23:59:59Z"), True),  # last second of the range
+        (wp(1, updated_at="2026-11-09T00:00:00Z"), False),  # next day's midnight
+        (wp(1, updated_at="2026-11-01T23:59:59Z"), False),  # day before the range
+        (wp(1, created_at=f"{TO}T18:00:00Z"), True),  # created on the last day
+        (wp(1, "Closed", updated_at=f"{TO}T22:00:00Z"), True),
+        # closed, updated within 30 days before the range end
+        (wp(1, "Closed", updated_at="2026-10-09T00:00:00Z"), True),
+        (wp(1, "Closed", updated_at="2026-10-08T23:59:59Z"), False),
+        (wp(1, "Closed", updated_at="2026-11-09T00:00:01Z"), False),  # after the range
+        (wp(1, "Closed", closedOn=f"{TO}T21:00:00Z"), True),
+    ],
+)
+async def test_relevance_range_boundaries(fake, fetch, item, included):
+    """The range covers whole days, from FROM 00:00 up to, not including, the day after TO (#90)."""
+    fake.work_packages = [item]
+    data = await fetch()
+    if fetch is report_data:
+        data = data["data"]
+    assert included_ids(data) == ([1] if included else [])
 
 
 async def test_relevance_closed_status_from_links(fake):

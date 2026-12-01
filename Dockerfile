@@ -38,7 +38,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM ${PYTHON_IMAGE}
 LABEL org.opencontainers.image.title="op-mcp" \
       org.opencontainers.image.description="OpenProject MCP server (HTTP transport)" \
-      org.opencontainers.image.source="https://github.com/LS-Instruments/openproject-mcp-server" \
+      org.opencontainers.image.source="https://github.com/LS-Instruments/op-mcp" \
       org.opencontainers.image.licenses="MIT"
 # A fixed numeric UID, so platforms that require a non-root user
 # (e.g. Kubernetes runAsNonRoot) can verify it.

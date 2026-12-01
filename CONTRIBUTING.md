@@ -39,7 +39,7 @@ are accepted under the [MIT License](LICENSE).
    The summary says what changes; the body says why, and what someone reading
    the history needs to know. Each commit should pass the checks.
 4. **Open the pull request** against `main` of
-   `LS-Instruments/openproject-mcp-server` (from a fork if you can't push
+   `LS-Instruments/op-mcp` (from a fork if you can't push
    branches here). Use the main commit's subject as the title, and put
    `Closes #<issue>` in the description, with what changed, why, and how you
    checked it.

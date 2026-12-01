@@ -1,4 +1,4 @@
-# openproject-mcp-server — Modernization Roadmap
+# op-mcp (formerly openproject-mcp-server) — Modernization Roadmap
 
 > Status: **Adopted** (2026-12-01) · Tracked on GitHub as one milestone per wave (see §10) · Author:
 > architecture review (LS Instruments fork) · Context: the project is an independently-maintained
@@ -216,12 +216,12 @@ starts. Labels: `area:architecture`, `area:testing`, `area:api`, `area:distribut
 
 | Wave | Milestone |
 |---|---|
-| 0 — Stabilize the floor | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/1](https://github.com/LS-Instruments/openproject-mcp-server/milestone/1) |
-| 1 — Safety net, compatibility, re-architecture | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/2](https://github.com/LS-Instruments/openproject-mcp-server/milestone/2) |
-| 2 — Service layer & typing | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/3](https://github.com/LS-Instruments/openproject-mcp-server/milestone/3) |
-| 3 — Distribution & first release | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/4](https://github.com/LS-Instruments/openproject-mcp-server/milestone/4) |
-| 4 — API expansion | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/5](https://github.com/LS-Instruments/openproject-mcp-server/milestone/5) |
-| 5 — Docs site | [https://github.com/LS-Instruments/openproject-mcp-server/milestone/6](https://github.com/LS-Instruments/openproject-mcp-server/milestone/6) |
+| 0 — Stabilize the floor | [https://github.com/LS-Instruments/op-mcp/milestone/1](https://github.com/LS-Instruments/op-mcp/milestone/1) |
+| 1 — Safety net, compatibility, re-architecture | [https://github.com/LS-Instruments/op-mcp/milestone/2](https://github.com/LS-Instruments/op-mcp/milestone/2) |
+| 2 — Service layer & typing | [https://github.com/LS-Instruments/op-mcp/milestone/3](https://github.com/LS-Instruments/op-mcp/milestone/3) |
+| 3 — Distribution & first release | [https://github.com/LS-Instruments/op-mcp/milestone/4](https://github.com/LS-Instruments/op-mcp/milestone/4) |
+| 4 — API expansion | [https://github.com/LS-Instruments/op-mcp/milestone/5](https://github.com/LS-Instruments/op-mcp/milestone/5) |
+| 5 — Docs site | [https://github.com/LS-Instruments/op-mcp/milestone/6](https://github.com/LS-Instruments/op-mcp/milestone/6) |
 
 This document holds the *why* and the sequencing; the milestones hold the *what* and the status.
 New work goes in as an issue in the right milestone; when it changes the plan, update this document

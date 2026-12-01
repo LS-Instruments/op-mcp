@@ -101,3 +101,19 @@ async def test_list_statuses_over_mcp(recorded):
     text = await _call("list_statuses", {})
     for status in _body("statuses_collection")["_embedded"]["elements"]:
         assert status["name"] in text
+
+
+async def test_tools_are_listed_in_module_order():
+    """Clients see the tools grouped by area, in server.TOOL_MODULES order (#46)."""
+    module_of = {
+        name: tool.fn.__module__.rsplit(".", 1)[-1]
+        for name, tool in (await server.mcp.get_tools()).items()
+    }
+    async with Client(server.mcp) as client:
+        listed = [t.name for t in await client.list_tools()]
+    order = [module_of[listed[0]]]
+    for name in listed[1:]:
+        if module_of[name] != order[-1]:
+            order.append(module_of[name])
+    assert order == list(server.TOOL_MODULES)
+    assert listed[0] == "test_connection"

@@ -23,10 +23,10 @@ import pytest
 
 from src.tools.work_packages import (
     create_work_package,
-    update_work_package,
+    delete_work_package,
     get_work_package,
     search_work_packages,
-    delete_work_package,
+    update_work_package,
 )
 
 STATUS_ID = os.getenv("OPENPROJECT_TEST_STATUS_ID")

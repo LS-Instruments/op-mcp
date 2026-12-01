@@ -1,15 +1,14 @@
 """User and role management tools."""
 
-from typing import Optional
+from src.server import get_client, mcp
 from src.services import users as user_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
-from src.utils.paging import truncation_warning
 from src.utils.formatting import format_error
+from src.utils.paging import truncation_warning
 
 
 @mcp.tool
-async def list_users(name: Optional[str] = None, status: Optional[str] = None) -> str:
+async def list_users(name: str | None = None, status: str | None = None) -> str:
     """List users in OpenProject.
 
     Args:

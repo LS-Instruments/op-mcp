@@ -8,9 +8,9 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fixtures.hal import PROJECTS, TIME_ENTRIES, collection
 
 from src.tools import weekly_reports
-from fixtures.hal import PROJECTS, TIME_ENTRIES, collection
 
 CONTRACT_FIXTURES = Path(__file__).parent / "contract" / "fixtures"
 MAJORS = ["14", "15", "16", "17"]

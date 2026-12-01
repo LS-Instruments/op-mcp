@@ -19,7 +19,6 @@ Without either they are skipped, so the default run stays network-free.
 
 import os
 from dataclasses import dataclass
-from typing import Optional
 
 import pytest
 
@@ -61,7 +60,7 @@ class OpenProjectTarget:
     project_id: int
     type_id: int
     source: str  # "docker" or "live"
-    core_version: Optional[str] = None
+    core_version: str | None = None
 
 
 @pytest.fixture(scope="session")

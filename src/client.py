@@ -6,6 +6,7 @@ OpenProjectClient combines them, so ``client.get_projects(...)`` etc. work as
 before; import from here.
 """
 
+from src.api.attachments import AttachmentsGateway
 from src.api.errors import (
     AuthError,
     Conflict,
@@ -18,23 +19,22 @@ from src.api.errors import (
     TransportError,
     ValidationError,
 )
+from src.api.memberships import MembershipsGateway
+from src.api.news import NewsGateway
+from src.api.projects import ProjectsGateway
+from src.api.reference import ReferenceDataGateway
+from src.api.relations import RelationsGateway
+from src.api.sprints import SprintsGateway
+from src.api.time_entries import TimeEntriesGateway
 from src.api.transport import (
     ATTACHMENT_TIMEOUT,
     DEFAULT_TIMEOUT,
     Transport,
     normalize_collection,
 )
-from src.api.projects import ProjectsGateway
-from src.api.work_packages import WorkPackagesGateway
-from src.api.relations import RelationsGateway
-from src.api.time_entries import TimeEntriesGateway
 from src.api.users import UsersGateway
-from src.api.memberships import MembershipsGateway
 from src.api.versions import VersionsGateway
-from src.api.news import NewsGateway
-from src.api.attachments import AttachmentsGateway
-from src.api.sprints import SprintsGateway
-from src.api.reference import ReferenceDataGateway
+from src.api.work_packages import WorkPackagesGateway
 
 __all__ = [
     "ATTACHMENT_TIMEOUT",

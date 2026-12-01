@@ -1,19 +1,19 @@
 """News management tools for OpenProject."""
 
-from typing import Annotated, Optional
+from typing import Annotated
+
 from pydantic import Field
 
+from src.server import get_client, mcp
 from src.services import news as news_queries
 from src.services.filters import encode
-from src.server import mcp, get_client
-from src.utils.paging import fetch_window, pagination_footer
 from src.utils.formatting import (
-    format_news_list,
-    format_news_detail,
-    format_success,
     format_error,
+    format_news_detail,
+    format_news_list,
+    format_success,
 )
-
+from src.utils.paging import fetch_window, pagination_footer
 
 # ============================================================
 # Pydantic Models for Input Validation
@@ -27,7 +27,7 @@ from src.utils.formatting import (
 
 @mcp.tool()
 async def list_news(
-    project_id: Optional[int] = None,
+    project_id: int | None = None,
     sort_by_created: bool = True,
     offset: int = 0,
     page_size: int = 20,
@@ -172,13 +172,13 @@ async def get_news(news_id: int) -> str:
 async def update_news(
     news_id: Annotated[int, Field(description="News ID to update", gt=0)],
     title: Annotated[
-        Optional[str], Field(description="New headline", min_length=1, max_length=255)
+        str | None, Field(description="New headline", min_length=1, max_length=255)
     ] = None,
     summary: Annotated[
-        Optional[str], Field(description="New summary", min_length=1)
+        str | None, Field(description="New summary", min_length=1)
     ] = None,
     description: Annotated[
-        Optional[str], Field(description="New content (supports Markdown)")
+        str | None, Field(description="New content (supports Markdown)")
     ] = None,
 ) -> str:
     """Update an existing news entry.

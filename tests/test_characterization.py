@@ -9,8 +9,8 @@ the same PR, so the change is visible in review.
 """
 
 import pytest
-
 from fixtures import hal
+
 from src.tools import projects as pj
 from src.tools import time_entries as te
 from src.tools import users as us

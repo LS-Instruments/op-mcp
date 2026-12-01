@@ -1,9 +1,9 @@
 """Unit tests for the parent/child tools (src/tools/hierarchy.py). Network-free."""
 
 import pytest
+from fixtures.hal import WORK_PACKAGES
 
 from src.tools import hierarchy
-from fixtures.hal import WORK_PACKAGES
 
 
 class FakeClient:

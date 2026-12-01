@@ -8,10 +8,9 @@ Requires client API keys (MCP_API_KEYS); see src/auth.py.
 
 from dotenv import load_dotenv
 
+from src.auth import network_transport_middleware
 from src.server import mcp
 from src.settings import PROJECT_ROOT
-
-from src.auth import network_transport_middleware
 
 # MCP_API_KEYS / MCP_ALLOW_UNAUTHENTICATED may live in .env (read by src/auth.py).
 load_dotenv(PROJECT_ROOT / ".env")

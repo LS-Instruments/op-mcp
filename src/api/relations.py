@@ -1,9 +1,8 @@
 """Relations between work packages. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Any, Dict, Optional, cast
+from typing import Any, cast
 from urllib.parse import quote
-
 
 from src.api.transport import Transport
 from src.api.types import Collection, Relation
@@ -14,7 +13,7 @@ logger = logging.getLogger(__name__)
 class RelationsGateway(Transport):
     """Relations between work packages."""
 
-    async def create_work_package_relation(self, data: Dict[str, Any]) -> Relation:
+    async def create_work_package_relation(self, data: dict[str, Any]) -> Relation:
         """
         Create a relationship between work packages.
 
@@ -29,7 +28,7 @@ class RelationsGateway(Transport):
             raise ValueError("from_id is required")
 
         # Prepare payload according to OpenProject API v3 spec
-        payload: Dict[str, Any] = {"_links": {}}
+        payload: dict[str, Any] = {"_links": {}}
 
         # Set required fields
         if "to_id" in data:
@@ -48,7 +47,7 @@ class RelationsGateway(Transport):
         )
 
     async def list_work_package_relations(
-        self, filters: Optional[str] = None, max_items: int = 1000
+        self, filters: str | None = None, max_items: int = 1000
     ) -> Collection[Relation]:
         """
         List work package relations.
@@ -81,7 +80,7 @@ class RelationsGateway(Transport):
         return cast(Relation, await self._request("GET", f"/relations/{relation_id}"))
 
     async def update_work_package_relation(
-        self, relation_id: int, data: Dict[str, Any]
+        self, relation_id: int, data: dict[str, Any]
     ) -> Relation:
         """
         Update an existing work package relation.
@@ -93,7 +92,7 @@ class RelationsGateway(Transport):
         Returns:
             Dict: Updated relation data
         """
-        payload: Dict[str, Any] = {}
+        payload: dict[str, Any] = {}
 
         # Add fields to update
         if "relation_type" in data:

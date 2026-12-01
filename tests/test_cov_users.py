@@ -9,10 +9,10 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from aioresponses import aioresponses
+from fixtures.hal import PROJECTS, USERS, collection
 
 from src.client import OpenProjectAPIError, OpenProjectClient
 from src.tools import users
-from fixtures.hal import PROJECTS, USERS, collection
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"

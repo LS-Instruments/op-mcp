@@ -32,10 +32,8 @@ jobs:
       - name: Ruff
         run: uv run ruff check --output-format=github .
 
-      # Not blocking yet: the code still has type errors (see #28). Make this
-      # blocking once mypy is clean.
-      - name: Mypy (informational)
-        continue-on-error: true
+      # Blocking: src/ is mypy-clean (#45). Next step: --strict.
+      - name: Mypy
         run: uv run mypy
 
   test:

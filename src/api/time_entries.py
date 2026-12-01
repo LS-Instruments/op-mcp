@@ -43,7 +43,7 @@ class TimeEntriesGateway(Transport):
             Dict: Created time entry data
         """
         # Prepare payload
-        payload = {}
+        payload: Dict[str, Any] = {}
 
         # Set required fields
         if "work_package_id" in data:

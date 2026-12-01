@@ -28,7 +28,7 @@ class RelationsGateway(Transport):
             raise ValueError("from_id is required")
 
         # Prepare payload according to OpenProject API v3 spec
-        payload = {"_links": {}}
+        payload: Dict[str, Any] = {"_links": {}}
 
         # Set required fields
         if "to_id" in data:

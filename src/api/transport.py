@@ -362,7 +362,7 @@ class Transport:
         """
         separator = "&" if "?" in endpoint else "?"
         elements: List[Dict] = []
-        seen_ids = set()
+        seen_ids: set = set()
         total: Optional[int] = None
         page = 1
 

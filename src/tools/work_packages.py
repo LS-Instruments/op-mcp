@@ -605,7 +605,7 @@ async def update_work_package(
         client = get_client()
 
         # Build data dict for API (only include provided fields)
-        data = {}
+        data: Dict[str, Any] = {}
 
         if subject is not None:
             data["subject"] = subject
@@ -780,10 +780,11 @@ def _unrequested_changes(before: Dict, after: Dict, requested: set) -> List[str]
         if key in requested or field not in after:
             continue
         if before.get(field) != after.get(field):
-            old = before.get(field)
-            new = after.get(field)
+            old_value = before.get(field)
+            new_value = after.get(field)
             changes.append(
-                f"{field}: {'none' if old is None else old} → {'none' if new is None else new}"
+                f"{field}: {'none' if old_value is None else old_value} → "
+                f"{'none' if new_value is None else new_value}"
             )
     return changes
 
@@ -941,6 +942,7 @@ async def get_work_package_allowed_values(
             )
             text = f"✅ Allowed values for work package #{work_package_id}"
         else:
+            assert project_id is not None  # checked above: one of the two is given
             form = await client.get_create_form(project_id, changes)
             text = f"✅ Allowed values for a new work package in project {project_id}"
 

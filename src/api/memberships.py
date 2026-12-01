@@ -70,7 +70,7 @@ class MembershipsGateway(Transport):
             Dict: Created membership data
         """
         # Prepare payload
-        payload = {"_links": {}}
+        payload: Dict[str, Any] = {"_links": {}}
 
         # Set required fields
         if "project_id" in data:

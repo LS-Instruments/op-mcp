@@ -1,6 +1,6 @@
 """Time entry management tools for time tracking."""
 
-from typing import Annotated, Optional
+from typing import Annotated, Optional, Any, Dict
 from pydantic import Field
 from src import compat
 from src.server import mcp, get_client
@@ -181,7 +181,7 @@ async def update_time_entry(
     try:
         client = get_client()
 
-        update_data = {}
+        update_data: Dict[str, Any] = {}
 
         if hours is not None:
             update_data["hours"] = str(hours)

@@ -168,7 +168,8 @@ async def explain_unavailable(client, feature: str, exc: Exception) -> Optional[
         version = await server_version(client)
     except Exception:
         version = None
-    if version and parse_version(version)[:2] >= minimum:
+    parsed = parse_version(version)
+    if parsed is not None and parsed[:2] >= minimum:
         return None  # new enough: the 404 is about the specific resource
     return (
         f"{label} are not available here: they need OpenProject {needed} or later "
@@ -214,7 +215,7 @@ async def get_time_entries_for_work_package(
     if preferred:
         variants += [v for v in ("entity", "work_package") if v != preferred]
 
-    first_error = None
+    first_error: Optional[Exception] = None
     for variant in variants:
         filters = _time_entry_wp_filters(variant, work_package_id) + other_filters
         try:
@@ -226,4 +227,5 @@ async def get_time_entries_for_work_package(
             continue
         cache["time_entry_wp_filter"] = variant
         return result
+    assert first_error is not None  # variants is never empty
     raise first_error

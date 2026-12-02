@@ -72,8 +72,9 @@ background.
 
 ### `get_project`
 
-Get a project: ID, name, identifier, active, public, description,
-and when it was created and last updated.
+Get a project: ID, name, identifier, active, public, its parent project
+(or that it is top-level), description, and when it was created and last
+updated.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|

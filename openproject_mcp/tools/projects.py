@@ -7,8 +7,13 @@ from pydantic import Field
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import projects as project_queries
 from openproject_mcp.services.filters import encode
+from openproject_mcp.tool_errors import (
+    OPENPROJECT_ERROR,
+    failure,
+    invalid_input,
+    tool_error,
+)
 from openproject_mcp.utils.formatting import (
-    format_error,
     format_project_label,
     format_project_list,
     format_success,
@@ -58,7 +63,7 @@ async def list_projects(
         return _format_project_hierarchy(projects, total=total)
 
     except Exception as e:
-        return f"❌ Failed to list projects: {str(e)}"
+        raise tool_error(e, f"Failed to list projects: {e}") from e
 
 
 def _parent_id(project: dict[str, Any]) -> int | None:
@@ -146,7 +151,7 @@ async def get_project(
         if isinstance(project_id, str):
             project_id = project_id.strip()
             if not project_id or "/" in project_id:
-                return "❌ Failed to get project: invalid project ID or identifier"
+                raise invalid_input(f"invalid project ID or identifier: {project_id!r}")
             if project_id.isdigit():
                 project_id = int(project_id)
 
@@ -173,7 +178,7 @@ async def get_project(
         return text
 
     except Exception as e:
-        return f"❌ Failed to get project: {str(e)}"
+        raise tool_error(e, f"Failed to get project: {e}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -240,7 +245,7 @@ async def create_project(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to create project: {str(e)}")
+        raise tool_error(e, f"Failed to create project: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -288,11 +293,11 @@ async def add_subproject(
         try:
             parent_project = await client.get_project(parent_id)
             if not parent_project.get("active", False):
-                return format_error(f"Parent project #{parent_id} is not active")
+                raise invalid_input(f"Parent project #{parent_id} is not active")
         except Exception as e:
-            return format_error(
-                f"Parent project #{parent_id} not found or inaccessible: {str(e)}"
-            )
+            raise tool_error(
+                e, f"Parent project #{parent_id} not found or inaccessible: {str(e)}"
+            ) from e
 
         # Create subproject with parent_id
         data = {
@@ -319,7 +324,7 @@ async def add_subproject(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to create subproject: {str(e)}")
+        raise tool_error(e, f"Failed to create subproject: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -342,7 +347,9 @@ async def get_subprojects(parent_id: int) -> str:
         try:
             parent_project = await client.get_project(parent_id)
         except Exception as e:
-            return format_error(f"Parent project #{parent_id} not found: {str(e)}")
+            raise tool_error(
+                e, f"Parent project #{parent_id} not found: {str(e)}"
+            ) from e
 
         # Get subprojects
         result = await client.get_subprojects(parent_id)
@@ -370,7 +377,7 @@ async def get_subprojects(parent_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to get subprojects: {str(e)}")
+        raise tool_error(e, f"Failed to get subprojects: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -419,7 +426,7 @@ async def update_project(
             update_data["parent_id"] = parent_id
 
         if not update_data:
-            return format_error("No fields provided to update")
+            raise invalid_input("No fields provided to update")
 
         result = await client.update_project(project_id, update_data)
 
@@ -432,7 +439,7 @@ async def update_project(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to update project: {str(e)}")
+        raise tool_error(e, f"Failed to update project: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -453,7 +460,7 @@ async def delete_project(project_id: int) -> str:
         if success:
             return format_success(f"Project #{project_id} deleted successfully")
         else:
-            return format_error(f"Failed to delete project #{project_id}")
+            raise failure(OPENPROJECT_ERROR, f"Failed to delete project #{project_id}")
 
     except Exception as e:
-        return format_error(f"Failed to delete project: {str(e)}")
+        raise tool_error(e, f"Failed to delete project: {str(e)}") from e

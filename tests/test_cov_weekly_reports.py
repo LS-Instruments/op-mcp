@@ -8,8 +8,10 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fastmcp.exceptions import ToolError
 from fixtures.hal import PROJECTS, TIME_ENTRIES, collection
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import weekly_reports
 
 CONTRACT_FIXTURES = Path(__file__).parent / "contract" / "fixtures"
@@ -132,15 +134,20 @@ TOOLS = [weekly_reports.generate_weekly_report, weekly_reports.get_report_data]
     [("02.11.2026", TO), (FROM, "2026-13-01"), ("", TO), (FROM, "next sunday")],
 )
 async def test_rejects_bad_date_format(fake, tool, from_date, to_date):
-    result = await tool.fn(project_id=98, from_date=from_date, to_date=to_date)
-    assert result == "❌ Error: Invalid date format. Use YYYY-MM-DD"
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await tool.fn(project_id=98, from_date=from_date, to_date=to_date)
+    assert str(caught.value) == "Invalid input: Invalid date format. Use YYYY-MM-DD"
     assert fake.calls == []
 
 
 @pytest.mark.parametrize("tool", TOOLS, ids=lambda t: t.name)
 async def test_rejects_reversed_range(fake, tool):
-    result = await tool.fn(project_id=98, from_date=TO, to_date=FROM)
-    assert result == "❌ Error: from_date must be before or equal to to_date"
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await tool.fn(project_id=98, from_date=TO, to_date=FROM)
+    assert (
+        str(caught.value)
+        == "Invalid input: from_date must be before or equal to to_date"
+    )
     assert fake.calls == []
 
 
@@ -159,9 +166,10 @@ async def test_single_day_range_is_allowed(fake, tool):
     ids=["generate_weekly_report", "get_report_data"],
 )
 async def test_client_errors_become_error_text(fake, tool, message):
-    fake.fail = RuntimeError("404 project not found")
-    result = await tool.fn(project_id=98, from_date=FROM, to_date=TO)
-    assert result == f"❌ Error: {message}: 404 project not found"
+    fake.fail = OpenProjectAPIError(404, "project not found")
+    with pytest.raises(ToolError, match=r"^Not found: ") as caught:
+        await tool.fn(project_id=98, from_date=FROM, to_date=TO)
+    assert str(caught.value) == f"Not found: {message}: project not found"
 
 
 # --- what is asked of OpenProject -------------------------------------------
@@ -597,7 +605,9 @@ async def test_week_shortcuts_report_unexpected_errors(
             raise OSError("clock unavailable")
 
     monkeypatch.setattr(weekly_reports, "datetime", BrokenClock)
-    assert await tool.fn(project_id=98) == f"❌ Error: {message}: clock unavailable"
+    with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
+        await tool.fn(project_id=98)
+    assert str(caught.value) == f"Internal error: {message}: clock unavailable"
     assert fake.calls == []
 
 
@@ -614,7 +624,7 @@ async def test_week_shortcuts_pass_client_errors_through(fake, monkeypatch, tool
         weekly_reports, "datetime", frozen_datetime(datetime(2026, 12, 2))
     )
     fake.fail = RuntimeError("boom")
-    assert (
+    with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
         await tool.fn(project_id=98)
-        == "❌ Error: Failed to generate weekly report: boom"
-    )
+    # the inner report's error passes through unchanged, not wrapped twice
+    assert str(caught.value) == "Internal error: Failed to generate weekly report: boom"

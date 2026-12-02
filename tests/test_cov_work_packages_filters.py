@@ -11,6 +11,7 @@ import datetime as dt
 import json
 
 import pytest
+from fastmcp.exceptions import ToolError
 from fixtures import hal
 
 from openproject_mcp.tools import work_packages as wp
@@ -255,8 +256,9 @@ async def test_all_filters_combined(client):
     ],
 )
 async def test_list_validation_errors_do_not_call_api(client, kwargs, message):
-    result = await wp.list_work_packages.fn(**kwargs)
-    assert result == f"❌ Error: {message}"
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.list_work_packages.fn(**kwargs)
+    assert str(caught.value) == f"Invalid input: {message}"
     assert client.calls == []
 
 
@@ -271,11 +273,11 @@ async def test_list_validation_errors_do_not_call_api(client, kwargs, message):
 async def test_percentage_range_out_of_bounds_is_rejected(client, bounds, named):
     """Both bounds are checked against 0-100 when both are given (#92)."""
     low, high = bounds
-    result = await wp.list_work_packages.fn(
-        percentage_done_min=low, percentage_done_max=high
-    )
-    assert result.startswith("❌ Error:")
-    assert f"{named} must be between 0 and 100" in result
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.list_work_packages.fn(
+            percentage_done_min=low, percentage_done_max=high
+        )
+    assert f"{named} must be between 0 and 100" in str(caught.value)
     assert client.calls == []
 
 
@@ -307,10 +309,9 @@ async def test_list_empty(client):
 
 @pytest.mark.parametrize("query", ["", "   "])
 async def test_search_rejects_empty_query(client, query):
-    assert (
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await wp.search_work_packages.fn(query=query)
-        == "❌ Error: Search query cannot be empty"
-    )
+    assert str(caught.value) == "Invalid input: Search query cannot be empty"
     assert client.calls == []
 
 
@@ -366,9 +367,9 @@ async def test_search_paging(monkeypatch):
     ],
 )
 async def test_search_paging_validation(client, kwargs, message):
-    assert (
-        await wp.search_work_packages.fn(query="x", **kwargs) == f"❌ Error: {message}"
-    )
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.search_work_packages.fn(query="x", **kwargs)
+    assert str(caught.value) == f"Invalid input: {message}"
     assert client.calls == []
 
 
@@ -488,8 +489,9 @@ CONVENIENCE = [
 @pytest.mark.parametrize("tool", CONVENIENCE)
 @pytest.mark.parametrize("page_size", [0, 101])
 async def test_convenience_page_size_validation(client, tool, page_size):
-    result = await getattr(wp, tool).fn(page_size=page_size)
-    assert result == "❌ Error: page_size must be between 1 and 100"
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await getattr(wp, tool).fn(page_size=page_size)
+    assert str(caught.value) == "Invalid input: page_size must be between 1 and 100"
     assert client.calls == []
 
 
@@ -517,7 +519,9 @@ async def test_convenience_page_size_validation(client, tool, page_size):
     ],
 )
 async def test_convenience_argument_validation(client, tool, kwargs, message):
-    assert await getattr(wp, tool).fn(**kwargs) == f"❌ Error: {message}"
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await getattr(wp, tool).fn(**kwargs)
+    assert str(caught.value) == f"Invalid input: {message}"
     assert client.calls == []
 
 
@@ -575,15 +579,16 @@ async def test_convenience_empty_results(client, tool, kwargs, expected):
 )
 async def test_api_failure_is_reported(monkeypatch, tool, prefix):
     _use(monkeypatch, _Failing())
-    assert await getattr(wp, tool).fn() == f"❌ Error: {prefix}: boom"
+    with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
+        await getattr(wp, tool).fn()
+    assert str(caught.value) == f"Internal error: {prefix}: boom"
 
 
 async def test_search_api_failure_is_reported(monkeypatch):
     _use(monkeypatch, _Failing())
-    assert (
+    with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
         await wp.search_work_packages.fn(query="x")
-        == "❌ Error: Failed to search work packages: boom"
-    )
+    assert str(caught.value) == "Internal error: Failed to search work packages: boom"
 
 
 # --- convenience listings: output ---------------------------------------------
@@ -730,8 +735,8 @@ async def test_nearly_complete_sorts_work_without_progress(monkeypatch):
     elements = [_wp(1, "No progress"), _wp(2, "Ninety", pct=90)]
     elements[0]["percentageDone"] = None
     _use(monkeypatch, _Client(elements))
+    # It used to fail; a failure now raises, so returning at all proves the fix.
     result = await wp.list_work_packages_nearly_complete.fn()
-    assert not result.startswith("❌"), result
     assert result.index("Ninety") < result.index("No progress")
 
 

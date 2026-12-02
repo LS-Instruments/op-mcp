@@ -7,7 +7,13 @@ from pydantic import Field
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.utils.formatting import format_error, format_success
+from openproject_mcp.tool_errors import (
+    OPENPROJECT_ERROR,
+    failure,
+    invalid_input,
+    tool_error,
+)
+from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
 
 
@@ -88,7 +94,7 @@ async def create_work_package_relation(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to create relation: {str(e)}")
+        raise tool_error(e, f"Failed to create relation: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -134,7 +140,7 @@ async def list_work_package_relations(work_package_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list relations: {str(e)}")
+        raise tool_error(e, f"Failed to list relations: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -168,7 +174,7 @@ async def get_work_package_relation(relation_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to get relation: {str(e)}")
+        raise tool_error(e, f"Failed to get relation: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -193,7 +199,7 @@ async def update_work_package_relation(
             update_data["description"] = description
 
         if not update_data:
-            return format_error("No fields provided to update")
+            raise invalid_input("No fields provided to update")
 
         result = await client.update_work_package_relation(relation_id, update_data)
 
@@ -208,7 +214,7 @@ async def update_work_package_relation(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to update relation: {str(e)}")
+        raise tool_error(e, f"Failed to update relation: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -229,7 +235,9 @@ async def delete_work_package_relation(relation_id: int) -> str:
         if success:
             return format_success(f"Relation #{relation_id} deleted successfully")
         else:
-            return format_error(f"Failed to delete relation #{relation_id}")
+            raise failure(
+                OPENPROJECT_ERROR, f"Failed to delete relation #{relation_id}"
+            )
 
     except Exception as e:
-        return format_error(f"Failed to delete relation: {str(e)}")
+        raise tool_error(e, f"Failed to delete relation: {str(e)}") from e

@@ -86,8 +86,14 @@ async def test_get_work_package_over_mcp(recorded):
 
 
 async def test_missing_work_package_is_a_readable_error_over_mcp(recorded):
-    text = await _call("get_work_package", {"work_package_id": 99999999})
-    assert text.startswith("❌")
+    async with Client(server.mcp) as client:
+        result = await client.call_tool(
+            "get_work_package", {"work_package_id": 99999999}, raise_on_error=False
+        )
+    assert result.is_error
+    text = result.content[0].text
+    assert text.startswith("Not found: ")
+    assert "Failed to get work package #99999999" in text
     assert "cannot be found" in text
 
 

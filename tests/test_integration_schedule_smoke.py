@@ -14,6 +14,7 @@ an instance whose scheduling enforces relation constraints (default OpenProject)
 import re
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp.tools.relations import create_work_package_relation
 from openproject_mcp.tools.work_packages import (
@@ -51,10 +52,9 @@ async def test_schedule_manually_pins_date_past_relation(openproject_target):
         early = {"start_date": "2026-09-01", "due_date": "2026-09-15"}
 
         # WITHOUT manual scheduling -> the relation refuses the early dates.
-        auto = await update(work_package_id=b, **early)
-        assert "❌" in auto or "failed to update" in auto.lower(), (
-            f"expected the follows relation to reject the early dates, got: {auto}"
-        )
+        with pytest.raises(ToolError, match=r"^Invalid input: ") as auto:
+            await update(work_package_id=b, **early)
+        assert auto.value is not None
 
         # WITH manual scheduling -> accepted (relation constraint bypassed, links kept).
         manual = await update(work_package_id=b, schedule_manually=True, **early)

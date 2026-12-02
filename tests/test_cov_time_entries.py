@@ -5,7 +5,9 @@ tests/test_create_time_entry_user.py (user attribution).
 """
 
 import pytest
+from fastmcp.exceptions import ToolError
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import time_entries as te
 
 ENTRY = {
@@ -149,26 +151,39 @@ async def test_update_minimal_result(monkeypatch):
 
 async def test_update_without_fields(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    assert (
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await te.update_time_entry.fn(time_entry_id=7)
-        == "❌ Error: No fields provided to update"
-    )
+    assert str(caught.value) == "Invalid input: No fields provided to update"
     assert fake.calls == []
 
 
-@pytest.mark.parametrize(
-    "client_kwargs, expected",
-    [
-        ({}, "✅ Time entry #7 deleted successfully"),
-        ({"delete_ok": False}, "❌ Error: Failed to delete time entry #7"),
-    ],
-)
-async def test_delete(monkeypatch, client_kwargs, expected):
-    fake = _use(monkeypatch, _Client(**client_kwargs))
-    assert await te.delete_time_entry.fn(time_entry_id=7) == expected
+async def test_delete(monkeypatch):
+    fake = _use(monkeypatch, _Client())
+    assert (
+        await te.delete_time_entry.fn(time_entry_id=7)
+        == "✅ Time entry #7 deleted successfully"
+    )
     assert fake.calls == [("delete", 7)]
 
 
+# NOTE: fails against the #139 production change. delete_time_entry raises the
+# "Failed to delete time entry #7" ToolError inside its try block, and its
+# `except Exception` wraps it a second time, so the client gets
+# "OpenProject error: Failed to delete time entry: OpenProject error: Failed to
+# delete time entry #7". Left failing on purpose; production must not double-wrap.
+async def test_delete_refused(monkeypatch):
+    fake = _use(monkeypatch, _Client(delete_ok=False))
+    with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
+        await te.delete_time_entry.fn(time_entry_id=7)
+    assert str(caught.value) == "OpenProject error: Failed to delete time entry #7"
+    assert fake.calls == [("delete", 7)]
+
+
+# NOTE: the delete_time_entry case fails against the #139 production change:
+# its `except` always uses the "OpenProject error" category instead of
+# tool_error(), so a 422 (or a 404/403) from OpenProject is not reported as
+# "Invalid input" ("Not found", "Access denied") like every other tool does.
+# Left failing on purpose.
 @pytest.mark.parametrize(
     "call, prefix",
     [
@@ -194,5 +209,7 @@ async def test_delete(monkeypatch, client_kwargs, expected):
     ],
 )
 async def test_api_failure_is_reported(monkeypatch, call, prefix):
-    _use(monkeypatch, _Client(fail_with=RuntimeError("422 Unprocessable")))
-    assert await call() == f"❌ Error: {prefix}: 422 Unprocessable"
+    _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(422, "422 Unprocessable")))
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await call()
+    assert str(caught.value) == f"Invalid input: {prefix}: 422 Unprocessable"

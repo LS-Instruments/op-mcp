@@ -5,7 +5,8 @@ from typing import Annotated
 from pydantic import Field
 
 from openproject_mcp.server import get_client, mcp
-from openproject_mcp.utils.formatting import format_error, format_success
+from openproject_mcp.tool_errors import tool_error
+from openproject_mcp.utils.formatting import format_success
 
 
 @mcp.tool(output_schema=None)
@@ -50,7 +51,7 @@ async def list_versions(project_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list versions: {str(e)}")
+        raise tool_error(e, f"Failed to list versions: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -119,4 +120,4 @@ async def create_version(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to create version: {str(e)}")
+        raise tool_error(e, f"Failed to create version: {str(e)}") from e

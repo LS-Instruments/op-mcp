@@ -3,8 +3,10 @@ gateway (openproject_mcp/api/versions.py). Network-free."""
 
 import pytest
 from aioresponses import aioresponses
+from fastmcp.exceptions import ToolError
 from fixtures.hal import VERSIONS, collection
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.tools import versions
 
@@ -136,9 +138,10 @@ async def test_create_version_minimal(use):
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):
-    use(error=RuntimeError("API Error 422: Name has already been taken"))
-    text = await call()
-    assert text.startswith("❌")
+    use(error=OpenProjectAPIError(422, "Name has already been taken"))
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await call()
+    text = str(caught.value)
     assert message in text
     assert "Name has already been taken" in text
 

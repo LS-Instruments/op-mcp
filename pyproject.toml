@@ -1,6 +1,6 @@
 [project]
 name = "op-mcp"
-version = "1.0.0"
+version = "1.0.1"
 description = "A Model Context Protocol (MCP) server for OpenProject API v3 integration"
 authors = [
     {name = "LS Instruments AG"},

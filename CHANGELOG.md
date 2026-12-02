@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.0.1](https://github.com/LS-Instruments/op-mcp/compare/v1.0.0...v1.0.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **output:** get_work_package says "Progress: not set" instead of "None%" ([25d31e5](https://github.com/LS-Instruments/op-mcp/commit/25d31e53bdf36a9f841b31841f0c248871a2bc4e))
+* **output:** get_work_package states when a work package has no parent ([#175](https://github.com/LS-Instruments/op-mcp/issues/175)) ([cbf826f](https://github.com/LS-Instruments/op-mcp/commit/cbf826f6c0f3af8fe0f7c3c2eb583615402b5d9e))
+* **projects:** get_project shows the parent project ([#178](https://github.com/LS-Instruments/op-mcp/issues/178)) ([a843274](https://github.com/LS-Instruments/op-mcp/commit/a8432741c2a5eb61b5448c76ae10b6303837851e))
+* **relations:** show both work packages of every listed relation ([#172](https://github.com/LS-Instruments/op-mcp/issues/172)) ([0127d82](https://github.com/LS-Instruments/op-mcp/commit/0127d829223e35a3c51e96eac6b37a417d77a45c))
+* **scheduling:** don't claim relations leave a manual work package alone; count rescheduled work packages plainly ([#176](https://github.com/LS-Instruments/op-mcp/issues/176)) ([7dacac6](https://github.com/LS-Instruments/op-mcp/commit/7dacac61d91ff22e8973a541c64e0998e99fc3fb))
+* **scheduling:** read all children when the server sends smaller pages ([#176](https://github.com/LS-Instruments/op-mcp/issues/176)) ([3120367](https://github.com/LS-Instruments/op-mcp/commit/3120367db23d8ae02bc27d1d545f3efc8109c539))
+* **scheduling:** report the parent chain OpenProject reschedules on create ([#176](https://github.com/LS-Instruments/op-mcp/issues/176)) ([3b6e9ad](https://github.com/LS-Instruments/op-mcp/commit/3b6e9adb43925a962e522313b8af2ca6cc3cfa3d))
+* **scheduling:** report work packages OpenProject rescheduled as a side effect ([#176](https://github.com/LS-Instruments/op-mcp/issues/176)) ([0ae54f7](https://github.com/LS-Instruments/op-mcp/commit/0ae54f73414605c6337d3a5cec7912bde623d4c9))
+* **scheduling:** say "changed the schedule" so mode-only changes fit the heading ([#176](https://github.com/LS-Instruments/op-mcp/issues/176)) ([154e734](https://github.com/LS-Instruments/op-mcp/commit/154e734d16c24a832d1ce16c1220c9226d0e1469))
+* **work-packages:** create/update answers show what OpenProject set and what changed ([#175](https://github.com/LS-Instruments/op-mcp/issues/175)) ([5f4aab4](https://github.com/LS-Instruments/op-mcp/commit/5f4aab464669de9ea0e80b0fa78c149baec57d1b))
+* **work-packages:** give the milestone date hint only when the dates were refused ([#174](https://github.com/LS-Instruments/op-mcp/issues/174)) ([7994c78](https://github.com/LS-Instruments/op-mcp/commit/7994c78f3de0283c928c2f34bc695313bf3c1ead))
+* **work-packages:** make no_parent_only work by filtering top-level rows in the tool ([#173](https://github.com/LS-Instruments/op-mcp/issues/173)) ([35b26fb](https://github.com/LS-Instruments/op-mcp/commit/35b26fb45aee64b181345749fe078b52ba41cb2e))
+* **work-packages:** say the scheduling-mode rule applies from OpenProject 15 ([#174](https://github.com/LS-Instruments/op-mcp/issues/174)) ([4626656](https://github.com/LS-Instruments/op-mcp/commit/462665659a5ac6a8132749d0f44085fbbdabf533))
+* **work-packages:** show long-text and multi-value custom fields in create/update answers ([#175](https://github.com/LS-Instruments/op-mcp/issues/175)) ([33c3b77](https://github.com/LS-Instruments/op-mcp/commit/33c3b7709bc58e60286c0ea815d4fc2361efe395))
+* **work-packages:** show milestone dates and the scheduling mode ([#174](https://github.com/LS-Instruments/op-mcp/issues/174)) ([f81c63e](https://github.com/LS-Instruments/op-mcp/commit/f81c63e5d2e61fafc6cab46d5f1ef9a27ab2d71d))
+* **work-packages:** the delete answer lists descendants OpenProject kept ([#177](https://github.com/LS-Instruments/op-mcp/issues/177)) ([d1ddf0d](https://github.com/LS-Instruments/op-mcp/commit/d1ddf0db1fd482ea5eec780c352f129af624ce95))
+* **work-packages:** the delete answer lists what was deleted with it ([#177](https://github.com/LS-Instruments/op-mcp/issues/177)) ([b33950d](https://github.com/LS-Instruments/op-mcp/commit/b33950dde40996e8d12627995adb5ec5168c4549))
+
+
+### Performance
+
+* **scheduling:** read less, and concurrently, before a scheduling write ([#176](https://github.com/LS-Instruments/op-mcp/issues/176)) ([ae446d6](https://github.com/LS-Instruments/op-mcp/commit/ae446d6ec6cc8c11831b6fdf79b7938a9bf07c83))
+* **work-packages:** stop the no_parent_only scan once the page is full ([#173](https://github.com/LS-Instruments/op-mcp/issues/173)) ([a073be0](https://github.com/LS-Instruments/op-mcp/commit/a073be09c2659befe40c7dfc2f2dcc62a83943df))
+
 ## [1.0.0](https://github.com/LS-Instruments/op-mcp/compare/a3a71f482574...v1.0.0) (2026-12-02)
 
 

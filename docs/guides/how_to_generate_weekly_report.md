@@ -1,5 +1,7 @@
 # Hướng dẫn: Tạo Báo cáo Tuần OpenProject
 
+> **Changed in the first release (#146):** the report tools are now one, `generate_weekly_report` (experimental), which returns markdown only. Without `from_date`/`to_date` it reports a Monday–Sunday week: `weeks_ago` 0 is this week, 1 is last week. `get_report_data`, `generate_this_week_report`, `generate_last_week_report` and the JSON format were removed; the examples below use the current calls.
+
 > Hướng dẫn chi tiết cách sử dụng Claude để tạo báo cáo tuần Agile/Scrum từ OpenProject
 
 ## Tổng quan
@@ -260,7 +262,7 @@ Thứ 2 sáng:
 ```
 User: "Tạo báo cáo tuần này project 5"
 
-Claude: [Calls generate_this_week_report(5)]
+Claude: [Calls generate_weekly_report(project_id=5)]
 
 Result: Markdown report (2025-12-02 to 2025-12-08)
   - 15 WPs done
@@ -274,8 +276,8 @@ Result: Markdown report (2025-12-02 to 2025-12-08)
 User: "So sánh 2 tuần gần nhất project 5"
 
 Claude: 
-  [Calls get_report_data(5, "2025-11-25", "2025-12-01")]
-  [Calls get_report_data(5, "2025-12-02", "2025-12-08")]
+  [Calls generate_weekly_report(project_id=5, from_date="2025-11-25", to_date="2025-12-01")]
+  [Calls generate_weekly_report(project_id=5, from_date="2025-12-02", to_date="2025-12-08")]
   [Compares and creates custom analysis]
   
 Result: Comparison report showing:
@@ -289,7 +291,7 @@ Result: Comparison report showing:
 User: "Tạo executive summary 1 trang cho leadership, project 5 tuần này"
 
 Claude: 
-  [Calls generate_this_week_report(5)]
+  [Calls generate_weekly_report(project_id=5)]
   [Extracts only Phụ lục section]
   [Formats for 1-page view]
 

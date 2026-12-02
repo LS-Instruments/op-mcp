@@ -15,10 +15,13 @@ of reading the tool's answer, whose wording 1.0.1 changes. Covered:
 - A work package without dates that gets a predecessor switches to automatic
   scheduling and starts after it.
 
-Where OpenProject versions may differ and only 17.9.8 could be checked
-locally, the test asserts what holds on every version, asserts the confirmed
-behaviour on the confirmed major, and on another major records what it saw
-as a warning (CI shows them in the warnings summary) instead of guessing.
+Where OpenProject versions may differ, the test asserts what holds on every
+version, and asserts the scheduling details on the majors where they were
+confirmed: 14.6.3, 15.5.1, 16.6.10 (CI) and 17.9.8 all give the same values.
+On a major outside that set, or a server whose version is unknown (non-admin
+key), it records what it saw as a warning instead of guessing. A major that
+turns out to differ is documented in openproject_mcp/compat.py and asserted
+per version.
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_unreached_behaviours.py -m integration -v
 """
@@ -51,9 +54,12 @@ from openproject_mcp.tools.work_packages import (
 
 integration = pytest.mark.integration
 
-# Behaviour checked on this major only (the local container); other majors
-# record what they do (see _confirmed_or_record).
-CONFIRMED_MAJOR = 17
+# Majors whose scheduling details CI has confirmed (all give the same values);
+# others record what they do (see _confirmed_or_record).
+CONFIRMED_MAJORS = frozenset({14, 15, 16, 17})
+# New work packages are manually scheduled from this major on (only checked
+# on 17).
+MANUAL_BY_DEFAULT_MAJOR = 17
 
 # A Monday-to-Friday week far from today, so non-working days and "today"
 # don't move anything: the predecessor finishes on Friday 2026-09-04.
@@ -90,16 +96,18 @@ def _major(target) -> int | None:
 
 
 def _confirmed_or_record(target, what: str, observed: Any, confirmed: Any) -> None:
-    """Assert ``observed == confirmed`` on CONFIRMED_MAJOR. On another major a
-    difference is recorded as a warning (like test_integration_compat does;
-    CI shows them in the warnings summary) instead of failing."""
+    """Assert ``observed == confirmed`` on CONFIRMED_MAJORS. On another or an
+    unknown major a difference is recorded as a warning (like
+    test_integration_compat does; CI shows them in the warnings summary)
+    instead of failing."""
     if observed == confirmed:
         return
-    if _major(target) == CONFIRMED_MAJOR:
+    if _major(target) in CONFIRMED_MAJORS:
         raise AssertionError(f"{what}: expected {confirmed!r}, got {observed!r}")
+    majors = ", ".join(str(m) for m in sorted(CONFIRMED_MAJORS))
     warnings.warn(
         f"OpenProject {target.core_version or '?'}: {what} is {observed!r} "
-        f"(OpenProject {CONFIRMED_MAJOR} gives {confirmed!r}); recorded, not asserted",
+        f"(OpenProject {majors} give {confirmed!r}); recorded, not asserted",
         stacklevel=2,
     )
 
@@ -341,7 +349,7 @@ async def test_dateless_work_package_switches_to_automatic_with_predecessor(
     # finishes.
     if after.get("startDate"):
         assert after["startDate"] > PRED_DUE, after["startDate"]
-    if _major(openproject_target) == CONFIRMED_MAJOR:
+    if _major(openproject_target) == MANUAL_BY_DEFAULT_MAJOR:
         # 17 creates work packages manually scheduled: the switch is real.
         assert before.get("scheduleManually") is True, before.get("scheduleManually")
     _confirmed_or_record(
@@ -367,7 +375,7 @@ async def test_child_created_without_dates_under_a_parent_with_dates(
     stored_parent = await _read(parent)
     stored_child = await _read(child)
     assert _link(stored_child, "parent") == parent
-    # 17: the child takes the parent's dates and the parent keeps them.
+    # 14-17: the child takes the parent's dates and the parent keeps them.
     _confirmed_or_record(
         openproject_target,
         "(parent start, parent due, child start, child due) after creating the child",
@@ -464,17 +472,22 @@ async def test_duplicate_check_finds_closed_work_only_with_active_only_false(
 # --- the recording helper (no server needed) ----------------------------------
 
 
-def test_confirmed_or_record_asserts_on_the_confirmed_major_only():
-    class Target:
-        core_version: str | None = f"{CONFIRMED_MAJOR}.9.8"
+class _Target:
+    def __init__(self, core_version: str | None) -> None:
+        self.core_version = core_version
 
-    confirmed = Target()
-    _confirmed_or_record(confirmed, "x", 1, 1)  # a match passes
+
+@pytest.mark.parametrize("version", ["14.6.3", "15.5.1", "16.6.10", "17.9.8"])
+def test_confirmed_or_record_asserts_on_every_confirmed_major(version):
+    target = _Target(version)
+    _confirmed_or_record(target, "x", 1, 1)  # a match passes
     with pytest.raises(AssertionError, match="x: expected 1, got 2"):
-        _confirmed_or_record(confirmed, "x", 2, 1)
+        _confirmed_or_record(target, "x", 2, 1)
 
-    other = Target()
-    other.core_version = f"{CONFIRMED_MAJOR - 3}.6.3"
-    _confirmed_or_record(other, "x", 1, 1)
-    with pytest.warns(UserWarning, match=r"\.6\.3: x is 2 .*recorded, not asserted"):
-        _confirmed_or_record(other, "x", 2, 1)
+
+@pytest.mark.parametrize("version", ["13.4.0", "18.0.0", None, "nightly"])
+def test_confirmed_or_record_warns_on_other_or_unknown_versions(version):
+    target = _Target(version)
+    _confirmed_or_record(target, "x", 1, 1)
+    with pytest.warns(UserWarning, match=r": x is 2 .*recorded, not asserted"):
+        _confirmed_or_record(target, "x", 2, 1)

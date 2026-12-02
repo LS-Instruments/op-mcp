@@ -9,6 +9,7 @@ branches of get_work_package_allowed_values and the unrequested-change report.
 
 import json
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from fastmcp.exceptions import ToolError
@@ -64,6 +65,7 @@ class _Client:
         self.update_fails_with = update_fails_with
         self.delete_ok = delete_ok
         self.calls = []
+        self.reads = []  # work package/relation queries for rescheduling (#176)
 
     def _maybe_fail(self):
         if self.fail_with:
@@ -78,6 +80,28 @@ class _Client:
         self.calls.append(("get", wp_id))
         self._maybe_fail()
         return self.current
+
+    # What the write tools read to report rescheduling (#176): a work package
+    # asked for by ID is top-level and dateless; nothing has children or
+    # relations.
+    async def get_work_packages(self, filters=None, offset=None, page_size=None):
+        self.reads.append(("work_packages", filters))
+        self._maybe_fail()
+        ids = [
+            int(v)
+            for f in json.loads(unquote(filters))
+            for v in (f.get("id") or {}).get("values", [])
+        ]
+        parents = [
+            {"id": i, "subject": f"Parent {i}", "_links": {"parent": {"href": None}}}
+            for i in ids
+        ]
+        return {"total": len(parents), "_embedded": {"elements": parents}}
+
+    async def list_work_package_relations(self, filters):
+        self.reads.append(("relations", filters))
+        self._maybe_fail()
+        return {"_embedded": {"elements": []}}
 
     async def update_work_package(self, wp_id, data, current=None):
         self.calls.append(("update", wp_id, dict(data), current))
@@ -197,6 +221,8 @@ async def test_create_sends_all_fields(monkeypatch):
         "**Progress**: 40%\n"
         "**Description**: Align the optics\n"
         "**customField4**: abc\n"
+        # The parent (#50) was checked for rescheduling (#176).
+        "\nNo other work package's schedule changed (1 related work package checked).\n"
     )
 
 
@@ -212,6 +238,8 @@ async def test_create_minimal(monkeypatch):
     fake = _use(monkeypatch, _Client(result={"id": 5, "subject": "Bare"}))
     result = await wp.create_work_package.fn(project_id=1, subject="Bare", type_id=2)
     assert fake.calls == [("create", {"project": 1, "subject": "Bare", "type": 2})]
+    # Without a parent nothing else can move: no rescheduling check (#176).
+    assert fake.reads == []
     assert result == "✅ Work package #5 created successfully!\n\n**Subject**: Bare\n"
 
 
@@ -247,6 +275,7 @@ async def test_create_flags_dates_inherited_from_the_parent(monkeypatch):
         "  - dueDate: 2026-12-10\n"
         "A new child without dates gets its parent's dates; change them with "
         "update_work_package if they don't fit.\n"
+        "\nNo other work package's schedule changed (1 related work package checked).\n"
     )
 
 
@@ -462,6 +491,13 @@ async def test_create_with_parent_sends_it_in_the_create(monkeypatch):
     )
     assert fake.calls == [
         ("create", {"project": 1, "subject": "Child", "type": 2, "parent_id": 101})
+    ]
+    # The parent and its relations are read before the create, and the parent
+    # again after it, to report its rescheduling (#176).
+    assert [kind for kind, _ in fake.reads] == [
+        "work_packages",
+        "relations",
+        "work_packages",
     ]
 
 

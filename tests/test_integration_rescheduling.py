@@ -53,9 +53,9 @@ async def _schedules(ids: list[int]) -> dict[int, ScheduleState]:
 
 def reported(answer: str) -> dict[int, str]:
     """Work package ID -> its line in the answer's rescheduling section."""
-    if "🔁 OpenProject also rescheduled" not in answer:
+    if "🔁 OpenProject also changed the schedule of" not in answer:
         return {}
-    section = answer.split("🔁 OpenProject also rescheduled", 1)[1]
+    section = answer.split("🔁 OpenProject also changed the schedule of", 1)[1]
     return {
         int(m.group(1)): m.group(0)
         for m in re.finditer(r"^  - #(\d+) .*$", section, re.M)
@@ -79,7 +79,7 @@ def assert_report_matches(
     for wp_id, change in changed.items():
         assert lines[wp_id].endswith(change), (lines[wp_id], change)
     if not changed:
-        assert "No work packages were rescheduled" in answer, answer
+        assert "No other work package's schedule changed" in answer, answer
     assert "Could not check" not in answer, answer
     assert "stopped at its limit" not in answer, answer
     return lines
@@ -202,13 +202,56 @@ async def test_parent_dates_follow_a_child(new_wp):
         assert lines == {}, answer
 
 
+async def test_create_child_reports_the_parent(new_wp, openproject_target):
+    """Creating a dated child under a dateless parent changes the parent's
+    schedule, and the create answer says so, as a direct read of the parent
+    shows it (#176).
+
+    The parent is left at the scheduling mode OpenProject creates it with.
+    14 creates it scheduled automatically, so it takes the child's dates. 15
+    and later create it scheduled manually and switch it to automatic when it
+    gets its first child, so it takes them too. Forcing it to manual on 14
+    would test nothing: 14 never switches a parent back, and a manual parent
+    keeps its own dates."""
+    grandparent = await new_wp("grandparent")
+    parent = await new_wp("parent", parent_id=grandparent)
+    ancestors = [grandparent, parent]
+
+    before = await _schedules(ancestors)
+    assert before[parent].start_date is None and before[parent].due_date is None
+    answer = await create_work_package.fn(
+        project_id=openproject_target.project_id,
+        subject="[resched] child",
+        type_id=openproject_target.type_id,
+        parent_id=parent,
+        start_date="2027-05-03",
+        due_date="2027-05-07",
+    )
+    child = _id(answer)  # deleted with its parent by new_wp's cleanup
+    after = await _schedules(ancestors)
+    lines = assert_report_matches(answer, before, after, exclude=(child,))
+    assert child not in lines, answer
+    # 14: the automatic parent follows its child. 15-17: the manual parent
+    # is switched to automatic and follows it.
+    assert parent in lines, answer
+    if (openproject_target.core_version or "").startswith("17."):
+        # Checked on 17.9.8: the parent and the grandparent take the child's
+        # dates and are scheduled automatically from then on.
+        for wp_id in ancestors:
+            assert after[wp_id].start_date == "2027-05-03", after[wp_id]
+            assert after[wp_id].due_date == "2027-05-07", after[wp_id]
+        assert before[parent].manual is True and after[parent].manual is False
+        assert "scheduling manual → automatic" in lines[parent], answer
+        assert set(lines) == set(ancestors), answer
+
+
 async def test_no_report_for_other_fields(new_wp):
     """Updates that can't move other work packages don't check for it."""
     a = await new_wp("A", start_date="2027-01-04", due_date="2027-01-08")
     answer = await update_work_package.fn(work_package_id=a, subject="[resched] A2")
-    assert "rescheduled" not in answer, answer
+    assert "🔁" not in answer and "schedule changed" not in answer, answer
     answer = await update_work_package.fn(work_package_id=a, due_date="2027-01-11")
-    assert "No work packages were rescheduled: none depend on it" in answer
+    assert "No other work package's schedule changed: none depend on it" in answer
 
 
 async def _activity(wp_id: int) -> int | None:

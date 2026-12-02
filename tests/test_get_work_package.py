@@ -73,8 +73,18 @@ async def test_get_work_package_unset_links_are_not_shown(monkeypatch):
     result = await wp.get_work_package.fn(work_package_id=1)
 
     assert "**Assignee**: Unassigned" in result
-    assert "Parent" not in result
+    # Said explicitly, like get_project's parent (#175). A parent the API key
+    # can't see has a null href too (17.9.8), so the line allows for it.
+    assert "**Parent**: none (top-level, or one you can't see)\n" in result
     assert "Version" not in result
+
+
+async def test_get_work_package_without_a_parent_link(monkeypatch):
+    monkeypatch.setattr(
+        wp, "get_client", lambda: _FakeClient({"id": 2, "subject": "S", "_links": {}})
+    )
+    result = await wp.get_work_package.fn(work_package_id=2)
+    assert "**Parent**: none (top-level, or one you can't see)\n" in result
 
 
 async def test_get_work_package_missing_returns_clean_error(monkeypatch):
@@ -173,3 +183,21 @@ async def test_overdue_listing_counts_days_from_a_milestones_date(monkeypatch):
     monkeypatch.setattr(wp, "get_client", lambda: _List())
     result = await wp.list_work_packages.fn(overdue_only=True)
     assert "  Date: 2026-12-21 ⚠️ **3 days overdue**\n" in result
+
+
+@pytest.mark.parametrize(
+    ("done", "line"),
+    [
+        (None, "**Progress**: not set"),
+        (0, "**Progress**: 0%"),
+        (40, "**Progress**: 40%"),
+    ],
+)
+def test_progress_line_says_not_set_for_null(done, line):
+    """OpenProject 15+ sends percentageDone null when nobody set progress:
+    say "not set", never "None%" (found in the 1.0.1 re-test)."""
+    from openproject_mcp.utils.formatting import format_work_package_detail
+
+    text = format_work_package_detail({"id": 1, "subject": "S", "percentageDone": done})
+    assert line in text
+    assert "None%" not in text

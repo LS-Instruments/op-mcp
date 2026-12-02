@@ -2,13 +2,13 @@
 comment on them, and list the types, statuses and priorities they use."""
 
 import contextlib
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from openproject_mcp.api.types import WorkPackage
+from openproject_mcp.api.types import Collection, WorkPackage
 from openproject_mcp.client import ValidationError
 from openproject_mcp.params import (
     ADDITIVE,
@@ -28,11 +28,19 @@ from openproject_mcp.tool_errors import (
     tool_error,
 )
 from openproject_mcp.utils.formatting import (
+    assignee_label,
+    date_fields,
     format_success,
     format_work_package_detail,
     format_work_package_list,
+    is_milestone,
+    scheduling_mode,
 )
-from openproject_mcp.utils.paging import fetch_window, pagination_footer
+from openproject_mcp.utils.paging import (
+    fetch_matching_window,
+    fetch_window,
+    pagination_footer,
+)
 
 # All tools take explicit (flat) parameters rather than one wrapped Pydantic
 # model: that gives a self-describing schema, and avoids the opaque object
@@ -57,12 +65,14 @@ def _with_days(
     work_packages: list[dict[str, Any]], key: str, days: Callable[[date], int]
 ) -> list[dict[str, Any]]:
     """Copies of the work packages with ``key`` = days(due date), for the
-    listing's "days overdue" / "days left" column (no due date: no value)."""
+    listing's "days overdue" / "days left" column (no due date: no value).
+    A milestone's due date is its single date."""
     rows = []
     for wp in work_packages:
         row = dict(wp)
+        due = wp.get("date") if is_milestone(wp) else wp.get("dueDate")
         with contextlib.suppress(KeyError, TypeError, ValueError):
-            row[key] = days(datetime.strptime(wp["dueDate"], "%Y-%m-%d").date())
+            row[key] = days(datetime.strptime(str(due), "%Y-%m-%d").date())
         rows.append(row)
     return rows
 
@@ -228,7 +238,9 @@ async def list_work_packages(
         bool,
         Field(
             description="Only top-level work packages (without a parent). Takes "
-            "precedence over parent_id",
+            "precedence over parent_id. OpenProject can't filter for this, so "
+            "the tool reads the matching work packages (up to 2000) until the "
+            "page is full; on a long list the total is then a lower bound",
         ),
     ] = False,
     sort_by: Annotated[
@@ -330,20 +342,38 @@ async def list_work_packages(
         if page_size < 1 or page_size > 100:
             raise invalid_input("page_size must be between 1 and 100")
 
-        result = await fetch_window(
-            lambda page, size: client.get_work_packages(
+        def fetch_page(page: int, size: int) -> Awaitable[Collection[WorkPackage]]:
+            return client.get_work_packages(
                 project_id=project_id,
                 filters=filters,
                 offset=page,
                 page_size=size,
                 sort_by=order,
-            ),
-            offset,
-            page_size,
-        )
+            )
 
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", len(work_packages))
+        scan_note = ""
+        at_least = False
+        if no_parent_only:
+            # OpenProject can't filter for "no parent" (#173): keep the
+            # top-level rows here, paging over those only. The scan stops
+            # once this page is full, so the total may be a lower bound.
+            window = await fetch_matching_window(
+                fetch_page, wp_queries.is_top_level, offset, page_size
+            )
+            work_packages = window.elements
+            total = window.total
+            at_least = not window.complete
+            if window.capped:
+                scan_note = (
+                    f"\n⚠️ Only the first {window.scanned} of {window.server_total} "
+                    "matching work packages were checked for a parent (safety "
+                    f"limit), so there are at least {total} top-level ones. Narrow "
+                    "the other filters (project_id, type_ids, ...) to see them all.\n"
+                )
+        else:
+            result = await fetch_window(fetch_page, offset, page_size)
+            work_packages = result.get("_embedded", {}).get("elements", [])
+            total = result.get("total", len(work_packages))
 
         if overdue_only:
             text = format_work_package_list(
@@ -362,9 +392,9 @@ async def list_work_packages(
         else:
             text = format_work_package_list(work_packages)
 
-        text += pagination_footer(offset, len(work_packages), total)
+        text += pagination_footer(offset, len(work_packages), total, at_least=at_least)
 
-        return text
+        return text + scan_note
 
     except Exception as e:
         raise tool_error(e, f"Failed to list work packages: {str(e)}") from e
@@ -544,7 +574,10 @@ async def create_work_package(
     """Create a work package (task, bug, feature, ...) in a project.
 
     Only project_id, subject and type_id are required; the other fields are
-    left empty or at OpenProject's defaults when omitted.
+    left empty or at OpenProject's defaults when omitted. The answer lists
+    the fields OpenProject filled in on its own (e.g. a child created without
+    dates gets its parent's dates). A milestone has a single date: give it as
+    start_date or due_date (if both are given, OpenProject keeps due_date).
 
     Args:
         project_id: Project to create it in.
@@ -616,30 +649,7 @@ async def create_work_package(
                     f"{e}\n"
                 )
 
-        # Format success response
-        wp_id = result.get("id")
-        wp_subject = result.get("subject")
-
-        text = format_success(f"Work package #{wp_id} created successfully!\n\n")
-        text += f"**Subject**: {wp_subject}\n"
-
-        # Add embedded data
-        embedded = result.get("_embedded", {})
-        if "type" in embedded:
-            text += f"**Type**: {embedded['type'].get('name', 'Unknown')}\n"
-        if "status" in embedded:
-            text += f"**Status**: {embedded['status'].get('name', 'Unknown')}\n"
-        if "priority" in embedded:
-            text += f"**Priority**: {embedded['priority'].get('name', 'Unknown')}\n"
-        if "assignee" in embedded:
-            text += f"**Assignee**: {embedded['assignee'].get('name', 'Unassigned')}\n"
-
-        if result.get("startDate"):
-            text += f"**Start Date**: {result['startDate']}\n"
-        if result.get("dueDate"):
-            text += f"**Due Date**: {result['dueDate']}\n"
-
-        return text + status_note
+        return _create_answer(result, data) + status_note
 
     except Exception as e:
         raise tool_error(e, f"Failed to create work package: {str(e)}") from e
@@ -737,8 +747,10 @@ async def update_work_package(
 ) -> str:
     """Update an existing work package: status, assignee, dates, progress and
     other fields. Only the fields you pass are changed; to empty a field, name
-    it in clear. Fields OpenProject changes on its own as a consequence (e.g. a
-    type change resetting the status) are listed in the answer.
+    it in clear. The answer shows every field set or cleared; fields OpenProject
+    changes on its own as a consequence (e.g. a type change resetting the
+    status) are listed separately. A milestone has a single date: change it
+    by passing start_date and due_date as the same day.
 
     Args:
         work_package_id: Work package to update.
@@ -836,6 +848,14 @@ async def update_work_package(
             if percentage_done is None or not exc.has(
                 "PropertyIsReadOnly", "percentageDone"
             ):
+                hint = _milestone_dates_hint(current, data, exc)
+                if hint:
+                    reason = str(exc).rstrip()
+                    if not reason.endswith((".", "!", "?", "]")):
+                        reason += "."
+                    raise tool_error(
+                        exc, f"Failed to update work package: {reason} {hint}"
+                    ) from exc
                 raise
             data.pop("percentage_done", None)
             if not data:
@@ -853,52 +873,298 @@ async def update_work_package(
                 "skipped; the other fields were updated."
             )
 
-        # Format success response
-        wp_id = result.get("id")
-        wp_subject = result.get("subject")
-
-        text = format_success(f"Work package #{wp_id} updated successfully!\n\n")
-        text += f"**Subject**: {wp_subject}\n"
-
-        # Add embedded data
-        embedded = result.get("_embedded", {})
-        if "project" in embedded:
-            project = embedded["project"]
-            text += (
-                f"**Project**: {project.get('name', 'Unknown')} "
-                f"(ID: {project.get('id')})\n"
-            )
-        if "type" in embedded:
-            text += f"**Type**: {embedded['type'].get('name', 'Unknown')}\n"
-        if "status" in embedded:
-            text += f"**Status**: {embedded['status'].get('name', 'Unknown')}\n"
-        if "priority" in embedded:
-            text += f"**Priority**: {embedded['priority'].get('name', 'Unknown')}\n"
-        if "assignee" in embedded:
-            text += f"**Assignee**: {embedded['assignee'].get('name', 'Unassigned')}\n"
-
-        if result.get("startDate"):
-            text += f"**Start Date**: {result['startDate']}\n"
-        if result.get("dueDate"):
-            text += f"**Due Date**: {result['dueDate']}\n"
-        if "percentageDone" in result:
-            text += f"**Progress**: {result['percentageDone']}%\n"
-
-        text += readonly_note
-
-        side_effects = _unrequested_changes(current, result, requested_keys)
-        if side_effects:
-            text += "\n⚠️ Also changed by OpenProject (not requested):\n"
-            for change in side_effects:
-                text += f"  - {change}\n"
-            text += (
-                "Check these are acceptable; use get_work_package_allowed_values "
-                "to see which values are allowed now.\n"
-            )
-        return text
+        return _update_answer(current, result, data, requested_keys, readonly_note)
 
     except Exception as e:
         raise tool_error(e, f"Failed to update work package: {str(e)}") from e
+
+
+# --- create/update answers ---------------------------------------------------
+#
+# The answer shows the work package as OpenProject stored it. A field the call
+# set or cleared is always shown ("(cleared)" when empty now), so no second
+# read is needed to confirm it (#175); fields OpenProject set or changed on its
+# own are listed separately.
+
+DESCRIPTION_EXCERPT = 200
+
+
+def _excerpt(text: str, limit: int = DESCRIPTION_EXCERPT) -> str:
+    """The text on one line, cut to ``limit`` characters."""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
+
+
+def _description(wp: Mapping[str, Any]) -> str:
+    desc = wp.get("description")
+    raw = desc.get("raw") if isinstance(desc, dict) else desc
+    return str(raw or "")
+
+
+def _version_value(wp: Mapping[str, Any]) -> str | None:
+    """The version(s), from ``version`` or, on 17.9+, ``targetVersions`` (#161)."""
+    links = wp.get("_links") or {}
+    version_links = [links["version"]] if links.get("version") else []
+    version_links += list(links.get("targetVersions") or [])
+    values = [
+        f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
+        for v in version_links
+        if isinstance(v, dict) and v.get("href")
+    ]
+    return ", ".join(values) or None
+
+
+def _parent_value(wp: Mapping[str, Any]) -> str | None:
+    parent = (wp.get("_links") or {}).get("parent") or {}
+    if not parent.get("href"):
+        return None
+    return f"#{_href_id(parent['href'])} {parent.get('title') or ''}".rstrip()
+
+
+def _work_package_lines(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
+    """The fields of a created or updated work package, one per line.
+
+    ``data`` is what the call sent (create/update data keys): those fields are
+    shown even when empty, as "(cleared)" when the call emptied them.
+    """
+    embedded = wp.get("_embedded") or {}
+    lines = [f"**Subject**: {wp.get('subject')}"]
+
+    def show(label: str, value: Any, *keys: str) -> None:
+        sent = [data[k] for k in keys if k in data]
+        if value not in (None, ""):
+            lines.append(f"**{label}**: {value}")
+        elif sent and all(_is_empty(v) for v in sent):
+            lines.append(f"**{label}**: (cleared)")
+        elif sent:
+            lines.append(f"**{label}**: none (OpenProject didn't store it)")
+
+    project = embedded.get("project")
+    if isinstance(project, dict):
+        lines.append(
+            f"**Project**: {project.get('name', 'Unknown')} (ID: {project.get('id')})"
+        )
+    for name in ("type", "status", "priority"):
+        if isinstance(embedded.get(name), dict):
+            lines.append(f"**{name.title()}**: {embedded[name].get('name', 'Unknown')}")
+    links = wp.get("_links") or {}
+    if isinstance(embedded.get("assignee"), dict):
+        assignee: str | None = embedded["assignee"].get("name") or "Unknown"
+    else:
+        assignee = (
+            assignee_label(links) if links.get("assignee", {}).get("href") else None
+        )
+    show("Assignee", assignee, "assignee_id")
+    show("Parent", _parent_value(wp), "parent_id")
+    show("Version", _version_value(wp), "version_id")
+    for label, field, value in date_fields(wp):
+        # A milestone's one date is set through either parameter (#174).
+        show(label, value, *(("startDate", "dueDate") if field == "date" else (field,)))
+    mode = scheduling_mode(wp)
+    if mode:
+        lines.append(f"**Scheduling mode**: {mode}")
+    progress = wp.get("percentageDone")
+    show("Progress", None if progress is None else f"{progress}%", "percentage_done")
+    if "description" in data:
+        show("Description", _excerpt(_description(wp)), "description")
+    for key in sorted(k for k in data if k.startswith("customField")):
+        show(key, _custom_field_value(wp, key), key)
+    return "\n".join(lines) + "\n"
+
+
+def _is_empty(value: Any) -> bool:
+    """Whether a value the call sent empties the field.
+
+    Besides None and "", a custom field is emptied with an empty list (a
+    multi-value field), {"raw": ""} (a long-text field) or {"href": null}
+    (a link).
+    """
+    if value in (None, "") or value == []:
+        return True
+    if isinstance(value, dict):
+        for key in ("raw", "href"):
+            if key in value:
+                return bool(value[key] in (None, ""))
+    return False
+
+
+def _custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
+    """Display value of a custom field on a work package, or None if empty.
+
+    Besides the plain values and single links ``_link_value`` reads, a
+    multi-value field (list, user, version, hierarchy) is a list of links
+    under ``_links``, and a long-text field is formattable ({"raw": ...}),
+    as on OpenProject 14-17.
+    """
+    link = (wp.get("_links") or {}).get(key)
+    if isinstance(link, list):
+        values = [
+            f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
+            for v in link
+            if isinstance(v, dict) and v.get("href")
+        ]
+        return ", ".join(values) or None
+    value = wp.get(key)
+    if isinstance(value, dict) and "raw" in value:
+        return _excerpt(str(value.get("raw") or "")) or None
+    return _link_value(wp, key)
+
+
+def _milestone_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
+    """What became of start_date/due_date on a milestone, or "" (#174).
+
+    A milestone has one date. On create, OpenProject (14-17) stores the due
+    date, or else the start date, as that date; on update it accepts them
+    only as the same day.
+    """
+    sent = [
+        (name, key)
+        for name, key in (("start_date", "startDate"), ("due_date", "dueDate"))
+        if key in data
+    ]
+    if not sent or not is_milestone(wp):
+        return ""
+    stored = wp.get("date")
+    given = ", ".join(f"{name} {data[key] or '(cleared)'}" for name, key in sent)
+    text = (
+        f"\nℹ️ This is a milestone: it has a single date, not a start and a due "
+        f"date. From {given}, OpenProject stored the date {stored or '(none)'}."
+    )
+    dropped = [
+        f"{name} {data[key]}" for name, key in sent if data[key] and data[key] != stored
+    ]
+    if dropped:
+        text += f" Not kept: {', '.join(dropped)}."
+    return text + "\n"
+
+
+def _schedule_mode_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
+    """A warning when the requested scheduling mode was not applied, or "" (#174).
+
+    OpenProject 15+ answers 200 to schedule_manually=false but keeps a work
+    package without predecessors or children in manual scheduling
+    (SetScheduleService#reschedule; checked on 17.9.8, and in the 15.5.1 and
+    16.6.10 source; 14 has no such rule).
+    """
+    wanted = data.get("schedule_manually")
+    stored = wp.get("scheduleManually")
+    if wanted is None or stored is None or bool(stored) == bool(wanted):
+        return ""
+    if wanted:
+        return (
+            "\n⚠️ schedule_manually=true was not applied: OpenProject kept "
+            "automatic scheduling.\n"
+        )
+    return (
+        "\n⚠️ schedule_manually=false was not applied: OpenProject kept manual "
+        "scheduling. On OpenProject 15 and later, only a work package with "
+        "predecessors or children is scheduled automatically.\n"
+    )
+
+
+# The API attributes a rejected milestone date change is reported on: the
+# milestone check names dueDate (not_start_date), the duration check duration
+# (WorkPackages::BaseContract, OpenProject 14-17).
+_DATE_ERROR_ATTRIBUTES = frozenset({"startDate", "dueDate", "date", "duration"})
+
+
+def _milestone_dates_hint(
+    current: Mapping[str, Any], data: Mapping[str, Any], exc: ValidationError
+) -> str:
+    """A hint for a rejected date change on a milestone, or "" (#174).
+
+    Only when the rejection is about the dates: a milestone update that is
+    refused for another reason (say, a milestone as parent) gets no hint.
+    An error without details can't be told apart and keeps the hint.
+    """
+    if not ({"startDate", "dueDate"} & set(data)) or not is_milestone(current):
+        return ""
+    if exc.details and not any(
+        d.attribute in _DATE_ERROR_ATTRIBUTES for d in exc.details
+    ):
+        return ""
+    return (
+        f"Work package #{current.get('id')} is a milestone, which has a single "
+        "date: to change it, pass start_date and due_date as the same day."
+    )
+
+
+# Links OpenProject may fill in on create without being asked, with the
+# create data key that would ask for each. Status and priority are always
+# the defaults when not given, and the answer shows them anyway.
+_CREATE_DEFAULT_LINKS = {
+    "assignee": "assignee_id",
+    "responsible": None,
+    "category": None,
+}
+
+
+def _set_on_create(wp: Mapping[str, Any], data: Mapping[str, Any]) -> list[str]:
+    """Fields OpenProject filled in on a new work package that the call didn't set.
+
+    E.g. a child created without dates gets its parent's dates (14-17), and a
+    type with a description template fills in the description.
+    """
+    asked = set(data)
+    changes = []
+    for _, field, value in date_fields(wp):
+        keys = {"startDate", "dueDate"} if field == "date" else {field}
+        if value and not keys & asked:
+            changes.append(f"{field}: {value}")
+    for field, key in _CREATE_DEFAULT_LINKS.items():
+        value = _link_value(wp, field)
+        if value and key not in asked:
+            changes.append(f"{field}: {value}")
+    if "version_id" not in asked and _version_value(wp):
+        changes.append(f"version: {_version_value(wp)}")
+    description = _description(wp)
+    if description and "description" not in asked:
+        changes.append(f"description: {_excerpt(description, 80)}")
+    return changes
+
+
+def _create_answer(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
+    text = format_success(f"Work package #{wp.get('id')} created successfully!\n\n")
+    text += _work_package_lines(wp, data)
+    text += _milestone_note(wp, data)
+    defaults = _set_on_create(wp, data)
+    if defaults:
+        text += "\n⚠️ Set by OpenProject (not requested):\n"
+        text += "".join(f"  - {change}\n" for change in defaults)
+        if "parent_id" in data and any(
+            c.split(":")[0] in ("startDate", "dueDate", "date") for c in defaults
+        ):
+            text += (
+                "A new child without dates gets its parent's dates; change them "
+                "with update_work_package if they don't fit.\n"
+            )
+    return text
+
+
+def _update_answer(
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+    data: Mapping[str, Any],
+    requested: set[str],
+    readonly_note: str = "",
+) -> str:
+    """update_work_package's answer: the stored fields, notes, and side effects."""
+    text = format_success(f"Work package #{after.get('id')} updated successfully!\n\n")
+    text += _work_package_lines(after, data)
+    text += _milestone_note(after, data)
+    text += _schedule_mode_note(after, data)
+    text += readonly_note
+
+    side_effects = _unrequested_changes(before, after, requested)
+    if side_effects:
+        text += "\n⚠️ Also changed by OpenProject (not requested):\n"
+        for change in side_effects:
+            text += f"  - {change}\n"
+        text += (
+            "Check these are acceptable; use get_work_package_allowed_values "
+            "to see which values are allowed now.\n"
+        )
+    return text
 
 
 # Fields compared before/after an update, with the update_work_package
@@ -913,10 +1179,13 @@ _TRACKED_LINK_FIELDS = {
     "project": "project_id",
     "parent": "parent_id",
 }
-_TRACKED_PLAIN_FIELDS = {
-    "startDate": "startDate",
-    "dueDate": "dueDate",
-    "percentageDone": "percentage_done",
+_TRACKED_PLAIN_FIELDS: dict[str, tuple[str, ...]] = {
+    "startDate": ("startDate",),
+    "dueDate": ("dueDate",),
+    # A milestone's single date (#174), set through start_date/due_date.
+    "date": ("startDate", "dueDate"),
+    "percentageDone": ("percentage_done",),
+    "scheduleManually": ("schedule_manually",),
 }
 
 
@@ -943,8 +1212,8 @@ def _unrequested_changes(
             old = _link_value(before, field) or "none"
             new = _link_value(after, field) or "none"
             changes.append(f"{field}: {old} → {new}")
-    for field, key in _TRACKED_PLAIN_FIELDS.items():
-        if key in requested or field not in after:
+    for field, keys in _TRACKED_PLAIN_FIELDS.items():
+        if requested.intersection(keys) or field not in after:
             continue
         if before.get(field) != after.get(field):
             old_value = before.get(field)

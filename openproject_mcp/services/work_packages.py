@@ -5,8 +5,9 @@ Pure functions, no I/O: the tools call them, send the result to the client
 ValueError with a message for the user.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
+from typing import Any
 
 from openproject_mcp.services.filters import (
     OPEN,
@@ -91,6 +92,9 @@ def list_filters(
     overdue_only over due_within_days over due_before/due_after;
     created_within_days over created_after; no_parent_only over parent_id.
     ``today`` (default: today) anchors due_within_days.
+
+    no_parent_only adds no filter: OpenProject has none for "no parent" (see
+    is_top_level), so the caller keeps the rows that pass is_top_level.
     """
     if status_ids:
         status_filter = any_of("status", status_ids)
@@ -117,12 +121,9 @@ def list_filters(
     else:
         due_filter = None
 
-    if no_parent_only:
-        parent_filter: Filter | None = where("parent", "!*")
-    elif parent_id:
-        parent_filter = where("parent", "=", [parent_id])
-    else:
-        parent_filter = None
+    parent_filter = (
+        where("parent", "=", [parent_id]) if parent_id and not no_parent_only else None
+    )
 
     return [
         *compact(
@@ -146,6 +147,21 @@ def list_filters(
             parent_filter,
         ),
     ]
+
+
+def is_top_level(work_package: Mapping[str, Any]) -> bool:
+    """Whether a work package has no parent (its ``parent`` link has no href).
+
+    list_work_packages(no_parent_only=True) keeps only these rows itself,
+    because OpenProject can't filter for them (#173): its ``parent`` filter
+    accepts only ``=`` and ``!`` on every supported version (14-17, checked
+    in the server's filter schema and source), not ``!*`` ("none"), and
+    ``!`` means "parent is not one of these", which also keeps children of
+    any other parent. OpenProject renders a parent the caller can't see as a
+    link without href (14-17), so its children count as top-level here.
+    """
+    parent = (work_package.get("_links") or {}).get("parent") or {}
+    return not parent.get("href")
 
 
 def search_filters(query: str, active_only: bool = True) -> list[Filter]:

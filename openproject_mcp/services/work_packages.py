@@ -5,6 +5,7 @@ Pure functions, no I/O: the tools call them, send the result to the client
 ValueError with a message for the user.
 """
 
+from collections.abc import Sequence
 from datetime import date, timedelta
 
 from openproject_mcp.services.filters import (
@@ -48,13 +49,13 @@ def _percentage_filters(minimum: int | None, maximum: int | None) -> list[Filter
 def list_filters(
     *,
     active_only: bool = True,
-    status_ids: str | None = None,
+    status_ids: Sequence[int] | None = None,
     overdue_only: bool = False,
     assignee_id: int | None = None,
     unassigned_only: bool = False,
-    priority_ids: str | None = None,
-    type_ids: str | None = None,
-    version_ids: str | None = None,
+    priority_ids: Sequence[int] | None = None,
+    type_ids: Sequence[int] | None = None,
+    version_ids: Sequence[int] | None = None,
     due_before: str | None = None,
     due_after: str | None = None,
     created_after: str | None = None,
@@ -129,8 +130,8 @@ def _assignee(assignee_id: int | None) -> Filter | None:
 
 def overdue_filters(
     assignee_id: int | None = None,
-    priority_ids: str | None = None,
-    type_ids: str | None = None,
+    priority_ids: Sequence[int] | None = None,
+    type_ids: Sequence[int] | None = None,
 ) -> list[Filter]:
     """Open work due before today."""
     return compact(
@@ -146,7 +147,7 @@ def due_soon_filters(
     days: int,
     today: date,
     assignee_id: int | None = None,
-    priority_ids: str | None = None,
+    priority_ids: Sequence[int] | None = None,
 ) -> list[Filter]:
     """Open work due from ``today`` up to ``days`` days later (both included)."""
     target = today + timedelta(days=days)
@@ -160,8 +161,8 @@ def due_soon_filters(
 
 def unassigned_filters(
     active_only: bool = True,
-    priority_ids: str | None = None,
-    type_ids: str | None = None,
+    priority_ids: Sequence[int] | None = None,
+    type_ids: Sequence[int] | None = None,
 ) -> list[Filter]:
     """Work nobody is assigned to."""
     return compact(
@@ -176,7 +177,7 @@ def created_recently_filters(
     days: int,
     active_only: bool = True,
     assignee_id: int | None = None,
-    type_ids: str | None = None,
+    type_ids: Sequence[int] | None = None,
 ) -> list[Filter]:
     """Work created in the last ``days`` days."""
     return compact(
@@ -190,7 +191,7 @@ def created_recently_filters(
 def high_priority_filters(
     active_only: bool = True,
     assignee_id: int | None = None,
-    type_ids: str | None = None,
+    type_ids: Sequence[int] | None = None,
 ) -> list[Filter]:
     """Work with the "High" priority."""
     return compact(

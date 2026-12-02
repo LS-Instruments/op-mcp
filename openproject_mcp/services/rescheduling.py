@@ -488,17 +488,16 @@ def format_report(found: Sequence[Change], checked: int, complete: bool) -> str:
     if not found:
         if checked == 0:
             return (
-                "\nNo other work packages were rescheduled: none depend on it "
+                "\nNo work packages were rescheduled: none depend on it "
                 "through follows/precedes relations or the hierarchy.\n"
             )
         noun = "work package" if checked == 1 else "work packages"
         text = (
-            f"\nNo other work packages were rescheduled ({checked} related {noun} "
-            "checked).\n"
+            f"\nNo work packages were rescheduled ({checked} related {noun} checked).\n"
         )
         return text + note
     noun = "work package" if len(found) == 1 else "work packages"
-    text = f"\n🔁 OpenProject also rescheduled {len(found)} other {noun}:\n"
+    text = f"\n🔁 OpenProject also rescheduled {len(found)} {noun}:\n"
     for change in found:
         text += (
             f"  - #{change.work_package_id} {change.after.subject}: "

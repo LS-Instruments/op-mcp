@@ -46,14 +46,15 @@ def date_fields(wp: Mapping[str, Any]) -> list[tuple[str, str, Any]]:
 def scheduling_mode(wp: Mapping[str, Any]) -> str | None:
     """The scheduling mode (``scheduleManually``) as text, or None if not shown.
 
-    Manual: relations don't move the work package's dates. Automatic: its
+    Manual: the dates stay as set, but OpenProject may switch the work package to
+    automatic when it gets a predecessor. Automatic: its
     dates follow its predecessors and, for a parent, its children.
     """
     manual = wp.get("scheduleManually")
     if manual is None:
         return None
     if manual:
-        return "manual (relations don't move its dates)"
+        return "manual (its dates stay as set; OpenProject may switch it to automatic when it gets a predecessor)"
     return "automatic (its dates follow its predecessors and children)"
 
 

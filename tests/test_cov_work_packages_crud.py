@@ -193,7 +193,7 @@ async def test_create_sends_all_fields(monkeypatch):
         "**Version**: Release 2 (ID: 181)\n"
         "**Start Date**: 2026-11-02\n"
         "**Due Date**: 2026-11-20\n"
-        "**Scheduling mode**: manual (relations don't move its dates)\n"
+        "**Scheduling mode**: manual (its dates stay as set; OpenProject may switch it to automatic when it gets a predecessor)\n"
         "**Progress**: 40%\n"
         "**Description**: Align the optics\n"
         "**customField4**: abc\n"
@@ -241,7 +241,7 @@ async def test_create_flags_dates_inherited_from_the_parent(monkeypatch):
     assert result.endswith(
         "**Start Date**: 2026-12-07\n"
         "**Due Date**: 2026-12-10\n"
-        "**Scheduling mode**: manual (relations don't move its dates)\n"
+        "**Scheduling mode**: manual (its dates stay as set; OpenProject may switch it to automatic when it gets a predecessor)\n"
         "\n⚠️ Set by OpenProject (not requested):\n"
         "  - startDate: 2026-12-07\n"
         "  - dueDate: 2026-12-10\n"

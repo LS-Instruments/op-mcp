@@ -36,6 +36,7 @@ from openproject_mcp.settings import (
     get_settings,
     load_env_file_into_environ,
 )
+from openproject_mcp.tool_errors import SchemaErrors
 from openproject_mcp.version import __version__
 
 # The settings file into the environment (real variables win), for the
@@ -115,6 +116,9 @@ mcp = FastMCP(
     # Client keys on the HTTP/SSE endpoints, whoever runs the server (#133).
     auth=server_auth(),
 )
+
+# Arguments rejected by a tool's schema are reported as "Invalid input: ..." (#148).
+mcp.add_middleware(SchemaErrors())
 
 # GET /health on the network transports (the Docker HEALTHCHECK); see health.py.
 mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)(health)

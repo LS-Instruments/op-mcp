@@ -9,7 +9,7 @@ import json
 from urllib.parse import parse_qs, unquote, urlparse
 
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.tools import memberships, time_entries, users
+from openproject_mcp.tools import memberships, time_entries
 from openproject_mcp.utils.paging import truncation_warning
 
 
@@ -106,14 +106,15 @@ class _FakeClient:
         return self._result({"id": 1, "hours": "PT1H", "_embedded": {}})
 
 
-async def test_list_user_projects_filters_by_user(monkeypatch):
+async def test_list_memberships_filters_by_user(monkeypatch):
+    """A user's projects (formerly list_user_projects): the user filter reaches the client."""
     fake = _FakeClient(count=2, total=2)
-    monkeypatch.setattr(users, "get_client", lambda: fake)
+    monkeypatch.setattr(memberships, "get_client", lambda: fake)
 
-    result = await users.list_user_projects.fn(user_id=3)
+    result = await memberships.list_memberships.fn(user_id=3)
 
-    assert fake.membership_kwargs == [{"user_id": 3}]
-    assert result.startswith("✅ **Projects for User #3 (2):**")
+    assert fake.membership_kwargs == [{"project_id": None, "user_id": 3}]
+    assert result.startswith("✅ **Found 2 membership(s):**")
     assert "Showing" not in result
 
 

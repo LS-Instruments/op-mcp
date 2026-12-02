@@ -1,0 +1,114 @@
+"""Relation direction against a real OpenProject (#172).
+
+list_work_package_relations must show both work packages of every relation,
+although OpenProject's relation list only links them (it doesn't embed them),
+and the direction must match what OpenProject stored. OpenProject keeps
+"follows" as given and stores "A precedes B" as "B follows A".
+
+    OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_relations.py -m integration -v
+"""
+
+import contextlib
+import re
+from typing import Any
+
+import pytest
+
+from openproject_mcp.server import get_client
+from openproject_mcp.tools.relations import (
+    create_work_package_relation,
+    get_work_package_relation,
+    list_work_package_relations,
+)
+from openproject_mcp.tools.work_packages import create_work_package, delete_work_package
+
+pytestmark = pytest.mark.integration
+
+
+def _id(text: str) -> int:
+    match = re.search(r"#(\d+)", text)
+    assert match, f"no ID in {text!r}"
+    return int(match.group(1))
+
+
+def _href_id(link: dict[str, Any]) -> int:
+    return int(str(link["href"]).rstrip("/").rsplit("/", 1)[-1])
+
+
+def _blocks(listing: str) -> dict[int, str]:
+    """Relation ID -> its block of lines in list_work_package_relations' answer."""
+    parts = re.split(r"\*\*Relation #(\d+)\*\*\n", listing)[1:]
+    return {
+        int(rel_id): body for rel_id, body in zip(parts[::2], parts[1::2], strict=True)
+    }
+
+
+@pytest.fixture
+async def three_work_packages(openproject_target):
+    created: list[int] = []
+    for name in ("A", "B", "C"):
+        text = await create_work_package.fn(
+            project_id=openproject_target.project_id,
+            subject=f"[relations] {name}",
+            type_id=openproject_target.type_id,
+        )
+        created.append(_id(text))
+    yield created
+    for wp_id in reversed(created):
+        with contextlib.suppress(Exception):  # best-effort cleanup
+            await delete_work_package.fn(work_package_id=wp_id)
+
+
+async def test_list_shows_both_work_packages_and_the_stored_direction(
+    three_work_packages,
+):
+    a, b, c = three_work_packages
+    follows = await create_work_package_relation.fn(from_id=b, to_id=a, type="follows")
+    precedes = await create_work_package_relation.fn(
+        from_id=b, to_id=c, type="precedes"
+    )
+    follows_id = _id(follows.split("**ID**", 1)[1])
+    precedes_id = _id(precedes.split("**ID**", 1)[1])
+
+    # What OpenProject stored, read directly: "follows" as given, "precedes"
+    # turned round into "follows" with from and to swapped.
+    client = get_client()
+    stored = {
+        rel_id: await client.get_work_package_relation(rel_id)
+        for rel_id in (follows_id, precedes_id)
+    }
+    shape = {
+        rel_id: (
+            rel["type"],
+            _href_id(rel["_links"]["from"]),
+            _href_id(rel["_links"]["to"]),
+        )
+        for rel_id, rel in stored.items()
+    }
+    assert shape[follows_id] == ("follows", b, a)
+    assert shape[precedes_id] == ("follows", c, b)
+
+    # The create answers show what was stored.
+    assert f"(#{b})" in follows.split("**From**", 1)[1].split("\n", 1)[0]
+    assert f"(#{a})" in follows.split("**To**", 1)[1].split("\n", 1)[0]
+    assert f"(#{c})" in precedes.split("**From**", 1)[1].split("\n", 1)[0]
+    assert f"(#{b})" in precedes.split("**To**", 1)[1].split("\n", 1)[0]
+
+    # The list shows From and To for both relations, from B's side and from
+    # each other end's side.
+    for wp_id in (a, b, c):
+        blocks = _blocks(await list_work_package_relations.fn(work_package_id=wp_id))
+        for rel_id, (kind, from_id, to_id) in shape.items():
+            if wp_id not in (from_id, to_id):
+                assert rel_id not in blocks
+                continue
+            block = blocks[rel_id]
+            assert f"Type: {kind}\n" in block, block
+            assert re.search(rf"^  From: .+ \(#{from_id}\)$", block, re.M), block
+            assert re.search(rf"^  To: .+ \(#{to_id}\)$", block, re.M), block
+            assert "[relations]" in block  # the subjects, from the links' titles
+
+    # get_work_package_relation agrees with the list.
+    got = await get_work_package_relation.fn(relation_id=precedes_id)
+    assert f"**From**: [relations] C (#{c})" in got
+    assert f"**To**: [relations] B (#{b})" in got

@@ -1,5 +1,6 @@
 """Work package relation management tools (follows, blocks, relates, etc.)."""
 
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
@@ -32,6 +33,24 @@ RelationType = Literal[
     "requires",
     "required",
 ]
+
+
+def _ends(relation: Mapping[str, Any], from_label: str, to_label: str) -> str:
+    """The "From"/"To" lines of a relation: subject and ID of each work package.
+
+    Read from the embedded work packages or, where the relation only links
+    them (the relation list does), from the links (#172).
+    """
+    lines = ""
+    sides: tuple[tuple[relation_queries.Side, str], ...] = (
+        ("from", from_label),
+        ("to", to_label),
+    )
+    for side, label in sides:
+        wp_id, subject = relation_queries.end(relation, side)
+        if wp_id is not None:
+            lines += f"{label}: {subject or 'Unknown'} (#{wp_id})\n"
+    return lines
 
 
 @mcp.tool(output_schema=None, annotations=ADDITIVE)
@@ -115,19 +134,10 @@ async def create_work_package_relation(
         text += f"**ID**: #{result.get('id', 'N/A')}\n"
         text += f"**Type**: {result.get('type', 'Unknown')}\n"
 
-        embedded = result.get("_embedded", {})
-        # OpenProject stores reverse types the other way round ("A follows B"
-        # becomes "B precedes A"): show what it stored, with its own IDs.
-        if "from" in embedded:
-            text += (
-                f"**From**: {embedded['from'].get('subject', 'Unknown')} "
-                f"(#{embedded['from'].get('id', from_id)})\n"
-            )
-        if "to" in embedded:
-            text += (
-                f"**To**: {embedded['to'].get('subject', 'Unknown')} "
-                f"(#{embedded['to'].get('id', to_id)})\n"
-            )
+        # OpenProject keeps "follows" as given but stores the reverse types
+        # the other way round: "A precedes B" becomes "B follows A" (checked
+        # on 17.9, #172). Show what it stored, with its own IDs.
+        text += _ends(result, "**From**", "**To**")
 
         if result.get("lag"):
             text += f"**Lag**: {result['lag']} days\n"
@@ -172,11 +182,7 @@ async def list_work_package_relations(
             text += f"**Relation #{rel.get('id', 'N/A')}**\n"
             text += f"  Type: {rel.get('type', 'Unknown')}\n"
 
-            embedded = rel.get("_embedded", {})
-            if "from" in embedded:
-                text += f"  From: {embedded['from'].get('subject', 'Unknown')} (#{embedded['from'].get('id', 'N/A')})\n"
-            if "to" in embedded:
-                text += f"  To: {embedded['to'].get('subject', 'Unknown')} (#{embedded['to'].get('id', 'N/A')})\n"
+            text += _ends(rel, "  From", "  To")
 
             if rel.get("lag"):
                 text += f"  Lag: {rel['lag']} days\n"
@@ -206,11 +212,7 @@ async def get_work_package_relation(
         text = f"✅ **Relation #{rel.get('id')}**\n\n"
         text += f"**Type**: {rel.get('type', 'Unknown')}\n"
 
-        embedded = rel.get("_embedded", {})
-        if "from" in embedded:
-            text += f"**From**: {embedded['from'].get('subject', 'Unknown')} (#{embedded['from'].get('id', 'N/A')})\n"
-        if "to" in embedded:
-            text += f"**To**: {embedded['to'].get('subject', 'Unknown')} (#{embedded['to'].get('id', 'N/A')})\n"
+        text += _ends(rel, "**From**", "**To**")
 
         if rel.get("lag"):
             text += f"**Lag**: {rel['lag']} days\n"

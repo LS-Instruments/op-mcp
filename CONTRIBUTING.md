@@ -139,9 +139,18 @@ short:
   raw 400 or 404.
 - **Verify on a real server before promising.** Some things that look possible
   aren't in the API; check them against the version matrix first.
-- **The tool interface** (tool and parameter names) may still change until the
-  first published release. After it, changes follow semantic versioning, with
-  deprecation before removal.
+- **The tool interface follows semantic versioning** from the first release
+  (1.0.0). Removing or renaming a tool or parameter, narrowing a type or value
+  set, making a parameter required, or changing how a failure is reported is a
+  breaking change: mark the commit `feat!:` (or add a `BREAKING CHANGE:` footer),
+  and deprecate first where you can. New tools, new optional parameters,
+  widened types, descriptions and the wording or layout of text output are
+  not breaking. Tools tagged `experimental` are outside this. The full list is
+  in [ROADMAP.md §4a](ROADMAP.md#4a-compatibility-policy).
+- **Failures are raised, not returned:** a tool that can't do what it was
+  asked raises a `ToolError` from `openproject_mcp/tool_errors.py`, whose
+  first line starts with a fixed category (`Not found:`, `Invalid input:`, ...),
+  so MCP clients get an error result.
 - **When a new OpenProject major ships,** it joins the matrices in
   `.github/workflows/integration.yml` and `record-contract-fixtures.yml`, its
   contract fixtures are recorded, and the oldest major drops out (README and

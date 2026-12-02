@@ -272,6 +272,9 @@ async def test_create_project_payload(client, http):
             "description": "D",
             "public": False,
             "parent_id": 3,
+            # Not sent: it was sent in the wrong shape and is no longer a tool
+            # parameter (#144).
+            "status": "on_track",
         }
     )
     ((_, _, kwargs),) = _calls(http)

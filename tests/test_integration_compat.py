@@ -135,8 +135,11 @@ async def test_list_time_entry_activities_reports_real_activities(openproject_ta
         )
         assert "Common Time Entry Activities" not in in_project, in_project
 
-        no_context = await list_time_entry_activities.fn()
-        assert "Common Time Entry Activities" not in no_context, no_context
+        # Without a work package or project there is no real list to show:
+        # the tool says what to pass instead of inventing one.
+        with pytest.raises(ToolError, match=r"^Invalid input: ") as no_context:
+            await list_time_entry_activities.fn()
+        assert "Common Time Entry Activities" not in str(no_context.value)
     finally:
         await delete_work_package.fn(wp)
 
@@ -218,10 +221,11 @@ async def test_version_visible_to_non_admin_keys(
     assert paths is not None, "a non-admin key could not read /api/v3/spec.json"
 
     # ...and sprint tools refuse up front on servers that don't offer sprints.
-    sprints_result = await list_sprints.fn()
     version = _version_tuple(openproject_target.core_version)
     if version is not None and version < (17, 3):
-        assert "its API doesn't offer them" in sprints_result, sprints_result
+        with pytest.raises(ToolError, match=r"^Unavailable: ") as refused:
+            await list_sprints.fn()
+        assert "its API doesn't offer them" in str(refused.value)
 
 
 async def test_spec_lists_sprints_only_from_17_3(openproject_target):

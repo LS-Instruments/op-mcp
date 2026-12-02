@@ -113,8 +113,6 @@ class ProjectsGateway(Transport):
             payload["description"] = {"raw": data["description"]}
         if "public" in data:
             payload["public"] = data["public"]
-        if "status" in data:
-            payload["status"] = data["status"]
         if "parent_id" in data:
             if "_links" not in payload:
                 payload["_links"] = {}
@@ -146,8 +144,6 @@ class ProjectsGateway(Transport):
             payload["description"] = {"raw": data["description"]}
         if "public" in data:
             payload["public"] = data["public"]
-        if "status" in data:
-            payload["status"] = data["status"]
         if "parent_id" in data:
             if "_links" not in payload:
                 payload["_links"] = {}

@@ -8,6 +8,7 @@ from pydantic import Field
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import relations as relation_queries
+from openproject_mcp.services import rescheduling
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
@@ -105,6 +106,9 @@ async def create_work_package_relation(
     Parent/child hierarchy is not a relation: set it with parent_id on
     create_work_package or update_work_package.
 
+    A precedes/follows relation can make OpenProject reschedule the successor
+    and the work packages after it; the answer lists them.
+
     Example:
         {
             "from_id": 123,
@@ -128,6 +132,7 @@ async def create_work_package_relation(
         if description:
             data["description"] = description
 
+        knock_on = await rescheduling.watch_relation(client, type, from_id, to_id)
         result = await client.create_work_package_relation(data)
 
         text = format_success("Relation created successfully!\n\n")
@@ -144,7 +149,7 @@ async def create_work_package_relation(
         if result.get("description"):
             text += f"**Description**: {result['description']}\n"
 
-        return text
+        return text + await rescheduling.report(client, knock_on)
 
     except Exception as e:
         raise tool_error(e, f"Failed to create relation: {str(e)}") from e
@@ -246,7 +251,9 @@ async def update_work_package_relation(
     """Update the lag or description of a work package relation.
 
     At least one of lag and description is required. The type and the two work
-    packages cannot be changed: delete the relation and create a new one.
+    packages cannot be changed: delete the relation and create a new one. A new
+    lag can make OpenProject reschedule the successor; the answer lists the
+    work packages it moved.
     """
     try:
         client = get_client()
@@ -261,6 +268,11 @@ async def update_work_package_relation(
         if not update_data:
             raise invalid_input("No fields provided to update")
 
+        knock_on = (
+            await rescheduling.watch_existing_relation(client, relation_id)
+            if lag is not None
+            else None
+        )
         result = await client.update_work_package_relation(relation_id, update_data)
 
         text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
@@ -271,7 +283,7 @@ async def update_work_package_relation(
         if result.get("description"):
             text += f"**Description**: {result['description']}\n"
 
-        return text
+        return text + await rescheduling.report(client, knock_on)
 
     except Exception as e:
         raise tool_error(e, f"Failed to update relation: {str(e)}") from e
@@ -284,14 +296,21 @@ async def delete_work_package_relation(
         Field(description="Relation ID (see list_work_package_relations)", gt=0),
     ],
 ) -> str:
-    """Delete a work package relation. The two work packages are kept."""
+    """Delete a work package relation. The two work packages are kept.
+
+    Deleting a precedes/follows relation can make OpenProject reschedule the
+    successor (e.g. back to manual scheduling); the answer lists such changes.
+    """
     try:
         client = get_client()
 
+        knock_on = await rescheduling.watch_existing_relation(client, relation_id)
         success = await client.delete_work_package_relation(relation_id)
 
         if success:
-            return format_success(f"Relation #{relation_id} deleted successfully")
+            return format_success(
+                f"Relation #{relation_id} deleted successfully\n"
+            ) + await rescheduling.report(client, knock_on)
         else:
             raise failure(
                 OPENPROJECT_ERROR, f"Failed to delete relation #{relation_id}"

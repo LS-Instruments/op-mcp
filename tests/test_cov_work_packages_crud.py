@@ -400,8 +400,8 @@ async def test_update_failure_is_reported(monkeypatch):
 async def test_delete(monkeypatch):
     fake = _use(monkeypatch, _Client(delete_ok=True))
     result = await wp.delete_work_package.fn(work_package_id=42)
-    assert result == "✅ Work package #42 deleted successfully"
-    assert fake.calls == [("delete", 42)]
+    assert result.startswith("✅ Work package #42 deleted successfully\n")
+    assert fake.calls[-1] == ("delete", 42)
 
 
 async def test_delete_not_confirmed_is_reported(monkeypatch):
@@ -409,7 +409,7 @@ async def test_delete_not_confirmed_is_reported(monkeypatch):
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
         await wp.delete_work_package.fn(work_package_id=42)
     assert str(caught.value) == "OpenProject error: Failed to delete work package #42"
-    assert fake.calls == [("delete", 42)]
+    assert fake.calls[-1] == ("delete", 42)
 
 
 # --- assigning, the parent, and `clear` through update_work_package (#142) --------

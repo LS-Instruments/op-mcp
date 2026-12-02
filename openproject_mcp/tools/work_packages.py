@@ -19,6 +19,7 @@ from openproject_mcp.params import (
     as_list,
 )
 from openproject_mcp.server import get_client, mcp
+from openproject_mcp.services import rescheduling
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -824,6 +825,7 @@ async def update_work_package(
         # reporting fields OpenProject changed on its own (see _unrequested_changes).
         current = await client.get_work_package(work_package_id)
         requested_keys = set(data)
+        knock_on = await rescheduling.watch_update(client, work_package_id, data)
 
         readonly_note = ""
         try:
@@ -895,6 +897,8 @@ async def update_work_package(
                 "Check these are acceptable; use get_work_package_allowed_values "
                 "to see which values are allowed now.\n"
             )
+        # Other work packages OpenProject moved as a consequence (#176).
+        text += await rescheduling.report(client, knock_on, {work_package_id})
         return text
 
     except Exception as e:
@@ -1228,7 +1232,9 @@ async def delete_work_package(
 
     This cannot be undone, and OpenProject also deletes all its child work
     packages (the whole subtree below it) and the time logged on them. Check
-    first with list_work_package_children and list_time_entries.
+    first with list_work_package_children and list_time_entries. The answer
+    lists the work packages OpenProject rescheduled as a consequence (e.g. a
+    successor that lost its predecessor).
 
     Args:
         work_package_id: ID of the work package to delete
@@ -1239,12 +1245,13 @@ async def delete_work_package(
     try:
         client = get_client()
 
+        knock_on = await rescheduling.watch(client, [work_package_id])
         success = await client.delete_work_package(work_package_id)
 
         if success:
             return format_success(
-                f"Work package #{work_package_id} deleted successfully"
-            )
+                f"Work package #{work_package_id} deleted successfully\n"
+            ) + await rescheduling.report(client, knock_on, {work_package_id})
         else:
             raise failure(
                 OPENPROJECT_ERROR, f"Failed to delete work package #{work_package_id}"

@@ -151,7 +151,9 @@ Delete a work package permanently.
 
 This cannot be undone, and OpenProject also deletes all its child work
 packages (the whole subtree below it) and the time logged on them. Check
-first with list_work_package_children and list_time_entries.
+first with list_work_package_children and list_time_entries. The answer
+lists the work packages OpenProject rescheduled as a consequence (e.g. a
+successor that lost its predecessor).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -346,6 +348,9 @@ Relation types, read as "A <type> B":
 Parent/child hierarchy is not a relation: set it with parent_id on
 create_work_package or update_work_package.
 
+A precedes/follows relation can make OpenProject reschedule the successor
+and the work packages after it; the answer lists them.
+
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `from_id` | integer | yes |  | > 0 | ID of the work package the relation starts from (A in "A <type> B") |
@@ -357,6 +362,9 @@ create_work_package or update_work_package.
 ### `delete_work_package_relation`
 
 Delete a work package relation. The two work packages are kept.
+
+Deleting a precedes/follows relation can make OpenProject reschedule the
+successor (e.g. back to manual scheduling); the answer lists such changes.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -386,7 +394,9 @@ Parent/child hierarchy is not a relation: see list_work_package_children.
 Update the lag or description of a work package relation.
 
 At least one of lag and description is required. The type and the two work
-packages cannot be changed: delete the relation and create a new one.
+packages cannot be changed: delete the relation and create a new one. A new
+lag can make OpenProject reschedule the successor; the answer lists the
+work packages it moved.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|

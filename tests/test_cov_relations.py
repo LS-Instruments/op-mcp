@@ -249,7 +249,10 @@ async def test_update_sends_given_fields(use, kwargs, sent):
 
     text = await relations.update_work_package_relation.fn(relation_id=77, **kwargs)
 
-    assert fake.calls == [("update", 77, sent)]
+    # A new lag can reschedule: the relation is read first to find its
+    # successor (#176); this one has none to watch (no links).
+    read_first = [("get", 77)] if "lag" in kwargs else []
+    assert fake.calls == [*read_first, ("update", 77, sent)]
     assert text.startswith("✅")
     assert "Relation #77 updated" in text
     assert "**Type**: follows" in text
@@ -271,7 +274,7 @@ async def test_update_without_fields_is_rejected_before_calling(use):
 async def test_delete(use):
     fake = use(response=True)
     text = await relations.delete_work_package_relation.fn(relation_id=12)
-    assert fake.calls == [("delete", 12)]
+    assert fake.calls == [("get", 12), ("delete", 12)]
     assert text.startswith("✅")
     assert "#12" in text
 
@@ -285,7 +288,7 @@ async def test_delete_refused(use):
     fake = use(response=False)
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
         await relations.delete_work_package_relation.fn(relation_id=12)
-    assert fake.calls == [("delete", 12)]
+    assert fake.calls == [("get", 12), ("delete", 12)]
     assert str(caught.value) == "OpenProject error: Failed to delete relation #12"
 
 

@@ -163,7 +163,7 @@ async def test_report_lists_what_changed_with_before_and_after():
     text = await rescheduling.report(op, watched, exclude=[1])
 
     assert text == (
-        "\n🔁 OpenProject also rescheduled 3 work packages:\n"
+        "\n🔁 OpenProject also changed the schedule of 3 work packages:\n"
         "  - #2 B: startDate 2027-01-11 → 2027-02-08, dueDate 2027-01-13 → 2027-02-10\n"
         "  - #3 C: startDate 2027-01-14 → 2027-02-11, dueDate 2027-01-20 → "
         "2027-02-17, scheduling automatic → manual\n"
@@ -190,7 +190,7 @@ async def test_report_nothing_changed():
     watched = await rescheduling.watch(op, [1])
     text = await rescheduling.report(op, watched, exclude=[1])
     assert text == (
-        "\nNo work packages were rescheduled (5 related work packages checked).\n"
+        "\nNo other work package's schedule changed (5 related work packages checked).\n"
     )
 
 
@@ -300,8 +300,8 @@ async def test_a_failed_read_before_writing_is_a_warning():
     assert watched.error == "boom"
     text = await rescheduling.report(op, watched)
     assert text == (
-        "\n⚠️ Could not check whether OpenProject rescheduled other work "
-        "packages (boom).\n"
+        "\n⚠️ Could not check whether OpenProject changed the schedule of "
+        "other work packages (boom).\n"
     )
 
 
@@ -360,7 +360,7 @@ def test_describe_and_format():
     )
     assert describe(after, after) == ""
     one = format_report([Change(1, before, after)], checked=1, complete=True)
-    assert one.startswith("\n🔁 OpenProject also rescheduled 1 work package:\n")
+    assert one.startswith("\n🔁 OpenProject also changed the schedule of 1 work package:\n")
     none = format_report([], checked=1, complete=False)
     assert "(1 related work package checked)" in none
     assert "stopped at its limit" in none
@@ -425,7 +425,7 @@ async def test_relation_tools_report_rescheduling(monkeypatch):
         from_id=7, to_id=1, type="follows"
     )
     assert created.endswith(
-        "\n\n🔁 OpenProject also rescheduled 1 work package:\n"
+        "\n\n🔁 OpenProject also changed the schedule of 1 work package:\n"
         "  - #7 X: startDate 2026-12-01 → 2027-01-11\n"
     )
 
@@ -444,7 +444,7 @@ async def test_relation_tools_report_rescheduling(monkeypatch):
     relates = await relation_tools.create_work_package_relation.fn(
         from_id=7, to_id=1, type="relates"
     )
-    assert "rescheduled" not in relates
+    assert "🔁" not in relates and "schedule changed" not in relates
 
 
 async def test_work_package_tools_report_rescheduling(monkeypatch):
@@ -457,7 +457,7 @@ async def test_work_package_tools_report_rescheduling(monkeypatch):
         work_package_id=1, start_date="2027-02-01", due_date="2027-02-05"
     )
     assert updated.endswith(
-        "\n🔁 OpenProject also rescheduled 1 work package:\n"
+        "\n🔁 OpenProject also changed the schedule of 1 work package:\n"
         "  - #2 B: startDate 2027-01-11 → 2027-02-08, dueDate 2027-01-13 → 2027-02-10\n"
     )
 

@@ -170,7 +170,7 @@ async def test_delete_work_package_answer(monkeypatch):
     assert text.startswith("✅ Work package #1 deleted successfully\n" + EXPECTED)
     # The deleted subtree is not "rescheduled"; 9 went back to manual.
     assert text.endswith(
-        "\n🔁 OpenProject also rescheduled 1 work package:\n"
+        "\n🔁 OpenProject also changed the schedule of 1 work package:\n"
         "  - #9 Review: scheduling automatic → manual\n"
     )
     assert ("delete", 1) in op.requests
@@ -211,7 +211,7 @@ async def test_descendants_kept_by_openproject(monkeypatch):
         "Work packages outside it that lost a predecessor or successor:\n"
         "  - #9 x lost a predecessor: #2 y (relation #20)\n"
         "  - #10 y lost a predecessor: #1 x (relation #21)\n"
-        "\n🔁 OpenProject also rescheduled 2 work packages:\n"
+        "\n🔁 OpenProject also changed the schedule of 2 work packages:\n"
         "  - #3 Build: scheduling automatic → manual\n"
         "  - #9 Review: scheduling automatic → manual\n"
     )

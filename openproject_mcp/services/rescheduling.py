@@ -479,7 +479,8 @@ INCOMPLETE = (
 
 
 def format_report(found: Sequence[Change], checked: int, complete: bool) -> str:
-    """The answer's section on other work packages OpenProject rescheduled."""
+    """The answer's section on the other work packages whose schedule
+    (dates or scheduling mode) OpenProject changed."""
     note = (
         ""
         if complete
@@ -488,16 +489,17 @@ def format_report(found: Sequence[Change], checked: int, complete: bool) -> str:
     if not found:
         if checked == 0:
             return (
-                "\nNo work packages were rescheduled: none depend on it "
-                "through follows/precedes relations or the hierarchy.\n"
+                "\nNo other work package's schedule changed: none depend on "
+                "it through follows/precedes relations or the hierarchy.\n"
             )
         noun = "work package" if checked == 1 else "work packages"
         text = (
-            f"\nNo work packages were rescheduled ({checked} related {noun} checked).\n"
+            "\nNo other work package's schedule changed "
+            f"({checked} related {noun} checked).\n"
         )
         return text + note
     noun = "work package" if len(found) == 1 else "work packages"
-    text = f"\n🔁 OpenProject also rescheduled {len(found)} {noun}:\n"
+    text = f"\n🔁 OpenProject also changed the schedule of {len(found)} {noun}:\n"
     for change in found:
         text += (
             f"  - #{change.work_package_id} {change.after.subject}: "
@@ -527,8 +529,8 @@ async def report(
             error = str(exc) or type(exc).__name__
     if error is not None:
         return (
-            "\n⚠️ Could not check whether OpenProject rescheduled other work "
-            f"packages ({error}).\n"
+            "\n⚠️ Could not check whether OpenProject changed the schedule of "
+            f"other work packages ({error}).\n"
         )
     checked = len([i for i in watched.before if i not in skip])
     return format_report(found, checked, watched.complete)

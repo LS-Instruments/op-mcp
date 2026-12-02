@@ -2,7 +2,7 @@
 
 Some writes make OpenProject move *other* work packages: creating or deleting
 a follows/precedes relation, changing a work package's dates, scheduling mode,
-parent or type, or deleting one. Successors move with their predecessors,
+parent or type, creating one under a parent, or deleting one. Successors move with their predecessors,
 parents take their dates from their children, and a successor that loses its
 last predecessor goes back to manual scheduling. The API answer to the write
 shows none of it.
@@ -399,6 +399,15 @@ async def watch_update(
         [parent] if isinstance(parent, int) else [],
         known,
     )
+
+
+async def watch_create(client: Any, parent_id: int | None) -> Watch | None:
+    """``watch`` for create_work_package: a new child can make OpenProject
+    reschedule its parent, the parent's ancestors and their successors (a
+    parent's dates and scheduling mode follow its children). None without a
+    parent: a new work package has no relations yet, so nothing else moves,
+    and nothing is read."""
+    return None if parent_id is None else await watch(client, [], [parent_id])
 
 
 async def watch_relation(

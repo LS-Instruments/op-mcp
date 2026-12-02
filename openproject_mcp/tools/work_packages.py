@@ -577,8 +577,11 @@ async def create_work_package(
     Only project_id, subject and type_id are required; the other fields are
     left empty or at OpenProject's defaults when omitted. The answer lists
     the fields OpenProject filled in on its own (e.g. a child created without
-    dates gets its parent's dates). A milestone has a single date: give it as
-    start_date or due_date (if both are given, OpenProject keeps due_date).
+    dates gets its parent's dates) and, with parent_id, the other work
+    packages whose dates or scheduling mode OpenProject changed as a
+    consequence (the parent and its ancestors follow their children). A
+    milestone has a single date: give it as start_date or due_date (if both
+    are given, OpenProject keeps due_date).
 
     Args:
         project_id: Project to create it in.
@@ -631,6 +634,9 @@ async def create_work_package(
             for key, value in custom_fields.items():
                 data[key] = value
 
+        # A new child can make OpenProject reschedule its parent chain (#176).
+        knock_on = await rescheduling.watch_create(client, parent_id)
+
         # Create work package
         result = await client.create_work_package(data)
 
@@ -650,7 +656,14 @@ async def create_work_package(
                     f"{e}\n"
                 )
 
-        return _create_answer(result, data) + status_note
+        created_id = result.get("id")
+        return (
+            _create_answer(result, data)
+            + status_note
+            + await rescheduling.report(
+                client, knock_on, [created_id] if isinstance(created_id, int) else []
+            )
+        )
 
     except Exception as e:
         raise tool_error(e, f"Failed to create work package: {str(e)}") from e

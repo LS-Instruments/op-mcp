@@ -131,8 +131,11 @@ Create a work package (task, bug, feature, ...) in a project.
 Only project_id, subject and type_id are required; the other fields are
 left empty or at OpenProject's defaults when omitted. The answer lists
 the fields OpenProject filled in on its own (e.g. a child created without
-dates gets its parent's dates). A milestone has a single date: give it as
-start_date or due_date (if both are given, OpenProject keeps due_date).
+dates gets its parent's dates) and, with parent_id, the other work
+packages whose dates or scheduling mode OpenProject changed as a
+consequence (the parent and its ancestors follow their children). A
+milestone has a single date: give it as start_date or due_date (if both
+are given, OpenProject keeps due_date).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|

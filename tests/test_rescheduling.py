@@ -352,6 +352,16 @@ async def test_watch_existing_relation():
     assert missing is not None and missing.error == "not found"
 
 
+async def test_watch_create_goes_up_from_the_parent():
+    op = chain()
+    assert await rescheduling.watch_create(op, None) is None
+    assert op.requests == []  # no parent: nothing read
+    # Under C: C, its parent P and C's successor M; not C's sibling D, nor
+    # C's other children.
+    watched = await rescheduling.watch_create(op, 3)
+    assert watched is not None and set(watched.before) == {3, 5, 8}
+
+
 def test_describe_and_format():
     before = ScheduleState("A", None, None, None, None)
     after = ScheduleState("A", "2027-01-01", None, None, True)
@@ -360,7 +370,9 @@ def test_describe_and_format():
     )
     assert describe(after, after) == ""
     one = format_report([Change(1, before, after)], checked=1, complete=True)
-    assert one.startswith("\n🔁 OpenProject also changed the schedule of 1 work package:\n")
+    assert one.startswith(
+        "\n🔁 OpenProject also changed the schedule of 1 work package:\n"
+    )
     none = format_report([], checked=1, complete=False)
     assert "(1 related work package checked)" in none
     assert "stopped at its limit" in none
@@ -399,6 +411,18 @@ class ToolFake(FakeOpenProject):
     async def delete_work_package_relation(self, relation_id):
         self.on_write()
         return True
+
+    async def create_work_package(self, data):
+        new_id = max(self.wps) + 1
+        self.wps[new_id] = _wp(
+            new_id,
+            data["subject"],
+            data.get("startDate"),
+            data.get("dueDate"),
+            parent=data.get("parent_id"),
+        )
+        self.on_write()
+        return self.wps[new_id]
 
     async def update_work_package(self, wp_id, data, current=None):
         self.on_write()
@@ -472,3 +496,36 @@ async def test_work_package_tools_report_rescheduling(monkeypatch):
     deleted = await wp_tools.delete_work_package.fn(work_package_id=2)
     assert deleted.startswith("✅ Work package #2 deleted successfully\n")
     assert "  - #3 C: scheduling automatic → manual\n" in deleted
+
+
+async def test_create_work_package_reports_the_parent_chain(monkeypatch):
+    """A dated child under manual A: A takes the child's dates and switches
+    to automatic scheduling, and B (follows A) moves with it (#176)."""
+
+    def adopt(op):
+        op.move(1, dueDate="2027-01-15", scheduleManually=False)
+        op.move(2, startDate="2027-01-18", dueDate="2027-01-20")
+
+    fake = _tool_fake(monkeypatch, adopt)
+    created = await wp_tools.create_work_package.fn(
+        project_id=1,
+        subject="Child",
+        type_id=1,
+        parent_id=1,
+        start_date="2027-01-04",
+        due_date="2027-01-15",
+    )
+    assert created.startswith("✅ Work package #9 created successfully!")
+    assert created.endswith(
+        "\n🔁 OpenProject also changed the schedule of 2 work packages:\n"
+        "  - #1 A: dueDate 2027-01-08 → 2027-01-15, scheduling manual → automatic\n"
+        "  - #2 B: startDate 2027-01-11 → 2027-01-18, dueDate 2027-01-13 → 2027-01-20\n"
+    )
+    assert "#9 Child:" not in created  # the new work package itself
+
+    fake = _tool_fake(monkeypatch, lambda op: None)
+    alone = await wp_tools.create_work_package.fn(
+        project_id=1, subject="Alone", type_id=1, start_date="2027-01-04"
+    )
+    assert fake.requests == []  # no parent: no rescheduling check
+    assert "🔁" not in alone and "schedule changed" not in alone

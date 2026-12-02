@@ -202,6 +202,44 @@ async def test_parent_dates_follow_a_child(new_wp):
         assert lines == {}, answer
 
 
+async def test_create_child_reports_the_parent(new_wp, openproject_target):
+    """Creating a dated child under a dateless manual parent: OpenProject
+    changes the parent's schedule (17.9: it takes the child's dates and
+    switches to automatic scheduling), and the create answer says so, as a
+    direct read of the parent shows it (#176)."""
+    grandparent = await new_wp("grandparent")
+    parent = await new_wp("parent", parent_id=grandparent)
+    ancestors = [grandparent, parent]
+    if (await _schedules([parent]))[parent].manual is False:
+        # OpenProject before 15 creates work packages scheduled automatically.
+        await update_work_package.fn(work_package_id=parent, schedule_manually=True)
+
+    before = await _schedules(ancestors)
+    assert before[parent].start_date is None and before[parent].due_date is None
+    answer = await create_work_package.fn(
+        project_id=openproject_target.project_id,
+        subject="[resched] child",
+        type_id=openproject_target.type_id,
+        parent_id=parent,
+        start_date="2027-05-03",
+        due_date="2027-05-07",
+    )
+    child = _id(answer)  # deleted with its parent by new_wp's cleanup
+    after = await _schedules(ancestors)
+    lines = assert_report_matches(answer, before, after, exclude=(child,))
+    assert child not in lines, answer
+    assert parent in lines, answer  # 14-17: the parent's dates follow
+    if (openproject_target.core_version or "").startswith("17."):
+        # Checked on 17.9.8: the parent and the grandparent take the child's
+        # dates and are scheduled automatically from then on.
+        for wp_id in ancestors:
+            assert after[wp_id].start_date == "2027-05-03", after[wp_id]
+            assert after[wp_id].due_date == "2027-05-07", after[wp_id]
+        assert before[parent].manual is True and after[parent].manual is False
+        assert "scheduling manual → automatic" in lines[parent], answer
+        assert set(lines) == set(ancestors), answer
+
+
 async def test_no_report_for_other_fields(new_wp):
     """Updates that can't move other work packages don't check for it."""
     a = await new_wp("A", start_date="2027-01-04", due_date="2027-01-08")

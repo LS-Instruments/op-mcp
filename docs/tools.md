@@ -789,10 +789,15 @@ Delete an attachment.
 Download an attachment's content.
 
 Behaviour:
-- If ``save_path`` is given, the file is written to disk (a directory path is
-allowed; the original file name is appended).
+- If ``save_path`` is given, the file is written to disk on the machine the
+server runs on (a directory path is allowed; the attachment's file name is
+appended).
 - Otherwise, text content is returned inline and binary content asks you to
 re-run with ``save_path``.
+
+When the server is reached over HTTP/SSE, ``save_path`` works only inside
+the directory its operator allowed (OP_MCP_FILES_DIR); a relative path is
+relative to it.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -823,7 +828,7 @@ Upload a local file as an attachment to a work package.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer | yes |  | > 0 | Work package ID |
-| `file_path` | string | yes |  | min length 1 | Path to the local file to upload (absolute, or starting with ~) |
+| `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on (absolute, or starting with ~). Over HTTP/SSE only files inside the server's OP_MCP_FILES_DIR are allowed; a relative path is relative to it. |
 | `file_name` | string | no | `None` |  | Override the stored file name (defaults to the local file name) |
 | `description` | string | no | `None` |  | Optional attachment description |
 

@@ -1,11 +1,11 @@
 """Attachment management tools (list, get, download, upload, delete)."""
 
 import mimetypes
-import os
 from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp import local_files
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import (
     NOT_FOUND,
@@ -132,15 +132,20 @@ async def download_attachment(
     """Download an attachment's content.
 
     Behaviour:
-    - If ``save_path`` is given, the file is written to disk (a directory path is
-      allowed; the original file name is appended).
+    - If ``save_path`` is given, the file is written to disk on the machine the
+      server runs on (a directory path is allowed; the attachment's file name is
+      appended).
     - Otherwise, text content is returned inline and binary content asks you to
       re-run with ``save_path``.
+
+    When the server is reached over HTTP/SSE, ``save_path`` works only inside
+    the directory its operator allowed (OP_MCP_FILES_DIR); a relative path is
+    relative to it.
 
     Args:
         attachment_id: The attachment ID
         save_path: Optional file or directory path to save the content to
-            (``~`` is expanded to the home directory)
+            (``~`` is expanded to the home directory over stdio)
         max_inline_chars: Maximum number of characters to return inline for text
 
     Returns:
@@ -155,12 +160,12 @@ async def download_attachment(
         size = len(content)
 
         if save_path:
-            path = os.path.expanduser(save_path)  # "~/Downloads" (#117)
-            if os.path.isdir(path):
-                path = os.path.join(path, file_name)
-            with open(path, "wb") as f:
-                f.write(content)
-            return format_success(f"Downloaded '{file_name}' ({size} bytes) to {path}")
+            name = local_files.safe_file_name(file_name, f"attachment-{attachment_id}")
+            path = local_files.target(save_path, name)  # "~/Downloads" (#117), #137
+            local_files.write_new(path, content)
+            return format_success(
+                f"Downloaded '{file_name}' ({size} bytes) to {local_files.shown(path)}"
+            )
 
         if _looks_like_text(file_name, content_type):
             try:
@@ -190,7 +195,12 @@ async def upload_attachment(
     file_path: Annotated[
         str,
         Field(
-            description="Path to the local file to upload (absolute, or starting with ~)",
+            description=(
+                "Path to the file to upload, on the machine the server runs on "
+                "(absolute, or starting with ~). Over HTTP/SSE only files inside "
+                "the server's OP_MCP_FILES_DIR are allowed; a relative path is "
+                "relative to it."
+            ),
             min_length=1,
         ),
     ],
@@ -219,15 +229,14 @@ async def upload_attachment(
     try:
         client = get_client()
 
-        file_path = os.path.expanduser(file_path)  # "~/report.pdf" (#117)
-        if not os.path.isfile(file_path):
-            raise failure(NOT_FOUND, f"File not found: {file_path}")
+        path = local_files.resolve(file_path)  # "~/report.pdf" (#117), #137
+        if not path.is_file():
+            raise failure(NOT_FOUND, f"File not found: {local_files.shown(path)}")
 
-        file_name = file_name or os.path.basename(file_path)
+        file_name = file_name or path.name
         content_type, _ = mimetypes.guess_type(file_name)
 
-        with open(file_path, "rb") as f:
-            content = f.read()
+        content = path.read_bytes()
 
         result = await client.upload_attachment(
             work_package_id=work_package_id,

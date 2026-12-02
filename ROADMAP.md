@@ -203,7 +203,7 @@ project shows the same plan as a timeline.
 | Release | Theme | Milestone | Status |
 |---|---|---|---|
 | 1.0.0 | First public release; tool interface frozen (waves 0–3b below) | [Wave 3](https://github.com/LS-Instruments/op-mcp/milestone/4), [Wave 3b](https://github.com/LS-Instruments/op-mcp/milestone/7) | released 2026-12-02 |
-| 1.0.1 | Fixes from the first production test | [1.0.1](https://github.com/LS-Instruments/op-mcp/milestone/8) | release PR [#188](https://github.com/LS-Instruments/op-mcp/pull/188) |
+| 1.0.1 | Fixes from the first production test | [1.0.1](https://github.com/LS-Instruments/op-mcp/milestone/8) | released 2026-12-02 |
 | 1.0.2 | Polish from the end-to-end runs | [1.0.2](https://github.com/LS-Instruments/op-mcp/milestone/10) | planned |
 | 1.1.0 | The `openproject-project-management` Claude skill; README and docs clean-up | [1.1.0](https://github.com/LS-Instruments/op-mcp/milestone/9) | planned |
 | 1.2.0 | API expansion I (§6C, P0/P1); the docs site rides along (§6E) | [1.2.0](https://github.com/LS-Instruments/op-mcp/milestone/11) | planned |

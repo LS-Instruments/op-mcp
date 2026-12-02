@@ -135,7 +135,11 @@ class Dataset:
 #   later   due in 60 days, lowest priority
 #   done    closed, due 10 days ago
 #   byuser  created by another user (the author_id case)
+#   old     created and last updated OLD_DAYS days ago (the created/updated
+#           cases: everything else was made just now)
 _DATASETS: dict[int, Dataset] = {}
+
+OLD_DAYS = 10
 
 
 async def _admin_user_id() -> int:
@@ -245,6 +249,10 @@ async def _build(ds: Dataset, type_id: int, instance: Any) -> None:
     finally:
         await user_client.aclose()
     ds.ids["byuser"] = by_user["id"]
+    # Last, so nothing after it updates it again. The API can't set either
+    # timestamp, so the harness writes them inside the container.
+    await create("old")
+    await asyncio.to_thread(instance.backdate_work_package, ds.ids["old"], OLD_DAYS)
 
     # The fields the cases rely on, as stored.
     state = await ds.state()
@@ -255,6 +263,14 @@ async def _build(ds: Dataset, type_id: int, instance: Any) -> None:
     assert _version(state["soon"]) == ds.version
     assert _link(state["soon"], "type") == ds.other_type
     assert _link(state["kid1"], "parent") == top
+    old = ds.today - timedelta(days=OLD_DAYS)
+    assert _created(state["old"]) <= old, state["old"]["createdAt"]
+    assert _updated(state["old"]) <= old, state["old"]["updatedAt"]
+    assert all(
+        _created(wp) >= ds.today - timedelta(days=1)
+        for wp in state.values()
+        if wp is not state["old"]
+    )
 
 
 @pytest.fixture(scope="module")
@@ -311,6 +327,10 @@ def _created(wp: dict[str, Any]) -> date:
     return datetime.fromisoformat(wp["createdAt"].replace("Z", "+00:00")).date()
 
 
+def _updated(wp: dict[str, Any]) -> date:
+    return datetime.fromisoformat(wp["updatedAt"].replace("Z", "+00:00")).date()
+
+
 def _pct(wp: dict[str, Any]) -> int | None:
     return wp.get("percentageDone")
 
@@ -364,11 +384,11 @@ CASES: dict[str, Case] = {
     ),
     "created_within_days": lambda ds: (
         {"created_within_days": 1},
-        lambda ds, wp: ds.is_open(wp),  # all of the dataset was made just now
+        lambda ds, wp: ds.is_open(wp) and _created(wp) >= ds.today - timedelta(days=1),
     ),
     "updated_after": lambda ds: (
         {"updated_after": (ds.today - timedelta(days=1)).isoformat()},
-        lambda ds, wp: ds.is_open(wp),  # all of it was updated just now
+        lambda ds, wp: ds.is_open(wp) and _updated(wp) >= ds.today - timedelta(days=1),
     ),
     "unassigned_only": lambda ds: (
         {"unassigned_only": True},
@@ -403,7 +423,8 @@ CASES: dict[str, Case] = {
 }
 
 # Extra calls whose answer must hold none of the dataset: a filter that
-# matched everything would pass its case above, but not these.
+# matched everything would pass its case above, but not these. (The
+# created/updated cases also fail on such a filter: they must leave out "old".)
 NONE_MATCH: dict[str, Callable[[Dataset], dict[str, Any] | None]] = {
     "created_after": lambda ds: {"created_after": "2999-01-01"},
     "updated_after": lambda ds: {"updated_after": "2999-01-01"},
@@ -456,6 +477,17 @@ async def test_filter_runs_live_and_results_meet_it(name, dataset):
 
     if name in NONE_MATCH and (none_kwargs := NONE_MATCH[name](dataset)):
         assert await _list(dataset, **none_kwargs) == [], none_kwargs
+
+
+@integration
+async def test_created_within_days_wins_over_created_after(dataset):
+    """created_after is ignored when created_within_days is set (as documented):
+    a created_after no work meets doesn't empty the answer."""
+    listed = await _list(
+        dataset, created_within_days=1, created_after="2999-01-01", active_only=False
+    )
+    state = await dataset.state()
+    assert set(listed) == set(state) - {"old"}, sorted(listed)
 
 
 # --- sort_by ----------------------------------------------------------------

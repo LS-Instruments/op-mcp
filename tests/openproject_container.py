@@ -128,6 +128,26 @@ class OpenProjectInstance:
         user["api_key"] = mint_api_token(self.container, login)
         return user
 
+    def backdate_work_package(self, wp_id: int, days: int) -> None:
+        """Move a work package's creation and last update ``days`` days back.
+
+        The API can't set either, so this writes the database inside the
+        container (needed to test the date filters on old work).
+        """
+        if not self.container:
+            raise OpenProjectHarnessError("backdating work needs the container")
+        ruby = (
+            f"n = WorkPackage.where(id: {int(wp_id)}).update_all("
+            f"created_at: {int(days)}.days.ago, updated_at: {int(days)}.days.ago); "
+            'puts "BACKDATED=#{n}"'
+        )
+        result = rails_runner(self.container, ruby)
+        if "BACKDATED=1" not in result.stdout:
+            raise OpenProjectHarnessError(
+                f"could not backdate work package {wp_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+
     def cleanup(self) -> None:
         """Delete the projects this harness created (deletion runs as a background job)."""
         for project_id in reversed(self._created_projects):
@@ -254,6 +274,26 @@ def wait_until_ready(
     )
 
 
+def rails_runner(
+    name: str, ruby: str, timeout: int = 600
+) -> subprocess.CompletedProcess:
+    """Run Ruby with ``rails runner`` inside the container."""
+    return _docker(
+        "exec",
+        "-u",
+        "app",
+        "-w",
+        "/app",
+        name,
+        "bundle",
+        "exec",
+        "rails",
+        "runner",
+        ruby,
+        timeout=timeout,
+    )
+
+
 def mint_api_token(name: str, login: str | None = None) -> str:
     """Create an API token inside the container, for ``login`` or else the seeded admin."""
     find = (
@@ -266,20 +306,7 @@ def mint_api_token(name: str, login: str | None = None) -> str:
         "token = Token::API.create!(user: user); "
         'puts "TOKEN=#{token.plain_value}"'
     )
-    result = _docker(
-        "exec",
-        "-u",
-        "app",
-        "-w",
-        "/app",
-        name,
-        "bundle",
-        "exec",
-        "rails",
-        "runner",
-        ruby,
-        timeout=600,
-    )
+    result = rails_runner(name, ruby)
     match = re.search(r"TOKEN=(\S+)", result.stdout)
     if not match:
         raise OpenProjectHarnessError(

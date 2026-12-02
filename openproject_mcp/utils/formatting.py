@@ -243,12 +243,15 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
             f"{parent_link.get('title', '')}".rstrip()
             + "\n"
         )
-    version_link = links.get("version") or {}
-    if version_link.get("href"):
-        text += (
-            f"**Version**: {version_link.get('title', 'Unknown')} "
-            f"(ID: {_id_from_href(version_link['href'])})\n"
-        )
+    # OpenProject 17.9+ has targetVersions (a list) instead of version (#161).
+    version_links = [links["version"]] if links.get("version") else []
+    version_links += list(links.get("targetVersions") or [])
+    for version_link in version_links:
+        if version_link.get("href"):
+            text += (
+                f"**Version**: {version_link.get('title', 'Unknown')} "
+                f"(ID: {_id_from_href(version_link['href'])})\n"
+            )
 
     # Dates
     if wp.get("startDate"):

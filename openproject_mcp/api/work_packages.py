@@ -128,6 +128,10 @@ class WorkPackagesGateway(Transport):
             payload["_links"]["version"] = {
                 "href": f"/api/v3/versions/{data['version_id']}"
             }
+            # OpenProject 17.9+ has targetVersions instead (#161): the form's
+            # schema says which one this server has.
+            schema = form.get("_embedded", {}).get("schema", {})
+            _use_target_versions(payload, schema)
         if "parent_id" in data:
             if "_links" not in payload:
                 payload["_links"] = {}
@@ -244,12 +248,18 @@ class WorkPackagesGateway(Transport):
         Returns:
             Dict: Updated work package data
         """
+        payload = self._build_wp_payload(data)
+        if "version" in payload.get("_links", {}):
+            # Which version link the server has shows on the work package (#161).
+            if current is None:
+                current = await self.get_work_package(work_package_id)
+            _use_target_versions(payload, current.get("_links", {}))
         return cast(
             WorkPackage,
             await self._patch_with_lock(
                 f"/work_packages/{work_package_id}",
                 lambda: self.get_work_package(work_package_id),
-                self._build_wp_payload(data),
+                payload,
                 current=current,
             ),
         )
@@ -279,6 +289,7 @@ class WorkPackagesGateway(Transport):
         if current is None:
             current = await self.get_work_package(work_package_id)
         payload = self._build_wp_payload(changes or {})
+        _use_target_versions(payload, current.get("_links", {}))
         if "lockVersion" in current:
             payload["lockVersion"] = current["lockVersion"]
         return await self._request(
@@ -442,3 +453,19 @@ class WorkPackagesGateway(Transport):
         result = await self._request("GET", endpoint)
 
         return cast(Collection[WorkPackage], normalize_collection(result))
+
+
+def _use_target_versions(payload: dict[str, Any], fields: Mapping[str, Any]) -> None:
+    """Rewrite a ``version`` link in ``payload`` for servers whose work
+    packages have ``targetVersions`` instead (OpenProject 17.9+, #161).
+
+    ``fields`` is a work package's ``_links`` or a form's schema: whichever of
+    the two names it holds is the one the server knows. 17.9 accepts and
+    ignores a ``version`` link, so sending the wrong one would silently do
+    nothing.
+    """
+    links = payload.get("_links", {})
+    if "version" not in links or "targetVersions" not in fields or "version" in fields:
+        return
+    version = links.pop("version")
+    links["targetVersions"] = [version] if version.get("href") else []

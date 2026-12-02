@@ -9,7 +9,11 @@ import pytest
 
 from openproject_mcp.tools import hierarchy, news, sprints
 from openproject_mcp.tools import work_packages as wp
-from openproject_mcp.utils.paging import fetch_window, pagination_footer
+from openproject_mcp.utils.paging import (
+    fetch_matching_window,
+    fetch_window,
+    pagination_footer,
+)
 
 ITEMS = [{"id": i} for i in range(1, 46)]  # 45 items
 
@@ -154,3 +158,84 @@ async def test_search_and_children_and_news_and_sprints_use_page_numbers(monkeyp
     await sprints.list_sprints.fn(offset=20, page_size=20)
 
     assert fake.offsets == [3, 2, 3, 2]
+
+
+# --- fetch_matching_window: paging over a client-side condition (#173) -------
+
+EVEN = [{"id": i, "even": i % 2 == 0} for i in range(1, 46)]  # 22 even ids
+
+
+def _is_even(item):
+    return item["even"]
+
+
+async def test_matching_window_pages_over_matching_items_only():
+    calls = []
+    window = await fetch_matching_window(
+        _pager(EVEN, calls), _is_even, offset=5, page_size=4, scan_page_size=10
+    )
+    assert [e["id"] for e in window.elements] == [12, 14, 16, 18]
+    assert window.total == 22 and window.complete
+    assert (window.scanned, window.server_total) == (45, 45)
+    # Every page read once, in order, and nothing past the end.
+    assert calls == [(1, 10), (2, 10), (3, 10), (4, 10), (5, 10)]
+
+
+async def test_matching_window_past_the_end_is_empty():
+    window = await fetch_matching_window(_pager(EVEN), _is_even, 30, 10)
+    assert window.elements == [] and window.total == 22
+
+
+async def test_matching_window_stops_at_the_cap_and_says_so():
+    calls = []
+    window = await fetch_matching_window(
+        _pager(EVEN, calls),
+        _is_even,
+        offset=0,
+        page_size=100,
+        scan_page_size=10,
+        max_scanned=25,
+    )
+    assert window.scanned == 25 and window.server_total == 45
+    assert not window.complete
+    assert window.total == 12  # even ids among 1-25: a lower bound
+    assert calls == [(1, 10), (2, 10), (3, 10)]
+
+
+async def test_matching_window_follows_a_smaller_server_page_size():
+    """A server whose maximum page size is below the request returns fewer
+    items per page; the next page number continues where it stopped."""
+
+    async def clamped(page, size):
+        size = min(size, 7)
+        start = (page - 1) * size
+        return {"total": 45, "_embedded": {"elements": EVEN[start : start + size]}}
+
+    window = await fetch_matching_window(clamped, _is_even, 0, 100)
+    assert window.total == 22 and window.complete
+
+
+async def test_matching_window_stops_when_the_server_ignores_the_page():
+    calls = []
+
+    async def same_page(page, size):
+        calls.append(page)
+        return {"total": 45, "_embedded": {"elements": EVEN[:10]}}
+
+    window = await fetch_matching_window(same_page, _is_even, 0, 100, 10)
+    assert calls == [1, 2]  # page 2 brought nothing new
+    assert window.total == 5 and not window.complete
+
+
+async def test_matching_window_without_total_or_elements():
+    async def empty(page, size):
+        return {}
+
+    window = await fetch_matching_window(empty, _is_even, 0, 10)
+    assert (window.elements, window.total, window.complete) == ([], 0, True)
+
+
+@pytest.mark.parametrize("offset, size", [(-1, 10), (0, 0)])
+async def test_matching_window_invalid_arguments_raise(offset, size):
+    with pytest.raises(ValueError):
+        await fetch_matching_window(_pager(), _is_even, offset, size)

@@ -2,13 +2,13 @@
 comment on them, and list the types, statuses and priorities they use."""
 
 import contextlib
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from openproject_mcp.api.types import WorkPackage
+from openproject_mcp.api.types import Collection, WorkPackage
 from openproject_mcp.client import ValidationError
 from openproject_mcp.params import (
     ADDITIVE,
@@ -32,7 +32,11 @@ from openproject_mcp.utils.formatting import (
     format_work_package_detail,
     format_work_package_list,
 )
-from openproject_mcp.utils.paging import fetch_window, pagination_footer
+from openproject_mcp.utils.paging import (
+    fetch_matching_window,
+    fetch_window,
+    pagination_footer,
+)
 
 # All tools take explicit (flat) parameters rather than one wrapped Pydantic
 # model: that gives a self-describing schema, and avoids the opaque object
@@ -330,20 +334,35 @@ async def list_work_packages(
         if page_size < 1 or page_size > 100:
             raise invalid_input("page_size must be between 1 and 100")
 
-        result = await fetch_window(
-            lambda page, size: client.get_work_packages(
+        def fetch_page(page: int, size: int) -> Awaitable[Collection[WorkPackage]]:
+            return client.get_work_packages(
                 project_id=project_id,
                 filters=filters,
                 offset=page,
                 page_size=size,
                 sort_by=order,
-            ),
-            offset,
-            page_size,
-        )
+            )
 
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", len(work_packages))
+        scan_note = ""
+        if no_parent_only:
+            # OpenProject can't filter for "no parent" (#173): keep the
+            # top-level rows here, paging over those only.
+            window = await fetch_matching_window(
+                fetch_page, wp_queries.is_top_level, offset, page_size
+            )
+            work_packages = window.elements
+            total = window.total
+            if not window.complete:
+                scan_note = (
+                    f"\n⚠️ Only the first {window.scanned} of {window.server_total} "
+                    "matching work packages were checked for a parent (safety "
+                    f"limit), so there are at least {total} top-level ones. Narrow "
+                    "the other filters (project_id, type_ids, ...) to see them all.\n"
+                )
+        else:
+            result = await fetch_window(fetch_page, offset, page_size)
+            work_packages = result.get("_embedded", {}).get("elements", [])
+            total = result.get("total", len(work_packages))
 
         if overdue_only:
             text = format_work_package_list(
@@ -364,7 +383,7 @@ async def list_work_packages(
 
         text += pagination_footer(offset, len(work_packages), total)
 
-        return text
+        return text + scan_note
 
     except Exception as e:
         raise tool_error(e, f"Failed to list work packages: {str(e)}") from e

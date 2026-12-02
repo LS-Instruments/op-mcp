@@ -153,7 +153,7 @@ def test_list_filters_everything_in_order():
         ),
         (
             {"no_parent_only": True, "parent_id": 101},
-            [OPEN, {"parent": {"operator": "!*", "values": []}}],
+            [OPEN],  # no server filter: is_top_level (#173)
         ),
         (
             {"due_before": "2026-12-31"},
@@ -187,6 +187,20 @@ def test_list_filters_precedence(kwargs, expected):
 def test_list_filters_rejects_bad_percentages(kwargs, message):
     with pytest.raises(ValueError, match=message):
         wp.list_filters(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "work_package, top_level",
+    [
+        ({"_links": {"parent": {"href": None}}}, True),
+        ({"_links": {"parent": {"href": None, "title": None}}}, True),
+        ({"_links": {}}, True),
+        ({}, True),
+        ({"_links": {"parent": {"href": "/api/v3/work_packages/7"}}}, False),
+    ],
+)
+def test_is_top_level(work_package, top_level):
+    assert wp.is_top_level(work_package) is top_level
 
 
 def test_search_filters_strip_the_query():

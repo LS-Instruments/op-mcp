@@ -3,17 +3,26 @@ name: Release
 # Releases are made by release-please (#51). On every push to main it opens
 # or updates a release pull request ("chore: release X.Y.Z") with the next
 # version, from the Conventional Commits since the last release, and the
-# CHANGELOG.md entry. Merging that pull request is the release: release-please
-# tags vX.Y.Z and creates the GitHub release, and this workflow then publishes
-# that version: the wheel and sdist to PyPI with Trusted Publishing (OIDC, no
-# stored token) and the Docker image to GHCR (linux/amd64 and linux/arm64).
-# Everything is built and checked before anything is published (#50).
+# CHANGELOG.md entry. Merging that pull request is the release:
 #
-# Publishing runs here, in the same workflow, because the tag and release
-# release-please creates with GITHUB_TOKEN cannot trigger another workflow.
+#   1. release-please tags vX.Y.Z and creates the GitHub release as a DRAFT;
+#   2. this run builds and checks that tag: tests, wheel and sdist, the image
+#      (amd64 checked, arm64 built) (#50);
+#   3. only then it publishes: the wheel and sdist to PyPI with Trusted
+#      Publishing (OIDC, no stored token), the image to GHCR (linux/amd64 and
+#      linux/arm64), the files on the GitHub release;
+#   4. and makes the GitHub release public, last.
 #
-# Pull requests that change the release setup, and manual runs, are dry runs:
-# the same build and checks, plus a release-please dry run; nothing is
+# If a check or a publish job fails, the release stays a draft. Fix the cause
+# and re-run the failed jobs, or run this workflow on the tag (Actions →
+# Release → Run workflow → "Use workflow from: Tags: vX.Y.Z"): a run on a tag
+# publishes it only while its GitHub release is still a draft.
+#
+# Publishing runs in this workflow because the tag and release release-please
+# creates with GITHUB_TOKEN cannot trigger another workflow.
+#
+# Pull requests that change the release setup, and manual runs on a branch,
+# are dry runs: the build and checks plus a release-please dry run; nothing is
 # published.
 #
 # One-time setup and the release steps: CONTRIBUTING.md, "Releasing".
@@ -31,10 +40,12 @@ on:
 permissions:
   contents: read
 
-# Never cancel a release half-way through publishing.
+# Superseded pull request dry runs are cancelled. Every other run has its own
+# group: a release run must never be cancelled, or replaced by a later run
+# whose attestations would name another commit.
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: release-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/ls-instruments/op-mcp
@@ -45,13 +56,12 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
-      contents: write  # the release commit's tag and the GitHub release
+      contents: write  # the release commit's tag and the draft GitHub release
       pull-requests: write  # the release pull request
       issues: write  # its labels
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
-      version: ${{ steps.release.outputs.version }}
     steps:
       # release-please-config.json and .release-please-manifest.json
       - uses: googleapis/release-please-action@v4
@@ -60,36 +70,75 @@ jobs:
   release-please-check:
     name: Release-please dry run
     if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     steps:
       # Reads the config from this branch and prints the release pull request
-      # it would open (version, changelog); fails on an invalid config.
+      # it would open (version, changelog); fails on an invalid config. The
+      # same major version as the action's bundled release-please.
       - name: What release-please would propose from this branch
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.head_ref }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
           REPO: ${{ github.repository }}
         run: >
-          npx --yes release-please@16 release-pr --dry-run
+          npx --yes release-please@17 release-pr --dry-run
           --repo-url="$REPO" --target-branch="$BRANCH" --token="$GITHUB_TOKEN"
+
+  plan:
+    name: Publish or dry run
+    needs: release-please
+    if: "!cancelled() && needs.release-please.result != 'failure'"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # read-only use: draft releases are listed only to writers
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - name: Decide
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          CREATED: ${{ needs.release-please.outputs.release_created }}
+          CREATED_TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          if [ "$CREATED" = "true" ]; then
+            echo "Release $CREATED_TAG was just created: publishing it."
+            { echo "publish=true"; echo "tag=$CREATED_TAG"; } >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "workflow_dispatch" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # Recovery: publish an existing release, but only one never made public.
+            draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+              --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .draft")
+            if [ "$draft" != "true" ]; then
+              echo "::error::$GITHUB_REF_NAME has no draft GitHub release (draft=${draft:-none}): only a release that was never made public can be published again."
+              exit 1
+            fi
+            echo "Draft release $GITHUB_REF_NAME: publishing it."
+            { echo "publish=true"; echo "tag=$GITHUB_REF_NAME"; } >> "$GITHUB_OUTPUT"
+          else
+            echo "No release to publish: dry run."
+            { echo "publish=false"; echo "tag="; } >> "$GITHUB_OUTPUT"
+          fi
 
   build:
     name: Build and check the package
-    needs: release-please
-    # Dry runs (release-please skipped), or a release was just created.
+    needs: plan
+    # Releases, and the dry runs (pull requests, manual runs); not ordinary
+    # pushes to main.
     if: >-
-      !cancelled() &&
-      (needs.release-please.result == 'skipped' ||
-       needs.release-please.outputs.release_created == 'true')
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.plan.outputs.publish == 'true' || github.event_name != 'push')
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}  # empty: this commit
+          ref: ${{ needs.plan.outputs.tag }}  # empty: this run's commit
 
       # No dependency cache: a release is built from scratch.
       - uses: astral-sh/setup-uv@v6
@@ -101,15 +150,20 @@ jobs:
         id: version
         run: echo "version=$(uv version --short)" >> "$GITHUB_OUTPUT"
 
-      - name: The release must match the version
-        if: needs.release-please.outputs.release_created == 'true'
+      # The tag names this version and is this run's commit, so the
+      # attestations (made from this run's identity) describe what was built.
+      - name: The release must match the version and this run's commit
+        if: needs.plan.outputs.publish == 'true'
         env:
-          TAG: ${{ needs.release-please.outputs.tag_name }}
-          RELEASED: ${{ needs.release-please.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if [ "$TAG" != "v$VERSION" ] || [ "$RELEASED" != "$VERSION" ]; then
-            echo "::error::Release $TAG ($RELEASED) does not match the version in pyproject.toml ($VERSION)."
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Release $TAG does not match the version in pyproject.toml ($VERSION)."
+            exit 1
+          fi
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG is $(git rev-parse HEAD), but this run is for $GITHUB_SHA. Publish it with a run on the tag (see the header of this file)."
             exit 1
           fi
 
@@ -154,16 +208,15 @@ jobs:
 
   image:
     name: Build and check the image
-    needs: release-please
+    needs: plan
     if: >-
-      !cancelled() &&
-      (needs.release-please.result == 'skipped' ||
-       needs.release-please.outputs.release_created == 'true')
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.plan.outputs.publish == 'true' || github.event_name != 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.plan.outputs.tag }}
 
       - uses: docker/setup-qemu-action@v3
 
@@ -202,8 +255,8 @@ jobs:
 
   pypi:
     name: Publish to PyPI
-    needs: [release-please, build, image]
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: [plan, build, image]
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     # The PyPI Trusted Publisher is bound to this workflow and environment.
     environment:
@@ -218,12 +271,15 @@ jobs:
           path: dist/
 
       # Also uploads PEP 740 attestations (signed provenance) for each file.
+      # A re-run after a partial upload skips the files already on PyPI.
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
   ghcr:
     name: Publish the image to GHCR
-    needs: [release-please, build, image]
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: [plan, build, image]
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -233,7 +289,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.plan.outputs.tag }}
 
       - uses: docker/setup-qemu-action@v3
 
@@ -269,8 +325,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 2.1.0 always; 2.1, 2 and latest only for a final X.Y.Z version (not
-      # for a pre-release such as 2.1.0rc1).
+      # X.Y.Z always; X.Y, X and latest for a final X.Y.Z version (anything
+      # else, e.g. a hand-made pre-release, gets only its own version).
       - name: Image tags
         id: tags
         env:
@@ -284,11 +340,12 @@ jobs:
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "$tags"
 
-      # OCI labels (version, revision, source, ...) for the image.
+      # OCI labels (version, revision, source, ...) from the checked-out tag.
       - name: Image labels
         id: meta
         uses: docker/metadata-action@v5
         with:
+          context: git
           images: ${{ env.IMAGE }}
           tags: type=raw,value=${{ needs.build.outputs.version }}
           flavor: latest=false
@@ -313,10 +370,10 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
-  release-assets:
-    name: Attach the wheel and sdist to the GitHub release
-    needs: [release-please, build, pypi]
-    if: needs.release-please.outputs.release_created == 'true'
+  make-public:
+    name: Attach the files and make the GitHub release public
+    needs: [plan, build, pypi, ghcr]
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -326,8 +383,10 @@ jobs:
           name: dist
           path: dist/
 
-      - name: Upload
+      - name: Attach the wheel and sdist, then publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -110,7 +110,7 @@ async def _lifespan(server: FastMCP) -> AsyncIterator[None]:
 
 # Initialize FastMCP server
 mcp = FastMCP(
-    name="openproject-mcp",
+    name="op-mcp",  # serverInfo.name (#160)
     version=__version__,  # serverInfo.version, as `op-mcp --version` prints it
     lifespan=_lifespan,
     # Client keys on the HTTP/SSE endpoints, whoever runs the server (#133).

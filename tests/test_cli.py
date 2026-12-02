@@ -219,4 +219,4 @@ async def test_stdio_server_lists_its_tools_end_to_end(tmp_path):
         tools = {t.name for t in await client.list_tools()}
         info = client.initialize_result.serverInfo
     assert tools == set(await server.mcp.get_tools())
-    assert (info.name, info.version) == ("openproject-mcp", __version__)
+    assert (info.name, info.version) == ("op-mcp", __version__)

@@ -221,7 +221,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
 
 2. **Create/update .fastmcp.yaml config:**
    ```yaml
-   name: openproject-mcp
+   name: op-mcp
    version: "1.0.0"
    description: "OpenProject MCP Server for Claude Desktop"
 
@@ -261,7 +261,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
    {
      "mcpServers": {
        "openproject": {
-         "url": "https://mcp.fastmcp.com/sse/openproject-mcp",
+         "url": "https://mcp.fastmcp.com/sse/op-mcp",
          "transport": "sse"
        }
      }

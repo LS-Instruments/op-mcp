@@ -43,3 +43,44 @@ async def test_experimental_tools_say_so_where_clients_look():
         assert f"### `{name}` *(experimental)*" in rendered
     stable = sorted(set(tools) - set(experimental))
     assert all(f"### `{name}`\n" in rendered for name in stable)
+
+
+async def test_every_parameter_has_a_description():
+    """Descriptions are what an agent reads to call a tool right (#148)."""
+    tools = await mcp.get_tools()
+    missing = sorted(
+        f"{name}.{param}"
+        for name, tool in tools.items()
+        for param, schema in (tool.parameters.get("properties") or {}).items()
+        if not schema.get("description")
+    )
+    assert missing == []
+
+
+def _expected_hints(name: str) -> dict:
+    if name.startswith(("get_", "list_", "search_", "generate_")) or name in (
+        "test_connection",
+        "check_permissions",
+    ):
+        return {"readOnlyHint": True}
+    if name.startswith("delete_"):
+        return {"readOnlyHint": False, "destructiveHint": True}
+    if name.startswith(("create_", "add_", "upload_")):
+        return {"readOnlyHint": False, "destructiveHint": False}
+    return {}  # update_*, download_* (may write a local file): no claim
+
+
+async def test_tools_say_whether_they_change_anything():
+    """readOnlyHint / destructiveHint by kind of tool (#148)."""
+    tools = await mcp.get_tools()
+    wrong = {}
+    for name, tool in tools.items():
+        hints = (
+            tool.annotations.model_dump(exclude_none=True) if tool.annotations else {}
+        )
+        hints = {
+            k: v for k, v in hints.items() if k in ("readOnlyHint", "destructiveHint")
+        }
+        if hints != _expected_hints(name):
+            wrong[name] = hints
+    assert wrong == {}

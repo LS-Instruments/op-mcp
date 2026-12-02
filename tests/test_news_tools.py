@@ -364,3 +364,11 @@ async def test_api_errors_are_raised_as_tool_errors(use_client, call, prefix):
         await call()
 
     assert str(caught.value) == f"Internal error: {prefix}: API Error"
+
+
+@pytest.mark.parametrize(
+    "arguments", [{"project_id": 0}, {"offset": -1}, {"page_size": 0}]
+)
+def test_list_news_limits(arguments):
+    with pytest.raises(ValidationError):
+        validate_args(news_module.list_news, **arguments)

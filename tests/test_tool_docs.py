@@ -35,8 +35,8 @@ def test_optional_parameters_keep_type_and_description_at_the_top():
     ]
     assert not nested, f"parameters with a nested anyOf: {nested}"
     parent_id = tools["create_project"].parameters["properties"]["parent_id"]
-    assert (
-        parent_id["description"] == "Create it as a subproject of this (active) project"
+    assert parent_id["description"].startswith(
+        "Create it as a subproject of this (active) project"
     )
     assert {"type": "integer", "exclusiveMinimum": 0} in parent_id["anyOf"]
 
@@ -60,3 +60,20 @@ def test_description_extraction():
         Text
     """
     assert tool_docs._description(doc) == "Do the thing.\n\nNote:\nKeep this."
+
+
+def test_array_rules_are_shown():
+    """Array limits and per-item constraints reach the reference (#148)."""
+    schema = {
+        "anyOf": [
+            {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "integer", "exclusiveMinimum": 0},
+            },
+            {"type": "null"},
+        ]
+    }
+    assert tool_docs._rules(schema) == "at least 1 item(s), each > 0"
+    enum_items = {"type": "array", "items": {"enum": ["parent", "assignee"]}}
+    assert tool_docs._rules(enum_items) == "each one of `parent`, `assignee`"

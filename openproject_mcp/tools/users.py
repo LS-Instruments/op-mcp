@@ -1,22 +1,41 @@
 """User and role management tools."""
 
+from typing import Annotated, Literal
+
+from pydantic import Field
+
+from openproject_mcp.params import READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.paging import truncation_warning
 
+# The user statuses OpenProject's users filter accepts (14-17).
+UserStatus = Literal["active", "registered", "locked", "invited"]
 
-@mcp.tool(output_schema=None)
-async def list_users(name: str | None = None, status: str | None = None) -> str:
-    """List users in OpenProject.
 
-    Args:
-        name: Optional name filter (searches for partial matches)
-        status: Optional status filter (e.g., "active", "locked")
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def list_users(
+    name: Annotated[
+        str | None,
+        Field(
+            description="Only users whose name contains this text. Omitted or "
+            "empty: any name."
+        ),
+    ] = None,
+    status: Annotated[
+        UserStatus | None,
+        Field(
+            description="Only users with this account status: active, registered "
+            "(not yet activated), locked or invited. Omitted: any status."
+        ),
+    ] = None,
+) -> str:
+    """List OpenProject users with their ID, email, login, status and admin flag.
 
-    Returns:
-        List of users with their details
+    Use the IDs wherever a tool takes a user ID (assignee, time entries,
+    memberships). Which users are visible depends on the API key's permissions.
     """
     try:
         client = get_client()
@@ -50,16 +69,11 @@ async def list_users(name: str | None = None, status: str | None = None) -> str:
         raise tool_error(e, f"Failed to list users: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def get_user(user_id: int) -> str:
-    """Get detailed information about a specific user.
-
-    Args:
-        user_id: The user ID
-
-    Returns:
-        Detailed user information
-    """
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def get_user(
+    user_id: Annotated[int, Field(description="User ID (see list_users)", gt=0)],
+) -> str:
+    """Get one user: name, email, login, status, admin flag and timestamps."""
     try:
         client = get_client()
         user = await client.get_user(user_id)
@@ -82,12 +96,13 @@ async def get_user(user_id: int) -> str:
         raise tool_error(e, f"Failed to get user: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_roles() -> str:
-    """List available user roles in OpenProject.
+    """List the roles defined in OpenProject, with their IDs.
 
-    Returns:
-        List of roles with their permissions
+    Use the IDs as role_ids in create_membership and update_membership. Only
+    roles that can be given in a project work there: not the built-in
+    "Non member" and "Anonymous" roles, nor global roles.
     """
     try:
         client = get_client()
@@ -110,16 +125,12 @@ async def list_roles() -> str:
         raise tool_error(e, f"Failed to list roles: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def get_role(role_id: int) -> str:
-    """Get detailed information about a specific role.
-
-    Args:
-        role_id: The role ID
-
-    Returns:
-        Detailed role information including permissions
-    """
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def get_role(
+    role_id: Annotated[int, Field(description="Role ID (see list_roles)", gt=0)],
+) -> str:
+    """Get one role: its name and, when OpenProject includes them, up to 10 of its
+    permissions."""
     try:
         client = get_client()
         role = await client.get_role(role_id)

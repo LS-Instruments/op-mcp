@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp import compat
+from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import time_entries as time_entry_queries
 from openproject_mcp.services.filters import encode
@@ -20,23 +21,43 @@ from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_time_entries(
-    work_package_id: int | None = None,
-    user_id: int | None = None,
-    from_date: str | None = None,
-    to_date: str | None = None,
+    work_package_id: Annotated[
+        int | None,
+        Field(
+            description="Only time logged on this work package (ID). Omitted: any "
+            "work package.",
+            gt=0,
+        ),
+    ] = None,
+    user_id: Annotated[
+        int | None,
+        Field(
+            description="Only time logged by this user (ID; see list_users, or "
+            "check_permissions for your own). Omitted: any user.",
+            gt=0,
+        ),
+    ] = None,
+    from_date: Annotated[
+        str | None,
+        Field(
+            description="Only time spent on or after this date (YYYY-MM-DD, "
+            "inclusive). Omitted: no lower bound."
+        ),
+    ] = None,
+    to_date: Annotated[
+        str | None,
+        Field(
+            description="Only time spent on or before this date (YYYY-MM-DD, "
+            "inclusive). Omitted: no upper bound."
+        ),
+    ] = None,
 ) -> str:
-    """List time entries with optional filters.
+    """List time entries, optionally filtered by work package, user and dates.
 
-    Args:
-        work_package_id: Optional filter by work package
-        user_id: Optional filter by user
-        from_date: Optional start date (YYYY-MM-DD)
-        to_date: Optional end date (YYYY-MM-DD)
-
-    Returns:
-        List of time entries
+    The filters combine (all must match). Each entry shows its ID, hours, date,
+    work package, user, activity and comment, followed by the total hours.
     """
     try:
         client = get_client()
@@ -92,11 +113,15 @@ async def list_time_entries(
         raise tool_error(e, f"Failed to list time entries: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def create_time_entry(
-    work_package_id: Annotated[int, Field(description="Work package ID", gt=0)],
-    hours: Annotated[float, Field(description="Hours spent", gt=0)],
-    spent_on: Annotated[str, Field(description="Date spent (YYYY-MM-DD)")],
+    work_package_id: Annotated[
+        int, Field(description="ID of the work package the time is logged on", gt=0)
+    ],
+    hours: Annotated[
+        float, Field(description="Hours spent, in decimal hours (1.5 = 1h30)", gt=0)
+    ],
+    spent_on: Annotated[str, Field(description="Day the time was spent (YYYY-MM-DD)")],
     activity_id: Annotated[
         int,
         Field(
@@ -104,29 +129,28 @@ async def create_time_entry(
             gt=0,
         ),
     ],
-    comment: Annotated[str | None, Field(description="Optional comment")] = None,
+    comment: Annotated[
+        str | None,
+        Field(description="Free-text comment. Omitted or empty: none."),
+    ] = None,
     user_id: Annotated[
         int | None,
         Field(
             gt=0,
-            description="Log the time on behalf of this user (defaults to the "
-            "authenticated user). Requires the 'Log time for other users' project "
-            "permission; the target user must be a project member.",
+            description="Log the time on behalf of this user (ID; see list_users). "
+            "Omitted: the authenticated user. Requires the 'Log time for other "
+            "users' project permission; the target user must be a project member.",
         ),
     ] = None,
 ) -> str:
-    """Create a new time entry for a work package.
+    """Log time on a work package.
 
     Activity IDs differ per instance and project: get the allowed ones with
     list_time_entry_activities(work_package_id=...).
 
-    Note:
-        Setting user_id requires the authenticated user to hold the "Log time for
-        other users" project permission and the target to be a project member;
-        otherwise OpenProject returns a 403/422 error (surfaced as a clear message).
-
-    Returns:
-        Success message with created time entry details
+    Setting user_id requires the authenticated user to hold the "Log time for
+    other users" project permission and the target to be a project member;
+    otherwise OpenProject refuses with a permission or validation error.
 
     Example:
         {
@@ -178,18 +202,40 @@ async def create_time_entry(
 
 @mcp.tool(output_schema=None)
 async def update_time_entry(
-    time_entry_id: Annotated[int, Field(description="Time entry ID to update", gt=0)],
-    hours: Annotated[float | None, Field(description="New hours spent", gt=0)] = None,
-    spent_on: Annotated[str | None, Field(description="New date (YYYY-MM-DD)")] = None,
-    activity_id: Annotated[
-        int | None, Field(description="New activity ID", gt=0)
+    time_entry_id: Annotated[
+        int, Field(description="Time entry ID (see list_time_entries)", gt=0)
+    ],
+    hours: Annotated[
+        float | None,
+        Field(
+            description="New hours spent, in decimal hours (1.5 = 1h30). Omitted: "
+            "unchanged.",
+            gt=0,
+        ),
     ] = None,
-    comment: Annotated[str | None, Field(description="New comment")] = None,
+    spent_on: Annotated[
+        str | None,
+        Field(
+            description="New day the time was spent (YYYY-MM-DD). Omitted: unchanged."
+        ),
+    ] = None,
+    activity_id: Annotated[
+        int | None,
+        Field(
+            description="New activity ID (see list_time_entry_activities). "
+            "Omitted: unchanged.",
+            gt=0,
+        ),
+    ] = None,
+    comment: Annotated[
+        str | None,
+        Field(description='New comment; "" clears it. Omitted: unchanged.'),
+    ] = None,
 ) -> str:
-    """Update an existing time entry.
+    """Update a time entry's hours, date, activity or comment.
 
-    Returns:
-        Success message with updated time entry details
+    At least one field is required. The work package and the user cannot be
+    changed here.
     """
     try:
         client = get_client()
@@ -227,16 +273,13 @@ async def update_time_entry(
         raise tool_error(e, f"Failed to update time entry: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def delete_time_entry(time_entry_id: int) -> str:
-    """Delete a time entry.
-
-    Args:
-        time_entry_id: ID of the time entry to delete
-
-    Returns:
-        Success or error message
-    """
+@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+async def delete_time_entry(
+    time_entry_id: Annotated[
+        int, Field(description="Time entry ID (see list_time_entries)", gt=0)
+    ],
+) -> str:
+    """Delete a time entry."""
     try:
         client = get_client()
 
@@ -253,23 +296,31 @@ async def delete_time_entry(time_entry_id: int) -> str:
         raise tool_error(e, f"Failed to delete time entry: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_time_entry_activities(
-    work_package_id: int | None = None,
-    project_id: int | None = None,
+    work_package_id: Annotated[
+        int | None,
+        Field(
+            description="Work package the time will be logged on (ID; most "
+            "precise). Takes precedence over project_id.",
+            gt=0,
+        ),
+    ] = None,
+    project_id: Annotated[
+        int | None,
+        Field(
+            description="Project the time will be logged in (ID; see "
+            "list_projects). Used only when work_package_id is omitted.",
+            gt=0,
+        ),
+    ] = None,
 ) -> str:
     """List the time entry activities OpenProject allows, with their IDs.
 
     Activities are configured per instance and can be enabled per project, so
-    pass the work package (or project) the time will be logged on to get the
-    exact list. Use the IDs as activity_id in create_time_entry/update_time_entry.
-
-    Args:
-        work_package_id: Work package the time will be logged on (most precise)
-        project_id: Project the time will be logged in (if no work package)
-
-    Returns:
-        Allowed activities with their IDs, or an explanation if none are listed
+    pass the work package (or project) the time will be logged on; without
+    either, OpenProject usually lists none. Use the IDs as activity_id in
+    create_time_entry and update_time_entry.
     """
     try:
         client = get_client()

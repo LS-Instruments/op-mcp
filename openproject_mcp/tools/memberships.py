@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
@@ -43,15 +44,24 @@ def _format_membership(member: Mapping[str, Any]) -> str:
     return text + "\n"
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_memberships(
     project_id: Annotated[
         int | None,
-        Field(gt=0, description="Only this project's members (project ID)"),
+        Field(
+            gt=0,
+            description="Only this project's members (project ID). Omit for "
+            "all projects.",
+        ),
     ] = None,
     user_id: Annotated[
         int | None,
-        Field(gt=0, description="Only the projects this user is a member of"),
+        Field(
+            gt=0,
+            description="Only the memberships of this user (ID; see list_users): "
+            "the projects the user belongs to. A group ID works too. Omit for "
+            "all members.",
+        ),
     ] = None,
 ) -> str:
     """List project members and their roles: who is a member of which project.
@@ -82,16 +92,14 @@ async def list_memberships(
         raise tool_error(e, f"Failed to list memberships: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def get_membership(membership_id: int) -> str:
-    """Get detailed information about a specific membership.
-
-    Args:
-        membership_id: The membership ID
-
-    Returns:
-        Detailed membership information
-    """
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def get_membership(
+    membership_id: Annotated[
+        int, Field(gt=0, description="Membership ID (see list_memberships)")
+    ],
+) -> str:
+    """Get a membership: its project, member (user or group), roles, and when
+    it was created and last updated."""
     try:
         client = get_client()
         member = await client.get_membership(membership_id)
@@ -127,29 +135,41 @@ async def get_membership(membership_id: int) -> str:
         raise tool_error(e, f"Failed to get membership: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def create_membership(
-    project_id: Annotated[int, Field(description="Project ID", gt=0)],
+    project_id: Annotated[
+        int, Field(description="ID of the project to add the member to", gt=0)
+    ],
     role_ids: Annotated[
         list[Annotated[int, Field(gt=0)]],
         Field(min_length=1, description="Role IDs to give (see list_roles), e.g. [3]"),
     ],
     user_id: Annotated[
         int | None,
-        Field(description="User ID (required if group_id not provided)", gt=0),
+        Field(
+            description="ID of the user to add (see list_users). Give exactly "
+            "one of user_id and group_id.",
+            gt=0,
+        ),
     ] = None,
     group_id: Annotated[
         int | None,
-        Field(description="Group ID (required if user_id not provided)", gt=0),
+        Field(
+            description="ID of the group to add. Give exactly one of user_id and "
+            "group_id.",
+            gt=0,
+        ),
     ] = None,
     notification_message: Annotated[
-        str | None, Field(description="Optional notification message")
+        str | None,
+        Field(
+            description="Custom text for the notification OpenProject sends "
+            "to the new member, in place of the standard one. Omit for the "
+            "standard notification."
+        ),
     ] = None,
 ) -> str:
-    """Create a new membership (add user/group to project).
-
-    Returns:
-        Success message with created membership details
+    """Add a user or a group to a project with the given roles.
 
     Example:
         {
@@ -201,22 +221,30 @@ async def create_membership(
 
 @mcp.tool(output_schema=None)
 async def update_membership(
-    membership_id: Annotated[int, Field(description="Membership ID to update", gt=0)],
+    membership_id: Annotated[
+        int,
+        Field(
+            description="ID of the membership to update (see list_memberships)", gt=0
+        ),
+    ],
     role_ids: Annotated[
         list[Annotated[int, Field(gt=0)]] | None,
         Field(
-            min_length=1, description="The new role IDs; they replace the current roles"
+            min_length=1,
+            description="The new role IDs (see list_roles); they replace the "
+            "current roles. Omit to keep them.",
         ),
     ] = None,
     notification_message: Annotated[
-        str | None, Field(description="Optional notification message")
+        str | None,
+        Field(
+            description="Custom text for the notification OpenProject sends "
+            "about the role change, in place of the standard one; only with "
+            "role_ids."
+        ),
     ] = None,
 ) -> str:
-    """Update an existing membership (change roles).
-
-    Returns:
-        Success message with updated membership details
-    """
+    """Change a membership's roles (role_ids replaces them all)."""
     try:
         client = get_client()
 
@@ -246,16 +274,16 @@ async def update_membership(
         raise tool_error(e, f"Failed to update membership: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def delete_membership(membership_id: int) -> str:
-    """Delete a membership (remove user/group from project).
-
-    Args:
-        membership_id: ID of the membership to delete
-
-    Returns:
-        Success or error message
-    """
+@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+async def delete_membership(
+    membership_id: Annotated[
+        int,
+        Field(
+            gt=0, description="ID of the membership to delete (see list_memberships)"
+        ),
+    ],
+) -> str:
+    """Remove a user or group from a project by deleting its membership."""
     try:
         client = get_client()
 

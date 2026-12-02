@@ -281,3 +281,25 @@ async def test_client_errors_become_tool_errors(use, call, message):
     text = str(caught.value)
     assert message in text
     assert "API Error 404: not found" in text
+
+
+# --- schema ------------------------------------------------------------------------
+
+
+def test_relation_type_lists_the_openproject_types():
+    """The type is an enum of the API v3 relation types, both directions (#148)."""
+    schema = relations.create_work_package_relation.parameters["properties"]["type"]
+    assert schema["enum"] == [
+        "relates",
+        "duplicates",
+        "duplicated",
+        "blocks",
+        "blocked",
+        "precedes",
+        "follows",
+        "includes",
+        "partof",
+        "requires",
+        "required",
+    ]
+    assert schema["description"]

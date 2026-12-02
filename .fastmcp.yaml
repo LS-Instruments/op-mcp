@@ -1,4 +1,4 @@
-name: openproject-mcp
+name: op-mcp
 version: 1.0.0
 description: OpenProject MCP server (op-mcp)
 runtime: python3.10

@@ -235,7 +235,7 @@ async def _generate_weekly_report_impl(
         return format_error(f"Failed to generate weekly report: {str(e)}")
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, tags={"experimental"})
 async def generate_weekly_report(
     project_id: Annotated[
         int, Field(description="Project ID to generate report for", gt=0)
@@ -252,7 +252,7 @@ async def generate_weekly_report(
         str, Field(description="Output format: 'markdown' or 'json'")
     ] = "markdown",
 ) -> str:
-    """Generate comprehensive weekly Agile/Scrum report automatically.
+    """Experimental (outside semantic versioning; may change in a minor release). Generate comprehensive weekly Agile/Scrum report automatically.
 
     This tool creates a full weekly report following the Agile/Scrum template with
     8 main sections:
@@ -297,13 +297,13 @@ async def generate_weekly_report(
     )
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, tags={"experimental"})
 async def get_report_data(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
     from_date: Annotated[str, Field(description="Start date (YYYY-MM-DD)")],
     to_date: Annotated[str, Field(description="End date (YYYY-MM-DD)")],
 ) -> str:
-    """Get raw data for weekly report in JSON format for custom processing.
+    """Experimental (outside semantic versioning; may change in a minor release). Get raw data for weekly report in JSON format for custom processing.
 
     This tool collects all the data needed for a weekly report but returns it
     as structured JSON instead of a formatted report. This allows you to:
@@ -415,11 +415,11 @@ async def get_report_data(
         return format_error(f"Failed to get report data: {str(e)}")
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, tags={"experimental"})
 async def generate_this_week_report(
     project_id: int, team_name: str | None = None
 ) -> str:
-    """Quick shortcut to generate weekly report for the current week (Monday-Sunday).
+    """Experimental (outside semantic versioning; may change in a minor release). Quick shortcut to generate weekly report for the current week (Monday-Sunday).
 
     This is a convenience tool that automatically calculates the current week's
     date range and generates a report. It uses Monday as the start of the week.
@@ -463,11 +463,11 @@ async def generate_this_week_report(
         return format_error(f"Failed to generate this week's report: {str(e)}")
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, tags={"experimental"})
 async def generate_last_week_report(
     project_id: int, team_name: str | None = None
 ) -> str:
-    """Quick shortcut to generate weekly report for last week (Monday-Sunday).
+    """Experimental (outside semantic versioning; may change in a minor release). Quick shortcut to generate weekly report for last week (Monday-Sunday).
 
     This is a convenience tool that automatically calculates last week's
     date range and generates a report.

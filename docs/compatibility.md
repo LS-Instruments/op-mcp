@@ -93,9 +93,7 @@ tool says it isn't available there instead of failing with a raw error.
 |---|---|---|---|
 | `get_role` | all (14+) | `/api/v3/roles/{id}` |  |
 | `get_user` | all (14+) | `/api/v3/users/{id}` |  |
-| `list_project_members` | all (14+) | `/api/v3/memberships` |  |
 | `list_roles` | all (14+) | `/api/v3/roles` |  |
-| `list_user_projects` | all (14+) | `/api/v3/memberships` |  |
 | `list_users` | all (14+) | `/api/v3/users` |  |
 
 ## Memberships

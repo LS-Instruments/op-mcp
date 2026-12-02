@@ -165,7 +165,7 @@ Analyze test coverage and generate missing tests.
 ```bash
 # Examples:
 /test-coverage                          # All code
-/test-coverage openproject-mcp.py       # Main file
+/test-coverage openproject_mcp/server.py   # Main file
 /test-coverage openproject_mcp/tools/               # Tools directory
 ```
 
@@ -198,7 +198,7 @@ Performance analysis and optimization suggestions.
 
 ```bash
 # Examples:
-/optimize-code openproject-mcp.py
+/optimize-code openproject_mcp/tools/work_packages.py
 /optimize-code list_work_packages
 /optimize-code openproject_mcp/analytics/
 ```
@@ -361,7 +361,7 @@ Implement the authentication logic
 ### Post-Tool-Use Hooks (Run AFTER actions)
 
 #### 1. run-tests-after-tool-changes
-- **Trigger**: After editing `openproject-mcp.py` or `openproject_mcp/tools/`
+- **Trigger**: After editing `openproject_mcp/`
 - **Action**: Runs `pytest tests/ -v`
 - **Blocking**: No (shows results)
 - **Why**: Catch breaking changes immediately
@@ -448,7 +448,7 @@ Fix the error handling issue in list_work_packages
 
 ```bash
 # 1. Analyze bottlenecks
-/optimize-code openproject-mcp.py
+/optimize-code openproject_mcp/tools/work_packages.py
 
 # 2. Implement optimizations (Sonnet)
 Apply the recommended async/await optimizations

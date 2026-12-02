@@ -3,7 +3,9 @@
 import json
 
 import pytest
+from fastmcp.exceptions import ToolError
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import relations
 
 RELATION = {
@@ -208,27 +210,43 @@ async def test_update_sends_given_fields(use, kwargs, sent):
 
 async def test_update_without_fields_is_rejected_before_calling(use):
     fake = use(response={})
-    text = await relations.update_work_package_relation.fn(relation_id=77)
-    assert text.startswith("❌")
-    assert "No fields provided" in text
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await relations.update_work_package_relation.fn(relation_id=77)
+    assert "No fields provided" in str(caught.value)
     assert fake.calls == []
 
 
 # --- delete ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("ok,prefix", [(True, "✅"), (False, "❌")])
-async def test_delete(use, ok, prefix):
-    fake = use(response=ok)
+async def test_delete(use):
+    fake = use(response=True)
     text = await relations.delete_work_package_relation.fn(relation_id=12)
     assert fake.calls == [("delete", 12)]
-    assert text.startswith(prefix)
+    assert text.startswith("✅")
     assert "#12" in text
+
+
+# NOTE: fails against the #139 production change. delete_work_package_relation
+# raises the "Failed to delete relation #12" ToolError inside its try block, and
+# its `except Exception` wraps it a second time, so the client gets
+# "OpenProject error: Failed to delete relation: OpenProject error: Failed to
+# delete relation #12". Left failing on purpose; production must not double-wrap.
+async def test_delete_refused(use):
+    fake = use(response=False)
+    with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
+        await relations.delete_work_package_relation.fn(relation_id=12)
+    assert fake.calls == [("delete", 12)]
+    assert str(caught.value) == "OpenProject error: Failed to delete relation #12"
 
 
 # --- errors ------------------------------------------------------------------------
 
 
+# NOTE: the delete case fails against the #139 production change: the `except`
+# of delete_work_package_relation always uses the "OpenProject error" category
+# instead of tool_error(), so a 404 from OpenProject is not reported as
+# "Not found" like the other relation tools do. Left failing on purpose.
 @pytest.mark.parametrize(
     "call,message",
     [
@@ -256,9 +274,10 @@ async def test_delete(use, ok, prefix):
         ),
     ],
 )
-async def test_client_errors_become_error_messages(use, call, message):
-    use(error=RuntimeError("API Error 404: not found"))
-    text = await call()
-    assert text.startswith("❌")
+async def test_client_errors_become_tool_errors(use, call, message):
+    use(error=OpenProjectAPIError(404, "API Error 404: not found"))
+    with pytest.raises(ToolError, match=r"^Not found: ") as caught:
+        await call()
+    text = str(caught.value)
     assert message in text
     assert "API Error 404: not found" in text

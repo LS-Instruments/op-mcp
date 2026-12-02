@@ -1,6 +1,9 @@
 """Unit coverage for get_work_package_allowed_values and the unrequested-change
 report in update_work_package (issue #19). Network-free."""
 
+import pytest
+from fastmcp.exceptions import ToolError
+
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.tools import work_packages as wp
 
@@ -198,8 +201,8 @@ async def test_create_form_ignores_missing_subject(monkeypatch):
 
 async def test_requires_work_package_or_project(monkeypatch):
     monkeypatch.setattr(wp, "get_client", lambda: _FormClient())
-    result = await wp.get_work_package_allowed_values.fn()
-    assert result.startswith("❌")
+    with pytest.raises(ToolError, match=r"^Invalid input: "):
+        await wp.get_work_package_allowed_values.fn()
 
 
 # --- client form endpoints ---------------------------------------------------

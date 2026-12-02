@@ -5,7 +5,13 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp.server import get_client, mcp
-from openproject_mcp.utils.formatting import format_error, format_success
+from openproject_mcp.tool_errors import (
+    OPENPROJECT_ERROR,
+    failure,
+    invalid_input,
+    tool_error,
+)
+from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
 
 
@@ -64,7 +70,7 @@ async def list_memberships(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list memberships: {str(e)}")
+        raise tool_error(e, f"Failed to list memberships: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -109,7 +115,7 @@ async def get_membership(membership_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to get membership: {str(e)}")
+        raise tool_error(e, f"Failed to get membership: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -155,7 +161,7 @@ async def create_membership(
         elif group_id:
             data["group_id"] = group_id
         else:
-            return format_error("Either user_id or group_id is required")
+            raise invalid_input("Either user_id or group_id is required")
 
         # Add roles
         if role_ids:
@@ -163,7 +169,7 @@ async def create_membership(
         elif role_id:
             data["role_id"] = role_id
         else:
-            return format_error("Either role_ids or role_id is required")
+            raise invalid_input("Either role_ids or role_id is required")
 
         if notification_message:
             data["notification_message"] = notification_message
@@ -185,7 +191,7 @@ async def create_membership(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to create membership: {str(e)}")
+        raise tool_error(e, f"Failed to create membership: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -221,7 +227,7 @@ async def update_membership(
             update_data["notification_message"] = notification_message
 
         if not update_data:
-            return format_error("No fields provided to update")
+            raise invalid_input("No fields provided to update")
 
         result = await client.update_membership(membership_id, update_data)
 
@@ -235,7 +241,7 @@ async def update_membership(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to update membership: {str(e)}")
+        raise tool_error(e, f"Failed to update membership: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -256,7 +262,9 @@ async def delete_membership(membership_id: int) -> str:
         if success:
             return format_success(f"Membership #{membership_id} deleted successfully")
         else:
-            return format_error(f"Failed to delete membership #{membership_id}")
+            raise failure(
+                OPENPROJECT_ERROR, f"Failed to delete membership #{membership_id}"
+            )
 
     except Exception as e:
-        return format_error(f"Failed to delete membership: {str(e)}")
+        raise tool_error(e, f"Failed to delete membership: {str(e)}") from e

@@ -1,5 +1,9 @@
 """Unit coverage for the get_work_package tool (issue #5). Network-free."""
 
+import pytest
+from fastmcp.exceptions import ToolError
+
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import work_packages as wp
 
 WP = {
@@ -33,7 +37,7 @@ class _FakeClient:
     async def get_work_package(self, wp_id):
         self.requested.append(wp_id)
         if self.error:
-            raise Exception(self.error)
+            raise self.error
         return self.wp_data
 
 
@@ -73,11 +77,13 @@ async def test_get_work_package_unset_links_are_not_shown(monkeypatch):
 
 
 async def test_get_work_package_missing_returns_clean_error(monkeypatch):
-    fake = _FakeClient(error="API Error 404: not found")
+    # The real client's message for a 404 starts with "API Error 404: ".
+    fake = _FakeClient(error=OpenProjectAPIError(404, "API Error 404: not found"))
     monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.get_work_package.fn(work_package_id=999999)
+    with pytest.raises(ToolError, match=r"^Not found: ") as caught:
+        await wp.get_work_package.fn(work_package_id=999999)
 
-    assert result.startswith("❌")
-    assert "#999999" in result
-    assert "404" in result
+    message = str(caught.value)
+    assert "#999999" in message
+    assert "404" in message

@@ -12,6 +12,7 @@ import re
 import warnings
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp.server import get_client
 from openproject_mcp.tools.connection import test_connection as connection_tool
@@ -134,8 +135,11 @@ async def test_list_time_entry_activities_reports_real_activities(openproject_ta
         )
         assert "Common Time Entry Activities" not in in_project, in_project
 
-        no_context = await list_time_entry_activities.fn()
-        assert "Common Time Entry Activities" not in no_context, no_context
+        # Without a work package or project there is no real list to show:
+        # the tool says what to pass instead of inventing one.
+        with pytest.raises(ToolError, match=r"^Invalid input: ") as no_context:
+            await list_time_entry_activities.fn()
+        assert "Common Time Entry Activities" not in str(no_context.value)
     finally:
         await delete_work_package.fn(wp)
 
@@ -160,14 +164,16 @@ async def test_list_relations_of_work_package(openproject_target):
 async def test_sprints_need_17_3(openproject_target):
     """Below 17.3 the sprint tools say so clearly (#30); from 17.3 they work."""
     version = _version_tuple(openproject_target.core_version)
-    result = await list_sprints.fn(project_id=openproject_target.project_id)
     if version is None:
         pytest.skip("server version unknown (live instance without a reported version)")
     if version < (17, 3):
-        assert result.startswith("❌"), result
-        assert "need OpenProject 17.3 or later" in result, result
-        assert openproject_target.core_version in result, result
+        with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
+            await list_sprints.fn(project_id=openproject_target.project_id)
+        message = str(caught.value)
+        assert "need OpenProject 17.3 or later" in message, message
+        assert openproject_target.core_version in message, message
     else:
+        result = await list_sprints.fn(project_id=openproject_target.project_id)
         assert "❌" not in result, result
 
 
@@ -215,10 +221,11 @@ async def test_version_visible_to_non_admin_keys(
     assert paths is not None, "a non-admin key could not read /api/v3/spec.json"
 
     # ...and sprint tools refuse up front on servers that don't offer sprints.
-    sprints_result = await list_sprints.fn()
     version = _version_tuple(openproject_target.core_version)
     if version is not None and version < (17, 3):
-        assert "its API doesn't offer them" in sprints_result, sprints_result
+        with pytest.raises(ToolError, match=r"^Unavailable: ") as refused:
+            await list_sprints.fn()
+        assert "its API doesn't offer them" in str(refused.value)
 
 
 async def test_spec_lists_sprints_only_from_17_3(openproject_target):

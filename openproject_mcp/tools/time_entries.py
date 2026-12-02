@@ -8,8 +8,15 @@ from openproject_mcp import compat
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import time_entries as time_entry_queries
 from openproject_mcp.services.filters import encode
+from openproject_mcp.tool_errors import (
+    OPENPROJECT_ERROR,
+    UNAVAILABLE,
+    failure,
+    invalid_input,
+    tool_error,
+)
 from openproject_mcp.utils.durations import hours_to_float
-from openproject_mcp.utils.formatting import format_error, format_success
+from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
 
 
@@ -82,7 +89,7 @@ async def list_time_entries(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list time entries: {str(e)}")
+        raise tool_error(e, f"Failed to list time entries: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -166,7 +173,7 @@ async def create_time_entry(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to create time entry: {str(e)}")
+        raise tool_error(e, f"Failed to create time entry: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -199,7 +206,7 @@ async def update_time_entry(
             update_data["comment"] = comment
 
         if not update_data:
-            return format_error("No fields provided to update")
+            raise invalid_input("No fields provided to update")
 
         result = await client.update_time_entry(time_entry_id, update_data)
 
@@ -217,7 +224,7 @@ async def update_time_entry(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to update time entry: {str(e)}")
+        raise tool_error(e, f"Failed to update time entry: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -238,10 +245,12 @@ async def delete_time_entry(time_entry_id: int) -> str:
         if success:
             return format_success(f"Time entry #{time_entry_id} deleted successfully")
         else:
-            return format_error(f"Failed to delete time entry #{time_entry_id}")
+            raise failure(
+                OPENPROJECT_ERROR, f"Failed to delete time entry #{time_entry_id}"
+            )
 
     except Exception as e:
-        return format_error(f"Failed to delete time entry: {str(e)}")
+        raise tool_error(e, f"Failed to delete time entry: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -270,13 +279,14 @@ async def list_time_entry_activities(
 
         if not activities:
             if not (work_package_id or project_id):
-                return format_error(
+                raise invalid_input(
                     "OpenProject lists time entry activities per project. Pass the "
                     "work_package_id (or project_id) the time will be logged on."
                 )
-            return format_error(
+            raise failure(
+                UNAVAILABLE,
                 "No time entry activities are enabled for this "
-                + ("work package's project." if work_package_id else "project.")
+                + ("work package's project." if work_package_id else "project."),
             )
 
         scope = (
@@ -295,4 +305,4 @@ async def list_time_entry_activities(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list time entry activities: {str(e)}")
+        raise tool_error(e, f"Failed to list time entry activities: {str(e)}") from e

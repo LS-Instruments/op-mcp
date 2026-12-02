@@ -4,6 +4,7 @@ Client-side request code for attachments is covered in tests/test_client_http.py
 """
 
 import pytest
+from fastmcp.exceptions import ToolError
 from pydantic import ValidationError
 from tool_args import validate_args
 
@@ -126,9 +127,10 @@ async def test_download_binary_asks_for_save_path(monkeypatch):
         "get_client",
         lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"),
     )
-    result = await attachments.download_attachment.fn(attachment_id=1)
-    assert result.startswith("❌")
-    assert "binary" in result and "save_path" in result
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await attachments.download_attachment.fn(attachment_id=1)
+    message = str(caught.value)
+    assert "binary" in message and "save_path" in message
 
 
 async def test_download_saves_into_directory(monkeypatch, tmp_path):
@@ -148,10 +150,11 @@ async def test_upload_missing_file(monkeypatch, tmp_path):
     client = _Client()
     monkeypatch.setattr(attachments, "get_client", lambda: client)
     missing = tmp_path / "nope.txt"
-    result = await attachments.upload_attachment.fn(
-        work_package_id=7, file_path=str(missing)
-    )
-    assert result.startswith("❌") and f"File not found: {missing}" in result
+    with pytest.raises(ToolError, match=r"^Not found: ") as caught:
+        await attachments.upload_attachment.fn(
+            work_package_id=7, file_path=str(missing)
+        )
+    assert f"File not found: {missing}" in str(caught.value)
     assert client.uploads == []
 
 
@@ -212,7 +215,8 @@ async def test_upload_expands_the_home_directory(monkeypatch, home):
 
 async def test_upload_missing_file_names_the_expanded_path(monkeypatch, home):
     monkeypatch.setattr(attachments, "get_client", lambda: _Client())
-    result = await attachments.upload_attachment.fn(
-        work_package_id=7, file_path="~/nope.txt"
-    )
-    assert f"File not found: {home / 'nope.txt'}" in result
+    with pytest.raises(ToolError, match=r"^Not found: ") as caught:
+        await attachments.upload_attachment.fn(
+            work_package_id=7, file_path="~/nope.txt"
+        )
+    assert f"File not found: {home / 'nope.txt'}" in str(caught.value)

@@ -1,8 +1,8 @@
 """Work package hierarchy management tools (parent-child relationships)."""
 
 from openproject_mcp.server import get_client, mcp
+from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.formatting import (
-    format_error,
     format_success,
     format_work_package_list,
 )
@@ -39,7 +39,7 @@ async def set_work_package_parent(child_id: int, parent_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to set parent: {str(e)}")
+        raise tool_error(e, f"Failed to set parent: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -62,7 +62,7 @@ async def remove_work_package_parent(work_package_id: int) -> str:
         return format_success(f"Removed parent from work package #{work_package_id}")
 
     except Exception as e:
-        return format_error(f"Failed to remove parent: {str(e)}")
+        raise tool_error(e, f"Failed to remove parent: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -104,4 +104,4 @@ async def list_work_package_children(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list children: {str(e)}")
+        raise tool_error(e, f"Failed to list children: {str(e)}") from e

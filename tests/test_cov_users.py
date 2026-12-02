@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from aioresponses import aioresponses
+from fastmcp.exceptions import ToolError
 from fixtures.hal import PROJECTS, USERS, collection
 
 from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
@@ -284,11 +285,11 @@ async def test_list_user_projects_empty_and_truncated(use):
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):
-    use(error=RuntimeError("API Error 403: denied"))
-    text = await call()
-    assert text.startswith("❌")
-    assert message in text
-    assert "API Error 403: denied" in text
+    use(error=OpenProjectAPIError(403, "denied"))
+    with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
+        await call()
+    assert message in str(caught.value)
+    assert "denied" in str(caught.value)
 
 
 # --- gateway (openproject_mcp/api/users.py) ----------------------------------------------------

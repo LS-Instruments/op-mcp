@@ -10,7 +10,9 @@ import json
 from pathlib import Path
 
 import pytest
+from fastmcp.exceptions import ToolError
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import work_packages as wp
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
@@ -231,8 +233,9 @@ async def test_update_output_lists_resulting_fields(monkeypatch):
 
 async def test_update_without_fields_does_not_call_api(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    result = await wp.update_work_package.fn(work_package_id=101)
-    assert result == "❌ Error: No fields provided to update"
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.update_work_package.fn(work_package_id=101)
+    assert str(caught.value) == "Invalid input: No fields provided to update"
     assert fake.calls == []
 
 
@@ -290,24 +293,27 @@ def test_unrequested_changes_link_cleared_and_plain_value_removed():
 
 
 async def test_update_failure_is_reported(monkeypatch):
-    _use(monkeypatch, _Client(fail_with=RuntimeError("409 Conflict")))
-    result = await wp.update_work_package.fn(work_package_id=1, subject="x")
-    assert result == "❌ Error: Failed to update work package: 409 Conflict"
+    _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(409, "409 Conflict")))
+    with pytest.raises(ToolError, match=r"^Conflict: ") as caught:
+        await wp.update_work_package.fn(work_package_id=1, subject="x")
+    assert str(caught.value) == "Conflict: Failed to update work package: 409 Conflict"
 
 
 # --- delete ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "ok, expected",
-    [
-        (True, "✅ Work package #42 deleted successfully"),
-        (False, "❌ Error: Failed to delete work package #42"),
-    ],
-)
-async def test_delete(monkeypatch, ok, expected):
-    fake = _use(monkeypatch, _Client(delete_ok=ok))
-    assert await wp.delete_work_package.fn(work_package_id=42) == expected
+async def test_delete(monkeypatch):
+    fake = _use(monkeypatch, _Client(delete_ok=True))
+    result = await wp.delete_work_package.fn(work_package_id=42)
+    assert result == "✅ Work package #42 deleted successfully"
+    assert fake.calls == [("delete", 42)]
+
+
+async def test_delete_not_confirmed_is_reported(monkeypatch):
+    fake = _use(monkeypatch, _Client(delete_ok=False))
+    with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
+        await wp.delete_work_package.fn(work_package_id=42)
+    assert str(caught.value) == "OpenProject error: Failed to delete work package #42"
     assert fake.calls == [("delete", 42)]
 
 
@@ -554,7 +560,7 @@ class _FormClient:
 
     async def get_work_package(self, wp_id):
         if self.fail:
-            raise RuntimeError("404 Not Found")
+            raise OpenProjectAPIError(404, "404 Not Found")
         return {"_links": {"status": {"href": "/api/v3/statuses/1", "title": "New"}}}
 
     async def get_work_package_form(self, wp_id, changes, current=None):
@@ -564,10 +570,10 @@ class _FormClient:
 
 async def test_allowed_values_requires_a_target(monkeypatch):
     _use(monkeypatch, _FormClient({}))
-    result = await wp.get_work_package_allowed_values.fn()
-    assert (
-        result
-        == "❌ Error: Provide work_package_id, or project_id for a new work package"
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.get_work_package_allowed_values.fn()
+    assert str(caught.value) == (
+        "Invalid input: Provide work_package_id, or project_id for a new work package"
     )
 
 
@@ -618,11 +624,15 @@ async def test_allowed_values_status_preview_plain_values_and_bare_errors(monkey
 
 async def test_allowed_values_failure_is_reported(monkeypatch):
     _use(monkeypatch, _FormClient({}, fail=True))
-    result = await wp.get_work_package_allowed_values.fn(work_package_id=5)
-    assert result == "❌ Error: Failed to get allowed values: 404 Not Found"
+    with pytest.raises(ToolError, match=r"^Not found: ") as caught:
+        await wp.get_work_package_allowed_values.fn(work_package_id=5)
+    assert str(caught.value) == (
+        "Not found: Failed to get allowed values: 404 Not Found"
+    )
 
 
-# --- every tool here reports API failures as an error message -------------------
+# --- every tool here reports unexpected failures as an error ----------------------
+#
 
 
 @pytest.mark.parametrize(
@@ -659,4 +669,6 @@ async def test_allowed_values_failure_is_reported(monkeypatch):
 )
 async def test_api_failure_is_reported(monkeypatch, call, prefix):
     _use(monkeypatch, _Client(fail_with=RuntimeError("boom")))
-    assert await call() == f"❌ Error: {prefix}: boom"
+    with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
+        await call()
+    assert str(caught.value) == f"Internal error: {prefix}: boom"

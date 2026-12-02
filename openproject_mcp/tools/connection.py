@@ -2,6 +2,7 @@
 
 from openproject_mcp import compat
 from openproject_mcp.server import get_client, mcp
+from openproject_mcp.tool_errors import OPENPROJECT_ERROR, failure, tool_error
 
 
 @mcp.tool(output_schema=None)
@@ -33,7 +34,7 @@ async def test_connection() -> str:
         return text
 
     except Exception as e:
-        return f"❌ Connection failed: {str(e)}"
+        raise tool_error(e, f"Connection test failed: {e}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -49,7 +50,10 @@ async def check_permissions() -> str:
         result = await client.check_permissions()
 
         if not result:
-            return "❌ Failed to retrieve permissions information"
+            raise failure(
+                OPENPROJECT_ERROR,
+                "OpenProject returned no information about this API key",
+            )
 
         text = "✅ User Permissions Retrieved\n\n"
         text += f"**ID**: {result.get('id', 'Unknown')}\n"
@@ -62,4 +66,4 @@ async def check_permissions() -> str:
         return text
 
     except Exception as e:
-        return f"❌ Failed to check permissions: {str(e)}"
+        raise tool_error(e, f"Failed to check permissions: {e}") from e

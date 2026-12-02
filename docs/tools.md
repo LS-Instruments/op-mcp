@@ -25,7 +25,8 @@ Tool names, parameters and how failures are reported follow semantic versioning 
 
 ### `check_permissions`
 
-Show who the API key belongs to: user ID, name, login, status, admin.
+Show who the API key belongs to: user ID, name, email, login, status,
+and whether the user is an admin.
 
 The ID is the connected user's: pass it as user_id or assignee_id when a
 request is about "me" (e.g. list_time_entries, list_work_packages). Also
@@ -37,9 +38,10 @@ _No parameters._
 
 Test the connection to the OpenProject API.
 
-Returns the connection status, the OpenProject version and whether that
-version is supported (the last four major versions; see ROADMAP.md).
-Useful for validating your API credentials and server connectivity.
+Returns the connection status, the instance name, the OpenProject version
+and whether that version is supported (the last four major versions).
+OpenProject reports its version only to admin API keys. Useful for
+checking the API key and that the server is reachable.
 
 _No parameters._
 
@@ -47,27 +49,31 @@ _No parameters._
 
 ### `create_project`
 
-Create a new project.
+Create a project, optionally as a subproject of another.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `name` | string | yes |  | min length 1, max length 255 | Project name |
-| `identifier` | string | yes |  | min length 1, max length 100 | Project identifier (lowercase, no spaces) |
-| `description` | string | no | `None` |  | Project description |
-| `public` | boolean | no | `None` |  | Whether project is public |
-| `parent_id` | integer | no | `None` | > 0 | Create it as a subproject of this (active) project |
+| `name` | string | yes |  | min length 1, max length 255 | Project name (need not be unique) |
+| `identifier` | string | yes |  | min length 1, max length 100 | Unique identifier used in URLs: lowercase letters, digits, '-' and '_', starting with a letter (e.g. 'new-project') |
+| `description` | string | no | `None` |  | Project description (Markdown). Omit for none. |
+| `public` | boolean | no | `None` |  | Whether the project is public (visible to every user). Omit for OpenProject's default. |
+| `parent_id` | integer | no | `None` | > 0 | Create it as a subproject of this (active) project (ID). Omit for a top-level project. |
 
 ### `delete_project`
 
-Delete a project.
+Delete a project permanently, with its work packages and subprojects.
+
+This cannot be undone. OpenProject may finish the deletion in the
+background.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | yes |  |  |  |
+| `project_id` | integer | yes |  | > 0 | ID of the project to delete |
 
 ### `get_project`
 
-Get detailed information about a specific project.
+Get a project: ID, name, identifier, active, public, description,
+and when it was created and last updated.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -75,75 +81,81 @@ Get detailed information about a specific project.
 
 ### `list_projects`
 
-List OpenProject projects, following pagination so none are missed.
+List the projects visible to the API key, all of them (not a page).
 
 Each project is shown with its numeric ID and its identifier. Project names
-are not unique (e.g. "Tasks" vs "CS Tasks"), so check the identifier before
-using a project, or narrow the list with name_contains.
+are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
+before using a project, or narrow the list with name_contains. The filters
+combine (AND). The header gives the total reported by OpenProject and warns
+if the list was cut at the safety limit.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `active_only` | boolean | no | `True` |  |  |
-| `show_hierarchy` | boolean | no | `False` |  |  |
+| `active_only` | boolean | no | `True` |  | Only active projects (true, the default); false also lists archived ones |
+| `show_hierarchy` | boolean | no | `False` |  | Indent subprojects under their parent. A project whose parent is not in the list is shown at the top level |
 | `name_contains` | string | no | `None` |  | Only projects whose name or identifier contains this text (case-insensitive). Use it to resolve a project by name. |
 | `parent_id` | integer | no | `None` | > 0 | Only the direct subprojects of this project (ID) |
 
 ### `update_project`
 
-Update an existing project.
+Update a project. Omitted parameters stay unchanged; at least one is
+needed.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | yes |  | > 0 | Project ID to update |
+| `project_id` | integer | yes |  | > 0 | ID of the project to update |
 | `name` | string | no | `None` | min length 1, max length 255 | New project name |
-| `identifier` | string | no | `None` | min length 1, max length 100 | New project identifier |
-| `description` | string | no | `None` |  | New project description |
-| `public` | boolean | no | `None` |  | Whether project is public |
-| `parent_id` | integer | no | `None` | > 0 | New parent project ID |
+| `identifier` | string | no | `None` | min length 1, max length 100 | New identifier (same rules as in create_project). Changing it changes the project's URLs. |
+| `description` | string | no | `None` |  | New description (Markdown); replaces the current one |
+| `public` | boolean | no | `None` |  | Whether the project is public (visible to every user) |
+| `parent_id` | integer | no | `None` | > 0 | Move it under this parent project (ID) |
 
 ## Work packages
 
 ### `add_work_package_comment`
 
-Add a comment/activity to a work package - CRITICAL for reporting and communication.
-
-This allows users to add progress updates, notes, or communicate within a task.
-Comments support markdown formatting and can be marked as internal (team-only).
+Add a comment to a work package's activity, e.g. a progress update or
+a note for the team.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  |  |  |
-| `comment` | string | yes |  |  |  |
-| `internal` | boolean | no | `False` |  |  |
+| `work_package_id` | integer | yes |  | > 0 | ID of the work package to comment on |
+| `comment` | string | yes |  |  | Comment text (markdown) |
+| `internal` | boolean | no | `False` |  | Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). OpenProject may reject it where internal comments are not enabled |
 
 ### `create_work_package`
 
-Create a new work package (task) - CRITICAL tool for creating tasks.
+Create a work package (task, bug, feature, ...) in a project.
 
-This is one of the most important tools for your 12 users to create new work items.
+Only project_id, subject and type_id are required; the other fields are
+left empty or at OpenProject's defaults when omitted.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | yes |  | > 0 | Project ID where work package will be created |
+| `project_id` | integer | yes |  | > 0 | Project to create it in (ID; see list_projects) |
 | `subject` | string | yes |  | min length 1, max length 255 | Work package title/subject |
-| `type_id` | integer | yes |  | > 0 | Type ID (use list_types to see available types) |
-| `description` | string | no | `None` |  | Detailed description in raw format |
-| `start_date` | string | no | `None` |  | Start date in ISO format (YYYY-MM-DD) |
-| `due_date` | string | no | `None` |  | Due date in ISO format (YYYY-MM-DD) |
-| `assignee_id` | integer | no | `None` | > 0 | Assignee user ID |
-| `status_id` | integer | no | `None` | > 0 | Status to set after creating it (OpenProject creates work in its type's default status); if the workflow doesn't allow it, the work package is still created and the answer says so |
-| `priority_id` | integer | no | `None` | > 0 | Priority ID |
-| `version_id` | integer | no | `None` | > 0 | Version/milestone ID to assign work package to |
-| `parent_id` | integer | no | `None` | > 0 | Create it as a child of this work package |
+| `type_id` | integer | yes |  | > 0 | Type ID (see list_types with this project_id for the types enabled in the project) |
+| `description` | string | no | `None` |  | Description text (markdown) |
+| `start_date` | string | no | `None` |  | Start date (YYYY-MM-DD) |
+| `due_date` | string | no | `None` |  | Due date (YYYY-MM-DD) |
+| `assignee_id` | integer | no | `None` | > 0 | Assignee (user ID; see list_users) |
+| `status_id` | integer | no | `None` | > 0 | Status to set after creating it (ID; see list_statuses). OpenProject creates work in its type's default status; if the workflow doesn't allow this one, the work package is still created and the answer says so |
+| `priority_id` | integer | no | `None` | > 0 | Priority ID (see list_priorities); omitted: the default priority |
+| `version_id` | integer | no | `None` | > 0 | Version to assign it to (ID; see list_versions) |
+| `parent_id` | integer | no | `None` | > 0 | Create it as a child of this work package (ID) |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
 
 ### `delete_work_package`
 
-Delete a work package (task).
+Delete a work package permanently.
+
+This cannot be undone. Check first what hangs on it (children with
+list_work_package_children, logged time with list_time_entries):
+OpenProject may delete or refuse to delete it depending on those.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  |  |  |
+| `work_package_id` | integer | yes |  | > 0 | ID of the work package to delete |
 
 ### `get_work_package`
 
@@ -181,34 +193,32 @@ Use it before update_work_package when changing type, status or project.
 
 ### `list_priorities`
 
-List available work package priorities (Low, Normal, High, Immediate).
+List work package priorities (e.g. Low, Normal, High) with their IDs.
 
 _No parameters._
 
 ### `list_statuses`
 
-List available work package statuses (New, In Progress, Closed, etc.).
+List work package statuses (e.g. New, In progress, Closed) with their IDs.
 
 _No parameters._
 
 ### `list_types`
 
-List available work package types (Bug, Task, Feature, etc.).
+List work package types (e.g. Task, Bug, Milestone) with their IDs.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | no | `None` |  |  |
+| `project_id` | integer | no | `None` | > 0 | Only the types enabled in this project (ID; see list_projects). Omit for all types |
 
 ### `list_work_package_activities`
 
-List all activities (comments, changes) for a work package.
-
-This shows the activity history including comments, status changes, and field updates.
-Useful for reviewing task history and communication.
+List a work package's activity history: comments, status changes and
+other field updates, with who made them and when.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  |  |  |
+| `work_package_id` | integer | yes |  | > 0 | Work package ID |
 
 ### `list_work_packages`
 
@@ -220,54 +230,58 @@ due soon (due_within_days), unassigned work (unassigned_only), recent work
 list_priorities, list_types, list_statuses, list_versions), nearly done
 (percentage_done_min), and more. Results are paged: offset/page_size.
 
+Date filters take precedence in this order: overdue_only, then
+due_within_days, then due_before/due_after.
+
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | no | `None` |  |  |
-| `assignee_id` | integer | no | `None` |  |  |
-| `active_only` | boolean | no | `True` |  |  |
-| `offset` | integer | no | `0` |  |  |
-| `page_size` | integer | no | `20` |  |  |
-| `priority_ids` | array of integer | no | `None` |  | Only these priorities (IDs; see list_priorities) |
-| `type_ids` | array of integer | no | `None` |  | Only these types (IDs; see list_types) |
-| `status_ids` | array of integer | no | `None` |  | Only these statuses (IDs; see list_statuses). Overrides active_only and overdue_only |
-| `version_ids` | array of integer | no | `None` |  | Only these versions (IDs; see list_versions) |
-| `due_before` | string | no | `None` |  |  |
-| `due_after` | string | no | `None` |  |  |
+| `project_id` | integer | no | `None` | > 0 | Only work packages of this project (ID; see list_projects). Omit for all projects you can see |
+| `assignee_id` | integer | no | `None` | > 0 | Only work assigned to this user (ID; see list_users). Ignored when unassigned_only is set |
+| `active_only` | boolean | no | `True` |  | Only open work packages (default true); false includes closed ones. Ignored when status_ids or overdue_only is set |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first result to return |
+| `page_size` | integer | no | `20` | ≥ 1, ≤ 100 | Number of results to return (1-100) |
+| `priority_ids` | array of integer | no | `None` | each > 0 | Only these priorities (IDs; see list_priorities) |
+| `type_ids` | array of integer | no | `None` | each > 0 | Only these types (IDs; see list_types) |
+| `status_ids` | array of integer | no | `None` | each > 0 | Only these statuses (IDs; see list_statuses). Replaces active_only and the open-only condition of overdue_only |
+| `version_ids` | array of integer | no | `None` | each > 0 | Only these versions (IDs; see list_versions) |
+| `due_before` | string | no | `None` |  | Due on or before this date (YYYY-MM-DD, inclusive). Combines with due_after into a range; ignored when overdue_only or due_within_days is set |
+| `due_after` | string | no | `None` |  | Due on or after this date (YYYY-MM-DD, inclusive). Combines with due_before into a range; ignored when overdue_only or due_within_days is set |
 | `due_within_days` | integer | no | `None` | ≥ 0, ≤ 365 | Due from today up to this many days ahead, both included (0 = due today). Ignored when overdue_only is set |
-| `created_after` | string | no | `None` |  |  |
-| `created_within_days` | integer | no | `None` | ≥ 1, ≤ 365 | Created in the last this many days |
-| `updated_after` | string | no | `None` |  |  |
-| `unassigned_only` | boolean | no | `False` |  |  |
-| `overdue_only` | boolean | no | `False` |  |  |
-| `percentage_done_min` | integer | no | `None` |  |  |
-| `percentage_done_max` | integer | no | `None` |  |  |
-| `author_id` | integer | no | `None` |  |  |
-| `parent_id` | integer | no | `None` |  |  |
-| `no_parent_only` | boolean | no | `False` |  |  |
+| `created_after` | string | no | `None` |  | Created on or after this date (YYYY-MM-DD, inclusive). Ignored when created_within_days is set |
+| `created_within_days` | integer | no | `None` | ≥ 1, ≤ 365 | Created in the last this many days. Takes precedence over created_after |
+| `updated_after` | string | no | `None` |  | Updated on or after this date (YYYY-MM-DD, inclusive) |
+| `unassigned_only` | boolean | no | `False` |  | Only work nobody is assigned to. Takes precedence over assignee_id |
+| `overdue_only` | boolean | no | `False` |  | Only open work due before today; the list shows the days overdue. Takes precedence over due_within_days, due_before and due_after; status_ids, if given, replaces its open-only condition |
+| `percentage_done_min` | integer | no | `None` | ≥ 0, ≤ 100 | At least this % complete (0-100, inclusive) |
+| `percentage_done_max` | integer | no | `None` | ≥ 0, ≤ 100 | At most this % complete (0-100, inclusive); not below percentage_done_min |
+| `author_id` | integer | no | `None` | > 0 | Only work created by this user (ID; see list_users) |
+| `parent_id` | integer | no | `None` | > 0 | Only the direct children of this work package (ID). Ignored when no_parent_only is set |
+| `no_parent_only` | boolean | no | `False` |  | Only top-level work packages (without a parent). Takes precedence over parent_id |
 | `sort_by` | string | no | `None` | one of `due_date`, `-due_date`, `created_at`, `-created_at`, `updated_at`, `-updated_at`, `priority`, `-priority`, `percentage_done`, `-percentage_done` | Order of the results, applied by OpenProject before paging: due_date, created_at, updated_at, priority or percentage_done; prefix '-' for descending (e.g. '-priority' = highest priority first, '-created_at' = newest first). Default: due_date when overdue_only or due_within_days is set, otherwise OpenProject's order |
 
 ### `search_work_packages`
 
-Search work packages by subject or ID - Fast search without pagination.
+Search work packages by subject text or ID.
 
-This tool provides quick search functionality using OpenProject's server-side filtering.
-Use this when you need to find specific tasks by name or ID instead of listing all tasks.
+The search runs on the OpenProject server: a work package matches when its
+subject contains the query or its ID equals it. Use it to find a work
+package by name or number; use list_work_packages to filter by status,
+assignee, dates and so on. Results are paged: offset/page_size.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `query` | string | yes |  |  |  |
-| `project_id` | integer | no | `None` |  |  |
-| `active_only` | boolean | no | `True` |  |  |
-| `offset` | integer | no | `0` |  |  |
-| `page_size` | integer | no | `20` |  |  |
+| `query` | string | yes |  | min length 1 | Text the subject contains, or a work package ID; surrounding spaces are ignored |
+| `project_id` | integer | no | `None` | > 0 | Only search this project (ID; see list_projects). Omit to search all projects you can see |
+| `active_only` | boolean | no | `True` |  | Only open work packages (default true); false also searches closed ones |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first result to return |
+| `page_size` | integer | no | `20` | ≥ 1, ≤ 100 | Number of results to return (1-100) |
 
 ### `update_work_package`
 
-Update an existing work package (task) - CRITICAL tool for updating tasks.
-
-This is one of the most important tools for your 12 users to update work items,
-including changing status, assignee, dates, and progress. Only the fields you
-pass are changed.
+Update an existing work package: status, assignee, dates, progress and
+other fields. Only the fields you pass are changed; to empty a field, name
+it in clear. Fields OpenProject changes on its own as a consequence (e.g. a
+type change resetting the status) are listed in the answer.
 
 Note:
 Whether percentage_done can be written depends on the instance's
@@ -284,18 +298,18 @@ it shows "(read-only)" when % Complete can't be written.
 |---|---|---|---|---|---|
 | `work_package_id` | integer | yes |  | > 0 | Work package ID to update |
 | `subject` | string | no | `None` | min length 1, max length 255 | New subject/title |
-| `description` | string | no | `None` |  | New description |
-| `type_id` | integer | no | `None` | > 0 | New type ID |
-| `status_id` | integer | no | `None` | > 0 | New status ID |
-| `priority_id` | integer | no | `None` | > 0 | New priority ID |
-| `assignee_id` | integer | no | `None` | > 0 | New assignee user ID |
+| `description` | string | no | `None` |  | New description (markdown) |
+| `type_id` | integer | no | `None` | > 0 | New type ID (see list_types) |
+| `status_id` | integer | no | `None` | > 0 | New status ID; the workflow decides which statuses are allowed (see get_work_package_allowed_values) |
+| `priority_id` | integer | no | `None` | > 0 | New priority ID (see list_priorities) |
+| `assignee_id` | integer | no | `None` | > 0 | New assignee (user ID; see list_users) |
 | `start_date` | string | no | `None` |  | New start date (YYYY-MM-DD) |
 | `due_date` | string | no | `None` |  | New due date (YYYY-MM-DD) |
 | `percentage_done` | integer | no | `None` | ≥ 0, ≤ 100 | Progress percentage (0-100) |
 | `version_id` | integer | no | `None` | > 0 | Version/milestone ID to assign work package to |
 | `schedule_manually` | boolean | no | `None` |  | Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. |
 | `parent_id` | integer | no | `None` | > 0 | Make it a child of this work package (to remove the parent, use clear=['parent']) |
-| `clear` | array of string | no | `None` |  | Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
+| `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
 | `project_id` | integer | no | `None` | > 0 | Move the work package to this project. The target project must enable the work package's type, and its status and custom fields must be valid there, otherwise OpenProject rejects the move (422). Check first with get_work_package_allowed_values if unsure. |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
 
@@ -303,94 +317,104 @@ it shows "(read-only)" when % Complete can't be written.
 
 ### `list_work_package_children`
 
-List all children of a work package.
+List the direct children of a work package (not grandchildren), a page
+at a time.
+
+To change a work package's parent, use update_work_package (parent_id).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  |  |  |
-| `offset` | integer | no | `0` |  |  |
-| `page_size` | integer | no | `20` |  |  |
+| `work_package_id` | integer | yes |  | > 0 | ID of the parent work package |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first child to show; the footer gives the offset of the next page |
+| `page_size` | integer | no | `20` | ≥ 1 | Number of children to show |
 
 ## Relations
 
 ### `create_work_package_relation`
 
-Create a relation between two work packages.
+Create a relation between two work packages (A = from_id, B = to_id).
 
-Relation types:
-- relates: General association
-- duplicates: Work package A duplicates B
-- blocks: Work package A blocks B
-- precedes: Work package A precedes B (A must finish before B starts)
-- follows: Work package A follows B (B must finish before A starts)
-- includes: Work package A includes B (part-of relationship)
-- requires: Work package A requires B
-- partof: Work package A is part of B
+Relation types, read as "A <type> B":
+- relates: A and B are related (no scheduling effect)
+- duplicates / duplicated: A duplicates B / A is duplicated by B
+- blocks / blocked: A blocks B / A is blocked by B
+- precedes / follows: A finishes before B starts / A starts after B finishes
+(lag adds working days in between)
+- includes / partof: A includes B / A is part of B
+- requires / required: A requires B / A is required by B
+
+Parent/child hierarchy is not a relation: set it with parent_id on
+create_work_package or update_work_package.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `from_id` | integer | yes |  | > 0 | Source work package ID |
-| `to_id` | integer | yes |  | > 0 | Target work package ID |
-| `type` | string | yes |  |  | Relation type (relates, duplicates, blocks, precedes, follows, includes, requires, partof) |
-| `lag` | integer | no | `None` |  | Lag in working days (for precedes/follows) |
-| `description` | string | no | `None` |  | Relation description |
+| `from_id` | integer | yes |  | > 0 | ID of the work package the relation starts from (A in "A <type> B") |
+| `to_id` | integer | yes |  | > 0 | ID of the work package the relation points to (B in "A <type> B") |
+| `type` | string | yes |  | one of `relates`, `duplicates`, `duplicated`, `blocks`, `blocked`, `precedes`, `follows`, `includes`, `partof`, `requires`, `required` | How from_id relates to to_id, read as "from_id <type> to_id"; e.g. "follows": from_id starts after to_id finishes. The tool description lists every type. |
+| `lag` | integer | no | `None` |  | Working days between the predecessor's finish and the successor's start; only meaningful for precedes/follows. Omitted: OpenProject's default (no lag). |
+| `description` | string | no | `None` |  | Free-text note on the relation. Omitted or empty: none. |
 
 ### `delete_work_package_relation`
 
-Delete a work package relation.
+Delete a work package relation. The two work packages are kept.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `relation_id` | integer | yes |  |  |  |
+| `relation_id` | integer | yes |  | > 0 | Relation ID (see list_work_package_relations) |
 
 ### `get_work_package_relation`
 
-Get detailed information about a specific relation.
+Get one relation: its type, both work packages, lag and description.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `relation_id` | integer | yes |  |  |  |
+| `relation_id` | integer | yes |  | > 0 | Relation ID (see list_work_package_relations) |
 
 ### `list_work_package_relations`
 
-List all relations for a work package.
+List the relations of a work package, in both directions.
+
+Shows each relation's ID, type, both work packages, lag and description.
+Parent/child hierarchy is not a relation: see list_work_package_children.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  |  |  |
+| `work_package_id` | integer | yes |  | > 0 | Work package ID; relations from and to it are listed |
 
 ### `update_work_package_relation`
 
-Update a work package relation (modify lag or description).
+Update the lag or description of a work package relation.
+
+At least one of lag and description is required. The type and the two work
+packages cannot be changed: delete the relation and create a new one.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `relation_id` | integer | yes |  | > 0 | Relation ID to update |
-| `lag` | integer | no | `None` |  | New lag in working days |
-| `description` | string | no | `None` |  | New description |
+| `relation_id` | integer | yes |  | > 0 | Relation ID (see list_work_package_relations) |
+| `lag` | integer | no | `None` |  | New lag in working days (precedes/follows only); 0 removes the lag. Omitted: unchanged. |
+| `description` | string | no | `None` |  | New description; "" clears it. Omitted: unchanged. |
 
 ## Time tracking
 
 ### `create_time_entry`
 
-Create a new time entry for a work package.
+Log time on a work package.
 
 Activity IDs differ per instance and project: get the allowed ones with
 list_time_entry_activities(work_package_id=...).
 
-Note:
 Setting user_id requires the authenticated user to hold the "Log time for
 other users" project permission and the target to be a project member;
-otherwise OpenProject returns a 403/422 error (surfaced as a clear message).
+otherwise OpenProject refuses with a permission or validation error.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | Work package ID |
-| `hours` | number | yes |  | > 0 | Hours spent |
-| `spent_on` | string | yes |  |  | Date spent (YYYY-MM-DD) |
+| `work_package_id` | integer | yes |  | > 0 | ID of the work package the time is logged on |
+| `hours` | number | yes |  | > 0 | Hours spent, in decimal hours (1.5 = 1h30) |
+| `spent_on` | string | yes |  |  | Day the time was spent (YYYY-MM-DD) |
 | `activity_id` | integer | yes |  | > 0 | Activity ID; list the allowed ones with list_time_entry_activities(work_package_id=...) |
-| `comment` | string | no | `None` |  | Optional comment |
-| `user_id` | integer | no | `None` | > 0 | Log the time on behalf of this user (defaults to the authenticated user). Requires the 'Log time for other users' project permission; the target user must be a project member. |
+| `comment` | string | no | `None` |  | Free-text comment. Omitted or empty: none. |
+| `user_id` | integer | no | `None` | > 0 | Log the time on behalf of this user (ID; see list_users). Omitted: the authenticated user. Requires the 'Log time for other users' project permission; the target user must be a project member. |
 
 ### `delete_time_entry`
 
@@ -398,106 +422,120 @@ Delete a time entry.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `time_entry_id` | integer | yes |  |  |  |
+| `time_entry_id` | integer | yes |  | > 0 | Time entry ID (see list_time_entries) |
 
 ### `list_time_entries`
 
-List time entries with optional filters.
+List time entries, optionally filtered by work package, user and dates.
+
+The filters combine (all must match). Each entry shows its ID, hours, date,
+work package, user, activity and comment, followed by the total hours.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | no | `None` |  |  |
-| `user_id` | integer | no | `None` |  |  |
-| `from_date` | string | no | `None` |  |  |
-| `to_date` | string | no | `None` |  |  |
+| `work_package_id` | integer | no | `None` | > 0 | Only time logged on this work package (ID). Omitted: any work package. |
+| `user_id` | integer | no | `None` | > 0 | Only time logged by this user (ID; see list_users, or check_permissions for your own). Omitted: any user. |
+| `from_date` | string | no | `None` |  | Only time spent on or after this date (YYYY-MM-DD, inclusive). Omitted: no lower bound. |
+| `to_date` | string | no | `None` |  | Only time spent on or before this date (YYYY-MM-DD, inclusive). Omitted: no upper bound. |
 
 ### `list_time_entry_activities`
 
 List the time entry activities OpenProject allows, with their IDs.
 
 Activities are configured per instance and can be enabled per project, so
-pass the work package (or project) the time will be logged on to get the
-exact list. Use the IDs as activity_id in create_time_entry/update_time_entry.
+pass the work package (or project) the time will be logged on; without
+either, OpenProject usually lists none. Use the IDs as activity_id in
+create_time_entry and update_time_entry.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | no | `None` |  |  |
-| `project_id` | integer | no | `None` |  |  |
+| `work_package_id` | integer | no | `None` | > 0 | Work package the time will be logged on (ID; most precise). Takes precedence over project_id. |
+| `project_id` | integer | no | `None` | > 0 | Project the time will be logged in (ID; see list_projects). Used only when work_package_id is omitted. |
 
 ### `update_time_entry`
 
-Update an existing time entry.
+Update a time entry's hours, date, activity or comment.
+
+At least one field is required. The work package and the user cannot be
+changed here.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `time_entry_id` | integer | yes |  | > 0 | Time entry ID to update |
-| `hours` | number | no | `None` | > 0 | New hours spent |
-| `spent_on` | string | no | `None` |  | New date (YYYY-MM-DD) |
-| `activity_id` | integer | no | `None` | > 0 | New activity ID |
-| `comment` | string | no | `None` |  | New comment |
+| `time_entry_id` | integer | yes |  | > 0 | Time entry ID (see list_time_entries) |
+| `hours` | number | no | `None` | > 0 | New hours spent, in decimal hours (1.5 = 1h30). Omitted: unchanged. |
+| `spent_on` | string | no | `None` |  | New day the time was spent (YYYY-MM-DD). Omitted: unchanged. |
+| `activity_id` | integer | no | `None` | > 0 | New activity ID (see list_time_entry_activities). Omitted: unchanged. |
+| `comment` | string | no | `None` |  | New comment; "" clears it. Omitted: unchanged. |
 
 ## Users and roles
 
 ### `get_role`
 
-Get detailed information about a specific role.
+Get one role: its name and, when OpenProject includes them, up to 10 of its
+permissions.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `role_id` | integer | yes |  |  |  |
+| `role_id` | integer | yes |  | > 0 | Role ID (see list_roles) |
 
 ### `get_user`
 
-Get detailed information about a specific user.
+Get one user: name, email, login, status, admin flag and timestamps.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `user_id` | integer | yes |  |  |  |
+| `user_id` | integer | yes |  | > 0 | User ID (see list_users) |
 
 ### `list_roles`
 
-List available user roles in OpenProject.
+List the roles defined in OpenProject, with their IDs.
+
+Use the IDs as role_ids in create_membership and update_membership.
 
 _No parameters._
 
 ### `list_users`
 
-List users in OpenProject.
+List OpenProject users with their ID, email, login, status and admin flag.
+
+Use the IDs wherever a tool takes a user ID (assignee, time entries,
+memberships). Which users are visible depends on the API key's permissions.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `name` | string | no | `None` |  |  |
-| `status` | string | no | `None` |  |  |
+| `name` | string | no | `None` |  | Only users whose name contains this text. Omitted or empty: any name. |
+| `status` | string | no | `None` | one of `active`, `registered`, `locked`, `invited` | Only users with this account status: active, registered (not yet activated), locked or invited. Omitted: any status. |
 
 ## Memberships
 
 ### `create_membership`
 
-Create a new membership (add user/group to project).
+Add a user or a group to a project with the given roles.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | yes |  | > 0 | Project ID |
-| `role_ids` | array of integer | yes |  |  | Role IDs to give (see list_roles), e.g. [3] |
-| `user_id` | integer | no | `None` | > 0 | User ID (required if group_id not provided) |
-| `group_id` | integer | no | `None` | > 0 | Group ID (required if user_id not provided) |
-| `notification_message` | string | no | `None` |  | Optional notification message |
+| `project_id` | integer | yes |  | > 0 | ID of the project to add the member to |
+| `role_ids` | array of integer | yes |  | at least 1 item(s), each > 0 | Role IDs to give (see list_roles), e.g. [3] |
+| `user_id` | integer | no | `None` | > 0 | ID of the user to add (see list_users). Give exactly one of user_id and group_id. |
+| `group_id` | integer | no | `None` | > 0 | ID of the group to add. Give exactly one of user_id and group_id. |
+| `notification_message` | string | no | `None` |  | Text added to the notification OpenProject sends to the new member. Omit for none. |
 
 ### `delete_membership`
 
-Delete a membership (remove user/group from project).
+Remove a user or group from a project by deleting its membership.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `membership_id` | integer | yes |  |  |  |
+| `membership_id` | integer | yes |  | > 0 | ID of the membership to delete (see list_memberships) |
 
 ### `get_membership`
 
-Get detailed information about a specific membership.
+Get a membership: its project, member (user or group), roles, and when
+it was created and last updated.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `membership_id` | integer | yes |  |  |  |
+| `membership_id` | integer | yes |  | > 0 | Membership ID (see list_memberships) |
 
 ### `list_memberships`
 
@@ -510,155 +548,147 @@ delete_membership), the project with its ID, and the roles.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | no | `None` | > 0 | Only this project's members (project ID) |
-| `user_id` | integer | no | `None` | > 0 | Only the projects this user is a member of |
+| `project_id` | integer | no | `None` | > 0 | Only this project's members (project ID). Omit for all projects. |
+| `user_id` | integer | no | `None` | > 0 | Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group ID works too. Omit for all members. |
 
 ### `update_membership`
 
-Update an existing membership (change roles).
+Change a membership's roles. At least one parameter besides
+membership_id is needed.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `membership_id` | integer | yes |  | > 0 | Membership ID to update |
-| `role_ids` | array of integer | no | `None` |  | The new role IDs; they replace the current roles |
-| `notification_message` | string | no | `None` |  | Optional notification message |
+| `membership_id` | integer | yes |  | > 0 | ID of the membership to update (see list_memberships) |
+| `role_ids` | array of integer | no | `None` | at least 1 item(s), each > 0 | The new role IDs (see list_roles); they replace the current roles. Omit to keep them. |
+| `notification_message` | string | no | `None` |  | Text added to the notification OpenProject sends to the member about the change. Omit for none. |
 
 ## Versions
 
 ### `create_version`
 
-Create a new version/milestone in a project.
+Create a version (milestone, release) in a project.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | yes |  | > 0 | Project ID |
-| `name` | string | yes |  | min length 1, max length 255 | Version name |
-| `description` | string | no | `None` |  | Version description |
-| `start_date` | string | no | `None` |  | Start date (YYYY-MM-DD) |
-| `due_date` | string | no | `None` |  | Due date (YYYY-MM-DD) |
-| `status` | string | no | `None` |  | Status (open, locked, closed) |
+| `project_id` | integer | yes |  | > 0 | ID of the project that defines the version |
+| `name` | string | yes |  | min length 1, max length 255 | Version name, e.g. '1.0' (unique within the project) |
+| `description` | string | no | `None` |  | Version description. Omit for none. |
+| `start_date` | string | no | `None` |  | Start date (YYYY-MM-DD). Omit to leave it unset. |
+| `due_date` | string | no | `None` |  | Due date, i.e. the version's end date (YYYY-MM-DD). Omit to leave it unset. |
+| `status` | string | no | `None` | one of `open`, `locked`, `closed` | open: work packages can be assigned to it; locked: no new assignments; closed: done, no new assignments. Omit for OpenProject's default (open). |
 
 ### `list_versions`
 
-List all versions/milestones in a project.
+List the versions (milestones, releases) available in a project.
+
+Includes versions shared with the project by other projects; each entry
+shows its ID, description, start and end dates, status (open, locked or
+closed) and the project that defines it. The version ID is what
+work-package tools take as version_id.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | yes |  |  |  |
+| `project_id` | integer | yes |  | > 0 | Project ID (see list_projects) |
 
 ## News
 
 ### `create_news`
 
-Create a new news entry for a project.
+Publish a news entry (an announcement) in a project.
 
-This tool creates a news announcement for a project. News entries are visible
-to all project members and can be used for important announcements, updates,
-or milestone notifications.
-
-Required permissions: Administrator or "Manage news" permission in the project
+News entries are visible to the project's members. Needs the "Manage
+news" permission in the project.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | yes |  | > 0 | Project ID |
+| `project_id` | integer | yes |  | > 0 | ID of the project to publish the news in |
 | `title` | string | yes |  | min length 1, max length 255 | News headline |
-| `summary` | string | yes |  | min length 1 | Short summary |
-| `description` | string | yes |  |  | Main content (supports Markdown) |
+| `summary` | string | yes |  | min length 1 | Short summary shown in news lists |
+| `description` | string | yes |  |  | Main content (Markdown) |
 
 ### `delete_news`
 
-Delete a news entry permanently.
+Delete a news entry permanently. This cannot be undone.
 
-WARNING: This action cannot be undone. The news entry will be permanently removed
-from the project.
-
-Required permissions: Administrator or "Manage news" permission in the project
+Needs the "Manage news" permission in the project.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `news_id` | integer | yes |  |  |  |
+| `news_id` | integer | yes |  | > 0 | ID of the news entry to delete (see list_news) |
 
 ### `get_news`
 
-Get detailed information about a specific news entry.
+Get a news entry with its full content.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `news_id` | integer | yes |  |  |  |
+| `news_id` | integer | yes |  | > 0 | News ID (see list_news) |
 
 ### `list_news`
 
-List news entries with filtering and pagination.
+List news entries (project announcements), a page at a time.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | no | `None` |  |  |
-| `sort_by_created` | boolean | no | `True` |  |  |
-| `offset` | integer | no | `0` |  |  |
-| `page_size` | integer | no | `20` |  |  |
+| `project_id` | integer | no | `None` | > 0 | Only this project's news (project ID). Omit for the news of all projects. |
+| `sort_by_created` | boolean | no | `True` |  | Newest first (true, the default); false uses OpenProject's default order |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first entry to show; the footer gives the offset of the next page |
+| `page_size` | integer | no | `20` | ≥ 1 | Number of entries to show |
 
 ### `update_news`
 
-Update an existing news entry.
+Update a news entry. Omitted parameters stay unchanged; at least one
+is needed.
 
-This tool allows you to modify the title, summary, or description of a news entry.
-You only need to provide the fields you want to update.
-
-Required permissions: Administrator or "Manage news" permission in the project
+Needs the "Manage news" permission in the project.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `news_id` | integer | yes |  | > 0 | News ID to update |
+| `news_id` | integer | yes |  | > 0 | ID of the news entry to update (see list_news) |
 | `title` | string | no | `None` | min length 1, max length 255 | New headline |
 | `summary` | string | no | `None` | min length 1 | New summary |
-| `description` | string | no | `None` |  | New content (supports Markdown) |
+| `description` | string | no | `None` |  | New content (Markdown); replaces the current one |
 
 ## Attachments
 
 ### `delete_attachment`
 
-Delete an attachment.
+Delete an attachment permanently. This cannot be undone.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `attachment_id` | integer | yes |  |  |  |
+| `attachment_id` | integer | yes |  | > 0 | ID of the attachment to delete |
 
 ### `download_attachment`
 
 Download an attachment's content.
 
-Behaviour:
-- If ``save_path`` is given, the file is written to disk on the machine the
-server runs on (a directory path is allowed; the attachment's file name is
-appended).
-- Otherwise, text content is returned inline and binary content asks you to
-re-run with ``save_path``.
-
-When the server is reached over HTTP/SSE, ``save_path`` works only inside
-the directory its operator allowed (OP_MCP_FILES_DIR); a relative path is
-relative to it.
+With save_path, the file is written to disk on the machine the server runs
+on. Without it, text content (e.g. .txt, .md, .csv, .json) is returned
+inline; binary content fails with a hint to re-run with save_path.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `attachment_id` | integer | yes |  |  |  |
-| `save_path` | string | no | `None` |  |  |
-| `max_inline_chars` | integer | no | `50000` |  |  |
+| `attachment_id` | integer | yes |  | > 0 | Attachment ID (see list_attachments) |
+| `save_path` | string | no | `None` |  | File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio. Over HTTP/SSE only paths inside the server's OP_MCP_FILES_DIR are allowed; a relative path is relative to it. Omit to get text content inline. |
+| `max_inline_chars` | integer | no | `50000` |  | Inline text longer than this many characters is cut (with a note). Ignored when save_path is given. |
 
 ### `get_attachment`
 
-Get metadata for a single attachment.
+Get an attachment's metadata (not its content; see download_attachment).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `attachment_id` | integer | yes |  |  |  |
+| `attachment_id` | integer | yes |  | > 0 | Attachment ID (see list_attachments) |
 
 ### `list_attachments`
 
-List all attachments of a work package.
+List the attachments of a work package: ID, file name, size in bytes,
+content type, description, author and creation time.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  |  |  |
+| `work_package_id` | integer | yes |  | > 0 | Work package ID |
 
 ### `upload_attachment`
 
@@ -666,10 +696,10 @@ Upload a local file as an attachment to a work package.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | Work package ID |
+| `work_package_id` | integer | yes |  | > 0 | ID of the work package to attach the file to |
 | `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on (absolute, or starting with ~). Over HTTP/SSE only files inside the server's OP_MCP_FILES_DIR are allowed; a relative path is relative to it. |
-| `file_name` | string | no | `None` |  | Override the stored file name (defaults to the local file name) |
-| `description` | string | no | `None` |  | Optional attachment description |
+| `file_name` | string | no | `None` |  | File name to store it under (also used to guess the content type). Omit to use the local file's name. |
+| `description` | string | no | `None` |  | Attachment description. Omit for none. |
 
 ## Sprints and backlog (OpenProject 17.3+)
 
@@ -679,44 +709,44 @@ Get details of a single sprint by ID.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `sprint_id` | integer | yes |  |  |  |
+| `sprint_id` | integer | yes |  | > 0 | Sprint ID (see list_sprints). |
 
 ### `list_backlog_work_packages`
 
-List work packages in the product backlog (not assigned to any sprint).
+List the work packages in a project's product backlog (in no sprint).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | yes |  |  |  |
-| `type_ids` | array of integer | no | `None` |  | Only these types (IDs; see list_types) |
-| `priority_ids` | array of integer | no | `None` |  | Only these priorities (IDs; see list_priorities) |
-| `active_only` | boolean | no | `True` |  |  |
-| `page_size` | integer | no | `50` |  |  |
+| `project_id` | integer | yes |  | > 0 | Project whose backlog to list (ID; see list_projects). |
+| `type_ids` | array of integer | no | `None` | each > 0 | Only these types (IDs; see list_types). Omitted or empty: every type. |
+| `priority_ids` | array of integer | no | `None` | each > 0 | Only these priorities (IDs; see list_priorities). Omitted or empty: every priority. |
+| `active_only` | boolean | no | `True` |  | True: only open work packages (status not closed). False: open and closed. |
+| `page_size` | integer | no | `50` | ≥ 1, ≤ 100 | Maximum work packages to return (1-100). Only the first page is returned; the result says when there are more. |
 
 ### `list_sprint_work_packages`
 
-List work packages assigned to a specific sprint.
+List the work packages assigned to a sprint.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `sprint_id` | integer | yes |  |  |  |
-| `project_id` | integer | no | `None` |  |  |
-| `active_only` | boolean | no | `False` |  |  |
-| `page_size` | integer | no | `50` |  |  |
+| `sprint_id` | integer | yes |  | > 0 | Sprint ID (see list_sprints). |
+| `project_id` | integer | no | `None` | > 0 | Only work packages of this project (ID; see list_projects). Omitted: every project. |
+| `active_only` | boolean | no | `False` |  | True: only open work packages (status not closed). False: open and closed. |
+| `page_size` | integer | no | `50` | ≥ 1, ≤ 100 | Maximum work packages to return (1-100). Only the first page is returned; the result says when there are more. |
 
 ### `list_sprints`
 
-List sprints, optionally scoped to a project.
+List sprints, optionally of one project and with one status.
 
 Requires the Backlogs module (OpenProject 17.3+); projects without it return
 no sprints.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | no | `None` |  |  |
-| `status` | string | no | `None` |  |  |
-| `offset` | integer | no | `0` |  |  |
-| `page_size` | integer | no | `25` |  |  |
+| `project_id` | integer | no | `None` | > 0 | Only sprints of this project (ID; see list_projects). Omitted: every sprint you can see. |
+| `status` | string | no | `None` | one of `in_planning`, `active`, `completed` | Only sprints with this status. Case, spaces and hyphens are ignored ('In planning' = 'in_planning'). Omitted: every status. |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first sprint to return (counted after the status filter); the result says which offset is next. |
+| `page_size` | integer | no | `25` | ≥ 1, ≤ 100 | Maximum sprints to return (1-100). |
 
 ## Reports
 
@@ -724,18 +754,19 @@ no sprints.
 
 Experimental (outside semantic versioning; may change in a minor release). Generate a weekly Agile/Scrum report for a project, in markdown.
 
-The period is from_date to to_date, or, without them, a Monday-Sunday week
-(weeks_ago: 0 = this week, 1 = last week). The report has eight sections:
-general information, executive summary, delivery and backlog movement,
-resources and capacity (hours logged), impediments, quality, next week's
-plan, and sprint health. It is built from the project's work packages,
-members and time entries in the period.
+The period is from_date to to_date (both included), or, without them, a
+Monday-Sunday week (weeks_ago: 0 = this week, 1 = last week). The report
+has eight sections: general information, executive summary, delivery and
+backlog movement, resources and capacity (hours logged), impediments,
+quality, next week's plan, and sprint health. It is built from the
+project's work packages, members and time entries in the period. Its
+headings and labels are in Vietnamese.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | yes |  | > 0 | Project ID to generate report for |
-| `from_date` | string | no | `None` |  | Report start date (YYYY-MM-DD); with to_date |
-| `to_date` | string | no | `None` |  | Report end date (YYYY-MM-DD), included; with from_date |
-| `weeks_ago` | integer | no | `0` | ≥ 0, ≤ 52 | Without from_date/to_date: which Monday-Sunday week (0 = this week, 1 = last week, ...) |
-| `sprint_goal` | string | no | `None` |  | Optional sprint goal text |
-| `team_name` | string | no | `None` |  | Optional team/squad name |
+| `project_id` | integer | yes |  | > 0 | Project to report on (ID; see list_projects). |
+| `from_date` | string | no | `None` |  | First day of the period (YYYY-MM-DD), included. Pass together with to_date; both override weeks_ago. |
+| `to_date` | string | no | `None` |  | Last day of the period (YYYY-MM-DD), included. Pass together with from_date; not before from_date. |
+| `weeks_ago` | integer | no | `0` | ≥ 0, ≤ 52 | Used without from_date/to_date: which Monday-Sunday week, counted back from today (0 = this week, 1 = last week, ...). |
+| `sprint_goal` | string | no | `None` |  | Sprint goal shown in the report header. Omitted: N/A. |
+| `team_name` | string | no | `None` |  | Team or squad name shown in the report header. Omitted: N/A. |

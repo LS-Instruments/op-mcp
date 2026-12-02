@@ -1,5 +1,10 @@
 """Work package hierarchy management tools (parent-child relationships)."""
 
+from typing import Annotated
+
+from pydantic import Field
+
+from openproject_mcp.params import READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.formatting import (
@@ -8,19 +13,27 @@ from openproject_mcp.utils.formatting import (
 from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_work_package_children(
-    work_package_id: int, offset: int = 0, page_size: int = 20
+    work_package_id: Annotated[
+        int, Field(gt=0, description="ID of the parent work package")
+    ],
+    offset: Annotated[
+        int,
+        Field(
+            ge=0,
+            description="0-based index of the first child to show; the footer "
+            "gives the offset of the next page",
+        ),
+    ] = 0,
+    page_size: Annotated[
+        int, Field(ge=1, description="Number of children to show")
+    ] = 20,
 ) -> str:
-    """List all children of a work package.
+    """List the direct children of a work package (not grandchildren), a page
+    at a time.
 
-    Args:
-        work_package_id: ID of the parent work package
-        offset: 0-based index of the first child (default: 0)
-        page_size: Number of results per page (default: 20, max: 100)
-
-    Returns:
-        List of child work packages
+    To change a work package's parent, use update_work_package (parent_id).
     """
     try:
         client = get_client()

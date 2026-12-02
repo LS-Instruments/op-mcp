@@ -8,6 +8,7 @@ the array.
 
 from typing import Annotated, Any
 
+from mcp.types import ToolAnnotations
 from pydantic import BeforeValidator, Field
 
 
@@ -26,3 +27,12 @@ IdList = Annotated[list[Annotated[int, Field(gt=0)]] | None, BeforeValidator(as_
 
 # Names (e.g. API field names); None or [] means "the default".
 NameList = Annotated[list[str] | None, BeforeValidator(as_list)]
+
+
+# Tool annotations (#148): hints for MCP hosts, e.g. to skip a confirmation
+# for a read-only tool or to ask before a destructive one. Per the MCP spec a
+# tool without hints is treated as possibly destructive, so update_* tools
+# (which overwrite fields) carry none.
+READ_ONLY = ToolAnnotations(readOnlyHint=True)
+ADDITIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=False)
+DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True)

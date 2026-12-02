@@ -6,8 +6,10 @@ Version gating of the sprint tools is covered in tests/test_version_detection.py
 import json
 
 import pytest
+from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
+from openproject_mcp.server import mcp
 from openproject_mcp.tools import sprints
 from openproject_mcp.tools.sprints import _format_sprint, _norm_status, _sprint_status
 
@@ -28,9 +30,10 @@ def _sprint(sid, name, status_title, start="2026-09-01", finish="2026-09-14"):
 class _Client:
     """Fake client on a sprint-capable OpenProject, recording its queries."""
 
-    def __init__(self, sprint_list=(), total=None):
+    def __init__(self, sprint_list=(), total=None, paged=False):
         self.sprint_list = list(sprint_list)
         self.total = total
+        self.paged = paged  # serve real pages (offset = 1-based page number)
         self.sprint_queries = []
         self.wp_queries = []
 
@@ -42,7 +45,11 @@ class _Client:
             {"project_id": project_id, "offset": offset, "page_size": page_size}
         )
         total = len(self.sprint_list) if self.total is None else self.total
-        return {"_embedded": {"elements": self.sprint_list}, "total": total}
+        elements = self.sprint_list
+        if self.paged:
+            start = (offset - 1) * page_size
+            elements = elements[start : start + page_size]
+        return {"_embedded": {"elements": elements}, "total": total}
 
     async def get_work_packages(
         self, project_id=None, filters=None, page_size=None, **kwargs
@@ -121,9 +128,47 @@ async def test_list_sprints_filters_status_client_side(use_client):
     assert "Active one" in result
     assert "Planning one" not in result
     assert "(1 shown)" in result
-    assert client.sprint_queries == [
-        {"project_id": 5, "offset": 1, "page_size": 25}
-    ]  # page 1
+    # every sprint is read (100 per page), then filtered
+    assert client.sprint_queries == [{"project_id": 5, "offset": 1, "page_size": 100}]
+
+
+async def test_list_sprints_status_filter_reads_every_page(use_client):
+    """An active sprint on page 2 used to be reported as "No sprints found"."""
+    planning = [_sprint(i, f"Plan {i}", "in_planning") for i in range(1, 151)]
+    client = use_client(
+        sprint_list=[*planning, _sprint(151, "Current", "Active")], paged=True
+    )
+    result = await sprints.list_sprints.fn(status="active")
+    assert "Current" in result
+    assert "(1 shown)" in result
+    assert "Pagination" not in result  # one match: nothing more to page through
+    assert [q["offset"] for q in client.sprint_queries] == [1, 2]
+
+
+async def test_list_sprints_status_filter_pages_over_the_matches(use_client):
+    sprint_list = [
+        _sprint(i, f"S{i}", "active" if i % 2 else "completed") for i in range(1, 11)
+    ]  # actives: S1, S3, S5, S7, S9
+    use_client(sprint_list=sprint_list, paged=True)
+    result = await sprints.list_sprints.fn(status="active", offset=2, page_size=2)
+    assert "**S5**" in result and "**S7**" in result
+    assert "**S1**" not in result and "**S9**" not in result
+    assert "Showing 3-4 of 5 total" in result
+    assert "`offset=4` to see the next page" in result
+
+    past_end = await sprints.list_sprints.fn(status="active", offset=5)
+    assert past_end.startswith("No sprints found for all projects with status")
+    assert "offset 5 is past the end (5 total)" in past_end
+
+
+async def test_list_sprints_status_filter_warns_at_the_cap(use_client, monkeypatch):
+    monkeypatch.setattr(sprints, "_ALL_SPRINTS_CAP", 3)
+    use_client(
+        sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 6)], paged=True
+    )
+    result = await sprints.list_sprints.fn(status="active")
+    assert result.startswith("⚠️ Showing 3 of 5 sprints")
+    assert "(3 shown)" in result
 
 
 async def test_list_sprints_no_match(use_client):
@@ -147,6 +192,7 @@ async def test_list_sprints_pagination_hint(use_client):
     "kwargs,message",
     [
         ({"status": "bogus"}, "Invalid status 'bogus'"),
+        ({"offset": -1}, "offset must be >= 0"),
         ({"page_size": 0}, "page_size must be between 1 and 100"),
         ({"page_size": 101}, "page_size must be between 1 and 100"),
     ],
@@ -196,3 +242,18 @@ async def test_backlog_filter(use_client):
             "page_size": 50,
         }
     ]
+
+
+async def test_list_sprints_status_schema(use_client):
+    """status is an enum in the schema; the old spellings still validate."""
+    tool = (await mcp.get_tools())["list_sprints"]
+    schema = tool.parameters["properties"]["status"]
+    enum = next(option["enum"] for option in schema["anyOf"] if "enum" in option)
+    assert sorted(enum) == ["active", "completed", "in_planning"]
+
+    use_client(sprint_list=[_sprint(1, "Planned", "In planning")])
+    async with Client(mcp) as client:
+        result = await client.call_tool("list_sprints", {"status": "In planning"})
+        assert "Planned" in result.content[0].text
+        with pytest.raises(ToolError):
+            await client.call_tool("list_sprints", {"status": "bogus"})

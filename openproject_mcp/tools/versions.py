@@ -1,23 +1,27 @@
 """Version/milestone management tools."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
+from openproject_mcp.params import ADDITIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.formatting import format_success
 
 
-@mcp.tool(output_schema=None)
-async def list_versions(project_id: int) -> str:
-    """List all versions/milestones in a project.
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def list_versions(
+    project_id: Annotated[
+        int, Field(gt=0, description="Project ID (see list_projects)")
+    ],
+) -> str:
+    """List the versions (milestones, releases) available in a project.
 
-    Args:
-        project_id: The project ID
-
-    Returns:
-        List of versions with their details
+    Includes versions shared with the project by other projects; each entry
+    shows its ID, description, start and end dates, status (open, locked or
+    closed) and the project that defines it. The version ID is what
+    work-package tools take as version_id.
     """
     try:
         client = get_client()
@@ -54,34 +58,47 @@ async def list_versions(project_id: int) -> str:
         raise tool_error(e, f"Failed to list versions: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def create_version(
-    project_id: Annotated[int, Field(description="Project ID", gt=0)],
-    name: Annotated[
-        str, Field(description="Version name", min_length=1, max_length=255)
+    project_id: Annotated[
+        int,
+        Field(description="ID of the project that defines the version", gt=0),
     ],
-    description: Annotated[str | None, Field(description="Version description")] = None,
-    start_date: Annotated[
-        str | None, Field(description="Start date (YYYY-MM-DD)")
+    name: Annotated[
+        str,
+        Field(
+            description="Version name, e.g. '1.0' (unique within the project)",
+            min_length=1,
+            max_length=255,
+        ),
+    ],
+    description: Annotated[
+        str | None, Field(description="Version description. Omit for none.")
     ] = None,
-    due_date: Annotated[str | None, Field(description="Due date (YYYY-MM-DD)")] = None,
+    start_date: Annotated[
+        str | None,
+        Field(description="Start date (YYYY-MM-DD). Omit to leave it unset."),
+    ] = None,
+    due_date: Annotated[
+        str | None,
+        Field(
+            description="Due date, i.e. the version's end date (YYYY-MM-DD). "
+            "Omit to leave it unset."
+        ),
+    ] = None,
     status: Annotated[
-        str | None, Field(description="Status (open, locked, closed)")
+        Literal["open", "locked", "closed"] | None,
+        Field(
+            description="open: work packages can be assigned to it; locked: no "
+            "new assignments; closed: done, no new assignments. Omit for "
+            "OpenProject's default (open)."
+        ),
     ] = None,
 ) -> str:
-    """Create a new version/milestone in a project.
-
-    Returns:
-        Success message with created version details
+    """Create a version (milestone, release) in a project.
 
     Example:
-        {
-            "project_id": 5,
-            "name": "Version 1.0",
-            "description": "First major release",
-            "due_date": "2025-03-31",
-            "status": "open"
-        }
+        {"project_id": 5, "name": "1.0", "due_date": "2026-03-31"}
     """
     try:
         client = get_client()

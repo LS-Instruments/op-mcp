@@ -6,6 +6,7 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp import local_files
+from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import (
     invalid_input,
@@ -69,16 +70,12 @@ def _looks_like_text(file_name: str, content_type: str) -> bool:
     return file_name.lower().endswith(_TEXT_EXTENSIONS)
 
 
-@mcp.tool(output_schema=None)
-async def list_attachments(work_package_id: int) -> str:
-    """List all attachments of a work package.
-
-    Args:
-        work_package_id: The work package ID
-
-    Returns:
-        List of attachments with id, file name, size and type
-    """
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def list_attachments(
+    work_package_id: Annotated[int, Field(gt=0, description="Work package ID")],
+) -> str:
+    """List the attachments of a work package: ID, file name, size in bytes,
+    content type, description, author and creation time."""
     try:
         client = get_client()
         result = await client.list_work_package_attachments(work_package_id)
@@ -99,16 +96,13 @@ async def list_attachments(work_package_id: int) -> str:
         raise tool_error(e, f"Failed to list attachments: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def get_attachment(attachment_id: int) -> str:
-    """Get metadata for a single attachment.
-
-    Args:
-        attachment_id: The attachment ID
-
-    Returns:
-        Attachment details
-    """
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def get_attachment(
+    attachment_id: Annotated[
+        int, Field(gt=0, description="Attachment ID (see list_attachments)")
+    ],
+) -> str:
+    """Get an attachment's metadata (not its content; see download_attachment)."""
     try:
         client = get_client()
         att = await client.get_attachment(attachment_id)
@@ -123,31 +117,33 @@ async def get_attachment(attachment_id: int) -> str:
 
 @mcp.tool(output_schema=None)
 async def download_attachment(
-    attachment_id: int,
-    save_path: str | None = None,
-    max_inline_chars: int = 50000,
+    attachment_id: Annotated[
+        int, Field(gt=0, description="Attachment ID (see list_attachments)")
+    ],
+    save_path: Annotated[
+        str | None,
+        Field(
+            description="File or directory to save the content to, on the "
+            "machine the server runs on. For a directory, the attachment's file "
+            "name is used; an existing file is replaced. ~ is expanded over "
+            "stdio. Over HTTP/SSE only paths inside the server's "
+            "OP_MCP_FILES_DIR are allowed; a relative path is relative to it. "
+            "Omit to get text content inline."
+        ),
+    ] = None,
+    max_inline_chars: Annotated[
+        int,
+        Field(
+            description="Inline text longer than this many characters is cut "
+            "(with a note). Ignored when save_path is given."
+        ),
+    ] = 50000,
 ) -> str:
     """Download an attachment's content.
 
-    Behaviour:
-    - If ``save_path`` is given, the file is written to disk on the machine the
-      server runs on (a directory path is allowed; the attachment's file name is
-      appended).
-    - Otherwise, text content is returned inline and binary content asks you to
-      re-run with ``save_path``.
-
-    When the server is reached over HTTP/SSE, ``save_path`` works only inside
-    the directory its operator allowed (OP_MCP_FILES_DIR); a relative path is
-    relative to it.
-
-    Args:
-        attachment_id: The attachment ID
-        save_path: Optional file or directory path to save the content to
-            (``~`` is expanded to the home directory over stdio)
-        max_inline_chars: Maximum number of characters to return inline for text
-
-    Returns:
-        The saved path, or the inline text content
+    With save_path, the file is written to disk on the machine the server runs
+    on. Without it, text content (e.g. .txt, .md, .csv, .json) is returned
+    inline; binary content fails with a hint to re-run with save_path.
     """
     try:
         client = get_client()
@@ -187,9 +183,11 @@ async def download_attachment(
         raise tool_error(e, f"Failed to download attachment: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def upload_attachment(
-    work_package_id: Annotated[int, Field(description="Work package ID", gt=0)],
+    work_package_id: Annotated[
+        int, Field(description="ID of the work package to attach the file to", gt=0)
+    ],
     file_path: Annotated[
         str,
         Field(
@@ -205,17 +203,16 @@ async def upload_attachment(
     file_name: Annotated[
         str | None,
         Field(
-            description="Override the stored file name (defaults to the local file name)"
+            description="File name to store it under (also used to guess the "
+            "content type). Omit to use the local file's name."
         ),
     ] = None,
     description: Annotated[
-        str | None, Field(description="Optional attachment description")
+        str | None,
+        Field(description="Attachment description. Omit for none."),
     ] = None,
 ) -> str:
     """Upload a local file as an attachment to a work package.
-
-    Returns:
-        Success message with the created attachment details
 
     Example:
         {
@@ -253,16 +250,13 @@ async def upload_attachment(
         raise tool_error(e, f"Failed to upload attachment: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def delete_attachment(attachment_id: int) -> str:
-    """Delete an attachment.
-
-    Args:
-        attachment_id: The attachment ID
-
-    Returns:
-        Success message
-    """
+@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+async def delete_attachment(
+    attachment_id: Annotated[
+        int, Field(gt=0, description="ID of the attachment to delete")
+    ],
+) -> str:
+    """Delete an attachment permanently. This cannot be undone."""
     try:
         client = get_client()
         await client.delete_attachment(attachment_id)

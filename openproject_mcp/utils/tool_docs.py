@@ -89,11 +89,17 @@ def _rules(schema: dict[str, Any]) -> str:
         ("maximum", "≤ {}"),
         ("minLength", "min length {}"),
         ("maxLength", "max length {}"),
+        ("minItems", "at least {} item(s)"),
+        ("maxItems", "at most {} item(s)"),
     ):
         if key in merged:
             rules.append(text.format(merged[key]))
     if "enum" in merged:
         rules.append("one of " + ", ".join(f"`{v}`" for v in merged["enum"]))
+    if isinstance(merged.get("items"), dict):  # constraints on each array item
+        item_rules = _rules(merged["items"])
+        if item_rules:
+            rules.append(f"each {item_rules}")
     return ", ".join(rules)
 
 

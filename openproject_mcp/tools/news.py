@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import news as news_queries
 from openproject_mcp.services.filters import encode
@@ -18,41 +19,37 @@ from openproject_mcp.utils.formatting import (
 )
 from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
-# ============================================================
-# Pydantic Models for Input Validation
-# ============================================================
 
-
-# ============================================================
-# News Tools
-# ============================================================
-
-
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_news(
-    project_id: int | None = None,
-    sort_by_created: bool = True,
-    offset: int = 0,
-    page_size: int = 20,
+    project_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Only this project's news (project ID). Omit for the "
+            "news of all projects.",
+        ),
+    ] = None,
+    sort_by_created: Annotated[
+        bool,
+        Field(
+            description="Newest first (true, the default); false uses "
+            "OpenProject's default order"
+        ),
+    ] = True,
+    offset: Annotated[
+        int,
+        Field(
+            ge=0,
+            description="0-based index of the first entry to show; the footer "
+            "gives the offset of the next page",
+        ),
+    ] = 0,
+    page_size: Annotated[
+        int, Field(ge=1, description="Number of entries to show")
+    ] = 20,
 ) -> str:
-    """List news entries with filtering and pagination.
-
-    Args:
-        project_id: Optional project ID to filter news by project
-        sort_by_created: If True, sort by creation date descending (newest first)
-        offset: 0-based index of the first entry (default: 0)
-        page_size: Number of results per page (default: 20)
-
-    Returns:
-        Formatted list of news entries
-
-    Example:
-        To list news for project #1:
-        {
-            "project_id": 1,
-            "page_size": 10
-        }
-    """
+    """List news entries (project announcements), a page at a time."""
     try:
         client = get_client()
 
@@ -85,32 +82,31 @@ async def list_news(
         raise tool_error(e, f"Failed to list news: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def create_news(
-    project_id: Annotated[int, Field(description="Project ID", gt=0)],
+    project_id: Annotated[
+        int, Field(description="ID of the project to publish the news in", gt=0)
+    ],
     title: Annotated[
         str, Field(description="News headline", min_length=1, max_length=255)
     ],
-    summary: Annotated[str, Field(description="Short summary", min_length=1)],
-    description: Annotated[str, Field(description="Main content (supports Markdown)")],
+    summary: Annotated[
+        str,
+        Field(description="Short summary shown in news lists", min_length=1),
+    ],
+    description: Annotated[str, Field(description="Main content (Markdown)")],
 ) -> str:
-    """Create a new news entry for a project.
+    """Publish a news entry (an announcement) in a project.
 
-    This tool creates a news announcement for a project. News entries are visible
-    to all project members and can be used for important announcements, updates,
-    or milestone notifications.
-
-    Required permissions: Administrator or "Manage news" permission in the project
-
-    Returns:
-        Success message with created news details
+    News entries are visible to the project's members. Needs the "Manage
+    news" permission in the project.
 
     Example:
         {
             "project_id": 1,
-            "title": "Weekly Report Published",
-            "summary": "Week 50 report is now available",
-            "description": "# Weekly Report\\n\\nThe weekly report for week 50 has been completed.\\n\\n**Highlights:**\\n- Feature X completed\\n- Bug fixes deployed"
+            "title": "Release 2.0 shipped",
+            "summary": "Version 2.0 is available",
+            "description": "## Highlights\\n\\n- Faster search\\n- New reports"
         }
     """
     try:
@@ -142,22 +138,11 @@ async def create_news(
         raise tool_error(e, f"Failed to create news: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def get_news(news_id: int) -> str:
-    """Get detailed information about a specific news entry.
-
-    Args:
-        news_id: The news entry ID
-
-    Returns:
-        Detailed news entry information with full content
-
-    Example:
-        To get news entry #5:
-        {
-            "news_id": 5
-        }
-    """
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def get_news(
+    news_id: Annotated[int, Field(gt=0, description="News ID (see list_news)")],
+) -> str:
+    """Get a news entry with its full content."""
     try:
         client = get_client()
 
@@ -173,7 +158,9 @@ async def get_news(news_id: int) -> str:
 
 @mcp.tool(output_schema=None)
 async def update_news(
-    news_id: Annotated[int, Field(description="News ID to update", gt=0)],
+    news_id: Annotated[
+        int, Field(description="ID of the news entry to update (see list_news)", gt=0)
+    ],
     title: Annotated[
         str | None, Field(description="New headline", min_length=1, max_length=255)
     ] = None,
@@ -181,26 +168,14 @@ async def update_news(
         str | None, Field(description="New summary", min_length=1)
     ] = None,
     description: Annotated[
-        str | None, Field(description="New content (supports Markdown)")
+        str | None,
+        Field(description="New content (Markdown); replaces the current one"),
     ] = None,
 ) -> str:
-    """Update an existing news entry.
+    """Update a news entry. Omitted parameters stay unchanged; at least one
+    is needed.
 
-    This tool allows you to modify the title, summary, or description of a news entry.
-    You only need to provide the fields you want to update.
-
-    Required permissions: Administrator or "Manage news" permission in the project
-
-    Returns:
-        Success message with updated news details
-
-    Example:
-        To update only the title and description:
-        {
-            "news_id": 5,
-            "title": "Updated: Weekly Report Published",
-            "description": "# Updated Weekly Report\\n\\nThe report has been updated with new information."
-        }
+    Needs the "Manage news" permission in the project.
     """
     try:
         client = get_client()
@@ -234,26 +209,15 @@ async def update_news(
         raise tool_error(e, f"Failed to update news: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def delete_news(news_id: int) -> str:
-    """Delete a news entry permanently.
+@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+async def delete_news(
+    news_id: Annotated[
+        int, Field(gt=0, description="ID of the news entry to delete (see list_news)")
+    ],
+) -> str:
+    """Delete a news entry permanently. This cannot be undone.
 
-    WARNING: This action cannot be undone. The news entry will be permanently removed
-    from the project.
-
-    Required permissions: Administrator or "Manage news" permission in the project
-
-    Args:
-        news_id: ID of the news entry to delete
-
-    Returns:
-        Success or error message
-
-    Example:
-        To delete news entry #5:
-        {
-            "news_id": 5
-        }
+    Needs the "Manage news" permission in the project.
     """
     try:
         client = get_client()

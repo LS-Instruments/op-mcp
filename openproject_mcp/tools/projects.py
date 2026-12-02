@@ -4,6 +4,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import projects as project_queries
 from openproject_mcp.services.filters import encode
@@ -21,10 +22,22 @@ from openproject_mcp.utils.formatting import (
 )
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_projects(
-    active_only: bool = True,
-    show_hierarchy: bool = False,
+    active_only: Annotated[
+        bool,
+        Field(
+            description="Only active projects (true, the default); false also "
+            "lists archived ones"
+        ),
+    ] = True,
+    show_hierarchy: Annotated[
+        bool,
+        Field(
+            description="Indent subprojects under their parent. A project whose "
+            "parent is not in the list is shown at the top level"
+        ),
+    ] = False,
     name_contains: Annotated[
         str | None,
         Field(
@@ -37,21 +50,13 @@ async def list_projects(
         Field(gt=0, description="Only the direct subprojects of this project (ID)"),
     ] = None,
 ) -> str:
-    """List OpenProject projects, following pagination so none are missed.
+    """List the projects visible to the API key, all of them (not a page).
 
     Each project is shown with its numeric ID and its identifier. Project names
-    are not unique (e.g. "Tasks" vs "CS Tasks"), so check the identifier before
-    using a project, or narrow the list with name_contains.
-
-    Args:
-        active_only: If True, only show active projects (default: True)
-        show_hierarchy: If True, display projects in hierarchical structure (default: False)
-        name_contains: Optional case-insensitive filter on name or identifier
-        parent_id: Only the direct subprojects of this project
-
-    Returns:
-        Formatted list of projects. The header states the total reported by
-        OpenProject and warns if the list had to be truncated.
+    are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
+    before using a project, or narrow the list with name_contains. The filters
+    combine (AND). The header gives the total reported by OpenProject and warns
+    if the list was cut at the safety limit.
     """
     try:
         client = get_client()
@@ -136,7 +141,7 @@ def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> 
     return text
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def get_project(
     project_id: Annotated[
         int | str,
@@ -146,14 +151,8 @@ async def get_project(
         ),
     ],
 ) -> str:
-    """Get detailed information about a specific project.
-
-    Args:
-        project_id: The numeric project ID or the project identifier
-
-    Returns:
-        Detailed project information including description and settings
-    """
+    """Get a project: ID, name, identifier, active, public, description,
+    and when it was created and last updated."""
     try:
         if isinstance(project_id, str):
             project_id = project_id.strip()
@@ -188,43 +187,49 @@ async def get_project(
         raise tool_error(e, f"Failed to get project: {e}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def create_project(
     name: Annotated[
-        str, Field(description="Project name", min_length=1, max_length=255)
+        str,
+        Field(
+            description="Project name (need not be unique)",
+            min_length=1,
+            max_length=255,
+        ),
     ],
     identifier: Annotated[
         str,
         Field(
-            description="Project identifier (lowercase, no spaces)",
+            description="Unique identifier used in URLs: lowercase letters, "
+            "digits, '-' and '_', starting with a letter (e.g. 'new-project')",
             min_length=1,
             max_length=100,
         ),
     ],
-    description: Annotated[str | None, Field(description="Project description")] = None,
+    description: Annotated[
+        str | None,
+        Field(description="Project description (Markdown). Omit for none."),
+    ] = None,
     public: Annotated[
-        bool | None, Field(description="Whether project is public")
+        bool | None,
+        Field(
+            description="Whether the project is public (visible to every user). "
+            "Omit for OpenProject's default."
+        ),
     ] = None,
     parent_id: Annotated[
         int | None,
         Field(
-            description="Create it as a subproject of this (active) project",
+            description="Create it as a subproject of this (active) project (ID). "
+            "Omit for a top-level project.",
             gt=0,
         ),
     ] = None,
 ) -> str:
-    """Create a new project.
-
-    Returns:
-        Success message with created project details
+    """Create a project, optionally as a subproject of another.
 
     Example:
-        {
-            "name": "New Project",
-            "identifier": "new-project",
-            "description": "This is a new project",
-            "public": false
-        }
+        {"name": "New Project", "identifier": "new-project", "public": false}
     """
     try:
         client = get_client()
@@ -270,30 +275,35 @@ async def create_project(
 
 @mcp.tool(output_schema=None)
 async def update_project(
-    project_id: Annotated[int, Field(description="Project ID to update", gt=0)],
+    project_id: Annotated[int, Field(description="ID of the project to update", gt=0)],
     name: Annotated[
         str | None,
         Field(description="New project name", min_length=1, max_length=255),
     ] = None,
     identifier: Annotated[
         str | None,
-        Field(description="New project identifier", min_length=1, max_length=100),
+        Field(
+            description="New identifier (same rules as in create_project). "
+            "Changing it changes the project's URLs.",
+            min_length=1,
+            max_length=100,
+        ),
     ] = None,
     description: Annotated[
-        str | None, Field(description="New project description")
+        str | None,
+        Field(description="New description (Markdown); replaces the current one"),
     ] = None,
     public: Annotated[
-        bool | None, Field(description="Whether project is public")
+        bool | None,
+        Field(description="Whether the project is public (visible to every user)"),
     ] = None,
     parent_id: Annotated[
-        int | None, Field(description="New parent project ID", gt=0)
+        int | None,
+        Field(description="Move it under this parent project (ID)", gt=0),
     ] = None,
 ) -> str:
-    """Update an existing project.
-
-    Returns:
-        Success message with updated project details
-    """
+    """Update a project. Omitted parameters stay unchanged; at least one is
+    needed."""
     try:
         client = get_client()
 
@@ -327,15 +337,14 @@ async def update_project(
         raise tool_error(e, f"Failed to update project: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def delete_project(project_id: int) -> str:
-    """Delete a project.
+@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+async def delete_project(
+    project_id: Annotated[int, Field(gt=0, description="ID of the project to delete")],
+) -> str:
+    """Delete a project permanently, with its work packages and subprojects.
 
-    Args:
-        project_id: ID of the project to delete
-
-    Returns:
-        Success or error message
+    This cannot be undone. OpenProject may finish the deletion in the
+    background.
     """
     try:
         client = get_client()

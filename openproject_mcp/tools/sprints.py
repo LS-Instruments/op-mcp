@@ -6,26 +6,43 @@ intentionally not surfaced: OpenProject 17.5 does not expose them through the
 API v3 (no storyPoints attribute or filter), so any total would be meaningless.
 """
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, get_args
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from openproject_mcp import compat
-from openproject_mcp.params import IdList
+from openproject_mcp.params import READ_ONLY, IdList
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import UNAVAILABLE, failure, invalid_input, tool_error
 from openproject_mcp.utils.formatting import format_work_package_list
-from openproject_mcp.utils.paging import fetch_window, pagination_footer
+from openproject_mcp.utils.paging import (
+    fetch_window,
+    pagination_footer,
+    truncation_warning,
+)
 
+SprintStatus = Literal["in_planning", "active", "completed"]
 _STATUS_ICONS = {"in_planning": "📋", "active": "🟢", "completed": "✅"}
-_VALID_STATUS = set(_STATUS_ICONS)
+_VALID_STATUS = set(get_args(SprintStatus))
+
+# Filtering by status reads every sprint, up to this many: the sprint status
+# is a link, not an attribute, and no API filter for it is known (none is
+# recorded in the contract fixtures), so it is filtered here.
+_ALL_SPRINTS_CAP = 1000
+_ALL_SPRINTS_PAGE = 100
 
 
-def _norm_status(value: str) -> str:
+def _norm_status(value: str | None) -> str:
     """Normalise a status label to the enum form ('In planning' -> 'in_planning')."""
     return (value or "").strip().lower().replace(" ", "_").replace("-", "_")
+
+
+def _status_arg(value: Any) -> Any:
+    """Schema validation: accept the spellings _norm_status accepts ('Active',
+    'In planning', 'in-planning') for the enum values."""
+    return _norm_status(value) if isinstance(value, str) else value
 
 
 def _sprint_status(sprint: dict[str, Any]) -> str:
@@ -58,14 +75,71 @@ def _format_sprint(sprint: dict[str, Any]) -> str:
     return text
 
 
-@mcp.tool(output_schema=None)
+async def _all_sprints(client: Any, project_id: int | None) -> dict[str, Any]:
+    """Every sprint (up to _ALL_SPRINTS_CAP), following the API's pagination.
+
+    Returns a collection dict: ``_embedded.elements``, ``total`` (the API's
+    count) and ``count`` (fetched; lower than total only at the cap).
+    """
+    sprints: list[dict[str, Any]] = []
+    seen: set[Any] = set()
+    total: int | None = None
+    page = 1  # OpenProject's offset is a 1-based page number
+    while True:
+        result = await client.get_sprints(
+            project_id=project_id, offset=page, page_size=_ALL_SPRINTS_PAGE
+        )
+        batch = (result.get("_embedded") or {}).get("elements") or []
+        if total is None:
+            total = result.get("total", len(batch))
+        new = [s for s in batch if s.get("id") is None or s.get("id") not in seen]
+        seen.update(s.get("id") for s in new if s.get("id") is not None)
+        sprints.extend(new)
+        # Stop on an empty page, a page with nothing new (offset ignored), or
+        # once the collection or the cap is reached.
+        if not new or len(sprints) >= min(total, _ALL_SPRINTS_CAP):
+            break
+        page += 1
+    sprints = sprints[:_ALL_SPRINTS_CAP]
+    return {
+        "_embedded": {"elements": sprints},
+        "total": max(total or 0, len(sprints)),
+        "count": len(sprints),
+    }
+
+
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_sprints(
-    project_id: int | None = None,
-    status: str | None = None,
-    offset: int = 0,
-    page_size: int = 25,
+    project_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Only sprints of this project (ID; see list_projects). "
+            "Omitted: every sprint you can see.",
+        ),
+    ] = None,
+    status: Annotated[
+        SprintStatus | None,
+        BeforeValidator(_status_arg),
+        Field(
+            description="Only sprints with this status. Case, spaces and "
+            "hyphens are ignored ('In planning' = 'in_planning'). Omitted: "
+            "every status.",
+        ),
+    ] = None,
+    offset: Annotated[
+        int,
+        Field(
+            ge=0,
+            description="0-based index of the first sprint to return (counted "
+            "after the status filter); the result says which offset is next.",
+        ),
+    ] = 0,
+    page_size: Annotated[
+        int, Field(ge=1, le=100, description="Maximum sprints to return (1-100).")
+    ] = 25,
 ) -> str:
-    """List sprints, optionally scoped to a project.
+    """List sprints, optionally of one project and with one status.
 
     Requires the Backlogs module (OpenProject 17.3+); projects without it return
     no sprints.
@@ -73,7 +147,8 @@ async def list_sprints(
     Args:
         project_id: Optional project ID. If omitted, lists all visible sprints.
         status: Optional status filter: 'in_planning', 'active', or 'completed'.
-        offset: 0-based index of the first sprint (default: 0).
+        offset: 0-based index of the first sprint, after the status filter
+            (default: 0).
         page_size: Results per page (default: 25, max: 100).
 
     Returns:
@@ -87,45 +162,56 @@ async def list_sprints(
         if status is not None and _norm_status(status) not in _VALID_STATUS:
             allowed = ", ".join(sorted(_VALID_STATUS))
             raise invalid_input(f"Invalid status '{status}'. Must be one of: {allowed}")
+        if offset < 0:
+            raise invalid_input("offset must be >= 0")
         if page_size < 1 or page_size > 100:
             raise invalid_input("page_size must be between 1 and 100")
 
         client = get_client()
         await compat.require(client, "sprints")
-        result = await fetch_window(
-            lambda page, size: client.get_sprints(
-                project_id=project_id, offset=page, page_size=size
-            ),
-            offset,
-            page_size,
-        )
-        sprints = result.get("_embedded", {}).get("elements", [])
-        page_count = len(sprints)  # before the client-side status filter
-
-        # Status is filtered client-side (the API models it via _links.status).
-        if status is not None:
+        warning = ""
+        if status is None:
+            result = await fetch_window(
+                lambda page, size: client.get_sprints(
+                    project_id=project_id, offset=page, page_size=size
+                ),
+                offset,
+                page_size,
+            )
+            sprints = result.get("_embedded", {}).get("elements", [])
+            total = result.get("total", len(sprints))
+        else:
+            # No server-side status filter for sprints (see _ALL_SPRINTS_CAP):
+            # read them all, filter, then cut the requested window. Filtering
+            # one fetched page missed the matches on the other pages.
+            everything = await _all_sprints(client, project_id)
             wanted = _norm_status(status)
-            sprints = [s for s in sprints if _sprint_status(s) == wanted]
+            matching = [
+                s
+                for s in everything["_embedded"]["elements"]
+                if _sprint_status(s) == wanted
+            ]
+            sprints = matching[offset : offset + page_size]
+            total = len(matching)
+            warning = truncation_warning(
+                everything, "sprints", "Sprints past the limit were not searched."
+            )
 
-        total = result.get("total", len(sprints))
-
+        footer = pagination_footer(offset, len(sprints), total)
         if not sprints:
             scope = f"project #{project_id}" if project_id else "all projects"
             note = f" with status '{status}'" if status else ""
-            return f"No sprints found for {scope}{note}."
+            return f"{warning}No sprints found for {scope}{note}.{footer}"
 
         scope_label = f"Project #{project_id}" if project_id else "All Projects"
         status_label = f" ({status})" if status else ""
         text = (
-            f"🏃 **Sprints — {scope_label}{status_label}** ({len(sprints)} shown)\n\n"
+            f"{warning}🏃 **Sprints — {scope_label}{status_label}** "
+            f"({len(sprints)} shown)\n\n"
         )
         for sprint in sprints:
             text += _format_sprint(sprint) + "\n"
-
-        if not status:
-            text += pagination_footer(offset, page_count, total)
-
-        return text
+        return text + footer
 
     except compat.FeatureUnavailable as e:
         raise tool_error(e, str(e)) from e
@@ -135,12 +221,14 @@ async def list_sprints(
         raise tool_error(e, f"Failed to list sprints: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def get_sprint(sprint_id: int) -> str:
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def get_sprint(
+    sprint_id: Annotated[int, Field(gt=0, description="Sprint ID (see list_sprints).")],
+) -> str:
     """Get details of a single sprint by ID.
 
     Args:
-        sprint_id: The sprint ID.
+        sprint_id: Sprint ID (see list_sprints).
 
     Returns:
         Full sprint details including status, dates, and project.
@@ -164,20 +252,42 @@ async def get_sprint(sprint_id: int) -> str:
         raise tool_error(e, f"Failed to get sprint #{sprint_id}: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_sprint_work_packages(
-    sprint_id: int,
-    project_id: int | None = None,
-    active_only: bool = False,
-    page_size: int = 50,
+    sprint_id: Annotated[int, Field(gt=0, description="Sprint ID (see list_sprints).")],
+    project_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Only work packages of this project (ID; see "
+            "list_projects). Omitted: every project.",
+        ),
+    ] = None,
+    active_only: Annotated[
+        bool,
+        Field(
+            description="True: only open work packages (status not closed). "
+            "False: open and closed."
+        ),
+    ] = False,
+    page_size: Annotated[
+        int,
+        Field(
+            ge=1,
+            le=100,
+            description="Maximum work packages to return (1-100). Only the "
+            "first page is returned; the result says when there are more.",
+        ),
+    ] = 50,
 ) -> str:
-    """List work packages assigned to a specific sprint.
+    """List the work packages assigned to a sprint.
 
     Args:
-        sprint_id: The sprint ID.
+        sprint_id: Sprint ID (see list_sprints).
         project_id: Optional project ID to narrow the search.
-        active_only: If True, only open (non-closed) work packages.
-        page_size: Results per page (default: 50, max: 100).
+        active_only: If True, only open (non-closed) work packages
+            (default: False).
+        page_size: Maximum work packages returned (default: 50, max: 100).
 
     Returns:
         Formatted list of the sprint's work packages.
@@ -215,26 +325,53 @@ async def list_sprint_work_packages(
         raise tool_error(e, f"Failed to list sprint work packages: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_backlog_work_packages(
-    project_id: int,
+    project_id: Annotated[
+        int,
+        Field(
+            gt=0, description="Project whose backlog to list (ID; see list_projects)."
+        ),
+    ],
     type_ids: Annotated[
-        IdList, Field(description="Only these types (IDs; see list_types)")
+        IdList,
+        Field(
+            description="Only these types (IDs; see list_types). Omitted or "
+            "empty: every type."
+        ),
     ] = None,
     priority_ids: Annotated[
-        IdList, Field(description="Only these priorities (IDs; see list_priorities)")
+        IdList,
+        Field(
+            description="Only these priorities (IDs; see list_priorities). "
+            "Omitted or empty: every priority."
+        ),
     ] = None,
-    active_only: bool = True,
-    page_size: int = 50,
+    active_only: Annotated[
+        bool,
+        Field(
+            description="True: only open work packages (status not closed). "
+            "False: open and closed."
+        ),
+    ] = True,
+    page_size: Annotated[
+        int,
+        Field(
+            ge=1,
+            le=100,
+            description="Maximum work packages to return (1-100). Only the "
+            "first page is returned; the result says when there are more.",
+        ),
+    ] = 50,
 ) -> str:
-    """List work packages in the product backlog (not assigned to any sprint).
+    """List the work packages in a project's product backlog (in no sprint).
 
     Args:
         project_id: Project ID to list the backlog for.
-        type_ids: Type IDs, as a list (e.g. [3, 4])
-        priority_ids: Priority IDs, as a list (e.g. [3, 4])
+        type_ids: Type IDs, as a list (e.g. [3, 4]).
+        priority_ids: Priority IDs, as a list (e.g. [3, 4]).
         active_only: If True, only open work packages (default: True).
-        page_size: Results per page (default: 50, max: 100).
+        page_size: Maximum work packages returned (default: 50, max: 100).
 
     Returns:
         Formatted backlog list (work packages with no sprint).

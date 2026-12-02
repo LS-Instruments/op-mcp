@@ -6,6 +6,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp.params import READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import reports as report_queries
 from openproject_mcp.services.filters import encode
@@ -214,46 +215,59 @@ async def _generate_weekly_report_impl(
         raise tool_error(e, f"Failed to generate weekly report: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, tags={"experimental"})
+@mcp.tool(output_schema=None, tags={"experimental"}, annotations=READ_ONLY)
 async def generate_weekly_report(
     project_id: Annotated[
-        int, Field(description="Project ID to generate report for", gt=0)
+        int,
+        Field(description="Project to report on (ID; see list_projects).", gt=0),
     ],
     from_date: Annotated[
         str | None,
-        Field(description="Report start date (YYYY-MM-DD); with to_date"),
+        Field(
+            description="First day of the period (YYYY-MM-DD), included. Pass "
+            "together with to_date; both override weeks_ago."
+        ),
     ] = None,
     to_date: Annotated[
         str | None,
-        Field(description="Report end date (YYYY-MM-DD), included; with from_date"),
+        Field(
+            description="Last day of the period (YYYY-MM-DD), included. Pass "
+            "together with from_date; not before from_date."
+        ),
     ] = None,
     weeks_ago: Annotated[
         int,
         Field(
             ge=0,
             le=52,
-            description="Without from_date/to_date: which Monday-Sunday week "
-            "(0 = this week, 1 = last week, ...)",
+            description="Used without from_date/to_date: which Monday-Sunday "
+            "week, counted back from today (0 = this week, 1 = last week, ...).",
         ),
     ] = 0,
     sprint_goal: Annotated[
-        str | None, Field(description="Optional sprint goal text")
+        str | None,
+        Field(description="Sprint goal shown in the report header. Omitted: N/A."),
     ] = None,
     team_name: Annotated[
-        str | None, Field(description="Optional team/squad name")
+        str | None,
+        Field(
+            description="Team or squad name shown in the report header. Omitted: N/A."
+        ),
     ] = None,
 ) -> str:
     """Experimental (outside semantic versioning; may change in a minor release). Generate a weekly Agile/Scrum report for a project, in markdown.
 
-    The period is from_date to to_date, or, without them, a Monday-Sunday week
-    (weeks_ago: 0 = this week, 1 = last week). The report has eight sections:
-    general information, executive summary, delivery and backlog movement,
-    resources and capacity (hours logged), impediments, quality, next week's
-    plan, and sprint health. It is built from the project's work packages,
-    members and time entries in the period.
+    The period is from_date to to_date (both included), or, without them, a
+    Monday-Sunday week (weeks_ago: 0 = this week, 1 = last week). The report
+    has eight sections: general information, executive summary, delivery and
+    backlog movement, resources and capacity (hours logged), impediments,
+    quality, next week's plan, and sprint health. It is built from the
+    project's work packages, members and time entries in the period. Its
+    headings and labels are in Vietnamese.
 
-    Example:
-        {"project_id": 5, "weeks_ago": 1, "team_name": "Backend Team Alpha"}
+    Examples:
+        Last week: {"project_id": 5, "weeks_ago": 1, "team_name": "Backend"}
+        A period: {"project_id": 5, "from_date": "2026-01-05", "to_date": "2026-01-16"}
     """
     if (from_date is None) != (to_date is None):
         raise invalid_input("Pass both from_date and to_date, or neither")

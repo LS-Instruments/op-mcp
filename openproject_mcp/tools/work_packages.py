@@ -1,4 +1,5 @@
-"""Work package management tools - Priority CRITICAL tools for 12 users."""
+"""Work package tools: find, read, create, update and delete work packages,
+comment on them, and list the types, statuses and priorities they use."""
 
 import contextlib
 from collections.abc import Callable, Mapping
@@ -9,7 +10,14 @@ from pydantic import Field
 
 from openproject_mcp.api.types import WorkPackage
 from openproject_mcp.client import ValidationError
-from openproject_mcp.params import IdList, NameList, as_list
+from openproject_mcp.params import (
+    ADDITIVE,
+    DESTRUCTIVE,
+    READ_ONLY,
+    IdList,
+    NameList,
+    as_list,
+)
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
@@ -73,13 +81,39 @@ _CLEARED_KEYS: dict[str, str] = {
 }
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_work_packages(
-    project_id: int | None = None,
-    assignee_id: int | None = None,
-    active_only: bool = True,
-    offset: int = 0,
-    page_size: int = 20,
+    project_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Only work packages of this project (ID; see "
+            "list_projects). Omit for all projects you can see",
+        ),
+    ] = None,
+    assignee_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Only work assigned to this user (ID; see list_users). "
+            "Ignored when unassigned_only is set",
+        ),
+    ] = None,
+    active_only: Annotated[
+        bool,
+        Field(
+            description="Only open work packages (default true); false includes "
+            "closed ones. Ignored when status_ids or overdue_only is set",
+        ),
+    ] = True,
+    offset: Annotated[
+        int,
+        Field(ge=0, description="0-based index of the first result to return"),
+    ] = 0,
+    page_size: Annotated[
+        int,
+        Field(ge=1, le=100, description="Number of results to return (1-100)"),
+    ] = 20,
     # Multi-value filters: lists of IDs
     priority_ids: Annotated[
         IdList, Field(description="Only these priorities (IDs; see list_priorities)")
@@ -90,14 +124,29 @@ async def list_work_packages(
     status_ids: Annotated[
         IdList,
         Field(
-            description="Only these statuses (IDs; see list_statuses). Overrides active_only and overdue_only"
+            description="Only these statuses (IDs; see list_statuses). Replaces "
+            "active_only and the open-only condition of overdue_only"
         ),
     ] = None,
     version_ids: Annotated[
         IdList, Field(description="Only these versions (IDs; see list_versions)")
     ] = None,
-    due_before: str | None = None,
-    due_after: str | None = None,
+    due_before: Annotated[
+        str | None,
+        Field(
+            description="Due on or before this date (YYYY-MM-DD, inclusive). "
+            "Combines with due_after into a range; ignored when overdue_only or "
+            "due_within_days is set",
+        ),
+    ] = None,
+    due_after: Annotated[
+        str | None,
+        Field(
+            description="Due on or after this date (YYYY-MM-DD, inclusive). "
+            "Combines with due_before into a range; ignored when overdue_only "
+            "or due_within_days is set",
+        ),
+    ] = None,
     due_within_days: Annotated[
         int | None,
         Field(
@@ -107,19 +156,80 @@ async def list_work_packages(
             "(0 = due today). Ignored when overdue_only is set",
         ),
     ] = None,
-    created_after: str | None = None,
+    created_after: Annotated[
+        str | None,
+        Field(
+            description="Created on or after this date (YYYY-MM-DD, inclusive). "
+            "Ignored when created_within_days is set",
+        ),
+    ] = None,
     created_within_days: Annotated[
         int | None,
-        Field(ge=1, le=365, description="Created in the last this many days"),
+        Field(
+            ge=1,
+            le=365,
+            description="Created in the last this many days. Takes precedence "
+            "over created_after",
+        ),
     ] = None,
-    updated_after: str | None = None,
-    unassigned_only: bool = False,
-    overdue_only: bool = False,
-    percentage_done_min: int | None = None,
-    percentage_done_max: int | None = None,
-    author_id: int | None = None,
-    parent_id: int | None = None,
-    no_parent_only: bool = False,
+    updated_after: Annotated[
+        str | None,
+        Field(description="Updated on or after this date (YYYY-MM-DD, inclusive)"),
+    ] = None,
+    unassigned_only: Annotated[
+        bool,
+        Field(
+            description="Only work nobody is assigned to. Takes precedence over "
+            "assignee_id",
+        ),
+    ] = False,
+    overdue_only: Annotated[
+        bool,
+        Field(
+            description="Only open work due before today; the list shows the "
+            "days overdue. Takes precedence over due_within_days, due_before and "
+            "due_after; status_ids, if given, replaces its open-only condition",
+        ),
+    ] = False,
+    percentage_done_min: Annotated[
+        int | None,
+        Field(
+            ge=0,
+            le=100,
+            description="At least this % complete (0-100, inclusive)",
+        ),
+    ] = None,
+    percentage_done_max: Annotated[
+        int | None,
+        Field(
+            ge=0,
+            le=100,
+            description="At most this % complete (0-100, inclusive); not below "
+            "percentage_done_min",
+        ),
+    ] = None,
+    author_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Only work created by this user (ID; see list_users)",
+        ),
+    ] = None,
+    parent_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Only the direct children of this work package (ID). "
+            "Ignored when no_parent_only is set",
+        ),
+    ] = None,
+    no_parent_only: Annotated[
+        bool,
+        Field(
+            description="Only top-level work packages (without a parent). Takes "
+            "precedence over parent_id",
+        ),
+    ] = False,
     sort_by: Annotated[
         SortBy | None,
         Field(
@@ -143,12 +253,14 @@ async def list_work_packages(
         project_id: Only this project (ID)
         assignee_id: Only work assigned to this user (ignored with unassigned_only)
         active_only: Only open work packages (default); ignored with status_ids
+            or overdue_only
         offset: 0-based index of the first result (default 0)
         page_size: Results per page (default 20, at most 100)
-        priority_ids: Priority IDs, as a list (e.g. [8, 9])
+        priority_ids: Priority IDs, as a list
         type_ids: Type IDs, as a list
-        status_ids: Status IDs, as a list (overrides active_only and overdue_only)
-        version_ids: Version/sprint IDs, as a list
+        status_ids: Status IDs, as a list (replaces active_only, and the
+            open-only condition of overdue_only)
+        version_ids: Version IDs, as a list
         due_before: Due on or before this date (YYYY-MM-DD)
         due_after: Due on or after this date (YYYY-MM-DD)
         due_within_days: Due from today up to N days ahead (0 = today)
@@ -163,6 +275,9 @@ async def list_work_packages(
         parent_id: Only children of this work package
         no_parent_only: Only top-level work packages
         sort_by: Order, e.g. "-priority" or "due_date" (see the parameter)
+
+    Date filters take precedence in this order: overdue_only, then
+    due_within_days, then due_before/due_after.
 
     Examples:
         Overdue work in project 5, most overdue first:
@@ -254,39 +369,62 @@ async def list_work_packages(
         raise tool_error(e, f"Failed to list work packages: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def search_work_packages(
-    query: str,
-    project_id: int | None = None,
-    active_only: bool = True,
-    offset: int = 0,
-    page_size: int = 20,
+    query: Annotated[
+        str,
+        Field(
+            min_length=1,
+            description="Text the subject contains, or a work package ID; "
+            "surrounding spaces are ignored",
+        ),
+    ],
+    project_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Only search this project (ID; see list_projects). Omit "
+            "to search all projects you can see",
+        ),
+    ] = None,
+    active_only: Annotated[
+        bool,
+        Field(
+            description="Only open work packages (default true); false also "
+            "searches closed ones",
+        ),
+    ] = True,
+    offset: Annotated[
+        int,
+        Field(ge=0, description="0-based index of the first result to return"),
+    ] = 0,
+    page_size: Annotated[
+        int,
+        Field(ge=1, le=100, description="Number of results to return (1-100)"),
+    ] = 20,
 ) -> str:
-    """Search work packages by subject or ID - Fast search without pagination.
+    """Search work packages by subject text or ID.
 
-    This tool provides quick search functionality using OpenProject's server-side filtering.
-    Use this when you need to find specific tasks by name or ID instead of listing all tasks.
+    The search runs on the OpenProject server: a work package matches when its
+    subject contains the query or its ID equals it. Use it to find a work
+    package by name or number; use list_work_packages to filter by status,
+    assignee, dates and so on. Results are paged: offset/page_size.
 
     Args:
-        query: Search text to match against work package subject or ID
-        project_id: Optional project ID to limit search to a specific project
-        active_only: If True, only search open work packages (default: True)
+        query: Text to match against the subject or ID
+        project_id: Only search this project (ID)
+        active_only: Only open work packages (default: True)
         offset: 0-based index of the first result (default: 0)
         page_size: Number of results per page (default: 20, max: 100)
 
     Returns:
         Formatted list of matching work packages
 
-    Example:
-        To search for tasks containing "login":
-        {
-            "query": "login"
-        }
-
-        To search by work package ID:
-        {
-            "query": "123"
-        }
+    Examples:
+        Work packages whose subject contains "login":
+            {"query": "login"}
+        By ID:
+            {"query": "123"}
     """
     try:
         client = get_client()
@@ -334,47 +472,62 @@ async def search_work_packages(
         raise tool_error(e, f"Failed to search work packages: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def create_work_package(
     project_id: Annotated[
-        int, Field(gt=0, description="Project ID where work package will be created")
+        int,
+        Field(
+            gt=0,
+            description="Project to create it in (ID; see list_projects)",
+        ),
     ],
     subject: Annotated[
         str,
         Field(min_length=1, max_length=255, description="Work package title/subject"),
     ],
     type_id: Annotated[
-        int, Field(gt=0, description="Type ID (use list_types to see available types)")
+        int,
+        Field(
+            gt=0,
+            description="Type ID (see list_types with this project_id for the "
+            "types enabled in the project)",
+        ),
     ],
     description: Annotated[
-        str | None, Field(description="Detailed description in raw format")
+        str | None, Field(description="Description text (markdown)")
     ] = None,
     start_date: Annotated[
-        str | None, Field(description="Start date in ISO format (YYYY-MM-DD)")
+        str | None, Field(description="Start date (YYYY-MM-DD)")
     ] = None,
-    due_date: Annotated[
-        str | None, Field(description="Due date in ISO format (YYYY-MM-DD)")
-    ] = None,
+    due_date: Annotated[str | None, Field(description="Due date (YYYY-MM-DD)")] = None,
     assignee_id: Annotated[
-        int | None, Field(gt=0, description="Assignee user ID")
+        int | None, Field(gt=0, description="Assignee (user ID; see list_users)")
     ] = None,
     status_id: Annotated[
         int | None,
         Field(
             gt=0,
-            description="Status to set after creating it (OpenProject creates "
-            "work in its type's default status); if the workflow doesn't allow "
-            "it, the work package is still created and the answer says so",
+            description="Status to set after creating it (ID; see "
+            "list_statuses). OpenProject creates work in its type's default "
+            "status; if the workflow doesn't allow this one, the work package "
+            "is still created and the answer says so",
         ),
     ] = None,
-    priority_id: Annotated[int | None, Field(gt=0, description="Priority ID")] = None,
+    priority_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Priority ID (see list_priorities); omitted: the "
+            "default priority",
+        ),
+    ] = None,
     version_id: Annotated[
         int | None,
-        Field(gt=0, description="Version/milestone ID to assign work package to"),
+        Field(gt=0, description="Version to assign it to (ID; see list_versions)"),
     ] = None,
     parent_id: Annotated[
         int | None,
-        Field(gt=0, description="Create it as a child of this work package"),
+        Field(gt=0, description="Create it as a child of this work package (ID)"),
     ] = None,
     custom_fields: Annotated[
         dict[str, Any] | None,
@@ -387,21 +540,24 @@ async def create_work_package(
         ),
     ] = None,
 ) -> str:
-    """Create a new work package (task) - CRITICAL tool for creating tasks.
+    """Create a work package (task, bug, feature, ...) in a project.
 
-    This is one of the most important tools for your 12 users to create new work items.
+    Only project_id, subject and type_id are required; the other fields are
+    left empty or at OpenProject's defaults when omitted.
 
     Args:
-        project_id: Project where the work package will be created.
-        subject: Work package title/subject.
-        type_id: Type ID (use list_types to see available types).
-        description: Detailed description in raw format.
+        project_id: Project to create it in.
+        subject: Title.
+        type_id: Type ID (see list_types).
+        description: Description (markdown).
         start_date: Start date (YYYY-MM-DD).
         due_date: Due date (YYYY-MM-DD).
         assignee_id: Assignee user ID.
-        status_id: Status to set right after creating it (see the parameter)
+        status_id: Status to set right after creating it (see the parameter).
         priority_id: Priority ID.
-        version_id: Version/milestone ID.
+        version_id: Version ID.
+        parent_id: Parent work package ID.
+        custom_fields: Custom field values (see the parameter).
 
     Returns:
         Success message with created work package ID and details
@@ -497,14 +653,26 @@ async def update_work_package(
         str | None,
         Field(min_length=1, max_length=255, description="New subject/title"),
     ] = None,
-    description: Annotated[str | None, Field(description="New description")] = None,
-    type_id: Annotated[int | None, Field(gt=0, description="New type ID")] = None,
-    status_id: Annotated[int | None, Field(gt=0, description="New status ID")] = None,
+    description: Annotated[
+        str | None, Field(description="New description (markdown)")
+    ] = None,
+    type_id: Annotated[
+        int | None, Field(gt=0, description="New type ID (see list_types)")
+    ] = None,
+    status_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="New status ID; the workflow decides which statuses are "
+            "allowed (see get_work_package_allowed_values)",
+        ),
+    ] = None,
     priority_id: Annotated[
-        int | None, Field(gt=0, description="New priority ID")
+        int | None, Field(gt=0, description="New priority ID (see list_priorities)")
     ] = None,
     assignee_id: Annotated[
-        int | None, Field(gt=0, description="New assignee user ID")
+        int | None,
+        Field(gt=0, description="New assignee (user ID; see list_users)"),
     ] = None,
     start_date: Annotated[
         str | None, Field(description="New start date (YYYY-MM-DD)")
@@ -566,17 +734,18 @@ async def update_work_package(
         ),
     ] = None,
 ) -> str:
-    """Update an existing work package (task) - CRITICAL tool for updating tasks.
-
-    This is one of the most important tools for your 12 users to update work items,
-    including changing status, assignee, dates, and progress. Only the fields you
-    pass are changed.
+    """Update an existing work package: status, assignee, dates, progress and
+    other fields. Only the fields you pass are changed; to empty a field, name
+    it in clear. Fields OpenProject changes on its own as a consequence (e.g. a
+    type change resetting the status) are listed in the answer.
 
     Args:
         work_package_id: Work package to update.
         subject, description, type_id, status_id, priority_id, assignee_id,
-        start_date, due_date, percentage_done, version_id, schedule_manually:
+        start_date, due_date, percentage_done, version_id, schedule_manually,
+        parent_id, custom_fields:
         Optional fields; only provided values are applied.
+        clear: Fields to empty.
         project_id: Moves the work package to another project (same work
         package ID; relations and comments are kept). Its child work packages
         move with it and stay attached. The version is cleared if it is not
@@ -786,7 +955,7 @@ def _unrequested_changes(
     return changes
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def get_work_package(
     work_package_id: Annotated[
         int, Field(gt=0, description="Work package ID to retrieve")
@@ -878,7 +1047,7 @@ async def _allowed_values(
     return None
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def get_work_package_allowed_values(
     work_package_id: Annotated[
         int | None,
@@ -1046,9 +1215,17 @@ async def get_work_package_allowed_values(
         raise tool_error(e, f"Failed to get allowed values: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def delete_work_package(work_package_id: int) -> str:
-    """Delete a work package (task).
+@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+async def delete_work_package(
+    work_package_id: Annotated[
+        int, Field(gt=0, description="ID of the work package to delete")
+    ],
+) -> str:
+    """Delete a work package permanently.
+
+    This cannot be undone. Check first what hangs on it (children with
+    list_work_package_children, logged time with list_time_entries):
+    OpenProject may delete or refuse to delete it depending on those.
 
     Args:
         work_package_id: ID of the work package to delete
@@ -1074,12 +1251,21 @@ async def delete_work_package(work_package_id: int) -> str:
         raise tool_error(e, f"Failed to delete work package: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def list_types(project_id: int | None = None) -> str:
-    """List available work package types (Bug, Task, Feature, etc.).
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def list_types(
+    project_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Only the types enabled in this project (ID; see "
+            "list_projects). Omit for all types",
+        ),
+    ] = None,
+) -> str:
+    """List work package types (e.g. Task, Bug, Milestone) with their IDs.
 
     Args:
-        project_id: Optional project ID to filter types by project
+        project_id: Only the types enabled in this project
 
     Returns:
         List of work package types with IDs
@@ -1107,9 +1293,9 @@ async def list_types(project_id: int | None = None) -> str:
         raise tool_error(e, f"Failed to list work package types: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_statuses() -> str:
-    """List available work package statuses (New, In Progress, Closed, etc.).
+    """List work package statuses (e.g. New, In progress, Closed) with their IDs.
 
     Returns:
         List of work package statuses with IDs and properties
@@ -1138,9 +1324,9 @@ async def list_statuses() -> str:
         raise tool_error(e, f"Failed to list work package statuses: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_priorities() -> str:
-    """List available work package priorities (Low, Normal, High, Immediate).
+    """List work package priorities (e.g. Low, Normal, High) with their IDs.
 
     Returns:
         List of work package priorities with IDs
@@ -1169,29 +1355,38 @@ async def list_priorities() -> str:
         raise tool_error(e, f"Failed to list work package priorities: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def add_work_package_comment(
-    work_package_id: int, comment: str, internal: bool = False
+    work_package_id: Annotated[
+        int, Field(gt=0, description="ID of the work package to comment on")
+    ],
+    comment: Annotated[str, Field(description="Comment text (markdown)")],
+    internal: Annotated[
+        bool,
+        Field(
+            description="Post it as an internal comment, visible only to users "
+            "allowed to see internal comments (default false: visible to "
+            "everyone who can see the work package). OpenProject may reject "
+            "it where internal comments are not enabled",
+        ),
+    ] = False,
 ) -> str:
-    """Add a comment/activity to a work package - CRITICAL for reporting and communication.
-
-    This allows users to add progress updates, notes, or communicate within a task.
-    Comments support markdown formatting and can be marked as internal (team-only).
+    """Add a comment to a work package's activity, e.g. a progress update or
+    a note for the team.
 
     Args:
         work_package_id: ID of the work package to comment on
-        comment: Comment text (supports markdown formatting)
-        internal: If True, comment is only visible to team members (default: False)
+        comment: Comment text (markdown)
+        internal: Post it as an internal comment (default: False)
 
     Returns:
         Success message with the created comment details
 
     Example:
-        To add a progress update:
+        A progress update:
         {
             "work_package_id": 123,
-            "comment": "## Progress Update\\n\\n- Completed database migration\\n- Started API integration",
-            "internal": false
+            "comment": "## Progress\\n\\n- Migration done\\n- API integration started"
         }
     """
     try:
@@ -1227,12 +1422,12 @@ async def add_work_package_comment(
         raise tool_error(e, f"Failed to add comment: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def list_work_package_activities(work_package_id: int) -> str:
-    """List all activities (comments, changes) for a work package.
-
-    This shows the activity history including comments, status changes, and field updates.
-    Useful for reviewing task history and communication.
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def list_work_package_activities(
+    work_package_id: Annotated[int, Field(gt=0, description="Work package ID")],
+) -> str:
+    """List a work package's activity history: comments, status changes and
+    other field updates, with who made them and when.
 
     Args:
         work_package_id: ID of the work package
@@ -1301,8 +1496,3 @@ async def list_work_package_activities(work_package_id: int) -> str:
 
     except Exception as e:
         raise tool_error(e, f"Failed to list activities: {str(e)}") from e
-
-
-# ============================================================================
-# ADVANCED FILTERS - New high-priority tools for better task discovery
-# ============================================================================

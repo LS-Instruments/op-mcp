@@ -1,9 +1,10 @@
 """Work package relation management tools (follows, blocks, relates, etc.)."""
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
+from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services.filters import encode
@@ -16,38 +17,74 @@ from openproject_mcp.tool_errors import (
 from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
 
+# The relation types of the OpenProject API v3 (the same on 14-17). Each pair
+# names one relation from both ends: "A blocks B" is "B blocked A".
+RelationType = Literal[
+    "relates",
+    "duplicates",
+    "duplicated",
+    "blocks",
+    "blocked",
+    "precedes",
+    "follows",
+    "includes",
+    "partof",
+    "requires",
+    "required",
+]
 
-@mcp.tool(output_schema=None)
+
+@mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def create_work_package_relation(
-    from_id: Annotated[int, Field(description="Source work package ID", gt=0)],
-    to_id: Annotated[int, Field(description="Target work package ID", gt=0)],
-    type: Annotated[
-        str,
+    from_id: Annotated[
+        int,
         Field(
-            description="Relation type (relates, duplicates, blocks, precedes, follows, includes, requires, partof)"
+            description="ID of the work package the relation starts from (A in "
+            '"A <type> B")',
+            gt=0,
+        ),
+    ],
+    to_id: Annotated[
+        int,
+        Field(
+            description='ID of the work package the relation points to (B in "A <type> B")',
+            gt=0,
+        ),
+    ],
+    type: Annotated[
+        RelationType,
+        Field(
+            description='How from_id relates to to_id, read as "from_id <type> '
+            'to_id"; e.g. "follows": from_id starts after to_id finishes. The '
+            "tool description lists every type."
         ),
     ],
     lag: Annotated[
-        int | None, Field(description="Lag in working days (for precedes/follows)")
+        int | None,
+        Field(
+            description="Working days between the predecessor's finish and the "
+            "successor's start; only meaningful for precedes/follows. Omitted: "
+            "OpenProject's default (no lag)."
+        ),
     ] = None,
     description: Annotated[
-        str | None, Field(description="Relation description")
+        str | None,
+        Field(description="Free-text note on the relation. Omitted or empty: none."),
     ] = None,
 ) -> str:
-    """Create a relation between two work packages.
+    """Create a relation between two work packages (A = from_id, B = to_id).
 
-    Relation types:
-    - relates: General association
-    - duplicates: Work package A duplicates B
-    - blocks: Work package A blocks B
-    - precedes: Work package A precedes B (A must finish before B starts)
-    - follows: Work package A follows B (B must finish before A starts)
-    - includes: Work package A includes B (part-of relationship)
-    - requires: Work package A requires B
-    - partof: Work package A is part of B
+    Relation types, read as "A <type> B":
+    - relates: A and B are related (no scheduling effect)
+    - duplicates / duplicated: A duplicates B / A is duplicated by B
+    - blocks / blocked: A blocks B / A is blocked by B
+    - precedes / follows: A finishes before B starts / A starts after B finishes
+      (lag adds working days in between)
+    - includes / partof: A includes B / A is part of B
+    - requires / required: A requires B / A is required by B
 
-    Returns:
-        Success message with created relation details
+    Parent/child hierarchy is not a relation: set it with parent_id on
+    create_work_package or update_work_package.
 
     Example:
         {
@@ -61,7 +98,7 @@ async def create_work_package_relation(
     try:
         client = get_client()
 
-        data = {
+        data: dict[str, Any] = {
             "from_id": from_id,
             "to_id": to_id,
             "type": type,
@@ -97,15 +134,20 @@ async def create_work_package_relation(
         raise tool_error(e, f"Failed to create relation: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def list_work_package_relations(work_package_id: int) -> str:
-    """List all relations for a work package.
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def list_work_package_relations(
+    work_package_id: Annotated[
+        int,
+        Field(
+            description="Work package ID; relations from and to it are listed",
+            gt=0,
+        ),
+    ],
+) -> str:
+    """List the relations of a work package, in both directions.
 
-    Args:
-        work_package_id: The work package ID
-
-    Returns:
-        List of all relations involving this work package
+    Shows each relation's ID, type, both work packages, lag and description.
+    Parent/child hierarchy is not a relation: see list_work_package_children.
     """
     try:
         client = get_client()
@@ -143,16 +185,14 @@ async def list_work_package_relations(work_package_id: int) -> str:
         raise tool_error(e, f"Failed to list relations: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def get_work_package_relation(relation_id: int) -> str:
-    """Get detailed information about a specific relation.
-
-    Args:
-        relation_id: The relation ID
-
-    Returns:
-        Detailed relation information
-    """
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
+async def get_work_package_relation(
+    relation_id: Annotated[
+        int,
+        Field(description="Relation ID (see list_work_package_relations)", gt=0),
+    ],
+) -> str:
+    """Get one relation: its type, both work packages, lag and description."""
     try:
         client = get_client()
         rel = await client.get_work_package_relation(relation_id)
@@ -179,14 +219,26 @@ async def get_work_package_relation(relation_id: int) -> str:
 
 @mcp.tool(output_schema=None)
 async def update_work_package_relation(
-    relation_id: Annotated[int, Field(description="Relation ID to update", gt=0)],
-    lag: Annotated[int | None, Field(description="New lag in working days")] = None,
-    description: Annotated[str | None, Field(description="New description")] = None,
+    relation_id: Annotated[
+        int,
+        Field(description="Relation ID (see list_work_package_relations)", gt=0),
+    ],
+    lag: Annotated[
+        int | None,
+        Field(
+            description="New lag in working days (precedes/follows only); 0 removes "
+            "the lag. Omitted: unchanged."
+        ),
+    ] = None,
+    description: Annotated[
+        str | None,
+        Field(description='New description; "" clears it. Omitted: unchanged.'),
+    ] = None,
 ) -> str:
-    """Update a work package relation (modify lag or description).
+    """Update the lag or description of a work package relation.
 
-    Returns:
-        Success message with updated relation details
+    At least one of lag and description is required. The type and the two work
+    packages cannot be changed: delete the relation and create a new one.
     """
     try:
         client = get_client()
@@ -217,16 +269,14 @@ async def update_work_package_relation(
         raise tool_error(e, f"Failed to update relation: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
-async def delete_work_package_relation(relation_id: int) -> str:
-    """Delete a work package relation.
-
-    Args:
-        relation_id: ID of the relation to delete
-
-    Returns:
-        Success or error message
-    """
+@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+async def delete_work_package_relation(
+    relation_id: Annotated[
+        int,
+        Field(description="Relation ID (see list_work_package_relations)", gt=0),
+    ],
+) -> str:
+    """Delete a work package relation. The two work packages are kept."""
     try:
         client = get_client()
 

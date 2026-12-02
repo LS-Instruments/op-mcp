@@ -5,6 +5,8 @@ import pytest
 from aioresponses import aioresponses
 from fastmcp.exceptions import ToolError
 from fixtures.hal import VERSIONS, collection
+from pydantic import ValidationError
+from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.client import OpenProjectClient
@@ -125,6 +127,26 @@ async def test_create_version_minimal(use):
     assert "**ID**: #183" in text
     assert "**Description**" not in text
     assert "**Start Date**" not in text and "**End Date**" not in text
+
+
+@pytest.mark.parametrize("status", ["open", "locked", "closed", None])
+def test_create_version_accepts_openprojects_statuses(status):
+    model = validate_args(
+        versions.create_version, project_id=1, name="V", status=status
+    )
+    assert model.status == status
+
+
+@pytest.mark.parametrize("status", ["Open", "done", ""])
+def test_create_version_rejects_other_statuses(status):
+    """OpenProject answers 422 to any other status: the schema says so (#148)."""
+    with pytest.raises(ValidationError):
+        validate_args(versions.create_version, project_id=1, name="V", status=status)
+
+
+async def test_create_version_publishes_the_statuses():
+    status = versions.create_version.parameters["properties"]["status"]
+    assert {"enum": ["open", "locked", "closed"], "type": "string"} in status["anyOf"]
 
 
 @pytest.mark.parametrize(

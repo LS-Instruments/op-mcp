@@ -3,6 +3,8 @@
 import pytest
 from fastmcp.exceptions import ToolError
 from fixtures.hal import WORK_PACKAGES
+from pydantic import ValidationError
+from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import hierarchy
@@ -155,3 +157,17 @@ async def test_client_errors_become_tool_errors(use, call, message):
     text = str(caught.value)
     assert message in text
     assert "parent would create a loop" in text
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"work_package_id": 0},
+        {"work_package_id": 1, "offset": -1},
+        {"work_package_id": 1, "page_size": 0},
+    ],
+)
+def test_children_paging_limits(arguments):
+    """Values fetch_window would refuse anyway fail in the schema (#148)."""
+    with pytest.raises(ValidationError):
+        validate_args(hierarchy.list_work_package_children, **arguments)

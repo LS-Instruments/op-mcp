@@ -71,6 +71,14 @@ def use(monkeypatch):
 # --- list_users --------------------------------------------------------------------
 
 
+def test_list_users_status_is_an_enum_of_user_statuses():
+    """Only the statuses OpenProject's users filter knows are accepted (#148)."""
+    schema = users.list_users.parameters["properties"]["status"]
+    (option,) = [o for o in schema["anyOf"] if o.get("type") != "null"]
+    assert option["enum"] == ["active", "registered", "locked", "invited"]
+    assert schema["default"] is None
+
+
 @pytest.mark.parametrize(
     "kwargs,filters",
     [

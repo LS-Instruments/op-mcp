@@ -1,17 +1,19 @@
 """Connection and permission checking tools."""
 
 from openproject_mcp import compat
+from openproject_mcp.params import READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import OPENPROJECT_ERROR, failure, tool_error
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def test_connection() -> str:
     """Test the connection to the OpenProject API.
 
-    Returns the connection status, the OpenProject version and whether that
-    version is supported (the last four major versions; see ROADMAP.md).
-    Useful for validating your API credentials and server connectivity.
+    Returns the connection status, the instance name, the OpenProject version
+    and whether that version is supported (the last four major versions).
+    OpenProject reports its version only to admin API keys. Useful for
+    checking the API key and that the server is reachable.
     """
     try:
         client = get_client()
@@ -37,9 +39,10 @@ async def test_connection() -> str:
         raise tool_error(e, f"Connection test failed: {e}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def check_permissions() -> str:
-    """Show who the API key belongs to: user ID, name, login, status, admin.
+    """Show who the API key belongs to: user ID, name, email, login, status,
+    and whether the user is an admin.
 
     The ID is the connected user's: pass it as user_id or assignee_id when a
     request is about "me" (e.g. list_time_entries, list_work_packages). Also

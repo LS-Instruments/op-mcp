@@ -12,6 +12,10 @@ the explanation after the colon is not.
 """
 
 from fastmcp.exceptions import ToolError
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from fastmcp.tools.tool import ToolResult
+from mcp.types import CallToolRequestParams
+from pydantic import ValidationError as PydanticValidationError
 
 from openproject_mcp.api.errors import (
     AuthError,
@@ -92,3 +96,33 @@ def tool_error(exc: BaseException, message: str | None = None) -> ToolError:
     if isinstance(exc, ToolError):
         return exc
     return failure(category_of(exc), message or str(exc) or type(exc).__name__)
+
+
+class SchemaErrors(Middleware):
+    """Arguments the tool's schema rejects (a wrong type, a value out of range,
+    an unknown parameter) fail before the tool runs, with pydantic's own text.
+    Report them like every other failure: "Invalid input: <parameter>: <why>"."""
+
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[CallToolRequestParams],
+        call_next: CallNext[CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        try:
+            return await call_next(context)
+        except PydanticValidationError as exc:
+            raise invalid_input(_schema_problems(exc)) from exc
+
+
+def _schema_problems(exc: PydanticValidationError) -> str:
+    problems = []
+    for error in exc.errors():
+        location = [str(part) for part in error.get("loc", ())]
+        name = ".".join(location) or "arguments"
+        reason = (
+            "unknown parameter"
+            if error.get("type") == "unexpected_keyword_argument"
+            else error.get("msg", "invalid")
+        )
+        problems.append(f"{name}: {reason}")
+    return "; ".join(problems)

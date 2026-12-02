@@ -358,10 +358,6 @@ async def test_delete_news(use_client):
 )
 async def test_api_errors_are_raised_as_tool_errors(use_client, call, prefix):
     # A generic exception is "something went wrong", so: Internal error.
-    # NOTE (#139): the [delete] case fails. delete_news raises
-    # failure(OPENPROJECT_ERROR, ...) for every exception instead of
-    # tool_error(e, ...), so the category ignores what actually went wrong
-    # (a bug becomes "OpenProject error", a 404 is not "Not found").
     use_client(_FakeClient(error=Exception("API Error")))
 
     with pytest.raises(ToolError, match=r"^Internal error: ") as caught:

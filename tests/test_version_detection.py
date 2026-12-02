@@ -192,12 +192,6 @@ async def test_other_errors_not_explained():
 
 async def test_sprint_tool_with_hidden_version(monkeypatch):
     monkeypatch.setattr(sprints, "get_client", lambda: _Hidden())
-    # NOTE (#139, left failing on purpose): this is the same situation as
-    # test_sprint_tools_report_unavailable_on_old_servers (sprints missing), only
-    # with the version hidden from a non-admin key, and the explanation says the
-    # feature is "not available here". Production reports it as "Not found"
-    # (category of the underlying 404) instead of "Unavailable", so a client
-    # keying off the category sees two categories for one situation.
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
         await sprints.list_sprints.fn()
     assert "need OpenProject 17.3 or later" in str(caught.value)

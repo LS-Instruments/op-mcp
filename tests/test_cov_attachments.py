@@ -213,10 +213,6 @@ async def test_delete_attachment(monkeypatch):
     ],
 )
 async def test_api_failure_is_reported(monkeypatch, tool, kwargs, prefix):
-    # NOTE (#139): the [delete_attachment] case fails. delete_attachment raises
-    # failure(OPENPROJECT_ERROR, ...) for every exception instead of
-    # tool_error(e, ...), so a 403 is reported as "OpenProject error", not
-    # "Access denied" (and a 404 would not be "Not found").
     _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(403, "Forbidden")))
     with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
         await getattr(attachments, tool).fn(**kwargs)

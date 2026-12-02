@@ -310,11 +310,6 @@ async def test_delete(monkeypatch):
 
 
 async def test_delete_not_confirmed_is_reported(monkeypatch):
-    # FAILS against the #139 production code (left failing on purpose): the
-    # ToolError raised for a falsy delete result is caught by the tool's own
-    # `except Exception` and wrapped a second time, giving
-    # "OpenProject error: Failed to delete work package: OpenProject error:
-    # Failed to delete work package #42".
     fake = _use(monkeypatch, _Client(delete_ok=False))
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
         await wp.delete_work_package.fn(work_package_id=42)
@@ -638,11 +633,6 @@ async def test_allowed_values_failure_is_reported(monkeypatch):
 
 # --- every tool here reports unexpected failures as an error ----------------------
 #
-# The delete_work_package case FAILS against the #139 production code (left
-# failing on purpose): delete_work_package hard-codes the "OpenProject error"
-# category in its `except Exception`, so a RuntimeError comes out as
-# "OpenProject error" instead of "Internal error" (and a NotFound / AuthError
-# from the API would likewise lose its "Not found" / "Access denied" category).
 
 
 @pytest.mark.parametrize(

@@ -39,7 +39,7 @@ tool says it isn't available there instead of failing with a raw error.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `add_work_package_comment` | all (14+) | `/api/v3/work_packages/{id}/activities` |  |
-| `create_work_package` | all (14+) | `/api/v3/work_packages`, `/api/v3/work_packages/form` |  |
+| `create_work_package` | all (14+) | `/api/v3/work_packages`, `/api/v3/work_packages/form`, `/api/v3/work_packages/{id}` |  |
 | `delete_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `get_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `get_work_package_allowed_values` | all (14+) | `/api/v3/projects/{id}/work_packages/form`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form` | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. |
@@ -138,10 +138,7 @@ tool says it isn't available there instead of failing with a raw error.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `generate_last_week_report` | all (14+) | `/api/v3/memberships`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/work_packages`, `/api/v3/time_entries`, `/api/v3/work_packages` |  |
-| `generate_this_week_report` | all (14+) | `/api/v3/memberships`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/work_packages`, `/api/v3/time_entries`, `/api/v3/work_packages` |  |
 | `generate_weekly_report` | all (14+) | `/api/v3/memberships`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/work_packages`, `/api/v3/time_entries`, `/api/v3/work_packages` |  |
-| `get_report_data` | all (14+) | `/api/v3/memberships`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/work_packages`, `/api/v3/time_entries`, `/api/v3/work_packages` |  |
 
 ## Not covered
 

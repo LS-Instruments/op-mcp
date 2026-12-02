@@ -1,5 +1,7 @@
 # Examples: Báo cáo Tuần OpenProject
 
+> **Changed in the first release (#146):** the report tools are now one, `generate_weekly_report` (experimental), which returns markdown only. Without `from_date`/`to_date` it reports a Monday–Sunday week: `weeks_ago` 0 is this week, 1 is last week. `get_report_data`, `generate_this_week_report`, `generate_last_week_report` and the JSON format were removed; the examples below use the current calls.
+
 > Ví dụ conversations thực tế với Claude để tạo báo cáo tuần
 
 ---
@@ -15,7 +17,7 @@ Tạo báo cáo tuần này cho project 5, team Backend
 
 **Claude:**
 ```
-[Calling tool: generate_this_week_report]
+[Calling tool: generate_weekly_report]
 Parameters:
 - project_id: 5
 - team_name: "Backend"
@@ -124,7 +126,7 @@ Lấy dữ liệu báo cáo tuần project 5 từ 2025-12-02 đến 2025-12-08 d
 
 **Claude:**
 ```
-[Calling tool: get_report_data]
+[Calling tool: generate_weekly_report]
 Parameters:
 - project_id: 5
 - from_date: "2025-12-02"
@@ -227,8 +229,8 @@ So sánh 2 tuần gần nhất của project 5, tìm trends
 
 **Claude:**
 ```
-[Calls get_report_data for week 1: Nov 25 - Dec 1]
-[Calls get_report_data for week 2: Dec 2 - Dec 8]
+[Calls generate_weekly_report for week 1: Nov 25 - Dec 1]
+[Calls generate_weekly_report for week 2: Dec 2 - Dec 8]
 
 Analyzing trends...
 ```
@@ -286,7 +288,7 @@ Tạo báo cáo tuần này project 5
 
 **Claude:**
 ```
-[Calls generate_this_week_report(5)]
+[Calls generate_weekly_report(project_id=5)]
 
 ✅ Generated base report
 ```
@@ -341,7 +343,7 @@ Tạo báo cáo tuần này project 7
 
 **Claude:**
 ```
-[Calls generate_this_week_report(7)]
+[Calls generate_weekly_report(project_id=7)]
 
 ⚠️ Warning: Report generated but appears empty
 - 0 work packages found

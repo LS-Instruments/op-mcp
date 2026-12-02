@@ -1,8 +1,7 @@
 """Weekly report generation tools."""
 
-import json
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -13,7 +12,6 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import invalid_input, tool_error
 from openproject_mcp.utils.paging import truncation_warning
 from openproject_mcp.utils.report_formatter import (
-    format_report_data_json,
     format_weekly_report_markdown,
     linked_name,
 )
@@ -131,9 +129,6 @@ async def _generate_weekly_report_impl(
     team_name: Annotated[
         str | None, Field(description="Optional team/squad name")
     ] = None,
-    format: Annotated[
-        str, Field(description="Output format: 'markdown' or 'json'")
-    ] = "markdown",
 ) -> str:
     """Internal implementation of weekly report generation.
 
@@ -163,10 +158,6 @@ async def _generate_weekly_report_impl(
         # updatedAt filter misses tasks that were closed but not updated during the week.
         #
         # Strategy: Fetch everything, then filter client-side for relevance
-        import logging
-
-        logger = logging.getLogger(__name__)
-
         logger.info(f"Fetching all work packages for project {project_id}")
         all_work_packages = await _fetch_all_project_work_packages(client, project_id)
         logger.info(f"Total work packages fetched: {len(all_work_packages)}")
@@ -199,313 +190,82 @@ async def _generate_weekly_report_impl(
         # always yielded nothing.) Load them here once blocker detection uses them.
         relations: list[Any] = []
 
-        # Generate report based on format
-        if format.lower() == "json":
-            # Return structured JSON data
-            data = format_report_data_json(
-                project=project,
-                work_packages=work_packages,
-                time_entries=time_entries,
-                members=members,
-                relations=relations,
-            )
-            return json.dumps(data, indent=2, ensure_ascii=False)
-        else:
-            # Return markdown report (default)
-            report = format_weekly_report_markdown(
-                project=project,
-                work_packages=work_packages,
-                time_entries=time_entries,
-                members=members,
-                from_date=from_date,
-                to_date=to_date,
-                sprint_goal=sprint_goal,
-                team_name=team_name,
-                relations=relations,
-            )
+        # The markdown report
+        report = format_weekly_report_markdown(
+            project=project,
+            work_packages=work_packages,
+            time_entries=time_entries,
+            members=members,
+            from_date=from_date,
+            to_date=to_date,
+            sprint_goal=sprint_goal,
+            team_name=team_name,
+            relations=relations,
+        )
 
-            warnings = truncation_warning(
-                te_result, "time entries", "Hours in this report are incomplete."
-            ) + truncation_warning(members_result, "members")
-            if warnings:
-                report = warnings + report
-            return report
+        warnings = truncation_warning(
+            te_result, "time entries", "Hours in this report are incomplete."
+        ) + truncation_warning(members_result, "members")
+        if warnings:
+            report = warnings + report
+        return report
 
     except Exception as e:
         raise tool_error(e, f"Failed to generate weekly report: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@mcp.tool(output_schema=None, tags={"experimental"})
 async def generate_weekly_report(
     project_id: Annotated[
         int, Field(description="Project ID to generate report for", gt=0)
     ],
-    from_date: Annotated[str, Field(description="Report start date (YYYY-MM-DD)")],
-    to_date: Annotated[str, Field(description="Report end date (YYYY-MM-DD)")],
+    from_date: Annotated[
+        str | None,
+        Field(description="Report start date (YYYY-MM-DD); with to_date"),
+    ] = None,
+    to_date: Annotated[
+        str | None,
+        Field(description="Report end date (YYYY-MM-DD), included; with from_date"),
+    ] = None,
+    weeks_ago: Annotated[
+        int,
+        Field(
+            ge=0,
+            le=52,
+            description="Without from_date/to_date: which Monday-Sunday week "
+            "(0 = this week, 1 = last week, ...)",
+        ),
+    ] = 0,
     sprint_goal: Annotated[
         str | None, Field(description="Optional sprint goal text")
     ] = None,
     team_name: Annotated[
         str | None, Field(description="Optional team/squad name")
     ] = None,
-    format: Annotated[
-        str, Field(description="Output format: 'markdown' or 'json'")
-    ] = "markdown",
 ) -> str:
-    """Generate comprehensive weekly Agile/Scrum report automatically.
+    """Experimental (outside semantic versioning; may change in a minor release). Generate a weekly Agile/Scrum report for a project, in markdown.
 
-    This tool creates a full weekly report following the Agile/Scrum template with
-    8 main sections:
-    - A. General information (project, team, sprint)
-    - B. Executive summary (progress, deliverables, blockers)
-    - C. Delivery & backlog movement (done, in progress, planned)
-    - D. Resources & capacity (team size, hours logged)
-    - E. Impediments & dependencies (blockers, risks)
-    - F. Quality & stability (bugs, incidents)
-    - G. Next week plan (priorities)
-    - H. Sprint health & improvements (retro signals)
-
-    The tool automatically collects all necessary data from OpenProject including:
-    - Project information
-    - Work packages filtered by date range
-    - Team members
-    - Time entries for capacity tracking
-    - Work package relations for dependencies
-
-    Args:
-
-    Returns:
-        Complete weekly report in markdown or JSON format
+    The period is from_date to to_date, or, without them, a Monday-Sunday week
+    (weeks_ago: 0 = this week, 1 = last week). The report has eight sections:
+    general information, executive summary, delivery and backlog movement,
+    resources and capacity (hours logged), impediments, quality, next week's
+    plan, and sprint health. It is built from the project's work packages,
+    members and time entries in the period.
 
     Example:
-        {
-            "project_id": 5,
-            "from_date": "2025-12-02",
-            "to_date": "2025-12-08",
-            "sprint_goal": "Complete user authentication feature",
-            "team_name": "Backend Team Alpha",
-            "format": "markdown"
-        }
+        {"project_id": 5, "weeks_ago": 1, "team_name": "Backend Team Alpha"}
     """
+    if (from_date is None) != (to_date is None):
+        raise invalid_input("Pass both from_date and to_date, or neither")
+    if from_date is None or to_date is None:
+        today = date.today()  # once: two calls could straddle midnight
+        monday = today - timedelta(days=today.weekday() + 7 * weeks_ago)
+        from_date = monday.isoformat()
+        to_date = (monday + timedelta(days=6)).isoformat()
     return await _generate_weekly_report_impl(
         project_id=project_id,
         from_date=from_date,
         to_date=to_date,
         sprint_goal=sprint_goal,
         team_name=team_name,
-        format=format,
     )
-
-
-@mcp.tool(output_schema=None)
-async def get_report_data(
-    project_id: Annotated[int, Field(description="Project ID", gt=0)],
-    from_date: Annotated[str, Field(description="Start date (YYYY-MM-DD)")],
-    to_date: Annotated[str, Field(description="End date (YYYY-MM-DD)")],
-) -> str:
-    """Get raw data for weekly report in JSON format for custom processing.
-
-    This tool collects all the data needed for a weekly report but returns it
-    as structured JSON instead of a formatted report. This allows you to:
-    - Create custom report formats
-    - Add additional analysis
-    - Combine with other data sources
-    - Build custom visualizations
-
-    The returned data includes:
-    - Project information
-    - Work packages grouped by status (done, in_progress, planned, blocked, de_scoped)
-    - Time entries with hours breakdown
-    - Team members list
-    - Calculated metrics (counts, hours, percentages)
-    - Identified blockers
-
-    Args:
-
-    Returns:
-        JSON string with all report data structured for custom processing
-
-    Example:
-        {
-            "project_id": 5,
-            "from_date": "2025-12-02",
-            "to_date": "2025-12-08"
-        }
-    """
-    try:
-        client = get_client()
-
-        # Validate date format
-        try:
-            from_dt = datetime.strptime(from_date, "%Y-%m-%d")
-            to_dt = datetime.strptime(to_date, "%Y-%m-%d")
-        except ValueError:
-            raise invalid_input("Invalid date format. Use YYYY-MM-DD") from None
-
-        if from_dt > to_dt:
-            raise invalid_input("from_date must be before or equal to to_date")
-
-        # Collect data (with same fix as generate_weekly_report)
-        project = await client.get_project(project_id)
-
-        # Use same improved filtering logic as main report function
-        import logging
-
-        logger = logging.getLogger(__name__)
-
-        logger.info(
-            f"[get_report_data] Fetching all work packages for project {project_id}"
-        )
-        all_work_packages = await _fetch_all_project_work_packages(client, project_id)
-        logger.info(
-            f"[get_report_data] Total work packages fetched: {len(all_work_packages)}"
-        )
-
-        work_packages = _relevant_work_packages(all_work_packages, from_dt, to_dt)
-
-        logger.info(
-            f"[get_report_data] Relevant work packages after filtering: {len(work_packages)}"
-        )
-
-        members_result = await client.get_memberships(project_id=project_id)
-        members = members_result.get("_embedded", {}).get("elements", [])
-
-        time_filters = encode(
-            report_queries.time_entry_filters(project_id, from_date, to_date)
-        )
-
-        te_result = await client.get_time_entries(filters=time_filters)
-        time_entries = te_result.get("_embedded", {}).get("elements", [])
-
-        # Format as JSON
-        data = format_report_data_json(
-            project=project,
-            work_packages=work_packages,
-            time_entries=time_entries,
-            members=members,
-        )
-
-        # Add metadata
-        result = {
-            "metadata": {
-                "project_id": project_id,
-                "from_date": from_date,
-                "to_date": to_date,
-                "generated_at": datetime.now().isoformat(),
-                "work_packages_count": len(work_packages),
-                "time_entries_count": len(time_entries),
-                "members_count": len(members),
-            },
-            "data": data,
-        }
-        warnings = [
-            w.strip()
-            for w in (
-                truncation_warning(te_result, "time entries", "Hours are incomplete."),
-                truncation_warning(members_result, "members"),
-            )
-            if w
-        ]
-        if warnings:
-            result["metadata"]["warnings"] = warnings
-
-        return json.dumps(result, indent=2, ensure_ascii=False)
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to get report data: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def generate_this_week_report(
-    project_id: int, team_name: str | None = None
-) -> str:
-    """Quick shortcut to generate weekly report for the current week (Monday-Sunday).
-
-    This is a convenience tool that automatically calculates the current week's
-    date range and generates a report. It uses Monday as the start of the week.
-
-    Args:
-        project_id: Project ID to generate report for
-        team_name: Optional team/squad name
-
-    Returns:
-        Complete weekly report in markdown format for the current week
-
-    Example:
-        {
-            "project_id": 5,
-            "team_name": "Backend Team"
-        }
-    """
-    try:
-        # Calculate current week (Monday to Sunday)
-        today = datetime.now()
-
-        # Get Monday of current week
-        monday = today - timedelta(days=today.weekday())
-        from_date = monday.strftime("%Y-%m-%d")
-
-        # Get Sunday of current week
-        sunday = monday + timedelta(days=6)
-        to_date = sunday.strftime("%Y-%m-%d")
-
-        # Generate report
-        return await _generate_weekly_report_impl(
-            project_id=project_id,
-            from_date=from_date,
-            to_date=to_date,
-            team_name=team_name,
-            sprint_goal=None,
-            format="markdown",
-        )
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to generate this week's report: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def generate_last_week_report(
-    project_id: int, team_name: str | None = None
-) -> str:
-    """Quick shortcut to generate weekly report for last week (Monday-Sunday).
-
-    This is a convenience tool that automatically calculates last week's
-    date range and generates a report.
-
-    Args:
-        project_id: Project ID to generate report for
-        team_name: Optional team/squad name
-
-    Returns:
-        Complete weekly report in markdown format for last week
-
-    Example:
-        {
-            "project_id": 5,
-            "team_name": "Backend Team"
-        }
-    """
-    try:
-        # Calculate last week (Monday to Sunday)
-        today = datetime.now()
-
-        # Get Monday of last week
-        last_monday = today - timedelta(days=today.weekday() + 7)
-        from_date = last_monday.strftime("%Y-%m-%d")
-
-        # Get Sunday of last week
-        last_sunday = last_monday + timedelta(days=6)
-        to_date = last_sunday.strftime("%Y-%m-%d")
-
-        # Generate report
-        return await _generate_weekly_report_impl(
-            project_id=project_id,
-            from_date=from_date,
-            to_date=to_date,
-            team_name=team_name,
-            sprint_goal=None,
-            format="markdown",
-        )
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to generate last week's report: {str(e)}") from e

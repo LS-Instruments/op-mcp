@@ -1265,6 +1265,73 @@ async def test_update_echoes_custom_fields(monkeypatch):
     assert "**customField2**: Ada (ID: 3)\n**customField4**: abc\n" in result
 
 
+async def test_update_echoes_long_text_and_multi_value_custom_fields(monkeypatch):
+    # A long-text custom field comes back formattable, a multi-value one as
+    # a list of links (OpenProject 14-17; seen on 17.9.8).
+    after = _stored(
+        customField7={"format": "markdown", "raw": "hello", "html": "<p>hello</p>"},
+        _links={
+            "customField8": [
+                {"href": "/api/v3/custom_options/3", "title": "Alpha"},
+                {"href": "/api/v3/custom_options/4", "title": "Beta"},
+            ]
+        },
+    )
+    _use(monkeypatch, _Client(current=_stored(), result=after))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328,
+        custom_fields={
+            "customField7": {"raw": "hello"},
+            "customField8": [
+                {"href": "/api/v3/custom_options/3"},
+                {"href": "/api/v3/custom_options/4"},
+            ],
+        },
+    )
+    assert "**customField7**: hello\n" in result
+    assert "**customField8**: Alpha (ID: 3), Beta (ID: 4)\n" in result
+    assert "didn't store it" not in result
+
+
+async def test_update_echoes_cleared_custom_fields(monkeypatch):
+    after = _stored(
+        customField7={"format": "markdown", "raw": "", "html": ""},
+        _links={"customField8": [], "customField2": {"href": None}},
+    )
+    _use(monkeypatch, _Client(current=_stored(), result=after))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328,
+        custom_fields={
+            "customField2": {"href": None},
+            "customField7": {"raw": ""},
+            "customField8": [],
+        },
+    )
+    assert (
+        "**customField2**: (cleared)\n"
+        "**customField7**: (cleared)\n"
+        "**customField8**: (cleared)\n"
+    ) in result
+
+
+async def test_update_says_when_a_custom_field_was_not_stored(monkeypatch):
+    _use(monkeypatch, _Client(current=_stored(), result=_stored()))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328, custom_fields={"customField7": {"raw": "hello"}}
+    )
+    assert "**customField7**: none (OpenProject didn't store it)\n" in result
+
+
+def test_create_answer_echoes_multi_value_custom_fields():
+    created = _stored(
+        _links={
+            "customField8": [{"href": "/api/v3/users/5", "title": "Ada"}],
+        }
+    )
+    text = wp._create_answer(created, {"customField8": [{"href": "/api/v3/users/5"}]})
+    assert "**customField8**: Ada (ID: 5)\n" in text
+
+
 async def test_update_reports_a_scheduling_mode_change_it_did_not_ask_for(
     monkeypatch,
 ):

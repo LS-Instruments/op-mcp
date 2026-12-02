@@ -929,7 +929,7 @@ def _work_package_lines(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
         sent = [data[k] for k in keys if k in data]
         if value not in (None, ""):
             lines.append(f"**{label}**: {value}")
-        elif sent and all(v in (None, "") for v in sent):
+        elif sent and all(_is_empty(v) for v in sent):
             lines.append(f"**{label}**: (cleared)")
         elif sent:
             lines.append(f"**{label}**: none (OpenProject didn't store it)")
@@ -963,8 +963,46 @@ def _work_package_lines(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
     if "description" in data:
         show("Description", _excerpt(_description(wp)), "description")
     for key in sorted(k for k in data if k.startswith("customField")):
-        show(key, _link_value(wp, key), key)
+        show(key, _custom_field_value(wp, key), key)
     return "\n".join(lines) + "\n"
+
+
+def _is_empty(value: Any) -> bool:
+    """Whether a value the call sent empties the field.
+
+    Besides None and "", a custom field is emptied with an empty list (a
+    multi-value field), {"raw": ""} (a long-text field) or {"href": null}
+    (a link).
+    """
+    if value in (None, "") or value == []:
+        return True
+    if isinstance(value, dict):
+        for key in ("raw", "href"):
+            if key in value:
+                return bool(value[key] in (None, ""))
+    return False
+
+
+def _custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
+    """Display value of a custom field on a work package, or None if empty.
+
+    Besides the plain values and single links ``_link_value`` reads, a
+    multi-value field (list, user, version, hierarchy) is a list of links
+    under ``_links``, and a long-text field is formattable ({"raw": ...}),
+    as on OpenProject 14-17.
+    """
+    link = (wp.get("_links") or {}).get(key)
+    if isinstance(link, list):
+        values = [
+            f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
+            for v in link
+            if isinstance(v, dict) and v.get("href")
+        ]
+        return ", ".join(values) or None
+    value = wp.get(key)
+    if isinstance(value, dict) and "raw" in value:
+        return _excerpt(str(value.get("raw") or "")) or None
+    return _link_value(wp, key)
 
 
 def _milestone_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:

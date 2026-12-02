@@ -216,7 +216,7 @@ async def test_scheduling_mode_is_shown_for_a_task(openproject_target, new_wp):
     if after["scheduleManually"] is flipped:
         assert "was not applied" not in updated, updated
     else:
-        # OpenProject 16+ keeps a work package without predecessors or
+        # OpenProject 15+ keeps a work package without predecessors or
         # children in manual scheduling (200, but unchanged); the answer
         # says so instead of implying the switch happened.
         assert flipped is False, after

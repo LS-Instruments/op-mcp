@@ -1036,9 +1036,10 @@ def _milestone_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
 def _schedule_mode_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
     """A warning when the requested scheduling mode was not applied, or "" (#174).
 
-    OpenProject 16+ answers 200 to schedule_manually=false but keeps a work
+    OpenProject 15+ answers 200 to schedule_manually=false but keeps a work
     package without predecessors or children in manual scheduling
-    (SetScheduleService; checked on 17.9.8, and in the 16.6.10 source).
+    (SetScheduleService#reschedule; checked on 17.9.8, and in the 15.5.1 and
+    16.6.10 source; 14 has no such rule).
     """
     wanted = data.get("schedule_manually")
     stored = wp.get("scheduleManually")
@@ -1051,7 +1052,7 @@ def _schedule_mode_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
         )
     return (
         "\n⚠️ schedule_manually=false was not applied: OpenProject kept manual "
-        "scheduling. On OpenProject 16 and later, only a work package with "
+        "scheduling. On OpenProject 15 and later, only a work package with "
         "predecessors or children is scheduled automatically.\n"
     )
 

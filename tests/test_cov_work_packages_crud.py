@@ -1403,7 +1403,7 @@ async def test_update_requested_scheduling_mode_is_not_a_side_effect(monkeypatch
 
 
 async def test_update_says_when_automatic_scheduling_was_not_applied(monkeypatch):
-    # OpenProject 16+: 200, but a work package without predecessors or
+    # OpenProject 15+: 200, but a work package without predecessors or
     # children stays in manual scheduling.
     _use(monkeypatch, _Client(current=_stored(), result=_stored()))
     result = await wp.update_work_package.fn(
@@ -1412,7 +1412,7 @@ async def test_update_says_when_automatic_scheduling_was_not_applied(monkeypatch
     assert "**Scheduling mode**: manual" in result
     assert (
         "\n⚠️ schedule_manually=false was not applied: OpenProject kept manual "
-        "scheduling. On OpenProject 16 and later, only a work package with "
+        "scheduling. On OpenProject 15 and later, only a work package with "
         "predecessors or children is scheduled automatically.\n"
     ) in result
 

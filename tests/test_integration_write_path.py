@@ -23,6 +23,7 @@ from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
     get_work_package,
+    list_work_packages,
     update_work_package,
 )
 
@@ -159,26 +160,28 @@ async def test_clear_assignee_unassigns(openproject_target, new_wp):
             await get_client().delete_membership(membership)
 
 
-async def test_clear_version_removes_it(openproject_target, new_wp):
+async def test_version_set_on_create_and_update_and_cleared(openproject_target, new_wp):
+    """On every supported version, including 17.9+ where the work package has
+    targetVersions instead of a version link (#161)."""
     text = await create_version.fn(
         project_id=openproject_target.project_id, name="[write-path] v1"
     )
     match = re.search(r"\*\*ID\*\*: #(\d+)", text)
     assert match, text
     version = int(match.group(1))
+    created = await new_wp("version on create", version_id=version)
     wp = await new_wp("version")
     try:
+        assert _version(await _read(created)) == version
+
         await update_work_package.fn(work_package_id=wp, version_id=version)
-        assigned = await _read(wp)
-        if _version(assigned) != version and "version" not in assigned["_links"]:
-            # OpenProject 17.9 has no version link (targetVersions replaced it)
-            # and ignores _links.version without an error, so version_id is a
-            # no-op there. A production bug, reported; xfail until it is fixed.
-            pytest.xfail(
-                "OpenProject 17.9+ ignores _links.version (it is targetVersions "
-                "now): version_id and clear=['version'] do nothing"
-            )
-        assert _version(assigned) == version
+        assert _version(await _read(wp)) == version
+        assert f"(ID: {version})" in await get_work_package.fn(wp)
+
+        listed = await list_work_packages.fn(
+            project_id=openproject_target.project_id, version_ids=[version]
+        )
+        assert f"#{wp}" in listed and f"#{created}" in listed, listed
 
         await update_work_package.fn(work_package_id=wp, clear=["version"])
         after = await _read(wp)
@@ -186,6 +189,7 @@ async def test_clear_version_removes_it(openproject_target, new_wp):
     finally:
         # The version can only go once nothing uses it.
         await delete_work_package.fn(wp)
+        await delete_work_package.fn(created)
         await get_client()._request("DELETE", f"/versions/{version}")
 
 

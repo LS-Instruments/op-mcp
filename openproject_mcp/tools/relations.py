@@ -11,7 +11,7 @@ from openproject_mcp.utils.formatting import format_error, format_success
 from openproject_mcp.utils.paging import truncation_warning
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def create_work_package_relation(
     from_id: Annotated[int, Field(description="Source work package ID", gt=0)],
     to_id: Annotated[int, Field(description="Target work package ID", gt=0)],
@@ -91,7 +91,7 @@ async def create_work_package_relation(
         return format_error(f"Failed to create relation: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_work_package_relations(work_package_id: int) -> str:
     """List all relations for a work package.
 
@@ -137,7 +137,7 @@ async def list_work_package_relations(work_package_id: int) -> str:
         return format_error(f"Failed to list relations: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def get_work_package_relation(relation_id: int) -> str:
     """Get detailed information about a specific relation.
 
@@ -171,7 +171,7 @@ async def get_work_package_relation(relation_id: int) -> str:
         return format_error(f"Failed to get relation: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def update_work_package_relation(
     relation_id: Annotated[int, Field(description="Relation ID to update", gt=0)],
     lag: Annotated[int | None, Field(description="New lag in working days")] = None,
@@ -211,7 +211,7 @@ async def update_work_package_relation(
         return format_error(f"Failed to update relation: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def delete_work_package_relation(relation_id: int) -> str:
     """Delete a work package relation.
 

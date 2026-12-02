@@ -8,7 +8,7 @@ from openproject_mcp.server import get_client, mcp
 from openproject_mcp.utils.formatting import format_error, format_success
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_versions(project_id: int) -> str:
     """List all versions/milestones in a project.
 
@@ -53,7 +53,7 @@ async def list_versions(project_id: int) -> str:
         return format_error(f"Failed to list versions: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def create_version(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
     name: Annotated[

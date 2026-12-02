@@ -235,7 +235,7 @@ async def _generate_weekly_report_impl(
         return format_error(f"Failed to generate weekly report: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def generate_weekly_report(
     project_id: Annotated[
         int, Field(description="Project ID to generate report for", gt=0)
@@ -297,7 +297,7 @@ async def generate_weekly_report(
     )
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def get_report_data(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
     from_date: Annotated[str, Field(description="Start date (YYYY-MM-DD)")],
@@ -415,7 +415,7 @@ async def get_report_data(
         return format_error(f"Failed to get report data: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def generate_this_week_report(
     project_id: int, team_name: str | None = None
 ) -> str:
@@ -463,7 +463,7 @@ async def generate_this_week_report(
         return format_error(f"Failed to generate this week's report: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def generate_last_week_report(
     project_id: int, team_name: str | None = None
 ) -> str:

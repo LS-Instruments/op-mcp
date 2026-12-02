@@ -16,7 +16,7 @@ from openproject_mcp.utils.formatting import (
 )
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_projects(
     active_only: bool = True,
     show_hierarchy: bool = False,
@@ -124,7 +124,7 @@ def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> 
     return text
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def get_project(
     project_id: Annotated[
         int | str,
@@ -176,7 +176,7 @@ async def get_project(
         return f"❌ Failed to get project: {str(e)}"
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def create_project(
     name: Annotated[
         str, Field(description="Project name", min_length=1, max_length=255)
@@ -243,7 +243,7 @@ async def create_project(
         return format_error(f"Failed to create project: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def add_subproject(
     parent_id: Annotated[int, Field(description="Parent project ID", gt=0)],
     name: Annotated[
@@ -322,7 +322,7 @@ async def add_subproject(
         return format_error(f"Failed to create subproject: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def get_subprojects(parent_id: int) -> str:
     """Get direct subprojects of a parent project.
 
@@ -373,7 +373,7 @@ async def get_subprojects(parent_id: int) -> str:
         return format_error(f"Failed to get subprojects: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def update_project(
     project_id: Annotated[int, Field(description="Project ID to update", gt=0)],
     name: Annotated[
@@ -435,7 +435,7 @@ async def update_project(
         return format_error(f"Failed to update project: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def delete_project(project_id: int) -> str:
     """Delete a project.
 

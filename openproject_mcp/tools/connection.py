@@ -4,7 +4,7 @@ from openproject_mcp import compat
 from openproject_mcp.server import get_client, mcp
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def test_connection() -> str:
     """Test the connection to the OpenProject API.
 
@@ -36,7 +36,7 @@ async def test_connection() -> str:
         return f"❌ Connection failed: {str(e)}"
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def check_permissions() -> str:
     """Show who the API key belongs to: user ID, name, login, status, admin.
 

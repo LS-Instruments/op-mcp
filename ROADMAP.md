@@ -1,6 +1,7 @@
 # op-mcp (formerly openproject-mcp-server) — Modernization Roadmap
 
-> Status: **Adopted** (2026-12-01) · Tracked on GitHub as one milestone per wave (see §10) · Author:
+> Status: **Adopted** (2026-12-01) · Tracked on GitHub as one milestone per release, plus the
+> [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1) project (see §7 and §10) · Author:
 > architecture review (LS Instruments fork) · Context: the project is an independently-maintained
 > ("sail-alone") fork with a mandate to modernize to best-practice architecture. Breaking changes to
 > our own tool interface are allowed **until the first release** (Wave 3); OpenProject servers are
@@ -192,7 +193,29 @@ entry, before it is removed in the next major.
 | **P2** | **mkdocs-material** site (architecture, deployment, auth/security, auto-generated tool + client reference) on GH Pages; add **CONTRIBUTING.md** (from the workflow) + auto-fed **CHANGELOG.md**. |
 | **P3** | i18n structure (canonical English `docs/`, translations under `docs/vi/`). |
 
-## 7. Sequenced plan (waves)
+## 7. Release plan
+
+Planned releases, one milestone each. Semantic versioning (§4a) decides where an issue goes: fixes
+go to the next patch release, new tools and parameters to the next minor one, and breaking changes
+(rare, see §4a) to a major one. The [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1)
+project shows the same plan as a timeline.
+
+| Release | Theme | Milestone | Status |
+|---|---|---|---|
+| 1.0.0 | First public release; tool interface frozen (waves 0–3b below) | [Wave 3](https://github.com/LS-Instruments/op-mcp/milestone/4), [Wave 3b](https://github.com/LS-Instruments/op-mcp/milestone/7) | released 2026-12-02 |
+| 1.0.1 | Fixes from the first production test | [1.0.1](https://github.com/LS-Instruments/op-mcp/milestone/8) | release PR [#188](https://github.com/LS-Instruments/op-mcp/pull/188) |
+| 1.0.2 | Polish from the end-to-end runs | [1.0.2](https://github.com/LS-Instruments/op-mcp/milestone/10) | planned |
+| 1.1.0 | The `openproject-project-management` Claude skill; README and docs clean-up | [1.1.0](https://github.com/LS-Instruments/op-mcp/milestone/9) | planned |
+| 1.2.0 | API expansion I (§6C, P0/P1); the docs site rides along (§6E) | [1.2.0](https://github.com/LS-Instruments/op-mcp/milestone/11) | planned |
+| 1.3.0 | API expansion II (§6C, P2) | [1.3.0](https://github.com/LS-Instruments/op-mcp/milestone/12) | planned |
+
+An issue with no milestone is backlog: not planned for a release yet.
+
+### History: the waves that led to 1.0.0
+
+Until the first release the plan was sequenced in waves, each a milestone (now closed). They are kept
+here as the record of how the codebase got to 1.0.0. Waves 4 and 5 did not run as waves: their issues
+moved to the 1.2.0 and 1.3.0 releases above.
 
 **Wave 0 — Stabilize the floor (fast; critical + safety net).**
 CI scaffold + coverage baseline + ruff/mypy/pre-commit (B-P0); fix the **auth hole** and the
@@ -238,21 +261,16 @@ mkdocs-material, CONTRIBUTING, CHANGELOG, i18n (E-P2/P3).
 
 ## 10. Tracking on GitHub
 
-Each wave is a milestone, and every backlog item in §6 has an issue in its wave's milestone, so the
-whole plan is visible on GitHub. Issues for later waves are refined (scope, details) when their wave
-starts. Labels: `area:architecture`, `area:testing`, `area:api`, `area:distribution`, `area:docs`
-(workstreams A–E), `area:compat` (version compatibility), and `P0`–`P2`.
+- **Milestones are releases** (§7). Every issue is in exactly one release milestone, or in none
+  (backlog). Issues for later releases are refined (scope, details) when their release comes up.
+- **The [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1) project** holds every
+  open issue, with views for the release timeline (roadmap layout, grouped by milestone), a board by
+  status, and a table. Its *Start date* and *Target date* fields place an issue on the timeline.
+- **Labels:** `theme:*` for themes that span releases (`theme:api-expansion`, `theme:skill`,
+  `theme:docs-site`). `area:architecture`, `area:testing`, `area:api`, `area:distribution` and
+  `area:docs` match workstreams A–E (§6). `area:compat` is for version compatibility, and `P0`–`P2`
+  for priority.
 
-| Wave | Milestone |
-|---|---|
-| 0 — Stabilize the floor | [https://github.com/LS-Instruments/op-mcp/milestone/1](https://github.com/LS-Instruments/op-mcp/milestone/1) |
-| 1 — Safety net, compatibility, re-architecture | [https://github.com/LS-Instruments/op-mcp/milestone/2](https://github.com/LS-Instruments/op-mcp/milestone/2) |
-| 2 — Service layer & typing | [https://github.com/LS-Instruments/op-mcp/milestone/3](https://github.com/LS-Instruments/op-mcp/milestone/3) |
-| 3 — Distribution & first release | [https://github.com/LS-Instruments/op-mcp/milestone/4](https://github.com/LS-Instruments/op-mcp/milestone/4) |
-| 3b — Interface freeze (before the first release) | [https://github.com/LS-Instruments/op-mcp/milestone/7](https://github.com/LS-Instruments/op-mcp/milestone/7) |
-| 4 — API expansion | [https://github.com/LS-Instruments/op-mcp/milestone/5](https://github.com/LS-Instruments/op-mcp/milestone/5) |
-| 5 — Docs site | [https://github.com/LS-Instruments/op-mcp/milestone/6](https://github.com/LS-Instruments/op-mcp/milestone/6) |
-
-This document holds the *why* and the sequencing; the milestones hold the *what* and the status.
-New work goes in as an issue in the right milestone; when it changes the plan, update this document
-too.
+This document holds the *why* and the sequencing. The milestones and the project hold the *what*
+and the status. New work goes in as an issue in the right release milestone; when it changes the
+plan, update §7 too.

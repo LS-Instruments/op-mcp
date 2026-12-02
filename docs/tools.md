@@ -5,6 +5,8 @@
 
 The server offers **71 tools**. Parameters are passed directly (flat), as listed in each table.
 
+Tool names, parameters and how failures are reported follow semantic versioning ([ROADMAP.md §4a](../ROADMAP.md#4a-compatibility-policy)). The tools return markdown text meant to be read, not parsed: its wording and layout may change in any release. A tool that fails raises an MCP error whose message starts with a category: `Invalid input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or `Internal error:`. Tools marked *experimental* may change or go away in a minor release.
+
 - [Connection and permissions](#connection-and-permissions) (2)
 - [Projects](#projects) (7)
 - [Work packages](#work-packages) (20)
@@ -863,9 +865,9 @@ no sprints.
 
 ## Reports
 
-### `generate_last_week_report`
+### `generate_last_week_report` *(experimental)*
 
-Quick shortcut to generate weekly report for last week (Monday-Sunday).
+Experimental (outside semantic versioning; may change in a minor release). Quick shortcut to generate weekly report for last week (Monday-Sunday).
 
 This is a convenience tool that automatically calculates last week's
 date range and generates a report.
@@ -875,9 +877,9 @@ date range and generates a report.
 | `project_id` | integer | yes |  |  |  |
 | `team_name` | string | no | `None` |  |  |
 
-### `generate_this_week_report`
+### `generate_this_week_report` *(experimental)*
 
-Quick shortcut to generate weekly report for the current week (Monday-Sunday).
+Experimental (outside semantic versioning; may change in a minor release). Quick shortcut to generate weekly report for the current week (Monday-Sunday).
 
 This is a convenience tool that automatically calculates the current week's
 date range and generates a report. It uses Monday as the start of the week.
@@ -887,9 +889,9 @@ date range and generates a report. It uses Monday as the start of the week.
 | `project_id` | integer | yes |  |  |  |
 | `team_name` | string | no | `None` |  |  |
 
-### `generate_weekly_report`
+### `generate_weekly_report` *(experimental)*
 
-Generate comprehensive weekly Agile/Scrum report automatically.
+Experimental (outside semantic versioning; may change in a minor release). Generate comprehensive weekly Agile/Scrum report automatically.
 
 This tool creates a full weekly report following the Agile/Scrum template with
 8 main sections:
@@ -918,9 +920,9 @@ The tool automatically collects all necessary data from OpenProject including:
 | `team_name` | string | no | `None` |  | Optional team/squad name |
 | `format` | string | no | `'markdown'` |  | Output format: 'markdown' or 'json' |
 
-### `get_report_data`
+### `get_report_data` *(experimental)*
 
-Get raw data for weekly report in JSON format for custom processing.
+Experimental (outside semantic versioning; may change in a minor release). Get raw data for weekly report in JSON format for custom processing.
 
 This tool collects all the data needed for a weekly report but returns it
 as structured JSON instead of a formatted report. This allows you to:

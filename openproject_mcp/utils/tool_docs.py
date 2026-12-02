@@ -35,6 +35,9 @@ SECTIONS = {
     "weekly_reports": "Reports",
 }
 
+# FastMCP tag marking a tool outside semantic versioning (ROADMAP.md §4a, #138).
+EXPERIMENTAL = "experimental"
+
 # Docstring sections that describe the Python function rather than the tool.
 _DEV_SECTIONS = re.compile(
     r"^\s*(Args|Arguments|Returns|Raises|Examples?|Yields)\s*:\s*$"
@@ -148,6 +151,15 @@ def render(tools: dict[str, Any] | None = None) -> str:
         f"The server offers **{len(tools)} tools**. Parameters are passed directly "
         "(flat), as listed in each table.",
         "",
+        "Tool names, parameters and how failures are reported follow semantic "
+        "versioning ([ROADMAP.md §4a](../ROADMAP.md#4a-compatibility-policy)). "
+        "The tools return markdown text meant to be read, not parsed: its wording "
+        "and layout may change in any release. A tool that fails raises an MCP "
+        "error whose message starts with a category: `Invalid input:`, `Not found:`, "
+        "`Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, "
+        "`OpenProject server error:`, `OpenProject error:` or `Internal error:`. "
+        "Tools marked *experimental* may change or go away in a minor release.",
+        "",
     ]
     for module, title in SECTIONS.items():
         if module in grouped:
@@ -159,8 +171,9 @@ def render(tools: dict[str, Any] | None = None) -> str:
             continue
         lines += [f"## {title}", ""]
         for tool in sorted(grouped[module], key=lambda t: t.name):
+            marker = " *(experimental)*" if EXPERIMENTAL in tool.tags else ""
             lines += [
-                f"### `{tool.name}`",
+                f"### `{tool.name}`{marker}",
                 "",
                 _description(tool.description),
                 "",

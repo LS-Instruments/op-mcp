@@ -188,7 +188,7 @@ Use it before update_work_package when changing type, status or project.
 | `project_id` | integer | no | `None` | > 0 | With work_package_id: preview moving it to this project. Without: the project a new work package would be created in. |
 | `type_id` | integer | no | `None` | > 0 | Preview a change to (or a new work package of) this type |
 | `status_id` | integer | no | `None` | > 0 | Preview a change to this status |
-| `fields` | string | no | `None` |  | Comma-separated API field names to report, e.g. 'status,type,assignee,responsible,version,priority,category'. Default: status,type,priority,assignee,version. |
+| `fields` | array of string | no | `None` |  | API field names to report, e.g. ['status', 'type', 'assignee', 'responsible', 'version', 'priority', 'category']. Default: status, type, priority, assignee, version. |
 
 ### `list_high_priority_work_packages`
 
@@ -207,7 +207,7 @@ with priority_ids parameter instead.
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` |  |  |
 | `assignee_id` | integer | no | `None` |  |  |
-| `type_ids` | string | no | `None` |  |  |
+| `type_ids` | array of integer | no | `None` |  | Only these types (IDs; see list_types) |
 | `active_only` | boolean | no | `True` |  |  |
 | `page_size` | integer | no | `50` |  |  |
 
@@ -222,8 +222,8 @@ Only searches through open (non-closed) work packages.
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` |  |  |
 | `assignee_id` | integer | no | `None` |  |  |
-| `priority_ids` | string | no | `None` |  |  |
-| `type_ids` | string | no | `None` |  |  |
+| `priority_ids` | array of integer | no | `None` |  | Only these priorities (IDs; see list_priorities) |
+| `type_ids` | array of integer | no | `None` |  | Only these types (IDs; see list_types) |
 | `page_size` | integer | no | `50` |  |  |
 
 ### `list_priorities`
@@ -256,8 +256,8 @@ Useful for sprint planning and workload distribution.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` |  |  |
-| `priority_ids` | string | no | `None` |  |  |
-| `type_ids` | string | no | `None` |  |  |
+| `priority_ids` | array of integer | no | `None` |  | Only these priorities (IDs; see list_priorities) |
+| `type_ids` | array of integer | no | `None` |  | Only these types (IDs; see list_types) |
 | `active_only` | boolean | no | `True` |  |  |
 | `page_size` | integer | no | `50` |  |  |
 
@@ -286,10 +286,10 @@ the tasks you need. Supports multiple filters combined with AND logic.
 | `active_only` | boolean | no | `True` |  |  |
 | `offset` | integer | no | `0` |  |  |
 | `page_size` | integer | no | `20` |  |  |
-| `priority_ids` | string | no | `None` |  |  |
-| `type_ids` | string | no | `None` |  |  |
-| `status_ids` | string | no | `None` |  |  |
-| `version_ids` | string | no | `None` |  |  |
+| `priority_ids` | array of integer | no | `None` |  | Only these priorities (IDs; see list_priorities) |
+| `type_ids` | array of integer | no | `None` |  | Only these types (IDs; see list_types) |
+| `status_ids` | array of integer | no | `None` |  | Only these statuses (IDs; see list_statuses). Overrides active_only and overdue_only |
+| `version_ids` | array of integer | no | `None` |  | Only these versions (IDs; see list_versions) |
 | `due_before` | string | no | `None` |  |  |
 | `due_after` | string | no | `None` |  |  |
 | `created_after` | string | no | `None` |  |  |
@@ -313,7 +313,7 @@ This helps identify new tasks and track task creation patterns.
 | `days` | integer | no | `7` |  |  |
 | `project_id` | integer | no | `None` |  |  |
 | `assignee_id` | integer | no | `None` |  |  |
-| `type_ids` | string | no | `None` |  |  |
+| `type_ids` | array of integer | no | `None` |  | Only these types (IDs; see list_types) |
 | `active_only` | boolean | no | `True` |  |  |
 | `page_size` | integer | no | `50` |  |  |
 
@@ -329,7 +329,7 @@ Only searches through open (non-closed) work packages.
 | `days` | integer | no | `7` |  |  |
 | `project_id` | integer | no | `None` |  |  |
 | `assignee_id` | integer | no | `None` |  |  |
-| `priority_ids` | string | no | `None` |  |  |
+| `priority_ids` | array of integer | no | `None` |  | Only these priorities (IDs; see list_priorities) |
 | `page_size` | integer | no | `50` |  |  |
 
 ### `list_work_packages_nearly_complete`
@@ -814,8 +814,8 @@ List work packages in the product backlog (not assigned to any sprint).
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `project_id` | integer | yes |  |  |  |
-| `type_ids` | string | no | `None` |  |  |
-| `priority_ids` | string | no | `None` |  |  |
+| `type_ids` | array of integer | no | `None` |  | Only these types (IDs; see list_types) |
+| `priority_ids` | array of integer | no | `None` |  | Only these priorities (IDs; see list_priorities) |
 | `active_only` | boolean | no | `True` |  |  |
 | `page_size` | integer | no | `50` |  |  |
 

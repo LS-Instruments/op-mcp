@@ -7,6 +7,7 @@ from pydantic import Field
 
 from openproject_mcp.api.types import WorkPackage
 from openproject_mcp.client import ValidationError
+from openproject_mcp.params import IdList, NameList, as_list
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
@@ -36,11 +37,22 @@ async def list_work_packages(
     active_only: bool = True,
     offset: int = 0,
     page_size: int = 20,
-    # NEW: Multi-value filters (comma-separated IDs)
-    priority_ids: str | None = None,
-    type_ids: str | None = None,
-    status_ids: str | None = None,
-    version_ids: str | None = None,
+    # Multi-value filters: lists of IDs
+    priority_ids: Annotated[
+        IdList, Field(description="Only these priorities (IDs; see list_priorities)")
+    ] = None,
+    type_ids: Annotated[
+        IdList, Field(description="Only these types (IDs; see list_types)")
+    ] = None,
+    status_ids: Annotated[
+        IdList,
+        Field(
+            description="Only these statuses (IDs; see list_statuses). Overrides active_only and overdue_only"
+        ),
+    ] = None,
+    version_ids: Annotated[
+        IdList, Field(description="Only these versions (IDs; see list_versions)")
+    ] = None,
     # NEW: Date filters
     due_before: str | None = None,  # YYYY-MM-DD
     due_after: str | None = None,  # YYYY-MM-DD
@@ -70,11 +82,11 @@ async def list_work_packages(
         offset: 0-based index of the first result (default: 0)
         page_size: Number of results per page (default: 20, max: 100)
 
-        # Multi-value filters (comma-separated IDs)
-        priority_ids: Comma-separated priority IDs (e.g., "3,4" for high+urgent)
-        type_ids: Comma-separated type IDs (e.g., "1,2" for bugs+features)
-        status_ids: Comma-separated status IDs (overrides active_only if provided)
-        version_ids: Comma-separated version/sprint IDs
+        # Multi-value filters (lists of IDs)
+        priority_ids: Priority IDs, as a list (e.g. [3, 4])
+        type_ids: Type IDs, as a list (e.g. [3, 4])
+        status_ids: Status IDs, as a list (e.g. [3, 4]) (overrides active_only)
+        version_ids: Version/sprint IDs, as a list (e.g. [3, 4])
 
         # Date filters
         due_before: Due date before this date (YYYY-MM-DD format)
@@ -773,11 +785,11 @@ async def get_work_package_allowed_values(
         int | None, Field(gt=0, description="Preview a change to this status")
     ] = None,
     fields: Annotated[
-        str | None,
+        NameList,
         Field(
-            description="Comma-separated API field names to report, e.g. "
-            "'status,type,assignee,responsible,version,priority,category'. "
-            "Default: status,type,priority,assignee,version."
+            description="API field names to report, e.g. ['status', 'type', "
+            "'assignee', 'responsible', 'version', 'priority', 'category']. "
+            "Default: status, type, priority, assignee, version."
         ),
     ] = None,
 ) -> str:
@@ -835,7 +847,7 @@ async def get_work_package_allowed_values(
         payload = embedded.get("payload") or {}
 
         requested = (
-            [f.strip() for f in fields.split(",") if f.strip()]
+            [f.strip() for f in as_list(fields) if f.strip()]
             if fields
             else DEFAULT_ALLOWED_VALUE_FIELDS
         )
@@ -1275,8 +1287,12 @@ async def list_work_package_activities(work_package_id: int) -> str:
 async def list_overdue_work_packages(
     project_id: int | None = None,
     assignee_id: int | None = None,
-    priority_ids: str | None = None,  # Comma-separated IDs like "3,4"
-    type_ids: str | None = None,  # Comma-separated IDs like "1,2"
+    priority_ids: Annotated[
+        IdList, Field(description="Only these priorities (IDs; see list_priorities)")
+    ] = None,
+    type_ids: Annotated[
+        IdList, Field(description="Only these types (IDs; see list_types)")
+    ] = None,
     page_size: int = 50,
 ) -> str:
     """List all overdue work packages (tasks past their due date).
@@ -1287,8 +1303,8 @@ async def list_overdue_work_packages(
     Args:
         project_id: Optional project ID to filter by
         assignee_id: Optional user ID to filter by assignee
-        priority_ids: Optional comma-separated priority IDs (e.g., "3" for high, or "3,4" for high+urgent)
-        type_ids: Optional comma-separated type IDs (e.g., "1" for bugs, or "1,2" for bugs+features)
+        priority_ids: Priority IDs, as a list (e.g. [3, 4])
+        type_ids: Type IDs, as a list (e.g. [3, 4])
         page_size: Number of results to return (default: 50, max: 100)
 
     Returns:
@@ -1363,7 +1379,9 @@ async def list_work_packages_due_soon(
     days: int = 7,
     project_id: int | None = None,
     assignee_id: int | None = None,
-    priority_ids: str | None = None,
+    priority_ids: Annotated[
+        IdList, Field(description="Only these priorities (IDs; see list_priorities)")
+    ] = None,
     page_size: int = 50,
 ) -> str:
     """List work packages due within the next N days.
@@ -1375,7 +1393,7 @@ async def list_work_packages_due_soon(
         days: Number of days to look ahead (default: 7)
         project_id: Optional project ID to filter by
         assignee_id: Optional user ID to filter by assignee
-        priority_ids: Optional comma-separated priority IDs (e.g., "3,4")
+        priority_ids: Priority IDs, as a list (e.g. [3, 4])
         page_size: Number of results to return (default: 50)
 
     Returns:
@@ -1453,8 +1471,12 @@ async def list_work_packages_due_soon(
 @mcp.tool(output_schema=None)
 async def list_unassigned_work_packages(
     project_id: int | None = None,
-    priority_ids: str | None = None,
-    type_ids: str | None = None,
+    priority_ids: Annotated[
+        IdList, Field(description="Only these priorities (IDs; see list_priorities)")
+    ] = None,
+    type_ids: Annotated[
+        IdList, Field(description="Only these types (IDs; see list_types)")
+    ] = None,
     active_only: bool = True,
     page_size: int = 50,
 ) -> str:
@@ -1465,8 +1487,8 @@ async def list_unassigned_work_packages(
 
     Args:
         project_id: Optional project ID to filter by
-        priority_ids: Optional comma-separated priority IDs (e.g., "3,4" for high+urgent)
-        type_ids: Optional comma-separated type IDs (e.g., "1" for bugs only)
+        priority_ids: Priority IDs, as a list (e.g. [3, 4])
+        type_ids: Type IDs, as a list (e.g. [3, 4])
         active_only: If True, only show open work packages (default: True)
         page_size: Number of results to return (default: 50, max: 100)
 
@@ -1523,7 +1545,9 @@ async def list_work_packages_created_recently(
     days: int = 7,
     project_id: int | None = None,
     assignee_id: int | None = None,
-    type_ids: str | None = None,
+    type_ids: Annotated[
+        IdList, Field(description="Only these types (IDs; see list_types)")
+    ] = None,
     active_only: bool = True,
     page_size: int = 50,
 ) -> str:
@@ -1535,7 +1559,7 @@ async def list_work_packages_created_recently(
         days: Number of days to look back (default: 7)
         project_id: Optional project ID to filter by
         assignee_id: Optional user ID to filter by assignee
-        type_ids: Optional comma-separated type IDs (e.g., "1,2" for bugs+features)
+        type_ids: Type IDs, as a list (e.g. [3, 4])
         active_only: If True, only show open work packages (default: True)
         page_size: Number of results to return (default: 50, max: 100)
 
@@ -1602,7 +1626,9 @@ async def list_work_packages_created_recently(
 async def list_high_priority_work_packages(
     project_id: int | None = None,
     assignee_id: int | None = None,
-    type_ids: str | None = None,
+    type_ids: Annotated[
+        IdList, Field(description="Only these types (IDs; see list_types)")
+    ] = None,
     active_only: bool = True,
     page_size: int = 50,
 ) -> str:
@@ -1615,7 +1641,7 @@ async def list_high_priority_work_packages(
     Args:
         project_id: Optional project ID to filter by
         assignee_id: Optional user ID to filter by assignee
-        type_ids: Optional comma-separated type IDs (e.g., "1" for bugs only)
+        type_ids: Type IDs, as a list (e.g. [3, 4])
         active_only: If True, only show open work packages (default: True)
         page_size: Number of results to return (default: 50, max: 100)
 

@@ -6,9 +6,12 @@ intentionally not surfaced: OpenProject 17.5 does not expose them through the
 API v3 (no storyPoints attribute or filter), so any total would be meaningless.
 """
 
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import Field
 
 from openproject_mcp import compat
+from openproject_mcp.params import IdList
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
@@ -215,8 +218,12 @@ async def list_sprint_work_packages(
 @mcp.tool(output_schema=None)
 async def list_backlog_work_packages(
     project_id: int,
-    type_ids: str | None = None,
-    priority_ids: str | None = None,
+    type_ids: Annotated[
+        IdList, Field(description="Only these types (IDs; see list_types)")
+    ] = None,
+    priority_ids: Annotated[
+        IdList, Field(description="Only these priorities (IDs; see list_priorities)")
+    ] = None,
     active_only: bool = True,
     page_size: int = 50,
 ) -> str:
@@ -224,8 +231,8 @@ async def list_backlog_work_packages(
 
     Args:
         project_id: Project ID to list the backlog for.
-        type_ids: Optional comma-separated type IDs (e.g. "1,2").
-        priority_ids: Optional comma-separated priority IDs.
+        type_ids: Type IDs, as a list (e.g. [3, 4])
+        priority_ids: Priority IDs, as a list (e.g. [3, 4])
         active_only: If True, only open work packages (default: True).
         page_size: Results per page (default: 50, max: 100).
 

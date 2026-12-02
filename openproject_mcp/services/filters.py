@@ -15,6 +15,8 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
+from openproject_mcp.params import as_list
+
 Filter = dict[str, dict[str, Any]]
 FilterValue = str | int
 
@@ -24,12 +26,12 @@ def where(field: str, operator: str, values: Sequence[FilterValue] = ()) -> Filt
     return {field: {"operator": operator, "values": [str(v) for v in values]}}
 
 
-def any_of(field: str, ids: str | None) -> Filter | None:
-    """``field`` equal to any ID in a comma-separated list ("3, 4"), or None.
+def any_of(field: str, ids: Sequence[int | str] | str | None) -> Filter | None:
+    """``field`` equal to any of ``ids``, or None for no IDs (None, [] or "").
 
-    Blank entries are ignored, so "" or " , " gives no filter at all.
+    A comma-separated string ("3,4") is accepted too (params.as_list).
     """
-    values = [part.strip() for part in (ids or "").split(",") if part.strip()]
+    values = [str(i).strip() for i in (as_list(ids) or []) if str(i).strip()]
     return where(field, "=", values) if values else None
 
 

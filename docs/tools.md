@@ -149,12 +149,16 @@ left empty or at OpenProject's defaults when omitted.
 
 Delete a work package permanently.
 
-This cannot be undone, and OpenProject also deletes all its child work
-packages (the whole subtree below it) and the time logged on them. Check
-first with list_work_package_children and list_time_entries. The answer
-lists what was deleted with it (descendants, relations to other work
-packages, logged time), the work packages that lost a predecessor or
-successor, and those OpenProject rescheduled as a consequence.
+This cannot be undone, and OpenProject also deletes its child work
+packages (and theirs, and so on) and the time logged on them. From
+OpenProject 17.7 on it keeps the descendants you may not delete (in a
+project where you lack that permission), and only removes their parent;
+before 17.7 it deletes them all, also those this API key can't see.
+Check first with list_work_package_children and list_time_entries. The
+answer lists what was deleted with it (the descendants you can see,
+relations to other work packages, logged time), the descendants kept, the
+work packages that lost a predecessor or successor, and those OpenProject
+rescheduled as a consequence.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|

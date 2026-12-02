@@ -284,7 +284,7 @@ async def test_delete_lists_what_goes_with_it(new_wp):
         answer
     )
     deleted = answer.split("Deleted with it:\n", 1)[1]
-    assert "  - 3 descendant work packages (its whole subtree):\n" in deleted, answer
+    assert "  - 3 descendant work packages:\n" in deleted, answer
     for wp_id, name in ((k1, "K1"), (k2, "K2"), (k21, "K21")):
         assert f"    - #{wp_id} [resched] {name}\n" in deleted, answer
     assert "  - 2 relations to work packages outside it:\n" in deleted, answer
@@ -319,3 +319,102 @@ async def test_delete_a_lone_work_package(new_wp):
     answer = await delete_work_package.fn(work_package_id=lone)
     assert "Nothing else was deleted with it" in answer, answer
     assert "none depend on it" in answer, answer
+
+
+async def test_delete_keeps_descendants_it_may_not_delete(
+    new_wp, openproject_instance, openproject_target, monkeypatch
+):
+    """17.7+ keep the descendants the API key may not delete, detached.
+
+    The key may delete work packages in the test project (Project admin), not
+    in a second project (Member). Parent P in the test project has children D
+    (same project) and C (second project); C has a child G, and C relates to
+    D. Deleting P deletes D and the relation, and keeps C (its parent removed)
+    with G under it. The answer must say so.
+    """
+    if openproject_instance is None:
+        pytest.skip("needs the disposable container (creates a user)")
+    version = tuple(
+        int(p) for p in (openproject_target.core_version or "0.0").split(".")[:2]
+    )
+    if version < (17, 7):
+        pytest.skip("OpenProject before 17.7 deletes every descendant")
+    import openproject_mcp.server as server
+    from openproject_mcp.client import OpenProjectClient
+
+    roles = {
+        r["name"]: r["id"]
+        for r in openproject_instance.request("GET", "/roles")["_embedded"]["elements"]
+    }
+    other = openproject_instance.create_scratch_project("mcp-detach")
+    other_type = openproject_instance.type_id(other["id"])
+    user = openproject_instance.create_user_with_token()
+    for project_id, role in (
+        (openproject_target.project_id, roles["Project admin"]),
+        (other["id"], roles["Member"]),  # may view, not delete
+    ):
+        openproject_instance.request(
+            "POST",
+            "/memberships",
+            {
+                "_links": {
+                    "principal": {"href": f"/api/v3/users/{user['id']}"},
+                    "project": {"href": f"/api/v3/projects/{project_id}"},
+                    "roles": [{"href": f"/api/v3/roles/{role}"}],
+                }
+            },
+        )
+
+    def make(subject: str, project: int, type_id: int, parent: int | None) -> int:
+        links: dict[str, Any] = {
+            "project": {"href": f"/api/v3/projects/{project}"},
+            "type": {"href": f"/api/v3/types/{type_id}"},
+        }
+        if parent is not None:
+            links["parent"] = {"href": f"/api/v3/work_packages/{parent}"}
+        return int(
+            openproject_instance.request(
+                "POST",
+                "/work_packages",
+                {"subject": f"[resched] {subject}", "_links": links},
+            )["id"]
+        )
+
+    here, here_type = openproject_target.project_id, openproject_target.type_id
+    parent = make("P", here, here_type, None)
+    d = make("D", here, here_type, parent)
+    c = make("C", other["id"], other_type, parent)
+    g = make("G", other["id"], other_type, c)
+    relation = openproject_instance.request(
+        "POST",
+        f"/work_packages/{c}/relations",
+        {"type": "relates", "_links": {"to": {"href": f"/api/v3/work_packages/{d}"}}},
+    )["id"]
+
+    as_user = OpenProjectClient(openproject_instance.url, user["api_key"])
+    monkeypatch.setattr(server, "_client", as_user)
+    try:
+        answer = await delete_work_package.fn(work_package_id=parent)
+        # What OpenProject did, read as admin.
+        d_status = openproject_instance.call("GET", f"/work_packages/{d}")[0]
+        c_now = openproject_instance.request("GET", f"/work_packages/{c}")
+        g_now = openproject_instance.request("GET", f"/work_packages/{g}")
+    finally:
+        await as_user.aclose()
+        for wp_id in (g, c):
+            with contextlib.suppress(Exception):
+                openproject_instance.request("DELETE", f"/work_packages/{wp_id}")
+    assert d_status == 404
+    assert not (c_now["_links"].get("parent") or {}).get("href"), c_now["_links"]
+    assert g_now["_links"]["parent"]["href"].endswith(f"/{c}")
+
+    assert answer.startswith(f"✅ Work package #{parent} deleted successfully\n")
+    deleted, kept = answer.split("Deleted with it:\n", 1)[1].split("Kept", 1)
+    assert "  - 1 descendant work package:\n" in deleted, answer
+    assert f"    - #{d} [resched] D\n" in deleted, answer
+    assert f"#{g} " not in deleted, answer
+    # The relation C-D went with D; C is outside what was deleted.
+    assert f"    - #{relation}: #{c} [resched] C relates #{d} " in deleted, answer
+    assert "between the deleted work packages" not in deleted, answer
+    assert f"  - #{c} [resched] C (parent removed)\n" in kept, answer
+    assert f"  - #{g} [resched] G\n" in kept, answer

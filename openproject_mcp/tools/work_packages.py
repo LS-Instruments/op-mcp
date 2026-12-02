@@ -1230,12 +1230,16 @@ async def delete_work_package(
 ) -> str:
     """Delete a work package permanently.
 
-    This cannot be undone, and OpenProject also deletes all its child work
-    packages (the whole subtree below it) and the time logged on them. Check
-    first with list_work_package_children and list_time_entries. The answer
-    lists what was deleted with it (descendants, relations to other work
-    packages, logged time), the work packages that lost a predecessor or
-    successor, and those OpenProject rescheduled as a consequence.
+    This cannot be undone, and OpenProject also deletes its child work
+    packages (and theirs, and so on) and the time logged on them. From
+    OpenProject 17.7 on it keeps the descendants you may not delete (in a
+    project where you lack that permission), and only removes their parent;
+    before 17.7 it deletes them all, also those this API key can't see.
+    Check first with list_work_package_children and list_time_entries. The
+    answer lists what was deleted with it (the descendants you can see,
+    relations to other work packages, logged time), the descendants kept, the
+    work packages that lost a predecessor or successor, and those OpenProject
+    rescheduled as a consequence.
 
     Args:
         work_package_id: ID of the work package to delete
@@ -1253,12 +1257,15 @@ async def delete_work_package(
         success = await client.delete_work_package(work_package_id)
 
         if success:
+            # Which descendants OpenProject kept (17.7+), so that they are
+            # neither listed as deleted nor left out of the rescheduling check.
+            await deletion.settle(client, subtree)
             return (
                 format_success(
                     f"Work package #{work_package_id} deleted successfully\n"
                 )
                 + deletion.format_deleted(subtree)
-                + await rescheduling.report(client, knock_on, subtree.ids)
+                + await rescheduling.report(client, knock_on, subtree.deleted_ids)
             )
         else:
             raise failure(

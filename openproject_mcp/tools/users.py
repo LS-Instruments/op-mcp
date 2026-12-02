@@ -100,7 +100,9 @@ async def get_user(
 async def list_roles() -> str:
     """List the roles defined in OpenProject, with their IDs.
 
-    Use the IDs as role_ids in create_membership and update_membership.
+    Use the IDs as role_ids in create_membership and update_membership. Only
+    roles that can be given in a project work there: not the built-in
+    "Non member" and "Anonymous" roles, nor global roles.
     """
     try:
         client = get_client()

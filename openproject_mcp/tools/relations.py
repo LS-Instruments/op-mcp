@@ -116,12 +116,18 @@ async def create_work_package_relation(
         text += f"**Type**: {result.get('type', 'Unknown')}\n"
 
         embedded = result.get("_embedded", {})
+        # OpenProject stores reverse types the other way round ("A follows B"
+        # becomes "B precedes A"): show what it stored, with its own IDs.
         if "from" in embedded:
             text += (
-                f"**From**: {embedded['from'].get('subject', 'Unknown')} (#{from_id})\n"
+                f"**From**: {embedded['from'].get('subject', 'Unknown')} "
+                f"(#{embedded['from'].get('id', from_id)})\n"
             )
         if "to" in embedded:
-            text += f"**To**: {embedded['to'].get('subject', 'Unknown')} (#{to_id})\n"
+            text += (
+                f"**To**: {embedded['to'].get('subject', 'Unknown')} "
+                f"(#{embedded['to'].get('id', to_id)})\n"
+            )
 
         if result.get("lag"):
             text += f"**Lag**: {result['lag']} days\n"

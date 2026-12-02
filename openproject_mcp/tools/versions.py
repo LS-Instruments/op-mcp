@@ -46,9 +46,12 @@ async def list_versions(
 
             text += f"  Status: {version.get('status', 'Unknown')}\n"
 
-            if "_embedded" in version and "definingProject" in version["_embedded"]:
-                project = version["_embedded"]["definingProject"]
-                text += f"  Project: {project.get('name', 'Unknown')}\n"
+            # OpenProject links the defining project (_links); older shapes embed it.
+            project_name = (version.get("_links", {}).get("definingProject") or {}).get(
+                "title"
+            ) or (version.get("_embedded", {}).get("definingProject") or {}).get("name")
+            if project_name:
+                text += f"  Project: {project_name}\n"
 
             text += "\n"
 

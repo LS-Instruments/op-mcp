@@ -122,8 +122,9 @@ async def list_sprints(
         SprintStatus | None,
         BeforeValidator(_status_arg),
         Field(
-            description="Only sprints with this status. Case, spaces and "
-            "hyphens are ignored ('In planning' = 'in_planning'). Omitted: "
+            description="Only sprints with this status. Case is ignored, and "
+            "spaces or hyphens count as underscores ('In planning' = "
+            "'in-planning' = 'in_planning'). Omitted: "
             "every status.",
         ),
     ] = None,
@@ -259,8 +260,8 @@ async def list_sprint_work_packages(
         int | None,
         Field(
             gt=0,
-            description="Only work packages of this project (ID; see "
-            "list_projects). Omitted: every project.",
+            description="Only work packages of this project and its "
+            "subprojects (ID; see list_projects). Omitted: every project.",
         ),
     ] = None,
     active_only: Annotated[

@@ -163,8 +163,9 @@ async def create_membership(
     notification_message: Annotated[
         str | None,
         Field(
-            description="Text added to the notification OpenProject sends to "
-            "the new member. Omit for none."
+            description="Custom text for the notification OpenProject sends "
+            "to the new member, in place of the standard one. Omit for the "
+            "standard notification."
         ),
     ] = None,
 ) -> str:
@@ -237,13 +238,13 @@ async def update_membership(
     notification_message: Annotated[
         str | None,
         Field(
-            description="Text added to the notification OpenProject sends to "
-            "the member about the change. Omit for none."
+            description="Custom text for the notification OpenProject sends "
+            "about the role change, in place of the standard one; only with "
+            "role_ids."
         ),
     ] = None,
 ) -> str:
-    """Change a membership's roles. At least one parameter besides
-    membership_id is needed."""
+    """Change a membership's roles (role_ids replaces them all)."""
     try:
         client = get_client()
 

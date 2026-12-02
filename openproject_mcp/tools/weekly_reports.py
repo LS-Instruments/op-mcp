@@ -261,8 +261,11 @@ async def generate_weekly_report(
     Monday-Sunday week (weeks_ago: 0 = this week, 1 = last week). The report
     has eight sections: general information, executive summary, delivery and
     backlog movement, resources and capacity (hours logged), impediments,
-    quality, next week's plan, and sprint health. It is built from the
-    project's work packages, members and time entries in the period. Its
+    quality, next week's plan, and sprint health. It uses the project's
+    members and the time logged in the period, and the work packages created
+    or last updated in the period plus closed ones updated in the 30 days up
+    to to_date (a work package updated again after to_date is left out
+    unless it is closed). Its
     headings and labels are in Vietnamese.
 
     Examples:

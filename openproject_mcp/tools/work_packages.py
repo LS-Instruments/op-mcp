@@ -87,8 +87,9 @@ async def list_work_packages(
         int | None,
         Field(
             gt=0,
-            description="Only work packages of this project (ID; see "
-            "list_projects). Omit for all projects you can see",
+            description="Only work packages of this project and its "
+            "subprojects (ID; see list_projects). Omit for all projects you can "
+            "see",
         ),
     ] = None,
     assignee_id: Annotated[
@@ -250,7 +251,7 @@ async def list_work_packages(
     (percentage_done_min), and more. Results are paged: offset/page_size.
 
     Args:
-        project_id: Only this project (ID)
+        project_id: Only this project and its subprojects (ID)
         assignee_id: Only work assigned to this user (ignored with unassigned_only)
         active_only: Only open work packages (default); ignored with status_ids
             or overdue_only
@@ -383,8 +384,8 @@ async def search_work_packages(
         int | None,
         Field(
             gt=0,
-            description="Only search this project (ID; see list_projects). Omit "
-            "to search all projects you can see",
+            description="Only search this project and its subprojects (ID; see "
+            "list_projects). Omit to search all projects you can see",
         ),
     ] = None,
     active_only: Annotated[
@@ -412,7 +413,7 @@ async def search_work_packages(
 
     Args:
         query: Text to match against the subject or ID
-        project_id: Only search this project (ID)
+        project_id: Only search this project and its subprojects (ID)
         active_only: Only open work packages (default: True)
         offset: 0-based index of the first result (default: 0)
         page_size: Number of results per page (default: 20, max: 100)
@@ -716,11 +717,11 @@ async def update_work_package(
         int | None,
         Field(
             gt=0,
-            description="Move the work package to this project. The target "
-            "project must enable the work package's type, and its status and "
-            "custom fields must be valid there, otherwise OpenProject rejects "
-            "the move (422). Check first with get_work_package_allowed_values "
-            "if unsure.",
+            description="Move the work package to this project. OpenProject "
+            "may reject the move (422, e.g. for custom fields that aren't valid "
+            "there) or adjust the type or status to fit the target project; the "
+            "answer lists any such changes. Preview with "
+            "get_work_package_allowed_values(work_package_id, project_id=...).",
         ),
     ] = None,
     custom_fields: Annotated[
@@ -1223,9 +1224,9 @@ async def delete_work_package(
 ) -> str:
     """Delete a work package permanently.
 
-    This cannot be undone. Check first what hangs on it (children with
-    list_work_package_children, logged time with list_time_entries):
-    OpenProject may delete or refuse to delete it depending on those.
+    This cannot be undone, and OpenProject also deletes all its child work
+    packages (the whole subtree below it) and the time logged on them. Check
+    first with list_work_package_children and list_time_entries.
 
     Args:
         work_package_id: ID of the work package to delete

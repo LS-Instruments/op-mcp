@@ -126,9 +126,10 @@ async def download_attachment(
             description="File or directory to save the content to, on the "
             "machine the server runs on. For a directory, the attachment's file "
             "name is used; an existing file is replaced. ~ is expanded over "
-            "stdio. Over HTTP/SSE only paths inside the server's "
-            "OP_MCP_FILES_DIR are allowed; a relative path is relative to it. "
-            "Omit to get text content inline."
+            "stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside "
+            "it are allowed and a relative path is relative to it; over "
+            "HTTP/SSE without it, file paths are refused. Omit to get text "
+            "content inline."
         ),
     ] = None,
     max_inline_chars: Annotated[
@@ -192,10 +193,11 @@ async def upload_attachment(
         str,
         Field(
             description=(
-                "Path to the file to upload, on the machine the server runs on "
-                "(absolute, or starting with ~). Over HTTP/SSE only files inside "
-                "the server's OP_MCP_FILES_DIR are allowed; a relative path is "
-                "relative to it."
+                "Path to the file to upload, on the machine the server runs on; "
+                "~ is expanded over stdio only. If the server sets "
+                "OP_MCP_FILES_DIR, only files inside it are allowed and a "
+                "relative path is relative to it; over HTTP/SSE without it, file "
+                "paths are refused."
             ),
             min_length=1,
         ),

@@ -96,7 +96,10 @@ class MembershipsGateway(Transport):
         elif "role_id" in data:
             payload["_links"]["roles"] = [{"href": f"/api/v3/roles/{data['role_id']}"}]
         if "notification_message" in data:
-            payload["notificationMessage"] = {"raw": data["notification_message"]}
+            # OpenProject reads it from _meta, not the top level.
+            payload["_meta"] = {
+                "notificationMessage": {"raw": data["notification_message"]}
+            }
 
         return cast(Membership, await self._request("POST", "/memberships", payload))
 
@@ -127,7 +130,9 @@ class MembershipsGateway(Transport):
                 payload["_links"] = {}
             payload["_links"]["roles"] = [{"href": f"/api/v3/roles/{data['role_id']}"}]
         if "notification_message" in data:
-            payload["notificationMessage"] = {"raw": data["notification_message"]}
+            payload["_meta"] = {
+                "notificationMessage": {"raw": data["notification_message"]}
+            }
 
         return cast(
             Membership,

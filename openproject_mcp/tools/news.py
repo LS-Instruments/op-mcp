@@ -98,8 +98,9 @@ async def create_news(
 ) -> str:
     """Publish a news entry (an announcement) in a project.
 
-    News entries are visible to the project's members. Needs the "Manage
-    news" permission in the project.
+    News entries are visible to everyone who can view the project's news:
+    its members and, in a public project, non-members (and anonymous users if
+    the instance allows them). Needs the "Manage news" permission.
 
     Example:
         {

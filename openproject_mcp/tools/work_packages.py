@@ -741,7 +741,7 @@ _TRACKED_LINK_FIELDS = {
     "responsible": None,
     "version": "version_id",
     "project": "project_id",
-    "parent": None,
+    "parent": "parent_id",
 }
 _TRACKED_PLAIN_FIELDS = {
     "startDate": "startDate",

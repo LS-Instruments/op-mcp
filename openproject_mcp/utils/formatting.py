@@ -280,7 +280,9 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
 
     text += f"**Assignee**: {assignee_label(links)}\n"
 
-    # Parent and version are in _links (href is null when unset)
+    # Parent and version are in _links (href is null when unset). A parent the
+    # API key can't see also comes with a null href (checked on 17.9.8), so
+    # "none" can't be told apart from it.
     parent_link = links.get("parent") or {}
     if parent_link.get("href"):
         text += (
@@ -288,6 +290,8 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
             f"{parent_link.get('title', '')}".rstrip()
             + "\n"
         )
+    else:
+        text += "**Parent**: none (top-level, or one you can't see)\n"
     # OpenProject 17.9+ has targetVersions (a list) instead of version (#161).
     version_links = [links["version"]] if links.get("version") else []
     version_links += list(links.get("targetVersions") or [])

@@ -65,6 +65,8 @@ def test_work_package_detail(version):
     assert (
         "**Assignee**: Unassigned" in text
     )  # fresh work package: assignee href null (#77)
+    # A top-level work package: parent href null on 14-17.
+    assert "**Parent**: none (top-level, or one you can't see)\n" in text
 
 
 def test_work_package_list(version):

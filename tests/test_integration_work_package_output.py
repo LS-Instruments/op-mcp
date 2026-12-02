@@ -303,6 +303,9 @@ async def test_update_echoes_parent_and_description(new_wp):
 
     text = await update_work_package.fn(work_package_id=wp_id, parent_id=parent)
     assert f"**Parent**: #{parent} [wp-output] echo parent\n" in text, text
+    # get_work_package shows the parent the same way.
+    detail = await get_work_package.fn(work_package_id=wp_id)
+    assert f"**Parent**: #{parent} [wp-output] echo parent\n" in detail, detail
 
     text = await update_work_package.fn(
         work_package_id=wp_id, description="New text for the description"
@@ -317,3 +320,62 @@ async def test_update_echoes_parent_and_description(new_wp):
     after = await _read(wp_id)
     assert not (after.get("description") or {}).get("raw")
     assert not (after["_links"].get("parent") or {}).get("href")
+    # A top-level work package says so, like get_project (#175).
+    detail = await get_work_package.fn(work_package_id=wp_id)
+    assert "**Parent**: none (top-level, or one you can't see)\n" in detail, detail
+
+
+async def test_a_parent_the_key_cannot_see_reads_like_none(
+    openproject_instance, openproject_target, monkeypatch
+):
+    """A parent in a project the API key isn't a member of comes with a null
+    href, exactly like no parent (17.9.8), which is why get_work_package's
+    "none" line allows for a parent you can't see (#175)."""
+    if openproject_instance is None:
+        pytest.skip("needs the disposable container (creates a user)")
+    import openproject_mcp.server as server
+    from openproject_mcp.client import OpenProjectClient
+
+    def new(subject: str, project_id: int, type_id: int, parent: int | None) -> int:
+        links: dict[str, Any] = {
+            "project": {"href": f"/api/v3/projects/{project_id}"},
+            "type": {"href": f"/api/v3/types/{type_id}"},
+        }
+        if parent is not None:
+            links["parent"] = {"href": f"/api/v3/work_packages/{parent}"}
+        body = {"subject": f"[wp-output] {subject}", "_links": links}
+        return int(openproject_instance.request("POST", "/work_packages", body)["id"])
+
+    hidden = openproject_instance.create_scratch_project("mcp-hidden")
+    parent = new(
+        "hidden parent", hidden["id"], openproject_instance.type_id(hidden["id"]), None
+    )
+    here = openproject_target.project_id
+    child = new("visible child", here, openproject_target.type_id, parent)
+    member = {
+        r["name"]: r["id"]
+        for r in openproject_instance.request("GET", "/roles")["_embedded"]["elements"]
+    }["Member"]
+    user = openproject_instance.create_user_with_token()
+    openproject_instance.request(
+        "POST",
+        "/memberships",
+        {
+            "_links": {
+                "principal": {"href": f"/api/v3/users/{user['id']}"},
+                "project": {"href": f"/api/v3/projects/{here}"},
+                "roles": [{"href": f"/api/v3/roles/{member}"}],
+            }
+        },
+    )
+    as_user = OpenProjectClient(openproject_instance.url, user["api_key"])
+    monkeypatch.setattr(server, "_client", as_user)
+    try:
+        raw = await as_user.get_work_package(child)
+        detail = await get_work_package.fn(work_package_id=child)
+    finally:
+        await as_user.aclose()
+        with contextlib.suppress(Exception):
+            openproject_instance.request("DELETE", f"/work_packages/{child}")
+    assert not (raw["_links"].get("parent") or {}).get("href"), raw["_links"]
+    assert "**Parent**: none (top-level, or one you can't see)\n" in detail, detail

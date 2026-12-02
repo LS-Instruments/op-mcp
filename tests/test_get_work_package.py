@@ -73,8 +73,18 @@ async def test_get_work_package_unset_links_are_not_shown(monkeypatch):
     result = await wp.get_work_package.fn(work_package_id=1)
 
     assert "**Assignee**: Unassigned" in result
-    assert "Parent" not in result
+    # Said explicitly, like get_project's parent (#175). A parent the API key
+    # can't see has a null href too (17.9.8), so the line allows for it.
+    assert "**Parent**: none (top-level, or one you can't see)\n" in result
     assert "Version" not in result
+
+
+async def test_get_work_package_without_a_parent_link(monkeypatch):
+    monkeypatch.setattr(
+        wp, "get_client", lambda: _FakeClient({"id": 2, "subject": "S", "_links": {}})
+    )
+    result = await wp.get_work_package.fn(work_package_id=2)
+    assert "**Parent**: none (top-level, or one you can't see)\n" in result
 
 
 async def test_get_work_package_missing_returns_clean_error(monkeypatch):

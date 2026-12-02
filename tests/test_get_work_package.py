@@ -183,3 +183,21 @@ async def test_overdue_listing_counts_days_from_a_milestones_date(monkeypatch):
     monkeypatch.setattr(wp, "get_client", lambda: _List())
     result = await wp.list_work_packages.fn(overdue_only=True)
     assert "  Date: 2026-12-21 ⚠️ **3 days overdue**\n" in result
+
+
+@pytest.mark.parametrize(
+    ("done", "line"),
+    [
+        (None, "**Progress**: not set"),
+        (0, "**Progress**: 0%"),
+        (40, "**Progress**: 40%"),
+    ],
+)
+def test_progress_line_says_not_set_for_null(done, line):
+    """OpenProject 15+ sends percentageDone null when nobody set progress:
+    say "not set", never "None%" (found in the 1.0.1 re-test)."""
+    from openproject_mcp.utils.formatting import format_work_package_detail
+
+    text = format_work_package_detail({"id": 1, "subject": "S", "percentageDone": done})
+    assert line in text
+    assert "None%" not in text

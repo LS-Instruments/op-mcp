@@ -323,7 +323,9 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
 
     # Progress
     if "percentageDone" in wp:
-        text += f"\n**Progress**: {wp['percentageDone']}%\n"
+        # null on OpenProject 15+ for a work package nobody has set progress on
+        done = wp["percentageDone"]
+        text += f"\n**Progress**: {'not set' if done is None else f'{done}%'}\n"
     if "lockVersion" in wp:
         text += f"**Lock Version**: {wp['lockVersion']}\n"
 

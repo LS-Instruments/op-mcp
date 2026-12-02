@@ -168,3 +168,99 @@ async def test_a_files_dir_that_does_not_exist_is_reported(
     monkeypatch.setenv(local_files.FILES_DIR_ENV, str(tmp_path / "missing"))
     with pytest.raises(ToolError, match=r"^Unavailable: OP_MCP_FILES_DIR"):
         await attachments.upload_attachment.fn(work_package_id=7, file_path="x")
+
+
+# --- From the review of #137 ------------------------------------------------
+
+
+@pytest.mark.parametrize("save_path", ["../out.txt", "{outside}", "sub/../../out.txt"])
+async def test_downloads_stay_inside_the_files_dir(
+    client, network, files_dir, tmp_path, save_path
+):
+    (files_dir / "sub").mkdir()
+    outside = tmp_path / "out.txt"
+    with pytest.raises(ToolError, match=r"^Access denied: "):
+        await attachments.download_attachment.fn(
+            attachment_id=1, save_path=save_path.format(outside=outside)
+        )
+    assert not outside.exists()
+
+
+async def test_a_symlink_named_as_save_path_is_refused(
+    client, network, files_dir, tmp_path
+):
+    target = tmp_path / "victim.txt"
+    target.write_text("keep")
+    (files_dir / "named.txt").symlink_to(target)
+    with pytest.raises(ToolError, match=r"^Access denied: "):
+        await attachments.download_attachment.fn(attachment_id=1, save_path="named.txt")
+    assert target.read_text() == "keep"
+
+
+async def test_a_hard_link_inside_is_replaced_not_written_through(
+    client, network, files_dir, tmp_path
+):
+    """A hard link someone planted in the dir must not carry a download to the
+    file outside it: the download replaces the name instead."""
+    outside = tmp_path / "hard-target.txt"
+    outside.write_text("keep")
+    os.link(outside, files_dir / "hard.txt")
+    await attachments.download_attachment.fn(attachment_id=1, save_path="hard.txt")
+    assert outside.read_text() == "keep"
+    assert (files_dir / "hard.txt").read_bytes() == b"secret-free content"
+
+
+async def test_a_hard_linked_file_is_not_read_when_confined(
+    client, network, files_dir, secret
+):
+    os.link(secret, files_dir / "linked.env")
+    with pytest.raises(ToolError, match=r"^Access denied: .*hard links"):
+        await attachments.upload_attachment.fn(
+            work_package_id=7, file_path="linked.env"
+        )
+    assert client.uploads == []
+
+
+@pytest.mark.parametrize(
+    "call, category",
+    [
+        (
+            lambda: attachments.download_attachment.fn(
+                attachment_id=1, save_path="nope/x.txt"
+            ),
+            "Not found",
+        ),
+        (
+            lambda: attachments.upload_attachment.fn(
+                work_package_id=7, file_path="a" * 5000
+            ),
+            "Invalid input",
+        ),
+        (
+            lambda: attachments.download_attachment.fn(
+                attachment_id=1, save_path="b" * 5000
+            ),
+            "Invalid input",
+        ),
+    ],
+    ids=["missing-subdir", "long-upload-name", "long-download-name"],
+)
+async def test_filesystem_errors_never_show_the_servers_layout(
+    client, network, files_dir, call, category
+):
+    with pytest.raises(ToolError, match=rf"^{category}: ") as caught:
+        await call()
+    assert str(files_dir) not in str(caught.value)
+    assert str(files_dir.parent) not in str(caught.value)
+
+
+async def test_a_missing_directory_with_a_trailing_slash_is_not_a_file_name(
+    client, tmp_path, monkeypatch
+):
+    monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(
+        ToolError, match=r"^Not found: directory 'newdir/' does not exist"
+    ):
+        await attachments.download_attachment.fn(attachment_id=1, save_path="newdir/")
+    assert not (tmp_path / "newdir").exists()

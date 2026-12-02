@@ -16,12 +16,24 @@ files (its .env holds the OpenProject API key) or overwrite them. So:
   file name (which comes from OpenProject) can't add directories to the path.
 """
 
+import contextlib
+import errno
 import os
+import stat
+import tempfile
 from pathlib import Path
 
+from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_http_request
 
-from openproject_mcp.tool_errors import ACCESS_DENIED, UNAVAILABLE, failure
+from openproject_mcp.tool_errors import (
+    ACCESS_DENIED,
+    INTERNAL_ERROR,
+    INVALID_INPUT,
+    NOT_FOUND,
+    UNAVAILABLE,
+    failure,
+)
 
 FILES_DIR_ENV = "OP_MCP_FILES_DIR"
 
@@ -74,28 +86,68 @@ def _check_inside(
         raise failure(ACCESS_DENIED, f"{user_path!r} is outside {where}")
 
 
+def _os_failure(exc: OSError, path: Path) -> ToolError:
+    """A filesystem error as a ToolError that names the path the way shown()
+    does (never the OSError's own text: it holds the absolute path)."""
+    if isinstance(exc, FileNotFoundError):
+        category = NOT_FOUND
+    elif isinstance(exc, PermissionError):
+        category = ACCESS_DENIED
+    elif isinstance(exc, IsADirectoryError | NotADirectoryError) or (
+        exc.errno == errno.ENAMETOOLONG
+    ):
+        category = INVALID_INPUT
+    else:
+        category = INTERNAL_ERROR
+    return failure(category, f"{shown(path)}: {exc.strerror or type(exc).__name__}")
+
+
 def resolve(user_path: str) -> Path:
     """The file to read for ``user_path`` (symlinks followed, then checked),
     or a ToolError if the caller may not use it (see the module docstring)."""
     path, base, network = _candidate(user_path)
     if base is None:
         return path
-    resolved = path.resolve()
+    try:
+        resolved = path.resolve()
+    except OSError as exc:
+        raise _os_failure(exc, path) from exc
     _check_inside(resolved, user_path, base, network)
     return resolved
 
 
 def target(user_path: str, default_name: str) -> Path:
     """The file to write for ``user_path``: inside an existing directory, the
-    file ``default_name``. Only the directory is resolved; the file itself is
-    opened without following a symlink (write_new)."""
+    file ``default_name``. Only the directory is resolved; the file name is
+    replaced, never written through (write_new)."""
     path, base, network = _candidate(user_path)
-    if path.resolve().is_dir():
-        directory, name = path.resolve(), default_name
-    else:
-        directory, name = path.parent.resolve(), path.name
+    try:
+        if path.resolve().is_dir():
+            directory, name = path.resolve(), default_name
+        elif user_path.endswith(("/", os.sep)):
+            raise failure(NOT_FOUND, f"directory {user_path!r} does not exist")
+        else:
+            directory, name = path.parent.resolve(), path.name
+    except OSError as exc:
+        raise _os_failure(exc, path) from exc
     _check_inside(directory, user_path, base, network)
     return directory / name
+
+
+def read(path: Path) -> bytes:
+    """The content of the file to upload. When paths are confined, a file
+    with other hard links (one may be outside the directory) is refused."""
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(path.stat().st_mode):
+            raise failure(NOT_FOUND, f"File not found: {shown(path)}")
+        if _files_dir() is not None and info.st_nlink > 1:
+            raise failure(ACCESS_DENIED, f"{shown(path)!r} has other hard links")
+        return path.read_bytes()
+    except OSError as exc:
+        if isinstance(exc, FileNotFoundError):
+            raise failure(NOT_FOUND, f"File not found: {shown(path)}") from exc
+        raise _os_failure(exc, path) from exc
 
 
 def shown(path: Path) -> str:
@@ -114,13 +166,24 @@ def safe_file_name(name: str, fallback: str) -> str:
 
 
 def write_new(path: Path, content: bytes) -> None:
-    """Write ``content`` to ``path``, never through a symlink."""
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    """Write ``content`` as the file ``path``, never through a link: it goes to
+    a temporary file in the same directory, which then replaces the name. A
+    symlink or hard link at ``path`` is replaced, not followed (also where
+    the system has no O_NOFOLLOW). A symlink there is refused outright."""
+    if path.is_symlink():
+        raise failure(ACCESS_DENIED, f"{shown(path)!r} is a symlink")
+    temporary: str | None = None
     try:
-        fd = os.open(path, flags, 0o644)
+        fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".op-mcp-")
+        with os.fdopen(fd, "wb") as handle:
+            if hasattr(os, "fchmod"):  # mkstemp creates it 0600
+                os.fchmod(handle.fileno(), 0o644)
+            handle.write(content)
+        os.replace(temporary, path)
+        temporary = None
     except OSError as exc:
-        if path.is_symlink():
-            raise failure(ACCESS_DENIED, f"{path.name!r} is a symlink") from exc
-        raise
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(content)
+        raise _os_failure(exc, path) from exc
+    finally:
+        if temporary is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(temporary)

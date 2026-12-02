@@ -8,8 +8,6 @@ from pydantic import Field
 from openproject_mcp import local_files
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import (
-    NOT_FOUND,
-    failure,
     invalid_input,
     tool_error,
 )
@@ -230,13 +228,10 @@ async def upload_attachment(
         client = get_client()
 
         path = local_files.resolve(file_path)  # "~/report.pdf" (#117), #137
-        if not path.is_file():
-            raise failure(NOT_FOUND, f"File not found: {local_files.shown(path)}")
+        content = local_files.read(path)
 
         file_name = file_name or path.name
         content_type, _ = mimetypes.guess_type(file_name)
-
-        content = path.read_bytes()
 
         result = await client.upload_attachment(
             work_package_id=work_package_id,

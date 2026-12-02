@@ -1,4 +1,5 @@
-"""Rescheduling reported by the write tools, against a real OpenProject (#176).
+"""Rescheduling and deletions reported by the write tools, against a real
+OpenProject (#176, #177).
 
 A chain A -> B -> C ("B follows A", "C follows B"): relating, moving A and
 removing a relation make OpenProject move B and C, or change their
@@ -6,8 +7,12 @@ scheduling mode. Each step reads A, B and C directly before and after the
 tool call, and checks that the answer lists exactly the work packages whose
 dates or scheduling mode changed, with the new values. What OpenProject
 changes differs between versions (e.g. new work packages are scheduled
-manually from 16 on, automatically before), so the expected list comes from
+manually from 15 on, automatically before), so the expected list comes from
 the server, not from the test.
+
+Deleting a parent lists its subtree, the relations to work packages outside
+it, the logged time, and the work packages that lost a predecessor; the test
+checks each of them is really gone afterwards.
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_rescheduling.py -m integration -v
 """
@@ -18,12 +23,14 @@ from typing import Any
 
 import pytest
 
+from openproject_mcp.api.errors import NotFound
 from openproject_mcp.server import get_client
 from openproject_mcp.services.rescheduling import ScheduleState, describe
 from openproject_mcp.tools.relations import (
     create_work_package_relation,
     delete_work_package_relation,
 )
+from openproject_mcp.tools.time_entries import create_time_entry
 from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
@@ -202,3 +209,113 @@ async def test_no_report_for_other_fields(new_wp):
     assert "rescheduled" not in answer, answer
     answer = await update_work_package.fn(work_package_id=a, due_date="2027-01-11")
     assert "No other work packages were rescheduled: none depend on it" in answer
+
+
+async def _activity(wp_id: int) -> int | None:
+    """A time entry activity OpenProject allows on this work package."""
+    form = await get_client()._request(
+        "POST",
+        "/time_entries/form",
+        {"_links": {"workPackage": {"href": f"/api/v3/work_packages/{wp_id}"}}},
+    )
+    schema = (form.get("_embedded") or {}).get("schema") or {}
+    allowed = ((schema.get("activity") or {}).get("_embedded") or {}).get(
+        "allowedValues"
+    ) or []
+    return allowed[0]["id"] if allowed else None
+
+
+async def _gone(path: str) -> bool:
+    try:
+        await get_client()._request("GET", path)
+    except NotFound:
+        return True
+    return False
+
+
+async def test_delete_lists_what_goes_with_it(new_wp):
+    parent = await new_wp("P")
+    k1 = await new_wp(
+        "K1", parent_id=parent, start_date="2027-05-03", due_date="2027-05-05"
+    )
+    k2 = await new_wp("K2", parent_id=parent)
+    k21 = await new_wp("K21", parent_id=k2)
+    outside = await new_wp("O", start_date="2027-01-04", due_date="2027-01-05")
+    other = await new_wp("O2")
+    subtree = (parent, k1, k2, k21)
+
+    # O follows K1 (O is pushed after K1); K21 relates to O2; K1 relates to K2.
+    follows = _id(
+        (
+            await create_work_package_relation.fn(
+                from_id=outside, to_id=k1, type="follows"
+            )
+        ).split("**ID**", 1)[1]
+    )
+    relates = _id(
+        (
+            await create_work_package_relation.fn(
+                from_id=k21, to_id=other, type="relates"
+            )
+        ).split("**ID**", 1)[1]
+    )
+    inner = _id(
+        (
+            await create_work_package_relation.fn(from_id=k1, to_id=k2, type="relates")
+        ).split("**ID**", 1)[1]
+    )
+    activity = await _activity(k21)
+    entry = None
+    if activity is not None:
+        entry = _id(
+            await create_time_entry.fn(
+                work_package_id=k21,
+                hours=1.5,
+                spent_on="2026-12-01",
+                activity_id=activity,
+            )
+        )
+
+    before = await _schedules([outside, other])
+    answer = await delete_work_package.fn(work_package_id=parent)
+    after = await _schedules([outside, other])
+
+    assert answer.startswith(f"✅ Work package #{parent} deleted successfully\n"), (
+        answer
+    )
+    deleted = answer.split("Deleted with it:\n", 1)[1]
+    assert "  - 3 descendant work packages (its whole subtree):\n" in deleted, answer
+    for wp_id, name in ((k1, "K1"), (k2, "K2"), (k21, "K21")):
+        assert f"    - #{wp_id} [resched] {name}\n" in deleted, answer
+    assert "  - 2 relations to work packages outside it:\n" in deleted, answer
+    assert (
+        f"    - #{follows}: #{outside} [resched] O follows #{k1} [resched] K1\n"
+        in deleted
+    )
+    assert (
+        f"    - #{relates}: #{k21} [resched] K21 relates #{other} [resched] O2\n"
+        in deleted
+    )
+    assert "  - 1 relation between the deleted work packages\n" in deleted, answer
+    assert (
+        f"  - #{outside} [resched] O lost a predecessor: #{k1} [resched] K1 "
+        f"(relation #{follows})\n" in answer
+    ), answer
+    if entry is not None:
+        assert "  - logged time: 1 time entry, 1.5 h in total\n" in deleted, answer
+    assert_report_matches(answer, before, after)
+
+    # All of it is really gone.
+    for wp_id in subtree:
+        assert await _gone(f"/work_packages/{wp_id}"), wp_id
+    for rel_id in (follows, relates, inner):
+        assert await _gone(f"/relations/{rel_id}"), rel_id
+    if entry is not None:
+        assert await _gone(f"/time_entries/{entry}"), entry
+
+
+async def test_delete_a_lone_work_package(new_wp):
+    lone = await new_wp("lone")
+    answer = await delete_work_package.fn(work_package_id=lone)
+    assert "Nothing else was deleted with it" in answer, answer
+    assert "none depend on it" in answer, answer

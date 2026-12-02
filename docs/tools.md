@@ -152,8 +152,9 @@ Delete a work package permanently.
 This cannot be undone, and OpenProject also deletes all its child work
 packages (the whole subtree below it) and the time logged on them. Check
 first with list_work_package_children and list_time_entries. The answer
-lists the work packages OpenProject rescheduled as a consequence (e.g. a
-successor that lost its predecessor).
+lists what was deleted with it (descendants, relations to other work
+packages, logged time), the work packages that lost a predecessor or
+successor, and those OpenProject rescheduled as a consequence.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|

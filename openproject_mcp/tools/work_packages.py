@@ -19,7 +19,7 @@ from openproject_mcp.params import (
     as_list,
 )
 from openproject_mcp.server import get_client, mcp
-from openproject_mcp.services import rescheduling
+from openproject_mcp.services import deletion, rescheduling
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -1233,8 +1233,9 @@ async def delete_work_package(
     This cannot be undone, and OpenProject also deletes all its child work
     packages (the whole subtree below it) and the time logged on them. Check
     first with list_work_package_children and list_time_entries. The answer
-    lists the work packages OpenProject rescheduled as a consequence (e.g. a
-    successor that lost its predecessor).
+    lists what was deleted with it (descendants, relations to other work
+    packages, logged time), the work packages that lost a predecessor or
+    successor, and those OpenProject rescheduled as a consequence.
 
     Args:
         work_package_id: ID of the work package to delete
@@ -1245,13 +1246,20 @@ async def delete_work_package(
     try:
         client = get_client()
 
+        # Read first what OpenProject deletes with it (#177), and the schedule
+        # of the work packages it may reschedule (#176).
+        subtree = await deletion.collect(client, work_package_id)
         knock_on = await rescheduling.watch(client, [work_package_id])
         success = await client.delete_work_package(work_package_id)
 
         if success:
-            return format_success(
-                f"Work package #{work_package_id} deleted successfully\n"
-            ) + await rescheduling.report(client, knock_on, {work_package_id})
+            return (
+                format_success(
+                    f"Work package #{work_package_id} deleted successfully\n"
+                )
+                + deletion.format_deleted(subtree)
+                + await rescheduling.report(client, knock_on, subtree.ids)
+            )
         else:
             raise failure(
                 OPENPROJECT_ERROR, f"Failed to delete work package #{work_package_id}"

@@ -116,7 +116,7 @@ def children_of(ids: Sequence[int]) -> list[Filter]:
 # --- reading ----------------------------------------------------------------
 
 
-def _chunks(ids: Sequence[int], size: int = CHUNK) -> Iterator[list[int]]:
+def chunks(ids: Sequence[int], size: int = CHUNK) -> Iterator[list[int]]:
     for start in range(0, len(ids), size):
         yield list(ids[start : start + size])
 
@@ -140,7 +140,7 @@ async def fetch(client: Any, ids: Sequence[int]) -> dict[int, dict[str, Any]]:
     missing ones.
     """
     found: dict[int, dict[str, Any]] = {}
-    for chunk in _chunks(sorted(set(ids))):
+    for chunk in chunks(sorted(set(ids))):
         try:
             result = await client.get_work_packages(
                 filters=encode(by_ids(chunk)), page_size=PAGE_SIZE
@@ -170,8 +170,8 @@ async def children(
     Returns the children and whether all of them were read.
     """
     found: list[dict[str, Any]] = []
-    chunks = list(_chunks(sorted(set(parent_ids))))
-    for index, chunk in enumerate(chunks):
+    groups = list(chunks(sorted(set(parent_ids))))
+    for index, chunk in enumerate(groups):
         page = 1
         while True:
             result = await client.get_work_packages(
@@ -181,7 +181,7 @@ async def children(
             found.extend(batch)
             more = bool(batch) and page * PAGE_SIZE < result.get("total", len(batch))
             if len(found) > limit or (
-                len(found) == limit and (more or index < len(chunks) - 1)
+                len(found) == limit and (more or index < len(groups) - 1)
             ):
                 return found[:limit], False
             if not more:
@@ -193,7 +193,7 @@ async def children(
 async def relations_of(client: Any, ids: Sequence[int]) -> list[dict[str, Any]]:
     """Every relation from or to any of these work packages."""
     found: dict[Any, dict[str, Any]] = {}
-    for chunk in _chunks(sorted(set(ids))):
+    for chunk in chunks(sorted(set(ids))):
         result = await client.list_work_package_relations(
             encode(relation_queries.involving_any(chunk))
         )

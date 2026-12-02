@@ -249,8 +249,35 @@ async def test_get_project_plain_string_description(monkeypatch):
         "**Identifier**: N/A\n"
         "**Status**: Inactive\n"
         "**Public**: No\n"
+        "**Parent**: none (top-level project)\n"
         "\n**Description**:\nPlain text\n"
     )
+
+
+@pytest.mark.parametrize(
+    "parent, line",
+    [
+        (
+            {"href": "/api/v3/projects/489", "title": "LSI Projects"},
+            "**Parent**: LSI Projects (#489)\n",
+        ),
+        ({"href": "/api/v3/projects/489"}, "**Parent**: Unknown (#489)\n"),
+        ({"href": None}, "**Parent**: none (top-level project)\n"),
+        (None, "**Parent**: none (top-level project)\n"),
+        (
+            {
+                "href": "urn:openproject-org:api:v3:undisclosed",
+                "title": "Undisclosed - The parent is invisible because of "
+                "lacking permissions.",
+            },
+            "**Parent**: a project you can't see (undisclosed)\n",
+        ),
+    ],
+)
+async def test_get_project_shows_the_parent(monkeypatch, parent, line):
+    project = {"id": 4, "name": "P", "_links": {"parent": parent}}
+    _use(monkeypatch, _Client(project=project))
+    assert line in await pj.get_project.fn(project_id=4)
 
 
 async def test_get_project_failure(monkeypatch):
@@ -270,6 +297,11 @@ async def test_get_project_recorded_response(monkeypatch, version):
     assert f"**Status**: {'Active' if body['active'] else 'Inactive'}\n" in result
     assert f"**Created**: {body['createdAt']}\n" in result
     assert f"**Updated**: {body['updatedAt']}\n" in result
+    parent = body["_links"].get("parent") or {}
+    if parent.get("href"):
+        assert f"**Parent**: {parent['title']} (#" in result
+    else:
+        assert "**Parent**: none (top-level project)\n" in result
     # The recorded project has an empty markdown description: no empty section.
     assert ("**Description**" in result) == bool(body["description"]["raw"])
 

@@ -5,6 +5,7 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import work_packages as wp
+from openproject_mcp.utils.formatting import format_work_package_list, is_milestone
 
 WP = {
     "id": 4711,
@@ -87,3 +88,85 @@ async def test_get_work_package_missing_returns_clean_error(monkeypatch):
     message = str(caught.value)
     assert "#999999" in message
     assert "404" in message
+
+
+# --- milestones and the scheduling mode (#174) ----------------------------------
+
+MILESTONE = {
+    "id": 8331,
+    "subject": "MS1",
+    "date": "2026-12-21",
+    "scheduleManually": False,
+    "_embedded": {"type": {"name": "Milestone", "isMilestone": True}},
+    "_links": {},
+}
+
+
+async def test_get_work_package_shows_a_milestones_date(monkeypatch):
+    monkeypatch.setattr(wp, "get_client", lambda: _FakeClient(MILESTONE))
+    result = await wp.get_work_package.fn(work_package_id=8331)
+    assert "**Date**: 2026-12-21\n" in result
+    assert "Start Date" not in result and "Due Date" not in result
+    assert (
+        "**Scheduling mode**: automatic (its dates follow its predecessors and "
+        "children)\n"
+    ) in result
+
+
+async def test_get_work_package_shows_manual_scheduling(monkeypatch):
+    monkeypatch.setattr(
+        wp, "get_client", lambda: _FakeClient(dict(WP, scheduleManually=True))
+    )
+    result = await wp.get_work_package.fn(work_package_id=4711)
+    assert "**Start Date**: 2026-11-01\n**Due Date**: 2026-11-30\n" in result
+    assert "**Scheduling mode**: manual (relations don't move its dates)\n" in result
+
+
+async def test_get_work_package_without_a_scheduling_mode_shows_none(monkeypatch):
+    monkeypatch.setattr(wp, "get_client", lambda: _FakeClient(WP))
+    assert "Scheduling mode" not in await wp.get_work_package.fn(work_package_id=1)
+
+
+def test_list_rows_show_a_milestones_date():
+    text = format_work_package_list([MILESTONE, dict(MILESTONE, id=8332, date=None)])
+    assert "### ⚪ #8331: MS1\n" in text
+    assert "  Date: 2026-12-21\n" in text
+    assert text.count("Date:") == 1  # no date: no line
+
+
+@pytest.mark.parametrize(
+    "flags, line",
+    [
+        ({"show_days_overdue": True}, "  Date: 2026-12-21 ⚠️ **3 days overdue**\n"),
+        ({"show_days_until": True}, "  Date: 2026-12-21 🟠 **Due tomorrow**\n"),
+    ],
+)
+def test_list_rows_count_days_for_a_milestone(flags, line):
+    row = dict(MILESTONE, _days_overdue=3, _days_until=1)
+    assert line in format_work_package_list([row], **flags)
+
+
+def test_milestone_detection():
+    assert is_milestone({"date": None})
+    assert is_milestone({"_embedded": {"type": {"isMilestone": True}}})
+    assert not is_milestone({"startDate": None, "dueDate": None, "date": None})
+    assert not is_milestone({"startDate": "2026-12-01"})
+    assert not is_milestone({})
+
+
+async def test_overdue_listing_counts_days_from_a_milestones_date(monkeypatch):
+    import datetime as dt
+
+    class _Today(dt.date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 24)
+
+    class _List:
+        async def get_work_packages(self, **kwargs):
+            return {"total": 1, "_embedded": {"elements": [MILESTONE]}}
+
+    monkeypatch.setattr(wp, "date", _Today)
+    monkeypatch.setattr(wp, "get_client", lambda: _List())
+    result = await wp.list_work_packages.fn(overdue_only=True)
+    assert "  Date: 2026-12-21 ⚠️ **3 days overdue**\n" in result

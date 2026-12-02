@@ -8,6 +8,7 @@ page 20, not items 21-40. ``fetch_window`` translates between the two.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 FetchPage = Callable[[int, int], Awaitable[Mapping[str, Any]]]
@@ -55,17 +56,100 @@ async def fetch_window(
     return first
 
 
-def pagination_footer(offset: int, shown: int, total: int, noun: str = "") -> str:
+@dataclass
+class MatchingWindow:
+    """A window of the items that passed a client-side test (fetch_matching_window)."""
+
+    elements: list[Any]
+    total: int  # matching items among those scanned
+    scanned: int  # items the server returned and the test was applied to
+    server_total: int  # items the server reported for the query
+    capped: bool = False  # stopped at max_scanned before the window was full
+
+    @property
+    def complete(self) -> bool:
+        """Whether every item of the query was scanned (total is exact)."""
+        return self.scanned >= self.server_total
+
+
+async def fetch_matching_window(
+    fetch_page: FetchPage,
+    keep: Callable[[Mapping[str, Any]], bool],
+    offset: int,
+    page_size: int,
+    scan_page_size: int = 200,
+    max_scanned: int = 2000,
+) -> MatchingWindow:
+    """The items [offset, offset + page_size) of those that pass ``keep``.
+
+    For a condition the server can't filter on: reads the query's pages in
+    the server's order and pages the matching ones here, so ``offset`` and
+    ``total`` count matching items only. It stops reading once it has the
+    window and one matching item past it (so the caller knows there is a
+    next page), or at ``max_scanned`` items (``capped``). Either way,
+    ``complete`` is then False and ``total`` is a lower bound. Every page
+    is a full work package representation, so it reads no more than it needs.
+
+    Args:
+        fetch_page: As for fetch_window (1-based page number, page size)
+        keep: The test an item must pass
+        offset: 0-based index of the first matching item wanted
+        page_size: Number of matching items wanted
+        scan_page_size: Items requested per server page (the server may
+            return fewer, at most its maximum page size)
+        max_scanned: Safety cap on the items read
+    """
+    if offset < 0:
+        raise ValueError("offset must be >= 0")
+    if page_size < 1:
+        raise ValueError("page_size must be >= 1")
+    matching: list[Any] = []
+    seen: set[Any] = set()
+    scanned = 0
+    server_total: int | None = None
+    page = 1
+    while scanned < max_scanned:
+        result = await fetch_page(page, scan_page_size)
+        batch = (result.get("_embedded") or {}).get("elements") or []
+        if server_total is None:
+            server_total = int(result.get("total", len(batch)))
+        new = [e for e in batch if e.get("id") is None or e.get("id") not in seen]
+        if not new:  # past the end, or the server ignored the page number
+            break
+        new = new[: max_scanned - scanned]
+        seen.update(e.get("id") for e in new)
+        scanned += len(new)
+        matching.extend(e for e in new if keep(e))
+        if scanned >= server_total or len(matching) > offset + page_size:
+            break
+        page += 1
+    server_total = max(server_total or 0, scanned)
+    return MatchingWindow(
+        elements=matching[offset : offset + page_size],
+        total=len(matching),
+        scanned=scanned,
+        server_total=server_total,
+        capped=scanned >= max_scanned
+        and scanned < server_total
+        and len(matching) <= offset + page_size,
+    )
+
+
+def pagination_footer(
+    offset: int, shown: int, total: int, noun: str = "", at_least: bool = False
+) -> str:
     """Footer telling the caller where this window sits and how to get the next one.
 
     Returns an empty string when the whole collection fits in this window.
+    ``at_least``: ``total`` is a lower bound (not everything was counted).
     """
     if total <= shown and offset == 0:
         return ""
     label = f" {noun}" if noun else ""
+    of = f"at least {total}{label}" if at_least else f"{total}{label} total"
     if shown == 0:
-        return f"\n📄 **Pagination**: offset {offset} is past the end ({total}{label} total)\n"
-    text = f"\n📄 **Pagination**: Showing {offset + 1}-{offset + shown} of {total}{label} total\n"
+        return f"\n📄 **Pagination**: offset {offset} is past the end ({of})\n"
+    text = f"\n📄 **Pagination**: Showing {offset + 1}-{offset + shown} of {of}\n"
     if offset + shown < total:
         text += f"   Use `offset={offset + shown}` to see the next page\n"
     return text

@@ -16,6 +16,47 @@ def assignee_label(links: Mapping[str, Any]) -> str:
     return assignee.get("title") or "Unknown"
 
 
+def is_milestone(wp: Mapping[str, Any]) -> bool:
+    """Whether a work package is a milestone.
+
+    A milestone has a single ``date`` instead of ``startDate``/``dueDate``
+    (OpenProject 14-17 render one or the other); the embedded type says so
+    too, when it is embedded.
+    """
+    if "date" in wp and "startDate" not in wp and "dueDate" not in wp:
+        return True
+    work_type = (wp.get("_embedded") or {}).get("type") or {}
+    return bool(work_type.get("isMilestone"))
+
+
+def date_fields(wp: Mapping[str, Any]) -> list[tuple[str, str, Any]]:
+    """(label, API field, value) of the dates a work package has.
+
+    A milestone has one date, shown as "Date"; other work packages have a
+    start and a due date.
+    """
+    if is_milestone(wp):
+        return [("Date", "date", wp.get("date"))]
+    return [
+        ("Start Date", "startDate", wp.get("startDate")),
+        ("Due Date", "dueDate", wp.get("dueDate")),
+    ]
+
+
+def scheduling_mode(wp: Mapping[str, Any]) -> str | None:
+    """The scheduling mode (``scheduleManually``) as text, or None if not shown.
+
+    Manual: relations don't move the work package's dates. Automatic: its
+    dates follow its predecessors and, for a parent, its children.
+    """
+    manual = wp.get("scheduleManually")
+    if manual is None:
+        return None
+    if manual:
+        return "manual (relations don't move its dates)"
+    return "automatic (its dates follow its predecessors and children)"
+
+
 def format_project_label(project: Mapping[str, Any]) -> str:
     """One-line project label: bold name plus ID and identifier."""
     label = f"**{project.get('name', 'Unnamed')}** (ID: {project.get('id')}"
@@ -168,30 +209,33 @@ def format_work_package_list(
 
         text += f"  Assignee: {assignee_label(links)}\n"
 
-        # Date fields with enhanced display for overdue/due soon
-        if wp.get("startDate"):
-            text += f"  Start: {wp['startDate']}\n"
-        if wp.get("dueDate"):
-            due_date = wp["dueDate"]
-
+        # Date fields with enhanced display for overdue/due soon. A milestone
+        # has a single date, shown as "Date" (#174).
+        if is_milestone(wp):
+            due_label, due_date = "Date", wp.get("date")
+        else:
+            due_label, due_date = "Due", wp.get("dueDate")
+            if wp.get("startDate"):
+                text += f"  Start: {wp['startDate']}\n"
+        if due_date:
             # Show days overdue if requested
             if show_days_overdue and "_days_overdue" in wp:
                 days = wp["_days_overdue"]
                 if days == 1:
-                    text += f"  Due: {due_date} ⚠️ **{days} day overdue**\n"
+                    text += f"  {due_label}: {due_date} ⚠️ **{days} day overdue**\n"
                 else:
-                    text += f"  Due: {due_date} ⚠️ **{days} days overdue**\n"
+                    text += f"  {due_label}: {due_date} ⚠️ **{days} days overdue**\n"
             # Show days until if requested
             elif show_days_until and "_days_until" in wp:
                 days = wp["_days_until"]
                 if days == 0:
-                    text += f"  Due: {due_date} 🔴 **Due today!**\n"
+                    text += f"  {due_label}: {due_date} 🔴 **Due today!**\n"
                 elif days == 1:
-                    text += f"  Due: {due_date} 🟠 **Due tomorrow**\n"
+                    text += f"  {due_label}: {due_date} 🟠 **Due tomorrow**\n"
                 else:
-                    text += f"  Due: {due_date} ⏰ **Due in {days} days**\n"
+                    text += f"  {due_label}: {due_date} ⏰ **Due in {days} days**\n"
             else:
-                text += f"  Due: {due_date}\n"
+                text += f"  {due_label}: {due_date}\n"
 
         text += "\n"
     return text
@@ -253,11 +297,13 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
                 f"(ID: {_id_from_href(version_link['href'])})\n"
             )
 
-    # Dates
-    if wp.get("startDate"):
-        text += f"**Start Date**: {wp['startDate']}\n"
-    if wp.get("dueDate"):
-        text += f"**Due Date**: {wp['dueDate']}\n"
+    # Dates: a milestone's single date shows as "Date" (#174)
+    for label, _, value in date_fields(wp):
+        if value:
+            text += f"**{label}**: {value}\n"
+    mode = scheduling_mode(wp)
+    if mode:
+        text += f"**Scheduling mode**: {mode}\n"
     if wp.get("createdAt"):
         text += f"**Created**: {wp['createdAt']}\n"
     if wp.get("updatedAt"):

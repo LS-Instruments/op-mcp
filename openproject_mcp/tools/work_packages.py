@@ -911,7 +911,7 @@ _TRACKED_LINK_FIELDS = {
     "responsible": None,
     "version": "version_id",
     "project": "project_id",
-    "parent": None,
+    "parent": "parent_id",
 }
 _TRACKED_PLAIN_FIELDS = {
     "startDate": "startDate",
@@ -1144,6 +1144,8 @@ async def get_work_package_allowed_values(
         )
         unknown = []
         for field in requested:
+            if field == "version" and "version" not in schema:
+                field = "targetVersions"  # OpenProject 17.9+ (#161)
             field_schema = schema.get(field)
             if not isinstance(field_schema, dict):
                 unknown.append(field)

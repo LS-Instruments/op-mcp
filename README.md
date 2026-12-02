@@ -1,6 +1,8 @@
-<br>![status](https://img.shields.io/badge/status-WIP-yellow) ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)<br><br>⚠️ This is an early-stage project. Do not use it productively – contributions welcome!<br>
-
 # OpenProject MCP Server (`op-mcp`)
+
+[![CI](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml) ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
+
+**Supported:** OpenProject 14–17 (the last four major versions), tested against each on every change. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
 
 This repository was called `openproject-mcp-server` until December 2026 ([#130](https://github.com/LS-Instruments/op-mcp/issues/130)); old links and clones redirect here.
 
@@ -219,7 +221,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
 
 2. **Create/update .fastmcp.yaml config:**
    ```yaml
-   name: openproject-mcp
+   name: op-mcp
    version: "1.0.0"
    description: "OpenProject MCP Server for Claude Desktop"
 
@@ -259,7 +261,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
    {
      "mcpServers": {
        "openproject": {
-         "url": "https://mcp.fastmcp.com/sse/openproject-mcp",
+         "url": "https://mcp.fastmcp.com/sse/op-mcp",
          "transport": "sse"
        }
      }

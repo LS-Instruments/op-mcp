@@ -149,9 +149,9 @@ left empty or at OpenProject's defaults when omitted.
 
 Delete a work package permanently.
 
-This cannot be undone. Check first what hangs on it (children with
-list_work_package_children, logged time with list_time_entries):
-OpenProject may delete or refuse to delete it depending on those.
+This cannot be undone, and OpenProject also deletes all its child work
+packages (the whole subtree below it) and the time logged on them. Check
+first with list_work_package_children and list_time_entries.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -235,7 +235,7 @@ due_within_days, then due_before/due_after.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `project_id` | integer | no | `None` | > 0 | Only work packages of this project (ID; see list_projects). Omit for all projects you can see |
+| `project_id` | integer | no | `None` | > 0 | Only work packages of this project and its subprojects (ID; see list_projects). Omit for all projects you can see |
 | `assignee_id` | integer | no | `None` | > 0 | Only work assigned to this user (ID; see list_users). Ignored when unassigned_only is set |
 | `active_only` | boolean | no | `True` |  | Only open work packages (default true); false includes closed ones. Ignored when status_ids or overdue_only is set |
 | `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first result to return |
@@ -271,7 +271,7 @@ assignee, dates and so on. Results are paged: offset/page_size.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `query` | string | yes |  | min length 1 | Text the subject contains, or a work package ID; surrounding spaces are ignored |
-| `project_id` | integer | no | `None` | > 0 | Only search this project (ID; see list_projects). Omit to search all projects you can see |
+| `project_id` | integer | no | `None` | > 0 | Only search this project and its subprojects (ID; see list_projects). Omit to search all projects you can see |
 | `active_only` | boolean | no | `True` |  | Only open work packages (default true); false also searches closed ones |
 | `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first result to return |
 | `page_size` | integer | no | `20` | ≥ 1, ≤ 100 | Number of results to return (1-100) |
@@ -310,7 +310,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `schedule_manually` | boolean | no | `None` |  | Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. |
 | `parent_id` | integer | no | `None` | > 0 | Make it a child of this work package (to remove the parent, use clear=['parent']) |
 | `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
-| `project_id` | integer | no | `None` | > 0 | Move the work package to this project. The target project must enable the work package's type, and its status and custom fields must be valid there, otherwise OpenProject rejects the move (422). Check first with get_work_package_allowed_values if unsure. |
+| `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
 
 ## Work package hierarchy
@@ -490,7 +490,9 @@ Get one user: name, email, login, status, admin flag and timestamps.
 
 List the roles defined in OpenProject, with their IDs.
 
-Use the IDs as role_ids in create_membership and update_membership.
+Use the IDs as role_ids in create_membership and update_membership. Only
+roles that can be given in a project work there: not the built-in
+"Non member" and "Anonymous" roles, nor global roles.
 
 _No parameters._
 
@@ -518,7 +520,7 @@ Add a user or a group to a project with the given roles.
 | `role_ids` | array of integer | yes |  | at least 1 item(s), each > 0 | Role IDs to give (see list_roles), e.g. [3] |
 | `user_id` | integer | no | `None` | > 0 | ID of the user to add (see list_users). Give exactly one of user_id and group_id. |
 | `group_id` | integer | no | `None` | > 0 | ID of the group to add. Give exactly one of user_id and group_id. |
-| `notification_message` | string | no | `None` |  | Text added to the notification OpenProject sends to the new member. Omit for none. |
+| `notification_message` | string | no | `None` |  | Custom text for the notification OpenProject sends to the new member, in place of the standard one. Omit for the standard notification. |
 
 ### `delete_membership`
 
@@ -553,14 +555,13 @@ delete_membership), the project with its ID, and the roles.
 
 ### `update_membership`
 
-Change a membership's roles. At least one parameter besides
-membership_id is needed.
+Change a membership's roles (role_ids replaces them all).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `membership_id` | integer | yes |  | > 0 | ID of the membership to update (see list_memberships) |
 | `role_ids` | array of integer | no | `None` | at least 1 item(s), each > 0 | The new role IDs (see list_roles); they replace the current roles. Omit to keep them. |
-| `notification_message` | string | no | `None` |  | Text added to the notification OpenProject sends to the member about the change. Omit for none. |
+| `notification_message` | string | no | `None` |  | Custom text for the notification OpenProject sends about the role change, in place of the standard one; only with role_ids. |
 
 ## Versions
 
@@ -596,8 +597,9 @@ work-package tools take as version_id.
 
 Publish a news entry (an announcement) in a project.
 
-News entries are visible to the project's members. Needs the "Manage
-news" permission in the project.
+News entries are visible to everyone who can view the project's news:
+its members and, in a public project, non-members (and anonymous users if
+the instance allows them). Needs the "Manage news" permission.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -670,7 +672,7 @@ inline; binary content fails with a hint to re-run with save_path.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `attachment_id` | integer | yes |  | > 0 | Attachment ID (see list_attachments) |
-| `save_path` | string | no | `None` |  | File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio. Over HTTP/SSE only paths inside the server's OP_MCP_FILES_DIR are allowed; a relative path is relative to it. Omit to get text content inline. |
+| `save_path` | string | no | `None` |  | File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside it are allowed and a relative path is relative to it; over HTTP/SSE without it, file paths are refused. Omit to get text content inline. |
 | `max_inline_chars` | integer | no | `50000` |  | Inline text longer than this many characters is cut (with a note). Ignored when save_path is given. |
 
 ### `get_attachment`
@@ -697,7 +699,7 @@ Upload a local file as an attachment to a work package.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer | yes |  | > 0 | ID of the work package to attach the file to |
-| `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on (absolute, or starting with ~). Over HTTP/SSE only files inside the server's OP_MCP_FILES_DIR are allowed; a relative path is relative to it. |
+| `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on; ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only files inside it are allowed and a relative path is relative to it; over HTTP/SSE without it, file paths are refused. |
 | `file_name` | string | no | `None` |  | File name to store it under (also used to guess the content type). Omit to use the local file's name. |
 | `description` | string | no | `None` |  | Attachment description. Omit for none. |
 
@@ -730,7 +732,7 @@ List the work packages assigned to a sprint.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `sprint_id` | integer | yes |  | > 0 | Sprint ID (see list_sprints). |
-| `project_id` | integer | no | `None` | > 0 | Only work packages of this project (ID; see list_projects). Omitted: every project. |
+| `project_id` | integer | no | `None` | > 0 | Only work packages of this project and its subprojects (ID; see list_projects). Omitted: every project. |
 | `active_only` | boolean | no | `False` |  | True: only open work packages (status not closed). False: open and closed. |
 | `page_size` | integer | no | `50` | ≥ 1, ≤ 100 | Maximum work packages to return (1-100). Only the first page is returned; the result says when there are more. |
 
@@ -744,7 +746,7 @@ no sprints.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` | > 0 | Only sprints of this project (ID; see list_projects). Omitted: every sprint you can see. |
-| `status` | string | no | `None` | one of `in_planning`, `active`, `completed` | Only sprints with this status. Case, spaces and hyphens are ignored ('In planning' = 'in_planning'). Omitted: every status. |
+| `status` | string | no | `None` | one of `in_planning`, `active`, `completed` | Only sprints with this status. Case is ignored, and spaces or hyphens count as underscores ('In planning' = 'in-planning' = 'in_planning'). Omitted: every status. |
 | `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first sprint to return (counted after the status filter); the result says which offset is next. |
 | `page_size` | integer | no | `25` | ≥ 1, ≤ 100 | Maximum sprints to return (1-100). |
 
@@ -758,8 +760,11 @@ The period is from_date to to_date (both included), or, without them, a
 Monday-Sunday week (weeks_ago: 0 = this week, 1 = last week). The report
 has eight sections: general information, executive summary, delivery and
 backlog movement, resources and capacity (hours logged), impediments,
-quality, next week's plan, and sprint health. It is built from the
-project's work packages, members and time entries in the period. Its
+quality, next week's plan, and sprint health. It uses the project's
+members and the time logged in the period, and the work packages created
+or last updated in the period plus closed ones updated in the 30 days up
+to to_date (a work package updated again after to_date is left out
+unless it is closed). Its
 headings and labels are in Vietnamese.
 
 | Parameter | Type | Required | Default | Rules | Description |

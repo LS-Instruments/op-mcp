@@ -153,7 +153,7 @@ This is one of the most important tools for your 12 users to create new work ite
 | `start_date` | string | no | `None` |  | Start date in ISO format (YYYY-MM-DD) |
 | `due_date` | string | no | `None` |  | Due date in ISO format (YYYY-MM-DD) |
 | `assignee_id` | integer | no | `None` | > 0 | Assignee user ID |
-| `status_id` | integer | no | `None` | > 0 | Status ID |
+| `status_id` | integer | no | `None` | > 0 | Status to set after creating it (OpenProject creates work in its type's default status); if the workflow doesn't allow it, the work package is still created and the answer says so |
 | `priority_id` | integer | no | `None` | > 0 | Priority ID |
 | `version_id` | integer | no | `None` | > 0 | Version/milestone ID to assign work package to |
 | `parent_id` | integer | no | `None` | > 0 | Create it as a child of this work package |

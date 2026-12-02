@@ -358,7 +358,15 @@ async def create_work_package(
     assignee_id: Annotated[
         int | None, Field(gt=0, description="Assignee user ID")
     ] = None,
-    status_id: Annotated[int | None, Field(gt=0, description="Status ID")] = None,
+    status_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Status to set after creating it (OpenProject creates "
+            "work in its type's default status); if the workflow doesn't allow "
+            "it, the work package is still created and the answer says so",
+        ),
+    ] = None,
     priority_id: Annotated[int | None, Field(gt=0, description="Priority ID")] = None,
     version_id: Annotated[
         int | None,
@@ -391,8 +399,7 @@ async def create_work_package(
         start_date: Start date (YYYY-MM-DD).
         due_date: Due date (YYYY-MM-DD).
         assignee_id: Assignee user ID.
-        status_id: Status ID (accepted for compatibility; status on creation follows
-            the project/type default -- use update_work_package to change it).
+        status_id: Status to set right after creating it (see the parameter)
         priority_id: Priority ID.
         version_id: Version/milestone ID.
 
@@ -436,6 +443,22 @@ async def create_work_package(
         # Create work package
         result = await client.create_work_package(data)
 
+        # OpenProject creates work packages in their type's default status: set
+        # the requested one with an update. If the workflow refuses it, the
+        # work package exists anyway; say so rather than fail (#143).
+        status_note = ""
+        status_href = result.get("_links", {}).get("status", {}).get("href")
+        if status_id is not None and _href_id(status_href) != str(status_id):
+            try:
+                result = await client.update_work_package(
+                    int(result["id"]), {"status_id": status_id}, current=result
+                )
+            except Exception as e:
+                status_note = (
+                    f"\n⚠️ Created, but the status could not be set to #{status_id}: "
+                    f"{e}\n"
+                )
+
         # Format success response
         wp_id = result.get("id")
         wp_subject = result.get("subject")
@@ -459,7 +482,7 @@ async def create_work_package(
         if result.get("dueDate"):
             text += f"**Due Date**: {result['dueDate']}\n"
 
-        return text
+        return text + status_note
 
     except Exception as e:
         raise tool_error(e, f"Failed to create work package: {str(e)}") from e

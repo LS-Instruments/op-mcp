@@ -32,6 +32,10 @@ async def list_projects(
             "text (case-insensitive). Use it to resolve a project by name."
         ),
     ] = None,
+    parent_id: Annotated[
+        int | None,
+        Field(gt=0, description="Only the direct subprojects of this project (ID)"),
+    ] = None,
 ) -> str:
     """List OpenProject projects, following pagination so none are missed.
 
@@ -43,6 +47,7 @@ async def list_projects(
         active_only: If True, only show active projects (default: True)
         show_hierarchy: If True, display projects in hierarchical structure (default: False)
         name_contains: Optional case-insensitive filter on name or identifier
+        parent_id: Only the direct subprojects of this project
 
     Returns:
         Formatted list of projects. The header states the total reported by
@@ -51,7 +56,9 @@ async def list_projects(
     try:
         client = get_client()
 
-        filters = encode(project_queries.list_filters(active_only, name_contains))
+        filters = encode(
+            project_queries.list_filters(active_only, name_contains, parent_id)
+        )
 
         result = await client.get_all_projects(filters)
         projects = result.get("_embedded", {}).get("elements", [])
@@ -198,9 +205,12 @@ async def create_project(
     public: Annotated[
         bool | None, Field(description="Whether project is public")
     ] = None,
-    status: Annotated[str | None, Field(description="Project status")] = None,
     parent_id: Annotated[
-        int | None, Field(description="Parent project ID for sub-projects", gt=0)
+        int | None,
+        Field(
+            description="Create it as a subproject of this (active) project",
+            gt=0,
+        ),
     ] = None,
 ) -> str:
     """Create a new project.
@@ -228,9 +238,15 @@ async def create_project(
             data["description"] = description
         if public is not None:
             data["public"] = public
-        if status is not None:
-            data["status"] = status
         if parent_id is not None:
+            try:
+                parent = await client.get_project(parent_id)
+            except Exception as e:
+                raise tool_error(
+                    e, f"Parent project #{parent_id} not found or inaccessible: {e}"
+                ) from e
+            if not parent.get("active", False):
+                raise invalid_input(f"Parent project #{parent_id} is not active")
             data["parent_id"] = parent_id
 
         result = await client.create_project(data)
@@ -240,144 +256,16 @@ async def create_project(
         text += f"**ID**: #{result.get('id', 'N/A')}\n"
         text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
         text += f"**Public**: {'Yes' if result.get('public') else 'No'}\n"
-        text += f"**Status**: {result.get('status', 'N/A')}\n"
+        text += f"**Active**: {'Yes' if result.get('active', True) else 'No'}\n"
+        if parent_id is not None:
+            text += (
+                f"**Parent project**: {parent.get('name', 'N/A')} (ID: #{parent_id})\n"
+            )
 
         return text
 
     except Exception as e:
         raise tool_error(e, f"Failed to create project: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def add_subproject(
-    parent_id: Annotated[int, Field(description="Parent project ID", gt=0)],
-    name: Annotated[
-        str, Field(description="Subproject name", min_length=1, max_length=255)
-    ],
-    identifier: Annotated[
-        str,
-        Field(
-            description="Subproject identifier (lowercase, no spaces)",
-            min_length=1,
-            max_length=100,
-        ),
-    ],
-    description: Annotated[
-        str | None, Field(description="Subproject description")
-    ] = None,
-    public: Annotated[
-        bool | None, Field(description="Whether subproject is public")
-    ] = None,
-) -> str:
-    """Add a subproject to an existing project.
-
-    This is a convenient wrapper around create_project that makes it easier to create
-    subprojects with proper parent-child relationships.
-
-    Returns:
-        Success message with created subproject and parent project details
-
-    Example:
-        {
-            "parent_id": 1,
-            "name": "Frontend Development",
-            "identifier": "frontend-dev",
-            "description": "Frontend subproject",
-            "public": false
-        }
-    """
-    try:
-        client = get_client()
-
-        # Validate parent project exists and is active
-        try:
-            parent_project = await client.get_project(parent_id)
-            if not parent_project.get("active", False):
-                raise invalid_input(f"Parent project #{parent_id} is not active")
-        except Exception as e:
-            raise tool_error(
-                e, f"Parent project #{parent_id} not found or inaccessible: {str(e)}"
-            ) from e
-
-        # Create subproject with parent_id
-        data = {
-            "name": name,
-            "identifier": identifier,
-            "parent_id": parent_id,
-        }
-
-        if description is not None:
-            data["description"] = description
-        if public is not None:
-            data["public"] = public
-
-        result = await client.create_project(data)
-
-        # Format output with both subproject and parent info
-        text = format_success("Subproject created successfully!\n\n")
-        text += f"**Subproject Name**: {result.get('name', 'N/A')}\n"
-        text += f"**Subproject ID**: #{result.get('id', 'N/A')}\n"
-        text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
-        text += f"**Public**: {'Yes' if result.get('public') else 'No'}\n"
-        text += f"\n**Parent Project**: {parent_project.get('name', 'N/A')} (ID: #{parent_id})\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to create subproject: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def get_subprojects(parent_id: int) -> str:
-    """Get direct subprojects of a parent project.
-
-    Args:
-        parent_id: The parent project ID
-
-    Returns:
-        Formatted list of direct child projects (subprojects)
-
-    Example:
-        parent_id: 1
-    """
-    try:
-        client = get_client()
-
-        # Validate parent project exists
-        try:
-            parent_project = await client.get_project(parent_id)
-        except Exception as e:
-            raise tool_error(
-                e, f"Parent project #{parent_id} not found: {str(e)}"
-            ) from e
-
-        # Get subprojects
-        result = await client.get_subprojects(parent_id)
-        subprojects = result.get("_embedded", {}).get("elements", [])
-
-        if not subprojects:
-            text = format_success(
-                f"No subprojects found for project: {parent_project.get('name', 'Unknown')} (ID: #{parent_id})"
-            )
-            return text
-
-        text = format_success(
-            f"Subprojects of: {parent_project.get('name', 'Unknown')} (ID: #{parent_id})\n\n"
-        )
-        text += f"Found {len(subprojects)} subproject(s):\n\n"
-
-        for idx, proj in enumerate(subprojects, 1):
-            text += f"{idx}. **{proj.get('name', 'Unknown')}**\n"
-            text += f"   - ID: #{proj.get('id', 'N/A')}\n"
-            text += f"   - Identifier: {proj.get('identifier', 'N/A')}\n"
-            text += f"   - Status: {'Active' if proj.get('active') else 'Inactive'}\n"
-            text += f"   - Public: {'Yes' if proj.get('public') else 'No'}\n"
-            text += "\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to get subprojects: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -397,7 +285,6 @@ async def update_project(
     public: Annotated[
         bool | None, Field(description="Whether project is public")
     ] = None,
-    status: Annotated[str | None, Field(description="New project status")] = None,
     parent_id: Annotated[
         int | None, Field(description="New parent project ID", gt=0)
     ] = None,
@@ -420,8 +307,6 @@ async def update_project(
             update_data["description"] = description
         if public is not None:
             update_data["public"] = public
-        if status is not None:
-            update_data["status"] = status
         if parent_id is not None:
             update_data["parent_id"] = parent_id
 
@@ -434,7 +319,7 @@ async def update_project(
         text += f"**Name**: {result.get('name', 'N/A')}\n"
         text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
         text += f"**Public**: {'Yes' if result.get('public') else 'No'}\n"
-        text += f"**Status**: {result.get('status', 'N/A')}\n"
+        text += f"**Active**: {'Yes' if result.get('active', True) else 'No'}\n"
 
         return text
 

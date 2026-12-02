@@ -1,10 +1,11 @@
 """Filter JSON, validation and output of the work package listing tools. Network-free.
 
-Covers list_work_packages, search_work_packages and the convenience listings
-(overdue, due soon, unassigned, created recently, high priority, nearly
-complete): the exact OpenProject filters each one sends, the page number it
-asks for, the validation errors it returns without calling the API, and the
-text it renders.
+Covers list_work_packages and search_work_packages: the exact OpenProject
+filters and sort order each one sends, the page number it asks for, the
+validation errors it returns without calling the API, and the text it renders.
+list_work_packages also covers the use cases of the shortcut listings it
+replaced (#140): overdue_only, due_within_days, unassigned_only,
+created_within_days, priority_ids and percentage_done_min + sort_by.
 """
 
 import datetime as dt
@@ -13,12 +14,24 @@ import json
 import pytest
 from fastmcp.exceptions import ToolError
 from fixtures import hal
+from pydantic import ValidationError
+from tool_args import validate_args
 
+from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.tools import work_packages as wp
 
 TODAY = dt.date(2026, 12, 1)
 OPEN = {"status": {"operator": "o", "values": []}}
 ANY_STATUS = {"status": {"operator": "*", "values": []}}
+OVERDUE = {"dueDate": {"operator": "<t-", "values": ["1"]}}
+DUE_TODAY_TO_WEEK = {
+    "dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-08"]}
+}
+ASSIGNEE_3 = {"assignee": {"operator": "=", "values": ["3"]}}
+UNASSIGNED = {"assignee": {"operator": "!*", "values": []}}
+PRIO_3_4 = {"priority": {"operator": "=", "values": ["3", "4"]}}
+TYPE_1_2 = {"type": {"operator": "=", "values": ["1", "2"]}}
+DUE_DATE_FIRST = [["dueDate", "asc"]]
 
 
 class _FrozenDate(dt.date):
@@ -31,9 +44,9 @@ class _FrozenDate(dt.date):
 
 @pytest.fixture(autouse=True)
 def frozen_today(monkeypatch):
-    # The tools do `from datetime import date` at call time, so patching the
-    # module attribute freezes the "today" they compute.
-    monkeypatch.setattr(dt, "date", _FrozenDate)
+    # The tool module does `from datetime import date`; patching its name
+    # freezes the "today" list_work_packages computes and passes on.
+    monkeypatch.setattr(wp, "date", _FrozenDate)
 
 
 class _Client:
@@ -79,6 +92,11 @@ def _filters(fake, call=0):
     return None if raw is None else json.loads(raw)
 
 
+def _sort(fake, call=0):
+    raw = fake.calls[call]["sort_by"]
+    return None if raw is None else json.loads(raw)
+
+
 def _wp(wp_id, subject, due=None, pct=None, created=None):
     item = {
         "id": wp_id,
@@ -105,6 +123,7 @@ async def test_default_lists_open_work_packages_first_page(client):
             "filters": json.dumps([OPEN]),
             "offset": 1,
             "page_size": 20,
+            "sort_by": None,
         }
     ]
 
@@ -186,6 +205,90 @@ async def test_default_lists_open_work_packages_first_page(client):
             {"parent_id": 101, "no_parent_only": True},
             [OPEN, {"parent": {"operator": "!*", "values": []}}],
         ),
+        # The use cases of the shortcut listings removed in #140.
+        # overdue: open work due before today, with the other filters
+        (
+            {"overdue_only": True, "assignee_id": 3},
+            [OPEN, ASSIGNEE_3, OVERDUE],
+        ),
+        (
+            {
+                "overdue_only": True,
+                "assignee_id": 3,
+                "priority_ids": "3, 4",
+                "type_ids": "1,2",
+            },
+            [OPEN, ASSIGNEE_3, PRIO_3_4, TYPE_1_2, OVERDUE],
+        ),
+        ({"overdue_only": True, "priority_ids": ",", "type_ids": " "}, [OPEN, OVERDUE]),
+        # due soon: from today to today + N, both included
+        ({"due_within_days": 7}, [OPEN, DUE_TODAY_TO_WEEK]),
+        (
+            {"due_within_days": 0},
+            [OPEN, {"dueDate": {"operator": "<>d", "values": ["2026-12-01"] * 2}}],
+        ),
+        (
+            {"due_within_days": 30, "assignee_id": 3, "priority_ids": "3,4"},
+            [
+                OPEN,
+                ASSIGNEE_3,
+                PRIO_3_4,
+                {
+                    "dueDate": {
+                        "operator": "<>d",
+                        "values": ["2026-12-01", "2026-12-31"],
+                    }
+                },
+            ],
+        ),
+        (
+            {"due_within_days": 7, "active_only": False},
+            [ANY_STATUS, DUE_TODAY_TO_WEEK],
+        ),
+        # unassigned
+        ({"unassigned_only": True}, [OPEN, UNASSIGNED]),
+        (
+            {
+                "unassigned_only": True,
+                "active_only": False,
+                "priority_ids": "3,4",
+                "type_ids": "1, 2",
+            },
+            [ANY_STATUS, UNASSIGNED, PRIO_3_4, TYPE_1_2],
+        ),
+        # created recently: createdAt "less than N days ago"
+        (
+            {"created_within_days": 7},
+            [OPEN, {"createdAt": {"operator": ">t-", "values": ["7"]}}],
+        ),
+        (
+            {
+                "created_within_days": 3,
+                "active_only": False,
+                "assignee_id": 3,
+                "type_ids": "1,2",
+            },
+            [
+                ANY_STATUS,
+                ASSIGNEE_3,
+                TYPE_1_2,
+                {"createdAt": {"operator": ">t-", "values": ["3"]}},
+            ],
+        ),
+        # high priority: the caller names the priority IDs (see list_priorities)
+        (
+            {"priority_ids": "8", "active_only": False, "assignee_id": 3},
+            [ANY_STATUS, ASSIGNEE_3, {"priority": {"operator": "=", "values": ["8"]}}],
+        ),
+        # nearly complete
+        (
+            {"percentage_done_min": 95, "active_only": False, "assignee_id": 3},
+            [
+                ANY_STATUS,
+                ASSIGNEE_3,
+                {"percentageDone": {"operator": ">=", "values": ["95"]}},
+            ],
+        ),
     ],
 )
 async def test_list_filters(client, kwargs, expected):
@@ -200,12 +303,46 @@ async def test_list_filters(client, kwargs, expected):
         {},
         {"active_only": False},
         {"due_before": "2030-01-01", "due_after": "2029-01-01"},
+        {"due_within_days": 7},
+        {"due_within_days": 7, "due_before": "2030-01-01"},
     ],
 )
 async def test_overdue_only_forces_open_status_and_due_before_today(client, extra):
+    """overdue_only wins over active_only, due_within_days and due_before/after."""
     await wp.list_work_packages.fn(overdue_only=True, **extra)
     # due one or more days ago, relative to the server's today (#95)
-    assert _filters(client) == [OPEN, {"dueDate": {"operator": "<t-", "values": ["1"]}}]
+    assert _filters(client) == [OPEN, OVERDUE]
+
+
+async def test_status_ids_win_over_overdue_only_status_but_keep_its_due_filter(
+    client,
+):
+    await wp.list_work_packages.fn(overdue_only=True, status_ids="13")
+    assert _filters(client) == [
+        {"status": {"operator": "=", "values": ["13"]}},
+        OVERDUE,
+    ]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"due_before": "2030-01-01"},
+        {"due_after": "2029-01-01"},
+        {"due_before": "2030-01-01", "due_after": "2029-01-01"},
+    ],
+)
+async def test_due_within_days_wins_over_due_before_and_after(client, extra):
+    await wp.list_work_packages.fn(due_within_days=7, **extra)
+    assert _filters(client) == [OPEN, DUE_TODAY_TO_WEEK]
+
+
+async def test_created_within_days_wins_over_created_after(client):
+    await wp.list_work_packages.fn(created_within_days=3, created_after="2020-01-01")
+    assert _filters(client) == [
+        OPEN,
+        {"createdAt": {"operator": ">t-", "values": ["3"]}},
+    ]
 
 
 async def test_blank_status_ids_send_no_filter_at_all(client):
@@ -373,215 +510,239 @@ async def test_search_paging_validation(client, kwargs, message):
     assert client.calls == []
 
 
-# --- convenience listings: filters --------------------------------------------
-
-DUE_TODAY_TO_WEEK = {
-    "dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-08"]}
-}
-OVERDUE = {"dueDate": {"operator": "<t-", "values": ["1"]}}
-ASSIGNEE_3 = {"assignee": {"operator": "=", "values": ["3"]}}
-PRIO_3_4 = {"priority": {"operator": "=", "values": ["3", "4"]}}
-TYPE_1_2 = {"type": {"operator": "=", "values": ["1", "2"]}}
-UNASSIGNED = {"assignee": {"operator": "!*", "values": []}}
+# --- list_work_packages: sort order -------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "tool, kwargs, expected",
+    "sort_by, order",
     [
-        ("list_overdue_work_packages", {}, [OPEN, OVERDUE]),
-        (
-            "list_overdue_work_packages",
-            {"assignee_id": 3, "priority_ids": "3, 4", "type_ids": "1,2"},
-            [OPEN, OVERDUE, ASSIGNEE_3, PRIO_3_4, TYPE_1_2],
-        ),
-        (
-            "list_overdue_work_packages",
-            {"priority_ids": ",", "type_ids": " "},
-            [OPEN, OVERDUE],
-        ),
-        ("list_work_packages_due_soon", {}, [OPEN, DUE_TODAY_TO_WEEK]),
-        (
-            "list_work_packages_due_soon",
-            {"days": 30, "assignee_id": 3, "priority_ids": "3,4"},
-            [
-                OPEN,
-                {
-                    "dueDate": {
-                        "operator": "<>d",
-                        "values": ["2026-12-01", "2026-12-31"],
-                    }
-                },
-                ASSIGNEE_3,
-                PRIO_3_4,
-            ],
-        ),
-        ("list_unassigned_work_packages", {}, [UNASSIGNED, OPEN]),
-        (
-            "list_unassigned_work_packages",
-            {"active_only": False, "priority_ids": "3,4", "type_ids": "1, 2"},
-            [UNASSIGNED, ANY_STATUS, PRIO_3_4, TYPE_1_2],
-        ),
-        (
-            "list_work_packages_created_recently",
-            {},
-            [{"createdAt": {"operator": "<t", "values": ["7"]}}, OPEN],
-        ),
-        (
-            "list_work_packages_created_recently",
-            {"days": 3, "active_only": False, "assignee_id": 3, "type_ids": "1,2"},
-            [
-                {"createdAt": {"operator": "<t", "values": ["3"]}},
-                ANY_STATUS,
-                ASSIGNEE_3,
-                TYPE_1_2,
-            ],
-        ),
-        (
-            "list_high_priority_work_packages",
-            {},
-            [{"priority": {"operator": "=", "values": ["3"]}}, OPEN],
-        ),
-        (
-            "list_high_priority_work_packages",
-            {"active_only": False, "assignee_id": 3, "type_ids": "1,2"},
-            [
-                {"priority": {"operator": "=", "values": ["3"]}},
-                ANY_STATUS,
-                ASSIGNEE_3,
-                TYPE_1_2,
-            ],
-        ),
-        (
-            "list_work_packages_nearly_complete",
-            {},
-            [{"percentageDone": {"operator": ">=", "values": ["80"]}}, OPEN],
-        ),
-        (
-            "list_work_packages_nearly_complete",
-            {"min_percentage": 95, "active_only": False, "assignee_id": 3},
-            [
-                {"percentageDone": {"operator": ">=", "values": ["95"]}},
-                ANY_STATUS,
-                ASSIGNEE_3,
-            ],
-        ),
+        ("due_date", [["dueDate", "asc"]]),
+        ("-due_date", [["dueDate", "desc"]]),
+        ("created_at", [["createdAt", "asc"]]),
+        ("-created_at", [["createdAt", "desc"]]),
+        ("updated_at", [["updatedAt", "asc"]]),
+        ("-updated_at", [["updatedAt", "desc"]]),
+        ("priority", [["priority", "asc"]]),
+        ("-priority", [["priority", "desc"]]),
+        ("percentage_done", [["percentageDone", "asc"]]),
+        ("-percentage_done", [["percentageDone", "desc"]]),
     ],
 )
-async def test_convenience_filters(client, tool, kwargs, expected):
-    await getattr(wp, tool).fn(project_id=7, page_size=25, **kwargs)
-    # sort_by is checked in test_sorted_shortcut_lists_ask_the_server_to_sort
-    calls = [{k: v for k, v in c.items() if k != "sort_by"} for c in client.calls]
-    assert calls == [
-        {"project_id": 7, "filters": json.dumps(expected), "page_size": 25}
+async def test_sort_by_is_sent_as_openproject_sort_order(client, sort_by, order):
+    """The server sorts before paging, so the page holds the first items (#124)."""
+    await wp.list_work_packages.fn(sort_by=sort_by)
+    assert _sort(client) == order
+
+
+@pytest.mark.parametrize("sort_by", [None, ""])
+def test_sort_order_without_sort_by_is_none(sort_by):
+    assert wp_queries.sort_order(sort_by) is None
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"overdue_only": True},
+        {"due_within_days": 7},
+        {"due_within_days": 0},  # 0 is falsy, still a due-soon listing
+        {"overdue_only": True, "due_within_days": 7},
+    ],
+)
+async def test_overdue_and_due_soon_default_to_earliest_due_first(client, kwargs):
+    """Most overdue / soonest due first, as the shortcut listings did (#124)."""
+    await wp.list_work_packages.fn(**kwargs)
+    assert _sort(client) == DUE_DATE_FIRST
+
+
+@pytest.mark.parametrize("kwargs", [{"overdue_only": True}, {"due_within_days": 7}])
+async def test_explicit_sort_by_overrides_the_due_date_default(client, kwargs):
+    await wp.list_work_packages.fn(sort_by="-priority", **kwargs)
+    assert _sort(client) == [["priority", "desc"]]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"due_before": "2026-12-31"},
+        {"created_within_days": 7},
+        {"unassigned_only": True},
+        {"percentage_done_min": 80},
+    ],
+)
+async def test_other_listings_leave_the_order_to_openproject(client, kwargs):
+    await wp.list_work_packages.fn(**kwargs)
+    assert client.calls[0]["sort_by"] is None
+
+
+async def test_nearly_complete_is_most_complete_first(client):
+    await wp.list_work_packages.fn(percentage_done_min=80, sort_by="-percentage_done")
+    assert _filters(client) == [
+        OPEN,
+        {"percentageDone": {"operator": ">=", "values": ["80"]}},
     ]
+    assert _sort(client) == [["percentageDone", "desc"]]
 
 
-CONVENIENCE = [
-    "list_overdue_work_packages",
-    "list_work_packages_due_soon",
-    "list_unassigned_work_packages",
-    "list_work_packages_created_recently",
-    "list_high_priority_work_packages",
-    "list_work_packages_nearly_complete",
-]
+async def test_sort_order_is_sent_with_every_page_fetched(monkeypatch):
+    """An offset that spans two server pages keeps the order on both."""
+    fake = _use(monkeypatch, _Client([_wp(i, f"T{i}") for i in range(1, 31)]))
+    await wp.list_work_packages.fn(offset=5, page_size=10, sort_by="-created_at")
+    assert [c["offset"] for c in fake.calls] == [1, 2]
+    assert [_sort(fake, i) for i in (0, 1)] == [[["createdAt", "desc"]]] * 2
 
 
-@pytest.mark.parametrize("tool", CONVENIENCE)
-@pytest.mark.parametrize("page_size", [0, 101])
-async def test_convenience_page_size_validation(client, tool, page_size):
+@pytest.mark.parametrize("sort_by", ["name", "due", "-", "+due_date", "dueDate"])
+async def test_invalid_sort_by_is_rejected_without_calling_api(client, sort_by):
+    # .fn skips FastMCP's schema check, so this reaches the service's own check.
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await getattr(wp, tool).fn(page_size=page_size)
-    assert str(caught.value) == "Invalid input: page_size must be between 1 and 100"
+        await wp.list_work_packages.fn(sort_by=sort_by)
+    assert str(caught.value) == (
+        "Invalid input: sort_by must be one of due_date, created_at, updated_at, "
+        "priority, percentage_done (prefix - to reverse)"
+    )
     assert client.calls == []
 
 
-@pytest.mark.parametrize(
-    "tool, kwargs, message",
-    [
-        ("list_work_packages_due_soon", {"days": 0}, "days must be at least 1"),
-        ("list_work_packages_due_soon", {"days": 366}, "days cannot exceed 365"),
-        ("list_work_packages_created_recently", {"days": 0}, "days must be at least 1"),
-        (
-            "list_work_packages_created_recently",
-            {"days": 366},
-            "days cannot exceed 365",
-        ),
-        (
-            "list_work_packages_nearly_complete",
-            {"min_percentage": 0},
-            "min_percentage must be between 1 and 99",
-        ),
-        (
-            "list_work_packages_nearly_complete",
-            {"min_percentage": 100},
-            "min_percentage must be between 1 and 99",
-        ),
-    ],
-)
-async def test_convenience_argument_validation(client, tool, kwargs, message):
-    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await getattr(wp, tool).fn(**kwargs)
-    assert str(caught.value) == f"Invalid input: {message}"
-    assert client.calls == []
+# --- list_work_packages: parameter schema --------------------------------------
 
 
 @pytest.mark.parametrize(
-    "tool, kwargs, expected",
+    "arguments",
     [
-        ("list_overdue_work_packages", {}, "✅ No overdue work packages found!"),
-        (
-            "list_work_packages_due_soon",
-            {"days": 3},
-            "✅ No work packages due in the next 3 day(s)!",
-        ),
-        ("list_unassigned_work_packages", {}, "✅ No unassigned work packages found!"),
-        (
-            "list_work_packages_created_recently",
-            {"days": 2},
-            "✅ No work packages created in the last 2 day(s)!",
-        ),
-        (
-            "list_high_priority_work_packages",
-            {},
-            "✅ No high priority work packages found!",
-        ),
-        (
-            "list_work_packages_nearly_complete",
-            {"min_percentage": 90},
-            "✅ No work packages with ≥90% completion found!",
-        ),
+        {"sort_by": "-percentage_done"},
+        {"sort_by": "due_date"},
+        {"due_within_days": 0},
+        {"due_within_days": 365},
+        {"created_within_days": 1},
+        {"created_within_days": 365},
     ],
 )
-async def test_convenience_empty_results(client, tool, kwargs, expected):
-    assert await getattr(wp, tool).fn(**kwargs) == expected
+def test_schema_accepts(arguments):
+    validate_args(wp.list_work_packages, **arguments)
 
 
 @pytest.mark.parametrize(
-    "tool, prefix",
+    "arguments",
     [
-        ("list_work_packages", "Failed to list work packages"),
-        ("list_overdue_work_packages", "Failed to list overdue work packages"),
-        ("list_work_packages_due_soon", "Failed to list work packages due soon"),
-        ("list_unassigned_work_packages", "Failed to list unassigned work packages"),
-        (
-            "list_work_packages_created_recently",
-            "Failed to list recently created work packages",
-        ),
-        (
-            "list_high_priority_work_packages",
-            "Failed to list high priority work packages",
-        ),
-        (
-            "list_work_packages_nearly_complete",
-            "Failed to list nearly complete work packages",
-        ),
+        {"sort_by": "name"},
+        {"sort_by": "--due_date"},
+        {"due_within_days": -1},
+        {"due_within_days": 366},
+        {"created_within_days": 0},
+        {"created_within_days": 366},
     ],
 )
-async def test_api_failure_is_reported(monkeypatch, tool, prefix):
+def test_schema_rejects(arguments):
+    with pytest.raises(ValidationError):
+        validate_args(wp.list_work_packages, **arguments)
+
+
+# --- list_work_packages: overdue and due-soon output ---------------------------
+
+
+async def test_overdue_shows_days_overdue_in_server_order(monkeypatch):
+    _use(
+        monkeypatch,
+        _Client(
+            [
+                _wp(2, "Ten days late", due="2026-11-21"),
+                _wp(1, "One day late", due="2026-11-30"),
+                _wp(3, "No due date"),
+                _wp(4, "Garbled date", due="30/11/2026"),
+            ]
+        ),
+    )
+    result = await wp.list_work_packages.fn(overdue_only=True)
+    assert result.startswith("✅ Found 4 work package(s):")
+    order = [result.index(f"#{i}:") for i in (2, 1, 3, 4)]
+    assert order == sorted(order)  # the server's (due date) order is kept
+    assert "Due: 2026-11-21 ⚠️ **10 days overdue**" in result
+    assert "Due: 2026-11-30 ⚠️ **1 day overdue**" in result
+    # an unreadable date is shown as is, with no made-up day count
+    assert "  Due: 30/11/2026\n" in result
+    assert result.count("overdue**") == 2
+
+
+async def test_due_soon_shows_days_left_in_server_order(monkeypatch):
+    _use(
+        monkeypatch,
+        _Client(
+            [
+                _wp(2, "Today", due="2026-12-01"),
+                _wp(3, "Tomorrow", due="2026-12-02"),
+                _wp(1, "In five days", due="2026-12-06"),
+                _wp(4, "No due date"),
+                _wp(5, "Garbled", due="soon"),
+            ]
+        ),
+    )
+    result = await wp.list_work_packages.fn(due_within_days=7)
+    order = [result.index(f"#{i}:") for i in (2, 3, 1, 4, 5)]
+    assert order == sorted(order)
+    assert "Due: 2026-12-01 🔴 **Due today!**" in result
+    assert "Due: 2026-12-02 🟠 **Due tomorrow**" in result
+    assert "Due: 2026-12-06 ⏰ **Due in 5 days**" in result
+    assert "  Due: soon\n" in result
+
+
+async def test_day_counts_do_not_change_the_fetched_work_packages(monkeypatch):
+    fake = _use(monkeypatch, _Client([_wp(1, "Late", due="2026-11-30")]))
+    await wp.list_work_packages.fn(overdue_only=True)
+    assert "_days_overdue" not in fake.elements[0]
+
+
+@pytest.mark.parametrize("kwargs", [{}, {"due_before": "2026-12-31"}])
+async def test_plain_listing_shows_no_day_counts(monkeypatch, kwargs):
+    _use(monkeypatch, _Client([_wp(1, "Late", due="2026-11-30")]))
+    result = await wp.list_work_packages.fn(**kwargs)
+    assert "  Due: 2026-11-30\n" in result
+    assert "overdue**" not in result and "Due tomorrow" not in result
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"overdue_only": True},
+        {"due_within_days": 7},
+        {"unassigned_only": True},
+        {"created_within_days": 7},
+        {"priority_ids": "8"},
+        {"percentage_done_min": 80, "sort_by": "-percentage_done"},
+    ],
+)
+@pytest.mark.parametrize("total, cut", [(2, False), (40, True)])
+async def test_cut_listings_say_so(monkeypatch, kwargs, total, cut):
+    """A list cut at page_size ends with a paging notice (#121)."""
+    fake = _use(
+        monkeypatch,
+        _Client(
+            [_wp(i, f"T{i}", due="2026-11-20", pct=90) for i in range(1, 3)],
+            total=total,
+        ),
+    )
+    result = await wp.list_work_packages.fn(page_size=2, **kwargs)
+    assert fake.calls[0]["page_size"] == 2
+    assert ("Showing 1-2 of 40 total" in result) is cut
+    assert ("Use `offset=2` to see the next page" in result) is cut
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"overdue_only": True}, {"due_within_days": 3}, {"unassigned_only": True}],
+)
+async def test_empty_listing(client, kwargs):
+    assert await wp.list_work_packages.fn(**kwargs) == "No work packages found."
+
+
+# --- API failures --------------------------------------------------------------
+
+
+async def test_list_api_failure_is_reported(monkeypatch):
     _use(monkeypatch, _Failing())
     with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
-        await getattr(wp, tool).fn()
-    assert str(caught.value) == f"Internal error: {prefix}: boom"
+        await wp.list_work_packages.fn(overdue_only=True)
+    assert str(caught.value) == "Internal error: Failed to list work packages: boom"
 
 
 async def test_search_api_failure_is_reported(monkeypatch):
@@ -589,184 +750,3 @@ async def test_search_api_failure_is_reported(monkeypatch):
     with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
         await wp.search_work_packages.fn(query="x")
     assert str(caught.value) == "Internal error: Failed to search work packages: boom"
-
-
-# --- convenience listings: output ---------------------------------------------
-
-
-async def test_overdue_sorted_most_overdue_first_with_day_counts(monkeypatch):
-    _use(
-        monkeypatch,
-        _Client(
-            [
-                _wp(1, "One day late", due="2026-11-30"),
-                _wp(2, "Ten days late", due="2026-11-21"),
-                _wp(3, "No due date"),
-                _wp(4, "Garbled date", due="30/11/2026"),
-            ]
-        ),
-    )
-    result = await wp.list_overdue_work_packages.fn()
-    assert result.startswith("⚠️ **Overdue Work Packages**: 4 task(s) past due date\n\n")
-    order = [result.index(f"#{i}:") for i in (2, 1, 3, 4)]
-    assert order == sorted(order)
-    assert "Due: 2026-11-21 ⚠️ **10 days overdue**" in result
-    assert "Due: 2026-11-30 ⚠️ **1 day overdue**" in result
-    assert "Due: 30/11/2026 ⚠️ **0 days overdue**" in result
-
-
-async def test_due_soon_sorted_soonest_first_with_labels(monkeypatch):
-    _use(
-        monkeypatch,
-        _Client(
-            [
-                _wp(1, "In five days", due="2026-12-06"),
-                _wp(2, "Today", due="2026-12-01"),
-                _wp(3, "Tomorrow", due="2026-12-02"),
-                _wp(4, "No due date"),
-                _wp(5, "Garbled", due="soon"),
-            ],
-            total=5,
-        ),
-    )
-    result = await wp.list_work_packages_due_soon.fn(days=7)
-    assert result.startswith(
-        "⏰ **Work Packages Due Soon**: 5 task(s) due in next 7 day(s)\n\n"
-    )
-    order = [result.index(f"#{i}:") for i in (2, 3, 1)]
-    assert order == sorted(order)
-    assert result.index("#1:") < result.index("#4:") and result.index(
-        "#1:"
-    ) < result.index("#5:")
-    assert "Due: 2026-12-01 🔴 **Due today!**" in result
-    assert "Due: 2026-12-02 🟠 **Due tomorrow**" in result
-    assert "Due: 2026-12-06 ⏰ **Due in 5 days**" in result
-    assert "Due: soon ⏰ **Due in 999 days**" in result
-
-
-@pytest.mark.parametrize(
-    "tool, header, footer_noun",
-    [
-        (
-            "list_unassigned_work_packages",
-            "👤 **Unassigned Work Packages**: 60 task(s) without assignee",
-            "total unassigned tasks",
-        ),
-        (
-            "list_high_priority_work_packages",
-            "🔴 **High Priority Work Packages**: 60 task(s)",
-            "total",
-        ),
-        (
-            "list_work_packages_created_recently",
-            "🆕 **Recently Created Work Packages**: 60 task(s) created in last 7 day(s)",
-            "total",
-        ),
-    ],
-)
-async def test_capped_listings_say_how_many_are_shown(
-    monkeypatch, tool, header, footer_noun
-):
-    _use(monkeypatch, _Client([_wp(i, f"T{i}") for i in range(1, 3)], total=60))
-    result = await getattr(wp, tool).fn(page_size=2)
-    assert result.startswith(header + "\n\n")
-    assert result.endswith(f"\n📄 Showing first 2 of 60 {footer_noun}\n")
-
-
-@pytest.mark.parametrize(
-    "tool",
-    [
-        "list_unassigned_work_packages",
-        "list_high_priority_work_packages",
-        "list_work_packages_created_recently",
-    ],
-)
-async def test_uncapped_listings_have_no_footer(monkeypatch, tool):
-    _use(monkeypatch, _Client([_wp(1, "Only")]))
-    assert "📄" not in await getattr(wp, tool).fn()
-
-
-async def test_high_priority_explains_the_assumed_priority_id(monkeypatch):
-    _use(monkeypatch, _Client([_wp(1, "Hot")]))
-    result = await wp.list_high_priority_work_packages.fn()
-    assert "💡 Note: This lists tasks with priority ID 3 (typically 'High')." in result
-
-
-async def test_created_recently_sorted_newest_first(monkeypatch):
-    _use(
-        monkeypatch,
-        _Client(
-            [
-                _wp(1, "Older", created="2026-11-25T08:00:00Z"),
-                _wp(2, "Newest", created="2026-11-30T08:00:00Z"),
-                _wp(3, "Middle", created="2026-11-28T08:00:00Z"),
-            ]
-        ),
-    )
-    result = await wp.list_work_packages_created_recently.fn()
-    order = [result.index(f"#{i}:") for i in (2, 3, 1)]
-    assert order == sorted(order)
-
-
-async def test_nearly_complete_sorted_with_summary(monkeypatch):
-    items = [_wp(i, f"Task {i}", pct=80 + i) for i in range(1, 13)]
-    _use(monkeypatch, _Client(items, total=40))
-    result = await wp.list_work_packages_nearly_complete.fn(page_size=12)
-    assert result.startswith(
-        "📊 **Nearly Complete Work Packages**: 40 task(s) ≥80% done\n\n"
-    )
-    summary = result.split("**Completion Summary**:\n", 1)[1]
-    lines = summary.splitlines()
-    assert lines[0] == "  - #12: 92% - Task 12"
-    assert lines[9] == "  - #3: 83% - Task 3"
-    assert lines[10] == "  ... and 2 more"
-    assert result.endswith("\n📄 Showing first 12 of 40 total\n")
-
-
-async def test_nearly_complete_short_list_has_no_more_line(monkeypatch):
-    _use(monkeypatch, _Client([_wp(1, "A" * 60, pct=90)]))
-    result = await wp.list_work_packages_nearly_complete.fn()
-    assert f"  - #1: 90% - {'A' * 50}\n" in result
-    assert "more" not in result and "📄" not in result
-
-
-async def test_nearly_complete_sorts_work_without_progress(monkeypatch):
-    """percentageDone is null when progress isn't set; sorting used to raise TypeError."""
-    elements = [_wp(1, "No progress"), _wp(2, "Ninety", pct=90)]
-    elements[0]["percentageDone"] = None
-    _use(monkeypatch, _Client(elements))
-    # It used to fail; a failure now raises, so returning at all proves the fix.
-    result = await wp.list_work_packages_nearly_complete.fn()
-    assert result.index("Ninety") < result.index("No progress")
-
-
-@pytest.mark.parametrize(
-    "tool", ["list_overdue_work_packages", "list_work_packages_due_soon"]
-)
-@pytest.mark.parametrize("total,cut", [(2, False), (3, False), (40, True)])
-async def test_cut_shortcut_lists_say_so(monkeypatch, tool, total, cut):
-    """Like the other shortcut lists, a list cut at page_size ends with a notice (#121)."""
-    fake = _use(
-        monkeypatch,
-        _Client(
-            [_wp(1, "A", due="2026-11-20"), _wp(2, "B", due="2026-12-03")], total=total
-        ),
-    )
-    result = await getattr(wp, tool).fn(page_size=3)
-    assert fake.calls[0]["page_size"] == 3
-    assert (f"📄 Showing first 3 of {total} total" in result) is cut
-
-
-@pytest.mark.parametrize(
-    "tool,order",
-    [
-        ("list_overdue_work_packages", [["dueDate", "asc"]]),
-        ("list_work_packages_due_soon", [["dueDate", "asc"]]),
-        ("list_work_packages_nearly_complete", [["percentageDone", "desc"]]),
-    ],
-)
-async def test_sorted_shortcut_lists_ask_the_server_to_sort(monkeypatch, tool, order):
-    """The server sorts before paging, so the page holds the most urgent items (#124)."""
-    fake = _use(monkeypatch, _Client([]))
-    await getattr(wp, tool).fn()
-    assert json.loads(fake.calls[0]["sort_by"]) == order

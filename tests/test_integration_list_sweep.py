@@ -415,7 +415,8 @@ CASES: dict[str, Case] = {
         {"parent_id": ds.ids["top"]},
         lambda ds, wp: ds.is_open(wp) and _link(wp, "parent") == ds.ids["top"],
     ),
-    # Fails with HTTP 400 on 17.9 until #173 is fixed: kept as a normal case.
+    # Fails with HTTP 400 on every supported version (14-17) until #173 is
+    # fixed: kept as a normal case.
     "no_parent_only": lambda ds: (
         {"no_parent_only": True},
         lambda ds, wp: ds.is_open(wp) and _link(wp, "parent") is None,

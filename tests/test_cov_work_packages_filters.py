@@ -10,6 +10,7 @@ created_within_days, priority_ids and percentage_done_min + sort_by.
 
 import datetime as dt
 import json
+import re
 
 import pytest
 from fastmcp.exceptions import ToolError
@@ -203,7 +204,7 @@ async def test_default_lists_open_work_packages_first_page(client):
         ({"parent_id": 101}, [OPEN, {"parent": {"operator": "=", "values": ["101"]}}]),
         (
             {"parent_id": 101, "no_parent_only": True},
-            [OPEN, {"parent": {"operator": "!*", "values": []}}],
+            [OPEN],  # no server filter: is_top_level (#173)
         ),
         # The use cases of the shortcut listings removed in #140.
         # overdue: open work due before today, with the other filters
@@ -733,6 +734,80 @@ async def test_cut_listings_say_so(monkeypatch, kwargs, total, cut):
 )
 async def test_empty_listing(client, kwargs):
     assert await wp.list_work_packages.fn(**kwargs) == "No work packages found."
+
+
+# --- no_parent_only: OpenProject has no "no parent" filter (#173) -------------
+
+
+def _row(wp_id, parent=None):
+    href = f"/api/v3/work_packages/{parent}" if parent else None
+    return {
+        "id": wp_id,
+        "subject": f"WP {wp_id}",
+        "_links": {"parent": {"href": href}},
+    }
+
+
+# ids 1-30; every third one is top-level (3, 6, ..., 30: 10 of them)
+TREE = [_row(i, None if i % 3 == 0 else 99) for i in range(1, 31)]
+
+
+async def test_no_parent_only_keeps_top_level_rows_and_pages_over_them(monkeypatch):
+    fake = _use(monkeypatch, _Client(TREE))
+    result = await wp.list_work_packages.fn(
+        project_id=5, no_parent_only=True, parent_id=101, offset=2, page_size=3
+    )
+    # No parent filter is sent (OpenProject rejects "!*"); the other filters are.
+    assert _filters(fake) == [OPEN]
+    assert fake.calls[0]["project_id"] == 5
+    shown = [int(i) for i in re.findall(r"### .* #(\d+):", result)]
+    assert shown == [9, 12, 15]
+    # Paging counts the top-level rows only.
+    assert "Showing 3-5 of 10 total" in result
+    assert "Use `offset=5` to see the next page" in result
+    assert "safety limit" not in result
+
+
+async def test_no_parent_only_keeps_the_sort_order_on_every_page(monkeypatch):
+    rows = [_row(i, None if i % 50 == 0 else 7) for i in range(1, 700)]
+    fake = _use(monkeypatch, _Client(rows))
+    await wp.list_work_packages.fn(no_parent_only=True, sort_by="-priority")
+    assert [c["offset"] for c in fake.calls] == [1, 2, 3, 4]
+    assert {c["sort_by"] for c in fake.calls} == {json.dumps([["priority", "desc"]])}
+
+
+async def test_no_parent_only_stops_reading_once_the_page_is_full(monkeypatch):
+    # A long list costs one small request for a page, not the whole scan.
+    rows = [_row(i, None if i % 2 else 7) for i in range(1, 2501)]
+    fake = _use(monkeypatch, _Client(rows))
+    result = await wp.list_work_packages.fn(no_parent_only=True, page_size=5)
+    assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(1, 200)]
+    assert "Showing 1-5 of at least 100\n" in result
+    assert "Use `offset=5` to see the next page" in result
+    assert "safety limit" not in result
+
+
+async def test_no_parent_only_says_when_the_scan_was_cut(monkeypatch):
+    rows = [_row(i, None if i % 500 == 0 else 7) for i in range(1, 2501)]
+    fake = _use(monkeypatch, _Client(rows))
+    result = await wp.list_work_packages.fn(no_parent_only=True, page_size=5)
+    assert len(fake.calls) == 10
+    assert [int(i) for i in re.findall(r"### .* #(\d+):", result)] == [
+        500,
+        1000,
+        1500,
+        2000,
+    ]
+    assert (
+        "Only the first 2000 of 2500 matching work packages were checked for a "
+        "parent (safety limit), so there are at least 4 top-level ones."
+    ) in result
+
+
+async def test_no_parent_only_with_no_top_level_rows(monkeypatch):
+    _use(monkeypatch, _Client([_row(1, 7), _row(2, 7)]))
+    result = await wp.list_work_packages.fn(no_parent_only=True)
+    assert result == "No work packages found."
 
 
 # --- API failures --------------------------------------------------------------

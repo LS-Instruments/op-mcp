@@ -1,5 +1,6 @@
 """Project management tools."""
 
+from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -78,7 +79,7 @@ async def list_projects(
         raise tool_error(e, f"Failed to list projects: {e}") from e
 
 
-def _parent_id(project: dict[str, Any]) -> int | None:
+def _parent_id(project: Mapping[str, Any]) -> int | None:
     """Return the parent project ID from a project's _links, or None."""
     href = (project.get("_links", {}).get("parent") or {}).get("href")
     if not href:
@@ -87,6 +88,22 @@ def _parent_id(project: dict[str, Any]) -> int | None:
         return int(href.rstrip("/").split("/")[-1])
     except ValueError:
         return None
+
+
+def _parent_label(project: Mapping[str, Any]) -> str:
+    """The parent project as "<name> (#id)", or what to say instead (#178).
+
+    The parent link has no href for a top-level project; for a parent the
+    API key can't see, OpenProject (14-17) sends an "undisclosed" URN.
+    """
+    link = project.get("_links", {}).get("parent") or {}
+    href = link.get("href")
+    if not href:
+        return "none (top-level project)"
+    parent_id = _parent_id(project)
+    if parent_id is None:
+        return "a project you can't see (undisclosed)"
+    return f"{link.get('title') or 'Unknown'} (#{parent_id})"
 
 
 def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> str:
@@ -151,8 +168,9 @@ async def get_project(
         ),
     ],
 ) -> str:
-    """Get a project: ID, name, identifier, active, public, description,
-    and when it was created and last updated."""
+    """Get a project: ID, name, identifier, active, public, its parent project
+    (or that it is top-level), description, and when it was created and last
+    updated."""
     try:
         if isinstance(project_id, str):
             project_id = project_id.strip()
@@ -169,6 +187,7 @@ async def get_project(
         text += f"**Identifier**: {project.get('identifier', 'N/A')}\n"
         text += f"**Status**: {'Active' if project.get('active') else 'Inactive'}\n"
         text += f"**Public**: {'Yes' if project.get('public') else 'No'}\n"
+        text += f"**Parent**: {_parent_label(project)}\n"
 
         if project.get("description"):
             desc = project["description"]

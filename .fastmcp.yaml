@@ -4,8 +4,8 @@ description: OpenProject MCP server (op-mcp)
 runtime: python3.10
 
 # Entry point: the server object (loading this file by path works; see the end
-# of openproject_mcp/server.py). FastMCP Cloud runs it itself, so op-mcp's
-# MCP_API_KEYS check does not apply there: use FastMCP Cloud's authentication.
+# of openproject_mcp/server.py). Its client-key check (MCP_API_KEYS) applies
+# here too: without keys it rejects every request (openproject_mcp/auth.py).
 entry_point: openproject_mcp/server.py:mcp
 
 # Environment variables (configure on FastMCP Cloud dashboard)
@@ -13,6 +13,7 @@ env:
   - OPENPROJECT_URL
   - OPENPROJECT_API_KEY
   - OPENPROJECT_PROXY  # Optional
+  - MCP_API_KEYS  # Client keys key1:Name1,key2:Name2; or MCP_ALLOW_UNAUTHENTICATED=1
   - LOG_LEVEL  # Optional, default: INFO
   - TEST_CONNECTION_ON_STARTUP  # Optional, default: false
 

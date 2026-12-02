@@ -28,10 +28,20 @@ if sys.version_info < (3, 11):
     fastmcp.tools.tool.get_type_hints = typing_extensions.get_type_hints  # type: ignore[attr-defined]
     fastmcp.utilities.types.get_type_hints = typing_extensions.get_type_hints  # type: ignore[attr-defined]
 
+from openproject_mcp.auth import server_auth
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.health import HEALTH_PATH, health
-from openproject_mcp.settings import Settings, get_settings
+from openproject_mcp.settings import (
+    Settings,
+    get_settings,
+    load_env_file_into_environ,
+)
 from openproject_mcp.version import __version__
+
+# The settings file into the environment (real variables win), for the
+# variables read outside Settings (MCP_API_KEYS, LOG_LEVEL...) when the server
+# is imported by something other than op-mcp (`fastmcp run`, FastMCP Cloud).
+load_env_file_into_environ()
 
 # Configure logging (LOG_LEVEL from the environment here; the .env value is
 # applied at startup, once the settings are read).
@@ -102,6 +112,8 @@ mcp = FastMCP(
     name="openproject-mcp",
     version=__version__,  # serverInfo.version, as `op-mcp --version` prints it
     lifespan=_lifespan,
+    # Client keys on the HTTP/SSE endpoints, whoever runs the server (#133).
+    auth=server_auth(),
 )
 
 # GET /health on the network transports (the Docker HEALTHCHECK); see health.py.

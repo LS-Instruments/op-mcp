@@ -1,21 +1,28 @@
 """GET /health, the liveness probe of the network transports (issue #49).
 
-The real FastMCP apps with the real authentication middleware in front:
-only an exact GET/HEAD of /health gets through without a client key.
-Network-free (the apps are called in-process; their lifespan is not run).
+The real FastMCP apps with the server's own client-key check (#133): /health
+answers without a key, the MCP endpoints don't. Network-free (the apps are
+called in-process; their lifespan is not run).
 """
 
 import pytest
 from starlette.testclient import TestClient
 
-from openproject_mcp.auth import network_transport_middleware
+from openproject_mcp.auth import server_auth
 from openproject_mcp.health import HEALTH_PATH
 from openproject_mcp.server import mcp
 
 
 def _client(transport: str) -> TestClient:
-    app = mcp.http_app(transport=transport, middleware=network_transport_middleware())
-    return TestClient(app)
+    mcp.auth = server_auth()  # from the environment the test set
+    return TestClient(mcp.http_app(transport=transport))
+
+
+@pytest.fixture(autouse=True)
+def restore_auth():
+    original = mcp.auth
+    yield
+    mcp.auth = original
 
 
 @pytest.fixture
@@ -34,18 +41,18 @@ def test_health_needs_no_key_and_says_only_ok(with_keys, transport):
 
 
 @pytest.mark.parametrize(
-    "method,path",
+    "method,path,status",
     [
-        ("POST", "/health"),  # only GET/HEAD are exempt
-        ("GET", "/health/"),  # only the exact path
-        ("GET", "/healthz"),
-        ("GET", "/health/../mcp"),
-        ("POST", "/mcp"),
+        ("POST", "/mcp", 401),  # the MCP endpoint needs a key
+        ("GET", "/mcp", 401),
+        ("GET", "/health/../mcp", 401),
+        ("POST", "/health", 405),  # /health is GET/HEAD only
+        ("GET", "/healthz", 404),  # nothing else is served
     ],
 )
-def test_everything_else_still_needs_a_key(with_keys, method, path):
+def test_only_health_is_open(with_keys, method, path, status):
     response = _client("http").request(method, path)
-    assert response.status_code == 401
+    assert response.status_code == status
 
 
 def test_health_with_a_key_and_without_authentication(monkeypatch):

@@ -16,6 +16,7 @@ from fastmcp.client.transports import StdioTransport
 
 import openproject_mcp.server as server
 from openproject_mcp import cli, settings
+from openproject_mcp.auth import APIKeyVerifier
 from openproject_mcp.version import __version__
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +27,7 @@ def runs(monkeypatch):
     """Record mcp.run calls instead of serving."""
     calls = []
     monkeypatch.setattr(server.mcp, "run", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(server.mcp, "auth", server.mcp.auth)  # main() sets it
     return calls
 
 
@@ -88,15 +90,14 @@ def test_network_transports_refuse_to_run_without_keys(runs, clean_env, transpor
     assert runs == []
 
 
-def test_http_with_keys_uses_the_auth_middleware_and_defaults(
-    runs, clean_env, monkeypatch
-):
+def test_http_with_keys_checks_them_and_uses_the_defaults(runs, clean_env, monkeypatch):
     monkeypatch.setenv("MCP_API_KEYS", "k1:Alice")
     assert cli.main(["--transport", "http"]) == 0
     (call,) = runs
-    assert call["transport"] == "http"
-    assert (call["host"], call["port"]) == ("0.0.0.0", 8000)
-    assert len(call["middleware"]) == 1  # the API-key middleware
+    assert call == {"transport": "http", "host": "0.0.0.0", "port": 8000}
+    # The server object carries the key check (#133), from the current keys.
+    assert isinstance(server.mcp.auth, APIKeyVerifier)
+    assert server.mcp.auth.keys.valid_keys == {"k1": "Alice"}
 
 
 def test_http_host_and_port_from_the_environment_and_arguments(
@@ -118,8 +119,8 @@ def test_sse_passes_only_what_was_asked_for(runs, clean_env, monkeypatch, capsys
     cli.main(["--transport", "sse"])
     cli.main(["--transport", "sse", "--port", "9200"])
     assert runs == [
-        {"transport": "sse", "middleware": []},
-        {"transport": "sse", "middleware": [], "port": 9200},
+        {"transport": "sse"},
+        {"transport": "sse", "port": 9200},
     ]
     # The startup line names the address FastMCP will really use.
     banners = capsys.readouterr().err

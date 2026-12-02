@@ -239,6 +239,20 @@ async def test_children_are_paged_and_capped(monkeypatch):
     assert complete and len(found) == 5
 
 
+async def test_children_when_the_server_sends_smaller_pages():
+    """The server caps pageSize at its maximum page size (a setting): count
+    what came back, not what was asked for (#182 review)."""
+
+    class Capped(FakeOpenProject):
+        async def get_work_packages(self, filters=None, offset=None, page_size=None):
+            return await super().get_work_packages(filters, offset, min(page_size, 2))
+
+    kids = [_wp(100 + i, f"kid {i}", parent=1) for i in range(5)]
+    op = Capped([_wp(1, "parent"), *kids])
+    found, complete = await rescheduling.children(op, [1], limit=10)
+    assert complete and [k["id"] for k in found] == [100, 101, 102, 103, 104]
+
+
 async def test_a_failed_read_before_writing_is_a_warning():
     op = chain()
     op.fail = OpenProjectAPIError(500, "boom")

@@ -173,13 +173,17 @@ async def children(
     groups = list(chunks(sorted(set(parent_ids))))
     for index, chunk in enumerate(groups):
         page = 1
+        read = 0
         while True:
             result = await client.get_work_packages(
                 filters=encode(children_of(chunk)), offset=page, page_size=PAGE_SIZE
             )
             batch = _elements(result)
             found.extend(batch)
-            more = bool(batch) and page * PAGE_SIZE < result.get("total", len(batch))
+            read += len(batch)
+            # Count what came back: the server may send fewer than PAGE_SIZE
+            # per page (its maximum page size is a setting).
+            more = bool(batch) and read < result.get("total", read)
             if len(found) > limit or (
                 len(found) == limit and (more or index < len(groups) - 1)
             ):

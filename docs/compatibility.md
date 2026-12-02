@@ -44,17 +44,11 @@ tool says it isn't available there instead of failing with a raw error.
 | `delete_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `get_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `get_work_package_allowed_values` | all (14+) | `/api/v3/projects/{id}/work_packages/form`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form` | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. |
-| `list_high_priority_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `list_overdue_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
 | `list_priorities` | all (14+) | `/api/v3/priorities` |  |
 | `list_statuses` | all (14+) | `/api/v3/statuses` |  |
 | `list_types` | all (14+) | `/api/v3/projects/{id}/types`, `/api/v3/types` |  |
-| `list_unassigned_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
 | `list_work_package_activities` | all (14+) | `/api/v3/work_packages/{id}/activities` |  |
 | `list_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `list_work_packages_created_recently` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `list_work_packages_due_soon` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `list_work_packages_nearly_complete` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
 | `search_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
 | `unassign_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `update_work_package` | all (14+) | `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode, and in OpenProject 14.0–14.5; it is then skipped (see the README). |

@@ -55,7 +55,19 @@ Which tasks are at least 80% done?
 What was created in the last 3 days?
 ```
 
-Tools: `list_work_packages`, `search_work_packages`, `list_overdue_work_packages`, `list_work_packages_due_soon`, `list_unassigned_work_packages`, `list_high_priority_work_packages`, `list_work_packages_nearly_complete`, `list_work_packages_created_recently`.
+Tools: `search_work_packages` for the search, `list_work_packages` for all the others. The `list_work_packages` options each prompt needs (with `project_id: 3` where the prompt names the project):
+
+| Prompt | Options |
+|---|---|
+| Open work packages | none (`active_only` is the default) |
+| Overdue | `overdue_only: true` |
+| Due in the next 14 days for user 7 | `due_within_days: 14`, `assignee_id: 7` |
+| Unassigned | `unassigned_only: true` |
+| High priority | `priority_ids`: the IDs of the high priorities, from `list_priorities` |
+| At least 80% done | `percentage_done_min: 80`, `sort_by: "-percentage_done"` |
+| Created in the last 3 days | `created_within_days: 3`, `sort_by: "-created_at"` |
+
+**Expected:** overdue items show `⚠️ **N days overdue**`, most overdue first; items due soon show the days left (`🔴 **Due today!**`, `🟠 **Due tomorrow**`, `⏰ **Due in N days**`), soonest first. Overdue and due-soon lists sort by due date unless `sort_by` says otherwise. `sort_by` also takes `due_date`, `updated_at` and `priority`; a leading `-` reverses the order (`-priority` = highest priority first).
 
 ### Reading and changing one work package
 
@@ -198,7 +210,7 @@ Tools: `list_attachments`, `download_attachment` (`save_path`: a folder or file 
 4. Close #456 (check the allowed statuses first)
 ```
 
-Step 3 needs one `get_work_package` call per item: the `list_sprint_work_packages` output shows no progress, and `list_work_packages_nearly_complete` has no sprint filter.
+Step 3 needs one `get_work_package` call per item: the `list_sprint_work_packages` output shows no progress, and `list_work_packages` has no sprint filter (`percentage_done_min` filters by progress but the list doesn't show it).
 
 ### Weekly reporting
 
@@ -215,7 +227,7 @@ Step 3 needs one `get_work_package` call per item: the `list_sprint_work_package
 The client model translates the request; the tools are the same.
 
 ```text
-Liệt kê các task quá hạn trong project 3                → list_overdue_work_packages
+Liệt kê các task quá hạn trong project 3                → list_work_packages (overdue_only)
 Giao task #456 cho user 7                               → assign_work_package
 Ghi 2 giờ làm việc cho task #456 hôm nay                → create_time_entry
 Tạo báo cáo tuần này cho project 3                      → generate_this_week_report
@@ -238,11 +250,11 @@ Cho tôi xem các task trong sprint 5                     → list_sprint_work_p
 
 ## 📊 Expected Response Patterns
 
-- **Success:** Markdown with IDs. It usually opens with ✅ (`format_success` in `openproject_mcp/utils/formatting.py`) or a header emoji for the area (🔍 search, ⏰ due soon, 🏃 sprints, 📥 backlog, ...). An empty result is a plain line such as `No work packages found.`
+- **Success:** Markdown with IDs. It usually opens with ✅ (`format_success` in `openproject_mcp/utils/formatting.py`) or a header emoji for the area (🔍 search, 🏃 sprints, 📥 backlog, ...). An empty result is a plain line such as `No work packages found.`
 - **Error:** starts with ❌. Most tools use `format_error` (`❌ Error: ...`); the connection tools, `list_projects` and `get_project` write `❌ Connection failed: ...` or `❌ Failed to ...`. Tools return errors as text; they don't raise.
 - **Paged list:** a `📄 **Pagination**: Showing a-b of N total` footer with the `offset` for the next page (`pagination_footer` in `openproject_mcp/utils/paging.py`).
-- **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the safety limit and how to narrow it (`truncation_warning`, or `project_list_header` for projects). A ⚠️ alone doesn't mean a cut list: `list_overdue_work_packages` uses it as its title.
-- **Shortcut lists:** the overdue, due-soon, unassigned, recently created, high-priority, nearly-complete, sprint and backlog tools return at most `page_size` items (default 50) and take no `offset`. Most end with `📄 Showing first N of M`; overdue and due-soon print no notice, so only the total in their header shows the list was cut. Raise `page_size`, or use `list_work_packages` with `offset`, to see the rest.
+- **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the safety limit and how to narrow it (`truncation_warning`, or `project_list_header` for projects). A ⚠️ alone doesn't mean a cut list: an overdue listing (`list_work_packages` with `overdue_only`) marks each item `⚠️ **N days overdue**`.
+- **Sprint and backlog lists:** `list_sprint_work_packages` and `list_backlog_work_packages` return at most `page_size` items (default 50) and take no `offset`; a cut list ends with `📄 Showing first N of M.`. Raise `page_size` to see the rest. Every `list_work_packages` listing (overdue, due soon, unassigned, ...) is paged with `offset` and the pagination footer.
 
 ---
 
@@ -250,7 +262,7 @@ Cho tôi xem các task trong sprint 5                     → list_sprint_work_p
 
 1. **Supported versions:** OpenProject 14-17. With an admin API key, `test_connection` warns about other versions; other keys don't see the version, so there is no warning.
 2. **Sprints:** need OpenProject 17.3+ and the Backlogs module in the project.
-3. **High priority:** `list_high_priority_work_packages` assumes priority ID 3 = High. Check with `list_priorities` and use `list_work_packages` with `priority_ids` if your instance differs.
+3. **Priority IDs:** they differ per instance (High is not always ID 3). Look them up with `list_priorities` before filtering `list_work_packages` by `priority_ids`.
 4. **Time entry activities:** configured per instance and project; always look them up with `list_time_entry_activities`.
 5. **Permissions:** news, memberships and logging time for others need project permissions.
 

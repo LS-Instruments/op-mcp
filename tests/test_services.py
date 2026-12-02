@@ -197,36 +197,145 @@ def test_search_filters_strip_the_query():
     assert wp.search_filters("x", active_only=False)[1] == ALL
 
 
-def test_convenience_listings():
+def test_list_filters_replace_the_removed_shortcut_tools():
+    """The filters the six shortcut tools sent (#140) are list_work_packages options."""
     assignee = {"assignee": {"operator": "=", "values": ["4"]}}
-    assert wp.overdue_filters(4, "3, 4", "1") == [
+    # overdue: open work, even with active_only=False
+    assert wp.list_filters(
+        overdue_only=True,
+        active_only=False,
+        assignee_id=4,
+        priority_ids="3, 4",
+        type_ids="1",
+    ) == [
         OPEN,
-        OVERDUE,
         assignee,
         {"priority": {"operator": "=", "values": ["3", "4"]}},
         {"type": {"operator": "=", "values": ["1"]}},
+        OVERDUE,
     ]
-    assert wp.due_soon_filters(7, date(2026, 12, 1)) == [
+    # due soon: from today to today + N, both included
+    assert wp.list_filters(due_within_days=7, today=date(2026, 12, 1)) == [
         OPEN,
         {"dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-08"]}},
     ]
-    assert wp.unassigned_filters(active_only=False) == [
-        {"assignee": {"operator": "!*", "values": []}},
+    # unassigned
+    assert wp.list_filters(unassigned_only=True, active_only=False) == [
         ALL,
+        {"assignee": {"operator": "!*", "values": []}},
     ]
-    assert wp.created_recently_filters(7, assignee_id=4) == [
-        {"createdAt": {"operator": "<t", "values": ["7"]}},
+    # created recently
+    assert wp.list_filters(created_within_days=7, assignee_id=4) == [
         OPEN,
         assignee,
+        {"createdAt": {"operator": ">t-", "values": ["7"]}},
     ]
-    assert wp.high_priority_filters() == [
-        {"priority": {"operator": "=", "values": ["3"]}},
+    # high priority: the caller's IDs, no hard-coded one
+    assert wp.list_filters(priority_ids=[8, 9]) == [
         OPEN,
+        {"priority": {"operator": "=", "values": ["8", "9"]}},
     ]
-    assert wp.nearly_complete_filters(80, active_only=False) == [
-        {"percentageDone": {"operator": ">=", "values": ["80"]}},
+    # nearly complete
+    assert wp.list_filters(percentage_done_min=80, active_only=False) == [
         ALL,
+        {"percentageDone": {"operator": ">=", "values": ["80"]}},
     ]
+
+
+@pytest.mark.parametrize(
+    "days,end",
+    [(0, "2026-12-30"), (1, "2026-12-31"), (3, "2027-01-02"), (365, "2027-12-30")],
+)
+def test_due_within_days_counts_from_today(days, end):
+    assert wp.list_filters(due_within_days=days, today=date(2026, 12, 30))[1] == {
+        "dueDate": {"operator": "<>d", "values": ["2026-12-30", end]}
+    }
+
+
+def test_due_within_days_defaults_to_the_real_today():
+    before = date.today()
+    result = wp.list_filters(due_within_days=0)[1]["dueDate"]["values"]
+    after = date.today()
+    assert result in [[d.isoformat()] * 2 for d in (before, after)]
+
+
+@pytest.mark.parametrize(
+    "kwargs,due",
+    [
+        (  # overdue_only wins over due_within_days and the dates
+            {
+                "overdue_only": True,
+                "due_within_days": 7,
+                "due_after": "2026-01-01",
+                "due_before": "2030-01-01",
+            },
+            OVERDUE,
+        ),
+        (  # due_within_days wins over the dates
+            {
+                "due_within_days": 2,
+                "due_after": "2026-01-01",
+                "due_before": "2030-01-01",
+            },
+            {"dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-03"]}},
+        ),
+        (
+            {"due_after": "2026-01-01"},
+            {"dueDate": {"operator": "<>d", "values": ["2026-01-01", ""]}},
+        ),
+    ],
+)
+def test_due_filter_precedence(kwargs, due):
+    result = wp.list_filters(today=date(2026, 12, 1), **kwargs)
+    assert [f for f in result if "dueDate" in f] == [due]
+
+
+@pytest.mark.parametrize(
+    "kwargs,created",
+    [
+        (
+            {"created_within_days": 3, "created_after": "2026-11-01"},
+            {"createdAt": {"operator": ">t-", "values": ["3"]}},
+        ),  # created_within_days wins
+        (
+            {"created_after": "2026-11-01"},
+            {"createdAt": {"operator": "<>d", "values": ["2026-11-01", ""]}},
+        ),
+    ],
+)
+def test_created_filter_precedence(kwargs, created):
+    result = wp.list_filters(**kwargs)
+    assert [f for f in result if "createdAt" in f] == [created]
+
+
+@pytest.mark.parametrize(
+    "sort_by,order",
+    [
+        ("due_date", [["dueDate", "asc"]]),  # most overdue / soonest due first
+        ("-due_date", [["dueDate", "desc"]]),
+        ("created_at", [["createdAt", "asc"]]),
+        ("-created_at", [["createdAt", "desc"]]),  # newest first
+        ("updated_at", [["updatedAt", "asc"]]),
+        ("-updated_at", [["updatedAt", "desc"]]),
+        ("priority", [["priority", "asc"]]),
+        ("-priority", [["priority", "desc"]]),
+        ("percentage_done", [["percentageDone", "asc"]]),
+        ("-percentage_done", [["percentageDone", "desc"]]),  # most complete first
+    ],
+)
+def test_sort_order_maps_sort_by(sort_by, order):
+    assert json.loads(wp.sort_order(sort_by)) == order
+
+
+def test_sort_order_without_sort_by_leaves_the_server_order():
+    assert wp.sort_order(None) is None
+    assert wp.sort_order("") is None
+
+
+@pytest.mark.parametrize("sort_by", ["subject", "-subject", "dueDate", "-"])
+def test_sort_order_rejects_unknown_fields(sort_by):
+    with pytest.raises(ValueError, match="sort_by must be one of due_date, "):
+        wp.sort_order(sort_by)
 
 
 # --- other areas ------------------------------------------------------------------
@@ -295,5 +404,8 @@ def test_order_by():
         ["a", "asc"],
         ["b", "desc"],
     ]
-    assert json.loads(wp.EARLIEST_DUE_FIRST) == [["dueDate", "asc"]]
-    assert json.loads(wp.MOST_COMPLETE_FIRST) == [["percentageDone", "desc"]]
+
+
+def test_sort_order_takes_one_minus_only():
+    with pytest.raises(ValueError, match="sort_by must be one of"):
+        wp.sort_order("--due_date")

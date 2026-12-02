@@ -166,11 +166,11 @@ The server has no tools to create sprints or move work into a sprint.
 ```text
 Generate this week's report for project 3
 Generate last week's report for project 3, team "Platform"
+Generate the report for project 3 from three weeks ago
 Generate a weekly report for project 3 from 2026-11-23 to 2026-11-29 with sprint goal "Ship the export"
-Give me the raw report data for project 3 for November 2026
 ```
 
-Tools: `generate_this_week_report`, `generate_last_week_report`, `generate_weekly_report`, `get_report_data` (JSON).
+Tool: `generate_weekly_report` (experimental), markdown only. Without dates it reports a Monday-Sunday week: `{"project_id": 3}` is this week, `{"project_id": 3, "weeks_ago": 1}` last week (up to 52). Dates go in pairs: `{"project_id": 3, "from_date": "2026-11-23", "to_date": "2026-11-29"}`.
 
 **Expected:** the report has the sections A-H, with Vietnamese headings (general information, executive summary, delivery, capacity, impediments, quality, next week plan, sprint health).
 
@@ -230,7 +230,7 @@ The client model translates the request; the tools are the same.
 Liệt kê các task quá hạn trong project 3                → list_work_packages (overdue_only)
 Giao task #456 cho user 7                               → assign_work_package
 Ghi 2 giờ làm việc cho task #456 hôm nay                → create_time_entry
-Tạo báo cáo tuần này cho project 3                      → generate_this_week_report
+Tạo báo cáo tuần này cho project 3                      → generate_weekly_report
 Cho tôi xem các task trong sprint 5                     → list_sprint_work_packages
 ```
 
@@ -238,20 +238,21 @@ Cho tôi xem các task trong sprint 5                     → list_sprint_work_p
 
 ## 🔍 Edge Cases to Test
 
-1. **Unknown ID:** `Show work package #999999` → `❌ Error: ...` (not found), no crash.
+1. **Unknown ID:** `Show work package #999999` → an MCP error starting `Not found: ...`, no crash.
 2. **Invalid value:** `Set #456 to progress 150%` → rejected before the API call (0-100).
 3. **Read-only progress:** on instances that derive progress from status or work, `percentage_done` is skipped and the other fields are still applied.
 4. **Invalid project move:** moving to a project that doesn't enable the type → OpenProject rejects it (422) with a readable message.
 5. **Sprints on OpenProject < 17.3:** `List sprints` → a message that sprints need OpenProject 17.3 or later.
 6. **Large lists:** list a project with many work packages → a pagination footer (`📄 **Pagination**: Showing 1-20 of N total`); use `offset` for the next page.
 7. **Missing permission:** log time for another user without the permission → a clear 403/422 error.
+8. **Half a date range:** `Generate the weekly report for project 3 from 2026-11-23` → `Invalid input: Pass both from_date and to_date, or neither` (the client may ask for the end date first).
 
 ---
 
 ## 📊 Expected Response Patterns
 
 - **Success:** Markdown with IDs. It usually opens with ✅ (`format_success` in `openproject_mcp/utils/formatting.py`) or a header emoji for the area (🔍 search, 🏃 sprints, 📥 backlog, ...). An empty result is a plain line such as `No work packages found.`
-- **Error:** starts with ❌. Most tools use `format_error` (`❌ Error: ...`); the connection tools, `list_projects` and `get_project` write `❌ Connection failed: ...` or `❌ Failed to ...`. Tools return errors as text; they don't raise.
+- **Error:** a failing tool returns an MCP error (`isError: true`) whose text starts with a category: `Invalid input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or `Internal error:` (#139).
 - **Paged list:** a `📄 **Pagination**: Showing a-b of N total` footer with the `offset` for the next page (`pagination_footer` in `openproject_mcp/utils/paging.py`).
 - **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the safety limit and how to narrow it (`truncation_warning`, or `project_list_header` for projects). A ⚠️ alone doesn't mean a cut list: an overdue listing (`list_work_packages` with `overdue_only`) marks each item `⚠️ **N days overdue**`.
 - **Sprint and backlog lists:** `list_sprint_work_packages` and `list_backlog_work_packages` return at most `page_size` items (default 50) and take no `offset`; a cut list ends with `📄 Showing first N of M.`. Raise `page_size` to see the rest. Every `list_work_packages` listing (overdue, due soon, unassigned, ...) is paged with `offset` and the pagination footer.

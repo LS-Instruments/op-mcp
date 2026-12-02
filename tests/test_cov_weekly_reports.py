@@ -1,18 +1,24 @@
-"""Unit tests for openproject_mcp/tools/weekly_reports.py (the four weekly-report tools).
+"""Unit tests for openproject_mcp/tools/weekly_reports.py (generate_weekly_report).
 
 Network-free: the tool module's get_client is replaced by a recording fake.
+The report is markdown only (#146); which work packages it covers is read from
+what the tool hands to format_weekly_report_markdown.
 """
 
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from fixtures.hal import PROJECTS, TIME_ENTRIES, collection
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.server import mcp
 from openproject_mcp.tools import weekly_reports
+from openproject_mcp.utils.report_formatter import calculate_metrics, group_by_status
+from openproject_mcp.utils.tool_docs import EXPERIMENTAL
 
 CONTRACT_FIXTURES = Path(__file__).parent / "contract" / "fixtures"
 MAJORS = ["14", "15", "16", "17"]
@@ -79,6 +85,31 @@ def fake(monkeypatch):
     return client
 
 
+@pytest.fixture
+def rendered(monkeypatch):
+    """The arguments of every format_weekly_report_markdown call the tool makes."""
+    calls = []
+    real = weekly_reports.format_weekly_report_markdown
+
+    def spy(**kwargs):
+        calls.append(kwargs)
+        return real(**kwargs)
+
+    monkeypatch.setattr(weekly_reports, "format_weekly_report_markdown", spy)
+    return calls
+
+
+def freeze_today(monkeypatch, today):
+    """Make date.today() in the tool module return `today`."""
+
+    class FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return today
+
+    monkeypatch.setattr(weekly_reports, "date", FrozenDate)
+
+
 def wp(wp_id, status="In progress", updated_at=None, created_at=None, **extra):
     item = {
         "id": wp_id,
@@ -103,47 +134,88 @@ def numeric_te(te_id, hours, activity="Development"):
     }
 
 
-async def generate_json(**kwargs):
+async def generate(**kwargs):
     kwargs.setdefault("project_id", 98)
     kwargs.setdefault("from_date", FROM)
     kwargs.setdefault("to_date", TO)
-    return json.loads(
-        await weekly_reports.generate_weekly_report.fn(format="json", **kwargs)
-    )
+    return await weekly_reports.generate_weekly_report.fn(**kwargs)
 
 
-async def report_data(**kwargs):
-    kwargs.setdefault("project_id", 98)
-    kwargs.setdefault("from_date", FROM)
-    kwargs.setdefault("to_date", TO)
-    return json.loads(await weekly_reports.get_report_data.fn(**kwargs))
+async def reported_work_packages(rendered, **kwargs):
+    """The work packages the report was built from."""
+    await generate(**kwargs)
+    (call,) = rendered
+    return call["work_packages"]
 
 
-def included_ids(data):
-    return sorted(w["id"] for group in data["work_packages"].values() for w in group)
+def ids(work_packages):
+    return sorted(w["id"] for w in work_packages)
+
+
+# --- the tool as clients see it ---------------------------------------------
+
+
+async def test_tool_is_experimental_and_markdown_only():
+    tools = await mcp.get_tools()
+    assert not {
+        "get_report_data",
+        "generate_this_week_report",
+        "generate_last_week_report",
+    } & set(tools)
+    tool = tools["generate_weekly_report"]
+    assert EXPERIMENTAL in tool.tags
+    properties = tool.parameters["properties"]
+    assert "format" not in properties
+    assert set(properties) == {
+        "project_id",
+        "from_date",
+        "to_date",
+        "weeks_ago",
+        "sprint_goal",
+        "team_name",
+    }
+    assert tool.parameters["required"] == ["project_id"]
+
+
+@pytest.mark.parametrize("weeks_ago", [-1, 53])
+async def test_weeks_ago_out_of_range_is_rejected(fake, weeks_ago):
+    async with Client(mcp) as client:
+        with pytest.raises(ToolError) as caught:
+            await client.call_tool(
+                "generate_weekly_report", {"project_id": 98, "weeks_ago": weeks_ago}
+            )
+    assert "weeks_ago" in str(caught.value)
+    assert fake.calls == []
+
+
+async def test_last_week_through_an_mcp_client(fake, monkeypatch):
+    freeze_today(monkeypatch, date(2026, 12, 2))
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "generate_weekly_report", {"project_id": 98, "weeks_ago": 1}
+        )
+    text = result.content[0].text
+    assert text.startswith("# BÁO CÁO TUẦN")
+    assert "| Từ ngày - Đến ngày | 2026-11-23 - 2026-11-29 |" in text
 
 
 # --- input validation -------------------------------------------------------
 
-TOOLS = [weekly_reports.generate_weekly_report, weekly_reports.get_report_data]
 
-
-@pytest.mark.parametrize("tool", TOOLS, ids=lambda t: t.name)
 @pytest.mark.parametrize(
     "from_date,to_date",
     [("02.11.2026", TO), (FROM, "2026-13-01"), ("", TO), (FROM, "next sunday")],
 )
-async def test_rejects_bad_date_format(fake, tool, from_date, to_date):
+async def test_rejects_bad_date_format(fake, from_date, to_date):
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await tool.fn(project_id=98, from_date=from_date, to_date=to_date)
+        await generate(from_date=from_date, to_date=to_date)
     assert str(caught.value) == "Invalid input: Invalid date format. Use YYYY-MM-DD"
     assert fake.calls == []
 
 
-@pytest.mark.parametrize("tool", TOOLS, ids=lambda t: t.name)
-async def test_rejects_reversed_range(fake, tool):
+async def test_rejects_reversed_range(fake):
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await tool.fn(project_id=98, from_date=TO, to_date=FROM)
+        await generate(from_date=TO, to_date=FROM)
     assert (
         str(caught.value)
         == "Invalid input: from_date must be before or equal to to_date"
@@ -151,33 +223,61 @@ async def test_rejects_reversed_range(fake, tool):
     assert fake.calls == []
 
 
-@pytest.mark.parametrize("tool", TOOLS, ids=lambda t: t.name)
-async def test_single_day_range_is_allowed(fake, tool):
-    result = await tool.fn(project_id=98, from_date=FROM, to_date=FROM)
-    assert not result.startswith("❌")
+@pytest.mark.parametrize(
+    "dates",
+    [{"from_date": FROM}, {"to_date": TO}, {"from_date": FROM, "weeks_ago": 1}],
+    ids=["only_from", "only_to", "only_from_with_weeks_ago"],
+)
+async def test_only_one_date_is_invalid_input(fake, dates):
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await weekly_reports.generate_weekly_report.fn(project_id=98, **dates)
+    assert (
+        str(caught.value)
+        == "Invalid input: Pass both from_date and to_date, or neither"
+    )
+    assert fake.calls == []
+
+
+async def test_single_day_range_is_allowed(fake):
+    result = await generate(from_date=FROM, to_date=FROM)
+    assert result.startswith("# BÁO CÁO TUẦN")
 
 
 @pytest.mark.parametrize(
-    "tool,message",
+    "error,expected",
     [
-        (weekly_reports.generate_weekly_report, "Failed to generate weekly report"),
-        (weekly_reports.get_report_data, "Failed to get report data"),
+        (
+            OpenProjectAPIError(404, "project not found"),
+            "Not found: Failed to generate weekly report: project not found",
+        ),
+        (
+            RuntimeError("boom"),
+            "Internal error: Failed to generate weekly report: boom",
+        ),
     ],
-    ids=["generate_weekly_report", "get_report_data"],
+    ids=["api_error", "unexpected"],
 )
-async def test_client_errors_become_error_text(fake, tool, message):
-    fake.fail = OpenProjectAPIError(404, "project not found")
-    with pytest.raises(ToolError, match=r"^Not found: ") as caught:
-        await tool.fn(project_id=98, from_date=FROM, to_date=TO)
-    assert str(caught.value) == f"Not found: {message}: project not found"
+@pytest.mark.parametrize(
+    "period",
+    [{"from_date": FROM, "to_date": TO}, {"weeks_ago": 1}],
+    ids=["dates", "weeks_ago"],
+)
+async def test_client_errors_become_tool_errors(
+    fake, monkeypatch, error, expected, period
+):
+    freeze_today(monkeypatch, date(2026, 12, 2))
+    fake.fail = error
+    with pytest.raises(ToolError) as caught:
+        await weekly_reports.generate_weekly_report.fn(project_id=98, **period)
+    # one category prefix and one "Failed to ..." prefix, not wrapped twice
+    assert str(caught.value) == expected
 
 
 # --- what is asked of OpenProject -------------------------------------------
 
 
-@pytest.mark.parametrize("tool", TOOLS, ids=lambda t: t.name)
-async def test_client_calls(fake, tool):
-    await tool.fn(project_id=98, from_date=FROM, to_date=TO)
+async def test_client_calls(fake):
+    await generate()
     assert fake.calls_to("get_project") == [{"project_id": 98}]
     (wp_call,) = fake.calls_to("get_work_packages")
     assert wp_call["project_id"] == 98
@@ -194,13 +294,13 @@ async def test_client_calls(fake, tool):
     ]
 
 
-async def test_fetches_every_work_package_page(fake):
+async def test_fetches_every_work_package_page(fake, rendered):
     fake.work_packages = [
         wp(i, updated_at="2026-11-04T10:00:00Z") for i in range(1, 1102)
     ]
-    data = await report_data()
+    work_packages = await reported_work_packages(rendered)
     assert [c["offset"] for c in fake.calls_to("get_work_packages")] == [1, 2, 3]
-    assert data["metadata"]["work_packages_count"] == 1101
+    assert len(work_packages) == 1101
 
 
 # --- which work packages count as "this week" -------------------------------
@@ -269,53 +369,33 @@ RELEVANCE_CASES = [
 
 
 @pytest.mark.parametrize(
-    "fetch",
-    [generate_json, report_data],
-    ids=["generate_weekly_report", "get_report_data"],
-)
-@pytest.mark.parametrize(
     "case,item,included", RELEVANCE_CASES, ids=[c[0] for c in RELEVANCE_CASES]
 )
-async def test_relevance_filter(fake, fetch, case, item, included):
+async def test_relevance_filter(fake, rendered, case, item, included):
     fake.work_packages = [item]
-    data = await fetch()
-    if fetch is report_data:
-        data = data["data"]
-    assert included_ids(data) == ([1] if included else [])
+    assert ids(await reported_work_packages(rendered)) == ([1] if included else [])
 
 
-async def test_relevance_filter_keeps_relevant_subset(fake):
+async def test_relevance_filter_keeps_relevant_subset(fake, rendered):
     fake.work_packages = [
         wp(1, updated_at="2026-11-03T10:00:00Z"),
         wp(2, updated_at="2026-06-01T10:00:00Z"),
         wp(3, "Closed", updated_at="2026-10-20T10:00:00Z"),
         wp(4, "New", created_at="2026-11-06T10:00:00Z"),
     ]
-    data = await generate_json()
-    assert included_ids(data) == [1, 3, 4]
-    assert [w["id"] for w in data["work_packages"]["done"]] == [3]
-    assert [w["id"] for w in data["work_packages"]["planned"]] == [4]
+    work_packages = await reported_work_packages(rendered)
+    assert ids(work_packages) == [1, 3, 4]
+    groups = group_by_status(work_packages)
+    assert ids(groups["done"]) == [3]
+    assert ids(groups["planned"]) == [4]
 
 
-@pytest.mark.parametrize(
-    "fetch",
-    [generate_json, report_data],
-    ids=["generate_weekly_report", "get_report_data"],
-)
-async def test_relevance_includes_whole_last_day(fake, fetch):
+async def test_relevance_includes_whole_last_day(fake, rendered):
     """Work updated during the last day of the range is in the report (#90)."""
     fake.work_packages = [wp(1, updated_at=f"{TO}T13:00:00Z")]
-    data = await fetch()
-    if fetch is report_data:
-        data = data["data"]
-    assert included_ids(data) == [1]
+    assert ids(await reported_work_packages(rendered)) == [1]
 
 
-@pytest.mark.parametrize(
-    "fetch",
-    [generate_json, report_data],
-    ids=["generate_weekly_report", "get_report_data"],
-)
 @pytest.mark.parametrize(
     "item,included",
     [
@@ -332,36 +412,27 @@ async def test_relevance_includes_whole_last_day(fake, fetch):
         (wp(1, "Closed", closedOn=f"{TO}T21:00:00Z"), True),
     ],
 )
-async def test_relevance_range_boundaries(fake, fetch, item, included):
+async def test_relevance_range_boundaries(fake, rendered, item, included):
     """The range covers whole days, from FROM 00:00 up to, not including, the day after TO (#90)."""
     fake.work_packages = [item]
-    data = await fetch()
-    if fetch is report_data:
-        data = data["data"]
-    assert included_ids(data) == ([1] if included else [])
+    assert ids(await reported_work_packages(rendered)) == ([1] if included else [])
 
 
-async def test_relevance_closed_status_from_links(fake):
+async def test_relevance_closed_status_from_links(fake, rendered):
     """Recently closed items whose status is only in _links are kept (#89)."""
     item = wp(1, "Closed", updated_at="2026-10-19T12:00:00Z")
     del item["_embedded"]["status"]
     fake.work_packages = [item]
-    assert included_ids(await generate_json()) == [1]
+    assert ids(await reported_work_packages(rendered)) == [1]
 
 
 # --- output -----------------------------------------------------------------
 
 
-async def test_markdown_report_by_default(fake):
+async def test_markdown_report(fake):
     fake.work_packages = [wp(1, "Done", updated_at="2026-11-04T09:30:00Z")]
     fake.time_entries = collection([numeric_te(1, 3), numeric_te(2, 1, "Testing")])
-    report = await weekly_reports.generate_weekly_report.fn(
-        project_id=98,
-        from_date=FROM,
-        to_date=TO,
-        sprint_goal="Ship calibration",
-        team_name="Optics",
-    )
+    report = await generate(sprint_goal="Ship calibration", team_name="Optics")
     assert report.startswith("# BÁO CÁO TUẦN")
     assert f"| Từ ngày - Đến ngày | {FROM} - {TO} |" in report
     assert "| Team/Squad | Optics |" in report
@@ -373,31 +444,10 @@ async def test_markdown_report_by_default(fake):
     assert "⚠️" not in report
 
 
-@pytest.mark.parametrize("fmt", ["json", "JSON", "Json"])
-async def test_json_format_is_case_insensitive(fake, fmt):
-    result = await weekly_reports.generate_weekly_report.fn(
-        project_id=98, from_date=FROM, to_date=TO, format=fmt
-    )
-    data = json.loads(result)
-    assert data["project"]["id"] == 98
-    assert data["relations"] == []
-    assert set(data) == {
-        "project",
-        "metrics",
-        "work_packages",
-        "time_entries",
-        "members",
-        "blockers",
-        "relations",
-    }
-
-
-@pytest.mark.parametrize("fmt", ["markdown", "html", ""])
-async def test_other_formats_render_markdown(fake, fmt):
-    result = await weekly_reports.generate_weekly_report.fn(
-        project_id=98, from_date=FROM, to_date=TO, format=fmt
-    )
-    assert result.startswith("# BÁO CÁO TUẦN")
+async def test_report_gets_no_relations(fake, rendered):
+    await generate()
+    (call,) = rendered
+    assert call["relations"] == []
 
 
 @pytest.mark.parametrize(
@@ -421,56 +471,28 @@ async def test_other_formats_render_markdown(fake, fmt):
 )
 async def test_markdown_truncation_warnings(fake, members, time_entries, expected):
     fake.members, fake.time_entries = members, time_entries
-    report = await weekly_reports.generate_weekly_report.fn(
-        project_id=98, from_date=FROM, to_date=TO
-    )
+    report = await generate()
     assert report.startswith("⚠️")
     head = report.split("# BÁO CÁO TUẦN")[0]
     for text in expected:
         assert text in head
 
 
-async def test_report_data_metadata(fake, monkeypatch):
-    monkeypatch.setattr(
-        weekly_reports, "datetime", frozen_datetime(datetime(2026, 11, 9, 8, 0))
-    )
-    fake.work_packages = [
-        wp(1, updated_at="2026-11-04T09:30:00Z"),
-        wp(2, updated_at="2025-01-01T00:00:00Z"),
-    ]
-    fake.time_entries = collection([numeric_te(1, 2.5)])
-    result = await report_data()
-    assert result["metadata"] == {
-        "project_id": 98,
-        "from_date": FROM,
-        "to_date": TO,
-        "generated_at": "2026-11-09T08:00:00",
-        "work_packages_count": 1,
-        "time_entries_count": 1,
-        "members_count": 2,
-    }
-    assert result["data"]["project"]["name"] == "CS Tasks"
-    assert result["data"]["metrics"]["total_hours"] == 2.5
-    assert result["data"]["relations"] == []
-
-
-async def test_report_data_truncation_warnings(fake):
+async def test_both_truncation_warnings_come_first(fake):
     fake.members = collection([{"id": 1}], total=2)
     fake.time_entries = collection([numeric_te(1, 2)], total=9)
-    result = await report_data()
-    assert result["metadata"]["warnings"] == [
-        "⚠️ Showing 1 of 9 time entries: the list was cut at the safety limit. Hours are incomplete.",
-        "⚠️ Showing 1 of 2 members: the list was cut at the safety limit.",
-    ]
+    report = await generate()
+    head = report.split("# BÁO CÁO TUẦN")[0]
+    assert head.index("Showing 1 of 9 time entries") < head.index(
+        "Showing 1 of 2 members"
+    )
 
 
 async def test_report_with_real_time_entries(fake):
     """Logged time (ISO-8601 hours) no longer breaks the whole report (#87)."""
     fake.time_entries = collection(TIME_ENTRIES)
-    report = await weekly_reports.generate_weekly_report.fn(
-        project_id=98, from_date=FROM, to_date=TO
-    )
-    assert not report.startswith("❌"), report
+    report = await generate()
+    assert report.startswith("# BÁO CÁO TUẦN"), report
     assert "**Capacity tuần:** 3.5 person-hours" in report
 
 
@@ -482,97 +504,62 @@ def load_fixture(major, name):
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_report_with_recorded_responses(fake, major):
+async def test_report_with_recorded_responses(fake, rendered, major):
     project = load_fixture(major, "project")
     wps = load_fixture(major, "work_packages_collection")["_embedded"]["elements"]
     fake.project, fake.work_packages = project, wps
     created = date.fromisoformat(wps[0]["createdAt"][:10])
-    data = await generate_json(
+    report = await generate(
         project_id=project["id"],
         from_date=created.isoformat(),
         to_date=(created + timedelta(days=1)).isoformat(),
     )
-    assert data["project"] == {
-        "id": project["id"],
-        "name": project["name"],
-        "description": "",
-    }
+    (call,) = rendered
+    assert call["project"] is project
     # Status "New" comes only from _links.status.title in a collection element
-    assert [w["id"] for w in data["work_packages"]["planned"]] == [w["id"] for w in wps]
-    assert data["metrics"]["planned_count"] == len(wps)
-
-    report = await weekly_reports.generate_weekly_report.fn(
-        project_id=project["id"],
-        from_date=created.isoformat(),
-        to_date=(created + timedelta(days=1)).isoformat(),
-    )
+    assert ids(group_by_status(call["work_packages"])["planned"]) == ids(wps)
+    assert calculate_metrics(call["work_packages"], [])["planned_count"] == len(wps)
     assert f"| Product/Module | {project['name']} |" in report
+    assert f"| Project ID | #{project['id']} |" in report
     assert f"#{wps[0]['id']}] | {wps[0]['subject']}" in report
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_recorded_work_packages_outside_range_are_dropped(fake, major):
+async def test_recorded_work_packages_outside_range_are_dropped(fake, rendered, major):
     fake.work_packages = load_fixture(major, "work_packages_collection")["_embedded"][
         "elements"
     ]
-    data = await generate_json(from_date="2020-01-06", to_date="2020-01-12")
-    assert included_ids(data) == []
+    work_packages = await reported_work_packages(
+        rendered, from_date="2020-01-06", to_date="2020-01-12"
+    )
+    assert work_packages == []
 
 
-# --- this week / last week ---------------------------------------------------
-
-
-def frozen_datetime(now):
-    class FrozenDatetime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return now
-
-    return FrozenDatetime
-
+# --- weeks_ago: a Monday-Sunday week -----------------------------------------
 
 # today -> (this week's Monday, Sunday), (last week's Monday, Sunday)
 WEEKS = [
-    (
-        datetime(2026, 12, 2, 15, 30),
-        ("2026-11-30", "2026-12-06"),
-        ("2026-11-23", "2026-11-29"),
-    ),  # Wed
-    (
-        datetime(2026, 11, 30, 0, 5),
-        ("2026-11-30", "2026-12-06"),
-        ("2026-11-23", "2026-11-29"),
-    ),  # Mon
-    (
-        datetime(2026, 12, 6, 23, 59),
-        ("2026-11-30", "2026-12-06"),
-        ("2026-11-23", "2026-11-29"),
-    ),  # Sun
-    (
-        datetime(2027, 1, 1, 9, 0),
-        ("2026-12-28", "2027-01-03"),
-        ("2026-12-21", "2026-12-27"),
-    ),  # Fri, new year
+    (date(2026, 12, 2), ("2026-11-30", "2026-12-06"), ("2026-11-23", "2026-11-29")),
+    (date(2026, 11, 30), ("2026-11-30", "2026-12-06"), ("2026-11-23", "2026-11-29")),
+    (date(2026, 12, 6), ("2026-11-30", "2026-12-06"), ("2026-11-23", "2026-11-29")),
+    (date(2027, 1, 1), ("2026-12-28", "2027-01-03"), ("2026-12-21", "2026-12-27")),
 ]
 
 
 @pytest.mark.parametrize(
-    "tool,which",
-    [
-        (weekly_reports.generate_this_week_report, 1),
-        (weekly_reports.generate_last_week_report, 2),
-    ],
-    ids=["this_week", "last_week"],
+    "weeks_ago,which", [(0, 1), (1, 2)], ids=["this_week", "last_week"]
 )
 @pytest.mark.parametrize(
     "week", WEEKS, ids=[w[0].strftime("%a-%Y-%m-%d") for w in WEEKS]
 )
-async def test_week_shortcuts_use_monday_to_sunday(
-    fake, monkeypatch, tool, which, week
+async def test_weeks_ago_uses_monday_to_sunday(
+    fake, monkeypatch, weeks_ago, which, week
 ):
-    monkeypatch.setattr(weekly_reports, "datetime", frozen_datetime(week[0]))
+    freeze_today(monkeypatch, week[0])
     start, end = week[which]
-    report = await tool.fn(project_id=98, team_name="Optics")
+    report = await weekly_reports.generate_weekly_report.fn(
+        project_id=98, weeks_ago=weeks_ago, team_name="Optics"
+    )
     (te_call,) = fake.calls_to("get_time_entries")
     assert json.loads(te_call["filters"])[0]["spentOn"]["values"] == [start, end]
     assert f"| Từ ngày - Đến ngày | {start} - {end} |" in report
@@ -582,49 +569,19 @@ async def test_week_shortcuts_use_monday_to_sunday(
     assert date.fromisoformat(end) - date.fromisoformat(start) == timedelta(days=6)
 
 
-@pytest.mark.parametrize(
-    "tool,message",
-    [
-        (
-            weekly_reports.generate_this_week_report,
-            "Failed to generate this week's report",
-        ),
-        (
-            weekly_reports.generate_last_week_report,
-            "Failed to generate last week's report",
-        ),
-    ],
-    ids=["this_week", "last_week"],
-)
-async def test_week_shortcuts_report_unexpected_errors(
-    fake, monkeypatch, tool, message
-):
-    class BrokenClock(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            raise OSError("clock unavailable")
-
-    monkeypatch.setattr(weekly_reports, "datetime", BrokenClock)
-    with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
-        await tool.fn(project_id=98)
-    assert str(caught.value) == f"Internal error: {message}: clock unavailable"
-    assert fake.calls == []
+async def test_this_week_is_the_default(fake, monkeypatch):
+    freeze_today(monkeypatch, date(2026, 12, 2))
+    report = await weekly_reports.generate_weekly_report.fn(project_id=98)
+    assert "| Từ ngày - Đến ngày | 2026-11-30 - 2026-12-06 |" in report
 
 
-@pytest.mark.parametrize(
-    "tool",
-    [
-        weekly_reports.generate_this_week_report,
-        weekly_reports.generate_last_week_report,
-    ],
-    ids=["this_week", "last_week"],
-)
-async def test_week_shortcuts_pass_client_errors_through(fake, monkeypatch, tool):
-    monkeypatch.setattr(
-        weekly_reports, "datetime", frozen_datetime(datetime(2026, 12, 2))
-    )
-    fake.fail = RuntimeError("boom")
-    with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
-        await tool.fn(project_id=98)
-    # the inner report's error passes through unchanged, not wrapped twice
-    assert str(caught.value) == "Internal error: Failed to generate weekly report: boom"
+async def test_weeks_ago_counts_back_whole_weeks(fake, monkeypatch):
+    freeze_today(monkeypatch, date(2026, 12, 2))
+    report = await weekly_reports.generate_weekly_report.fn(project_id=98, weeks_ago=52)
+    assert "| Từ ngày - Đến ngày | 2025-12-01 - 2025-12-07 |" in report
+
+
+async def test_dates_win_over_weeks_ago(fake, monkeypatch):
+    freeze_today(monkeypatch, date(2026, 12, 2))
+    report = await generate(weeks_ago=3)
+    assert f"| Từ ngày - Đến ngày | {FROM} - {TO} |" in report

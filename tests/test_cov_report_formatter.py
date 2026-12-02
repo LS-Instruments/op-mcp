@@ -3,15 +3,12 @@
 Network-free: the formatter only takes already-fetched HAL dicts.
 """
 
-import copy
-
 import pytest
 from fixtures.hal import PROJECTS, WORK_PACKAGES
 
 from openproject_mcp.utils.report_formatter import (
     calculate_metrics,
     detect_blockers,
-    format_report_data_json,
     format_weekly_report_markdown,
     format_work_package_row,
     group_by_status,
@@ -471,51 +468,3 @@ def test_markdown_with_hal_fixture():
 
 
 # --- format_report_data_json ------------------------------------------------
-
-
-def test_json_structure():
-    wps = [
-        make_wp(1, status="Done"),
-        make_wp(2, status="In progress"),
-        make_wp(3, status="New"),
-        make_wp(4, status="Blocked"),
-        make_wp(5, status="Cancelled"),
-    ]
-    entries = [make_te(4, "Development")]
-    members = [{"id": 1}]
-    data = format_report_data_json(PROJECT, wps, entries, members)
-    assert data["project"] == {
-        "id": 98,
-        "name": "CS Tasks",
-        "description": "Customer service tasks",
-    }
-    groups = {k: [wp["id"] for wp in v] for k, v in data["work_packages"].items()}
-    assert groups == {
-        "done": [1],
-        "in_progress": [2],
-        "planned": [3],
-        "blocked": [4],
-        "de_scoped": [5],
-    }
-    assert data["metrics"]["total_wps"] == 5
-    assert data["metrics"]["dev_hours"] == 4.0
-    assert data["time_entries"] == entries
-    assert data["members"] == members
-    assert [b["id"] for b in data["blockers"]] == [4]
-    assert data["relations"] == []
-
-
-def test_json_passes_relations_and_handles_missing_description():
-    relations = [{"id": 1, "type": "blocks"}]
-    data = format_report_data_json(
-        {"id": 3, "name": "P"}, [], [], [], relations=relations
-    )
-    assert data["project"] == {"id": 3, "name": "P", "description": ""}
-    assert data["relations"] == relations
-
-
-def test_json_does_not_mutate_inputs():
-    wps = [copy.deepcopy(WORK_PACKAGES[0])]
-    snapshot = copy.deepcopy(wps)
-    format_report_data_json(PROJECT, wps, [], [])
-    assert wps == snapshot

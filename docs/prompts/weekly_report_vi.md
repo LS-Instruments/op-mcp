@@ -1,5 +1,7 @@
 # Prompt Templates: Báo cáo Tuần OpenProject
 
+> **Changed in the first release (#146):** the report tools are now one, `generate_weekly_report` (experimental), which returns markdown only. Without `from_date`/`to_date` it reports a Monday–Sunday week: `weeks_ago` 0 is this week, 1 is last week. `get_report_data`, `generate_this_week_report`, `generate_last_week_report` and the JSON format were removed; the examples below use the current calls.
+
 > Templates để tạo báo cáo tuần từ OpenProject qua Claude MCP
 
 ## 1. Prompt Cơ bản - Sử dụng Tool Tự động

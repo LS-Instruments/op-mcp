@@ -134,10 +134,7 @@ tool says it isn't available there instead of failing with a raw error.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `generate_last_week_report` | all (14+) | `/api/v3/memberships`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/work_packages`, `/api/v3/time_entries`, `/api/v3/work_packages` |  |
-| `generate_this_week_report` | all (14+) | `/api/v3/memberships`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/work_packages`, `/api/v3/time_entries`, `/api/v3/work_packages` |  |
 | `generate_weekly_report` | all (14+) | `/api/v3/memberships`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/work_packages`, `/api/v3/time_entries`, `/api/v3/work_packages` |  |
-| `get_report_data` | all (14+) | `/api/v3/memberships`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/work_packages`, `/api/v3/time_entries`, `/api/v3/work_packages` |  |
 
 ## Not covered
 

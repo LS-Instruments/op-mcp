@@ -397,6 +397,53 @@ async def test_update_milestone_dates_rejected_explains_the_single_date(monkeypa
     )
 
 
+async def test_update_milestone_dates_hint_needs_a_date_error(monkeypatch):
+    # A milestone update refused for something else (here its new parent is
+    # a milestone) gets no date hint, although it passed dates (17.9.8).
+    from openproject_mcp.api.errors import ErrorDetail, ValidationError
+
+    refusal = ValidationError(
+        422,
+        "Parent cannot be a milestone.",
+        [ErrorDetail("PropertyConstraintViolation", "parent", "Parent cannot ...")],
+    )
+    _use(
+        monkeypatch,
+        _Client(current=_milestone("2026-12-10"), update_fails_with=refusal),
+    )
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.update_work_package.fn(
+            work_package_id=8331,
+            start_date="2026-12-10",
+            due_date="2026-12-10",
+            parent_id=8332,
+        )
+    assert "Parent cannot be a milestone" in str(caught.value)
+    assert "same day" not in str(caught.value)
+
+
+async def test_update_milestone_dates_hint_on_a_due_date_error(monkeypatch):
+    from openproject_mcp.api.errors import ErrorDetail, ValidationError
+
+    refusal = ValidationError(
+        422,
+        "Multiple field constraints have been violated.",
+        [
+            ErrorDetail("PropertyConstraintViolation", "dueDate", "Finish date ..."),
+            ErrorDetail("PropertyConstraintViolation", "duration", "Duration ..."),
+        ],
+    )
+    _use(
+        monkeypatch,
+        _Client(current=_milestone("2026-12-10"), update_fails_with=refusal),
+    )
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.update_work_package.fn(
+            work_package_id=8331, start_date="2026-12-10", due_date="2026-12-12"
+        )
+    assert "pass start_date and due_date as the same day." in str(caught.value)
+
+
 async def test_update_rejection_on_a_task_has_no_milestone_hint(monkeypatch):
     from openproject_mcp.api.errors import ValidationError
 

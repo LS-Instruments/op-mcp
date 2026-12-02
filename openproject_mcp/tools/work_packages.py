@@ -843,7 +843,7 @@ async def update_work_package(
             if percentage_done is None or not exc.has(
                 "PropertyIsReadOnly", "percentageDone"
             ):
-                hint = _milestone_dates_hint(current, data)
+                hint = _milestone_dates_hint(current, data, exc)
                 if hint:
                     reason = str(exc).rstrip()
                     if not reason.endswith((".", "!", "?", "]")):
@@ -1056,9 +1056,26 @@ def _schedule_mode_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
     )
 
 
-def _milestone_dates_hint(current: Mapping[str, Any], data: Mapping[str, Any]) -> str:
-    """A hint for a rejected date change on a milestone, or "" (#174)."""
+# The API attributes a rejected milestone date change is reported on: the
+# milestone check names dueDate (not_start_date), the duration check duration
+# (WorkPackages::BaseContract, OpenProject 14-17).
+_DATE_ERROR_ATTRIBUTES = frozenset({"startDate", "dueDate", "date", "duration"})
+
+
+def _milestone_dates_hint(
+    current: Mapping[str, Any], data: Mapping[str, Any], exc: ValidationError
+) -> str:
+    """A hint for a rejected date change on a milestone, or "" (#174).
+
+    Only when the rejection is about the dates: a milestone update that is
+    refused for another reason (say, a milestone as parent) gets no hint.
+    An error without details can't be told apart and keeps the hint.
+    """
     if not ({"startDate", "dueDate"} & set(data)) or not is_milestone(current):
+        return ""
+    if exc.details and not any(
+        d.attribute in _DATE_ERROR_ATTRIBUTES for d in exc.details
+    ):
         return ""
     return (
         f"Work package #{current.get('id')} is a milestone, which has a single "

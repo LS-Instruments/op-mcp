@@ -203,16 +203,19 @@ async def test_parent_dates_follow_a_child(new_wp):
 
 
 async def test_create_child_reports_the_parent(new_wp, openproject_target):
-    """Creating a dated child under a dateless manual parent: OpenProject
-    changes the parent's schedule (17.9: it takes the child's dates and
-    switches to automatic scheduling), and the create answer says so, as a
-    direct read of the parent shows it (#176)."""
+    """Creating a dated child under a dateless parent changes the parent's
+    schedule, and the create answer says so, as a direct read of the parent
+    shows it (#176).
+
+    The parent is left at the scheduling mode OpenProject creates it with.
+    14 creates it scheduled automatically, so it takes the child's dates. 15
+    and later create it scheduled manually and switch it to automatic when it
+    gets its first child, so it takes them too. Forcing it to manual on 14
+    would test nothing: 14 never switches a parent back, and a manual parent
+    keeps its own dates."""
     grandparent = await new_wp("grandparent")
     parent = await new_wp("parent", parent_id=grandparent)
     ancestors = [grandparent, parent]
-    if (await _schedules([parent]))[parent].manual is False:
-        # OpenProject before 15 creates work packages scheduled automatically.
-        await update_work_package.fn(work_package_id=parent, schedule_manually=True)
 
     before = await _schedules(ancestors)
     assert before[parent].start_date is None and before[parent].due_date is None
@@ -228,7 +231,9 @@ async def test_create_child_reports_the_parent(new_wp, openproject_target):
     after = await _schedules(ancestors)
     lines = assert_report_matches(answer, before, after, exclude=(child,))
     assert child not in lines, answer
-    assert parent in lines, answer  # 14-17: the parent's dates follow
+    # 14: the automatic parent follows its child. 15-17: the manual parent
+    # is switched to automatic and follows it.
+    assert parent in lines, answer
     if (openproject_target.core_version or "").startswith("17."):
         # Checked on 17.9.8: the parent and the grandparent take the child's
         # dates and are scheduled automatically from then on.

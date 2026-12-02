@@ -83,6 +83,7 @@ OPENPROJECT_API_KEY=your-api-key-here
 | `MCP_API_KEYS` | HTTP/SSE only | Client keys for the network transports (see "Authentication on the network transports") | `key1:Alice,key2:Bob` |
 | `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the network transports without client keys, on purpose | `1` |
 | `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | No | Default address for `--transport http` | `0.0.0.0`, `8000` |
+| `OP_MCP_FILES_DIR` | No | The one directory the attachment tools may read from and write to when the server is reached over HTTP/SSE (see below); also confines them over stdio when set | `/srv/op-mcp/files` |
 
 Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing or invalid, the server stops right away with a message naming the variable. The API key is never written to logs or error messages.
 
@@ -118,6 +119,8 @@ op-mcp --transport http
 Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport is a local process and needs no keys.
 
 The check is part of the server itself, so it applies however the server is run over HTTP or SSE: `op-mcp`, the Docker image, `fastmcp run openproject_mcp/server.py:mcp`, FastMCP Cloud, or your own code serving `mcp.http_app()`. Run by anything other than `op-mcp` without `MCP_API_KEYS`, the server starts but answers every request with 401 (and logs why) until keys are set. The keys are read from the environment or the same `.env` file as the other settings. Only `GET /health` is open without a key.
+
+**Files on the server:** `upload_attachment` (`file_path`) and `download_attachment` (`save_path`) read and write files on the machine the server runs on. Over stdio that's your own machine, and any path works. Over HTTP/SSE a remote client must not reach the server's files (its `.env` holds your OpenProject API key), so these paths are refused unless you set `OP_MCP_FILES_DIR` to one directory. Paths then stay inside it: a relative path is relative to it, and `..` or a symlink pointing out is refused. Downloads replace the file name rather than write through it, so a symlink or hard link there can't redirect them, and a hard-linked file isn't uploaded while paths are confined.
 
 If you configure FastMCP's own authentication instead (`FASTMCP_SERVER_AUTH`, e.g. a JWT or OAuth provider), the server uses it when `MCP_API_KEYS` is not set. In order: `MCP_API_KEYS`, then `FASTMCP_SERVER_AUTH`, then `MCP_ALLOW_UNAUTHENTICATED=1` (no authentication), otherwise every request is rejected.
 
@@ -343,6 +346,7 @@ uv sync
 ## Compatibility
 
 - **OpenProject versions:** the last four major versions are supported (currently **14–17**). [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) lists each tool's minimum version and the API endpoints it uses, generated from the code and the API specs recorded from each version. Every pull request that touches the client or the tools runs the integration tests against each of them in disposable containers (`.github/workflows/integration.yml`). See [ROADMAP.md](https://github.com/LS-Instruments/op-mcp/blob/main/ROADMAP.md) §4a for the policy.
+- **The tool interface** (tool names, parameters, how failures are reported) follows [semantic versioning](https://semver.org) from 1.0.0: a breaking change comes only with a new major version, announced in the release notes. The wording and layout of the text the tools return may change in any release. Tools marked *experimental* (the weekly reports) are outside this promise. [ROADMAP.md](https://github.com/LS-Instruments/op-mcp/blob/main/ROADMAP.md#4a-compatibility-policy) §4a has the exact rules.
 - **Version-specific features:** sprints and backlogs need OpenProject 17.3 or later; on older servers the sprint tools say so instead of failing with a raw error.
 - **Version detection:** `test_connection` shows the OpenProject version and whether it is supported. OpenProject reports its version only to admin API keys; for other keys, the server checks which endpoints the instance offers (from its API description) instead.
 - **Instance settings matter too.** Whether `update_work_package` can set `percentage_done` (% Complete) depends on the instance's progress calculation mode, set by an administrator under **Administration › Work packages › Progress tracking › Progress calculation mode** (OpenProject 14.6 and later; before 14.6 it was **Progress calculation** under *Work packages › Settings*):

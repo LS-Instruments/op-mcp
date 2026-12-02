@@ -83,10 +83,39 @@ oldest drops out of the CI matrix and the supported range in the README.
 - Integration tests run against one disposable container per supported major (nightly and on PRs
   touching the client/tools).
 
-**Our MCP tool interface (tool and parameter names):** may change freely **until the first published
-release** (Wave 3). From then on: semantic versioning, deprecation before removal, and every breaking
-change announced in the CHANGELOG. Interface clean-ups (e.g. unified input models) are therefore
-scheduled before Wave 3.
+**Our MCP tool interface** may change freely **until the first published release** (1.0.0, #52).
+From then on it follows semantic versioning, as defined below (#138). The interface clean-ups decided
+before the freeze are milestone Wave 3b.
+
+*Breaking, so only in a major version (with a CHANGELOG entry and, where possible, deprecation first):*
+
+- removing or renaming a tool, or a parameter;
+- changing a parameter's type or meaning in a way that rejects or reinterprets calls that worked:
+  narrowing a type or a set of allowed values, making an optional parameter required, changing a
+  default;
+- reporting as success what used to be reported as an error (`isError`), or the reverse; changing
+  the category at the start of an error message (`Not found:`, `Invalid input:`, ...; see
+  `openproject_mcp/tool_errors.py`);
+- changing an output schema, where a tool publishes one (none does today: the tools return text,
+  #147), or the key structure of a JSON output.
+
+*Not breaking (minor or patch):*
+
+- new tools; new optional parameters;
+- widening a parameter: `int` to `int | str`, a value to a list of values, new allowed values;
+- new or clearer descriptions; tool annotations (hints such as `readOnlyHint`);
+- everything about the **text** of an output or of an error message after its category: wording,
+  layout, labels, emoji, field order, added fields, truncation. Markdown output is meant to be read
+  by people and agents, not parsed.
+
+*Experimental tools* are outside semantic versioning: they may change or go away in a minor release.
+They carry the FastMCP tag `experimental`, say so at the start of their description, and are marked
+in [docs/tools.md](docs/tools.md). The weekly report tools are experimental.
+
+*Conventions the contract relies on:* on update tools, an omitted or `null` parameter means
+"unchanged", and fields are cleared only through an explicit `clear` list. Deprecation means the old
+name keeps working for at least one minor release, with a warning line in its output and a CHANGELOG
+entry, before it is removed in the next major.
 
 ## 5. Definitions of Done (per workstream)
 
@@ -220,6 +249,7 @@ starts. Labels: `area:architecture`, `area:testing`, `area:api`, `area:distribut
 | 1 — Safety net, compatibility, re-architecture | [https://github.com/LS-Instruments/op-mcp/milestone/2](https://github.com/LS-Instruments/op-mcp/milestone/2) |
 | 2 — Service layer & typing | [https://github.com/LS-Instruments/op-mcp/milestone/3](https://github.com/LS-Instruments/op-mcp/milestone/3) |
 | 3 — Distribution & first release | [https://github.com/LS-Instruments/op-mcp/milestone/4](https://github.com/LS-Instruments/op-mcp/milestone/4) |
+| 3b — Interface freeze (before the first release) | [https://github.com/LS-Instruments/op-mcp/milestone/7](https://github.com/LS-Instruments/op-mcp/milestone/7) |
 | 4 — API expansion | [https://github.com/LS-Instruments/op-mcp/milestone/5](https://github.com/LS-Instruments/op-mcp/milestone/5) |
 | 5 — Docs site | [https://github.com/LS-Instruments/op-mcp/milestone/6](https://github.com/LS-Instruments/op-mcp/milestone/6) |
 

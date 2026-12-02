@@ -65,7 +65,7 @@ def _looks_like_text(file_name: str, content_type: str) -> bool:
     return file_name.lower().endswith(_TEXT_EXTENSIONS)
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_attachments(work_package_id: int) -> str:
     """List all attachments of a work package.
 
@@ -95,7 +95,7 @@ async def list_attachments(work_package_id: int) -> str:
         return format_error(f"Failed to list attachments: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def get_attachment(attachment_id: int) -> str:
     """Get metadata for a single attachment.
 
@@ -117,7 +117,7 @@ async def get_attachment(attachment_id: int) -> str:
         return format_error(f"Failed to get attachment: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def download_attachment(
     attachment_id: int,
     save_path: str | None = None,
@@ -178,7 +178,7 @@ async def download_attachment(
         return format_error(f"Failed to download attachment: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def upload_attachment(
     work_package_id: Annotated[int, Field(description="Work package ID", gt=0)],
     file_path: Annotated[
@@ -243,7 +243,7 @@ async def upload_attachment(
         return format_error(f"Failed to upload attachment: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def delete_attachment(attachment_id: int) -> str:
     """Delete an attachment.
 

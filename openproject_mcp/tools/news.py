@@ -25,7 +25,7 @@ from openproject_mcp.utils.paging import fetch_window, pagination_footer
 # ============================================================
 
 
-@mcp.tool()
+@mcp.tool(output_schema=None)
 async def list_news(
     project_id: int | None = None,
     sort_by_created: bool = True,
@@ -82,7 +82,7 @@ async def list_news(
         return format_error(f"Failed to list news: {str(e)}")
 
 
-@mcp.tool()
+@mcp.tool(output_schema=None)
 async def create_news(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
     title: Annotated[
@@ -139,7 +139,7 @@ async def create_news(
         return format_error(f"Failed to create news: {str(e)}")
 
 
-@mcp.tool()
+@mcp.tool(output_schema=None)
 async def get_news(news_id: int) -> str:
     """Get detailed information about a specific news entry.
 
@@ -168,7 +168,7 @@ async def get_news(news_id: int) -> str:
         return format_error(f"Failed to get news entry: {str(e)}")
 
 
-@mcp.tool()
+@mcp.tool(output_schema=None)
 async def update_news(
     news_id: Annotated[int, Field(description="News ID to update", gt=0)],
     title: Annotated[
@@ -231,7 +231,7 @@ async def update_news(
         return format_error(f"Failed to update news: {str(e)}")
 
 
-@mcp.tool()
+@mcp.tool(output_schema=None)
 async def delete_news(news_id: int) -> str:
     """Delete a news entry permanently.
 

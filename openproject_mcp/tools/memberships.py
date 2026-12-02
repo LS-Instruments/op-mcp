@@ -9,7 +9,7 @@ from openproject_mcp.utils.formatting import format_error, format_success
 from openproject_mcp.utils.paging import truncation_warning
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_memberships(
     project_id: int | None = None, user_id: int | None = None
 ) -> str:
@@ -67,7 +67,7 @@ async def list_memberships(
         return format_error(f"Failed to list memberships: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def get_membership(membership_id: int) -> str:
     """Get detailed information about a specific membership.
 
@@ -112,7 +112,7 @@ async def get_membership(membership_id: int) -> str:
         return format_error(f"Failed to get membership: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def create_membership(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
     user_id: Annotated[
@@ -188,7 +188,7 @@ async def create_membership(
         return format_error(f"Failed to create membership: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def update_membership(
     membership_id: Annotated[int, Field(description="Membership ID to update", gt=0)],
     role_ids: Annotated[
@@ -238,7 +238,7 @@ async def update_membership(
         return format_error(f"Failed to update membership: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def delete_membership(membership_id: int) -> str:
     """Delete a membership (remove user/group from project).
 

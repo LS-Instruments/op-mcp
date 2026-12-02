@@ -54,7 +54,7 @@ def _format_sprint(sprint: dict[str, Any]) -> str:
     return text
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_sprints(
     project_id: int | None = None,
     status: str | None = None,
@@ -131,7 +131,7 @@ async def list_sprints(
         return format_error(f"Failed to list sprints: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def get_sprint(sprint_id: int) -> str:
     """Get details of a single sprint by ID.
 
@@ -160,7 +160,7 @@ async def get_sprint(sprint_id: int) -> str:
         return format_error(f"Failed to get sprint #{sprint_id}: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_sprint_work_packages(
     sprint_id: int,
     project_id: int | None = None,
@@ -211,7 +211,7 @@ async def list_sprint_work_packages(
         return format_error(f"Failed to list sprint work packages: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_backlog_work_packages(
     project_id: int,
     type_ids: str | None = None,

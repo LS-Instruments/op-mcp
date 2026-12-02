@@ -23,7 +23,7 @@ from openproject_mcp.utils.paging import fetch_window, pagination_footer
 # parameter that some MCP clients serialize as a JSON string (#1, #36).
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_work_packages(
     # Existing parameters (backward compatible)
     project_id: int | None = None,
@@ -171,7 +171,7 @@ async def list_work_packages(
         return format_error(f"Failed to list work packages: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def search_work_packages(
     query: str,
     project_id: int | None = None,
@@ -251,7 +251,7 @@ async def search_work_packages(
         return format_error(f"Failed to search work packages: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def create_work_package(
     project_id: Annotated[
         int, Field(gt=0, description="Project ID where work package will be created")
@@ -375,7 +375,7 @@ async def create_work_package(
         return format_error(f"Failed to create work package: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def update_work_package(
     work_package_id: Annotated[
         int, Field(gt=0, description="Work package ID to update")
@@ -647,7 +647,7 @@ def _unrequested_changes(
     return changes
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def get_work_package(
     work_package_id: Annotated[
         int, Field(gt=0, description="Work package ID to retrieve")
@@ -737,7 +737,7 @@ async def _allowed_values(
     return None
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def get_work_package_allowed_values(
     work_package_id: Annotated[
         int | None,
@@ -905,7 +905,7 @@ async def get_work_package_allowed_values(
         return format_error(f"Failed to get allowed values: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def delete_work_package(work_package_id: int) -> str:
     """Delete a work package (task).
 
@@ -931,7 +931,7 @@ async def delete_work_package(work_package_id: int) -> str:
         return format_error(f"Failed to delete work package: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_types(project_id: int | None = None) -> str:
     """List available work package types (Bug, Task, Feature, etc.).
 
@@ -964,7 +964,7 @@ async def list_types(project_id: int | None = None) -> str:
         return format_error(f"Failed to list work package types: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_statuses() -> str:
     """List available work package statuses (New, In Progress, Closed, etc.).
 
@@ -995,7 +995,7 @@ async def list_statuses() -> str:
         return format_error(f"Failed to list work package statuses: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_priorities() -> str:
     """List available work package priorities (Low, Normal, High, Immediate).
 
@@ -1026,7 +1026,7 @@ async def list_priorities() -> str:
         return format_error(f"Failed to list work package priorities: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def assign_work_package(work_package_id: int, assignee_id: int) -> str:
     """Assign a work package (task) to a user.
 
@@ -1082,7 +1082,7 @@ async def assign_work_package(work_package_id: int, assignee_id: int) -> str:
         return format_error(f"Failed to assign work package: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def unassign_work_package(work_package_id: int) -> str:
     """Unassign a work package (remove assignee from task).
 
@@ -1122,7 +1122,7 @@ async def unassign_work_package(work_package_id: int) -> str:
         return format_error(f"Failed to unassign work package: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def add_work_package_comment(
     work_package_id: int, comment: str, internal: bool = False
 ) -> str:
@@ -1180,7 +1180,7 @@ async def add_work_package_comment(
         return format_error(f"Failed to add comment: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_work_package_activities(work_package_id: int) -> str:
     """List all activities (comments, changes) for a work package.
 
@@ -1261,7 +1261,7 @@ async def list_work_package_activities(work_package_id: int) -> str:
 # ============================================================================
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_overdue_work_packages(
     project_id: int | None = None,
     assignee_id: int | None = None,
@@ -1348,7 +1348,7 @@ async def list_overdue_work_packages(
         return format_error(f"Failed to list overdue work packages: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_work_packages_due_soon(
     days: int = 7,
     project_id: int | None = None,
@@ -1440,7 +1440,7 @@ async def list_work_packages_due_soon(
         return format_error(f"Failed to list work packages due soon: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_unassigned_work_packages(
     project_id: int | None = None,
     priority_ids: str | None = None,
@@ -1508,7 +1508,7 @@ async def list_unassigned_work_packages(
         return format_error(f"Failed to list unassigned work packages: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_work_packages_created_recently(
     days: int = 7,
     project_id: int | None = None,
@@ -1586,7 +1586,7 @@ async def list_work_packages_created_recently(
         return format_error(f"Failed to list recently created work packages: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_high_priority_work_packages(
     project_id: int | None = None,
     assignee_id: int | None = None,
@@ -1660,7 +1660,7 @@ async def list_high_priority_work_packages(
         return format_error(f"Failed to list high priority work packages: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_work_packages_nearly_complete(
     project_id: int | None = None,
     assignee_id: int | None = None,

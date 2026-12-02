@@ -9,7 +9,7 @@ from openproject_mcp.utils.formatting import (
 from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def set_work_package_parent(child_id: int, parent_id: int) -> str:
     """Set a work package as child of another (create parent-child relationship).
 
@@ -42,7 +42,7 @@ async def set_work_package_parent(child_id: int, parent_id: int) -> str:
         return format_error(f"Failed to set parent: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def remove_work_package_parent(work_package_id: int) -> str:
     """Remove parent from a work package (break parent-child relationship).
 
@@ -65,7 +65,7 @@ async def remove_work_package_parent(work_package_id: int) -> str:
         return format_error(f"Failed to remove parent: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_work_package_children(
     work_package_id: int, offset: int = 0, page_size: int = 20
 ) -> str:

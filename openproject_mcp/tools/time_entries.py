@@ -13,7 +13,7 @@ from openproject_mcp.utils.formatting import format_error, format_success
 from openproject_mcp.utils.paging import truncation_warning
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_time_entries(
     work_package_id: int | None = None,
     user_id: int | None = None,
@@ -85,7 +85,7 @@ async def list_time_entries(
         return format_error(f"Failed to list time entries: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def create_time_entry(
     work_package_id: Annotated[int, Field(description="Work package ID", gt=0)],
     hours: Annotated[float, Field(description="Hours spent", gt=0)],
@@ -169,7 +169,7 @@ async def create_time_entry(
         return format_error(f"Failed to create time entry: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def update_time_entry(
     time_entry_id: Annotated[int, Field(description="Time entry ID to update", gt=0)],
     hours: Annotated[float | None, Field(description="New hours spent", gt=0)] = None,
@@ -220,7 +220,7 @@ async def update_time_entry(
         return format_error(f"Failed to update time entry: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def delete_time_entry(time_entry_id: int) -> str:
     """Delete a time entry.
 
@@ -244,7 +244,7 @@ async def delete_time_entry(time_entry_id: int) -> str:
         return format_error(f"Failed to delete time entry: {str(e)}")
 
 
-@mcp.tool
+@mcp.tool(output_schema=None)
 async def list_time_entry_activities(
     work_package_id: int | None = None,
     project_id: int | None = None,

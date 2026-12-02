@@ -39,7 +39,6 @@ tool says it isn't available there instead of failing with a raw error.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `add_work_package_comment` | all (14+) | `/api/v3/work_packages/{id}/activities` |  |
-| `assign_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `create_work_package` | all (14+) | `/api/v3/work_packages`, `/api/v3/work_packages/form` |  |
 | `delete_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `get_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
@@ -50,7 +49,6 @@ tool says it isn't available there instead of failing with a raw error.
 | `list_work_package_activities` | all (14+) | `/api/v3/work_packages/{id}/activities` |  |
 | `list_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
 | `search_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `unassign_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `update_work_package` | all (14+) | `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode, and in OpenProject 14.0–14.5; it is then skipped (see the README). |
 
 ## Work package hierarchy
@@ -58,8 +56,6 @@ tool says it isn't available there instead of failing with a raw error.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `list_work_package_children` | all (14+) | `/api/v3/work_packages` |  |
-| `remove_work_package_parent` | all (14+) | `/api/v3/work_packages/{id}` |  |
-| `set_work_package_parent` | all (14+) | `/api/v3/work_packages/{id}` |  |
 
 ## Relations
 

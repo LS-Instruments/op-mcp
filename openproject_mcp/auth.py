@@ -9,23 +9,33 @@ API key -- to anyone who can reach the port, so they require a client key:
 Clients send one of the keys as ``Authorization: Bearer <key>`` or as an
 ``X-API-Key: <key>`` header. Requests without a valid key get HTTP 401.
 
-One route is open without a key: ``GET /health`` (health.py), the liveness
-probe, which reveals nothing but "up".
+The check is part of the server object (``FastMCP(auth=server_auth())``), so
+it applies however the server is run over HTTP/SSE: ``op-mcp``, ``fastmcp
+run``, FastMCP Cloud, or code that serves ``mcp.http_app()`` (#133). Only the
+MCP endpoints are protected; ``GET /health`` (health.py), the liveness probe,
+is open and reveals nothing but "up".
 
-Without MCP_API_KEYS the network transports refuse to start, unless
+Without MCP_API_KEYS the server rejects every HTTP/SSE request, unless
 MCP_ALLOW_UNAUTHENTICATED=1 is set explicitly (local testing, or a hosting
-platform that already authenticates users in front of the server).
+platform that already authenticates users in front of the server); ``op-mcp``
+refuses to start in that case, with a message saying so.
 """
 
 import hmac
 import logging
 import os
 
+from fastmcp.server.auth import AccessToken, TokenVerifier
+from mcp.server.auth.middleware.auth_context import AuthContextMiddleware
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+from starlette.authentication import (
+    AuthCredentials,
+    AuthenticationBackend,
+    BaseUser,
+)
 from starlette.middleware import Middleware
-from starlette.responses import JSONResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
-
-from openproject_mcp.health import HEALTH_PATH
+from starlette.middleware.authentication import AuthenticationMiddleware
+from starlette.requests import HTTPConnection
 
 logger = logging.getLogger(__name__)
 
@@ -78,74 +88,80 @@ def extract_bearer_token(auth_header: str | None) -> str | None:
     return token.strip()
 
 
-def _is_health_probe(scope: Scope) -> bool:
-    """Exactly ``GET``/``HEAD /health``: nothing else is let through without a key."""
-    return (
-        scope["type"] == "http"
-        and scope.get("path") == HEALTH_PATH
-        and scope.get("method") in ("GET", "HEAD")
-    )
+class _KeyBackend(AuthenticationBackend):
+    """Reads the client key from ``Authorization: Bearer`` or ``X-API-Key``."""
+
+    def __init__(self, verifier: "APIKeyVerifier") -> None:
+        self.verifier = verifier
+
+    async def authenticate(
+        self, conn: HTTPConnection
+    ) -> tuple[AuthCredentials, BaseUser] | None:
+        key = extract_bearer_token(
+            conn.headers.get("authorization")
+        ) or conn.headers.get("x-api-key")
+        if not key:
+            return None
+        token = await self.verifier.verify_token(key)
+        if token is None:
+            return None
+        return AuthCredentials(token.scopes), AuthenticatedUser(token)
 
 
-class APIKeyMiddleware:
-    """ASGI middleware rejecting HTTP requests without a valid client API key.
+class APIKeyVerifier(TokenVerifier):
+    """FastMCP auth provider checking the client keys from MCP_API_KEYS.
 
-    On success the user name is stored in ``scope["state"]["mcp_user"]``.
+    The user name for the key is the token's ``client_id``. With no keys it
+    rejects every request.
     """
 
-    def __init__(self, app: ASGIApp, auth: APIKeyAuth) -> None:
-        self.app = app
-        self.auth = auth
+    def __init__(self, keys: dict[str, str]) -> None:
+        super().__init__()
+        self.keys = APIKeyAuth(keys)
 
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "lifespan" or _is_health_probe(scope):
-            await self.app(scope, receive, send)
-            return
-
-        headers = {
-            k.decode("latin-1").lower(): v.decode("latin-1")
-            for k, v in scope.get("headers", [])
-        }
-        token = extract_bearer_token(headers.get("authorization")) or headers.get(
-            "x-api-key"
-        )
-        user = self.auth.validate(token)
-
+    async def verify_token(self, token: str) -> AccessToken | None:
+        user = self.keys.validate(token)
         if user is None:
-            if scope["type"] == "websocket":
-                await send({"type": "websocket.close", "code": 1008})
-                return
-            response = JSONResponse(
-                {
-                    "error": "unauthorized",
-                    "message": "Send a valid API key as 'Authorization: Bearer <key>' "
-                    "or 'X-API-Key: <key>'.",
-                },
-                status_code=401,
-                headers={"WWW-Authenticate": 'Bearer realm="openproject-mcp"'},
-            )
-            await response(scope, receive, send)
-            return
+            return None
+        return AccessToken(token=token, client_id=user, scopes=[])
 
-        scope.setdefault("state", {})["mcp_user"] = user
-        await self.app(scope, receive, send)
+    def get_middleware(self) -> list[Middleware]:
+        # As TokenVerifier's, with a backend that also accepts X-API-Key.
+        return [
+            Middleware(AuthenticationMiddleware, backend=_KeyBackend(self)),
+            Middleware(AuthContextMiddleware),
+        ]
 
 
-def network_transport_middleware() -> list[Middleware]:
-    """Middleware for the HTTP/SSE transports; refuses to run unauthenticated by accident.
+def server_auth() -> APIKeyVerifier | None:
+    """The auth provider for the server object, from the environment.
 
-    Returns:
-        The authentication middleware, or an empty list when unauthenticated
-        access was explicitly allowed.
+    Keys configured: check them. None, and MCP_ALLOW_UNAUTHENTICATED=1: no
+    authentication. None otherwise: reject every HTTP/SSE request, so a
+    server run by something other than op-mcp is never open by accident.
+    """
+    keys = load_api_keys_from_env()
+    if keys:
+        return APIKeyVerifier(keys)
+    if os.getenv(ALLOW_UNAUTHENTICATED_ENV) == "1":
+        return None
+    return APIKeyVerifier({})
+
+
+def require_network_auth() -> bool:
+    """For op-mcp's network transports: True when client keys are configured.
+
+    Returns False when unauthenticated access was explicitly allowed (and
+    logs a warning).
 
     Raises:
         SystemExit: when no keys are configured and unauthenticated access
-            was not explicitly allowed.
+            was not explicitly allowed: the server would reject every request.
     """
     keys = load_api_keys_from_env()
     if keys:
         logger.info("API key authentication enabled (%d key(s))", len(keys))
-        return [Middleware(APIKeyMiddleware, auth=APIKeyAuth(keys))]
+        return True
 
     if os.getenv(ALLOW_UNAUTHENTICATED_ENV) == "1":
         logger.warning(
@@ -153,7 +169,7 @@ def network_transport_middleware() -> list[Middleware]:
             "reach it can use your OpenProject API key.",
             ALLOW_UNAUTHENTICATED_ENV,
         )
-        return []
+        return False
 
     raise SystemExit(
         f"Refusing to start without authentication: set {API_KEYS_ENV}=key1:Name1,key2:Name2 "

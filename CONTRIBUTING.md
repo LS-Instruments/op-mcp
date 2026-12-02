@@ -54,9 +54,11 @@ are accepted under the [MIT License](LICENSE).
    so each commit and its message stay in the history (and
    `.git-blame-ignore-revs` keeps pointing at the right commits). The merge
    commit's message should be just "Merge pull request #N from ..." with no
-   body (Settings → General → Pull Requests → merge commits: *Default
-   message*): a pull request title in the body is read by release-please as a
-   second commit and listed twice in the changelog.
+   body, because release-please reads a pull request title in the merge commit
+   as a second commit and lists the change twice in the changelog. GitHub has
+   no setting for that (its *Default message* puts the title in the body), so
+   empty the body when merging: `gh pr merge N --merge --body ""`, or on the
+   website clear the description box under the commit title before confirming.
 
 ## Checks to run locally
 
@@ -214,7 +216,7 @@ release-please would open from that branch; nothing is published.
 **The first release** (#52) needs two fixes by hand in its release pull
 request, in both `CHANGELOG.md` and the description, before merging: the
 "compare" link points at `v2.0.0`, a tag that doesn't exist (the manifest's
-starting version), and commits merged before #51 may be listed twice, because
+starting version), and changes may be listed twice, because
 their merge commits carried the pull request title.
 
 **One-time setup** (before the first release, #52):

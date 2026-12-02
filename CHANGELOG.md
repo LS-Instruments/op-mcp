@@ -41,13 +41,11 @@
 
 * accept JSON-string args for wrapped tool inputs; flatten work-package tools ([c3dbeff](https://github.com/LS-Instruments/op-mcp/commit/c3dbeffb7672e4e9054418b7a3a195831cba41f3))
 * **attachments:** expand ~ in save_path and file_path ([c67350f](https://github.com/LS-Instruments/op-mcp/commit/c67350fb713be4e7cda1bbd9439b3b221b5eb5d1)), closes [#117](https://github.com/LS-Instruments/op-mcp/issues/117)
-* **auth:** enforce client keys on the server object, whoever runs it ([c4b7487](https://github.com/LS-Instruments/op-mcp/commit/c4b7487ca0e4299beea0e75fccd1f5b6e4c93821))
 * **auth:** enforce client keys on the server object, whoever runs it ([#133](https://github.com/LS-Instruments/op-mcp/issues/133)) ([2e4fa19](https://github.com/LS-Instruments/op-mcp/commit/2e4fa196b3d3de985865afa2ab7870ed9e58245d))
 * **auth:** keep FastMCP's own auth, accept either key header, read keys from .env (review of [#133](https://github.com/LS-Instruments/op-mcp/issues/133)) ([65f7383](https://github.com/LS-Instruments/op-mcp/commit/65f738365b32682dd220e854bb767a239e5311e2))
 * **client:** never guess lockVersion; retry once on 409 conflicts ([69ec5a9](https://github.com/LS-Instruments/op-mcp/commit/69ec5a96891dd7e9f4f2790746401f9497b56cc9)), closes [#25](https://github.com/LS-Instruments/op-mcp/issues/25)
 * **cli:** point merged tests and the remaining docs at openproject_mcp ([52d746d](https://github.com/LS-Instruments/op-mcp/commit/52d746d034c8dbb0c3f1883c98f3c2e50399ff3c))
 * **cli:** read exactly one settings file; readable startup errors (review of [#48](https://github.com/LS-Instruments/op-mcp/issues/48)) ([3e1e8c2](https://github.com/LS-Instruments/op-mcp/commit/3e1e8c2e8ac56126b72d34aa25e3e0161a73fe72))
-* **compat:** set and show a work package's version on OpenProject 17.9 ([0ece04f](https://github.com/LS-Instruments/op-mcp/commit/0ece04f3b794d187fc1830ebcde73a9eb534694c))
 * **compat:** set and show a work package's version on OpenProject 17.9 ([#161](https://github.com/LS-Instruments/op-mcp/issues/161)) ([0fdded1](https://github.com/LS-Instruments/op-mcp/commit/0fdded160566dbdf7c13d28fe2869e3c89b77695))
 * **compat:** time entries per work package on OpenProject 14/15; real activity list ([2c79ff2](https://github.com/LS-Instruments/op-mcp/commit/2c79ff25f70181e18ab234e1fb59fba7bb196de9)), closes [#22](https://github.com/LS-Instruments/op-mcp/issues/22)
 * **docker:** proxy-proof healthcheck, no ignored files in the image (review of [#49](https://github.com/LS-Instruments/op-mcp/issues/49)) ([155f590](https://github.com/LS-Instruments/op-mcp/commit/155f59065a2af198fee84319657234bbaf3efd6b))
@@ -63,7 +61,6 @@
 * **reports:** parse ISO-8601 time-entry hours in the weekly report ([ce756fb](https://github.com/LS-Instruments/op-mcp/commit/ce756fbac44a35d98be553802394b455a352e2fd)), closes [#87](https://github.com/LS-Instruments/op-mcp/issues/87)
 * **reports:** read status, type, assignee and activity from _links too ([7a647c5](https://github.com/LS-Instruments/op-mcp/commit/7a647c54626af7df89e9d6b044e442afcc5ee124)), closes [#89](https://github.com/LS-Instruments/op-mcp/issues/89)
 * **reports:** show "ETA: TBD", not "ETA: None", for undated work ([4afeaa3](https://github.com/LS-Instruments/op-mcp/commit/4afeaa3b7e5952521b76697c25e170f69f587c1b)), closes [#91](https://github.com/LS-Instruments/op-mcp/issues/91)
-* **security:** attachment tools can't reach the server's files over HTTP/SSE ([971e521](https://github.com/LS-Instruments/op-mcp/commit/971e521a503a342a455cd1131818f4e30a142c45))
 * **security:** attachment tools can't reach the server's files over HTTP/SSE ([#137](https://github.com/LS-Instruments/op-mcp/issues/137)) ([c678d48](https://github.com/LS-Instruments/op-mcp/commit/c678d4891708793ef046c5089de6c6dbc50a3c0a))
 * **security:** no layout leaks, no writes through hard links (review of [#137](https://github.com/LS-Instruments/op-mcp/issues/137)) ([7217fd1](https://github.com/LS-Instruments/op-mcp/commit/7217fd11ddcc125639351a0acc436a2b843ca546))
 * **server:** keep optional parameters' type and description on Python 3.10 ([f84e9bc](https://github.com/LS-Instruments/op-mcp/commit/f84e9bc59bd742c7b1b770e6aed1b38fd99d3cde))
@@ -74,7 +71,6 @@
 * **tools:** arguments a tool's schema rejects are 'Invalid input' too (part of [#148](https://github.com/LS-Instruments/op-mcp/issues/148)) ([c765b01](https://github.com/LS-Instruments/op-mcp/commit/c765b01633ccbeb60f1d29c818a7801ec0b3f2b0))
 * **tools:** categorise local file errors; drop stale test notes (review of [#139](https://github.com/LS-Instruments/op-mcp/issues/139)) ([a9a2b1b](https://github.com/LS-Instruments/op-mcp/commit/a9a2b1b7ed3455b10234594e169e8415c49140aa))
 * **tools:** descriptions that matched the code less than they claimed (review of [#148](https://github.com/LS-Instruments/op-mcp/issues/148)) ([a1b939d](https://github.com/LS-Instruments/op-mcp/commit/a1b939d8d904cb249bdca3278d15046ee8af06d3))
-* **tools:** no accidental outputSchema on the tools ([0ee8221](https://github.com/LS-Instruments/op-mcp/commit/0ee8221b20c943097ef6951ff978e20fd08c03ec))
 * **tools:** no accidental outputSchema on the tools ([#147](https://github.com/LS-Instruments/op-mcp/issues/147)) ([f287eb0](https://github.com/LS-Instruments/op-mcp/commit/f287eb05e242854c70494e37d95e360cbb594d85))
 * **versions:** send create_version's due_date as endDate ([c630564](https://github.com/LS-Instruments/op-mcp/commit/c63056485f45a965ecff684754d842dd61f26d71)), closes [#88](https://github.com/LS-Instruments/op-mcp/issues/88)
 * **weekly_reports:** load every work package; drop a relations fetch that never worked ([ab13580](https://github.com/LS-Instruments/op-mcp/commit/ab13580ab27163dc32b97fb5e1442f47968fe7ab))
@@ -95,7 +91,6 @@
 ### Packaging
 
 * cap fastmcp&lt;3 (code targets the 2.x tool API) ([e528c3f](https://github.com/LS-Instruments/op-mcp/commit/e528c3f443736228f048acfa02a7922adcee4058))
-* **docker:** multi-stage, non-root image with a healthcheck ([dbd165b](https://github.com/LS-Instruments/op-mcp/commit/dbd165b1b2d82d30ae0810fb1878b37e595e0201))
 * **docker:** multi-stage, non-root image with a healthcheck ([#49](https://github.com/LS-Instruments/op-mcp/issues/49)) ([4da838b](https://github.com/LS-Instruments/op-mcp/commit/4da838bdf4618e40dc5238f0c8df031c644eb987))
 
 

@@ -119,7 +119,10 @@ async def test_get_work_package_shows_manual_scheduling(monkeypatch):
     )
     result = await wp.get_work_package.fn(work_package_id=4711)
     assert "**Start Date**: 2026-11-01\n**Due Date**: 2026-11-30\n" in result
-    assert "**Scheduling mode**: manual (relations don't move its dates)\n" in result
+    assert (
+        "**Scheduling mode**: manual (its dates stay as set; OpenProject may switch it to automatic when it gets a predecessor)\n"
+        in result
+    )
 
 
 async def test_get_work_package_without_a_scheduling_mode_shows_none(monkeypatch):

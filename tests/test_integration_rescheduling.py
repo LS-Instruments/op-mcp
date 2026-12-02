@@ -79,7 +79,7 @@ def assert_report_matches(
     for wp_id, change in changed.items():
         assert lines[wp_id].endswith(change), (lines[wp_id], change)
     if not changed:
-        assert "No other work packages were rescheduled" in answer, answer
+        assert "No work packages were rescheduled" in answer, answer
     assert "Could not check" not in answer, answer
     assert "stopped at its limit" not in answer, answer
     return lines
@@ -208,7 +208,7 @@ async def test_no_report_for_other_fields(new_wp):
     answer = await update_work_package.fn(work_package_id=a, subject="[resched] A2")
     assert "rescheduled" not in answer, answer
     answer = await update_work_package.fn(work_package_id=a, due_date="2027-01-11")
-    assert "No other work packages were rescheduled: none depend on it" in answer
+    assert "No work packages were rescheduled: none depend on it" in answer
 
 
 async def _activity(wp_id: int) -> int | None:

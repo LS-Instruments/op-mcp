@@ -114,7 +114,7 @@ def serve(
 
     # Exits with a clear message if no keys are configured (unless explicitly
     # allowed): the server would reject every request.
-    authenticated = require_network_auth()
+    authentication = require_network_auth()
     options = _network_options(transport, host, port)
     where = (
         f"{options.get('host', fastmcp.settings.host)}:"
@@ -122,7 +122,7 @@ def serve(
     )
     print(
         f"🚀 OpenProject MCP server {__version__} ({transport}) on {where}; "
-        f"authentication: {'API keys' if authenticated else 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}",
+        f"authentication: {authentication or 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}",
         file=sys.stderr,
     )
     mcp.run(transport=transport, **options)

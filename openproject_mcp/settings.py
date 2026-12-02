@@ -45,6 +45,17 @@ def use_env_file(path: Path | None) -> None:
     get_settings.cache_clear()
 
 
+def load_env_file_into_environ() -> None:
+    """Load the settings file in use into ``os.environ`` (real variables win).
+
+    op-mcp does this through use_env_file(); this covers the server imported
+    some other way (``fastmcp run``, FastMCP Cloud), so the variables read
+    outside Settings (MCP_API_KEYS, ...) come from the same single file.
+    """
+    if _env_file is not None and _env_file.is_file():
+        load_dotenv(_env_file, override=False)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file_encoding="utf-8",

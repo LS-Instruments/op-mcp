@@ -117,7 +117,9 @@ op-mcp --transport http
 
 Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport is a local process and needs no keys.
 
-The check is part of the server itself, so it applies however the server is run over HTTP or SSE: `op-mcp`, the Docker image, `fastmcp run openproject_mcp/server.py:mcp`, FastMCP Cloud, or your own code serving `mcp.http_app()`. Run by anything other than `op-mcp` without `MCP_API_KEYS`, the server starts but answers every request with 401 until keys are set (or `MCP_ALLOW_UNAUTHENTICATED=1`). Only `GET /health` is open without a key.
+The check is part of the server itself, so it applies however the server is run over HTTP or SSE: `op-mcp`, the Docker image, `fastmcp run openproject_mcp/server.py:mcp`, FastMCP Cloud, or your own code serving `mcp.http_app()`. Run by anything other than `op-mcp` without `MCP_API_KEYS`, the server starts but answers every request with 401 (and logs why) until keys are set. The keys are read from the environment or the same `.env` file as the other settings. Only `GET /health` is open without a key.
+
+If you configure FastMCP's own authentication instead (`FASTMCP_SERVER_AUTH`, e.g. a JWT or OAuth provider), the server uses it when `MCP_API_KEYS` is not set. In order: `MCP_API_KEYS`, then `FASTMCP_SERVER_AUTH`, then `MCP_ALLOW_UNAUTHENTICATED=1` (no authentication), otherwise every request is rejected.
 
 **Coming from the old entry scripts?** `openproject-mcp-fastmcp.py`, `openproject-mcp-http.py` and `openproject-mcp-sse.py` were removed in the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)). Replace `python openproject-mcp-fastmcp.py` with `op-mcp` (see [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) for client configs), `python openproject-mcp-http.py` with `op-mcp --transport http`, and `python openproject-mcp-sse.py` with `op-mcp --transport sse`. They read the `.env` next to the script; `op-mcp` reads the one in the current directory, or pass `--env-file /path/to/.env`.
 
@@ -247,7 +249,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
    - `OPENPROJECT_PROXY`: (Optional) Proxy URL if needed
    - `MCP_API_KEYS`: client keys, `key1:Name1,key2:Name2` (see "Authentication on the network transports" above)
 
-   **Authentication:** the server checks `MCP_API_KEYS` on FastMCP Cloud too; without keys it rejects every request. If the platform authenticates users itself and uses the `Authorization` header for that, clients send their key as `X-API-Key: <key>` instead; or, relying on the platform's authentication alone, set `MCP_ALLOW_UNAUTHENTICATED=1`.
+   **Authentication:** the server checks `MCP_API_KEYS` on FastMCP Cloud too; without keys it rejects every request. If the platform authenticates users itself and uses the `Authorization` header for that, clients send their key as `X-API-Key: <key>` instead (either header is accepted). To rely on the platform's authentication alone, set `MCP_ALLOW_UNAUTHENTICATED=1`, but only if the platform lets no unauthenticated request through to the server.
 
 5. **Users connect via Claude Desktop** with SSE transport:
    ```json

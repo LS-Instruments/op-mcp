@@ -192,6 +192,7 @@ async def test_create_work_package_payload(client, http):
             "priority_id": 8,
             "assignee_id": 3,
             "version_id": 2,
+            "parent_id": 40,
             "startDate": "2026-01-01",
             "dueDate": "2026-01-31",
             "customField4": "text",
@@ -216,6 +217,7 @@ async def test_create_work_package_payload(client, http):
             "priority": {"href": "/api/v3/priorities/8"},
             "assignee": {"href": "/api/v3/users/3"},
             "version": {"href": "/api/v3/versions/2"},
+            "parent": {"href": "/api/v3/work_packages/40"},
             "customField7": {"href": "/api/v3/custom_options/12"},
         },
         "subject": "S",
@@ -224,6 +226,56 @@ async def test_create_work_package_payload(client, http):
         "startDate": "2026-01-01",
         "dueDate": "2026-01-31",
         "customField4": "text",
+    }
+
+
+async def test_update_work_package_clears_send_null(client, http):
+    """update_work_package's clear=[...] data: every emptied field goes over
+    the wire as the API's null (#142); before, a None assignee was sent as
+    /api/v3/users/None."""
+    http.patch(f"{API}/work_packages/7", payload={"id": 7})
+    await client.update_work_package(
+        7,
+        {
+            "assignee_id": None,
+            "parent_id": None,
+            "version_id": None,
+            "startDate": None,
+            "dueDate": None,
+            "description": None,
+        },
+        current={"id": 7, "lockVersion": 4},
+    )
+    ((method, url, kwargs),) = _calls(http)
+    assert (method, url) == ("PATCH", f"{API}/work_packages/7")
+    assert kwargs["json"] == {
+        "_links": {
+            "assignee": {"href": None},
+            "version": {"href": None},
+            "parent": {"href": None},
+        },
+        "description": {"raw": ""},
+        "startDate": None,
+        "dueDate": None,
+        "lockVersion": 4,
+    }
+
+
+async def test_update_work_package_sets_assignee_parent_and_version(client, http):
+    http.patch(f"{API}/work_packages/7", payload={"id": 7})
+    await client.update_work_package(
+        7,
+        {"assignee_id": 3, "parent_id": 40, "version_id": 2},
+        current={"id": 7, "lockVersion": 4},
+    )
+    ((_, _, kwargs),) = _calls(http)
+    assert kwargs["json"] == {
+        "_links": {
+            "assignee": {"href": "/api/v3/users/3"},
+            "version": {"href": "/api/v3/versions/2"},
+            "parent": {"href": "/api/v3/work_packages/40"},
+        },
+        "lockVersion": 4,
     }
 
 
@@ -272,6 +324,9 @@ async def test_create_project_payload(client, http):
             "description": "D",
             "public": False,
             "parent_id": 3,
+            # Not sent: it was sent in the wrong shape and is no longer a tool
+            # parameter (#144).
+            "status": "on_track",
         }
     )
     ((_, _, kwargs),) = _calls(http)

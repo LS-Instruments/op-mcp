@@ -17,6 +17,31 @@ from openproject_mcp.client import OpenProjectAPIError, normalize_collection
 
 FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures" / "17"
 
+# No membership response is recorded yet; this one has the HAL shape OpenProject
+# returns (the tool reads only _links).
+MEMBERSHIPS = [
+    {
+        "_type": "Membership",
+        "id": 31,
+        "_links": {
+            "self": {"href": "/api/v3/memberships/31"},
+            "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+            "principal": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
+            "roles": [{"href": "/api/v3/roles/4", "title": "Member"}],
+        },
+    },
+    {
+        "_type": "Membership",
+        "id": 32,
+        "_links": {
+            "self": {"href": "/api/v3/memberships/32"},
+            "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+            "principal": {"href": "/api/v3/groups/9", "title": "Optics team"},
+            "roles": [],
+        },
+    },
+]
+
 
 def _body(name):
     return json.loads((FIXTURES / f"{name}.json").read_text())["body"]
@@ -49,13 +74,25 @@ class _RecordedOpenProject:
     async def get_statuses(self):
         return normalize_collection(_body("statuses_collection"))
 
+    async def get_memberships(self, project_id=None, user_id=None):
+        self.calls.append(("get_memberships", project_id, user_id))
+        return {
+            "total": len(MEMBERSHIPS),
+            "count": len(MEMBERSHIPS),
+            "_embedded": {"elements": MEMBERSHIPS},
+        }
+
+    async def create_membership(self, data):
+        self.calls.append(("create_membership", data))
+        return {"id": 40}
+
 
 @pytest.fixture
 def recorded(monkeypatch):
     fake = _RecordedOpenProject()
     monkeypatch.setattr(server, "_client", fake)
     # Tools look the client up through their module's get_client binding.
-    for module in ("work_packages", "projects"):
+    for module in ("work_packages", "projects", "memberships"):
         monkeypatch.setattr(f"openproject_mcp.tools.{module}.get_client", lambda: fake)
     return fake
 
@@ -107,6 +144,59 @@ async def test_list_statuses_over_mcp(recorded):
     text = await _call("list_statuses", {})
     for status in _body("statuses_collection")["_embedded"]["elements"]:
         assert status["name"] in text
+
+
+async def test_list_memberships_over_mcp(recorded):
+    text = await _call("list_memberships", {"project_id": 98})
+    assert recorded.calls == [("get_memberships", 98, None)]
+    assert "- **Ada Lovelace** (User ID: 3), membership ID: 31" in text
+    assert "- **Optics team** (Group ID: 9), membership ID: 32" in text
+    assert text.count("Project: CS Tasks (ID: 98)") == 2
+    assert "Roles: Member" in text
+
+
+async def test_list_memberships_by_user_over_mcp(recorded):
+    await _call("list_memberships", {"user_id": 3})
+    assert recorded.calls == [("get_memberships", None, 3)]
+
+
+async def test_old_membership_list_tools_are_gone():
+    async with Client(server.mcp) as client:
+        names = {t.name for t in await client.list_tools()}
+    assert "list_memberships" in names
+    assert not names & {"list_project_members", "list_user_projects"}
+
+
+async def test_create_membership_schema_over_mcp():
+    async with Client(server.mcp) as client:
+        tool = {t.name: t for t in await client.list_tools()}["create_membership"]
+    schema = tool.inputSchema
+    assert "role_ids" in schema["required"]
+    assert "role_id" not in schema["properties"]
+    assert schema["properties"]["role_ids"]["minItems"] == 1
+    assert schema["properties"]["role_ids"]["items"]["exclusiveMinimum"] == 0
+
+
+async def test_create_membership_over_mcp(recorded):
+    text = await _call(
+        "create_membership", {"project_id": 98, "group_id": 9, "role_ids": [4]}
+    )
+    assert "**ID**: #40" in text
+    assert recorded.calls == [
+        ("create_membership", {"project_id": 98, "group_id": 9, "role_ids": [4]})
+    ]
+
+
+async def test_create_membership_with_empty_roles_is_rejected_over_mcp(recorded):
+    async with Client(server.mcp) as client:
+        result = await client.call_tool(
+            "create_membership",
+            {"project_id": 98, "user_id": 3, "role_ids": []},
+            raise_on_error=False,
+        )
+    assert result.is_error
+    assert "role_ids" in result.content[0].text
+    assert recorded.calls == []
 
 
 async def test_tools_are_listed_in_module_order():

@@ -1,5 +1,7 @@
 """Sprint and backlog queries (issue #43). Sprints need OpenProject 17.3+."""
 
+from collections.abc import Sequence
+
 from openproject_mcp.services.filters import Filter, any_of, compact, status, where
 
 
@@ -12,8 +14,8 @@ def sprint_work_package_filters(
 
 def backlog_filters(
     active_only: bool = True,
-    type_ids: str | None = None,
-    priority_ids: str | None = None,
+    type_ids: Sequence[int] | None = None,
+    priority_ids: Sequence[int] | None = None,
 ) -> list[Filter]:
     """Work packages in no sprint (the backlog)."""
     return compact(

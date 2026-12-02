@@ -1,12 +1,15 @@
 """Work package management tools - Priority CRITICAL tools for 12 users."""
 
-from collections.abc import Mapping
-from typing import Annotated, Any
+import contextlib
+from collections.abc import Callable, Mapping
+from datetime import date, datetime
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
 from openproject_mcp.api.types import WorkPackage
 from openproject_mcp.client import ValidationError
+from openproject_mcp.params import IdList, NameList, as_list
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
@@ -28,102 +31,156 @@ from openproject_mcp.utils.paging import fetch_window, pagination_footer
 # parameter that some MCP clients serialize as a JSON string (#1, #36).
 
 
+SortBy = Literal[
+    "due_date",
+    "-due_date",
+    "created_at",
+    "-created_at",
+    "updated_at",
+    "-updated_at",
+    "priority",
+    "-priority",
+    "percentage_done",
+    "-percentage_done",
+]
+
+
+def _with_days(
+    work_packages: list[dict[str, Any]], key: str, days: Callable[[date], int]
+) -> list[dict[str, Any]]:
+    """Copies of the work packages with ``key`` = days(due date), for the
+    listing's "days overdue" / "days left" column (no due date: no value)."""
+    rows = []
+    for wp in work_packages:
+        row = dict(wp)
+        with contextlib.suppress(KeyError, TypeError, ValueError):
+            row[key] = days(datetime.strptime(wp["dueDate"], "%Y-%m-%d").date())
+        rows.append(row)
+    return rows
+
+
+# update_work_package's clear values -> the update data key set to None.
+ClearableField = Literal[
+    "assignee", "parent", "version", "start_date", "due_date", "description"
+]
+_CLEARED_KEYS: dict[str, str] = {
+    "assignee": "assignee_id",
+    "parent": "parent_id",
+    "version": "version_id",
+    "start_date": "startDate",
+    "due_date": "dueDate",
+    "description": "description",
+}
+
+
 @mcp.tool(output_schema=None)
 async def list_work_packages(
-    # Existing parameters (backward compatible)
     project_id: int | None = None,
     assignee_id: int | None = None,
     active_only: bool = True,
     offset: int = 0,
     page_size: int = 20,
-    # NEW: Multi-value filters (comma-separated IDs)
-    priority_ids: str | None = None,
-    type_ids: str | None = None,
-    status_ids: str | None = None,
-    version_ids: str | None = None,
-    # NEW: Date filters
-    due_before: str | None = None,  # YYYY-MM-DD
-    due_after: str | None = None,  # YYYY-MM-DD
-    created_after: str | None = None,  # YYYY-MM-DD
-    updated_after: str | None = None,  # YYYY-MM-DD
-    # NEW: Boolean filters
+    # Multi-value filters: lists of IDs
+    priority_ids: Annotated[
+        IdList, Field(description="Only these priorities (IDs; see list_priorities)")
+    ] = None,
+    type_ids: Annotated[
+        IdList, Field(description="Only these types (IDs; see list_types)")
+    ] = None,
+    status_ids: Annotated[
+        IdList,
+        Field(
+            description="Only these statuses (IDs; see list_statuses). Overrides active_only and overdue_only"
+        ),
+    ] = None,
+    version_ids: Annotated[
+        IdList, Field(description="Only these versions (IDs; see list_versions)")
+    ] = None,
+    due_before: str | None = None,
+    due_after: str | None = None,
+    due_within_days: Annotated[
+        int | None,
+        Field(
+            ge=0,
+            le=365,
+            description="Due from today up to this many days ahead, both included "
+            "(0 = due today). Ignored when overdue_only is set",
+        ),
+    ] = None,
+    created_after: str | None = None,
+    created_within_days: Annotated[
+        int | None,
+        Field(ge=1, le=365, description="Created in the last this many days"),
+    ] = None,
+    updated_after: str | None = None,
     unassigned_only: bool = False,
     overdue_only: bool = False,
-    # NEW: Percentage filters
     percentage_done_min: int | None = None,
     percentage_done_max: int | None = None,
-    # NEW: Additional filters
     author_id: int | None = None,
     parent_id: int | None = None,
     no_parent_only: bool = False,
+    sort_by: Annotated[
+        SortBy | None,
+        Field(
+            description="Order of the results, applied by OpenProject before paging: "
+            "due_date, created_at, updated_at, priority or percentage_done; prefix "
+            "'-' for descending (e.g. '-priority' = highest priority first, "
+            "'-created_at' = newest first). Default: due_date when overdue_only or "
+            "due_within_days is set, otherwise OpenProject's order",
+        ),
+    ] = None,
 ) -> str:
-    """List work packages (tasks) with advanced filtering - CRITICAL tool for flexible task search.
+    """List work packages, with any combination of filters (all must match).
 
-    This is the most powerful search tool with 20+ filter parameters for finding exactly
-    the tasks you need. Supports multiple filters combined with AND logic.
+    The one tool for finding work packages: overdue work (overdue_only), work
+    due soon (due_within_days), unassigned work (unassigned_only), recent work
+    (created_within_days), by priority/type/status/version (IDs from
+    list_priorities, list_types, list_statuses, list_versions), nearly done
+    (percentage_done_min), and more. Results are paged: offset/page_size.
 
     Args:
-        # Basic filters
-        project_id: Optional project ID to filter by
-        assignee_id: Optional user ID to filter by assignee (ignored if unassigned_only=True)
-        active_only: If True, only show open work packages (default: True)
-        offset: 0-based index of the first result (default: 0)
-        page_size: Number of results per page (default: 20, max: 100)
-
-        # Multi-value filters (comma-separated IDs)
-        priority_ids: Comma-separated priority IDs (e.g., "3,4" for high+urgent)
-        type_ids: Comma-separated type IDs (e.g., "1,2" for bugs+features)
-        status_ids: Comma-separated status IDs (overrides active_only if provided)
-        version_ids: Comma-separated version/sprint IDs
-
-        # Date filters
-        due_before: Due date before this date (YYYY-MM-DD format)
-        due_after: Due date after this date (YYYY-MM-DD format)
-        created_after: Created after this date (YYYY-MM-DD format)
-        updated_after: Updated after this date (YYYY-MM-DD format)
-
-        # Boolean filters
-        unassigned_only: If True, only show tasks without assignee
-        overdue_only: If True, only show tasks past their due date
-
-        # Percentage filters
-        percentage_done_min: Minimum completion percentage (0-100)
-        percentage_done_max: Maximum completion percentage (0-100)
-
-        # Additional filters
-        author_id: Filter by task creator/author
-        parent_id: Filter by parent work package ID (child tasks)
-        no_parent_only: If True, only show top-level tasks (no parent)
-
-    Returns:
-        Formatted list of work packages matching all specified filters
+        project_id: Only this project (ID)
+        assignee_id: Only work assigned to this user (ignored with unassigned_only)
+        active_only: Only open work packages (default); ignored with status_ids
+        offset: 0-based index of the first result (default 0)
+        page_size: Results per page (default 20, at most 100)
+        priority_ids: Priority IDs, as a list (e.g. [8, 9])
+        type_ids: Type IDs, as a list
+        status_ids: Status IDs, as a list (overrides active_only and overdue_only)
+        version_ids: Version/sprint IDs, as a list
+        due_before: Due on or before this date (YYYY-MM-DD)
+        due_after: Due on or after this date (YYYY-MM-DD)
+        due_within_days: Due from today up to N days ahead (0 = today)
+        created_after: Created on or after this date (YYYY-MM-DD)
+        created_within_days: Created in the last N days
+        updated_after: Updated on or after this date (YYYY-MM-DD)
+        unassigned_only: Only work nobody is assigned to
+        overdue_only: Only open work due before today (shows days overdue)
+        percentage_done_min: At least this % complete (0-100)
+        percentage_done_max: At most this % complete (0-100)
+        author_id: Only work created by this user
+        parent_id: Only children of this work package
+        no_parent_only: Only top-level work packages
+        sort_by: Order, e.g. "-priority" or "due_date" (see the parameter)
 
     Examples:
-        Find high-priority bugs due this week:
-        {
-            "priority_ids": "3",
-            "type_ids": "1",
-            "due_before": "2025-12-15",
-            "due_after": "2025-12-08"
-        }
-
-        Find overdue unassigned tasks in project #5:
-        {
-            "project_id": 5,
-            "unassigned_only": true,
-            "overdue_only": true
-        }
-
-        Find nearly complete tasks (>80%):
-        {
-            "percentage_done_min": 80,
-            "active_only": true
-        }
+        Overdue work in project 5, most overdue first:
+            {"project_id": 5, "overdue_only": true}
+        Due in the next 7 days, assigned to user 12:
+            {"due_within_days": 7, "assignee_id": 12}
+        Nearly done (at least 80%), most complete first:
+            {"percentage_done_min": 80, "sort_by": "-percentage_done"}
+        Created this week, newest first:
+            {"created_within_days": 7, "sort_by": "-created_at"}
     """
     try:
         client = get_client()
+        today = date.today()
+        dated = overdue_only or due_within_days is not None
 
         try:
+            order = wp_queries.sort_order(sort_by or ("due_date" if dated else None))
             filters = encode(
                 wp_queries.list_filters(
                     active_only=active_only,
@@ -136,8 +193,11 @@ async def list_work_packages(
                     version_ids=version_ids,
                     due_before=due_before,
                     due_after=due_after,
+                    due_within_days=due_within_days,
                     created_after=created_after,
+                    created_within_days=created_within_days,
                     updated_after=updated_after,
+                    today=today,
                     percentage_done_min=percentage_done_min,
                     percentage_done_max=percentage_done_max,
                     author_id=author_id,
@@ -156,7 +216,11 @@ async def list_work_packages(
 
         result = await fetch_window(
             lambda page, size: client.get_work_packages(
-                project_id=project_id, filters=filters, offset=page, page_size=size
+                project_id=project_id,
+                filters=filters,
+                offset=page,
+                page_size=size,
+                sort_by=order,
             ),
             offset,
             page_size,
@@ -165,8 +229,22 @@ async def list_work_packages(
         work_packages = result.get("_embedded", {}).get("elements", [])
         total = result.get("total", len(work_packages))
 
-        # Format response
-        text = format_work_package_list(work_packages)
+        if overdue_only:
+            text = format_work_package_list(
+                _with_days(
+                    work_packages, "_days_overdue", lambda due: (today - due).days
+                ),
+                show_days_overdue=True,
+            )
+        elif due_within_days is not None:
+            text = format_work_package_list(
+                _with_days(
+                    work_packages, "_days_until", lambda due: (due - today).days
+                ),
+                show_days_until=True,
+            )
+        else:
+            text = format_work_package_list(work_packages)
 
         text += pagination_footer(offset, len(work_packages), total)
 
@@ -280,11 +358,23 @@ async def create_work_package(
     assignee_id: Annotated[
         int | None, Field(gt=0, description="Assignee user ID")
     ] = None,
-    status_id: Annotated[int | None, Field(gt=0, description="Status ID")] = None,
+    status_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Status to set after creating it (OpenProject creates "
+            "work in its type's default status); if the workflow doesn't allow "
+            "it, the work package is still created and the answer says so",
+        ),
+    ] = None,
     priority_id: Annotated[int | None, Field(gt=0, description="Priority ID")] = None,
     version_id: Annotated[
         int | None,
         Field(gt=0, description="Version/milestone ID to assign work package to"),
+    ] = None,
+    parent_id: Annotated[
+        int | None,
+        Field(gt=0, description="Create it as a child of this work package"),
     ] = None,
     custom_fields: Annotated[
         dict[str, Any] | None,
@@ -309,8 +399,7 @@ async def create_work_package(
         start_date: Start date (YYYY-MM-DD).
         due_date: Due date (YYYY-MM-DD).
         assignee_id: Assignee user ID.
-        status_id: Status ID (accepted for compatibility; status on creation follows
-            the project/type default -- use update_work_package to change it).
+        status_id: Status to set right after creating it (see the parameter)
         priority_id: Priority ID.
         version_id: Version/milestone ID.
 
@@ -343,6 +432,9 @@ async def create_work_package(
         if due_date:
             data["dueDate"] = due_date
 
+        if parent_id is not None:
+            data["parent_id"] = parent_id
+
         # Merge custom fields (customFieldN) into the payload data
         if custom_fields:
             for key, value in custom_fields.items():
@@ -350,6 +442,22 @@ async def create_work_package(
 
         # Create work package
         result = await client.create_work_package(data)
+
+        # OpenProject creates work packages in their type's default status: set
+        # the requested one with an update. If the workflow refuses it, the
+        # work package exists anyway; say so rather than fail (#143).
+        status_note = ""
+        status_href = result.get("_links", {}).get("status", {}).get("href")
+        if status_id is not None and _href_id(status_href) != str(status_id):
+            try:
+                result = await client.update_work_package(
+                    int(result["id"]), {"status_id": status_id}, current=result
+                )
+            except Exception as e:
+                status_note = (
+                    f"\n⚠️ Created, but the status could not be set to #{status_id}: "
+                    f"{e}\n"
+                )
 
         # Format success response
         wp_id = result.get("id")
@@ -374,7 +482,7 @@ async def create_work_package(
         if result.get("dueDate"):
             text += f"**Due Date**: {result['dueDate']}\n"
 
-        return text
+        return text + status_note
 
     except Exception as e:
         raise tool_error(e, f"Failed to create work package: {str(e)}") from e
@@ -418,6 +526,22 @@ async def update_work_package(
             "its dates are kept as given and are not shifted by its relations "
             "(predecessors) -- needed to pin a date the dependencies would "
             "otherwise push out; when False, it follows automatic scheduling."
+        ),
+    ] = None,
+    parent_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Make it a child of this work package (to remove the "
+            "parent, use clear=['parent'])",
+        ),
+    ] = None,
+    clear: Annotated[
+        list[ClearableField] | None,
+        Field(
+            description="Fields to empty: assignee, parent, version, start_date, "
+            "due_date, description. (A parameter left out or null is left "
+            "unchanged; it never clears.)",
         ),
     ] = None,
     project_id: Annotated[
@@ -498,12 +622,21 @@ async def update_work_package(
             data["schedule_manually"] = schedule_manually
         if project_id is not None:
             data["project_id"] = project_id
+        if parent_id is not None:
+            data["parent_id"] = parent_id
 
         # Add date fields (use camelCase for API)
         if start_date is not None:
             data["startDate"] = start_date
         if due_date is not None:
             data["dueDate"] = due_date
+
+        # Fields to empty: the API's null for each (None clears a link)
+        for name in clear or []:
+            key = _CLEARED_KEYS[name]
+            if key in data:
+                raise invalid_input(f"'{name}' is both set and in clear")
+            data[key] = None
 
         # Merge custom fields (customFieldN) into the payload data
         if custom_fields:
@@ -608,7 +741,7 @@ _TRACKED_LINK_FIELDS = {
     "responsible": None,
     "version": "version_id",
     "project": "project_id",
-    "parent": None,
+    "parent": "parent_id",
 }
 _TRACKED_PLAIN_FIELDS = {
     "startDate": "startDate",
@@ -773,11 +906,11 @@ async def get_work_package_allowed_values(
         int | None, Field(gt=0, description="Preview a change to this status")
     ] = None,
     fields: Annotated[
-        str | None,
+        NameList,
         Field(
-            description="Comma-separated API field names to report, e.g. "
-            "'status,type,assignee,responsible,version,priority,category'. "
-            "Default: status,type,priority,assignee,version."
+            description="API field names to report, e.g. ['status', 'type', "
+            "'assignee', 'responsible', 'version', 'priority', 'category']. "
+            "Default: status, type, priority, assignee, version."
         ),
     ] = None,
 ) -> str:
@@ -835,7 +968,7 @@ async def get_work_package_allowed_values(
         payload = embedded.get("payload") or {}
 
         requested = (
-            [f.strip() for f in fields.split(",") if f.strip()]
+            [f.strip() for f in as_list(fields) if f.strip()]
             if fields
             else DEFAULT_ALLOWED_VALUE_FIELDS
         )
@@ -1037,102 +1170,6 @@ async def list_priorities() -> str:
 
 
 @mcp.tool(output_schema=None)
-async def assign_work_package(work_package_id: int, assignee_id: int) -> str:
-    """Assign a work package (task) to a user.
-
-    This is a convenience tool that makes it easy to assign tasks to team members.
-    It's equivalent to updating the work package's assignee field.
-
-    Args:
-        work_package_id: ID of the work package to assign
-        assignee_id: ID of the user to assign the work package to
-
-    Returns:
-        Success message with updated work package details
-
-    Example:
-        To assign work package #123 to user #7:
-        {
-            "work_package_id": 123,
-            "assignee_id": 7
-        }
-    """
-    try:
-        client = get_client()
-
-        # Update work package with new assignee
-        data = {"assignee_id": assignee_id}
-        result = await client.update_work_package(work_package_id, data)
-
-        # Format success response
-        wp_id = result.get("id")
-        wp_subject = result.get("subject")
-
-        text = format_success(f"Work package #{wp_id} assigned successfully!\n\n")
-        text += f"**Subject**: {wp_subject}\n"
-
-        embedded = result.get("_embedded", {})
-        if "assignee" in embedded:
-            assignee_name = embedded["assignee"].get("name", "Unknown")
-            text += f"**Assigned to**: {assignee_name}\n"
-
-        if "type" in embedded:
-            text += f"**Type**: {embedded['type'].get('name', 'Unknown')}\n"
-        if "status" in embedded:
-            text += f"**Status**: {embedded['status'].get('name', 'Unknown')}\n"
-        if "priority" in embedded:
-            text += f"**Priority**: {embedded['priority'].get('name', 'Unknown')}\n"
-
-        if result.get("dueDate"):
-            text += f"**Due Date**: {result['dueDate']}\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to assign work package: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def unassign_work_package(work_package_id: int) -> str:
-    """Unassign a work package (remove assignee from task).
-
-    This removes the current assignee from a work package, making it unassigned.
-
-    Args:
-        work_package_id: ID of the work package to unassign
-
-    Returns:
-        Success message confirming the work package is now unassigned
-    """
-    try:
-        client = get_client()
-
-        # Update work package with null assignee (unassign)
-        # Note: We need to use the API directly since setting to None might not work
-        result = await client.update_work_package(
-            work_package_id, {"assignee_id": None}
-        )
-
-        wp_id = result.get("id")
-        wp_subject = result.get("subject")
-
-        text = format_success(f"Work package #{wp_id} unassigned successfully!\n\n")
-        text += f"**Subject**: {wp_subject}\n"
-        text += "**Assigned to**: Unassigned\n"
-
-        embedded = result.get("_embedded", {})
-        if "type" in embedded:
-            text += f"**Type**: {embedded['type'].get('name', 'Unknown')}\n"
-        if "status" in embedded:
-            text += f"**Status**: {embedded['status'].get('name', 'Unknown')}\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to unassign work package: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
 async def add_work_package_comment(
     work_package_id: int, comment: str, internal: bool = False
 ) -> str:
@@ -1269,494 +1306,3 @@ async def list_work_package_activities(work_package_id: int) -> str:
 # ============================================================================
 # ADVANCED FILTERS - New high-priority tools for better task discovery
 # ============================================================================
-
-
-@mcp.tool(output_schema=None)
-async def list_overdue_work_packages(
-    project_id: int | None = None,
-    assignee_id: int | None = None,
-    priority_ids: str | None = None,  # Comma-separated IDs like "3,4"
-    type_ids: str | None = None,  # Comma-separated IDs like "1,2"
-    page_size: int = 50,
-) -> str:
-    """List all overdue work packages (tasks past their due date).
-
-    This tool helps identify tasks that are past their due date and need urgent attention.
-    Only searches through open (non-closed) work packages.
-
-    Args:
-        project_id: Optional project ID to filter by
-        assignee_id: Optional user ID to filter by assignee
-        priority_ids: Optional comma-separated priority IDs (e.g., "3" for high, or "3,4" for high+urgent)
-        type_ids: Optional comma-separated type IDs (e.g., "1" for bugs, or "1,2" for bugs+features)
-        page_size: Number of results to return (default: 50, max: 100)
-
-    Returns:
-        Formatted list of overdue work packages sorted by most overdue first
-
-    Example:
-        Find all high-priority overdue tasks assigned to user #5:
-        {
-            "assignee_id": 5,
-            "priority_ids": "3"
-        }
-    """
-    try:
-        from datetime import date, datetime
-
-        client = get_client()
-
-        # Build filters list
-        filters = encode(
-            wp_queries.overdue_filters(assignee_id, priority_ids, type_ids)
-        )
-
-        # Validate page_size
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
-
-        result = await client.get_work_packages(
-            project_id=project_id,
-            filters=filters,
-            page_size=page_size,
-            sort_by=wp_queries.EARLIEST_DUE_FIRST,
-        )
-
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", 0)
-
-        if not work_packages:
-            return "✅ No overdue work packages found!"
-
-        # Calculate days overdue for each task (on copies: the listing adds a key)
-        today = date.today()
-        rows: list[dict[str, Any]] = [dict(wp) for wp in work_packages]
-        for wp in rows:
-            due_date_str = wp.get("dueDate")
-            if due_date_str:
-                try:
-                    due_date = datetime.strptime(due_date_str, "%Y-%m-%d").date()
-                    days_overdue = (today - due_date).days
-                    wp["_days_overdue"] = days_overdue
-                except ValueError:
-                    wp["_days_overdue"] = 0
-            else:
-                wp["_days_overdue"] = 0
-
-        # Sort by most overdue first
-        rows.sort(key=lambda w: w.get("_days_overdue", 0), reverse=True)
-
-        # Format response
-        text = f"⚠️ **Overdue Work Packages**: {total} task(s) past due date\n\n"
-        text += format_work_package_list(rows, show_days_overdue=True)
-        if total > page_size:  # the list is cut; say so like the other lists (#121)
-            text += f"\n📄 Showing first {page_size} of {total} total\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list overdue work packages: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def list_work_packages_due_soon(
-    days: int = 7,
-    project_id: int | None = None,
-    assignee_id: int | None = None,
-    priority_ids: str | None = None,
-    page_size: int = 50,
-) -> str:
-    """List work packages due within the next N days.
-
-    This helps identify upcoming deadlines and prioritize work accordingly.
-    Only searches through open (non-closed) work packages.
-
-    Args:
-        days: Number of days to look ahead (default: 7)
-        project_id: Optional project ID to filter by
-        assignee_id: Optional user ID to filter by assignee
-        priority_ids: Optional comma-separated priority IDs (e.g., "3,4")
-        page_size: Number of results to return (default: 50)
-
-    Returns:
-        Formatted list of work packages due soon, sorted by soonest first
-
-    Example:
-        Show my tasks due in the next 3 days:
-        {
-            "days": 3,
-            "assignee_id": 5
-        }
-    """
-    try:
-        from datetime import date, datetime
-
-        client = get_client()
-
-        # Validate days parameter
-        if days < 1:
-            raise invalid_input("days must be at least 1")
-        if days > 365:
-            raise invalid_input("days cannot exceed 365")
-
-        today = date.today()
-        filters = encode(
-            wp_queries.due_soon_filters(days, today, assignee_id, priority_ids)
-        )
-
-        # Validate page_size
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
-
-        result = await client.get_work_packages(
-            project_id=project_id,
-            filters=filters,
-            page_size=page_size,
-            sort_by=wp_queries.EARLIEST_DUE_FIRST,
-        )
-
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", 0)
-
-        if not work_packages:
-            return f"✅ No work packages due in the next {days} day(s)!"
-
-        # Calculate days until due (on copies: the listing adds a key)
-        rows: list[dict[str, Any]] = [dict(wp) for wp in work_packages]
-        for wp in rows:
-            due_date_str = wp.get("dueDate")
-            if due_date_str:
-                try:
-                    due_date = datetime.strptime(due_date_str, "%Y-%m-%d").date()
-                    days_until = (due_date - today).days
-                    wp["_days_until"] = days_until
-                except ValueError:
-                    wp["_days_until"] = 999
-            else:
-                wp["_days_until"] = 999
-
-        # Sort by soonest first
-        rows.sort(key=lambda w: w.get("_days_until", 999))
-
-        # Format response
-        text = f"⏰ **Work Packages Due Soon**: {total} task(s) due in next {days} day(s)\n\n"
-        text += format_work_package_list(rows, show_days_until=True)
-        if total > page_size:  # the list is cut; say so like the other lists (#121)
-            text += f"\n📄 Showing first {page_size} of {total} total\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list work packages due soon: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def list_unassigned_work_packages(
-    project_id: int | None = None,
-    priority_ids: str | None = None,
-    type_ids: str | None = None,
-    active_only: bool = True,
-    page_size: int = 50,
-) -> str:
-    """List work packages that have no assignee.
-
-    This helps identify tasks that need to be assigned to team members.
-    Useful for sprint planning and workload distribution.
-
-    Args:
-        project_id: Optional project ID to filter by
-        priority_ids: Optional comma-separated priority IDs (e.g., "3,4" for high+urgent)
-        type_ids: Optional comma-separated type IDs (e.g., "1" for bugs only)
-        active_only: If True, only show open work packages (default: True)
-        page_size: Number of results to return (default: 50, max: 100)
-
-    Returns:
-        Formatted list of unassigned work packages
-
-    Example:
-        Find all unassigned high-priority bugs in project #5:
-        {
-            "project_id": 5,
-            "priority_ids": "3",
-            "type_ids": "1"
-        }
-    """
-    try:
-        client = get_client()
-
-        # Build filters list
-        filters = encode(
-            wp_queries.unassigned_filters(active_only, priority_ids, type_ids)
-        )
-
-        # Validate page_size
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
-
-        result = await client.get_work_packages(
-            project_id=project_id, filters=filters, page_size=page_size
-        )
-
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", 0)
-
-        if not work_packages:
-            return "✅ No unassigned work packages found!"
-
-        # Format response
-        text = f"👤 **Unassigned Work Packages**: {total} task(s) without assignee\n\n"
-        text += format_work_package_list(work_packages)
-
-        if total > page_size:
-            text += (
-                f"\n📄 Showing first {page_size} of {total} total unassigned tasks\n"
-            )
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list unassigned work packages: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def list_work_packages_created_recently(
-    days: int = 7,
-    project_id: int | None = None,
-    assignee_id: int | None = None,
-    type_ids: str | None = None,
-    active_only: bool = True,
-    page_size: int = 50,
-) -> str:
-    """List work packages created in the last N days.
-
-    This helps identify new tasks and track task creation patterns.
-
-    Args:
-        days: Number of days to look back (default: 7)
-        project_id: Optional project ID to filter by
-        assignee_id: Optional user ID to filter by assignee
-        type_ids: Optional comma-separated type IDs (e.g., "1,2" for bugs+features)
-        active_only: If True, only show open work packages (default: True)
-        page_size: Number of results to return (default: 50, max: 100)
-
-    Returns:
-        Formatted list of recently created work packages, sorted by newest first
-
-    Example:
-        Show all bugs created in the last 3 days:
-        {
-            "days": 3,
-            "type_ids": "1"
-        }
-    """
-    try:
-        client = get_client()
-
-        # Validate days parameter
-        if days < 1:
-            raise invalid_input("days must be at least 1")
-        if days > 365:
-            raise invalid_input("days cannot exceed 365")
-
-        # Calculate date range
-        # Note: Use <t operator for "ago" (created less than N days ago)
-        filters = encode(
-            wp_queries.created_recently_filters(
-                days, active_only, assignee_id, type_ids
-            )
-        )
-
-        # Validate page_size
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
-
-        result = await client.get_work_packages(
-            project_id=project_id, filters=filters, page_size=page_size
-        )
-
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", 0)
-
-        if not work_packages:
-            return f"✅ No work packages created in the last {days} day(s)!"
-
-        # Sort by creation date (newest first)
-        work_packages.sort(key=lambda w: w.get("createdAt", ""), reverse=True)
-
-        # Format response
-        text = f"🆕 **Recently Created Work Packages**: {total} task(s) created in last {days} day(s)\n\n"
-        text += format_work_package_list(work_packages)
-
-        if total > page_size:
-            text += f"\n📄 Showing first {page_size} of {total} total\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(
-            e, f"Failed to list recently created work packages: {str(e)}"
-        ) from e
-
-
-@mcp.tool(output_schema=None)
-async def list_high_priority_work_packages(
-    project_id: int | None = None,
-    assignee_id: int | None = None,
-    type_ids: str | None = None,
-    active_only: bool = True,
-    page_size: int = 50,
-) -> str:
-    """List work packages with high priority.
-
-    This tool finds tasks marked as high priority or urgent. Note that you need to know
-    the priority ID for "High" in your OpenProject instance (typically 3 or 4).
-    Use list_priorities tool first if you don't know the priority IDs.
-
-    Args:
-        project_id: Optional project ID to filter by
-        assignee_id: Optional user ID to filter by assignee
-        type_ids: Optional comma-separated type IDs (e.g., "1" for bugs only)
-        active_only: If True, only show open work packages (default: True)
-        page_size: Number of results to return (default: 50, max: 100)
-
-    Returns:
-        Formatted list of high priority work packages
-
-    Example:
-        Show all high-priority bugs in project #5:
-        {
-            "project_id": 5,
-            "type_ids": "1"
-        }
-
-    Note:
-        This assumes priority ID 3 = "High". If your instance uses different IDs,
-        use list_priorities to find the correct ID, then use list_work_packages
-        with priority_ids parameter instead.
-    """
-    try:
-        client = get_client()
-
-        # Build filters - assume priority ID 3 is "High"
-        # Users can override by using list_work_packages with specific priority_ids
-        filters = encode(
-            wp_queries.high_priority_filters(active_only, assignee_id, type_ids)
-        )
-
-        # Validate page_size
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
-
-        result = await client.get_work_packages(
-            project_id=project_id, filters=filters, page_size=page_size
-        )
-
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", 0)
-
-        if not work_packages:
-            return "✅ No high priority work packages found!"
-
-        # Format response
-        text = f"🔴 **High Priority Work Packages**: {total} task(s)\n\n"
-        text += "💡 Note: This lists tasks with priority ID 3 (typically 'High').\n"
-        text += "   Use list_priorities to see all priority IDs in your instance.\n\n"
-        text += format_work_package_list(work_packages)
-
-        if total > page_size:
-            text += f"\n📄 Showing first {page_size} of {total} total\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(
-            e, f"Failed to list high priority work packages: {str(e)}"
-        ) from e
-
-
-@mcp.tool(output_schema=None)
-async def list_work_packages_nearly_complete(
-    project_id: int | None = None,
-    assignee_id: int | None = None,
-    min_percentage: int = 80,
-    active_only: bool = True,
-    page_size: int = 50,
-) -> str:
-    """List work packages that are nearly complete (high percentage done).
-
-    This helps identify tasks that are almost finished and may need a final push.
-    Useful for sprint reviews and workload tracking.
-
-    Args:
-        project_id: Optional project ID to filter by
-        assignee_id: Optional user ID to filter by assignee
-        min_percentage: Minimum completion percentage (default: 80, range: 1-99)
-        active_only: If True, only show open work packages (default: True)
-        page_size: Number of results to return (default: 50, max: 100)
-
-    Returns:
-        Formatted list of nearly complete work packages
-
-    Example:
-        Show tasks >90% complete in project #5:
-        {
-            "project_id": 5,
-            "min_percentage": 90
-        }
-    """
-    try:
-        client = get_client()
-
-        # Validate min_percentage
-        if min_percentage < 1 or min_percentage > 99:
-            raise invalid_input("min_percentage must be between 1 and 99")
-
-        # Build filters
-        filters = encode(
-            wp_queries.nearly_complete_filters(min_percentage, active_only, assignee_id)
-        )
-
-        # Validate page_size
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
-
-        result = await client.get_work_packages(
-            project_id=project_id,
-            filters=filters,
-            page_size=page_size,
-            sort_by=wp_queries.MOST_COMPLETE_FIRST,
-        )
-
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", 0)
-
-        if not work_packages:
-            return f"✅ No work packages with ≥{min_percentage}% completion found!"
-
-        # Sort by percentage done (highest first)
-        # percentageDone is null when progress isn't set; None doesn't sort with ints
-        work_packages.sort(key=lambda w: w.get("percentageDone") or 0, reverse=True)
-
-        # Format response
-        text = f"📊 **Nearly Complete Work Packages**: {total} task(s) ≥{min_percentage}% done\n\n"
-        text += format_work_package_list(work_packages)
-
-        # Add completion percentages in summary
-        if work_packages:
-            text += "\n**Completion Summary**:\n"
-            for wp in work_packages[:10]:  # Show first 10
-                percentage = wp.get("percentageDone", 0)
-                subject = wp.get("subject", "Unknown")[:50]
-                text += f"  - #{wp.get('id')}: {percentage}% - {subject}\n"
-            if len(work_packages) > 10:
-                text += f"  ... and {len(work_packages) - 10} more\n"
-
-        if total > page_size:
-            text += f"\n📄 Showing first {page_size} of {total} total\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(
-            e, f"Failed to list nearly complete work packages: {str(e)}"
-        ) from e

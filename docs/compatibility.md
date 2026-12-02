@@ -26,11 +26,9 @@ tool says it isn't available there instead of failing with a raw error.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `add_subproject` | all (14+) | `/api/v3/projects`, `/api/v3/projects/{id}` |  |
-| `create_project` | all (14+) | `/api/v3/projects` |  |
+| `create_project` | all (14+) | `/api/v3/projects`, `/api/v3/projects/{id}` |  |
 | `delete_project` | all (14+) | `/api/v3/projects/{id}` |  |
 | `get_project` | all (14+) | `/api/v3/projects/{id}` |  |
-| `get_subprojects` | all (14+) | `/api/v3/projects`, `/api/v3/projects/{id}` |  |
 | `list_projects` | all (14+) | `/api/v3/projects` |  |
 | `update_project` | all (14+) | `/api/v3/projects/{id}` |  |
 
@@ -39,24 +37,16 @@ tool says it isn't available there instead of failing with a raw error.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `add_work_package_comment` | all (14+) | `/api/v3/work_packages/{id}/activities` |  |
-| `assign_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
-| `create_work_package` | all (14+) | `/api/v3/work_packages`, `/api/v3/work_packages/form` |  |
+| `create_work_package` | all (14+) | `/api/v3/work_packages`, `/api/v3/work_packages/form`, `/api/v3/work_packages/{id}` |  |
 | `delete_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `get_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `get_work_package_allowed_values` | all (14+) | `/api/v3/projects/{id}/work_packages/form`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form` | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. |
-| `list_high_priority_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `list_overdue_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
 | `list_priorities` | all (14+) | `/api/v3/priorities` |  |
 | `list_statuses` | all (14+) | `/api/v3/statuses` |  |
 | `list_types` | all (14+) | `/api/v3/projects/{id}/types`, `/api/v3/types` |  |
-| `list_unassigned_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
 | `list_work_package_activities` | all (14+) | `/api/v3/work_packages/{id}/activities` |  |
 | `list_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `list_work_packages_created_recently` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `list_work_packages_due_soon` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `list_work_packages_nearly_complete` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
 | `search_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `unassign_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
 | `update_work_package` | all (14+) | `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode, and in OpenProject 14.0–14.5; it is then skipped (see the README). |
 
 ## Work package hierarchy
@@ -64,8 +54,6 @@ tool says it isn't available there instead of failing with a raw error.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `list_work_package_children` | all (14+) | `/api/v3/work_packages` |  |
-| `remove_work_package_parent` | all (14+) | `/api/v3/work_packages/{id}` |  |
-| `set_work_package_parent` | all (14+) | `/api/v3/work_packages/{id}` |  |
 
 ## Relations
 
@@ -93,9 +81,7 @@ tool says it isn't available there instead of failing with a raw error.
 |---|---|---|---|
 | `get_role` | all (14+) | `/api/v3/roles/{id}` |  |
 | `get_user` | all (14+) | `/api/v3/users/{id}` |  |
-| `list_project_members` | all (14+) | `/api/v3/memberships` |  |
 | `list_roles` | all (14+) | `/api/v3/roles` |  |
-| `list_user_projects` | all (14+) | `/api/v3/memberships` |  |
 | `list_users` | all (14+) | `/api/v3/users` |  |
 
 ## Memberships

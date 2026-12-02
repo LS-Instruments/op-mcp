@@ -36,6 +36,7 @@ from openproject_mcp.settings import (
     get_settings,
     load_env_file_into_environ,
 )
+from openproject_mcp.tool_errors import SchemaErrors
 from openproject_mcp.version import __version__
 
 # The settings file into the environment (real variables win), for the
@@ -109,12 +110,15 @@ async def _lifespan(server: FastMCP) -> AsyncIterator[None]:
 
 # Initialize FastMCP server
 mcp = FastMCP(
-    name="openproject-mcp",
+    name="op-mcp",  # serverInfo.name (#160)
     version=__version__,  # serverInfo.version, as `op-mcp --version` prints it
     lifespan=_lifespan,
     # Client keys on the HTTP/SSE endpoints, whoever runs the server (#133).
     auth=server_auth(),
 )
+
+# Arguments rejected by a tool's schema are reported as "Invalid input: ..." (#148).
+mcp.add_middleware(SchemaErrors())
 
 # GET /health on the network transports (the Docker HEALTHCHECK); see health.py.
 mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)(health)

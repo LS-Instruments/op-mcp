@@ -128,6 +128,12 @@ class WorkPackagesGateway(Transport):
             payload["_links"]["version"] = {
                 "href": f"/api/v3/versions/{data['version_id']}"
             }
+        if "parent_id" in data:
+            if "_links" not in payload:
+                payload["_links"] = {}
+            payload["_links"]["parent"] = {
+                "href": f"/api/v3/work_packages/{data['parent_id']}"
+            }
 
         # Add date fields (ISO 8601 format: YYYY-MM-DD)
         if "startDate" in data:
@@ -181,12 +187,15 @@ class WorkPackagesGateway(Transport):
         }
         for key, (link, collection) in link_fields.items():
             if key in data:
-                links[link] = {"href": f"/api/v3/{collection}/{data[key]}"}
+                # None clears the link (e.g. no assignee, no version)
+                value = data[key]
+                href = None if value is None else f"/api/v3/{collection}/{value}"
+                links[link] = {"href": href}
 
         if "subject" in data:
             payload["subject"] = data["subject"]
         if "description" in data:
-            payload["description"] = {"raw": data["description"]}
+            payload["description"] = {"raw": data["description"] or ""}
         if "percentage_done" in data:
             payload["percentageDone"] = data["percentage_done"]
         if "schedule_manually" in data:

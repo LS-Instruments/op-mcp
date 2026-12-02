@@ -1,5 +1,6 @@
 """Membership management tools."""
 
+from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -15,18 +16,50 @@ from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
 
 
+def _format_membership(member: Mapping[str, Any]) -> str:
+    """One membership: member (user/group) and ID, membership ID, project, roles."""
+    links = member.get("_links", {})
+    principal = links.get("principal", {})
+    href = principal.get("href") or ""
+    if "/groups/" in href:
+        kind = "Group"
+    elif "/placeholder_users/" in href:
+        kind = "Placeholder user"
+    else:
+        kind = "User"
+    principal_id = href.rstrip("/").split("/")[-1] if href else "?"
+    project = links.get("project", {})
+    project_href = project.get("href") or ""
+    project_id = project_href.rstrip("/").split("/")[-1] if project_href else "?"
+    roles = [r.get("title", "Unknown") for r in links.get("roles", [])]
+
+    text = (
+        f"- **{principal.get('title', 'Unknown')}** ({kind} ID: {principal_id}), "
+        f"membership ID: {member.get('id', '?')}\n"
+        f"  Project: {project.get('title', 'Unknown')} (ID: {project_id})\n"
+    )
+    if roles:
+        text += f"  Roles: {', '.join(roles)}\n"
+    return text + "\n"
+
+
 @mcp.tool(output_schema=None)
 async def list_memberships(
-    project_id: int | None = None, user_id: int | None = None
+    project_id: Annotated[
+        int | None,
+        Field(gt=0, description="Only this project's members (project ID)"),
+    ] = None,
+    user_id: Annotated[
+        int | None,
+        Field(gt=0, description="Only the projects this user is a member of"),
+    ] = None,
 ) -> str:
-    """List memberships (project members).
+    """List project members and their roles: who is a member of which project.
 
-    Args:
-        project_id: Optional project ID to filter by project
-        user_id: Optional user ID to filter by user
-
-    Returns:
-        List of memberships with project, user, and role information
+    Filter by project_id for a project's members, by user_id for the projects
+    a user belongs to, or both. Each entry shows the member (user or group)
+    with its ID, the membership ID (for get_membership, update_membership and
+    delete_membership), the project with its ID, and the roles.
     """
     try:
         client = get_client()
@@ -42,31 +75,7 @@ async def list_memberships(
             result, "memberships", "Filter by project_id or user_id."
         )
         for member in memberships:
-            links = member.get("_links", {})
-
-            # Get principal (user/group) information from _links
-            principal_link = links.get("principal", {})
-            principal_name = principal_link.get("title", "Unknown")
-            # Extract user ID from href: "/api/v3/users/7" -> 7
-            principal_href = principal_link.get("href", "")
-            principal_id = principal_href.split("/")[-1] if principal_href else "N/A"
-
-            text += f"- **{principal_name}** (User ID: {principal_id})\n"
-
-            # Get project information (only if not filtered by single project)
-            if not project_id:
-                project_link = links.get("project", {})
-                project_name = project_link.get("title", "Unknown")
-                text += f"  Project: {project_name}\n"
-
-            # Get roles from _links
-            role_links = links.get("roles", [])
-            if role_links:
-                role_names = [r.get("title", "Unknown") for r in role_links]
-                text += f"  Roles: {', '.join(role_names)}\n"
-
-            text += "\n"
-
+            text += _format_membership(member)
         return text
 
     except Exception as e:
@@ -121,6 +130,10 @@ async def get_membership(membership_id: int) -> str:
 @mcp.tool(output_schema=None)
 async def create_membership(
     project_id: Annotated[int, Field(description="Project ID", gt=0)],
+    role_ids: Annotated[
+        list[Annotated[int, Field(gt=0)]],
+        Field(min_length=1, description="Role IDs to give (see list_roles), e.g. [3]"),
+    ],
     user_id: Annotated[
         int | None,
         Field(description="User ID (required if group_id not provided)", gt=0),
@@ -128,11 +141,6 @@ async def create_membership(
     group_id: Annotated[
         int | None,
         Field(description="Group ID (required if user_id not provided)", gt=0),
-    ] = None,
-    role_ids: Annotated[list[int] | None, Field(description="List of role IDs")] = None,
-    role_id: Annotated[
-        int | None,
-        Field(description="Single role ID (alternative to role_ids)", gt=0),
     ] = None,
     notification_message: Annotated[
         str | None, Field(description="Optional notification message")
@@ -156,6 +164,8 @@ async def create_membership(
         data: dict[str, Any] = {"project_id": project_id}
 
         # Add user or group
+        if user_id and group_id:
+            raise invalid_input("Pass user_id or group_id, not both")
         if user_id:
             data["user_id"] = user_id
         elif group_id:
@@ -164,12 +174,7 @@ async def create_membership(
             raise invalid_input("Either user_id or group_id is required")
 
         # Add roles
-        if role_ids:
-            data["role_ids"] = role_ids
-        elif role_id:
-            data["role_id"] = role_id
-        else:
-            raise invalid_input("Either role_ids or role_id is required")
+        data["role_ids"] = role_ids
 
         if notification_message:
             data["notification_message"] = notification_message
@@ -198,11 +203,10 @@ async def create_membership(
 async def update_membership(
     membership_id: Annotated[int, Field(description="Membership ID to update", gt=0)],
     role_ids: Annotated[
-        list[int] | None, Field(description="New list of role IDs")
-    ] = None,
-    role_id: Annotated[
-        int | None,
-        Field(description="Single role ID (alternative to role_ids)", gt=0),
+        list[Annotated[int, Field(gt=0)]] | None,
+        Field(
+            min_length=1, description="The new role IDs; they replace the current roles"
+        ),
     ] = None,
     notification_message: Annotated[
         str | None, Field(description="Optional notification message")
@@ -220,8 +224,6 @@ async def update_membership(
 
         if role_ids:
             update_data["role_ids"] = role_ids
-        elif role_id:
-            update_data["role_id"] = role_id
 
         if notification_message:
             update_data["notification_message"] = notification_message

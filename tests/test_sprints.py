@@ -6,6 +6,7 @@ Version gating of the sprint tools is covered in tests/test_version_detection.py
 import json
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp.tools import sprints
 from openproject_mcp.tools.sprints import _format_sprint, _norm_status, _sprint_status
@@ -152,9 +153,9 @@ async def test_list_sprints_pagination_hint(use_client):
 )
 async def test_list_sprints_rejects_bad_arguments(use_client, kwargs, message):
     client = use_client()
-    result = await sprints.list_sprints.fn(**kwargs)
-    assert result.startswith("❌")
-    assert message in result
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await sprints.list_sprints.fn(**kwargs)
+    assert message in str(caught.value)
     assert client.sprint_queries == []
 
 

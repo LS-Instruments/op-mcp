@@ -8,6 +8,9 @@ the identifier in the output, the name filter and the hierarchy view.
 import json
 from urllib.parse import parse_qs, urlparse
 
+import pytest
+from fastmcp.exceptions import ToolError
+
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.tools import projects as pj
 
@@ -195,8 +198,8 @@ async def test_get_project_tool_accepts_identifier_and_numeric_string(monkeypatc
     by_identifier = await pj.get_project.fn(project_id="tasks")
     await pj.get_project.fn(project_id="98")
     await pj.get_project.fn(project_id=98)
-    invalid = await pj.get_project.fn(project_id="../users")
+    with pytest.raises(ToolError, match=r"^Invalid input: "):
+        await pj.get_project.fn(project_id="../users")
 
     assert "CS Tasks" in by_identifier
     assert fake.get_project_args == ["tasks", 98, 98]
-    assert invalid.startswith("❌")

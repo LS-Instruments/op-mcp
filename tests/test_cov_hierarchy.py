@@ -1,8 +1,10 @@
 """Unit tests for the parent/child tools (openproject_mcp/tools/hierarchy.py). Network-free."""
 
 import pytest
+from fastmcp.exceptions import ToolError
 from fixtures.hal import WORK_PACKAGES
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import hierarchy
 
 
@@ -120,9 +122,9 @@ async def test_list_children_empty(use):
 @pytest.mark.parametrize("kwargs", [{"offset": -1}, {"page_size": 0}])
 async def test_list_children_invalid_window_is_an_error(use, kwargs):
     fake = use(children=[child(1)])
-    text = await hierarchy.list_work_package_children.fn(work_package_id=100, **kwargs)
-    assert text.startswith("❌")
-    assert "Failed to list children" in text
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await hierarchy.list_work_package_children.fn(work_package_id=100, **kwargs)
+    assert "Failed to list children" in str(caught.value)
     assert fake.calls == []
 
 
@@ -146,9 +148,10 @@ async def test_list_children_invalid_window_is_an_error(use, kwargs):
         ),
     ],
 )
-async def test_client_errors_become_error_messages(use, call, message):
-    use(error=RuntimeError("API Error 422: parent would create a loop"))
-    text = await call()
-    assert text.startswith("❌")
+async def test_client_errors_become_tool_errors(use, call, message):
+    use(error=OpenProjectAPIError(422, "parent would create a loop"))
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await call()
+    text = str(caught.value)
     assert message in text
     assert "parent would create a loop" in text

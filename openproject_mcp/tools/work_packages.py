@@ -10,8 +10,13 @@ from openproject_mcp.client import ValidationError
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
+from openproject_mcp.tool_errors import (
+    OPENPROJECT_ERROR,
+    failure,
+    invalid_input,
+    tool_error,
+)
 from openproject_mcp.utils.formatting import (
-    format_error,
     format_success,
     format_work_package_detail,
     format_work_package_list,
@@ -141,13 +146,13 @@ async def list_work_packages(
                 )
             )
         except ValueError as e:
-            return format_error(str(e))
+            raise tool_error(e, str(e)) from e
 
         # Validate pagination parameters
         if offset < 0:
-            return format_error("offset must be >= 0")
+            raise invalid_input("offset must be >= 0")
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         result = await fetch_window(
             lambda page, size: client.get_work_packages(
@@ -168,7 +173,7 @@ async def list_work_packages(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list work packages: {str(e)}")
+        raise tool_error(e, f"Failed to list work packages: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -210,15 +215,15 @@ async def search_work_packages(
 
         # Validate input
         if not query or not query.strip():
-            return format_error("Search query cannot be empty")
+            raise invalid_input("Search query cannot be empty")
 
         filters = encode(wp_queries.search_filters(query, active_only))
 
         # Validate pagination parameters
         if offset < 0:
-            return format_error("offset must be >= 0")
+            raise invalid_input("offset must be >= 0")
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         result = await fetch_window(
             lambda page, size: client.get_work_packages(
@@ -248,7 +253,7 @@ async def search_work_packages(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to search work packages: {str(e)}")
+        raise tool_error(e, f"Failed to search work packages: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -372,7 +377,7 @@ async def create_work_package(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to create work package: {str(e)}")
+        raise tool_error(e, f"Failed to create work package: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -506,7 +511,7 @@ async def update_work_package(
                 data[key] = value
 
         if not data:
-            return format_error("No fields provided to update")
+            raise invalid_input("No fields provided to update")
 
         # Update work package. percentage_done (percentageDone) is read-only on some
         # OpenProject instances (progress is derived from status). If the API rejects
@@ -531,11 +536,12 @@ async def update_work_package(
                 raise
             data.pop("percentage_done", None)
             if not data:
-                return format_error(
+                raise tool_error(
+                    exc,
                     "percentage_done is read-only on this OpenProject instance "
                     "(progress is derived from status), and no other fields were "
-                    "provided to update."
-                )
+                    "provided to update.",
+                ) from exc
             result = await client.update_work_package(
                 work_package_id, data, current=current
             )
@@ -589,7 +595,7 @@ async def update_work_package(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to update work package: {str(e)}")
+        raise tool_error(e, f"Failed to update work package: {str(e)}") from e
 
 
 # Fields compared before/after an update, with the update_work_package
@@ -670,7 +676,9 @@ async def get_work_package(
         wp = await client.get_work_package(work_package_id)
         return format_work_package_detail(wp)
     except Exception as e:
-        return format_error(f"Failed to get work package #{work_package_id}: {str(e)}")
+        raise tool_error(
+            e, f"Failed to get work package #{work_package_id}: {str(e)}"
+        ) from e
 
 
 DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "version"]
@@ -791,7 +799,7 @@ async def get_work_package_allowed_values(
     """
     try:
         if work_package_id is None and project_id is None:
-            return format_error(
+            raise invalid_input(
                 "Provide work_package_id, or project_id for a new work package"
             )
 
@@ -902,7 +910,7 @@ async def get_work_package_allowed_values(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to get allowed values: {str(e)}")
+        raise tool_error(e, f"Failed to get allowed values: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -925,10 +933,12 @@ async def delete_work_package(work_package_id: int) -> str:
                 f"Work package #{work_package_id} deleted successfully"
             )
         else:
-            return format_error(f"Failed to delete work package #{work_package_id}")
+            raise failure(
+                OPENPROJECT_ERROR, f"Failed to delete work package #{work_package_id}"
+            )
 
     except Exception as e:
-        return format_error(f"Failed to delete work package: {str(e)}")
+        raise tool_error(e, f"Failed to delete work package: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -961,7 +971,7 @@ async def list_types(project_id: int | None = None) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list work package types: {str(e)}")
+        raise tool_error(e, f"Failed to list work package types: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -992,7 +1002,7 @@ async def list_statuses() -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list work package statuses: {str(e)}")
+        raise tool_error(e, f"Failed to list work package statuses: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -1023,7 +1033,7 @@ async def list_priorities() -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list work package priorities: {str(e)}")
+        raise tool_error(e, f"Failed to list work package priorities: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -1079,7 +1089,7 @@ async def assign_work_package(work_package_id: int, assignee_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to assign work package: {str(e)}")
+        raise tool_error(e, f"Failed to assign work package: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -1119,7 +1129,7 @@ async def unassign_work_package(work_package_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to unassign work package: {str(e)}")
+        raise tool_error(e, f"Failed to unassign work package: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -1177,7 +1187,7 @@ async def add_work_package_comment(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to add comment: {str(e)}")
+        raise tool_error(e, f"Failed to add comment: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -1253,7 +1263,7 @@ async def list_work_package_activities(work_package_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list activities: {str(e)}")
+        raise tool_error(e, f"Failed to list activities: {str(e)}") from e
 
 
 # ============================================================================
@@ -1303,7 +1313,7 @@ async def list_overdue_work_packages(
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         result = await client.get_work_packages(
             project_id=project_id,
@@ -1345,7 +1355,7 @@ async def list_overdue_work_packages(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list overdue work packages: {str(e)}")
+        raise tool_error(e, f"Failed to list overdue work packages: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -1385,9 +1395,9 @@ async def list_work_packages_due_soon(
 
         # Validate days parameter
         if days < 1:
-            return format_error("days must be at least 1")
+            raise invalid_input("days must be at least 1")
         if days > 365:
-            return format_error("days cannot exceed 365")
+            raise invalid_input("days cannot exceed 365")
 
         today = date.today()
         filters = encode(
@@ -1396,7 +1406,7 @@ async def list_work_packages_due_soon(
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         result = await client.get_work_packages(
             project_id=project_id,
@@ -1437,7 +1447,7 @@ async def list_work_packages_due_soon(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list work packages due soon: {str(e)}")
+        raise tool_error(e, f"Failed to list work packages due soon: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -1481,7 +1491,7 @@ async def list_unassigned_work_packages(
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         result = await client.get_work_packages(
             project_id=project_id, filters=filters, page_size=page_size
@@ -1505,7 +1515,7 @@ async def list_unassigned_work_packages(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list unassigned work packages: {str(e)}")
+        raise tool_error(e, f"Failed to list unassigned work packages: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -1544,9 +1554,9 @@ async def list_work_packages_created_recently(
 
         # Validate days parameter
         if days < 1:
-            return format_error("days must be at least 1")
+            raise invalid_input("days must be at least 1")
         if days > 365:
-            return format_error("days cannot exceed 365")
+            raise invalid_input("days cannot exceed 365")
 
         # Calculate date range
         # Note: Use <t operator for "ago" (created less than N days ago)
@@ -1558,7 +1568,7 @@ async def list_work_packages_created_recently(
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         result = await client.get_work_packages(
             project_id=project_id, filters=filters, page_size=page_size
@@ -1583,7 +1593,9 @@ async def list_work_packages_created_recently(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list recently created work packages: {str(e)}")
+        raise tool_error(
+            e, f"Failed to list recently created work packages: {str(e)}"
+        ) from e
 
 
 @mcp.tool(output_schema=None)
@@ -1633,7 +1645,7 @@ async def list_high_priority_work_packages(
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         result = await client.get_work_packages(
             project_id=project_id, filters=filters, page_size=page_size
@@ -1657,7 +1669,9 @@ async def list_high_priority_work_packages(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list high priority work packages: {str(e)}")
+        raise tool_error(
+            e, f"Failed to list high priority work packages: {str(e)}"
+        ) from e
 
 
 @mcp.tool(output_schema=None)
@@ -1695,7 +1709,7 @@ async def list_work_packages_nearly_complete(
 
         # Validate min_percentage
         if min_percentage < 1 or min_percentage > 99:
-            return format_error("min_percentage must be between 1 and 99")
+            raise invalid_input("min_percentage must be between 1 and 99")
 
         # Build filters
         filters = encode(
@@ -1704,7 +1718,7 @@ async def list_work_packages_nearly_complete(
 
         # Validate page_size
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         result = await client.get_work_packages(
             project_id=project_id,
@@ -1743,4 +1757,6 @@ async def list_work_packages_nearly_complete(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list nearly complete work packages: {str(e)}")
+        raise tool_error(
+            e, f"Failed to list nearly complete work packages: {str(e)}"
+        ) from e

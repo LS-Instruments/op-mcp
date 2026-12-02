@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError
@@ -100,9 +101,12 @@ async def test_activities_listed_from_the_server(monkeypatch):
 
 async def test_no_invented_ids_when_the_server_lists_none(monkeypatch):
     monkeypatch.setattr(time_entries, "get_client", lambda: _ActivityClient([]))
-    without_context = await time_entries.list_time_entry_activities.fn()
-    in_project = await time_entries.list_time_entry_activities.fn(project_id=3)
-    for text in (without_context, in_project):
-        assert text.startswith("❌")
+    texts = []
+    for kwargs, category in (({}, "Invalid input"), ({"project_id": 3}, "Unavailable")):
+        with pytest.raises(ToolError, match=rf"^{category}: ") as caught:
+            await time_entries.list_time_entry_activities.fn(**kwargs)
+        texts.append(str(caught.value))
+    without_context, in_project = texts
+    for text in texts:
         assert "Management" not in text and "(ID: 1)" not in text
     assert "work_package_id" in without_context

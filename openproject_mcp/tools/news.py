@@ -7,8 +7,11 @@ from pydantic import Field
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import news as news_queries
 from openproject_mcp.services.filters import encode
+from openproject_mcp.tool_errors import (
+    invalid_input,
+    tool_error,
+)
 from openproject_mcp.utils.formatting import (
-    format_error,
     format_news_detail,
     format_news_list,
     format_success,
@@ -79,7 +82,7 @@ async def list_news(
         return formatted
 
     except Exception as e:
-        return format_error(f"Failed to list news: {str(e)}")
+        raise tool_error(e, f"Failed to list news: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -136,7 +139,7 @@ async def create_news(
         return result
 
     except Exception as e:
-        return format_error(f"Failed to create news: {str(e)}")
+        raise tool_error(e, f"Failed to create news: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -165,7 +168,7 @@ async def get_news(news_id: int) -> str:
         return format_news_detail(news)
 
     except Exception as e:
-        return format_error(f"Failed to get news entry: {str(e)}")
+        raise tool_error(e, f"Failed to get news entry: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -212,7 +215,7 @@ async def update_news(
             data["description"] = description
 
         if not data:
-            return format_error(
+            raise invalid_input(
                 "No fields provided to update. Please provide at least one field (title, summary, or description)."
             )
 
@@ -228,7 +231,7 @@ async def update_news(
         return result
 
     except Exception as e:
-        return format_error(f"Failed to update news: {str(e)}")
+        raise tool_error(e, f"Failed to update news: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -261,4 +264,4 @@ async def delete_news(news_id: int) -> str:
         return format_success(f"News entry #{news_id} has been permanently deleted.")
 
     except Exception as e:
-        return format_error(f"Failed to delete news: {str(e)}")
+        raise tool_error(e, f"Failed to delete news: {str(e)}") from e

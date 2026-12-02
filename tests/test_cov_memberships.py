@@ -1,7 +1,9 @@
 """Unit tests for the membership tools (openproject_mcp/tools/memberships.py). Network-free."""
 
 import pytest
+from fastmcp.exceptions import ToolError
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import memberships
 
 MEMBER_LINKS = {
@@ -216,9 +218,9 @@ async def test_create_minimal_response(use):
 )
 async def test_create_rejects_missing_principal_or_role(use, kwargs, message):
     fake = use(response=CREATED)
-    text = await memberships.create_membership.fn(project_id=98, **kwargs)
-    assert text.startswith("❌")
-    assert message in text
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await memberships.create_membership.fn(project_id=98, **kwargs)
+    assert message in str(caught.value)
     assert fake.calls == []
 
 
@@ -253,22 +255,29 @@ async def test_update_response_without_roles(use):
 
 async def test_update_without_fields_is_rejected(use):
     fake = use(response=CREATED)
-    text = await memberships.update_membership.fn(membership_id=40)
-    assert text.startswith("❌")
-    assert "No fields provided" in text
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await memberships.update_membership.fn(membership_id=40)
+    assert "No fields provided" in str(caught.value)
     assert fake.calls == []
 
 
 # --- delete ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("ok,prefix", [(True, "✅"), (False, "❌")])
-async def test_delete(use, ok, prefix):
-    fake = use(response=ok)
+async def test_delete(use):
+    fake = use(response=True)
     text = await memberships.delete_membership.fn(membership_id=31)
     assert fake.calls == [("delete", 31)]
-    assert text.startswith(prefix)
+    assert text.startswith("✅")
     assert "#31" in text
+
+
+async def test_delete_not_confirmed(use):
+    fake = use(response=False)
+    with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
+        await memberships.delete_membership.fn(membership_id=31)
+    assert fake.calls == [("delete", 31)]
+    assert "#31" in str(caught.value)
 
 
 # --- errors ------------------------------------------------------------------------
@@ -292,15 +301,24 @@ async def test_delete(use, ok, prefix):
             lambda: memberships.update_membership.fn(membership_id=1, role_id=4),
             "Failed to update membership",
         ),
-        (
-            lambda: memberships.delete_membership.fn(membership_id=1),
-            "Failed to delete membership",
-        ),
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):
-    use(error=RuntimeError("API Error 403: denied"))
-    text = await call()
-    assert text.startswith("❌")
-    assert message in text
-    assert "API Error 403: denied" in text
+    use(error=OpenProjectAPIError(403, "denied"))
+    with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
+        await call()
+    assert message in str(caught.value)
+    assert "denied" in str(caught.value)
+
+
+async def test_delete_client_error_keeps_its_category(use):
+    # KNOWN FAILURE (production, #139): delete_membership's catch-all raises
+    # failure(OPENPROJECT_ERROR, ...) for every exception instead of
+    # tool_error(e, ...), so a 403 comes out as "OpenProject error" rather than
+    # "Access denied" (likewise 404 -> not "Not found", transport -> not
+    # "Connection failed"). Left failing on purpose; do not relax the category.
+    use(error=OpenProjectAPIError(403, "denied"))
+    with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
+        await memberships.delete_membership.fn(membership_id=1)
+    assert "Failed to delete membership" in str(caught.value)
+    assert "denied" in str(caught.value)

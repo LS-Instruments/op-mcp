@@ -10,7 +10,7 @@ from pydantic import Field
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import reports as report_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.utils.formatting import format_error
+from openproject_mcp.tool_errors import invalid_input, tool_error
 from openproject_mcp.utils.paging import truncation_warning
 from openproject_mcp.utils.report_formatter import (
     format_report_data_json,
@@ -148,10 +148,10 @@ async def _generate_weekly_report_impl(
             from_dt = datetime.strptime(from_date, "%Y-%m-%d")
             to_dt = datetime.strptime(to_date, "%Y-%m-%d")
         except ValueError:
-            return format_error("Invalid date format. Use YYYY-MM-DD")
+            raise invalid_input("Invalid date format. Use YYYY-MM-DD") from None
 
         if from_dt > to_dt:
-            return format_error("from_date must be before or equal to to_date")
+            raise invalid_input("from_date must be before or equal to to_date")
 
         # Collect all data in parallel (async)
         # 1. Get project info
@@ -232,7 +232,7 @@ async def _generate_weekly_report_impl(
             return report
 
     except Exception as e:
-        return format_error(f"Failed to generate weekly report: {str(e)}")
+        raise tool_error(e, f"Failed to generate weekly report: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -340,10 +340,10 @@ async def get_report_data(
             from_dt = datetime.strptime(from_date, "%Y-%m-%d")
             to_dt = datetime.strptime(to_date, "%Y-%m-%d")
         except ValueError:
-            return format_error("Invalid date format. Use YYYY-MM-DD")
+            raise invalid_input("Invalid date format. Use YYYY-MM-DD") from None
 
         if from_dt > to_dt:
-            return format_error("from_date must be before or equal to to_date")
+            raise invalid_input("from_date must be before or equal to to_date")
 
         # Collect data (with same fix as generate_weekly_report)
         project = await client.get_project(project_id)
@@ -412,7 +412,7 @@ async def get_report_data(
         return json.dumps(result, indent=2, ensure_ascii=False)
 
     except Exception as e:
-        return format_error(f"Failed to get report data: {str(e)}")
+        raise tool_error(e, f"Failed to get report data: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -460,7 +460,7 @@ async def generate_this_week_report(
         )
 
     except Exception as e:
-        return format_error(f"Failed to generate this week's report: {str(e)}")
+        raise tool_error(e, f"Failed to generate this week's report: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -508,4 +508,4 @@ async def generate_last_week_report(
         )
 
     except Exception as e:
-        return format_error(f"Failed to generate last week's report: {str(e)}")
+        raise tool_error(e, f"Failed to generate last week's report: {str(e)}") from e

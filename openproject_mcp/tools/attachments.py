@@ -7,7 +7,13 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp.server import get_client, mcp
-from openproject_mcp.utils.formatting import format_error, format_success
+from openproject_mcp.tool_errors import (
+    NOT_FOUND,
+    failure,
+    invalid_input,
+    tool_error,
+)
+from openproject_mcp.utils.formatting import format_success
 
 # Content types that are safe to render inline as text.
 _TEXT_CONTENT_TYPES = {
@@ -92,7 +98,7 @@ async def list_attachments(work_package_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list attachments: {str(e)}")
+        raise tool_error(e, f"Failed to list attachments: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -114,7 +120,7 @@ async def get_attachment(attachment_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to get attachment: {str(e)}")
+        raise tool_error(e, f"Failed to get attachment: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -169,13 +175,13 @@ async def download_attachment(
                     )
                 return f"✅ **{file_name}** ({content_type}, {size} bytes):\n\n{text}"
 
-        return format_error(
+        raise invalid_input(
             f"'{file_name}' is binary ({content_type}, {size} bytes). "
             f"Re-run with save_path to download it to disk."
         )
 
     except Exception as e:
-        return format_error(f"Failed to download attachment: {str(e)}")
+        raise tool_error(e, f"Failed to download attachment: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -215,7 +221,7 @@ async def upload_attachment(
 
         file_path = os.path.expanduser(file_path)  # "~/report.pdf" (#117)
         if not os.path.isfile(file_path):
-            return format_error(f"File not found: {file_path}")
+            raise failure(NOT_FOUND, f"File not found: {file_path}")
 
         file_name = file_name or os.path.basename(file_path)
         content_type, _ = mimetypes.guess_type(file_name)
@@ -240,7 +246,7 @@ async def upload_attachment(
         return text
 
     except Exception as e:
-        return format_error(f"Failed to upload attachment: {str(e)}")
+        raise tool_error(e, f"Failed to upload attachment: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -259,4 +265,4 @@ async def delete_attachment(attachment_id: int) -> str:
         return format_success(f"Attachment #{attachment_id} deleted successfully.")
 
     except Exception as e:
-        return format_error(f"Failed to delete attachment: {str(e)}")
+        raise tool_error(e, f"Failed to delete attachment: {str(e)}") from e

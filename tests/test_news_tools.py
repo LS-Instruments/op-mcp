@@ -7,6 +7,7 @@ that records calls and returns OpenProject-shaped HAL data.
 import json
 
 import pytest
+from fastmcp.exceptions import ToolError
 from pydantic import ValidationError
 from tool_args import validate_args
 
@@ -311,9 +312,10 @@ async def test_update_news_shows_summary_when_updated(use_client):
 async def test_update_news_without_fields_is_rejected_before_calling_api(use_client):
     client = use_client(_FakeClient())
 
-    result = await news_module.update_news.fn(news_id=5)
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await news_module.update_news.fn(news_id=5)
 
-    assert result.startswith("❌ Error: No fields provided to update.")
+    assert str(caught.value).startswith("Invalid input: No fields provided to update.")
     assert client.calls == []
 
 
@@ -354,7 +356,15 @@ async def test_delete_news(use_client):
         ),
     ],
 )
-async def test_api_errors_are_returned_as_error_messages(use_client, call, prefix):
+async def test_api_errors_are_raised_as_tool_errors(use_client, call, prefix):
+    # A generic exception is "something went wrong", so: Internal error.
+    # NOTE (#139): the [delete] case fails. delete_news raises
+    # failure(OPENPROJECT_ERROR, ...) for every exception instead of
+    # tool_error(e, ...), so the category ignores what actually went wrong
+    # (a bug becomes "OpenProject error", a 404 is not "Not found").
     use_client(_FakeClient(error=Exception("API Error")))
 
-    assert await call() == f"❌ Error: {prefix}: API Error"
+    with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
+        await call()
+
+    assert str(caught.value) == f"Internal error: {prefix}: API Error"

@@ -9,7 +9,9 @@ import json
 from pathlib import Path
 
 import pytest
+from fastmcp.exceptions import ToolError
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import projects as pj
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
@@ -98,8 +100,10 @@ def _project(pid, name, parent_href=None, active=True):
 
 
 async def test_list_projects_failure(monkeypatch):
-    _use(monkeypatch, _Client(fail_with=RuntimeError("401 Unauthorized")))
-    assert await pj.list_projects.fn() == "❌ Failed to list projects: 401 Unauthorized"
+    _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(401, "Unauthorized")))
+    with pytest.raises(ToolError) as caught:
+        await pj.list_projects.fn()
+    assert str(caught.value) == "Access denied: Failed to list projects: Unauthorized"
 
 
 async def test_hierarchy_of_nothing(monkeypatch):
@@ -164,8 +168,10 @@ async def test_hierarchy_shows_duplicated_entries_once(monkeypatch):
 @pytest.mark.parametrize("project_id", ["", "   "])
 async def test_get_project_rejects_blank_identifier(monkeypatch, project_id):
     fake = _use(monkeypatch, _Client())
-    result = await pj.get_project.fn(project_id=project_id)
-    assert result == "❌ Failed to get project: invalid project ID or identifier"
+    with pytest.raises(
+        ToolError, match=r"^Invalid input: invalid project ID or identifier"
+    ):
+        await pj.get_project.fn(project_id=project_id)
     assert fake.calls == []
 
 
@@ -186,11 +192,10 @@ async def test_get_project_plain_string_description(monkeypatch):
 
 
 async def test_get_project_failure(monkeypatch):
-    _use(monkeypatch, _Client(project_error=RuntimeError("404 Not Found")))
-    assert (
+    _use(monkeypatch, _Client(project_error=OpenProjectAPIError(404, "Not Found")))
+    with pytest.raises(ToolError) as caught:
         await pj.get_project.fn(project_id=4)
-        == "❌ Failed to get project: 404 Not Found"
-    )
+    assert str(caught.value) == "Not found: Failed to get project: Not Found"
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -265,12 +270,14 @@ async def test_create_project_minimal(monkeypatch):
 async def test_create_project_failure(monkeypatch):
     _use(
         monkeypatch,
-        _Client(fail_with=RuntimeError("422 Identifier has already been taken")),
+        _Client(
+            fail_with=OpenProjectAPIError(422, "Identifier has already been taken")
+        ),
     )
-    result = await pj.create_project.fn(name="Optics", identifier="optics")
-    assert (
-        result
-        == "❌ Error: Failed to create project: 422 Identifier has already been taken"
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await pj.create_project.fn(name="Optics", identifier="optics")
+    assert str(caught.value) == (
+        "Invalid input: Failed to create project: Identifier has already been taken"
     )
 
 
@@ -323,27 +330,28 @@ async def test_add_subproject_minimal_payload(monkeypatch):
     [
         (
             {"project": {**PARENT, "active": False}},
-            "❌ Error: Parent project #98 is not active",
+            "Invalid input: Parent project #98 is not active",
         ),
-        ({"project": {"id": 98}}, "❌ Error: Parent project #98 is not active"),
+        ({"project": {"id": 98}}, "Invalid input: Parent project #98 is not active"),
         (
-            {"project_error": RuntimeError("404 Not Found")},
-            "❌ Error: Parent project #98 not found or inaccessible: 404 Not Found",
+            {"project_error": OpenProjectAPIError(404, "Not Found")},
+            "Not found: Parent project #98 not found or inaccessible: Not Found",
         ),
     ],
 )
 async def test_add_subproject_refuses_bad_parent(monkeypatch, client_kwargs, expected):
     fake = _use(monkeypatch, _Client(**client_kwargs))
-    assert (
-        await pj.add_subproject.fn(parent_id=98, name="X", identifier="x") == expected
-    )
+    with pytest.raises(ToolError) as caught:
+        await pj.add_subproject.fn(parent_id=98, name="X", identifier="x")
+    assert str(caught.value) == expected
     assert [c[0] for c in fake.calls] == ["get_project"]
 
 
 async def test_add_subproject_create_failure(monkeypatch):
-    _use(monkeypatch, _Client(fail_with=RuntimeError("403 Forbidden")))
-    result = await pj.add_subproject.fn(parent_id=98, name="X", identifier="x")
-    assert result == "❌ Error: Failed to create subproject: 403 Forbidden"
+    _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(403, "Forbidden")))
+    with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
+        await pj.add_subproject.fn(parent_id=98, name="X", identifier="x")
+    assert str(caught.value) == "Access denied: Failed to create subproject: Forbidden"
 
 
 # --- get_subprojects -----------------------------------------------------------------------
@@ -382,17 +390,24 @@ async def test_get_subprojects_none(monkeypatch):
 
 
 async def test_get_subprojects_unknown_parent(monkeypatch):
-    fake = _use(monkeypatch, _Client(project_error=RuntimeError("404 Not Found")))
-    result = await pj.get_subprojects.fn(parent_id=5)
-    assert result == "❌ Error: Parent project #5 not found: 404 Not Found"
+    fake = _use(
+        monkeypatch, _Client(project_error=OpenProjectAPIError(404, "Not Found"))
+    )
+    with pytest.raises(ToolError, match=r"^Not found: ") as caught:
+        await pj.get_subprojects.fn(parent_id=5)
+    assert str(caught.value) == "Not found: Parent project #5 not found: Not Found"
     assert [c[0] for c in fake.calls] == ["get_project"]
 
 
 async def test_get_subprojects_failure(monkeypatch):
-    _use(monkeypatch, _Client(fail_with=RuntimeError("500")))
-    assert (
+    _use(
+        monkeypatch,
+        _Client(fail_with=OpenProjectAPIError(500, "Internal Server Error")),
+    )
+    with pytest.raises(ToolError, match=r"^OpenProject server error: ") as caught:
         await pj.get_subprojects.fn(parent_id=98)
-        == "❌ Error: Failed to get subprojects: 500"
+    assert str(caught.value) == (
+        "OpenProject server error: Failed to get subprojects: Internal Server Error"
     )
 
 
@@ -441,31 +456,47 @@ async def test_update_project_single_falsy_field_is_sent(monkeypatch):
 
 async def test_update_project_without_fields(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    assert (
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await pj.update_project.fn(project_id=120)
-        == "❌ Error: No fields provided to update"
-    )
+    assert str(caught.value) == "Invalid input: No fields provided to update"
     assert fake.calls == []
 
 
 async def test_update_project_failure(monkeypatch):
-    _use(monkeypatch, _Client(fail_with=RuntimeError("409 Conflict")))
-    result = await pj.update_project.fn(project_id=120, name="X")
-    assert result == "❌ Error: Failed to update project: 409 Conflict"
+    _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(409, "Conflict")))
+    with pytest.raises(ToolError, match=r"^Conflict: ") as caught:
+        await pj.update_project.fn(project_id=120, name="X")
+    assert str(caught.value) == "Conflict: Failed to update project: Conflict"
 
 
-@pytest.mark.parametrize(
-    "client_kwargs, expected",
-    [
-        ({}, "✅ Project #120 deleted successfully"),
-        ({"delete_ok": False}, "❌ Error: Failed to delete project #120"),
-        (
-            {"fail_with": RuntimeError("403 Forbidden")},
-            "❌ Error: Failed to delete project: 403 Forbidden",
-        ),
-    ],
-)
-async def test_delete_project(monkeypatch, client_kwargs, expected):
-    fake = _use(monkeypatch, _Client(**client_kwargs))
-    assert await pj.delete_project.fn(project_id=120) == expected
+async def test_delete_project(monkeypatch):
+    fake = _use(monkeypatch, _Client())
+    assert (
+        await pj.delete_project.fn(project_id=120)
+        == "✅ Project #120 deleted successfully"
+    )
+    assert fake.calls == [("delete_project", 120)]
+
+
+async def test_delete_project_refused(monkeypatch):
+    # KNOWN PRODUCTION BUG (#139): delete_project raises its "Failed to delete
+    # project #120" ToolError inside its own try, so its `except Exception`
+    # wraps it a second time: "OpenProject error: Failed to delete project:
+    # OpenProject error: Failed to delete project #120". Left failing on purpose.
+    fake = _use(monkeypatch, _Client(delete_ok=False))
+    with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
+        await pj.delete_project.fn(project_id=120)
+    assert str(caught.value) == "OpenProject error: Failed to delete project #120"
+    assert fake.calls == [("delete_project", 120)]
+
+
+async def test_delete_project_failure(monkeypatch):
+    # KNOWN PRODUCTION BUG (#139): delete_project's `except` uses
+    # failure(OPENPROJECT_ERROR, ...) instead of tool_error(e, ...), so a 403
+    # is reported as "OpenProject error" rather than "Access denied" (and a
+    # 404 would not be "Not found"). Left failing on purpose.
+    fake = _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(403, "Forbidden")))
+    with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
+        await pj.delete_project.fn(project_id=120)
+    assert str(caught.value) == "Access denied: Failed to delete project: Forbidden"
     assert fake.calls == [("delete_project", 120)]

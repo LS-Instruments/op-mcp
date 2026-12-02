@@ -351,18 +351,6 @@ def format_time_entry_list(time_entries: Sequence[Mapping[str, Any]]) -> str:
     return text
 
 
-def format_error(error_message: str) -> str:
-    """Format error message consistently.
-
-    Args:
-        error_message: Error message string
-
-    Returns:
-        Formatted error string with ❌ prefix
-    """
-    return f"❌ Error: {error_message}"
-
-
 def format_success(message: str) -> str:
     """Format success message consistently.
 

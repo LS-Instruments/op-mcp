@@ -3,7 +3,7 @@
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.utils.formatting import format_error
+from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.paging import truncation_warning
 
 
@@ -47,7 +47,7 @@ async def list_users(name: str | None = None, status: str | None = None) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list users: {str(e)}")
+        raise tool_error(e, f"Failed to list users: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -79,7 +79,7 @@ async def get_user(user_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to get user: {str(e)}")
+        raise tool_error(e, f"Failed to get user: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -107,7 +107,7 @@ async def list_roles() -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list roles: {str(e)}")
+        raise tool_error(e, f"Failed to list roles: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -140,7 +140,7 @@ async def get_role(role_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to get role: {str(e)}")
+        raise tool_error(e, f"Failed to get role: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -187,7 +187,7 @@ async def list_project_members(project_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list project members: {str(e)}")
+        raise tool_error(e, f"Failed to list project members: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -227,4 +227,4 @@ async def list_user_projects(user_id: int) -> str:
         return text
 
     except Exception as e:
-        return format_error(f"Failed to list user projects: {str(e)}")
+        raise tool_error(e, f"Failed to list user projects: {str(e)}") from e

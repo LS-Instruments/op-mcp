@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError
@@ -96,14 +97,17 @@ async def test_require_goes_ahead_when_version_unknown(client):
 
 async def test_sprint_tools_report_unavailable_on_old_servers(monkeypatch):
     monkeypatch.setattr(sprints, "get_client", lambda: _Root("15.5.1"))
-    for result in (
-        await sprints.list_sprints.fn(),
-        await sprints.get_sprint.fn(sprint_id=1),
-        await sprints.list_sprint_work_packages.fn(sprint_id=1),
-        await sprints.list_backlog_work_packages.fn(project_id=1),
+    for call in (
+        lambda: sprints.list_sprints.fn(),
+        lambda: sprints.get_sprint.fn(sprint_id=1),
+        lambda: sprints.list_sprint_work_packages.fn(sprint_id=1),
+        lambda: sprints.list_backlog_work_packages.fn(project_id=1),
     ):
-        assert result.startswith("❌")
-        assert "need OpenProject 17.3 or later; this server runs 15.5.1" in result
+        with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
+            await call()
+        assert "need OpenProject 17.3 or later; this server runs 15.5.1" in str(
+            caught.value
+        )
 
 
 @pytest.mark.parametrize(
@@ -188,9 +192,15 @@ async def test_other_errors_not_explained():
 
 async def test_sprint_tool_with_hidden_version(monkeypatch):
     monkeypatch.setattr(sprints, "get_client", lambda: _Hidden())
-    result = await sprints.list_sprints.fn()
-    assert result.startswith("❌")
-    assert "need OpenProject 17.3 or later" in result
+    # NOTE (#139, left failing on purpose): this is the same situation as
+    # test_sprint_tools_report_unavailable_on_old_servers (sprints missing), only
+    # with the version hidden from a non-admin key, and the explanation says the
+    # feature is "not available here". Production reports it as "Not found"
+    # (category of the underlying 404) instead of "Unavailable", so a client
+    # keying off the category sees two categories for one situation.
+    with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
+        await sprints.list_sprints.fn()
+    assert "need OpenProject 17.3 or later" in str(caught.value)
 
 
 # --- endpoint detection from /api/v3/spec.json (#75) -------------------------
@@ -267,6 +277,7 @@ async def test_version_message_wins_when_visible():
 async def test_sprint_tool_stops_before_calling_on_spec_without_sprints(monkeypatch):
     client = _Spec(SPEC_16)
     monkeypatch.setattr(sprints, "get_client", lambda: client)
-    result = await sprints.list_sprints.fn()
-    assert result.startswith("❌") and "its API doesn't offer them" in result
+    with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
+        await sprints.list_sprints.fn()
+    assert "its API doesn't offer them" in str(caught.value)
     assert client.sprint_calls == 0

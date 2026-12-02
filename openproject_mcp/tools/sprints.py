@@ -12,7 +12,8 @@ from openproject_mcp import compat
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.utils.formatting import format_error, format_work_package_list
+from openproject_mcp.tool_errors import UNAVAILABLE, failure, invalid_input, tool_error
+from openproject_mcp.utils.formatting import format_work_package_list
 from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
 _STATUS_ICONS = {"in_planning": "📋", "active": "🟢", "completed": "✅"}
@@ -82,9 +83,9 @@ async def list_sprints(
     try:
         if status is not None and _norm_status(status) not in _VALID_STATUS:
             allowed = ", ".join(sorted(_VALID_STATUS))
-            return format_error(f"Invalid status '{status}'. Must be one of: {allowed}")
+            raise invalid_input(f"Invalid status '{status}'. Must be one of: {allowed}")
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         client = get_client()
         await compat.require(client, "sprints")
@@ -124,11 +125,11 @@ async def list_sprints(
         return text
 
     except compat.FeatureUnavailable as e:
-        return format_error(str(e))
+        raise tool_error(e, str(e)) from e
     except Exception as e:
         if explained := await compat.explain_unavailable(get_client(), "sprints", e):
-            return format_error(explained)
-        return format_error(f"Failed to list sprints: {str(e)}")
+            raise failure(UNAVAILABLE, explained) from e
+        raise tool_error(e, f"Failed to list sprints: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -153,11 +154,11 @@ async def get_sprint(sprint_id: int) -> str:
         return text
 
     except compat.FeatureUnavailable as e:
-        return format_error(str(e))
+        raise tool_error(e, str(e)) from e
     except Exception as e:
         if explained := await compat.explain_unavailable(get_client(), "sprints", e):
-            return format_error(explained)
-        return format_error(f"Failed to get sprint #{sprint_id}: {str(e)}")
+            raise failure(UNAVAILABLE, explained) from e
+        raise tool_error(e, f"Failed to get sprint #{sprint_id}: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -180,7 +181,7 @@ async def list_sprint_work_packages(
     """
     try:
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         client = get_client()
         await compat.require(client, "sprints")
@@ -204,11 +205,11 @@ async def list_sprint_work_packages(
         return text
 
     except compat.FeatureUnavailable as e:
-        return format_error(str(e))
+        raise tool_error(e, str(e)) from e
     except Exception as e:
         if explained := await compat.explain_unavailable(get_client(), "sprints", e):
-            return format_error(explained)
-        return format_error(f"Failed to list sprint work packages: {str(e)}")
+            raise failure(UNAVAILABLE, explained) from e
+        raise tool_error(e, f"Failed to list sprint work packages: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)
@@ -233,7 +234,7 @@ async def list_backlog_work_packages(
     """
     try:
         if page_size < 1 or page_size > 100:
-            return format_error("page_size must be between 1 and 100")
+            raise invalid_input("page_size must be between 1 and 100")
 
         client = get_client()
         await compat.require(client, "sprints")
@@ -257,8 +258,8 @@ async def list_backlog_work_packages(
         return text
 
     except compat.FeatureUnavailable as e:
-        return format_error(str(e))
+        raise tool_error(e, str(e)) from e
     except Exception as e:
         if explained := await compat.explain_unavailable(get_client(), "sprints", e):
-            return format_error(explained)
-        return format_error(f"Failed to list backlog: {str(e)}")
+            raise failure(UNAVAILABLE, explained) from e
+        raise tool_error(e, f"Failed to list backlog: {str(e)}") from e

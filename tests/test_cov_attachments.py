@@ -5,7 +5,9 @@ download/upload happy paths).
 """
 
 import pytest
+from fastmcp.exceptions import ToolError
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import attachments
 
 PDF = {
@@ -122,9 +124,10 @@ async def test_download_undecodable_text_is_treated_as_binary(monkeypatch):
         "content_type": "text/csv",
     }
     _use(monkeypatch, _Client(download=download))
-    result = await attachments.download_attachment.fn(attachment_id=3)
-    assert result == (
-        "❌ Error: 'data.csv' is binary (text/csv, 6 bytes). "
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await attachments.download_attachment.fn(attachment_id=3)
+    assert str(caught.value) == (
+        "Invalid input: 'data.csv' is binary (text/csv, 6 bytes). "
         "Re-run with save_path to download it to disk."
     )
 
@@ -210,18 +213,25 @@ async def test_delete_attachment(monkeypatch):
     ],
 )
 async def test_api_failure_is_reported(monkeypatch, tool, kwargs, prefix):
-    _use(monkeypatch, _Client(fail_with=RuntimeError("403 Forbidden")))
-    assert (
+    # NOTE (#139): the [delete_attachment] case fails. delete_attachment raises
+    # failure(OPENPROJECT_ERROR, ...) for every exception instead of
+    # tool_error(e, ...), so a 403 is reported as "OpenProject error", not
+    # "Access denied" (and a 404 would not be "Not found").
+    _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(403, "Forbidden")))
+    with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
         await getattr(attachments, tool).fn(**kwargs)
-        == f"❌ Error: {prefix}: 403 Forbidden"
-    )
+    assert str(caught.value) == f"Access denied: {prefix}: Forbidden"
 
 
 async def test_upload_failure_is_reported(monkeypatch, tmp_path):
     local = tmp_path / "a.txt"
     local.write_bytes(b"x")
-    _use(monkeypatch, _Client(fail_with=RuntimeError("413 Payload Too Large")))
-    result = await attachments.upload_attachment.fn(
-        work_package_id=7, file_path=str(local)
+    _use(
+        monkeypatch,
+        _Client(fail_with=OpenProjectAPIError(413, "Payload Too Large")),
     )
-    assert result == "❌ Error: Failed to upload attachment: 413 Payload Too Large"
+    with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
+        await attachments.upload_attachment.fn(work_package_id=7, file_path=str(local))
+    assert str(caught.value) == (
+        "OpenProject error: Failed to upload attachment: Payload Too Large"
+    )

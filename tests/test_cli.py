@@ -1,9 +1,10 @@
 """The op-mcp command (issue #48).
 
 Unit tests run main() with mcp.run replaced; end-to-end tests start the real
-server, or import a deprecated script, in a subprocess.
+server, or load it by file path, in a subprocess.
 """
 
+import asyncio
 import os
 import subprocess
 import sys
@@ -18,11 +19,6 @@ from openproject_mcp import cli, settings
 from openproject_mcp.version import __version__
 
 ROOT = Path(__file__).resolve().parent.parent
-SHIMS = [
-    ("openproject-mcp-fastmcp.py", "stdio"),
-    ("openproject-mcp-http.py", "http"),
-    ("openproject-mcp-sse.py", "sse"),
-]
 
 
 @pytest.fixture
@@ -167,38 +163,24 @@ def test_missing_env_file_is_an_error(clean_env):
     assert "nope.env does not exist" in str(caught.value)
 
 
-@pytest.mark.parametrize("script,transport", SHIMS)
-def test_deprecated_scripts_delegate_to_the_cli(script, transport):
-    """Kept for existing configs until the first release (#52)."""
-    text = (ROOT / script).read_text()
-    assert "Deprecated" in text
-    assert f'serve("{transport}")' in text
-    assert "from openproject_mcp.server import mcp" in text  # still importable
+def test_old_entry_scripts_are_gone():
+    """Deprecated in #48, removed at the first release (#52)."""
+    for script in ("fastmcp", "http", "sse"):
+        assert not (ROOT / f"openproject-mcp-{script}.py").exists()
 
 
-@pytest.mark.parametrize("script", [s for s, _ in SHIMS])
-def test_imported_deprecated_script_reads_the_env_next_to_it(script, tmp_path):
-    """Platforms import `mcp` from the script (.fastmcp.yaml, `fastmcp run`),
-    from any directory: the .env next to the script applies, the one in the
-    current directory doesn't."""
-    home = tmp_path / "checkout"
-    home.mkdir()
-    (home / script).write_text((ROOT / script).read_text())
-    (home / ".env").write_text(
-        "OPENPROJECT_URL=https://next-to-script.example\n"
-        "OPENPROJECT_API_KEY=k\nMCP_API_KEYS=k1:Alice\n"
-    )
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    (elsewhere / ".env").write_text("OPENPROJECT_PROXY=http://stray.example:3128\n")
+def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
+    """`fastmcp run|dev|inspect openproject_mcp/server.py:mcp` and FastMCP
+    Cloud load the file by path, as a second module: it must still serve the
+    instance the tools are registered on."""
     probe = (
-        "import importlib.util, os, sys\n"
-        "spec = importlib.util.spec_from_file_location('shim', sys.argv[1])\n"
+        "import asyncio, importlib.util, sys\n"
+        "spec = importlib.util.spec_from_file_location('loaded_by_path', sys.argv[1])\n"
         "module = importlib.util.module_from_spec(spec)\n"
         "spec.loader.exec_module(module)\n"
-        "from openproject_mcp.settings import get_settings\n"
-        "s = get_settings()\n"
-        "print(s.openproject_url, s.openproject_proxy, os.environ['MCP_API_KEYS'])\n"
+        "import openproject_mcp.server as package\n"
+        "assert module.mcp is package.mcp\n"
+        "print(len(asyncio.run(module.mcp.get_tools())))\n"
     )
     env = {
         "PATH": os.environ.get("PATH", ""),
@@ -206,19 +188,15 @@ def test_imported_deprecated_script_reads_the_env_next_to_it(script, tmp_path):
         "LOG_LEVEL": "WARNING",
     }
     result = subprocess.run(
-        [sys.executable, "-c", probe, str(home / script)],
-        cwd=elsewhere,
+        [sys.executable, "-c", probe, str(ROOT / "openproject_mcp" / "server.py")],
+        cwd=tmp_path,
         env=env,
         capture_output=True,
         text=True,
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.split() == [
-        "https://next-to-script.example",
-        "None",
-        "k1:Alice",
-    ]
+    assert int(result.stdout.strip()) == len(asyncio.run(server.mcp.get_tools()))
 
 
 async def test_stdio_server_lists_its_tools_end_to_end(tmp_path):

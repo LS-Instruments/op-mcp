@@ -73,7 +73,7 @@ if (-not $ConfigJson.PSObject.Properties["mcpServers"]) {
 # Tạo cấu hình cho Server này
 $ServerConfig = @{
     command = $VenvPython
-    args    = @("$ProjectRoot\openproject-mcp-fastmcp.py")
+    args    = @("-m", "openproject_mcp")  # the op-mcp server over stdio
     env     = @{
         PYTHONPATH          = $ProjectRoot
         OPENPROJECT_URL     = $OpenProjectUrl

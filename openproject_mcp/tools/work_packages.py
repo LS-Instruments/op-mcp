@@ -31,6 +31,7 @@ from openproject_mcp.utils.formatting import (
     format_success,
     format_work_package_detail,
     format_work_package_list,
+    is_milestone,
 )
 from openproject_mcp.utils.paging import (
     fetch_matching_window,
@@ -61,12 +62,14 @@ def _with_days(
     work_packages: list[dict[str, Any]], key: str, days: Callable[[date], int]
 ) -> list[dict[str, Any]]:
     """Copies of the work packages with ``key`` = days(due date), for the
-    listing's "days overdue" / "days left" column (no due date: no value)."""
+    listing's "days overdue" / "days left" column (no due date: no value).
+    A milestone's due date is its single date."""
     rows = []
     for wp in work_packages:
         row = dict(wp)
+        due = wp.get("date") if is_milestone(wp) else wp.get("dueDate")
         with contextlib.suppress(KeyError, TypeError, ValueError):
-            row[key] = days(datetime.strptime(wp["dueDate"], "%Y-%m-%d").date())
+            row[key] = days(datetime.strptime(str(due), "%Y-%m-%d").date())
         rows.append(row)
     return rows
 

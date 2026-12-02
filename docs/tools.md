@@ -260,7 +260,7 @@ due_within_days, then due_before/due_after.
 | `percentage_done_max` | integer | no | `None` | ≥ 0, ≤ 100 | At most this % complete (0-100, inclusive); not below percentage_done_min |
 | `author_id` | integer | no | `None` | > 0 | Only work created by this user (ID; see list_users) |
 | `parent_id` | integer | no | `None` | > 0 | Only the direct children of this work package (ID). Ignored when no_parent_only is set |
-| `no_parent_only` | boolean | no | `False` |  | Only top-level work packages (without a parent). Takes precedence over parent_id |
+| `no_parent_only` | boolean | no | `False` |  | Only top-level work packages (without a parent). Takes precedence over parent_id. OpenProject can't filter for this, so the tool reads the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |
 | `sort_by` | string | no | `None` | one of `due_date`, `-due_date`, `created_at`, `-created_at`, `updated_at`, `-updated_at`, `priority`, `-priority`, `percentage_done`, `-percentage_done` | Order of the results, applied by OpenProject before paging: due_date, created_at, updated_at, priority or percentage_done; prefix '-' for descending (e.g. '-priority' = highest priority first, '-created_at' = newest first). Default: due_date when overdue_only or due_within_days is set, otherwise OpenProject's order |
 
 ### `search_work_packages`

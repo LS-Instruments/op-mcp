@@ -175,10 +175,30 @@ async def test_matching_window_pages_over_matching_items_only():
         _pager(EVEN, calls), _is_even, offset=5, page_size=4, scan_page_size=10
     )
     assert [e["id"] for e in window.elements] == [12, 14, 16, 18]
+    # Reading stops once the window and one more match are in: 10 even ids
+    # among 1-20, a lower bound of the 22.
+    assert window.total == 10 and not window.complete and not window.capped
+    assert (window.scanned, window.server_total) == (20, 45)
+    assert calls == [(1, 10), (2, 10)]
+
+
+async def test_matching_window_counts_all_when_the_window_is_not_full():
+    calls = []
+    window = await fetch_matching_window(
+        _pager(EVEN, calls), _is_even, offset=15, page_size=10, scan_page_size=10
+    )
+    assert [e["id"] for e in window.elements] == list(range(32, 45, 2))
     assert window.total == 22 and window.complete
-    assert (window.scanned, window.server_total) == (45, 45)
     # Every page read once, in order, and nothing past the end.
     assert calls == [(1, 10), (2, 10), (3, 10), (4, 10), (5, 10)]
+
+
+async def test_matching_window_reads_small_pages_by_default():
+    calls = []
+    many = [{"id": i, "even": True} for i in range(1, 2001)]
+    window = await fetch_matching_window(_pager(many, calls), _is_even, 0, 20)
+    assert calls == [(1, 200)]  # one page, not the whole list
+    assert len(window.elements) == 20 and window.total == 200
 
 
 async def test_matching_window_past_the_end_is_empty():
@@ -197,7 +217,7 @@ async def test_matching_window_stops_at_the_cap_and_says_so():
         max_scanned=25,
     )
     assert window.scanned == 25 and window.server_total == 45
-    assert not window.complete
+    assert not window.complete and window.capped
     assert window.total == 12  # even ids among 1-25: a lower bound
     assert calls == [(1, 10), (2, 10), (3, 10)]
 

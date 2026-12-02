@@ -64,6 +64,7 @@ class MatchingWindow:
     total: int  # matching items among those scanned
     scanned: int  # items the server returned and the test was applied to
     server_total: int  # items the server reported for the query
+    capped: bool = False  # stopped at max_scanned before the window was full
 
     @property
     def complete(self) -> bool:
@@ -76,16 +77,18 @@ async def fetch_matching_window(
     keep: Callable[[Mapping[str, Any]], bool],
     offset: int,
     page_size: int,
-    scan_page_size: int = 500,
+    scan_page_size: int = 200,
     max_scanned: int = 2000,
 ) -> MatchingWindow:
     """The items [offset, offset + page_size) of those that pass ``keep``.
 
     For a condition the server can't filter on: reads the query's pages in
-    the server's order, up to ``max_scanned`` items, and pages the matching
-    ones here, so ``offset`` and ``total`` count matching items only. When
-    the query holds more than ``max_scanned`` items, ``complete`` is False
-    and ``total`` is a lower bound.
+    the server's order and pages the matching ones here, so ``offset`` and
+    ``total`` count matching items only. It stops reading once it has the
+    window and one matching item past it (so the caller knows there is a
+    next page), or at ``max_scanned`` items (``capped``). Either way,
+    ``complete`` is then False and ``total`` is a lower bound. Every page
+    is a full work package representation, so it reads no more than it needs.
 
     Args:
         fetch_page: As for fetch_window (1-based page number, page size)
@@ -117,28 +120,36 @@ async def fetch_matching_window(
         seen.update(e.get("id") for e in new)
         scanned += len(new)
         matching.extend(e for e in new if keep(e))
-        if scanned >= server_total:
+        if scanned >= server_total or len(matching) > offset + page_size:
             break
         page += 1
+    server_total = max(server_total or 0, scanned)
     return MatchingWindow(
         elements=matching[offset : offset + page_size],
         total=len(matching),
         scanned=scanned,
-        server_total=max(server_total or 0, scanned),
+        server_total=server_total,
+        capped=scanned >= max_scanned
+        and scanned < server_total
+        and len(matching) <= offset + page_size,
     )
 
 
-def pagination_footer(offset: int, shown: int, total: int, noun: str = "") -> str:
+def pagination_footer(
+    offset: int, shown: int, total: int, noun: str = "", at_least: bool = False
+) -> str:
     """Footer telling the caller where this window sits and how to get the next one.
 
     Returns an empty string when the whole collection fits in this window.
+    ``at_least``: ``total`` is a lower bound (not everything was counted).
     """
     if total <= shown and offset == 0:
         return ""
     label = f" {noun}" if noun else ""
+    of = f"at least {total}{label}" if at_least else f"{total}{label} total"
     if shown == 0:
-        return f"\n📄 **Pagination**: offset {offset} is past the end ({total}{label} total)\n"
-    text = f"\n📄 **Pagination**: Showing {offset + 1}-{offset + shown} of {total}{label} total\n"
+        return f"\n📄 **Pagination**: offset {offset} is past the end ({of})\n"
+    text = f"\n📄 **Pagination**: Showing {offset + 1}-{offset + shown} of {of}\n"
     if offset + shown < total:
         text += f"   Use `offset={offset + shown}` to see the next page\n"
     return text

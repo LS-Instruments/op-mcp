@@ -238,7 +238,9 @@ async def list_work_packages(
         bool,
         Field(
             description="Only top-level work packages (without a parent). Takes "
-            "precedence over parent_id",
+            "precedence over parent_id. OpenProject can't filter for this, so "
+            "the tool reads the matching work packages (up to 2000) until the "
+            "page is full; on a long list the total is then a lower bound",
         ),
     ] = False,
     sort_by: Annotated[
@@ -350,15 +352,18 @@ async def list_work_packages(
             )
 
         scan_note = ""
+        at_least = False
         if no_parent_only:
             # OpenProject can't filter for "no parent" (#173): keep the
-            # top-level rows here, paging over those only.
+            # top-level rows here, paging over those only. The scan stops
+            # once this page is full, so the total may be a lower bound.
             window = await fetch_matching_window(
                 fetch_page, wp_queries.is_top_level, offset, page_size
             )
             work_packages = window.elements
             total = window.total
-            if not window.complete:
+            at_least = not window.complete
+            if window.capped:
                 scan_note = (
                     f"\n⚠️ Only the first {window.scanned} of {window.server_total} "
                     "matching work packages were checked for a parent (safety "
@@ -387,7 +392,7 @@ async def list_work_packages(
         else:
             text = format_work_package_list(work_packages)
 
-        text += pagination_footer(offset, len(work_packages), total)
+        text += pagination_footer(offset, len(work_packages), total, at_least=at_least)
 
         return text + scan_note
 

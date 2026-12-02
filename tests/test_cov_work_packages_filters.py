@@ -769,21 +769,38 @@ async def test_no_parent_only_keeps_top_level_rows_and_pages_over_them(monkeypat
 
 
 async def test_no_parent_only_keeps_the_sort_order_on_every_page(monkeypatch):
-    rows = [_row(i) for i in range(1, 700)]
+    rows = [_row(i, None if i % 50 == 0 else 7) for i in range(1, 700)]
     fake = _use(monkeypatch, _Client(rows))
     await wp.list_work_packages.fn(no_parent_only=True, sort_by="-priority")
-    assert [c["offset"] for c in fake.calls] == [1, 2]
+    assert [c["offset"] for c in fake.calls] == [1, 2, 3, 4]
     assert {c["sort_by"] for c in fake.calls} == {json.dumps([["priority", "desc"]])}
 
 
-async def test_no_parent_only_says_when_the_scan_was_cut(monkeypatch):
+async def test_no_parent_only_stops_reading_once_the_page_is_full(monkeypatch):
+    # A long list costs one small request for a page, not the whole scan.
     rows = [_row(i, None if i % 2 else 7) for i in range(1, 2501)]
-    _use(monkeypatch, _Client(rows))
+    fake = _use(monkeypatch, _Client(rows))
     result = await wp.list_work_packages.fn(no_parent_only=True, page_size=5)
-    assert "Showing 1-5 of 1000 total" in result
+    assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(1, 200)]
+    assert "Showing 1-5 of at least 100\n" in result
+    assert "Use `offset=5` to see the next page" in result
+    assert "safety limit" not in result
+
+
+async def test_no_parent_only_says_when_the_scan_was_cut(monkeypatch):
+    rows = [_row(i, None if i % 500 == 0 else 7) for i in range(1, 2501)]
+    fake = _use(monkeypatch, _Client(rows))
+    result = await wp.list_work_packages.fn(no_parent_only=True, page_size=5)
+    assert len(fake.calls) == 10
+    assert [int(i) for i in re.findall(r"### .* #(\d+):", result)] == [
+        500,
+        1000,
+        1500,
+        2000,
+    ]
     assert (
         "Only the first 2000 of 2500 matching work packages were checked for a "
-        "parent (safety limit), so there are at least 1000 top-level ones."
+        "parent (safety limit), so there are at least 4 top-level ones."
     ) in result
 
 

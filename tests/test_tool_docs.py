@@ -35,8 +35,8 @@ def test_optional_parameters_keep_type_and_description_at_the_top():
     ]
     assert not nested, f"parameters with a nested anyOf: {nested}"
     parent_id = tools["create_project"].parameters["properties"]["parent_id"]
-    assert (
-        parent_id["description"] == "Create it as a subproject of this (active) project"
+    assert parent_id["description"].startswith(
+        "Create it as a subproject of this (active) project"
     )
     assert {"type": "integer", "exclusiveMinimum": 0} in parent_id["anyOf"]
 

@@ -23,7 +23,8 @@ reached from below, its descendants when reached from above. Siblings are not
 affected and are not inspected.
 
 The search is breadth-first with a few requests per round (the work packages,
-their children, their relations; each for the whole round at once), and it
+then their children and their relations at the same time; each for the whole
+round at once, and none for what the tool has already read), and it
 stops at ``MAX_WORK_PACKAGES`` work packages or ``MAX_ROUNDS`` rounds. The
 answer then says that the list may be incomplete. Work packages the API key
 can't see are not inspected either.
@@ -32,6 +33,7 @@ Only filters that exist on every supported version (14-17) are used: ``id``,
 ``parent`` and ``status`` on work packages, ``involved`` on relations.
 """
 
+import asyncio
 import logging
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -91,6 +93,20 @@ class Watch:
     before: dict[int, ScheduleState] = field(default_factory=dict)
     complete: bool = True
     error: str | None = None
+
+
+@dataclass
+class Known:
+    """What the tool has already read before the write, so ``watch`` doesn't
+    read it again (all of it from before the write)."""
+
+    # Work packages by ID.
+    work_packages: Mapping[int, Mapping[str, Any]] = field(default_factory=dict)
+    # Parent ID -> all its children, for the parents whose children were all read.
+    children: Mapping[int, Sequence[Mapping[str, Any]]] = field(default_factory=dict)
+    # Relations, complete for the work packages in ``relations_of``.
+    relations: Sequence[Mapping[str, Any]] = ()
+    relations_of: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -209,12 +225,60 @@ async def relations_of(client: Any, ids: Sequence[int]) -> list[dict[str, Any]]:
 # --- watch and report -------------------------------------------------------
 
 
+async def _children_known(
+    client: Any, parent_ids: Sequence[int], limit: int, known: Known
+) -> tuple[list[Mapping[str, Any]], bool]:
+    """``children``, taking those already read from ``known``."""
+    kids = [kid for i in parent_ids if i in known.children for kid in known.children[i]]
+    rest = [i for i in parent_ids if i not in known.children]
+    all_read = True
+    if rest:
+        more, all_read = await children(client, rest, max(limit - len(kids), 1))
+        kids += more
+    if len(kids) > limit:
+        return kids[:limit], False
+    return kids, all_read
+
+
+async def _relations_known(
+    client: Any, ids: set[int], known: Known
+) -> list[Mapping[str, Any]]:
+    """``relations_of``, taking those already read from ``known``."""
+    have = ids & known.relations_of
+    found: dict[Any, Mapping[str, Any]] = {}
+    for rel in known.relations:
+        ends = {
+            relation_queries.end(rel, "from")[0],
+            relation_queries.end(rel, "to")[0],
+        }
+        if ends & have:
+            found[rel.get("id", id(rel))] = rel
+    rest = sorted(ids - have)
+    if rest:
+        for rel in await relations_of(client, rest):
+            found[rel.get("id", id(rel))] = rel
+    return list(found.values())
+
+
+async def _fetch_known(
+    client: Any, ids: Sequence[int], known: Known
+) -> dict[int, Mapping[str, Any]]:
+    """``fetch``, taking the work packages already read from ``known``."""
+    found: dict[int, Mapping[str, Any]] = {
+        i: known.work_packages[i] for i in ids if i in known.work_packages
+    }
+    rest = [i for i in ids if i not in found]
+    if rest:
+        found.update(await fetch(client, rest))
+    return found
+
+
 async def _search(
-    client: Any, start: Mapping[int, frozenset[str]], watch: Watch
+    client: Any, start: Mapping[int, frozenset[str]], watch: Watch, known: Known
 ) -> None:
     pending: dict[int, set[str]] = {i: set(d) for i, d in start.items()}
     expanded: dict[int, set[str]] = {}
-    work_packages: dict[int, dict[str, Any]] = {}
+    work_packages: dict[int, Mapping[str, Any]] = {}
     rounds = 0
 
     while pending:
@@ -223,7 +287,7 @@ async def _search(
             watch.complete = False
             room = MAX_WORK_PACKAGES - len(work_packages)
             last = [i for i in pending if i not in work_packages][: max(room, 0)]
-            work_packages.update(await fetch(client, last))
+            work_packages.update(await _fetch_known(client, last, known))
             break
         rounds += 1
 
@@ -232,7 +296,7 @@ async def _search(
         if len(missing) > room:
             watch.complete = False
             missing = missing[: max(room, 0)]
-        work_packages.update(await fetch(client, missing))
+        work_packages.update(await _fetch_known(client, missing, known))
 
         layer: dict[int, set[str]] = {}
         for wp_id, directions in pending.items():
@@ -247,23 +311,29 @@ async def _search(
             if parent is not None:
                 found.setdefault(parent, set()).update({PARENT, SUCCESSORS})
 
+        # The children and the relations of a round don't depend on each
+        # other: read them at the same time.
         down = [i for i, todo in layer.items() if CHILDREN in todo]
-        if down:
-            room = MAX_WORK_PACKAGES - len(work_packages)
-            kids, all_read = await children(client, down, max(room, 1))
-            if not all_read:
-                watch.complete = False
-            for kid in kids:
-                if isinstance(kid.get("id"), int):
-                    work_packages.setdefault(kid["id"], kid)
-                    found.setdefault(kid["id"], set()).update({CHILDREN, SUCCESSORS})
-
         ahead = {i for i, todo in layer.items() if SUCCESSORS in todo}
-        if ahead:
-            for rel in await relations_of(client, sorted(ahead)):
-                follower = relation_queries.successor(rel)
-                if follower is not None and relation_queries.predecessor(rel) in ahead:
-                    found.setdefault(follower, set()).update(ALL_DIRECTIONS)
+        room = MAX_WORK_PACKAGES - len(work_packages)
+        (kids, all_read), relations = await asyncio.gather(
+            _children_known(client, down, max(room, 1), known)
+            if down
+            else _nothing_down(),
+            _relations_known(client, ahead, known) if ahead else _no_relations(),
+        )
+
+        if not all_read:
+            watch.complete = False
+        for kid in kids:
+            if isinstance(kid.get("id"), int):
+                work_packages.setdefault(kid["id"], kid)
+                found.setdefault(kid["id"], set()).update({CHILDREN, SUCCESSORS})
+
+        for rel in relations:
+            follower = relation_queries.successor(rel)
+            if follower is not None and relation_queries.predecessor(rel) in ahead:
+                found.setdefault(follower, set()).update(ALL_DIRECTIONS)
 
         pending = {}
         for wp_id, directions in found.items():
@@ -274,15 +344,27 @@ async def _search(
     watch.before = {i: ScheduleState.of(wp) for i, wp in work_packages.items()}
 
 
+async def _nothing_down() -> tuple[list[Mapping[str, Any]], bool]:
+    return [], True
+
+
+async def _no_relations() -> list[Mapping[str, Any]]:
+    return []
+
+
 async def watch(
-    client: Any, around: Iterable[int], new_parents: Iterable[int] = ()
+    client: Any,
+    around: Iterable[int],
+    new_parents: Iterable[int] = (),
+    known: Known | None = None,
 ) -> Watch:
     """Snapshot the schedule of the work packages a write to ``around`` can move.
 
     ``new_parents`` are work packages that only gain a child (the new parent
     in an update): their ancestors and successors are watched, not their
-    other children. Never raises: a failed read is kept in ``Watch.error``,
-    so the write itself goes ahead as before.
+    other children. ``known`` is what the tool has already read, so it isn't
+    read again. Never raises: a failed read is kept in ``Watch.error``, so
+    the write itself goes ahead as before.
     """
     start: dict[int, frozenset[str]] = {}
     for wp_id in new_parents:
@@ -291,7 +373,7 @@ async def watch(
         start[wp_id] = ALL_DIRECTIONS
     result = Watch()
     try:
-        await _search(client, start, result)
+        await _search(client, start, result, known or Known())
     except Exception as exc:  # reported in the answer, never fails the write
         logger.warning("could not read the schedule before writing: %s", exc)
         result.error = str(exc) or type(exc).__name__
@@ -299,15 +381,23 @@ async def watch(
 
 
 async def watch_update(
-    client: Any, work_package_id: int, data: Mapping[str, Any]
+    client: Any,
+    work_package_id: int,
+    data: Mapping[str, Any],
+    current: Mapping[str, Any] | None = None,
 ) -> Watch | None:
     """``watch`` for an update_work_package call, or None if its changes
-    can't move other work packages."""
+    can't move other work packages. ``current`` is the work package as the
+    tool has just read it."""
     if not SCHEDULING_UPDATE_KEYS & set(data):
         return None
     parent = data.get("parent_id")
+    known = Known(work_packages={work_package_id: current} if current else {})
     return await watch(
-        client, [work_package_id], [parent] if isinstance(parent, int) else []
+        client,
+        [work_package_id],
+        [parent] if isinstance(parent, int) else [],
+        known,
     )
 
 

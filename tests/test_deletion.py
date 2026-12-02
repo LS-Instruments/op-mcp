@@ -267,3 +267,21 @@ async def test_a_failed_check_after_the_delete_is_a_warning():
         "in other projects, listed above as deleted (from 17.7 on it keeps "
         "those you may not delete, and removes their parent): boom\n"
     ) in text
+
+
+async def test_delete_does_not_read_twice(monkeypatch):
+    """rescheduling.watch reuses what collect read: for a lone work package
+    without relations, the watch makes no request of its own."""
+    op = tree()
+    monkeypatch.setattr(wp_tools, "get_client", lambda: op)
+    found = await deletion.collect(op, 11)
+    found.relations = []
+    op.relations = []
+    collected = len(op.requests)
+    watched = await rescheduling.watch(op, [11], known=deletion.known(found))
+    assert len(op.requests) == collected
+    assert set(watched.before) == {11} and watched.complete
+
+
+async def test_known_after_a_failed_read_is_none():
+    assert deletion.known(deletion.Subtree(1, error="boom")) is None

@@ -178,6 +178,26 @@ async def collect(client: Any, work_package_id: int) -> Subtree:
     return found
 
 
+def known(found: Subtree) -> rescheduling.Known | None:
+    """What ``collect`` read, for rescheduling.watch not to read it again."""
+    if found.error is not None:
+        return None
+    children: dict[int, list[dict[str, Any]]] = {}
+    if found.complete:  # every listed work package's children were read
+        children = {wp_id: [] for wp_id in found.ids}
+        for wp_id, _ in found.descendants:
+            wp = found.work_packages[wp_id]
+            parent = _parent_of(wp)
+            if parent in children:
+                children[parent].append(wp)
+    return rescheduling.Known(
+        work_packages=found.work_packages,
+        children=children,
+        relations=found.relations,
+        relations_of=frozenset(found.ids),
+    )
+
+
 def may_be_kept(found: Subtree) -> list[int]:
     """The listed descendants OpenProject may keep (17.7+).
 

@@ -825,7 +825,9 @@ async def update_work_package(
         # reporting fields OpenProject changed on its own (see _unrequested_changes).
         current = await client.get_work_package(work_package_id)
         requested_keys = set(data)
-        knock_on = await rescheduling.watch_update(client, work_package_id, data)
+        knock_on = await rescheduling.watch_update(
+            client, work_package_id, data, current
+        )
 
         readonly_note = ""
         try:
@@ -1253,7 +1255,9 @@ async def delete_work_package(
         # Read first what OpenProject deletes with it (#177), and the schedule
         # of the work packages it may reschedule (#176).
         subtree = await deletion.collect(client, work_package_id)
-        knock_on = await rescheduling.watch(client, [work_package_id])
+        knock_on = await rescheduling.watch(
+            client, [work_package_id], known=deletion.known(subtree)
+        )
         success = await client.delete_work_package(work_package_id)
 
         if success:

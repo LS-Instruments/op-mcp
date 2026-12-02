@@ -239,7 +239,7 @@ async def test_children_are_paged_and_capped(monkeypatch):
     assert complete and len(found) == 5
 
 
-async def test_children_when_the_server_sends_smaller_pages():
+async def test_children_when_the_server_sends_smaller_pages(monkeypatch):
     """The server caps pageSize at its maximum page size (a setting): count
     what came back, not what was asked for (#182 review)."""
 
@@ -251,6 +251,46 @@ async def test_children_when_the_server_sends_smaller_pages():
     op = Capped([_wp(1, "parent"), *kids])
     found, complete = await rescheduling.children(op, [1], limit=10)
     assert complete and [k["id"] for k in found] == [100, 101, 102, 103, 104]
+
+
+async def test_a_round_reads_children_and_relations_at_once():
+    """Within a round, the children and the relations are read concurrently:
+    the children's request waits here until the relations' one has started."""
+    import asyncio
+
+    class Concurrent(FakeOpenProject):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.relations_started = asyncio.Event()
+
+        async def get_work_packages(self, filters=None, offset=None, page_size=None):
+            if '"parent"' in unquote(filters):
+                await asyncio.wait_for(self.relations_started.wait(), 1)
+            return await super().get_work_packages(filters, offset, page_size)
+
+        async def list_work_package_relations(self, filters):
+            self.relations_started.set()
+            await asyncio.sleep(0)
+            return await super().list_work_package_relations(filters)
+
+    watched = await rescheduling.watch(
+        Concurrent(chain().wps.values(), chain().relations), [1]
+    )
+    assert watched.error is None and {1, 2, 3} <= set(watched.before)
+
+
+async def test_watch_update_does_not_read_the_work_package_again():
+    op = chain()
+    current = op.wps[7]
+    watched = await rescheduling.watch_update(
+        op, 7, {"startDate": "2027-01-01"}, current
+    )
+    assert watched is not None and set(watched.before) == {7}
+    # Its children and relations only: X is neither fetched by ID nor alone.
+    assert [kind for kind, _ in op.requests] == ["work_packages", "relations"]
+    assert all(
+        '"id"' not in unquote(f) for kind, f in op.requests if kind == "work_packages"
+    )
 
 
 async def test_a_failed_read_before_writing_is_a_warning():

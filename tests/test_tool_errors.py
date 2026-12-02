@@ -85,3 +85,28 @@ def test_no_tool_returns_failure_text():
                 if "❌" in segment or "format_error(" in segment:
                     offenders.append(f"{path.name}:{node.lineno}")
     assert offenders == []
+
+
+@pytest.mark.parametrize(
+    "arguments, expected",
+    [
+        (
+            {"work_package_id": 0},
+            "Invalid input: work_package_id: Input should be greater than 0",
+        ),
+        (
+            {"work_package_id": "x"},
+            "Invalid input: work_package_id: Input should be a valid integer",
+        ),
+        ({"work_package_id": 7, "bogus": 1}, "Invalid input: bogus: unknown parameter"),
+        ({}, "Invalid input: work_package_id: Missing required argument"),
+    ],
+)
+async def test_arguments_the_schema_rejects_are_invalid_input(arguments, expected):
+    """Rejected before the tool runs, and reported with the category (#148)."""
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "get_work_package", arguments, raise_on_error=False
+        )
+    assert result.is_error
+    assert result.content[0].text.startswith(expected), result.content[0].text

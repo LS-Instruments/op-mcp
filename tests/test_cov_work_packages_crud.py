@@ -1,9 +1,10 @@
 """Write tools and reference listings in openproject_mcp/tools/work_packages.py. Network-free.
 
-create/update/delete, assign/unassign, comments and activities, list_types /
-list_statuses / list_priorities (also against real recorded responses), and
-the remaining branches of get_work_package_allowed_values and the
-unrequested-change report.
+create/update/delete (update_work_package is the one write path: assigning,
+unassigning, setting and removing the parent, and `clear`, #142; create's
+status_id, #143), comments and activities, list_types / list_statuses /
+list_priorities (also against real recorded responses), and the remaining
+branches of get_work_package_allowed_values and the unrequested-change report.
 """
 
 import json
@@ -13,6 +14,8 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.api.work_packages import WorkPackagesGateway
+from openproject_mcp.server import mcp
 from openproject_mcp.tools import work_packages as wp
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
@@ -44,10 +47,21 @@ FULL_RESULT = {
 class _Client:
     """Fake client: records every call, returns canned results."""
 
-    def __init__(self, result=None, current=None, fail_with=None, delete_ok=True):
+    def __init__(
+        self,
+        result=None,
+        current=None,
+        fail_with=None,
+        delete_ok=True,
+        created=None,
+        update_fails_with=None,
+    ):
         self.result = FULL_RESULT if result is None else result
+        # What create returns (default: result); update returns result.
+        self.created = self.result if created is None else created
         self.current = current if current is not None else {"id": 101, "_links": {}}
         self.fail_with = fail_with
+        self.update_fails_with = update_fails_with
         self.delete_ok = delete_ok
         self.calls = []
 
@@ -58,7 +72,7 @@ class _Client:
     async def create_work_package(self, data):
         self.calls.append(("create", data))
         self._maybe_fail()
-        return self.result
+        return self.created
 
     async def get_work_package(self, wp_id):
         self.calls.append(("get", wp_id))
@@ -68,6 +82,8 @@ class _Client:
     async def update_work_package(self, wp_id, data, current=None):
         self.calls.append(("update", wp_id, dict(data), current))
         self._maybe_fail()
+        if self.update_fails_with:
+            raise self.update_fails_with
         return self.result
 
     async def delete_work_package(self, wp_id):
@@ -107,8 +123,16 @@ def _use(monkeypatch, fake):
 # --- create_work_package ---------------------------------------------------------
 
 
+def _in_status(work_package, status_id, title):
+    return dict(
+        work_package,
+        _links={"status": {"href": f"/api/v3/statuses/{status_id}", "title": title}},
+    )
+
+
 async def test_create_sends_all_fields(monkeypatch):
-    fake = _use(monkeypatch, _Client())
+    # Created already in the requested status: no follow-up update.
+    fake = _use(monkeypatch, _Client(result=_in_status(FULL_RESULT, 7, "In progress")))
     result = await wp.create_work_package.fn(
         project_id=98,
         subject="Calibrate laser module",
@@ -120,6 +144,7 @@ async def test_create_sends_all_fields(monkeypatch):
         status_id=7,
         priority_id=9,
         version_id=181,
+        parent_id=50,
         custom_fields={"customField4": "abc"},
     )
     assert fake.calls == [
@@ -135,6 +160,7 @@ async def test_create_sends_all_fields(monkeypatch):
                 "version_id": 181,
                 "startDate": "2026-11-02",
                 "dueDate": "2026-11-20",
+                "parent_id": 50,
                 "customField4": "abc",
             },
         )
@@ -156,6 +182,75 @@ async def test_create_minimal(monkeypatch):
     result = await wp.create_work_package.fn(project_id=1, subject="Bare", type_id=2)
     assert fake.calls == [("create", {"project": 1, "subject": "Bare", "type": 2})]
     assert result == "✅ Work package #5 created successfully!\n\n**Subject**: Bare\n"
+
+
+async def test_create_with_parent_sends_it_in_the_create(monkeypatch):
+    fake = _use(monkeypatch, _Client(result={"id": 6, "subject": "Child"}))
+    await wp.create_work_package.fn(
+        project_id=1, subject="Child", type_id=2, parent_id=101
+    )
+    assert fake.calls == [
+        ("create", {"project": 1, "subject": "Child", "type": 2, "parent_id": 101})
+    ]
+
+
+# create's status_id (#143): OpenProject creates in the type's default status,
+# so a different requested status is set with an update right after.
+
+CREATED_NEW = _in_status(dict(FULL_RESULT, _embedded={}), 1, "New")
+
+
+async def test_create_status_equal_to_the_created_one_is_not_sent(monkeypatch):
+    fake = _use(monkeypatch, _Client(result=CREATED_NEW))
+    result = await wp.create_work_package.fn(
+        project_id=98, subject="S", type_id=1, status_id=1
+    )
+    assert [call[0] for call in fake.calls] == ["create"]
+    assert "status_id" not in fake.calls[0][1]
+    assert "⚠️" not in result
+
+
+async def test_create_without_status_does_not_update(monkeypatch):
+    fake = _use(monkeypatch, _Client(result=CREATED_NEW))
+    await wp.create_work_package.fn(project_id=98, subject="S", type_id=1)
+    assert [call[0] for call in fake.calls] == ["create"]
+
+
+async def test_create_with_another_status_updates_it_with_current(monkeypatch):
+    updated = _in_status(FULL_RESULT, 7, "In progress")
+    fake = _use(monkeypatch, _Client(created=CREATED_NEW, result=updated))
+    result = await wp.create_work_package.fn(
+        project_id=98, subject="S", type_id=1, status_id=7
+    )
+    assert fake.calls[0] == ("create", {"project": 98, "subject": "S", "type": 1})
+    _, wp_id, data, current = fake.calls[1]
+    assert (wp_id, data) == (101, {"status_id": 7})
+    assert current is CREATED_NEW  # no second read of what was just created
+    assert len(fake.calls) == 2
+    # The answer shows the work package after the status update.
+    assert result.startswith("✅ Work package #101 created successfully!")
+    assert "**Status**: In progress\n" in result
+    assert "⚠️" not in result
+
+
+async def test_create_status_update_refused_still_succeeds_with_a_warning(
+    monkeypatch,
+):
+    refusal = OpenProjectAPIError(422, "Status is invalid.")
+    created = _in_status(
+        dict(FULL_RESULT, _embedded={"status": {"id": 1, "name": "New"}}), 1, "New"
+    )
+    fake = _use(monkeypatch, _Client(created=created, update_fails_with=refusal))
+    result = await wp.create_work_package.fn(
+        project_id=98, subject="S", type_id=1, status_id=7
+    )
+    assert [call[0] for call in fake.calls] == ["create", "update"]
+    # The created work package is reported (no error: a retry would duplicate it)
+    assert result.startswith("✅ Work package #101 created successfully!")
+    assert "**Status**: New\n" in result
+    assert result.endswith(
+        "\n⚠️ Created, but the status could not be set to #7: Status is invalid.\n"
+    )
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -317,41 +412,213 @@ async def test_delete_not_confirmed_is_reported(monkeypatch):
     assert fake.calls == [("delete", 42)]
 
 
-# --- assign / unassign -----------------------------------------------------------
+# --- assigning, the parent, and `clear` through update_work_package (#142) --------
+#
+# The former assign/unassign and set/remove parent tools are update_work_package
+# calls now; fields are emptied only through `clear`.
+
+# clear value -> (update data key, API request body that empties it)
+CLEARS = {
+    "assignee": ("assignee_id", {"_links": {"assignee": {"href": None}}}),
+    "parent": ("parent_id", {"_links": {"parent": {"href": None}}}),
+    "version": ("version_id", {"_links": {"version": {"href": None}}}),
+    "start_date": ("startDate", {"startDate": None}),
+    "due_date": ("dueDate", {"dueDate": None}),
+    "description": ("description", {"description": {"raw": ""}}),
+}
+
+# clear value -> the update_work_package argument that sets the same field
+SETS = {
+    "assignee": {"assignee_id": 3},
+    "parent": {"parent_id": 50},
+    "version": {"version_id": 181},
+    "start_date": {"start_date": "2026-11-02"},
+    "due_date": {"due_date": "2026-11-20"},
+    "description": {"description": "D"},
+}
 
 
-async def test_assign_sends_assignee_and_reports(monkeypatch):
+def _sent(fake):
+    """The data of the one update call, after the read for the lock version."""
+    assert [call[0] for call in fake.calls] == ["get", "update"]
+    _, _, data, current = fake.calls[1]
+    assert current is fake.current
+    return data
+
+
+def test_every_clear_value_has_a_payload_case():
+    assert set(CLEARS) == set(SETS) == set(wp._CLEARED_KEYS)
+    assert {name: key for name, (key, _) in CLEARS.items()} == wp._CLEARED_KEYS
+
+
+@pytest.mark.parametrize("name", list(CLEARS))
+def test_cleared_key_payload(name):
+    key, body = CLEARS[name]
+    assert WorkPackagesGateway._build_wp_payload({key: None}) == body
+
+
+@pytest.mark.parametrize("name", list(CLEARS))
+async def test_clear_sends_none_for_the_field(monkeypatch, name):
+    key, body = CLEARS[name]
     fake = _use(monkeypatch, _Client())
-    result = await wp.assign_work_package.fn(work_package_id=101, assignee_id=3)
-    assert fake.calls == [("update", 101, {"assignee_id": 3}, None)]
-    assert result == (
-        "✅ Work package #101 assigned successfully!\n\n"
-        "**Subject**: Calibrate laser module\n"
-        "**Assigned to**: Ada Lovelace\n"
-        "**Type**: Task\n"
-        "**Status**: In progress\n"
-        "**Priority**: High\n"
-        "**Due Date**: 2026-11-20\n"
-    )
+    await wp.update_work_package.fn(work_package_id=101, clear=[name])
+    data = _sent(fake)
+    assert data == {key: None}
+    assert WorkPackagesGateway._build_wp_payload(data) == body
 
 
-async def test_assign_minimal_result(monkeypatch):
-    _use(monkeypatch, _Client(result={"id": 9, "subject": "S"}))
-    result = await wp.assign_work_package.fn(work_package_id=9, assignee_id=3)
-    assert result == "✅ Work package #9 assigned successfully!\n\n**Subject**: S\n"
-
-
-async def test_unassign_sends_null_assignee(monkeypatch):
+async def test_clear_everything_at_once(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    result = await wp.unassign_work_package.fn(work_package_id=101)
-    assert fake.calls == [("update", 101, {"assignee_id": None}, None)]
-    assert result == (
-        "✅ Work package #101 unassigned successfully!\n\n"
-        "**Subject**: Calibrate laser module\n"
-        "**Assigned to**: Unassigned\n"
-        "**Type**: Task\n"
-        "**Status**: In progress\n"
+    await wp.update_work_package.fn(work_package_id=101, clear=list(CLEARS))
+    assert WorkPackagesGateway._build_wp_payload(_sent(fake)) == {
+        "_links": {
+            "assignee": {"href": None},
+            "version": {"href": None},
+            "parent": {"href": None},
+        },
+        "description": {"raw": ""},
+        "startDate": None,
+        "dueDate": None,
+    }
+
+
+async def test_clear_combines_with_other_fields(monkeypatch):
+    fake = _use(monkeypatch, _Client())
+    await wp.update_work_package.fn(
+        work_package_id=101, subject="S", assignee_id=3, clear=["parent", "due_date"]
     )
+    assert _sent(fake) == {
+        "subject": "S",
+        "assignee_id": 3,
+        "parent_id": None,
+        "dueDate": None,
+    }
+
+
+@pytest.mark.parametrize("name", list(CLEARS))
+async def test_field_both_set_and_cleared_is_invalid_input(monkeypatch, name):
+    fake = _use(monkeypatch, _Client())
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.update_work_package.fn(work_package_id=101, **SETS[name], clear=[name])
+    assert str(caught.value) == f"Invalid input: '{name}' is both set and in clear"
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("clear", [[], None])
+async def test_empty_or_null_clear_changes_nothing(monkeypatch, clear):
+    fake = _use(monkeypatch, _Client())
+    await wp.update_work_package.fn(work_package_id=101, subject="S", clear=clear)
+    assert _sent(fake) == {"subject": "S"}
+
+
+@pytest.mark.parametrize("clear", [[], None])
+async def test_empty_or_null_clear_alone_is_no_update(monkeypatch, clear):
+    fake = _use(monkeypatch, _Client())
+    with pytest.raises(ToolError) as caught:
+        await wp.update_work_package.fn(work_package_id=101, clear=clear)
+    assert str(caught.value) == "Invalid input: No fields provided to update"
+    assert fake.calls == []
+
+
+async def test_update_assigns_and_reports_the_assignee(monkeypatch):
+    fake = _use(monkeypatch, _Client())
+    result = await wp.update_work_package.fn(work_package_id=101, assignee_id=3)
+    data = _sent(fake)
+    assert data == {"assignee_id": 3}
+    assert WorkPackagesGateway._build_wp_payload(data) == {
+        "_links": {"assignee": {"href": "/api/v3/users/3"}}
+    }
+    assert result.startswith("✅ Work package #101 updated successfully!")
+    assert "**Assignee**: Ada Lovelace\n" in result
+
+
+async def test_update_unassigns_with_clear(monkeypatch):
+    unassigned = dict(
+        FULL_RESULT,
+        _embedded={k: v for k, v in EMBEDDED.items() if k != "assignee"},
+    )
+    fake = _use(monkeypatch, _Client(result=unassigned))
+    result = await wp.update_work_package.fn(work_package_id=101, clear=["assignee"])
+    assert _sent(fake) == {"assignee_id": None}
+    assert result.startswith("✅ Work package #101 updated successfully!")
+    assert "**Assignee**" not in result
+
+
+async def test_update_sets_the_parent(monkeypatch):
+    fake = _use(monkeypatch, _Client())
+    result = await wp.update_work_package.fn(work_package_id=102, parent_id=101)
+    data = _sent(fake)
+    assert data == {"parent_id": 101}
+    assert fake.calls[1][1] == 102
+    assert WorkPackagesGateway._build_wp_payload(data) == {
+        "_links": {"parent": {"href": "/api/v3/work_packages/101"}}
+    }
+    assert result.startswith("✅ Work package #101 updated successfully!")
+
+
+async def test_update_removes_the_parent_with_clear(monkeypatch):
+    fake = _use(monkeypatch, _Client())
+    await wp.update_work_package.fn(work_package_id=102, clear=["parent"])
+    assert _sent(fake) == {"parent_id": None}
+
+
+def _with_parent(work_package, parent_id):
+    links = dict(work_package["_links"])
+    links["parent"] = (
+        {"href": f"/api/v3/work_packages/{parent_id}", "title": "Epic"}
+        if parent_id
+        else {"href": None}
+    )
+    return dict(work_package, _links=links)
+
+
+@pytest.mark.parametrize(
+    "kwargs, before_parent, after_parent",
+    [({"parent_id": 50}, None, 50), ({"clear": ["parent"]}, 50, None)],
+)
+async def test_requested_parent_change_is_not_reported_as_side_effect(
+    monkeypatch, kwargs, before_parent, after_parent
+):
+    recorded = _recorded(VERSIONS[-1], "work_package")
+    before = _with_parent(recorded, before_parent)
+    after = _with_parent(recorded, after_parent)
+    _use(monkeypatch, _Client(current=before, result=after))
+    result = await wp.update_work_package.fn(work_package_id=recorded["id"], **kwargs)
+    assert "not requested" not in result
+
+
+# --- the tool schema and the removed tools ---------------------------------------
+
+
+async def test_clear_schema_lists_the_clearable_fields():
+    tools = await mcp.get_tools()
+    clear = tools["update_work_package"].parameters["properties"]["clear"]
+    array = next(o for o in clear["anyOf"] if o.get("type") == "array")
+    assert array["items"]["enum"] == [
+        "assignee",
+        "parent",
+        "version",
+        "start_date",
+        "due_date",
+        "description",
+    ]
+    assert {"type": "null"} in clear["anyOf"]
+    assert clear.get("default") is None
+    assert "clear" not in tools["update_work_package"].parameters.get("required", [])
+
+
+@pytest.mark.parametrize("tool", ["update_work_package", "create_work_package"])
+async def test_parent_id_schema(tool):
+    tools = await mcp.get_tools()
+    parent = tools[tool].parameters["properties"]["parent_id"]
+    assert {"type": "integer", "exclusiveMinimum": 0} in parent["anyOf"]
+    assert "parent_id" not in tools[tool].parameters.get("required", [])
+
+
+@pytest.mark.parametrize("name", ["assign_work_package", "unassign_work_package"])
+async def test_removed_assign_tools_are_gone(name):
+    assert name not in await mcp.get_tools()
+    assert not hasattr(wp, name)
 
 
 # --- comments and activities -------------------------------------------------------
@@ -650,12 +917,8 @@ async def test_allowed_values_failure_is_reported(monkeypatch):
         (lambda: wp.list_statuses.fn(), "Failed to list work package statuses"),
         (lambda: wp.list_priorities.fn(), "Failed to list work package priorities"),
         (
-            lambda: wp.assign_work_package.fn(work_package_id=1, assignee_id=2),
-            "Failed to assign work package",
-        ),
-        (
-            lambda: wp.unassign_work_package.fn(work_package_id=1),
-            "Failed to unassign work package",
+            lambda: wp.update_work_package.fn(work_package_id=1, clear=["assignee"]),
+            "Failed to update work package",
         ),
         (
             lambda: wp.add_work_package_comment.fn(work_package_id=1, comment="c"),

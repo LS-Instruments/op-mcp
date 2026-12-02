@@ -1,27 +1,26 @@
-"""Unit tests for the parent/child tools (openproject_mcp/tools/hierarchy.py). Network-free."""
+"""Unit tests for the parent/child tools (openproject_mcp/tools/hierarchy.py). Network-free.
+
+Setting and removing a parent is update_work_package(parent_id=...) /
+clear=["parent"] since #142 (tested in test_cov_work_packages_crud.py); this
+module only lists children.
+"""
 
 import pytest
 from fastmcp.exceptions import ToolError
 from fixtures.hal import WORK_PACKAGES
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.server import mcp
 from openproject_mcp.tools import hierarchy
 
 
 class FakeClient:
     """Serves a fixed list of children, paged like OpenProject (1-based pages)."""
 
-    def __init__(self, children=(), updated=None, error=None):
+    def __init__(self, children=(), error=None):
         self.children = list(children)
-        self.updated = updated or {}
         self.error = error
         self.calls = []
-
-    async def update_work_package(self, work_package_id, data):
-        self.calls.append(("update", work_package_id, data))
-        if self.error:
-            raise self.error
-        return self.updated
 
     async def list_work_package_children(self, parent_id, offset=None, page_size=None):
         self.calls.append(("children", parent_id, offset, page_size))
@@ -48,40 +47,15 @@ def child(i):
     return {"id": i, "subject": f"Child {i}", "_links": {"status": {"title": "New"}}}
 
 
-# --- set / remove parent -------------------------------------------------------------
+# --- the removed set / remove parent tools (#142) ---------------------------------
 
 
-async def test_set_parent(use):
-    fake = use(
-        updated={
-            "id": 102,
-            "subject": "Write release notes",
-            "_embedded": {"parent": {"id": 101, "subject": "Calibrate laser module"}},
-        }
-    )
-
-    text = await hierarchy.set_work_package_parent.fn(child_id=102, parent_id=101)
-
-    assert fake.calls == [("update", 102, {"parent_id": 101})]
-    assert text.startswith("✅")
-    assert "#102 is now child of #101" in text
-    assert "**Child**: Write release notes" in text
-    assert "**Parent**: Calibrate laser module" in text
-
-
-async def test_set_parent_without_embedded_parent(use):
-    use(updated={"id": 102})
-    text = await hierarchy.set_work_package_parent.fn(child_id=102, parent_id=101)
-    assert "**Child**: Unknown" in text
-    assert "**Parent**" not in text
-
-
-async def test_remove_parent(use):
-    fake = use()
-    text = await hierarchy.remove_work_package_parent.fn(work_package_id=102)
-    assert fake.calls == [("update", 102, {"parent_id": None})]
-    assert text.startswith("✅")
-    assert "Removed parent from work package #102" in text
+@pytest.mark.parametrize(
+    "name", ["set_work_package_parent", "remove_work_package_parent"]
+)
+async def test_removed_parent_tools_are_gone(name):
+    assert name not in await mcp.get_tools()
+    assert not hasattr(hierarchy, name)
 
 
 # --- list children ------------------------------------------------------------------
@@ -131,27 +105,10 @@ async def test_list_children_invalid_window_is_an_error(use, kwargs):
 # --- errors ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "call,message",
-    [
-        (
-            lambda: hierarchy.set_work_package_parent.fn(child_id=1, parent_id=2),
-            "Failed to set parent",
-        ),
-        (
-            lambda: hierarchy.remove_work_package_parent.fn(work_package_id=1),
-            "Failed to remove parent",
-        ),
-        (
-            lambda: hierarchy.list_work_package_children.fn(work_package_id=1),
-            "Failed to list children",
-        ),
-    ],
-)
-async def test_client_errors_become_tool_errors(use, call, message):
+async def test_client_errors_become_tool_errors(use):
     use(error=OpenProjectAPIError(422, "parent would create a loop"))
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await call()
+        await hierarchy.list_work_package_children.fn(work_package_id=1)
     text = str(caught.value)
-    assert message in text
+    assert "Failed to list children" in text
     assert "parent would create a loop" in text

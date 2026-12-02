@@ -59,6 +59,20 @@ def _with_days(
     return rows
 
 
+# update_work_package's clear values -> the update data key set to None.
+ClearableField = Literal[
+    "assignee", "parent", "version", "start_date", "due_date", "description"
+]
+_CLEARED_KEYS: dict[str, str] = {
+    "assignee": "assignee_id",
+    "parent": "parent_id",
+    "version": "version_id",
+    "start_date": "startDate",
+    "due_date": "dueDate",
+    "description": "description",
+}
+
+
 @mcp.tool(output_schema=None)
 async def list_work_packages(
     project_id: int | None = None,
@@ -344,11 +358,23 @@ async def create_work_package(
     assignee_id: Annotated[
         int | None, Field(gt=0, description="Assignee user ID")
     ] = None,
-    status_id: Annotated[int | None, Field(gt=0, description="Status ID")] = None,
+    status_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Status to set after creating it (OpenProject creates "
+            "work in its type's default status); if the workflow doesn't allow "
+            "it, the work package is still created and the answer says so",
+        ),
+    ] = None,
     priority_id: Annotated[int | None, Field(gt=0, description="Priority ID")] = None,
     version_id: Annotated[
         int | None,
         Field(gt=0, description="Version/milestone ID to assign work package to"),
+    ] = None,
+    parent_id: Annotated[
+        int | None,
+        Field(gt=0, description="Create it as a child of this work package"),
     ] = None,
     custom_fields: Annotated[
         dict[str, Any] | None,
@@ -373,8 +399,7 @@ async def create_work_package(
         start_date: Start date (YYYY-MM-DD).
         due_date: Due date (YYYY-MM-DD).
         assignee_id: Assignee user ID.
-        status_id: Status ID (accepted for compatibility; status on creation follows
-            the project/type default -- use update_work_package to change it).
+        status_id: Status to set right after creating it (see the parameter)
         priority_id: Priority ID.
         version_id: Version/milestone ID.
 
@@ -407,6 +432,9 @@ async def create_work_package(
         if due_date:
             data["dueDate"] = due_date
 
+        if parent_id is not None:
+            data["parent_id"] = parent_id
+
         # Merge custom fields (customFieldN) into the payload data
         if custom_fields:
             for key, value in custom_fields.items():
@@ -414,6 +442,22 @@ async def create_work_package(
 
         # Create work package
         result = await client.create_work_package(data)
+
+        # OpenProject creates work packages in their type's default status: set
+        # the requested one with an update. If the workflow refuses it, the
+        # work package exists anyway; say so rather than fail (#143).
+        status_note = ""
+        status_href = result.get("_links", {}).get("status", {}).get("href")
+        if status_id is not None and _href_id(status_href) != str(status_id):
+            try:
+                result = await client.update_work_package(
+                    int(result["id"]), {"status_id": status_id}, current=result
+                )
+            except Exception as e:
+                status_note = (
+                    f"\n⚠️ Created, but the status could not be set to #{status_id}: "
+                    f"{e}\n"
+                )
 
         # Format success response
         wp_id = result.get("id")
@@ -438,7 +482,7 @@ async def create_work_package(
         if result.get("dueDate"):
             text += f"**Due Date**: {result['dueDate']}\n"
 
-        return text
+        return text + status_note
 
     except Exception as e:
         raise tool_error(e, f"Failed to create work package: {str(e)}") from e
@@ -482,6 +526,22 @@ async def update_work_package(
             "its dates are kept as given and are not shifted by its relations "
             "(predecessors) -- needed to pin a date the dependencies would "
             "otherwise push out; when False, it follows automatic scheduling."
+        ),
+    ] = None,
+    parent_id: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="Make it a child of this work package (to remove the "
+            "parent, use clear=['parent'])",
+        ),
+    ] = None,
+    clear: Annotated[
+        list[ClearableField] | None,
+        Field(
+            description="Fields to empty: assignee, parent, version, start_date, "
+            "due_date, description. (A parameter left out or null is left "
+            "unchanged; it never clears.)",
         ),
     ] = None,
     project_id: Annotated[
@@ -562,12 +622,21 @@ async def update_work_package(
             data["schedule_manually"] = schedule_manually
         if project_id is not None:
             data["project_id"] = project_id
+        if parent_id is not None:
+            data["parent_id"] = parent_id
 
         # Add date fields (use camelCase for API)
         if start_date is not None:
             data["startDate"] = start_date
         if due_date is not None:
             data["dueDate"] = due_date
+
+        # Fields to empty: the API's null for each (None clears a link)
+        for name in clear or []:
+            key = _CLEARED_KEYS[name]
+            if key in data:
+                raise invalid_input(f"'{name}' is both set and in clear")
+            data[key] = None
 
         # Merge custom fields (customFieldN) into the payload data
         if custom_fields:
@@ -672,7 +741,7 @@ _TRACKED_LINK_FIELDS = {
     "responsible": None,
     "version": "version_id",
     "project": "project_id",
-    "parent": None,
+    "parent": "parent_id",
 }
 _TRACKED_PLAIN_FIELDS = {
     "startDate": "startDate",
@@ -1098,102 +1167,6 @@ async def list_priorities() -> str:
 
     except Exception as e:
         raise tool_error(e, f"Failed to list work package priorities: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def assign_work_package(work_package_id: int, assignee_id: int) -> str:
-    """Assign a work package (task) to a user.
-
-    This is a convenience tool that makes it easy to assign tasks to team members.
-    It's equivalent to updating the work package's assignee field.
-
-    Args:
-        work_package_id: ID of the work package to assign
-        assignee_id: ID of the user to assign the work package to
-
-    Returns:
-        Success message with updated work package details
-
-    Example:
-        To assign work package #123 to user #7:
-        {
-            "work_package_id": 123,
-            "assignee_id": 7
-        }
-    """
-    try:
-        client = get_client()
-
-        # Update work package with new assignee
-        data = {"assignee_id": assignee_id}
-        result = await client.update_work_package(work_package_id, data)
-
-        # Format success response
-        wp_id = result.get("id")
-        wp_subject = result.get("subject")
-
-        text = format_success(f"Work package #{wp_id} assigned successfully!\n\n")
-        text += f"**Subject**: {wp_subject}\n"
-
-        embedded = result.get("_embedded", {})
-        if "assignee" in embedded:
-            assignee_name = embedded["assignee"].get("name", "Unknown")
-            text += f"**Assigned to**: {assignee_name}\n"
-
-        if "type" in embedded:
-            text += f"**Type**: {embedded['type'].get('name', 'Unknown')}\n"
-        if "status" in embedded:
-            text += f"**Status**: {embedded['status'].get('name', 'Unknown')}\n"
-        if "priority" in embedded:
-            text += f"**Priority**: {embedded['priority'].get('name', 'Unknown')}\n"
-
-        if result.get("dueDate"):
-            text += f"**Due Date**: {result['dueDate']}\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to assign work package: {str(e)}") from e
-
-
-@mcp.tool(output_schema=None)
-async def unassign_work_package(work_package_id: int) -> str:
-    """Unassign a work package (remove assignee from task).
-
-    This removes the current assignee from a work package, making it unassigned.
-
-    Args:
-        work_package_id: ID of the work package to unassign
-
-    Returns:
-        Success message confirming the work package is now unassigned
-    """
-    try:
-        client = get_client()
-
-        # Update work package with null assignee (unassign)
-        # Note: We need to use the API directly since setting to None might not work
-        result = await client.update_work_package(
-            work_package_id, {"assignee_id": None}
-        )
-
-        wp_id = result.get("id")
-        wp_subject = result.get("subject")
-
-        text = format_success(f"Work package #{wp_id} unassigned successfully!\n\n")
-        text += f"**Subject**: {wp_subject}\n"
-        text += "**Assigned to**: Unassigned\n"
-
-        embedded = result.get("_embedded", {})
-        if "type" in embedded:
-            text += f"**Type**: {embedded['type'].get('name', 'Unknown')}\n"
-        if "status" in embedded:
-            text += f"**Status**: {embedded['status'].get('name', 'Unknown')}\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to unassign work package: {str(e)}") from e
 
 
 @mcp.tool(output_schema=None)

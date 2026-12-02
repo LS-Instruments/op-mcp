@@ -10,9 +10,10 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from aioresponses import aioresponses
 from fastmcp.exceptions import ToolError
-from fixtures.hal import PROJECTS, USERS, collection
+from fixtures.hal import USERS, collection
 
 from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
+from openproject_mcp.server import mcp
 from openproject_mcp.tools import users
 
 BASE = "https://op.test"
@@ -29,21 +30,6 @@ ROLE = {
     "id": 3,
     "name": "Project admin",
     "_embedded": {"permissions": [{"name": f"perm_{i}"} for i in range(12)]},
-}
-
-MEMBERSHIP = {
-    "id": 31,
-    "_links": {
-        "principal": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
-        "roles": [
-            {"href": "/api/v3/roles/3", "title": "Project admin"},
-            {"href": "/api/v3/roles/4", "title": "Member"},
-        ],
-    },
-    "_embedded": {
-        "project": {"id": PROJECTS[0]["id"], "name": PROJECTS[0]["name"]},
-        "roles": [{"id": 3, "name": "Project admin"}, {"id": 4, "name": "Member"}],
-    },
 }
 
 
@@ -70,9 +56,6 @@ class FakeClient:
 
     async def get_role(self, role_id):
         return await self._answer("get_role", role_id)
-
-    async def get_memberships(self, **kwargs):
-        return await self._answer("get_memberships", kwargs)
 
 
 @pytest.fixture
@@ -201,67 +184,17 @@ async def test_get_role_permission_variants(use, role):
     assert "more" not in text
 
 
-# --- list_project_members ----------------------------------------------------------
+# --- removed membership tools (#141) -----------------------------------------------
 
 
-async def test_list_project_members(use):
-    group = {
-        "_links": {"principal": {"href": "/api/v3/groups/9", "title": "Optics team"}}
-    }
-    fake = use(response=collection([MEMBERSHIP, group]))
-
-    text = await users.list_project_members.fn(project_id=98)
-
-    assert fake.calls == [("get_memberships", {"project_id": 98})]
-    assert text.startswith("✅ **Project #98 Members (2):**")
-    assert "- **Ada Lovelace** (User ID: 3)" in text
-    assert "Roles: Project admin, Member" in text
-    assert "- **Optics team** (User ID: 9)" in text
-    assert text.count("Roles:") == 1
-
-
-async def test_list_project_members_without_principal(use):
-    use(response=collection([{"id": 1}]))
-    text = await users.list_project_members.fn(project_id=98)
-    assert "- **Unknown** (User ID: N/A)" in text
-
-
-async def test_list_project_members_empty_and_truncated(use):
-    use(response=collection([]))
-    assert (
-        await users.list_project_members.fn(project_id=7)
-        == "No members found for project #7."
-    )
-    use(response=collection([MEMBERSHIP], total=50))
-    assert "⚠️ Showing 1 of 50 memberships" in await users.list_project_members.fn(
-        project_id=7
-    )
-
-
-# --- list_user_projects ------------------------------------------------------------
-
-
-async def test_list_user_projects(use):
-    fake = use(response=collection([MEMBERSHIP, {"id": 2, "_embedded": {}}]))
-
-    text = await users.list_user_projects.fn(user_id=3)
-
-    assert fake.calls == [("get_memberships", {"user_id": 3})]
-    assert text.startswith("✅ **Projects for User #3 (2):**")
-    assert "- **CS Tasks**" in text
-    assert "Roles: Project admin, Member" in text
-
-
-async def test_list_user_projects_empty_and_truncated(use):
-    use(response=collection([]))
-    assert (
-        await users.list_user_projects.fn(user_id=3)
-        == "User #3 is not a member of any projects."
-    )
-    use(response=collection([MEMBERSHIP], total=20))
-    assert "⚠️ Showing 1 of 20 memberships" in await users.list_user_projects.fn(
-        user_id=3
-    )
+async def test_membership_listing_lives_in_list_memberships():
+    """list_project_members and list_user_projects were folded into list_memberships."""
+    tools = await mcp.get_tools()
+    assert "list_project_members" not in tools
+    assert "list_user_projects" not in tools
+    assert not hasattr(users, "list_project_members")
+    assert not hasattr(users, "list_user_projects")
+    assert "list_memberships" in tools
 
 
 # --- errors ------------------------------------------------------------------------
@@ -274,14 +207,6 @@ async def test_list_user_projects_empty_and_truncated(use):
         (lambda: users.get_user.fn(user_id=1), "Failed to get user"),
         (lambda: users.list_roles.fn(), "Failed to list roles"),
         (lambda: users.get_role.fn(role_id=1), "Failed to get role"),
-        (
-            lambda: users.list_project_members.fn(project_id=1),
-            "Failed to list project members",
-        ),
-        (
-            lambda: users.list_user_projects.fn(user_id=1),
-            "Failed to list user projects",
-        ),
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):

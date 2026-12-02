@@ -404,7 +404,8 @@ async def watch_update(
 async def watch_create(client: Any, parent_id: int | None) -> Watch | None:
     """``watch`` for create_work_package: a new child can make OpenProject
     reschedule its parent, the parent's ancestors and their successors (a
-    parent's dates and scheduling mode follow its children). None without a
+    parent scheduled automatically takes its dates from its children, and
+    newer versions can switch a manual parent to automatic). None without a
     parent: a new work package has no relations yet, so nothing else moves,
     and nothing is read."""
     return None if parent_id is None else await watch(client, [], [parent_id])

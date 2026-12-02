@@ -579,9 +579,9 @@ async def create_work_package(
     the fields OpenProject filled in on its own (e.g. a child created without
     dates gets its parent's dates) and, with parent_id, the other work
     packages whose dates or scheduling mode OpenProject changed as a
-    consequence (the parent and its ancestors follow their children). A
-    milestone has a single date: give it as start_date or due_date (if both
-    are given, OpenProject keeps due_date).
+    consequence (e.g. a parent scheduled automatically takes its dates from
+    its children). A milestone has a single date: give it as start_date or
+    due_date (if both are given, OpenProject keeps due_date).
 
     Args:
         project_id: Project to create it in.

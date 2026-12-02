@@ -2,6 +2,12 @@
 
 - list_work_packages(no_parent_only=True) returns the top-level work packages
   only (#173): OpenProject has no "no parent" filter, the tool filters itself.
+- A milestone's single date is shown by get/list/create/update, and what
+  became of start_date/due_date on a milestone is stated; the scheduling mode
+  is shown (#174).
+- The create answer flags what OpenProject filled in (a new child's dates
+  from its parent), and the update answer echoes every field it set or
+  cleared, parent and description included (#175).
 
 Each test reads the state back from the server rather than trusting the
 tool's answer, and deletes what it created.
@@ -15,12 +21,15 @@ import re
 from typing import Any
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp.server import get_client
 from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
+    get_work_package,
     list_work_packages,
+    update_work_package,
 )
 
 pytestmark = pytest.mark.integration
@@ -134,3 +143,177 @@ async def test_no_parent_only_pages_over_top_level_work_packages(
     )
     assert _listed_ids(second) == everything[1:2]
     assert f"Showing 2-2 of {len(everything)} total" in second, second
+
+
+# --- #174: milestone dates and the scheduling mode -------------------------------
+
+
+async def _read(wp_id: int) -> dict[str, Any]:
+    return await get_client().get_work_package(wp_id)
+
+
+def _mode_line(wp: dict[str, Any]) -> str:
+    """The line the tools show for the work package's scheduling mode."""
+    manual = wp["scheduleManually"]
+    return "**Scheduling mode**: " + ("manual" if manual else "automatic")
+
+
+@pytest.fixture
+async def milestone_type(openproject_target) -> int:
+    types = await get_client().get_types(openproject_target.project_id)
+    for work_type in types["_embedded"]["elements"]:
+        if work_type.get("isMilestone"):
+            return int(work_type["id"])
+    pytest.skip("the scratch project has no milestone type")
+
+
+async def test_milestone_date_is_shown_by_get_list_and_create(
+    openproject_target, new_wp, milestone_type
+):
+    ms, created = await new_wp(
+        "milestone", type_id=milestone_type, start_date="2026-12-21"
+    )
+    stored = await _read(ms)
+    # OpenProject (14-17) stores a milestone's one date in "date".
+    assert stored.get("date") == "2026-12-21", stored
+    assert "startDate" not in stored and "dueDate" not in stored
+
+    assert "**Date**: 2026-12-21\n" in created, created
+    assert "From start_date 2026-12-21, OpenProject stored the date 2026-12-21." in (
+        created
+    )
+    assert _mode_line(stored) in created
+
+    detail = await get_work_package.fn(ms)
+    assert "**Date**: 2026-12-21\n" in detail, detail
+    assert _mode_line(stored) in detail, detail
+
+    listed = await list_work_packages.fn(
+        project_id=openproject_target.project_id,
+        type_ids=[milestone_type],
+        active_only=False,
+        page_size=100,
+    )
+    row = listed.split(f"#{ms}:", 1)[1].split("\n### ", 1)[0]
+    assert "  Date: 2026-12-21\n" in row, listed
+
+
+async def test_scheduling_mode_is_shown_for_a_task(openproject_target, new_wp):
+    task, created = await new_wp(
+        "scheduled task", start_date="2026-12-01", due_date="2026-12-04"
+    )
+    stored = await _read(task)
+    assert isinstance(stored.get("scheduleManually"), bool), stored
+    assert _mode_line(stored) in created
+    assert _mode_line(stored) in await get_work_package.fn(task)
+
+    flipped = not stored["scheduleManually"]
+    updated = await update_work_package.fn(
+        work_package_id=task, schedule_manually=flipped
+    )
+    after = await _read(task)
+    assert _mode_line(after) in updated, updated
+    if after["scheduleManually"] is flipped:
+        assert "was not applied" not in updated, updated
+    else:
+        # OpenProject 16+ keeps a work package without predecessors or
+        # children in manual scheduling (200, but unchanged); the answer
+        # says so instead of implying the switch happened.
+        assert flipped is False, after
+        assert "schedule_manually=false was not applied" in updated, updated
+
+
+async def test_milestone_create_with_two_dates_keeps_the_due_date(
+    new_wp, milestone_type
+):
+    ms, created = await new_wp(
+        "milestone two dates",
+        type_id=milestone_type,
+        start_date="2026-12-18",
+        due_date="2026-12-21",
+    )
+    stored = await _read(ms)
+    assert stored.get("date") == "2026-12-21", stored
+    assert "**Date**: 2026-12-21\n" in created
+    assert "Not kept: start_date 2026-12-18." in created, created
+
+
+async def test_milestone_update_needs_both_dates_on_the_same_day(
+    new_wp, milestone_type
+):
+    ms, _ = await new_wp(
+        "milestone update", type_id=milestone_type, due_date="2026-12-21"
+    )
+
+    # One date alone is rejected (14-17: only a type change unifies the dates);
+    # the error says why.
+    with pytest.raises(ToolError) as caught:
+        await update_work_package.fn(work_package_id=ms, start_date="2026-12-29")
+    message = str(caught.value)
+    assert message.startswith("Invalid input: "), message
+    assert f"#{ms} is a milestone" in message, message
+    assert (await _read(ms)).get("date") == "2026-12-21"
+
+    updated = await update_work_package.fn(
+        work_package_id=ms, start_date="2027-01-04", due_date="2027-01-04"
+    )
+    assert (await _read(ms)).get("date") == "2027-01-04"
+    assert "**Date**: 2027-01-04\n" in updated, updated
+    assert "OpenProject stored the date 2027-01-04." in updated
+
+
+# --- #175: what OpenProject set on create, and what an update changed ------------
+
+
+async def test_create_flags_dates_a_new_child_gets_from_its_parent(new_wp):
+    parent, _ = await new_wp("dated parent")
+    await new_wp(
+        "dated child", parent_id=parent, start_date="2026-12-07", due_date="2026-12-10"
+    )
+    parent_wp = await _read(parent)
+    child, created = await new_wp("dateless child", parent_id=parent)
+    child_wp = await _read(child)
+
+    start, due = child_wp.get("startDate"), child_wp.get("dueDate")
+    if parent_wp.get("startDate") or parent_wp.get("dueDate"):
+        # The parent took its child's dates; OpenProject (14-17) gives a new
+        # child without dates the parent's dates.
+        assert (start, due) == (parent_wp.get("startDate"), parent_wp.get("dueDate"))
+    if start or due:
+        assert "⚠️ Set by OpenProject (not requested):\n" in created, created
+        if start:
+            assert f"  - startDate: {start}\n" in created
+        if due:
+            assert f"  - dueDate: {due}\n" in created
+        assert "gets its parent's dates" in created
+    else:
+        assert "Set by OpenProject" not in created, created
+
+
+async def test_create_without_defaults_flags_nothing(new_wp):
+    _, created = await new_wp(
+        "nothing defaulted", start_date="2026-12-01", due_date="2026-12-02"
+    )
+    assert "Set by OpenProject" not in created, created
+
+
+async def test_update_echoes_parent_and_description(new_wp):
+    parent, _ = await new_wp("echo parent")
+    wp_id, _ = await new_wp("echo child", description="Initial text")
+
+    text = await update_work_package.fn(work_package_id=wp_id, parent_id=parent)
+    assert f"**Parent**: #{parent} [wp-output] echo parent\n" in text, text
+
+    text = await update_work_package.fn(
+        work_package_id=wp_id, description="New text for the description"
+    )
+    assert "**Description**: New text for the description\n" in text, text
+
+    text = await update_work_package.fn(
+        work_package_id=wp_id, clear=["description", "parent"]
+    )
+    assert "**Description**: (cleared)\n" in text, text
+    assert "**Parent**: (cleared)\n" in text, text
+    after = await _read(wp_id)
+    assert not (after.get("description") or {}).get("raw")
+    assert not (after["_links"].get("parent") or {}).get("href")

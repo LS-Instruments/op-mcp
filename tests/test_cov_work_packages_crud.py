@@ -132,7 +132,22 @@ def _in_status(work_package, status_id, title):
 
 async def test_create_sends_all_fields(monkeypatch):
     # Created already in the requested status: no follow-up update.
-    fake = _use(monkeypatch, _Client(result=_in_status(FULL_RESULT, 7, "In progress")))
+    created = _in_status(
+        dict(
+            FULL_RESULT,
+            description={"raw": "Align the optics"},
+            customField4="abc",
+            scheduleManually=True,
+        ),
+        7,
+        "In progress",
+    )
+    created["_links"].update(
+        parent={"href": "/api/v3/work_packages/50", "title": "Optics"},
+        version={"href": "/api/v3/versions/181", "title": "Release 2"},
+        assignee={"href": "/api/v3/users/3", "title": "Ada Lovelace"},
+    )
+    fake = _use(monkeypatch, _Client(result=created))
     result = await wp.create_work_package.fn(
         project_id=98,
         subject="Calibrate laser module",
@@ -165,16 +180,32 @@ async def test_create_sends_all_fields(monkeypatch):
             },
         )
     ]
+    # Every field the call set is shown as stored, and nothing is flagged.
     assert result == (
         "✅ Work package #101 created successfully!\n\n"
         "**Subject**: Calibrate laser module\n"
+        "**Project**: CS Tasks (ID: 98)\n"
         "**Type**: Task\n"
         "**Status**: In progress\n"
         "**Priority**: High\n"
         "**Assignee**: Ada Lovelace\n"
+        "**Parent**: #50 Optics\n"
+        "**Version**: Release 2 (ID: 181)\n"
         "**Start Date**: 2026-11-02\n"
         "**Due Date**: 2026-11-20\n"
+        "**Scheduling mode**: manual (relations don't move its dates)\n"
+        "**Progress**: 40%\n"
+        "**Description**: Align the optics\n"
+        "**customField4**: abc\n"
     )
+
+
+async def test_create_shows_a_requested_field_openproject_did_not_store(monkeypatch):
+    _use(monkeypatch, _Client(result={"id": 6, "subject": "Child", "_links": {}}))
+    result = await wp.create_work_package.fn(
+        project_id=1, subject="Child", type_id=2, parent_id=50
+    )
+    assert "**Parent**: none (OpenProject didn't store it)\n" in result
 
 
 async def test_create_minimal(monkeypatch):
@@ -182,6 +213,199 @@ async def test_create_minimal(monkeypatch):
     result = await wp.create_work_package.fn(project_id=1, subject="Bare", type_id=2)
     assert fake.calls == [("create", {"project": 1, "subject": "Bare", "type": 2})]
     assert result == "✅ Work package #5 created successfully!\n\n**Subject**: Bare\n"
+
+
+# --- what OpenProject set on its own on create (#175) --------------------------
+
+
+def _created_child(**fields):
+    return {
+        "id": 8328,
+        "subject": "A2 - Write spec",
+        "startDate": None,
+        "dueDate": None,
+        "scheduleManually": True,
+        "_links": {
+            "parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}
+        },
+        **fields,
+    }
+
+
+async def test_create_flags_dates_inherited_from_the_parent(monkeypatch):
+    created = _created_child(startDate="2026-12-07", dueDate="2026-12-10")
+    _use(monkeypatch, _Client(result=created))
+    result = await wp.create_work_package.fn(
+        project_id=489, subject="A2 - Write spec", type_id=1, parent_id=8325
+    )
+    assert result.endswith(
+        "**Start Date**: 2026-12-07\n"
+        "**Due Date**: 2026-12-10\n"
+        "**Scheduling mode**: manual (relations don't move its dates)\n"
+        "\n⚠️ Set by OpenProject (not requested):\n"
+        "  - startDate: 2026-12-07\n"
+        "  - dueDate: 2026-12-10\n"
+        "A new child without dates gets its parent's dates; change them with "
+        "update_work_package if they don't fit.\n"
+    )
+
+
+async def test_create_flags_only_the_date_not_requested(monkeypatch):
+    created = _created_child(startDate="2026-12-07", dueDate="2026-12-20")
+    _use(monkeypatch, _Client(result=created))
+    result = await wp.create_work_package.fn(
+        project_id=489, subject="S", type_id=1, parent_id=8325, due_date="2026-12-20"
+    )
+    assert "  - startDate: 2026-12-07\n" in result
+    assert "  - dueDate" not in result
+
+
+async def test_create_flags_links_and_a_template_description(monkeypatch):
+    created = _created_child(
+        description={"raw": "## Goal\n\nDescribe the goal here."},
+        _links={
+            "assignee": {"href": "/api/v3/users/3", "title": "Ada"},
+            "responsible": {"href": "/api/v3/users/4", "title": "Bob"},
+            "category": {"href": None},
+            "targetVersions": [{"href": "/api/v3/versions/9", "title": "R1"}],
+        },
+    )
+    _use(monkeypatch, _Client(result=created))
+    result = await wp.create_work_package.fn(project_id=1, subject="S", type_id=1)
+    assert result.endswith(
+        "\n⚠️ Set by OpenProject (not requested):\n"
+        "  - assignee: Ada (ID: 3)\n"
+        "  - responsible: Bob (ID: 4)\n"
+        "  - version: R1 (ID: 9)\n"
+        "  - description: ## Goal Describe the goal here.\n"
+    )
+
+
+async def test_create_flags_nothing_that_was_requested(monkeypatch):
+    created = _created_child(
+        startDate="2026-12-07",
+        dueDate="2026-12-10",
+        description={"raw": "Mine"},
+        _links={"assignee": {"href": "/api/v3/users/3", "title": "Ada"}},
+    )
+    _use(monkeypatch, _Client(result=created))
+    result = await wp.create_work_package.fn(
+        project_id=1,
+        subject="S",
+        type_id=1,
+        start_date="2026-12-07",
+        due_date="2026-12-10",
+        description="Mine",
+        assignee_id=3,
+    )
+    assert "⚠️" not in result
+
+
+# --- milestones: one date instead of start and due (#174) -----------------------
+
+
+def _milestone(date, **fields):
+    return {
+        "id": 8331,
+        "subject": "MS1",
+        "date": date,
+        "scheduleManually": True,
+        **fields,
+    }
+
+
+@pytest.mark.parametrize(
+    "kwargs, stored, note",
+    [
+        (
+            {"start_date": "2026-12-21"},
+            "2026-12-21",
+            "From start_date 2026-12-21, OpenProject stored the date 2026-12-21.\n",
+        ),
+        (
+            {"due_date": "2026-12-21"},
+            "2026-12-21",
+            "From due_date 2026-12-21, OpenProject stored the date 2026-12-21.\n",
+        ),
+        (
+            {"start_date": "2026-12-18", "due_date": "2026-12-21"},
+            "2026-12-21",
+            "From start_date 2026-12-18, due_date 2026-12-21, OpenProject stored "
+            "the date 2026-12-21. Not kept: start_date 2026-12-18.\n",
+        ),
+    ],
+)
+async def test_create_milestone_says_what_became_of_the_dates(
+    monkeypatch, kwargs, stored, note
+):
+    _use(monkeypatch, _Client(result=_milestone(stored)))
+    result = await wp.create_work_package.fn(
+        project_id=1, subject="MS1", type_id=2, **kwargs
+    )
+    assert f"**Date**: {stored}\n" in result
+    assert "**Start Date**" not in result and "**Due Date**" not in result
+    assert (
+        "\nℹ️ This is a milestone: it has a single date, not a start and a due "
+        "date. " + note
+    ) in result
+    assert "⚠️" not in result  # the date was requested, not set on its own
+
+
+async def test_create_milestone_without_dates_has_no_note(monkeypatch):
+    _use(monkeypatch, _Client(result=_milestone(None)))
+    result = await wp.create_work_package.fn(project_id=1, subject="MS1", type_id=2)
+    assert "ℹ️" not in result and "**Date**" not in result
+
+
+async def test_create_flags_a_milestone_date_set_by_openproject(monkeypatch):
+    _use(monkeypatch, _Client(result=_milestone("2026-12-10")))
+    result = await wp.create_work_package.fn(
+        project_id=1, subject="MS1", type_id=2, parent_id=8325
+    )
+    assert "  - date: 2026-12-10\n" in result
+
+
+async def test_update_milestone_with_equal_dates_reports_the_date(monkeypatch):
+    before = _milestone("2026-12-21")
+    _use(monkeypatch, _Client(current=before, result=_milestone("2027-01-04")))
+    result = await wp.update_work_package.fn(
+        work_package_id=8331, start_date="2027-01-04", due_date="2027-01-04"
+    )
+    assert "**Date**: 2027-01-04\n" in result
+    assert "OpenProject stored the date 2027-01-04.\n" in result
+    assert "Also changed" not in result  # the date was requested
+
+
+async def test_update_milestone_dates_rejected_explains_the_single_date(monkeypatch):
+    from openproject_mcp.api.errors import ValidationError
+
+    refusal = ValidationError(
+        422,
+        "Finish date is not on start date, although this is required for milestones.",
+    )
+    _use(
+        monkeypatch,
+        _Client(current=_milestone("2026-12-21"), update_fails_with=refusal),
+    )
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.update_work_package.fn(work_package_id=8331, start_date="2026-12-29")
+    assert str(caught.value) == (
+        "Invalid input: Failed to update work package: Finish date is not on start "
+        "date, although this is required for milestones. Work package #8331 is a "
+        "milestone, which has a single date: to change it, pass start_date and "
+        "due_date as the same day."
+    )
+
+
+async def test_update_rejection_on_a_task_has_no_milestone_hint(monkeypatch):
+    from openproject_mcp.api.errors import ValidationError
+
+    task = {"id": 5, "startDate": None, "dueDate": None, "_links": {}}
+    refusal = ValidationError(422, "Start date is invalid.")
+    _use(monkeypatch, _Client(current=task, update_fails_with=refusal))
+    with pytest.raises(ToolError) as caught:
+        await wp.update_work_package.fn(work_package_id=5, start_date="2026-12-29")
+    assert "milestone" not in str(caught.value)
 
 
 async def test_create_with_parent_sends_it_in_the_create(monkeypatch):
@@ -207,7 +431,7 @@ async def test_create_status_equal_to_the_created_one_is_not_sent(monkeypatch):
     )
     assert [call[0] for call in fake.calls] == ["create"]
     assert "status_id" not in fake.calls[0][1]
-    assert "⚠️" not in result
+    assert "status could not be set" not in result
 
 
 async def test_create_without_status_does_not_update(monkeypatch):
@@ -230,7 +454,7 @@ async def test_create_with_another_status_updates_it_with_current(monkeypatch):
     # The answer shows the work package after the status update.
     assert result.startswith("✅ Work package #101 created successfully!")
     assert "**Status**: In progress\n" in result
-    assert "⚠️" not in result
+    assert "status could not be set" not in result
 
 
 async def test_create_status_update_refused_still_succeeds_with_a_warning(
@@ -541,7 +765,7 @@ async def test_update_unassigns_with_clear(monkeypatch):
     result = await wp.update_work_package.fn(work_package_id=101, clear=["assignee"])
     assert _sent(fake) == {"assignee_id": None}
     assert result.startswith("✅ Work package #101 updated successfully!")
-    assert "**Assignee**" not in result
+    assert "**Assignee**: (cleared)\n" in result
 
 
 async def test_update_sets_the_parent(monkeypatch):
@@ -935,3 +1159,163 @@ async def test_api_failure_is_reported(monkeypatch, call, prefix):
     with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
         await call()
     assert str(caught.value) == f"Internal error: {prefix}: boom"
+
+
+# --- the update answer shows every field set or cleared (#175) -----------------
+
+
+def _stored(**fields):
+    """A work package as OpenProject returns it after an update."""
+    return {
+        "id": 8328,
+        "subject": "A2",
+        "startDate": None,
+        "dueDate": None,
+        "scheduleManually": True,
+        "_links": {"parent": {"href": None}, "assignee": {"href": None}},
+        **fields,
+    }
+
+
+async def test_update_echoes_the_new_parent(monkeypatch):
+    after = _stored(
+        _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}}
+    )
+    _use(monkeypatch, _Client(current=_stored(), result=after))
+    result = await wp.update_work_package.fn(work_package_id=8328, parent_id=8325)
+    assert "**Parent**: #8325 Phase A\n" in result
+    assert "parent:" not in result  # requested: not a side effect
+
+
+async def test_update_echoes_a_removed_parent(monkeypatch):
+    before = _stored(
+        _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}}
+    )
+    _use(monkeypatch, _Client(current=before, result=_stored()))
+    result = await wp.update_work_package.fn(work_package_id=8328, clear=["parent"])
+    assert "**Parent**: (cleared)\n" in result
+
+
+async def test_update_echoes_a_description_excerpt(monkeypatch):
+    long_text = "First line.\n\n" + "word " * 100
+    after = _stored(description={"raw": long_text})
+    _use(monkeypatch, _Client(current=_stored(), result=after))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328, description=long_text
+    )
+    line = next(x for x in result.splitlines() if x.startswith("**Description**"))
+    assert line.startswith("**Description**: First line. word word")
+    assert line.endswith("…") and len(line) <= len("**Description**: ") + 200
+
+
+async def test_update_echoes_a_cleared_description(monkeypatch):
+    before = _stored(description={"raw": "Old text"})
+    after = _stored(description={"format": "markdown", "raw": ""})
+    _use(monkeypatch, _Client(current=before, result=after))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328, clear=["description"]
+    )
+    assert "**Description**: (cleared)\n" in result
+
+
+async def test_update_does_not_show_an_untouched_description(monkeypatch):
+    after = _stored(description={"raw": "Kept"})
+    _use(monkeypatch, _Client(current=after, result=after))
+    result = await wp.update_work_package.fn(work_package_id=8328, subject="A2")
+    assert "Description" not in result
+
+
+async def test_update_echoes_cleared_dates_and_version(monkeypatch):
+    before = _stored(
+        startDate="2026-12-01",
+        dueDate="2026-12-04",
+        _links={"version": {"href": "/api/v3/versions/3", "title": "R1"}},
+    )
+    after = _stored(_links={"version": {"href": None}})
+    _use(monkeypatch, _Client(current=before, result=after))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328, clear=["start_date", "due_date", "version"]
+    )
+    assert "**Version**: (cleared)\n" in result
+    assert "**Start Date**: (cleared)\n**Due Date**: (cleared)\n" in result
+    assert "Also changed" not in result
+
+
+async def test_update_shows_only_the_date_that_was_cleared(monkeypatch):
+    before = _stored(startDate="2026-12-01", dueDate="2026-12-04")
+    after = _stored(startDate="2026-12-01")
+    _use(monkeypatch, _Client(current=before, result=after))
+    result = await wp.update_work_package.fn(work_package_id=8328, clear=["due_date"])
+    assert "**Start Date**: 2026-12-01\n**Due Date**: (cleared)\n" in result
+
+
+async def test_update_echoes_custom_fields(monkeypatch):
+    after = _stored(
+        customField4="abc",
+        _links={"customField2": {"href": "/api/v3/users/3", "title": "Ada"}},
+    )
+    _use(monkeypatch, _Client(current=_stored(), result=after))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328,
+        custom_fields={
+            "customField4": "abc",
+            "customField2": {"href": "/api/v3/users/3"},
+        },
+    )
+    assert "**customField2**: Ada (ID: 3)\n**customField4**: abc\n" in result
+
+
+async def test_update_reports_a_scheduling_mode_change_it_did_not_ask_for(
+    monkeypatch,
+):
+    after = _stored(
+        scheduleManually=False,
+        _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}},
+    )
+    _use(monkeypatch, _Client(current=_stored(), result=after))
+    result = await wp.update_work_package.fn(work_package_id=8328, parent_id=8325)
+    assert "  - scheduleManually: True → False\n" in result
+    assert "**Scheduling mode**: automatic" in result
+
+
+async def test_update_requested_scheduling_mode_is_not_a_side_effect(monkeypatch):
+    after = _stored(scheduleManually=False)
+    _use(monkeypatch, _Client(current=_stored(), result=after))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328, schedule_manually=False
+    )
+    assert "Also changed" not in result
+    assert "not applied" not in result
+
+
+async def test_update_says_when_automatic_scheduling_was_not_applied(monkeypatch):
+    # OpenProject 16+: 200, but a work package without predecessors or
+    # children stays in manual scheduling.
+    _use(monkeypatch, _Client(current=_stored(), result=_stored()))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328, schedule_manually=False
+    )
+    assert "**Scheduling mode**: manual" in result
+    assert (
+        "\n⚠️ schedule_manually=false was not applied: OpenProject kept manual "
+        "scheduling. On OpenProject 16 and later, only a work package with "
+        "predecessors or children is scheduled automatically.\n"
+    ) in result
+
+
+async def test_update_says_when_manual_scheduling_was_not_applied(monkeypatch):
+    after = _stored(scheduleManually=False)
+    _use(monkeypatch, _Client(current=after, result=after))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328, schedule_manually=True
+    )
+    assert "schedule_manually=true was not applied" in result
+
+
+def test_unrequested_changes_report_a_milestone_date():
+    before = {"date": "2026-12-21", "_links": {}}
+    after = {"date": "2026-12-28", "_links": {}}
+    assert wp._unrequested_changes(before, after, set()) == [
+        "date: 2026-12-21 → 2026-12-28"
+    ]
+    assert wp._unrequested_changes(before, after, {"dueDate"}) == []

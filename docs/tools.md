@@ -128,7 +128,10 @@ a note for the team.
 Create a work package (task, bug, feature, ...) in a project.
 
 Only project_id, subject and type_id are required; the other fields are
-left empty or at OpenProject's defaults when omitted.
+left empty or at OpenProject's defaults when omitted. The answer lists
+the fields OpenProject filled in on its own (e.g. a child created without
+dates gets its parent's dates). A milestone has a single date: give it as
+start_date or due_date (if both are given, OpenProject keeps due_date).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -280,8 +283,10 @@ assignee, dates and so on. Results are paged: offset/page_size.
 
 Update an existing work package: status, assignee, dates, progress and
 other fields. Only the fields you pass are changed; to empty a field, name
-it in clear. Fields OpenProject changes on its own as a consequence (e.g. a
-type change resetting the status) are listed in the answer.
+it in clear. The answer shows every field set or cleared; fields OpenProject
+changes on its own as a consequence (e.g. a type change resetting the
+status) are listed separately. A milestone has a single date: change it
+by passing start_date and due_date as the same day.
 
 Note:
 Whether percentage_done can be written depends on the instance's

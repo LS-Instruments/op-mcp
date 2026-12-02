@@ -51,6 +51,14 @@ def category_of(exc: BaseException) -> str:
     """The category for an exception a tool could not handle."""
     if isinstance(exc, ValidationError | ValueError):
         return INVALID_INPUT
+    # Local files, from a path the caller gave (attachments). Only these
+    # subclasses: connection errors are OSErrors too.
+    if isinstance(exc, FileNotFoundError):
+        return NOT_FOUND
+    if isinstance(exc, PermissionError):
+        return ACCESS_DENIED
+    if isinstance(exc, IsADirectoryError | NotADirectoryError):
+        return INVALID_INPUT
     if isinstance(exc, NotFound):
         return NOT_FOUND
     if isinstance(exc, AuthError):

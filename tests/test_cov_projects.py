@@ -479,10 +479,6 @@ async def test_delete_project(monkeypatch):
 
 
 async def test_delete_project_refused(monkeypatch):
-    # KNOWN PRODUCTION BUG (#139): delete_project raises its "Failed to delete
-    # project #120" ToolError inside its own try, so its `except Exception`
-    # wraps it a second time: "OpenProject error: Failed to delete project:
-    # OpenProject error: Failed to delete project #120". Left failing on purpose.
     fake = _use(monkeypatch, _Client(delete_ok=False))
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
         await pj.delete_project.fn(project_id=120)
@@ -491,10 +487,6 @@ async def test_delete_project_refused(monkeypatch):
 
 
 async def test_delete_project_failure(monkeypatch):
-    # KNOWN PRODUCTION BUG (#139): delete_project's `except` uses
-    # failure(OPENPROJECT_ERROR, ...) instead of tool_error(e, ...), so a 403
-    # is reported as "OpenProject error" rather than "Access denied" (and a
-    # 404 would not be "Not found"). Left failing on purpose.
     fake = _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(403, "Forbidden")))
     with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
         await pj.delete_project.fn(project_id=120)

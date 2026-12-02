@@ -312,11 +312,6 @@ async def test_client_errors_become_error_messages(use, call, message):
 
 
 async def test_delete_client_error_keeps_its_category(use):
-    # KNOWN FAILURE (production, #139): delete_membership's catch-all raises
-    # failure(OPENPROJECT_ERROR, ...) for every exception instead of
-    # tool_error(e, ...), so a 403 comes out as "OpenProject error" rather than
-    # "Access denied" (likewise 404 -> not "Not found", transport -> not
-    # "Connection failed"). Left failing on purpose; do not relax the category.
     use(error=OpenProjectAPIError(403, "denied"))
     with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
         await memberships.delete_membership.fn(membership_id=1)

@@ -32,6 +32,10 @@ TOOLS = Path(__file__).resolve().parent.parent / "openproject_mcp" / "tools"
         (FeatureUnavailable("too old"), te.UNAVAILABLE),
         (TransportError("refused"), te.CONNECTION_FAILED),
         (ValueError("bad date"), te.INVALID_INPUT),
+        (FileNotFoundError("no such dir"), te.NOT_FOUND),
+        (PermissionError("locked"), te.ACCESS_DENIED),
+        (IsADirectoryError("a folder"), te.INVALID_INPUT),
+        (ConnectionResetError("reset"), te.INTERNAL_ERROR),
         (KeyError("bug"), te.INTERNAL_ERROR),
     ],
 )

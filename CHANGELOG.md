@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.0](https://github.com/LS-Instruments/op-mcp/compare/v2.0.0...v1.0.0) (2026-12-02)
+## [1.0.0](https://github.com/LS-Instruments/op-mcp/compare/a3a71f482574...v1.0.0) (2026-12-02)
 
 
 ### ⚠ BREAKING CHANGES
@@ -16,12 +16,10 @@
 ### Features
 
 * **attachments:** add work package attachment tools ([a0d46cb](https://github.com/LS-Instruments/op-mcp/commit/a0d46cbd521ad8d38572036315fc4619122fab86)), closes [#13](https://github.com/LS-Instruments/op-mcp/issues/13)
-* **cli:** installable op-mcp package with one command for every transport ([5196c7f](https://github.com/LS-Instruments/op-mcp/commit/5196c7f89dfe40fd4f2783ce6ac8ab580a8f81a5))
 * **cli:** installable op-mcp package with one command for every transport ([443136b](https://github.com/LS-Instruments/op-mcp/commit/443136b26c172148321485921924e81628191b66)), closes [#48](https://github.com/LS-Instruments/op-mcp/issues/48)
 * **compat:** detect available endpoints from /api/v3/spec.json ([16ab88e](https://github.com/LS-Instruments/op-mcp/commit/16ab88e06d2c875b5a0225482152114ce1e663c9)), closes [#75](https://github.com/LS-Instruments/op-mcp/issues/75)
 * **compat:** detect the OpenProject version; clear errors for too-old servers ([e97f16a](https://github.com/LS-Instruments/op-mcp/commit/e97f16a44e170cb568f7dc71d872c5b54a3181fa)), closes [#30](https://github.com/LS-Instruments/op-mcp/issues/30)
 * **compat:** explain missing sprints when the version is hidden ([487f3e0](https://github.com/LS-Instruments/op-mcp/commit/487f3e07a5ca8f6f58f33b3635a1965ce22e8660)), closes [#30](https://github.com/LS-Instruments/op-mcp/issues/30)
-* **connection:** show the connected user's ID in check_permissions ([4f903ab](https://github.com/LS-Instruments/op-mcp/commit/4f903abb6abce128e8ba81d9f9fbe79617e1a448))
 * **connection:** show the connected user's ID in check_permissions ([2c4689a](https://github.com/LS-Instruments/op-mcp/commit/2c4689a1dcb4e776cc8d8406a417be80581a030b)), closes [#118](https://github.com/LS-Instruments/op-mcp/issues/118)
 * **memberships:** one membership list tool that shows membership IDs; role_ids only ([#141](https://github.com/LS-Instruments/op-mcp/issues/141)) ([b81eeb8](https://github.com/LS-Instruments/op-mcp/commit/b81eeb8cdb0b5d03134193fd1578f8ef60f22146))
 * **projects:** drop add_subproject and get_subprojects; no project status parameter ([#144](https://github.com/LS-Instruments/op-mcp/issues/144)) ([2a2d042](https://github.com/LS-Instruments/op-mcp/commit/2a2d04297b1b80dd0ba967e1b89454e9f16b014b))
@@ -42,7 +40,6 @@
 ### Bug Fixes
 
 * accept JSON-string args for wrapped tool inputs; flatten work-package tools ([c3dbeff](https://github.com/LS-Instruments/op-mcp/commit/c3dbeffb7672e4e9054418b7a3a195831cba41f3))
-* **attachments:** expand ~ in save_path and file_path ([64ea4e6](https://github.com/LS-Instruments/op-mcp/commit/64ea4e63b7148bc69ffbf6ef7f4dd72054e37774))
 * **attachments:** expand ~ in save_path and file_path ([c67350f](https://github.com/LS-Instruments/op-mcp/commit/c67350fb713be4e7cda1bbd9439b3b221b5eb5d1)), closes [#117](https://github.com/LS-Instruments/op-mcp/issues/117)
 * **auth:** enforce client keys on the server object, whoever runs it ([c4b7487](https://github.com/LS-Instruments/op-mcp/commit/c4b7487ca0e4299beea0e75fccd1f5b6e4c93821))
 * **auth:** enforce client keys on the server object, whoever runs it ([#133](https://github.com/LS-Instruments/op-mcp/issues/133)) ([2e4fa19](https://github.com/LS-Instruments/op-mcp/commit/2e4fa196b3d3de985865afa2ab7870ed9e58245d))
@@ -62,13 +59,9 @@
 * **projects:** list every project, report the real total, show identifiers ([240dcef](https://github.com/LS-Instruments/op-mcp/commit/240dcefd48970d7a1830c99dccafcf21400c679d)), closes [#17](https://github.com/LS-Instruments/op-mcp/issues/17)
 * **release:** draft until published, recovery on the tag, no superseded runs (review of [#51](https://github.com/LS-Instruments/op-mcp/issues/51)) ([79b634b](https://github.com/LS-Instruments/op-mcp/commit/79b634b521aa63a5f2c7a4f35bd69901454de8d6))
 * **release:** only a tag push publishes; ship the checked image (review of [#50](https://github.com/LS-Instruments/op-mcp/issues/50)) ([47f2ae7](https://github.com/LS-Instruments/op-mcp/commit/47f2ae71a7819bea885a9cfd14e03997b359e325))
-* **reports:** include the whole last day of the report range ([fc7d920](https://github.com/LS-Instruments/op-mcp/commit/fc7d920a7b7623586f6e3ecb803bbb1a79a1c811))
 * **reports:** include the whole last day of the report range ([2de648e](https://github.com/LS-Instruments/op-mcp/commit/2de648e0b25bb61ede2b8398c2ddae8aea4cf309)), closes [#90](https://github.com/LS-Instruments/op-mcp/issues/90)
-* **reports:** parse ISO-8601 time-entry hours in the weekly report ([4727bfa](https://github.com/LS-Instruments/op-mcp/commit/4727bfa20cb0151677adede75806e22ffcc13c38))
 * **reports:** parse ISO-8601 time-entry hours in the weekly report ([ce756fb](https://github.com/LS-Instruments/op-mcp/commit/ce756fbac44a35d98be553802394b455a352e2fd)), closes [#87](https://github.com/LS-Instruments/op-mcp/issues/87)
-* **reports:** read status, type, assignee and activity from _links too ([ef09990](https://github.com/LS-Instruments/op-mcp/commit/ef09990420aa1f32ec2e9a6fa6fcd35418f453e3))
 * **reports:** read status, type, assignee and activity from _links too ([7a647c5](https://github.com/LS-Instruments/op-mcp/commit/7a647c54626af7df89e9d6b044e442afcc5ee124)), closes [#89](https://github.com/LS-Instruments/op-mcp/issues/89)
-* **reports:** show "ETA: TBD", not "ETA: None", for undated work ([14316a6](https://github.com/LS-Instruments/op-mcp/commit/14316a650c3f335b1d8634d0fc84e8a72e750a00))
 * **reports:** show "ETA: TBD", not "ETA: None", for undated work ([4afeaa3](https://github.com/LS-Instruments/op-mcp/commit/4afeaa3b7e5952521b76697c25e170f69f587c1b)), closes [#91](https://github.com/LS-Instruments/op-mcp/issues/91)
 * **security:** attachment tools can't reach the server's files over HTTP/SSE ([971e521](https://github.com/LS-Instruments/op-mcp/commit/971e521a503a342a455cd1131818f4e30a142c45))
 * **security:** attachment tools can't reach the server's files over HTTP/SSE ([#137](https://github.com/LS-Instruments/op-mcp/issues/137)) ([c678d48](https://github.com/LS-Instruments/op-mcp/commit/c678d4891708793ef046c5089de6c6dbc50a3c0a))
@@ -76,7 +69,6 @@
 * **server:** keep optional parameters' type and description on Python 3.10 ([f84e9bc](https://github.com/LS-Instruments/op-mcp/commit/f84e9bc59bd742c7b1b770e6aed1b38fd99d3cde))
 * **tests:** smoke test referenced a non-existent get_work_package tool ([0228407](https://github.com/LS-Instruments/op-mcp/commit/022840790827a88136d7194f71d3a9a75501d5b4))
 * **time_entries:** make list_time_entries work against OpenProject 17 ([c3c8d30](https://github.com/LS-Instruments/op-mcp/commit/c3c8d303a40f5e04c80814f11ed626f6ee996cfc)), closes [#12](https://github.com/LS-Instruments/op-mcp/issues/12)
-* **time-entries:** show hours as a number after create and update ([9e93432](https://github.com/LS-Instruments/op-mcp/commit/9e934328cdca29cd9e5684626efc3e0693199df4))
 * **time-entries:** show hours as a number after create and update ([d31b542](https://github.com/LS-Instruments/op-mcp/commit/d31b542f2ff20cd6bfbf0beb4147831302816dd4)), closes [#94](https://github.com/LS-Instruments/op-mcp/issues/94)
 * **tools:** arguments a tool's schema rejects are 'Invalid input' too ([5f7ba3d](https://github.com/LS-Instruments/op-mcp/commit/5f7ba3d45f5bc53c3b71eb016934686d9556bc89))
 * **tools:** arguments a tool's schema rejects are 'Invalid input' too (part of [#148](https://github.com/LS-Instruments/op-mcp/issues/148)) ([c765b01](https://github.com/LS-Instruments/op-mcp/commit/c765b01633ccbeb60f1d29c818a7801ec0b3f2b0))
@@ -84,20 +76,14 @@
 * **tools:** descriptions that matched the code less than they claimed (review of [#148](https://github.com/LS-Instruments/op-mcp/issues/148)) ([a1b939d](https://github.com/LS-Instruments/op-mcp/commit/a1b939d8d904cb249bdca3278d15046ee8af06d3))
 * **tools:** no accidental outputSchema on the tools ([0ee8221](https://github.com/LS-Instruments/op-mcp/commit/0ee8221b20c943097ef6951ff978e20fd08c03ec))
 * **tools:** no accidental outputSchema on the tools ([#147](https://github.com/LS-Instruments/op-mcp/issues/147)) ([f287eb0](https://github.com/LS-Instruments/op-mcp/commit/f287eb05e242854c70494e37d95e360cbb594d85))
-* **versions:** send create_version's due_date as endDate ([5ca0e85](https://github.com/LS-Instruments/op-mcp/commit/5ca0e85b5250eaefd5594a805ca90e67385eca7a))
 * **versions:** send create_version's due_date as endDate ([c630564](https://github.com/LS-Instruments/op-mcp/commit/c63056485f45a965ecff684754d842dd61f26d71)), closes [#88](https://github.com/LS-Instruments/op-mcp/issues/88)
 * **weekly_reports:** load every work package; drop a relations fetch that never worked ([ab13580](https://github.com/LS-Instruments/op-mcp/commit/ab13580ab27163dc32b97fb5e1442f47968fe7ab))
 * **work_packages:** gracefully handle read-only percentage_done; add smoke + retry tests ([5151486](https://github.com/LS-Instruments/op-mcp/commit/5151486d44f2c65870676208a5d98083b3232d8a))
-* **work-packages:** check both percentage bounds against 0-100 ([a59818e](https://github.com/LS-Instruments/op-mcp/commit/a59818e6f552886ece0e3e052b0560c11f022f4f))
 * **work-packages:** check both percentage bounds against 0-100 ([8341120](https://github.com/LS-Instruments/op-mcp/commit/8341120902a657b14b2f2b74a837b07af2a35ada)), closes [#92](https://github.com/LS-Instruments/op-mcp/issues/92)
 * **work-packages:** create_work_package's status_id is applied ([#143](https://github.com/LS-Instruments/op-mcp/issues/143)) ([3a46178](https://github.com/LS-Instruments/op-mcp/commit/3a46178df532459279e29a4b305037c4c8f3c680))
-* **work-packages:** overdue means due before today; open-ended date ranges ([6b1b7d6](https://github.com/LS-Instruments/op-mcp/commit/6b1b7d6397128f889613c076dc88456f758731fe))
 * **work-packages:** overdue means due before today; open-ended date ranges ([9d2e2c6](https://github.com/LS-Instruments/op-mcp/commit/9d2e2c65c2c7493d3a2a08290f127aeee772a2b3)), closes [#95](https://github.com/LS-Instruments/op-mcp/issues/95)
-* **work-packages:** say when the overdue and due-soon lists are cut ([4c868c5](https://github.com/LS-Instruments/op-mcp/commit/4c868c51a249fc087e50e0524cc83bd84cf8574a))
 * **work-packages:** say when the overdue and due-soon lists are cut ([6555614](https://github.com/LS-Instruments/op-mcp/commit/655561486dfb76ddc8a4ecd3d25af7a22099c22a)), closes [#121](https://github.com/LS-Instruments/op-mcp/issues/121)
-* **work-packages:** show activity change details as text ([2672699](https://github.com/LS-Instruments/op-mcp/commit/2672699258d4b672ef2eab3453dafcff591eca2a))
 * **work-packages:** show activity change details as text ([a36ecbd](https://github.com/LS-Instruments/op-mcp/commit/a36ecbd9823fb37c44ec747105d73326fb1a0596)), closes [#93](https://github.com/LS-Instruments/op-mcp/issues/93)
-* **work-packages:** sort the shortcut lists on the server, before paging ([798ab0e](https://github.com/LS-Instruments/op-mcp/commit/798ab0e09cfe131ffaf55adbd45a5f22cbfe5b6b))
 * **work-packages:** sort the shortcut lists on the server, before paging ([242f4b9](https://github.com/LS-Instruments/op-mcp/commit/242f4b90bee99f7f9304723463765e0286fb1c4e)), closes [#124](https://github.com/LS-Instruments/op-mcp/issues/124)
 
 

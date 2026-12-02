@@ -1,6 +1,6 @@
 # Claude Code Testing Guide - FastMCP OpenProject
 
-> **Current setup:** the server is now the `op-mcp` command; see the [README](README.md#connecting-an-mcp-client-claude-code-claude-desktop) for MCP client configs. The `openproject-mcp-fastmcp.py` configs below still work but are deprecated (#48).
+> **Current setup:** the server is now the `op-mcp` command; see the [README](README.md#connecting-an-mcp-client-claude-code-claude-desktop) for MCP client configs. The `openproject-mcp-fastmcp.py` script the configs below use was removed in the first release (#52); the configs no longer work as written.
 
 ## Quick Setup (5 phút)
 

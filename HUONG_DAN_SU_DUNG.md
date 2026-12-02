@@ -1,5 +1,7 @@
 # Hướng Dẫn Sử Dụng OpenProject MCP - Tiếng Việt
 
+> **Outdated:** this guide predates the `op-mcp` command. The `openproject-mcp-fastmcp.py` script it uses was removed in the first release (#52). See the [README](README.md) for installation and MCP client configuration.
+
 **Dành cho**: 12 thành viên team Promete
 **Phiên bản**: 2.0 (FastMCP)
 **Ngày cập nhật**: 2 tháng 12, 2025

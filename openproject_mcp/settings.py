@@ -3,7 +3,7 @@
 Read from the environment and from one ``.env`` file; real environment
 variables win over the file. Which file: by default ``.env`` in the current
 directory; ``use_env_file()`` picks another one, or none (``op-mcp
---env-file`` and the deprecated scripts use it). Exactly one file is read,
+--env-file`` uses it). Exactly one file is read,
 never the named file plus the current directory's. Variable names are
 unchanged: OPENPROJECT_URL, OPENPROJECT_API_KEY, OPENPROJECT_PROXY, LOG_LEVEL.
 

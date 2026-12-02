@@ -138,3 +138,10 @@ try:
 except ImportError as e:
     logger.warning(f"⚠️  Some tool modules failed to import: {e}")
     raise
+
+# Loaded by file path rather than imported (`fastmcp run|dev|inspect
+# openproject_mcp/server.py:mcp`, FastMCP Cloud's entrypoint), this file runs
+# as a second module with its own, empty `mcp`: the tool modules above
+# register on the package's instance. Serve that one.
+if __name__ != "openproject_mcp.server":
+    mcp = importlib.import_module("openproject_mcp.server").mcp

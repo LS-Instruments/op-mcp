@@ -1,17 +1,18 @@
 name: openproject-mcp
 version: 1.0.0
-description: OpenProject MCP Server for internal use - 40 tools for project management
+description: OpenProject MCP server (op-mcp)
 runtime: python3.10
 
-# Entry point for SSE transport
-entry_point: openproject-mcp-sse.py
+# Entry point: the server object (loading this file by path works; see the end
+# of openproject_mcp/server.py). FastMCP Cloud runs it itself, so op-mcp's
+# MCP_API_KEYS check does not apply there: use FastMCP Cloud's authentication.
+entry_point: openproject_mcp/server.py:mcp
 
 # Environment variables (configure on FastMCP Cloud dashboard)
 env:
   - OPENPROJECT_URL
   - OPENPROJECT_API_KEY
   - OPENPROJECT_PROXY  # Optional
-  - MCP_API_KEYS  # Required: client keys key1:Name1,key2:Name2 (see openproject_mcp/auth.py)
   - LOG_LEVEL  # Optional, default: INFO
   - TEST_CONNECTION_ON_STARTUP  # Optional, default: false
 
@@ -36,7 +37,6 @@ scaling:
 # Files to include in deployment
 include:
   - openproject_mcp/**/*.py
-  - openproject-mcp-sse.py
   - pyproject.toml
   - README.md
   - HUONG_DAN_SU_DUNG.md
@@ -55,8 +55,6 @@ exclude:
   - data/**
   - logs/**
   - certs/**
-  - openproject-mcp-http.py
-  - openproject-mcp-fastmcp.py  # stdio version, not needed for cloud
   - test_*.py
   - *.md  # Exclude other MD files except README and HUONG_DAN
 

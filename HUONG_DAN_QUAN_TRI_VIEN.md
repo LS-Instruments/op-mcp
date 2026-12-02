@@ -1,5 +1,7 @@
 # 📚 Hướng Dẫn Quản Trị Viên - OpenProject MCP Server
 
+> **Outdated:** this guide predates the `op-mcp` command. The `openproject-mcp-fastmcp.py` script it uses was removed in the first release (#52). See the [README](README.md) for installation and MCP client configuration.
+
 > **Dành cho:** Quản trị viên, Team Leader, Project Manager
 > **Mục đích:** Quản lý công việc và tự động hóa quy trình làm việc bằng AI Claude Desktop
 

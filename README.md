@@ -117,7 +117,7 @@ op-mcp --transport http
 
 Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport is a local process and needs no keys.
 
-**The old entry scripts** (`openproject-mcp-fastmcp.py`, `openproject-mcp-http.py`, `openproject-mcp-sse.py`) still work, so existing configurations keep running (they read the `.env` next to them, as before), but they are deprecated: switch to `op-mcp`. They will be removed with the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)).
+**Coming from the old entry scripts?** `openproject-mcp-fastmcp.py`, `openproject-mcp-http.py` and `openproject-mcp-sse.py` were removed in the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)). Replace `python openproject-mcp-fastmcp.py` with `op-mcp` (see [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) for client configs), `python openproject-mcp-http.py` with `op-mcp --transport http`, and `python openproject-mcp-sse.py` with `op-mcp --transport sse`. They read the `.env` next to the script; `op-mcp` reads the one in the current directory, or pass `--env-file /path/to/.env`.
 
 The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](https://github.com/LS-Instruments/op-mcp/blob/main/CONTRIBUTING.md#code-layout) describes its layout.
 
@@ -208,11 +208,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
 
 **Quick Start:**
 
-1. **Ensure you have the SSE entry point:**
-   ```bash
-   # The project includes openproject-mcp-sse.py for cloud deployment
-   ls openproject-mcp-sse.py
-   ```
+1. **The entry point** is the server object, `openproject_mcp/server.py:mcp` (`fastmcp inspect openproject_mcp/server.py:mcp` lists its tools).
 
 2. **Create/update .fastmcp.yaml config:**
    ```yaml
@@ -220,7 +216,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
    version: "1.0.0"
    description: "OpenProject MCP Server for Claude Desktop"
 
-   entry_point: openproject-mcp-sse.py
+   entry_point: openproject_mcp/server.py:mcp
 
    runtime:
      python_version: "3.11"
@@ -229,7 +225,6 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
      - OPENPROJECT_URL
      - OPENPROJECT_API_KEY
      - OPENPROJECT_PROXY
-     - MCP_API_KEYS
    ```
 
 3. **Deploy to FastMCP Cloud:**
@@ -248,7 +243,8 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
    - `OPENPROJECT_URL`: Your OpenProject instance URL
    - `OPENPROJECT_API_KEY`: Your API key
    - `OPENPROJECT_PROXY`: (Optional) Proxy URL if needed
-   - `MCP_API_KEYS`: Client keys, `key1:Name1,key2:Name2` (required; see "Authentication on the network transports" above)
+
+   **Authentication:** FastMCP Cloud runs the server object itself, so `op-mcp`'s client keys (`MCP_API_KEYS`) do not apply there. Protect the deployment with FastMCP Cloud's own authentication.
 
 5. **Users connect via Claude Desktop** with SSE transport:
    ```json
@@ -256,8 +252,7 @@ Deploy to FastMCP Cloud for centralized access across your organization. This el
      "mcpServers": {
        "openproject": {
          "url": "https://mcp.fastmcp.com/sse/openproject-mcp",
-         "transport": "sse",
-         "headers": { "Authorization": "Bearer <your client key>" }
+         "transport": "sse"
        }
      }
    }

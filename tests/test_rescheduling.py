@@ -1,0 +1,474 @@
+"""Rescheduling side effects (openproject_mcp/services/rescheduling.py, #176). Network-free.
+
+A fake OpenProject holds work packages and relations, answers the three
+queries the module makes (work packages by ``id``, by ``parent``, relations
+``involved``), and is changed between ``watch`` and ``report`` the way
+OpenProject would reschedule.
+"""
+
+import json
+from urllib.parse import unquote
+
+import pytest
+
+from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.services import relations as relation_queries
+from openproject_mcp.services import rescheduling
+from openproject_mcp.services.rescheduling import (
+    Change,
+    ScheduleState,
+    describe,
+    format_report,
+)
+from openproject_mcp.tools import relations as relation_tools
+from openproject_mcp.tools import work_packages as wp_tools
+
+
+def _wp(wp_id, subject, start=None, due=None, parent=None, manual=False, date=None):
+    wp = {
+        "id": wp_id,
+        "subject": subject,
+        "startDate": start,
+        "dueDate": due,
+        "scheduleManually": manual,
+        "_links": {
+            "parent": {"href": f"/api/v3/work_packages/{parent}" if parent else None}
+        },
+    }
+    if date is not None:
+        wp["date"] = date
+    return wp
+
+
+def _rel(rel_id, from_id, kind, to_id):
+    return {
+        "id": rel_id,
+        "type": kind,
+        "_links": {
+            "from": {"href": f"/api/v3/work_packages/{from_id}", "title": "x"},
+            "to": {"href": f"/api/v3/work_packages/{to_id}", "title": "y"},
+        },
+    }
+
+
+class FakeOpenProject:
+    """Work packages and relations, queried like OpenProject 17.9 does."""
+
+    def __init__(self, work_packages, relations=()):
+        self.wps = {wp["id"]: wp for wp in work_packages}
+        self.relations = list(relations)
+        self.requests = []
+        self.fail = None
+
+    def _filters(self, filters):
+        out = {}
+        for f in json.loads(unquote(filters)):
+            ((name, spec),) = f.items()
+            out[name] = [int(v) for v in spec["values"] if v.isdigit()]
+        return out
+
+    async def get_work_packages(self, filters=None, offset=None, page_size=None):
+        self.requests.append(("work_packages", filters))
+        if self.fail:
+            raise self.fail
+        f = self._filters(filters)
+        if "id" in f:
+            if any(i not in self.wps for i in f["id"]):
+                raise OpenProjectAPIError(400, "Id filter has invalid values.")
+            found = [self.wps[i] for i in f["id"]]
+        else:
+            found = [
+                wp
+                for wp in self.wps.values()
+                if rescheduling._parent_id(wp) in f["parent"]
+            ]
+        size = page_size or 20
+        page = offset or 1
+        window = found[(page - 1) * size : page * size]
+        return {"total": len(found), "_embedded": {"elements": window}}
+
+    async def get_work_package(self, wp_id):
+        self.requests.append(("work_package", wp_id))
+        if wp_id not in self.wps:
+            raise OpenProjectAPIError(404, "not found")
+        return self.wps[wp_id]
+
+    async def list_work_package_relations(self, filters):
+        self.requests.append(("relations", filters))
+        involved = set(self._filters(filters)["involved"])
+        found = [
+            r
+            for r in self.relations
+            if {relation_queries.end(r, "from")[0], relation_queries.end(r, "to")[0]}
+            & involved
+        ]
+        return {"_embedded": {"elements": found}}
+
+    async def get_work_package_relation(self, relation_id):
+        for rel in self.relations:
+            if rel["id"] == relation_id:
+                return rel
+        raise OpenProjectAPIError(404, "not found")
+
+    def move(self, wp_id, **changes):
+        self.wps[wp_id] = dict(self.wps[wp_id], **changes)
+
+
+def chain():
+    """A -> B -> C (follows), C's parent P, P's other child D, B's child K,
+    and an unrelated X that only relates to A."""
+    return FakeOpenProject(
+        [
+            _wp(1, "A", "2027-01-04", "2027-01-08", manual=True),
+            _wp(2, "B", "2027-01-11", "2027-01-13"),
+            _wp(3, "C", "2027-01-14", "2027-01-20", parent=5),
+            _wp(4, "K", "2027-01-11", "2027-01-12", parent=2),
+            _wp(5, "P", "2027-01-14", "2027-01-25"),
+            _wp(6, "D", "2027-01-21", "2027-01-25", parent=5),
+            _wp(7, "X", "2026-12-01", "2026-12-02"),
+            _wp(8, "M", parent=None, date="2027-01-21"),
+        ],
+        [
+            _rel(10, 2, "follows", 1),
+            _rel(11, 2, "precedes", 3),  # C follows B, in the other form
+            _rel(12, 1, "relates", 7),
+            _rel(13, 8, "follows", 3),
+        ],
+    )
+
+
+async def test_watch_follows_successors_hierarchy_but_not_siblings():
+    op = chain()
+    watched = await rescheduling.watch(op, [1])
+    assert watched.error is None and watched.complete
+    # A, its successors B and C (and C's successor M), B's child K, C's
+    # parent P. Not P's other child D, nor X (only "relates").
+    assert set(watched.before) == {1, 2, 3, 4, 5, 8}
+
+
+async def test_watch_from_a_new_parent_goes_up_not_down():
+    op = chain()
+    watched = await rescheduling.watch(op, [], new_parents=[5])
+    assert set(watched.before) == {5}
+
+
+async def test_report_lists_what_changed_with_before_and_after():
+    op = chain()
+    watched = await rescheduling.watch(op, [1])
+    op.move(1, startDate="2027-02-01", dueDate="2027-02-05")
+    op.move(2, startDate="2027-02-08", dueDate="2027-02-10")
+    op.move(3, startDate="2027-02-11", dueDate="2027-02-17", scheduleManually=True)
+    op.move(8, date="2027-02-18")
+
+    text = await rescheduling.report(op, watched, exclude=[1])
+
+    assert text == (
+        "\n🔁 OpenProject also rescheduled 3 other work packages:\n"
+        "  - #2 B: startDate 2027-01-11 → 2027-02-08, dueDate 2027-01-13 → 2027-02-10\n"
+        "  - #3 C: startDate 2027-01-14 → 2027-02-11, dueDate 2027-01-20 → "
+        "2027-02-17, scheduling automatic → manual\n"
+        "  - #8 M: date 2027-01-21 → 2027-02-18\n"
+    )
+
+
+async def test_report_skips_deleted_work_packages():
+    op = chain()
+    watched = await rescheduling.watch(op, [2])
+    del op.wps[2], op.wps[4]  # B deleted with its child K
+    op.move(3, scheduleManually=True)
+
+    text = await rescheduling.report(op, watched, exclude=[2])
+
+    assert "  - #3 C: scheduling automatic → manual\n" in text
+    assert "#4" not in text
+    # The id filter was rejected for the missing ones: read one by one.
+    assert ("work_package", 4) in op.requests
+
+
+async def test_report_nothing_changed():
+    op = chain()
+    watched = await rescheduling.watch(op, [1])
+    text = await rescheduling.report(op, watched, exclude=[1])
+    assert text == (
+        "\nNo other work packages were rescheduled (5 related work packages checked).\n"
+    )
+
+
+async def test_report_nothing_related():
+    op = chain()
+    watched = await rescheduling.watch(op, [7])
+    assert set(watched.before) == {7}
+    text = await rescheduling.report(op, watched, exclude=[7])
+    assert "none depend on it" in text
+
+
+async def test_report_without_watch_is_empty():
+    assert await rescheduling.report(chain(), None) == ""
+
+
+async def test_limit_on_work_packages_is_reported(monkeypatch):
+    monkeypatch.setattr(rescheduling, "MAX_WORK_PACKAGES", 3)
+    op = chain()
+    watched = await rescheduling.watch(op, [1])
+    assert not watched.complete
+    assert len(watched.before) <= 3
+    text = await rescheduling.report(op, watched)
+    assert "stopped at its limit of 3 work packages" in text
+
+
+async def test_limit_on_rounds_is_reported(monkeypatch):
+    monkeypatch.setattr(rescheduling, "MAX_ROUNDS", 1)
+    op = chain()
+    watched = await rescheduling.watch(op, [1])
+    assert not watched.complete
+    op.move(2, startDate="2027-03-01")
+    text = await rescheduling.report(op, watched)
+    assert "  - #2 B: startDate 2027-01-11 → 2027-03-01\n" in text
+    assert "1 steps along the dependencies" in text
+
+
+async def test_children_are_paged_and_capped(monkeypatch):
+    monkeypatch.setattr(rescheduling, "PAGE_SIZE", 2)
+    kids = [_wp(100 + i, f"kid {i}", parent=1) for i in range(5)]
+    op = FakeOpenProject([_wp(1, "parent"), *kids])
+    found, complete = await rescheduling.children(op, [1], limit=10)
+    assert complete and [k["id"] for k in found] == [100, 101, 102, 103, 104]
+    found, complete = await rescheduling.children(op, [1], limit=3)
+    assert not complete and len(found) == 3
+    found, complete = await rescheduling.children(op, [1], limit=5)
+    assert complete and len(found) == 5
+
+
+async def test_children_when_the_server_sends_smaller_pages(monkeypatch):
+    """The server caps pageSize at its maximum page size (a setting): count
+    what came back, not what was asked for (#182 review)."""
+
+    class Capped(FakeOpenProject):
+        async def get_work_packages(self, filters=None, offset=None, page_size=None):
+            return await super().get_work_packages(filters, offset, min(page_size, 2))
+
+    kids = [_wp(100 + i, f"kid {i}", parent=1) for i in range(5)]
+    op = Capped([_wp(1, "parent"), *kids])
+    found, complete = await rescheduling.children(op, [1], limit=10)
+    assert complete and [k["id"] for k in found] == [100, 101, 102, 103, 104]
+
+
+async def test_a_round_reads_children_and_relations_at_once():
+    """Within a round, the children and the relations are read concurrently:
+    the children's request waits here until the relations' one has started."""
+    import asyncio
+
+    class Concurrent(FakeOpenProject):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.relations_started = asyncio.Event()
+
+        async def get_work_packages(self, filters=None, offset=None, page_size=None):
+            if '"parent"' in unquote(filters):
+                await asyncio.wait_for(self.relations_started.wait(), 1)
+            return await super().get_work_packages(filters, offset, page_size)
+
+        async def list_work_package_relations(self, filters):
+            self.relations_started.set()
+            await asyncio.sleep(0)
+            return await super().list_work_package_relations(filters)
+
+    watched = await rescheduling.watch(
+        Concurrent(chain().wps.values(), chain().relations), [1]
+    )
+    assert watched.error is None and {1, 2, 3} <= set(watched.before)
+
+
+async def test_watch_update_does_not_read_the_work_package_again():
+    op = chain()
+    current = op.wps[7]
+    watched = await rescheduling.watch_update(
+        op, 7, {"startDate": "2027-01-01"}, current
+    )
+    assert watched is not None and set(watched.before) == {7}
+    # Its children and relations only: X is neither fetched by ID nor alone.
+    assert [kind for kind, _ in op.requests] == ["work_packages", "relations"]
+    assert all(
+        '"id"' not in unquote(f) for kind, f in op.requests if kind == "work_packages"
+    )
+
+
+async def test_a_failed_read_before_writing_is_a_warning():
+    op = chain()
+    op.fail = OpenProjectAPIError(500, "boom")
+    watched = await rescheduling.watch(op, [1])
+    assert watched.error == "boom"
+    text = await rescheduling.report(op, watched)
+    assert text == (
+        "\n⚠️ Could not check whether OpenProject rescheduled other work "
+        "packages (boom).\n"
+    )
+
+
+async def test_a_failed_read_after_writing_is_a_warning():
+    op = chain()
+    watched = await rescheduling.watch(op, [1])
+    op.fail = RuntimeError("gone")
+    assert "Could not check" in await rescheduling.report(op, watched)
+
+
+async def test_fetch_skips_hidden_and_raises_other_errors():
+    class Hidden(FakeOpenProject):
+        async def get_work_package(self, wp_id):
+            raise OpenProjectAPIError(403 if wp_id == 9 else 500, "no")
+
+    op = Hidden([_wp(1, "A")])
+    with pytest.raises(OpenProjectAPIError):
+        await rescheduling.fetch(op, [1, 2])  # 2: a 500 when read alone
+    assert await rescheduling.fetch(Hidden([_wp(1, "A")]), [9]) == {}
+
+
+async def test_watch_update_only_for_scheduling_fields():
+    op = chain()
+    assert await rescheduling.watch_update(op, 3, {"subject": "x"}) is None
+    watched = await rescheduling.watch_update(op, 3, {"startDate": "2027-01-01"})
+    assert watched is not None and {3, 5, 8} <= set(watched.before)
+    watched = await rescheduling.watch_update(op, 4, {"parent_id": 7})
+    assert watched is not None and {4, 2, 7} <= set(watched.before)
+    watched = await rescheduling.watch_update(op, 4, {"parent_id": None})
+    assert watched is not None and 7 not in watched.before
+
+
+async def test_watch_relation_watches_the_successor():
+    op = chain()
+    follows = await rescheduling.watch_relation(op, "follows", 7, 6)
+    precedes = await rescheduling.watch_relation(op, "precedes", 6, 7)
+    assert follows is not None and set(follows.before) == {7}
+    assert precedes is not None and set(precedes.before) == {7}
+    assert await rescheduling.watch_relation(op, "blocks", 7, 6) is None
+
+
+async def test_watch_existing_relation():
+    op = chain()
+    watched = await rescheduling.watch_existing_relation(op, 11)
+    assert watched is not None and 3 in watched.before
+    assert await rescheduling.watch_existing_relation(op, 12) is None
+    missing = await rescheduling.watch_existing_relation(op, 99)
+    assert missing is not None and missing.error == "not found"
+
+
+def test_describe_and_format():
+    before = ScheduleState("A", None, None, None, None)
+    after = ScheduleState("A", "2027-01-01", None, None, True)
+    assert describe(before, after) == (
+        "startDate none → 2027-01-01, scheduling unknown → manual"
+    )
+    assert describe(after, after) == ""
+    one = format_report([Change(1, before, after)], checked=1, complete=True)
+    assert one.startswith("\n🔁 OpenProject also rescheduled 1 other work package:\n")
+    none = format_report([], checked=1, complete=False)
+    assert "(1 related work package checked)" in none
+    assert "stopped at its limit" in none
+
+
+def test_successor_and_predecessor():
+    assert relation_queries.successor(_rel(1, 2, "follows", 3)) == 2
+    assert relation_queries.predecessor(_rel(1, 2, "follows", 3)) == 3
+    assert relation_queries.successor(_rel(1, 2, "precedes", 3)) == 3
+    assert relation_queries.predecessor(_rel(1, 2, "precedes", 3)) == 2
+    assert relation_queries.successor(_rel(1, 2, "relates", 3)) is None
+    assert relation_queries.predecessor(_rel(1, 2, "blocks", 3)) is None
+    assert relation_queries.involving_any([1, 2]) == [
+        {"involved": {"operator": "=", "values": ["1", "2"]}}
+    ]
+
+
+# --- the tools ----------------------------------------------------------------
+
+
+class ToolFake(FakeOpenProject):
+    """Also the write calls the tools make, applying OpenProject's rescheduling."""
+
+    def __init__(self, *args, on_write=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.on_write = on_write or (lambda: None)
+
+    async def create_work_package_relation(self, data):
+        self.on_write()
+        return {"id": 50, "type": data["type"]}
+
+    async def update_work_package_relation(self, relation_id, data):
+        self.on_write()
+        return {"id": relation_id, "type": "follows", "lag": data.get("lag")}
+
+    async def delete_work_package_relation(self, relation_id):
+        self.on_write()
+        return True
+
+    async def update_work_package(self, wp_id, data, current=None):
+        self.on_write()
+        return dict(self.wps[wp_id], id=wp_id)
+
+    async def delete_work_package(self, wp_id):
+        self.on_write()
+        del self.wps[wp_id]
+        return True
+
+
+def _tool_fake(monkeypatch, on_write):
+    op = chain()
+    fake = ToolFake(list(op.wps.values()), op.relations)
+    fake.on_write = lambda: on_write(fake)
+    monkeypatch.setattr(relation_tools, "get_client", lambda: fake)
+    monkeypatch.setattr(wp_tools, "get_client", lambda: fake)
+    return fake
+
+
+async def test_relation_tools_report_rescheduling(monkeypatch):
+    _tool_fake(monkeypatch, lambda op: op.move(7, startDate="2027-01-11"))
+    created = await relation_tools.create_work_package_relation.fn(
+        from_id=7, to_id=1, type="follows"
+    )
+    assert created.endswith(
+        "\n\n🔁 OpenProject also rescheduled 1 other work package:\n"
+        "  - #7 X: startDate 2026-12-01 → 2027-01-11\n"
+    )
+
+    _tool_fake(monkeypatch, lambda op: op.move(2, scheduleManually=True))
+    deleted = await relation_tools.delete_work_package_relation.fn(relation_id=10)
+    assert deleted.startswith("✅ Relation #10 deleted successfully\n\n🔁")
+    assert "  - #2 B: scheduling automatic → manual\n" in deleted
+
+    _tool_fake(monkeypatch, lambda op: op.move(3, startDate="2027-01-15"))
+    updated = await relation_tools.update_work_package_relation.fn(
+        relation_id=11, lag=1
+    )
+    assert "  - #3 C: startDate 2027-01-14 → 2027-01-15\n" in updated
+
+    _tool_fake(monkeypatch, lambda op: None)
+    relates = await relation_tools.create_work_package_relation.fn(
+        from_id=7, to_id=1, type="relates"
+    )
+    assert "rescheduled" not in relates
+
+
+async def test_work_package_tools_report_rescheduling(monkeypatch):
+    def move_chain(op):
+        op.move(1, startDate="2027-02-01", dueDate="2027-02-05")
+        op.move(2, startDate="2027-02-08", dueDate="2027-02-10")
+
+    _tool_fake(monkeypatch, move_chain)
+    updated = await wp_tools.update_work_package.fn(
+        work_package_id=1, start_date="2027-02-01", due_date="2027-02-05"
+    )
+    assert updated.endswith(
+        "\n🔁 OpenProject also rescheduled 1 other work package:\n"
+        "  - #2 B: startDate 2027-01-11 → 2027-02-08, dueDate 2027-01-13 → 2027-02-10\n"
+    )
+
+    _tool_fake(monkeypatch, lambda op: op.move(3, scheduleManually=True))
+    deleted = await wp_tools.delete_work_package.fn(work_package_id=8)
+    assert "#8" not in deleted.split("\n", 1)[1]
+
+    def lose_predecessor(op):
+        op.move(3, scheduleManually=True)
+
+    _tool_fake(monkeypatch, lose_predecessor)
+    deleted = await wp_tools.delete_work_package.fn(work_package_id=2)
+    assert deleted.startswith("✅ Work package #2 deleted successfully\n")
+    assert "  - #3 C: scheduling automatic → manual\n" in deleted

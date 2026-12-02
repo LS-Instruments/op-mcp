@@ -147,6 +147,55 @@ async def test_list_relation_without_embedded_parts(use):
     assert "From:" not in text and "Lag:" not in text and "Description:" not in text
 
 
+# What GET /relations returns on OpenProject 17.9: the work packages are only
+# linked, not embedded, and "A precedes B" is stored as "B follows A" (#172).
+LINKED_RELATION = {
+    "_type": "Relation",
+    "id": 10,
+    "type": "follows",
+    "lag": 0,
+    "_links": {
+        "self": {"href": "/api/v3/relations/10"},
+        "from": {"href": "/api/v3/work_packages/40", "title": "Assemble"},
+        "to": {"href": "/api/v3/work_packages/39", "title": "Order parts"},
+    },
+}
+
+
+async def test_list_shows_linked_work_packages(use):
+    """The relation list doesn't embed from/to: read them from the links (#172)."""
+    use(response={"_embedded": {"elements": [LINKED_RELATION]}})
+
+    text = await relations.list_work_package_relations.fn(work_package_id=39)
+
+    assert "Type: follows" in text
+    assert "  From: Assemble (#40)\n" in text
+    assert "  To: Order parts (#39)\n" in text
+
+
+async def test_get_and_create_show_linked_work_packages(use):
+    use(response=LINKED_RELATION)
+    got = await relations.get_work_package_relation.fn(relation_id=10)
+    created = await relations.create_work_package_relation.fn(
+        from_id=39, to_id=40, type="relates"
+    )
+    for text in (got, created):
+        assert "**From**: Assemble (#40)" in text
+        assert "**To**: Order parts (#39)" in text
+
+
+async def test_link_without_title_shows_unknown(use):
+    rel = {
+        "id": 4,
+        "type": "relates",
+        "_links": {"from": {"href": "/api/v3/work_packages/7"}},
+    }
+    use(response={"_embedded": {"elements": [rel]}})
+    text = await relations.list_work_package_relations.fn(work_package_id=7)
+    assert "  From: Unknown (#7)\n" in text
+    assert "To:" not in text
+
+
 @pytest.mark.parametrize("response", [{}, {"_embedded": {"elements": []}}])
 async def test_list_empty(use, response):
     use(response=response)
@@ -200,7 +249,10 @@ async def test_update_sends_given_fields(use, kwargs, sent):
 
     text = await relations.update_work_package_relation.fn(relation_id=77, **kwargs)
 
-    assert fake.calls == [("update", 77, sent)]
+    # A new lag can reschedule: the relation is read first to find its
+    # successor (#176); this one has none to watch (no links).
+    read_first = [("get", 77)] if "lag" in kwargs else []
+    assert fake.calls == [*read_first, ("update", 77, sent)]
     assert text.startswith("✅")
     assert "Relation #77 updated" in text
     assert "**Type**: follows" in text
@@ -222,7 +274,7 @@ async def test_update_without_fields_is_rejected_before_calling(use):
 async def test_delete(use):
     fake = use(response=True)
     text = await relations.delete_work_package_relation.fn(relation_id=12)
-    assert fake.calls == [("delete", 12)]
+    assert fake.calls == [("get", 12), ("delete", 12)]
     assert text.startswith("✅")
     assert "#12" in text
 
@@ -236,7 +288,7 @@ async def test_delete_refused(use):
     fake = use(response=False)
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
         await relations.delete_work_package_relation.fn(relation_id=12)
-    assert fake.calls == [("delete", 12)]
+    assert fake.calls == [("get", 12), ("delete", 12)]
     assert str(caught.value) == "OpenProject error: Failed to delete relation #12"
 
 

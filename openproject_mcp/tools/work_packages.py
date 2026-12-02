@@ -19,6 +19,7 @@ from openproject_mcp.params import (
     as_list,
 )
 from openproject_mcp.server import get_client, mcp
+from openproject_mcp.services import deletion, rescheduling
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -836,6 +837,9 @@ async def update_work_package(
         # reporting fields OpenProject changed on its own (see _unrequested_changes).
         current = await client.get_work_package(work_package_id)
         requested_keys = set(data)
+        knock_on = await rescheduling.watch_update(
+            client, work_package_id, data, current
+        )
 
         readonly_note = ""
         try:
@@ -873,7 +877,10 @@ async def update_work_package(
                 "skipped; the other fields were updated."
             )
 
-        return _update_answer(current, result, data, requested_keys, readonly_note)
+        text = _update_answer(current, result, data, requested_keys, readonly_note)
+        # Other work packages OpenProject moved as a consequence (#176).
+        text += await rescheduling.report(client, knock_on, {work_package_id})
+        return text
 
     except Exception as e:
         raise tool_error(e, f"Failed to update work package: {str(e)}") from e
@@ -1495,9 +1502,16 @@ async def delete_work_package(
 ) -> str:
     """Delete a work package permanently.
 
-    This cannot be undone, and OpenProject also deletes all its child work
-    packages (the whole subtree below it) and the time logged on them. Check
-    first with list_work_package_children and list_time_entries.
+    This cannot be undone, and OpenProject also deletes its child work
+    packages (and theirs, and so on) and the time logged on them. From
+    OpenProject 17.7 on it keeps the descendants you may not delete (in a
+    project where you lack that permission), and only removes their parent;
+    before 17.7 it deletes them all, also those this API key can't see.
+    Check first with list_work_package_children and list_time_entries. The
+    answer lists what was deleted with it (the descendants you can see,
+    relations to other work packages, logged time), the descendants kept, the
+    work packages that lost a predecessor or successor, and those OpenProject
+    rescheduled as a consequence.
 
     Args:
         work_package_id: ID of the work package to delete
@@ -1508,11 +1522,24 @@ async def delete_work_package(
     try:
         client = get_client()
 
+        # Read first what OpenProject deletes with it (#177), and the schedule
+        # of the work packages it may reschedule (#176).
+        subtree = await deletion.collect(client, work_package_id)
+        knock_on = await rescheduling.watch(
+            client, [work_package_id], known=deletion.known(subtree)
+        )
         success = await client.delete_work_package(work_package_id)
 
         if success:
-            return format_success(
-                f"Work package #{work_package_id} deleted successfully"
+            # Which descendants OpenProject kept (17.7+), so that they are
+            # neither listed as deleted nor left out of the rescheduling check.
+            await deletion.settle(client, subtree)
+            return (
+                format_success(
+                    f"Work package #{work_package_id} deleted successfully\n"
+                )
+                + deletion.format_deleted(subtree)
+                + await rescheduling.report(client, knock_on, subtree.deleted_ids)
             )
         else:
             raise failure(

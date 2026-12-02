@@ -188,15 +188,16 @@ def _is_rejected_query(exc: Exception) -> bool:
     return isinstance(exc, ValidationError)
 
 
-def _time_entry_wp_filters(variant: str, work_package_id: int) -> list[dict[str, Any]]:
+def _time_entry_wp_filters(
+    variant: str, work_package_ids: list[int]
+) -> list[dict[str, Any]]:
+    values = [str(i) for i in work_package_ids]
     if variant == "entity":  # OpenProject 16+
         return [
             {"entity_type": {"operator": "=", "values": ["WorkPackage"]}},
-            {"entity_id": {"operator": "=", "values": [str(work_package_id)]}},
+            {"entity_id": {"operator": "=", "values": values}},
         ]
-    return [
-        {"work_package": {"operator": "=", "values": [str(work_package_id)]}}
-    ]  # 14-15
+    return [{"work_package": {"operator": "=", "values": values}}]  # 14-15
 
 
 async def get_time_entries_for_work_package(
@@ -216,6 +217,16 @@ async def get_time_entries_for_work_package(
         OpenProjectAPIError: the first error if no variant is accepted, or any
             non-validation error (auth, network, server) immediately.
     """
+    return await get_time_entries_for_work_packages(
+        client, [work_package_id], other_filters
+    )
+
+
+async def get_time_entries_for_work_packages(
+    client: Any, work_package_ids: list[int], other_filters: list[dict[str, Any]]
+) -> Collection[TimeEntry]:
+    """Time entries of any of several work packages; see
+    get_time_entries_for_work_package (the same filters, with several values)."""
     cache = _cache(client)
     preferred = cache.get("time_entry_wp_filter")
     variants = [preferred] if preferred else ["entity", "work_package"]
@@ -224,7 +235,7 @@ async def get_time_entries_for_work_package(
 
     first_error: Exception | None = None
     for variant in variants:
-        filters = _time_entry_wp_filters(variant, work_package_id) + other_filters
+        filters = _time_entry_wp_filters(variant, work_package_ids) + other_filters
         try:
             result: Collection[TimeEntry] = await client.get_time_entries(
                 json.dumps(filters)

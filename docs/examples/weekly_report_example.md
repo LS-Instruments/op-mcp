@@ -59,8 +59,8 @@ Processing...
 
 ### 1) Công việc đã hoàn thành (Done)
 
-| Ticket/Story | Mô tả ngắn | Owner | Ngày Done | Status |
-|--------------|------------|-------|-----------|--------|
+| Ticket/Story | Mô tả ngắn | Owner | Updated | Status |
+|--------------|------------|-------|---------|--------|
 | [Feature #423] | Implement user authentication API | John Doe | 2025-12-05 | Closed |
 | [Bug #425] | Fix payment gateway timeout issue | Jane Smith | 2025-12-06 | Closed |
 | [Feature #427] | Add order history endpoint | John Doe | 2025-12-07 | Closed |

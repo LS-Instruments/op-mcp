@@ -125,7 +125,28 @@ def test_non_integer_ids_get_one_plain_error(value):
     )
 
 
+# Any Unicode whitespace is dropped, as str.strip() always did: an element
+# made only of it is empty, not an invalid ID (review of #195).
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("3,\u00a0", [3]),
+        ("3,\x0b", [3]),
+        ("3,\x0c", [3]),
+        ("3,\u3000", [3]),
+        ("3,\x1c4", [3, 4]),
+        ('\u00a0"3, 4"\u00a0', [3, 4]),
+        ('" \u00a0[3]\u00a0 "', [3]),
+    ],
+    ids=repr,
+)
+def test_unicode_whitespace_is_dropped(value, expected):
+    assert as_id_list(value) == expected
+
+
 def test_names_are_unwrapped_too():
+    assert as_list("status,\u00a0type") == ["status", "type"]
+    assert as_list("status,\u00a0") == ["status"]
     assert as_list('["status", "type"]') == ["status", "type"]
     assert as_list("'status', assignee") == ["status", "assignee"]
 
@@ -192,3 +213,13 @@ async def test_the_reported_case_over_mcp(client):
         "Invalid input: status_ids: pass a list of integer IDs, e.g. [1, 7] "
         "(got 'seven')"
     )
+
+
+async def test_trailing_unicode_whitespace_over_mcp(client):
+    # JSON carries a no-break space; "3, " still means [3], as before #195.
+    async with Client(mcp) as mcp_client:
+        result = await mcp_client.call_tool(
+            "list_work_packages", {"status_ids": "3, "}, raise_on_error=False
+        )
+    assert not result.is_error, result.content[0].text
+    assert _values(client.filters[0], "status") == [["3"]]

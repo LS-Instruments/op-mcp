@@ -21,14 +21,19 @@ from pydantic import BeforeValidator, Field, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from pydantic_core import PydanticCustomError
 
-# Wrapping a model may put around a list or its elements: whitespace,
-# quotes (escaped or not) and brackets. None of these occurs in an ID or in
+# Wrapping a model may put around a list or its elements: quotes (escaped or
+# not) and brackets, besides whitespace. None of these occurs in an ID or in
 # an API field name, so they are safe to drop.
-_WRAPPING = " \t\r\n\"'`\\[]()"
+_WRAPPING = "\"'`\\[]()"
 
 
 def _unwrap(text: str) -> str:
-    return text.strip(_WRAPPING)
+    # Plain strip() for whitespace: it covers all of Unicode's (no-break
+    # space, \x0b, \x1c, ...), as the comma-separated reading always did.
+    # Repeat until nothing changes, as whitespace and wrapping may alternate.
+    while (stripped := text.strip().strip(_WRAPPING)) != text:
+        text = stripped
+    return text
 
 
 def as_list(value: Any) -> Any:

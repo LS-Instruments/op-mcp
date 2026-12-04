@@ -5,7 +5,7 @@
 OPENPROJECT_URL=https://your-instance.openproject.com
 
 # Required: Your OpenProject API key
-# Get it from: User Menu (top right) -> Account Settings -> Access tokens -> Create new token ("+ Api Token" button)
+# Get it from: My account (click your avatar) -> Access tokens -> + Add
 OPENPROJECT_API_KEY=your-api-key-here
 
 # Optional: HTTP proxy URL (leave empty for direct connection)
@@ -15,5 +15,16 @@ OPENPROJECT_PROXY=
 # Optional: Log level (DEBUG, INFO, WARNING, ERROR)
 LOG_LEVEL=INFO
 
-# Optional: Test connection on startup (true/false)
-TEST_CONNECTION_ON_STARTUP=true
+# HTTP/SSE only: client keys for the network transports (key:Name pairs)
+# MCP_API_KEYS=key1:Alice,key2:Bob
+
+# Optional: 1 runs the network transports without client keys, on purpose
+# MCP_ALLOW_UNAUTHENTICATED=1
+
+# Optional: default address for --transport http
+# MCP_HTTP_HOST=0.0.0.0
+# MCP_HTTP_PORT=8000
+
+# Optional: the one directory the attachment tools may read from and write to
+# over HTTP/SSE; also confines them over stdio when set
+# OP_MCP_FILES_DIR=/srv/op-mcp/files

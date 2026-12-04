@@ -239,67 +239,16 @@ MCP_API_KEYS=key-for-alice:Alice,key-for-bob:Bob
 
 ### Cloud deployment (FastMCP Cloud) ☁️
 
-Deploy to FastMCP Cloud for centralized access across your organization. This eliminates the need for each user to install Python and run the server locally.
+op-mcp can also run on a hosting platform for MCP servers, such as FastMCP Cloud, so that users connect to one shared server instead of each running their own.
 
-**Benefits:**
-- No local installation required for end users
-- Centralized API key and configuration management
-- Access from anywhere with internet
-- Automatic scaling and monitoring
-- Team collaboration features
-
-**Quick Start:**
-
-1. **The entry point** is the server object, `openproject_mcp/server.py:mcp` (`fastmcp inspect openproject_mcp/server.py:mcp` lists its tools).
-
-2. **Create/update .fastmcp.yaml config:**
-   ```yaml
-   name: op-mcp
-   version: "1.0.0"
-   description: "OpenProject MCP Server for Claude Desktop"
-
-   entry_point: openproject_mcp/server.py:mcp
-
-   runtime:
-     python_version: "3.11"
-
-   environment:
-     - OPENPROJECT_URL
-     - OPENPROJECT_API_KEY
-     - OPENPROJECT_PROXY
-   ```
-
-3. **Deploy to FastMCP Cloud:**
-   ```bash
-   # Install FastMCP CLI (if not installed)
-   pip install fastmcp
-
-   # Login to FastMCP Cloud
-   fastmcp login
-
-   # Deploy your server
-   fastmcp deploy
-   ```
-
-4. **Configure environment variables** on FastMCP Cloud dashboard:
-   - `OPENPROJECT_URL`: Your OpenProject instance URL
-   - `OPENPROJECT_API_KEY`: Your API key
-   - `OPENPROJECT_PROXY`: (Optional) Proxy URL if needed
-   - `MCP_API_KEYS`: client keys, `key1:Name1,key2:Name2` (see "Authentication on the network transports" above)
-
-   **Authentication:** the server checks `MCP_API_KEYS` on FastMCP Cloud too; without keys it rejects every request. If the platform authenticates users itself and uses the `Authorization` header for that, clients send their key as `X-API-Key: <key>` instead (either header is accepted). To rely on the platform's authentication alone, set `MCP_ALLOW_UNAUTHENTICATED=1`, but only if the platform lets no unauthenticated request through to the server.
-
-5. **Users connect via Claude Desktop** with SSE transport:
-   ```json
-   {
-     "mcpServers": {
-       "openproject": {
-         "url": "https://mcp.fastmcp.com/sse/op-mcp",
-         "transport": "sse"
-       }
-     }
-   }
-   ```
+- **Entry point:** the server object, `openproject_mcp/server.py:mcp` (`fastmcp inspect openproject_mcp/server.py:mcp` lists its tools).
+- **Environment variables**, set in the platform's settings:
+  - `OPENPROJECT_URL`: your OpenProject instance URL
+  - `OPENPROJECT_API_KEY`: the API key the server acts with
+  - `OPENPROJECT_PROXY`: (optional) proxy URL if needed
+  - `MCP_API_KEYS`: client keys, `key1:Name1,key2:Name2` (see "Authentication on the network transports" above)
+- **Authentication:** the server checks `MCP_API_KEYS` on FastMCP Cloud too; without keys it rejects every request. If the platform authenticates users itself and uses the `Authorization` header for that, clients send their key as `X-API-Key: <key>` instead (either header is accepted). To rely on the platform's authentication alone, set `MCP_ALLOW_UNAUTHENTICATED=1`, but only if the platform lets no unauthenticated request through to the server.
+- **Clients** connect to the URL the platform gives the server, as to any server running with `--transport http` (see [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop)).
 
 ### Available Tools
 

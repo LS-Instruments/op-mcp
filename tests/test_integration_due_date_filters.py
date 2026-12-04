@@ -15,7 +15,7 @@ what it creates.
 
 import re
 import secrets
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -64,7 +64,7 @@ async def _set_due(wp_id: int, due_date: str) -> None:
 async def test_due_date_and_created_filters(openproject_target):
     # The disposable server and CI run in UTC; "<t-" is relative to the server,
     # and due_within_days counts from the MCP server's today.
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     if date.today() != today:
         pytest.skip("this machine's date differs from the server's (near midnight)")
     due = {

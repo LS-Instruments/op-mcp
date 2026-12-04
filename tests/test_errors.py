@@ -4,7 +4,6 @@ Statuses map to classes in one place, every error carries OpenProject's error
 objects (identifier, attribute), and network failures are TransportErrors.
 """
 
-import asyncio
 import json
 
 import aiohttp
@@ -152,7 +151,7 @@ async def test_client_raises_by_status(client, http, status, cls):
 
 @pytest.mark.parametrize(
     "exception",
-    [aiohttp.ClientConnectionError("refused"), asyncio.TimeoutError()],
+    [aiohttp.ClientConnectionError("refused"), TimeoutError()],
     ids=["connection refused", "timeout"],
 )
 async def test_network_failures_are_transport_errors(client, http, exception):
@@ -164,7 +163,7 @@ async def test_network_failures_are_transport_errors(client, http, exception):
 
 
 async def test_timeout_message_names_the_timeout(client, http):
-    http.get(f"{API}/statuses", exception=asyncio.TimeoutError())
+    http.get(f"{API}/statuses", exception=TimeoutError())
     with pytest.raises(TransportError, match="TimeoutError"):
         await client._request("GET", "/statuses")
 

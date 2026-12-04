@@ -141,9 +141,9 @@ jobs:
           ref: ${{ needs.plan.outputs.tag }}  # empty: this run's commit
 
       # No dependency cache: a release is built from scratch.
+      # No python-version: uv reads .python-version.
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
           enable-cache: false
 
       - name: Read the version
@@ -188,13 +188,14 @@ jobs:
             exit 1
           fi
 
-      # Install each artifact in a fresh environment, as users will.
+      # Install each artifact in a fresh environment, as users will, on the
+      # supported Python (uvx doesn't read .python-version by itself).
       - name: Smoke-test the wheel and the sdist
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           for artifact in dist/*.whl dist/*.tar.gz; do
-            got=$(uvx --isolated --no-cache --from "$artifact" op-mcp --version)
+            got=$(uvx --isolated --no-cache --python "$(cat .python-version)" --from "$artifact" op-mcp --version)
             echo "$artifact: $got"
             test "$got" = "op-mcp $VERSION"
           done
@@ -231,9 +232,9 @@ jobs:
           cache-from: type=gha,scope=release-amd64
           cache-to: type=gha,scope=release-amd64,mode=max
 
+      # No python-version: uv reads .python-version.
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
           enable-cache: false
 
       - name: Check the image
@@ -307,9 +308,9 @@ jobs:
             type=gha,scope=release-amd64
             type=gha,scope=release-arm64
 
+      # No python-version: uv reads .python-version.
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
           enable-cache: false
 
       - name: Check the image

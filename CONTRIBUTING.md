@@ -24,9 +24,10 @@ are accepted under the [MIT License](LICENSE). AI coding agents also follow
   - **Milestones are releases.** Each one's description states the release's
     theme. An issue is in exactly one release milestone, or in none.
   - **No milestone means backlog:** not planned for a release yet. Label it
-    `backlog`.
+    `backlog`, and remove the label when the issue gets a release milestone.
   - **Pick the release by [semantic versioning](docs/versioning.md):**
-    - fixes go to the next patch release;
+    - fixes go to the next release: a patch milestone if one is open,
+      otherwise the next minor one;
     - new tools and parameters go to the next minor one;
     - breaking changes (rare) go to a major one.
   - **Issues for later releases are refined** (scope, details) when their

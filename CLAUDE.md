@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+Rules for Claude Code sessions, and the agents they start, working in this
+repository. They add to [CONTRIBUTING.md](CONTRIBUTING.md) and never override
+it: read CONTRIBUTING.md first (workflow, checks, tests, compatibility,
+releasing), then [ENGINEERING.md](ENGINEERING.md) (architecture, principles,
+engineering practices, quality bar), [docs/versioning.md](docs/versioning.md)
+(the semver contract) and [ROADMAP.md](ROADMAP.md) §10 (how work is tracked).
+
+## Where to push
+
+- The project is **LS-Instruments/op-mcp**. Some clones still have the
+  original upstream, `AndyEverything/openproject-mcp-server`, as their
+  `origin`. That project is unmaintained: never push to it or open pull
+  requests or issues there.
+- Check `git remote -v`, push to the remote whose URL is
+  `github.com/LS-Instruments/op-mcp`, and pass `-R LS-Instruments/op-mcp` to
+  every `gh` command.
+
+## Tracking work
+
+- Every change starts from an issue (CONTRIBUTING.md, "Before you start").
+- **Keep the issue's Status current** in the *op-mcp roadmap* project
+  (organisation project 1):
+  - **Todo** when the issue is filed (add it to the project at the same
+    time);
+  - **In Progress** as soon as work starts, not only when the pull request
+    opens;
+  - back to **Todo** if the work is parked;
+  - closing the issue sets **Done**: check it did.
+  - Do this for work done by agents too.
+
+  ```bash
+  gh project item-add 1 --owner LS-Instruments --url <issue URL>      # prints the item
+  gh project item-list 1 --owner LS-Instruments --format json          # find an item's id
+  gh project item-edit --project-id PVT_kwDOAhi8X84BuQXx --id <item id> \
+    --field-id PVTSSF_lADOAhi8X84BuQXxzhsVuek --single-select-option-id <option>
+  # options: Todo f75ad846, In Progress 47fc9ee4, Done 98236657
+  ```
+
+## Merging and releasing
+
+- Merge pull requests with a merge commit and an **empty body**:
+  `gh pr merge N --merge --body ""` (CONTRIBUTING.md, Workflow rule 7). Never
+  squash, rebase or force-push a shared branch.
+- **Never merge a release pull request** (`chore: release X.Y.Z`): a
+  maintainer merges it by hand, because publishing to PyPI can't be undone.
+  Prepare and check it, then hand it over; afterwards check PyPI, GHCR and the
+  GitHub release.
+
+## Python
+
+op-mcp supports **exactly one Python version** (decision in #207). Don't add
+versions to CI or to the docs. Every `uvx` / `uv tool` example pins it with
+`--python`, because uv chooses its interpreter before it reads
+`requires-python`.
+
+## Tests
+
+- The unit tests need no network. Run the checks in CONTRIBUTING.md before
+  every commit.
+- An OpenProject container needs about 2–3 GB of memory. When Docker has
+  little, keep **one** container and share it:
+  - run `OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1 uv run pytest -m integration …`;
+  - each test session gets its own scratch project;
+  - leave the other OpenProject versions to CI;
+  - never stop or remove a kept container another session may be using.
+
+## Public repository
+
+Never put internal details of any organisation that uses op-mcp into code,
+tests, fixtures, commits, issues or pull requests. That includes instance
+URLs, IDs, project or people's names, and credentials.

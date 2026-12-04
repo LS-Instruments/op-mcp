@@ -31,6 +31,7 @@ from openproject_mcp.tool_errors import (
 from openproject_mcp.utils.formatting import (
     assignee_label,
     date_fields,
+    display_value,
     format_success,
     format_work_package_detail,
     format_work_package_list,
@@ -60,6 +61,16 @@ SortBy = Literal[
     "percentage_done",
     "-percentage_done",
 ]
+
+# OpenProject's percentageDone filter (>=, <=) never matches a work package
+# whose progress is not set (null; the default on 15+ until someone sets it),
+# not even for 0-100 (#192). Its filters are AND-combined, so "null or at
+# least N" can't be asked for; the answer says so instead.
+UNSET_PROGRESS_NOTE = (
+    "\nℹ️ Work packages whose progress is not set are not included: "
+    "OpenProject's filter leaves them out. List without percentage_done_min "
+    "and percentage_done_max to see them too.\n"
+)
 
 
 def _with_days(
@@ -208,7 +219,8 @@ async def list_work_packages(
         Field(
             ge=0,
             le=100,
-            description="At least this % complete (0-100, inclusive)",
+            description="At least this % complete (0-100, inclusive). Work "
+            "packages whose progress is not set never match",
         ),
     ] = None,
     percentage_done_max: Annotated[
@@ -217,7 +229,8 @@ async def list_work_packages(
             ge=0,
             le=100,
             description="At most this % complete (0-100, inclusive); not below "
-            "percentage_done_min",
+            "percentage_done_min. Work packages whose progress is not set never "
+            "match",
         ),
     ] = None,
     author_id: Annotated[
@@ -394,6 +407,8 @@ async def list_work_packages(
             text = format_work_package_list(work_packages)
 
         text += pagination_footer(offset, len(work_packages), total, at_least=at_least)
+        if percentage_done_min is not None or percentage_done_max is not None:
+            text += UNSET_PROGRESS_NOTE
 
         return text + scan_note
 
@@ -493,8 +508,10 @@ async def search_work_packages(
                 text += " (active only)"
             return text
 
-        text = f"🔍 **Search Results for '{query}'**: Found {total} work package(s)\n\n"
-        text += format_work_package_list(work_packages)
+        text = format_work_package_list(
+            work_packages,
+            heading=f"🔍 **Search Results for '{query}'**: Found {total} work package(s)",
+        )
 
         text += pagination_footer(offset, len(work_packages), total)
 
@@ -1239,8 +1256,8 @@ def _unrequested_changes(
             old_value = before.get(field)
             new_value = after.get(field)
             changes.append(
-                f"{field}: {'none' if old_value is None else old_value} → "
-                f"{'none' if new_value is None else new_value}"
+                f"{field}: {'none' if old_value is None else display_value(old_value)} → "
+                f"{'none' if new_value is None else display_value(new_value)}"
             )
     return changes
 
@@ -1290,7 +1307,7 @@ def _link_value(resource: Mapping[str, Any], field: str) -> str | None:
         return f"{link.get('title') or '?'} (ID: {_href_id(link['href'])})"
     if field in resource and not isinstance(resource[field], dict):
         value = resource[field]
-        return None if value is None else str(value)
+        return None if value is None else display_value(value)
     return None
 
 
@@ -1333,7 +1350,7 @@ async def _allowed_values(
 
     plain = field_schema.get("allowedValues")
     if isinstance(plain, list):
-        return [("", str(v)) for v in plain], len(plain)
+        return [("", display_value(v)) for v in plain], len(plain)
     return None
 
 

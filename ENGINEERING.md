@@ -1,0 +1,173 @@
+# Engineering
+
+How op-mcp is built, and why. This file holds the rules that outlast any one
+plan:
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) is the how-to: workflow, checks, tests,
+  releasing.
+- [docs/versioning.md](docs/versioning.md) is the compatibility contract:
+  supported OpenProject versions and semantic versioning of the tool
+  interface.
+- [ROADMAP.md](ROADMAP.md) is the plan: what comes next, and in which release.
+
+## Purpose
+
+op-mcp exposes the OpenProject API v3 to MCP clients. It aims to be a small,
+modern, fully typed and well-tested Python service that:
+
+- installs in one line (`uvx op-mcp`, or the published Docker image);
+- works the same on every supported OpenProject version;
+- tells its caller what OpenProject actually did, so an agent can act on it
+  without guessing;
+- is guarded by CI, with references generated from the code so they can't
+  drift.
+
+## Architecture
+
+The code is layered. A tool call passes through these layers in order, from
+the network to the text the caller reads:
+
+1. **Transport:** one pooled HTTP session, with authentication, retries, and
+   HTTP errors mapped to typed exceptions in one place.
+2. **Typed API gateways:** one per OpenProject area, returning typed
+   responses.
+3. **Services:** the domain logic (filters, payloads, links) as pure
+   functions, testable without a server.
+4. **Thin tool adapters:** the MCP tools validate their input, call services
+   and gateways, and hand the result to presentation.
+5. **Presentation:** formatting the answer as text for people and agents.
+
+The tool adapters drive the work: only they call the other layers. Transport
+knows nothing of the gateways, and the gateways, services and presentation
+know nothing of the tools.
+
+Everything that differs between OpenProject versions lives in one compat
+module. Which file holds which layer is in CONTRIBUTING.md,
+[Code layout](CONTRIBUTING.md#code-layout).
+
+The server is **safe by construction**:
+
+- settings are typed and validated at start-up, and the API key is a secret
+  that never appears in logs or error messages;
+- the network transports (HTTP, SSE) refuse to start without authentication
+  unless it is switched off explicitly;
+- errors are typed: a tool that fails raises an MCP error whose message starts
+  with a fixed category, never a success that says "error";
+- no lost updates: a write sends the lock version it read, and a conflict
+  re-reads instead of overwriting someone else's change.
+
+## Principles
+
+1. **Safety net before change.** Restructure code only behind tests that pin
+   its current behaviour, including the integration tests on every supported
+   OpenProject version.
+2. **Automate the drift away.** Keep one source of truth for each fact (the
+   version, the tool list, the supported range) and generate the rest from it.
+   Don't keep a hand-maintained copy of something the code can produce.
+3. **Small, independent changes.** One change per pull request; API expansion
+   adds one OpenProject resource per pull request, unit-tested and verified on
+   a real server.
+4. **This repository is the trunk.** op-mcp is maintained independently of the
+   project it was forked from; changes are made here, not sent upstream.
+5. **Verify feasibility before promising.** Check that the API offers
+   something, on every supported version, before committing to build it. Some
+   things that look possible are not in the API at all (wiki page content,
+   story points).
+6. **Compatibility is designed in, not bolted on.** Every API change states the
+   oldest OpenProject version it needs and is tested on all supported versions
+   ([docs/versioning.md](docs/versioning.md)).
+
+## Engineering practices
+
+1. **Check OpenProject's behaviour on a real instance, then lock it in with an
+   integration test on every supported version, before relying on it.**
+   OpenProject's documentation and its behaviour differ, and its behaviour
+   changes between versions: OpenProject 15 and later send a null progress
+   for a work package nobody has set progress on, and only 16 and later filter
+   time entries by the polymorphic `entity_type`/`entity_id`.
+2. **Every user-visible bug gets a test that fails without the fix.** A test
+   that passes before the fix proves nothing; one that fails first shows it
+   catches the bug and keeps it fixed.
+3. **Anything stated in two places gets a test that catches drift.** Copies
+   drift silently: the hand-written tool catalog once listed 40 tools when
+   there were 71. So a test compares each copy with its source: the tool
+   reference and the compatibility table with the code, the supported
+   OpenProject range with the CI matrix, the README's pinned release with the
+   package version, and the links in the main documents with their targets.
+4. **Independent review before merging, and each finding verified before
+   acting on it.** A review checks correctness and the contract (does the
+   change break the tool interface as defined in
+   [docs/versioning.md](docs/versioning.md)?). Reviewers, human or AI, are
+   sometimes wrong: confirm a finding against the code or a real server before
+   changing anything for it.
+5. **End-to-end test in Claude Desktop and Claude Code on the release candidate
+   before the release pull request is merged.** Unit and integration tests
+   check the server; only a real client shows how a model reads the tool
+   descriptions and the answers, and that is where the remaining problems
+   show up.
+6. **OpenProject facts go into the server's output and tool descriptions;
+   working method goes into the skill.** Every MCP client sees the tool
+   descriptions and the answers, but not every client loads a skill. How
+   OpenProject behaves (when progress is read-only, what a relation
+   reschedules) belongs with the tool; how to plan and run a project with it
+   belongs in the skill.
+7. **Answers say what OpenProject did on its own.** The caller sees only the
+   answer. When OpenProject reschedules successors or parents after a date
+   change (automatic scheduling), the answer lists the work packages it moved,
+   so the caller doesn't have to find out later.
+
+## Quality bar
+
+A change is done when it keeps all of this true:
+
+- **Code:**
+  - `ruff` and `mypy --strict` are clean, and there is no bare `except`;
+  - one pooled transport with a gateway per OpenProject area, typed settings
+    and secrets, and a client that is injected, not an import-time global;
+  - a typed error taxonomy, including "feature not available on this
+    version";
+  - one input convention for tools: flat, annotated parameters;
+  - version differences only in the compat module.
+- **Tests:**
+  - one pytest suite, with coverage measured against a floor that only goes
+    up;
+  - integration tests against a disposable OpenProject for every supported
+    major version, and MCP end-to-end tests through an MCP client;
+  - all of it green in CI before merging.
+- **API coverage:** every tool has unit tests, records the oldest OpenProject
+  version it needs, and passes on the version matrix; the generated
+  [compatibility table](docs/compatibility.md) says what is covered and what is
+  left out on purpose.
+- **Distribution:**
+  - `uvx op-mcp` and `pipx install op-mcp` work, with one CLI and a
+    `--transport` option;
+  - a multi-stage, non-root Docker image on GHCR;
+  - releases built and published by CI from a tag (PyPI with trusted
+    publishing, GHCR), with one source for the version and a CHANGELOG entry;
+  - the tool interface follows semantic versioning, and the release notes
+    state the supported OpenProject range.
+- **Documentation:**
+  - LICENSE and NOTICE ship with the code;
+  - the [tool reference](docs/tools.md) and the compatibility table are
+    generated, never edited by hand;
+  - contributors find the workflow in CONTRIBUTING.md and the reasons here;
+  - no dead links.
+
+## Python
+
+op-mcp targets **exactly one Python version** (decision in #207). It is an
+application, and every way it ships brings its own Python: `uvx --python …`,
+the Docker image, the bundle. One version means one setup tested end to end
+that matches what users run, a shorter CI run, and one number in the docs.
+
+- **Which version:** the newest Python for which every dependency publishes
+  wheels on Windows, macOS and Linux and the full CI passes.
+- **When it moves:** about once a year, once the tests pass on the next
+  Python version, in its own minor release announced in the changelog.
+- Don't add Python versions to CI or to the docs.
+- Every `uvx` or `uv tool` example pins the version with `--python`, because
+  uv chooses its interpreter before it reads `requires-python`.
+
+#207 puts this into effect in CI, the Docker image and the docs. Until it
+lands, CI still tests the Python versions listed in
+[CONTRIBUTING.md](CONTRIBUTING.md#checks-to-run-locally).

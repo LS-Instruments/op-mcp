@@ -12,8 +12,14 @@ from aioresponses import aioresponses
 from fastmcp.exceptions import ToolError
 from fixtures.hal import USERS, collection
 
-from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
+from openproject_mcp.client import (
+    OpenProjectAPIError,
+    OpenProjectClient,
+    TransportError,
+)
 from openproject_mcp.server import mcp
+from openproject_mcp.services import users as user_queries
+from openproject_mcp.services.filters import encode
 from openproject_mcp.tools import users
 
 BASE = "https://op.test"
@@ -33,10 +39,33 @@ ROLE = {
 }
 
 
+# The filtered roles requests list_roles and get_role make (#196), by kind.
+ROLE_FILTERS = {
+    encode(user_queries.project_role_filters()): "project",
+    encode(user_queries.global_role_filters()): "global",
+    encode(user_queries.builtin_role_filters()): "builtin",
+}
+
+# Roles a fresh OpenProject 17 seeds, and the IDs each filter returns for them.
+SEEDED_ROLES = collection(
+    [
+        {"id": 1, "name": "Non member"},
+        {"id": 2, "name": "Anonymous"},
+        {"id": 3, "name": "Member"},
+        {"id": 6, "name": "Work package editor"},
+        {"id": 11, "name": "Staff and projects manager"},
+        {"id": 12, "name": "Standard global role"},
+    ]
+)
+SEEDED_KINDS = {"project": [3], "global": [11, 12], "builtin": [1, 2]}
+
+
 class FakeClient:
-    def __init__(self, response=None, error=None):
+    def __init__(self, response=None, error=None, role_kinds=None, role_error=None):
         self.response = response
         self.error = error
+        self.role_kinds = role_kinds or {}
+        self.role_error = role_error
         self.calls = []
 
     async def _answer(self, *call):
@@ -51,8 +80,14 @@ class FakeClient:
     async def get_user(self, user_id):
         return await self._answer("get_user", user_id)
 
-    async def get_roles(self):
-        return await self._answer("get_roles")
+    async def get_roles(self, filters=None):
+        if filters is None:
+            return await self._answer("get_roles")
+        kind = ROLE_FILTERS[filters]
+        self.calls.append(("get_roles", kind))
+        if self.role_error:
+            raise self.role_error
+        return collection([{"id": i} for i in self.role_kinds.get(kind, [])])
 
     async def get_role(self, role_id):
         return await self._answer("get_role", role_id)
@@ -151,12 +186,63 @@ async def test_get_user_minimal(use):
 
 
 async def test_list_roles(use):
-    fake = use(response=collection([{"id": 3, "name": "Project admin"}, {"id": 4}]))
+    fake = use(
+        response=collection([{"id": 3, "name": "Project admin"}, {"id": 4}]),
+        role_kinds={"project": [3, 4]},
+    )
     text = await users.list_roles.fn()
-    assert fake.calls == [("get_roles",)]
+    assert fake.calls == [
+        ("get_roles",),
+        ("get_roles", "project"),
+        ("get_roles", "global"),
+        ("get_roles", "builtin"),
+    ]
     assert text.startswith("✅ **Available Roles:**")
-    assert "- **Project admin** (ID: 3)" in text
-    assert "- **Unnamed** (ID: 4)" in text
+    assert "- **Project admin** (ID: 3)\n" in text
+    assert "- **Unnamed** (ID: 4)\n" in text
+    assert "**Other roles**" not in text
+
+
+async def test_list_roles_lists_project_roles_first_and_marks_the_others(use):
+    """Built-in and global roles can't be given in a project; say so (#196)."""
+    use(response=SEEDED_ROLES, role_kinds=SEEDED_KINDS)
+    text = await users.list_roles.fn()
+    project, _, others = text.partition("**Other roles**")
+    assert "**Project roles** (for role_ids in create_membership" in project
+    assert "- **Member** (ID: 3)\n" in project
+    assert "Non member" not in project and "global role" not in project
+    assert others.startswith(" (can't be given in a project membership):\n")
+    assert others.splitlines()[1:] == [
+        "- **Non member** (ID: 1) (built-in: can't be given in a project)",
+        "- **Anonymous** (ID: 2) (built-in: can't be given in a project)",
+        "- **Work package editor** (ID: 6) "
+        "(not a project role: can't be given in a project)",
+        "- **Staff and projects manager** (ID: 11) "
+        "(global role: not for project memberships)",
+        "- **Standard global role** (ID: 12) "
+        "(global role: not for project memberships)",
+    ]
+
+
+async def test_list_roles_without_visible_project_roles(use):
+    use(response=SEEDED_ROLES, role_kinds={"builtin": [1, 2]})
+    text = await users.list_roles.fn()
+    assert "update_membership):\n- none visible to this API key\n" in text
+    assert "- **Member** (ID: 3) (not a project role" in text
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OpenProjectAPIError(400, "Filter unknown"), TransportError("timed out")],
+)
+async def test_list_roles_unmarked_when_the_filters_fail(use, error):
+    """A server that rejects the roles filters still gets its roles listed."""
+    use(response=SEEDED_ROLES, role_error=error)
+    text = await users.list_roles.fn()
+    assert "Couldn't find out which of these are project roles" in text
+    assert "**Project roles**" not in text and "**Other roles**" not in text
+    assert "- **Non member** (ID: 1)\n" in text
+    assert "- **Member** (ID: 3)\n" in text
 
 
 async def test_list_roles_empty(use):
@@ -165,10 +251,19 @@ async def test_list_roles_empty(use):
 
 
 async def test_get_role_shows_first_ten_permissions(use):
-    fake = use(response=ROLE)
+    fake = use(response=ROLE, role_kinds={"project": [3]})
     text = await users.get_role.fn(role_id=3)
-    assert fake.calls == [("get_role", 3)]
+    assert fake.calls == [
+        ("get_role", 3),
+        ("get_roles", "project"),
+        ("get_roles", "global"),
+        ("get_roles", "builtin"),
+    ]
     assert "**Name**: Project admin" in text
+    assert (
+        "**Kind**: project role: use it in create_membership and update_membership\n"
+        in text
+    )
     assert "**Permissions** (12):" in text
     assert "- perm_9" in text
     assert "perm_10" not in text
@@ -190,6 +285,30 @@ async def test_get_role_permission_variants(use, role):
     perms = role.get("_embedded", {}).get("permissions")
     assert ("**Permissions** (1):" in text) == bool(perms)
     assert "more" not in text
+
+
+@pytest.mark.parametrize(
+    "role_id,kind",
+    [
+        (1, "built-in: can't be given in a project"),
+        (6, "not a project role: can't be given in a project"),
+        (12, "global role: not for project memberships"),
+    ],
+)
+async def test_get_role_says_why_a_project_cant_use_it(use, role_id, kind):
+    use(response={"id": role_id, "name": "x"}, role_kinds=SEEDED_KINDS)
+    text = await users.get_role.fn(role_id=role_id)
+    assert f"**Kind**: {kind}\n" in text
+
+
+async def test_get_role_without_kind_when_the_filters_fail(use):
+    use(
+        response={"id": 1, "name": "Non member"},
+        role_error=OpenProjectAPIError(400, "Filter unknown"),
+    )
+    text = await users.get_role.fn(role_id=1)
+    assert "**Name**: Non member" in text
+    assert "**Kind**" not in text
 
 
 # --- removed membership tools (#141) -----------------------------------------------
@@ -298,6 +417,30 @@ async def test_gateway_roles(client, http):
 
     assert (await client.get_roles())["_embedded"]["elements"] == []
     assert await client.get_role(3) == ROLE
+
+
+async def test_gateway_roles_encodes_filters(client, http):
+    http.get(re.compile(rf"{API}/roles\?.*"), payload=collection([{"id": 3}]))
+    filters = encode(user_queries.project_role_filters())
+
+    result = await client.get_roles(filters)
+
+    assert [r["id"] for r in result["_embedded"]["elements"]] == [3]
+    (url,) = _urls(http)
+    assert urlsplit(url).path == "/api/v3/roles"
+    assert json.loads(_query(url)["filters"]) == [
+        {"grantable": {"operator": "=", "values": ["t"]}},
+        {"unit": {"operator": "=", "values": ["project"]}},
+    ]
+
+
+def test_role_filters():
+    assert user_queries.global_role_filters() == [
+        {"unit": {"operator": "=", "values": ["system"]}}
+    ]
+    assert user_queries.builtin_role_filters() == [
+        {"grantable": {"operator": "=", "values": ["f"]}}
+    ]
 
 
 async def test_gateway_get_user_error_raises(client, http):

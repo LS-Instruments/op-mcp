@@ -312,8 +312,10 @@ async def list_sprint_work_packages(
         if not work_packages:
             return f"No work packages found in sprint #{sprint_id}."
 
-        text = f"📋 **Sprint #{sprint_id} Work Packages**\n\n"
-        text += format_work_package_list(work_packages)
+        text = format_work_package_list(
+            work_packages,
+            heading=f"📋 **Sprint #{sprint_id} Work Packages**: {total} work package(s)",
+        )
         if total > page_size:
             text += f"\n📄 Showing first {page_size} of {total}.\n"
         return text
@@ -396,8 +398,11 @@ async def list_backlog_work_packages(
         if not work_packages:
             return f"Product backlog for project #{project_id} is empty."
 
-        text = f"📥 **Product Backlog — Project #{project_id}**\n\n"
-        text += format_work_package_list(work_packages)
+        text = format_work_package_list(
+            work_packages,
+            heading=f"📥 **Product Backlog — Project #{project_id}**: "
+            f"{total} work package(s)",
+        )
         if total > page_size:
             text += f"\n📄 Showing first {page_size} of {total}.\n"
         return text

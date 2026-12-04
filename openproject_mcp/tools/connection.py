@@ -4,6 +4,7 @@ from openproject_mcp import compat
 from openproject_mcp.params import READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import OPENPROJECT_ERROR, failure, tool_error
+from openproject_mcp.utils.formatting import yes_no
 
 
 @mcp.tool(output_schema=None, annotations=READ_ONLY)
@@ -64,7 +65,7 @@ async def check_permissions() -> str:
         text += f"**Email**: {result.get('email', 'N/A')}\n"
         text += f"**Login**: {result.get('login', 'N/A')}\n"
         text += f"**Status**: {result.get('status', 'Unknown')}\n"
-        text += f"**Admin**: {'Yes' if result.get('admin') else 'No'}\n"
+        text += f"**Admin**: {yes_no(result.get('admin'))}\n"
 
         return text
 

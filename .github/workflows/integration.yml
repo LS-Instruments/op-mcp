@@ -1,7 +1,7 @@
 name: Integration (OpenProject versions)
 
 # Runs the integration tests against a disposable OpenProject container for
-# each supported major version (ROADMAP §4a: the last four majors, rolling).
+# each supported major version (docs/versioning.md: the last four majors, rolling).
 # Each container needs ~1-3 minutes to boot, so this runs nightly, on demand,
 # and on PRs that touch the API client, the tools or the test harness, not on
 # every push.

@@ -56,6 +56,8 @@ def _percentage_filters(minimum: int | None, maximum: int | None) -> list[Filter
         raise ValueError(
             "percentage_done_min cannot be greater than percentage_done_max"
         )
+    # Neither bound matches a null percentageDone (progress not set), not
+    # even >= 0; list_work_packages says so in its answer (#192).
     return compact(
         where("percentageDone", ">=", [minimum]) if minimum is not None else None,
         where("percentageDone", "<=", [maximum]) if maximum is not None else None,

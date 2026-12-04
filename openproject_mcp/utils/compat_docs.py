@@ -406,7 +406,7 @@ def render() -> str:
         "     edit by hand. -->",
         "",
         f"**Supported OpenProject versions: {oldest}–{newest}**, the last four major",
-        "versions (rolling; see [ROADMAP.md §4a](../ROADMAP.md#4a-compatibility-policy)).",
+        "versions (rolling; see [docs/versioning.md](versioning.md)).",
         f"Every pull request that touches the server runs the integration tests against {tested}.",
         "",
         "Each tool's minimum version below is derived from the code: the API endpoints",

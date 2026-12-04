@@ -52,8 +52,11 @@ async def list_work_package_children(
         if not children:
             return f"Work package #{work_package_id} has no children."
 
-        text = f"✅ **Children of Work Package #{work_package_id}:**\n\n"
-        text += format_work_package_list(children)
+        text = format_work_package_list(
+            children,
+            heading=f"✅ **Children of Work Package #{work_package_id}**: "
+            f"{total} work package(s)",
+        )
 
         text += pagination_footer(offset, len(children), total)
 

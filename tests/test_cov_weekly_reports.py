@@ -20,6 +20,8 @@ from openproject_mcp.tools import weekly_reports
 from openproject_mcp.utils.report_formatter import calculate_metrics, group_by_status
 from openproject_mcp.utils.tool_docs import EXPERIMENTAL
 
+NOTE = weekly_reports.DEPRECATION_NOTE  # #225: every report starts with it
+
 CONTRACT_FIXTURES = Path(__file__).parent / "contract" / "fixtures"
 MAJORS = ["14", "15", "16", "17"]
 
@@ -195,7 +197,7 @@ async def test_last_week_through_an_mcp_client(fake, monkeypatch):
             "generate_weekly_report", {"project_id": 98, "weeks_ago": 1}
         )
     text = result.content[0].text
-    assert text.startswith("# BÁO CÁO TUẦN")
+    assert text.startswith(NOTE + "# BÁO CÁO TUẦN")
     assert "| Từ ngày - Đến ngày | 2026-11-23 - 2026-11-29 |" in text
 
 
@@ -240,7 +242,7 @@ async def test_only_one_date_is_invalid_input(fake, dates):
 
 async def test_single_day_range_is_allowed(fake):
     result = await generate(from_date=FROM, to_date=FROM)
-    assert result.startswith("# BÁO CÁO TUẦN")
+    assert result.startswith(NOTE + "# BÁO CÁO TUẦN")
 
 
 @pytest.mark.parametrize(
@@ -433,7 +435,7 @@ async def test_markdown_report(fake):
     fake.work_packages = [wp(1, "Done", updated_at="2026-11-04T09:30:00Z")]
     fake.time_entries = collection([numeric_te(1, 3), numeric_te(2, 1, "Testing")])
     report = await generate(sprint_goal="Ship calibration", team_name="Optics")
-    assert report.startswith("# BÁO CÁO TUẦN")
+    assert report.startswith(NOTE + "# BÁO CÁO TUẦN")
     assert f"| Từ ngày - Đến ngày | {FROM} - {TO} |" in report
     assert "| Team/Squad | Optics |" in report
     assert "| Sprint Goal | Ship calibration |" in report
@@ -441,7 +443,7 @@ async def test_markdown_report(fake):
     assert "1. #1 - Work package 1" in report
     assert "**Quy mô team:** 2 người" in report
     assert "**Capacity tuần:** 4.0 person-hours" in report
-    assert "⚠️" not in report
+    assert "⚠️" not in report.removeprefix(NOTE)
 
 
 async def test_report_gets_no_relations(fake, rendered):
@@ -472,7 +474,7 @@ async def test_report_gets_no_relations(fake, rendered):
 async def test_markdown_truncation_warnings(fake, members, time_entries, expected):
     fake.members, fake.time_entries = members, time_entries
     report = await generate()
-    assert report.startswith("⚠️")
+    assert report.startswith(NOTE + "⚠️")
     head = report.split("# BÁO CÁO TUẦN")[0]
     for text in expected:
         assert text in head
@@ -492,7 +494,7 @@ async def test_report_with_real_time_entries(fake):
     """Logged time (ISO-8601 hours) no longer breaks the whole report (#87)."""
     fake.time_entries = collection(TIME_ENTRIES)
     report = await generate()
-    assert report.startswith("# BÁO CÁO TUẦN"), report
+    assert report.startswith(NOTE + "# BÁO CÁO TUẦN"), report
     assert "**Capacity tuần:** 3.5 person-hours" in report
 
 
@@ -585,3 +587,12 @@ async def test_dates_win_over_weeks_ago(fake, monkeypatch):
     freeze_today(monkeypatch, date(2026, 12, 2))
     report = await generate(weeks_ago=3)
     assert f"| Từ ngày - Đến ngày | {FROM} - {TO} |" in report
+
+
+async def test_deprecation_is_announced_in_description_and_output():
+    """#225: the tool is removed in 1.1.0 (#224); clients learn it from both."""
+    tool = (await mcp.get_tools())["generate_weekly_report"]
+    assert (tool.description or "").startswith("Experimental and deprecated")
+    assert "removed in op-mcp 1.1.0" in (tool.description or "")
+    assert NOTE.startswith("> ⚠️ **Deprecated:**")
+    assert "1.1.0" in NOTE

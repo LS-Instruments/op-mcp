@@ -31,7 +31,7 @@ async def test_clients_see_no_output_schema():
 
 
 async def test_experimental_tools_say_so_where_clients_look():
-    """Experimental tools are outside semantic versioning (ROADMAP §4a, #138):
+    """Experimental tools are outside semantic versioning (docs/versioning.md, #138):
     the tag marks them in docs/tools.md, the description tells the client."""
     tools = await mcp.get_tools()
     experimental = {n: t for n, t in tools.items() if EXPERIMENTAL in t.tags}

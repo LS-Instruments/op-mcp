@@ -46,6 +46,22 @@ def make_wp(
     return wp
 
 
+def make_milestone(wp_id, day, status="New"):
+    """A milestone as a collection element: a single ``date``, no
+    startDate/dueDate, names only in ``_links`` (#89)."""
+    return {
+        "id": wp_id,
+        "subject": f"Milestone {wp_id}",
+        "date": day,
+        "updatedAt": "2026-12-02T09:30:00Z",
+        "_links": {
+            "type": {"href": "/api/v3/types/2", "title": "Milestone"},
+            "status": {"href": "/api/v3/statuses/1", "title": status},
+            "assignee": {"href": None},
+        },
+    }
+
+
 def make_te(hours, activity):
     return {"hours": hours, "_embedded": {"activity": {"name": activity}}}
 
@@ -272,19 +288,47 @@ def test_row_truncates_subject_to_50_chars():
     "due_date,updated_at,expected",
     [
         ("2026-11-20", "2026-11-18T13:06:23Z", "2026-11-20"),
-        (None, "2026-11-18T13:06:23Z", "2026-11-18"),  # no due date -> last update
-        (None, "not a date", "N/A"),
-        (None, "", "N/A"),
+        # No due date: TBD, never the last update standing in as ETA (#197)
+        (None, "2026-11-18T13:06:23Z", "TBD"),
+        (None, "", "TBD"),
     ],
 )
-def test_row_date_column(due_date, updated_at, expected):
+def test_row_eta_column(due_date, updated_at, expected):
     row = format_work_package_row(make_wp(1, due_date=due_date, updated_at=updated_at))
     assert row.split(" | ")[3] == expected
 
 
+@pytest.mark.parametrize(
+    "due_date,updated_at,expected",
+    [
+        # The Done table dates by the last update, not the due date (#197)
+        ("2027-01-14", "2026-12-02T09:30:00Z", "2026-12-02"),
+        (None, "2026-11-18T13:06:23Z", "2026-11-18"),
+        ("2027-01-14", "not a date", "N/A"),
+        ("2027-01-14", "", "N/A"),
+        ("2027-01-14", None, "N/A"),
+    ],
+)
+def test_row_done_date_column(due_date, updated_at, expected):
+    wp = make_wp(1, status="Closed", due_date=due_date, updated_at=updated_at)
+    assert format_work_package_row(wp, done=True).split(" | ")[3] == expected
+
+
+def test_row_milestone_eta_is_its_date():
+    # A milestone has a single "date" and no dueDate (#174, #197)
+    row = format_work_package_row(make_milestone(1, "2027-01-25"))
+    assert row == "| [Milestone #1] | Milestone 1 | Unassigned | 2027-01-25 | New |"
+
+
+def test_row_milestone_without_date_is_tbd():
+    assert "| TBD |" in format_work_package_row(make_milestone(1, None))
+
+
 def test_row_defaults_for_missing_fields():
     row = format_work_package_row({})
-    assert row == "| [Task #N/A] | No subject | Unassigned | N/A | Unknown |"
+    assert row == "| [Task #N/A] | No subject | Unassigned | TBD | Unknown |"
+    done = format_work_package_row({}, done=True)
+    assert done == "| [Task #N/A] | No subject | Unassigned | N/A | Unknown |"
 
 
 def test_row_null_assignee_is_unassigned():
@@ -394,6 +438,17 @@ def test_markdown_de_scoped_section():
     assert f"| #9 {'y' * 40} | _(Cần cập nhật)_ | Rejected |" in report
 
 
+def test_markdown_appendix_status_is_the_project_health_not_a_work_package():
+    """#217: the De-scoped table used to overwrite the health indicator."""
+    report = render([make_wp(9, status="Rejected")])
+    section_b = report.split("## B.")[1].split("## C.")[0]
+    health = next(
+        h for h in ("🔴 Off track", "🟡 At risk", "🟢 On track") if h in section_b
+    )
+    assert f"**Status:** {health}" in report
+    assert "**Status:** Rejected" not in report
+
+
 def test_markdown_blockers_section():
     wps = [
         make_wp(
@@ -456,6 +511,52 @@ def test_markdown_next_week_null_due_date_is_tbd():
     report = render([make_wp(1, status="New", due_date=None)])
     assert "ETA: None" not in report
     assert "ETA: TBD" in report
+
+
+def test_markdown_dates_milestone_dateless_and_closed():
+    """#197: the end-to-end run's project, as the report sees it."""
+    closed = make_wp(
+        1,
+        status="Closed",
+        subject="A1 - Requirements",
+        due_date="2027-01-14",
+        updated_at="2026-12-02T09:30:00Z",
+    )
+    in_progress = make_wp(
+        2,
+        status="In progress",
+        subject="B1 - Build",
+        due_date=None,
+        updated_at="2026-12-02T10:00:00Z",
+    )
+    planned = make_wp(
+        3,
+        status="New",
+        subject="B2 - Test",
+        due_date=None,
+        updated_at="2026-12-02T10:00:00Z",
+    )
+    milestone = make_milestone(4, "2027-01-25")
+    report = render([closed, in_progress, planned, milestone])
+    delivery = report.split("## C.")[1].split("## D.")[0]
+    next_week = report.split("## G.")[1].split("## H.")[0]
+
+    # Done: the day it was last updated (closed), under an honest heading
+    assert "| Ticket/Story | Mô tả ngắn | Owner | Updated | Status |" in delivery
+    assert "| [Task #1] | A1 - Requirements | Unassigned | 2026-12-02 | Closed |" in (
+        delivery
+    )
+    assert "2027-01-14" not in report  # its due date is not a done date
+    # No due date: TBD in section C and in section G alike, never today
+    assert "| [Task #2] | B1 - Build | Unassigned | TBD | In progress |" in delivery
+    assert "| [Task #3] | B2 - Test | Unassigned | TBD | New |" in delivery
+    assert "#3 B2 - Test (Unassigned - ETA: TBD)" in next_week
+    # Milestone: its single date, in both sections
+    assert "| [Milestone #4] | Milestone 4 | Unassigned | 2027-01-25 | New |" in (
+        delivery
+    )
+    assert "#4 Milestone 4 (Unassigned - ETA: 2027-01-25)" in next_week
+    assert "N/A |" not in delivery
 
 
 def test_markdown_with_hal_fixture():

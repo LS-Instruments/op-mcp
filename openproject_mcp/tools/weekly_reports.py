@@ -19,6 +19,13 @@ from openproject_mcp.utils.report_formatter import (
 
 logger = logging.getLogger(__name__)
 
+# #225: the tool goes away in 1.1.0 (#224); every report says so first.
+DEPRECATION_NOTE = (
+    "> ⚠️ **Deprecated:** `generate_weekly_report` will be removed in op-mcp 1.1.0. "
+    "Use the work package, time entry and version tools to gather the facts "
+    "for a report instead.\n\n"
+)
+
 CLOSED_STATUS_KEYWORDS = ("closed", "done", "resolved", "completed", "finished")
 
 
@@ -209,7 +216,7 @@ async def _generate_weekly_report_impl(
         ) + truncation_warning(members_result, "members")
         if warnings:
             report = warnings + report
-        return report
+        return DEPRECATION_NOTE + report
 
     except Exception as e:
         raise tool_error(e, f"Failed to generate weekly report: {str(e)}") from e
@@ -255,7 +262,7 @@ async def generate_weekly_report(
         ),
     ] = None,
 ) -> str:
-    """Experimental (outside semantic versioning; may change in a minor release). Generate a weekly Agile/Scrum report for a project, in markdown.
+    """Experimental and deprecated: removed in op-mcp 1.1.0 (use the work package, time entry and version tools to gather the facts for a report instead). Generate a weekly Agile/Scrum report for a project, in markdown.
 
     The period is from_date to to_date (both included), or, without them, a
     Monday-Sunday week (weeks_ago: 0 = this week, 1 = last week). The report
@@ -265,7 +272,9 @@ async def generate_weekly_report(
     members and the time logged in the period, and the work packages created
     or last updated in the period plus closed ones updated in the 30 days up
     to to_date (a work package updated again after to_date is left out
-    unless it is closed). Its
+    unless it is closed). The Done table dates each work package by its last
+    update (the API has no closing-date field); the other sections give its
+    due date (a milestone's date) as ETA, or TBD when it has none. Its
     headings and labels are in Vietnamese.
 
     Examples:

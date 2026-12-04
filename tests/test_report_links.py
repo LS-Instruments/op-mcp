@@ -140,4 +140,8 @@ def test_recorded_collection_elements(major):
         assert row.startswith(f"| [{links['type']['title']} #{wp['id']}] |")
         assert row.endswith(f"| {links['status']['title']} |")
         assert "| Unassigned |" in row  # recorded work package has no assignee
+        # Its dueDate is null: ETA TBD; done, it is dated by its last update (#197)
+        assert row.split(" | ")[3] == "TBD"
+        done = format_work_package_row(wp, done=True)
+        assert done.split(" | ")[3] == wp["updatedAt"][:10]
     assert sum(len(v) for v in group_by_status(elements).values()) == len(elements)

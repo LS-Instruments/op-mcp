@@ -281,7 +281,7 @@ class Transport:
         error_hints = {
             401: "Authentication failed. Please check your API key.",
             403: "Access denied. The user lacks required permissions.",
-            404: "Resource not found. Please verify the URL and resource exists.",
+            404: "Resource not found. Check the ID, and that this account can see it.",
             407: "Proxy authentication required.",
             409: "Conflict: the resource was changed by someone else in the "
             "meantime (stale lockVersion). Re-read it and retry.",

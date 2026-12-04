@@ -2,13 +2,18 @@
 
 The comma-separated string earlier versions documented ("3,4") is still
 accepted, through the same validation, so existing prompts keep working.
+So are the wrapped forms models send it in (quoted again, as JSON text),
+and a piece that isn't an ID gets one plain error for the parameter (#195).
 """
 
+import inspect
 import json
 
 import pytest
 from fastmcp import Client
+from pydantic_core import PydanticCustomError
 
+from openproject_mcp.params import as_id_list, as_list
 from openproject_mcp.server import mcp
 from openproject_mcp.services.filters import any_of
 from openproject_mcp.tools import work_packages as wp
@@ -75,6 +80,146 @@ async def test_invalid_ids_are_rejected_before_any_request(client, value):
     assert client.filters == []
 
 
-@pytest.mark.parametrize("ids", [None, [], ""])
+@pytest.mark.parametrize("ids", [None, [], "", '""', "[]"])
 def test_no_ids_means_no_filter(ids):
     assert any_of("type", ids) is None
+
+
+# Wrapped forms models send (#195): quoted again, escaped quotes, JSON text.
+WRAPPED = {
+    "quoted": '"3,4"',
+    "escaped-quotes": '"\\"3,4\\""',
+    "single-quotes": "'3, 4'",
+    "json-text": "[3, 4]",
+    "json-strings": '["3", "4"]',
+    "parentheses": "(3,4)",
+    "padded": "  3 , 4  ",
+    "quoted-elements": ['"3"', " 4 "],
+}
+
+
+@pytest.mark.parametrize("value", WRAPPED.values(), ids=WRAPPED.keys())
+def test_wrapped_strings_are_read_as_ids(value):
+    assert as_id_list(value) == [3, 4]
+    assert any_of("type", value) == {"type": {"operator": "=", "values": ["3", "4"]}}
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(None, None), ("", []), ("[]", []), ('""', []), (7, [7]), ("7", [7])],
+)
+def test_empty_and_single_values(value, expected):
+    assert as_id_list(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["3,abc", "3;4", "1.5", [1.5], [None], {"a": 1}, 1.5, True, "3 4"],
+    ids=repr,
+)
+def test_non_integer_ids_get_one_plain_error(value):
+    with pytest.raises(PydanticCustomError) as raised:
+        as_id_list(value)
+    assert raised.value.message().startswith(
+        "pass a list of integer IDs, e.g. [1, 7] (got "
+    )
+
+
+# Any Unicode whitespace is dropped, as str.strip() always did: an element
+# made only of it is empty, not an invalid ID (review of #195).
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("3,\u00a0", [3]),
+        ("3,\x0b", [3]),
+        ("3,\x0c", [3]),
+        ("3,\u3000", [3]),
+        ("3,\x1c4", [3, 4]),
+        ('\u00a0"3, 4"\u00a0', [3, 4]),
+        ('" \u00a0[3]\u00a0 "', [3]),
+    ],
+    ids=repr,
+)
+def test_unicode_whitespace_is_dropped(value, expected):
+    assert as_id_list(value) == expected
+
+
+def test_names_are_unwrapped_too():
+    assert as_list("status,\u00a0type") == ["status", "type"]
+    assert as_list("status,\u00a0") == ["status"]
+    assert as_list('["status", "type"]') == ["status", "type"]
+    assert as_list("'status', assignee") == ["status", "assignee"]
+
+
+@pytest.mark.parametrize(
+    "name", ["status_ids", "priority_ids", "type_ids", "version_ids"]
+)
+@pytest.mark.parametrize("value", WRAPPED.values(), ids=WRAPPED.keys())
+async def test_wrapped_strings_over_mcp(client, name, value):
+    async with Client(mcp) as mcp_client:
+        result = await mcp_client.call_tool(
+            "list_work_packages", {name: value}, raise_on_error=False
+        )
+    assert not result.is_error, result.content[0].text
+    field = name.removesuffix("_ids")
+    assert _values(client.filters[0], field) == [["3", "4"]]
+
+
+def _id_list_parameters(tools):
+    """(tool, parameter) for every parameter typed IdList (params.as_id_list)."""
+    for tool in tools.values():
+        for name, param in inspect.signature(tool.fn).parameters.items():
+            metadata = getattr(param.annotation, "__metadata__", ())
+            if any(getattr(m, "func", None) is as_id_list for m in metadata):
+                yield tool.name, name
+
+
+async def test_every_id_list_parameter_names_itself_in_the_error(client):
+    tools = await mcp.get_tools()
+    parameters = sorted(_id_list_parameters(tools))
+    assert parameters == [
+        ("list_backlog_work_packages", "priority_ids"),
+        ("list_backlog_work_packages", "type_ids"),
+        ("list_work_packages", "priority_ids"),
+        ("list_work_packages", "status_ids"),
+        ("list_work_packages", "type_ids"),
+        ("list_work_packages", "version_ids"),
+    ]
+    async with Client(mcp) as mcp_client:
+        for tool, name in parameters:
+            result = await mcp_client.call_tool(
+                tool, {name: '"\\"1,x\\""'}, raise_on_error=False
+            )
+            text = result.content[0].text
+            assert result.is_error, (tool, name)
+            assert text.startswith("Invalid input: "), text
+            assert f"{name}: pass a list of integer IDs, e.g. [1, 7] (got 'x')" in text
+    assert client.filters == []
+
+
+async def test_the_reported_case_over_mcp(client):
+    # The production run (#195): status_ids sent as '"\"1,7\""'.
+    async with Client(mcp) as mcp_client:
+        result = await mcp_client.call_tool(
+            "list_work_packages", {"status_ids": '"\\"1,7\\""'}, raise_on_error=False
+        )
+        bad = await mcp_client.call_tool(
+            "list_work_packages", {"status_ids": "1,seven"}, raise_on_error=False
+        )
+    assert not result.is_error, result.content[0].text
+    assert _values(client.filters[0], "status") == [["1", "7"]]
+    assert bad.is_error
+    assert bad.content[0].text == (
+        "Invalid input: status_ids: pass a list of integer IDs, e.g. [1, 7] "
+        "(got 'seven')"
+    )
+
+
+async def test_trailing_unicode_whitespace_over_mcp(client):
+    # JSON carries a no-break space; "3, " still means [3], as before #195.
+    async with Client(mcp) as mcp_client:
+        result = await mcp_client.call_tool(
+            "list_work_packages", {"status_ids": "3, "}, raise_on_error=False
+        )
+    assert not result.is_error, result.content[0].text
+    assert _values(client.filters[0], "status") == [["3"]]

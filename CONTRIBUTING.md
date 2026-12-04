@@ -2,12 +2,15 @@
 
 Thanks for helping. This guide covers how changes get made here: the workflow,
 the local checks, the tests, and the compatibility rules for OpenProject API
-work. For what the server does and how to run it, see the [README](README.md);
-for where the project is going, see [ROADMAP.md](ROADMAP.md).
+work. For why the project is built the way it is (architecture, principles,
+engineering practices, quality bar), see [ENGINEERING.md](ENGINEERING.md). For
+what the server does and how to run it, see the [README](README.md); for where
+the project is going, see [ROADMAP.md](ROADMAP.md).
 
 This repository is maintained independently of the project it was forked from
 (see [NOTICE](NOTICE)); changes are made here, not sent upstream. Contributions
-are accepted under the [MIT License](LICENSE).
+are accepted under the [MIT License](LICENSE). AI coding agents also follow
+[CLAUDE.md](CLAUDE.md), which adds rules specific to them.
 
 ## Before you start
 
@@ -15,6 +18,16 @@ are accepted under the [MIT License](LICENSE).
   its roadmap wave ([ROADMAP.md §10](ROADMAP.md#10-tracking-on-github)). Look
   for an existing one first; if you're fixing something new, open one that
   says what's wrong and how to see it.
+- **Keep its status current.** Every issue is on the
+  [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1)
+  project:
+  - its Status is **Todo** when filed;
+  - it becomes **In Progress** when someone starts on it;
+  - it goes back to **Todo** if the work is parked;
+  - closing the issue sets **Done**.
+
+  Set it yourself when you start or stop; without access to the project, say
+  so in the issue and a maintainer will.
 - **Set up once** (needs [uv](https://docs.astral.sh/uv/)):
 
   ```bash
@@ -88,7 +101,7 @@ uv run pytest --cov=openproject_mcp              # unit tests; fails below the c
 
 | Where | What |
 |---|---|
-| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls a service and the client, and formats the result. Tools never raise: errors come back as text via `format_error`. |
+| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls a service and the client, and formats the result. A tool that fails raises a `ToolError` (see [Compatibility rules](#compatibility-rules-for-api-work)); it never returns an error as text. |
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
@@ -153,8 +166,7 @@ image), so one version is the setup users run and the one we test.
 
 ## Compatibility rules for API work
 
-The full policy is [ROADMAP.md §4a](ROADMAP.md#4a-compatibility-policy). In
-short:
+The full policy is [docs/versioning.md](docs/versioning.md). In short:
 
 - **Supported OpenProject versions:** the last four majors, today 14–17. Every
   change must work on all of them; the integration tests run against each.
@@ -175,7 +187,7 @@ short:
   and deprecate first where you can. New tools, new optional parameters,
   widened types, descriptions and the wording or layout of text output are
   not breaking. Tools tagged `experimental` are outside this. The full list is
-  in [ROADMAP.md §4a](ROADMAP.md#4a-compatibility-policy).
+  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface).
 - **Failures are raised, not returned:** a tool that can't do what it was
   asked raises a `ToolError` from `openproject_mcp/tool_errors.py`, whose
   first line starts with a fixed category (`Not found:`, `Invalid input:`, ...),
@@ -214,7 +226,10 @@ on their own.
    `main`, and discards hand edits. To change the notes, edit both
    `CHANGELOG.md` (on the release branch) and the description, right before
    merging.
-4. **Merging it is the release.** release-please tags `vX.Y.Z` and creates
+4. **Merging it is the release, and only a maintainer does it, by hand.**
+   Automation and AI agents may prepare and check the release pull request but
+   never merge it: a version published to PyPI can't be withdrawn or
+   re-uploaded. release-please tags `vX.Y.Z` and creates
    the GitHub release as a draft. The same run then builds and checks the tag,
    publishes to PyPI (with attestations) and GHCR (linux/amd64 and
    linux/arm64, with a provenance attestation; the amd64 image is checked

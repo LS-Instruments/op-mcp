@@ -5,7 +5,7 @@
      edit by hand. -->
 
 **Supported OpenProject versions: 14–17**, the last four major
-versions (rolling; see [ROADMAP.md §4a](../ROADMAP.md#4a-compatibility-policy)).
+versions (rolling; see [docs/versioning.md](versioning.md)).
 Every pull request that touches the server runs the integration tests against 14.6.3, 15.5.1, 16.6.10, 17.9.8.
 
 Each tool's minimum version below is derived from the code: the API endpoints

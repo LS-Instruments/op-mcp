@@ -35,7 +35,7 @@ SECTIONS = {
     "weekly_reports": "Reports",
 }
 
-# FastMCP tag marking a tool outside semantic versioning (ROADMAP.md §4a, #138).
+# FastMCP tag marking a tool outside semantic versioning (docs/versioning.md, #138).
 EXPERIMENTAL = "experimental"
 
 # Docstring sections that describe the Python function rather than the tool.
@@ -158,7 +158,7 @@ def render(tools: dict[str, Any] | None = None) -> str:
         "(flat), as listed in each table.",
         "",
         "Tool names, parameters and how failures are reported follow semantic "
-        "versioning ([ROADMAP.md §4a](../ROADMAP.md#4a-compatibility-policy)). "
+        "versioning ([docs/versioning.md](versioning.md)). "
         "The tools return markdown text meant to be read, not parsed: its wording "
         "and layout may change in any release. A tool that fails raises an MCP "
         "error whose message starts with a category: `Invalid input:`, `Not found:`, "

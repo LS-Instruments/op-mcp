@@ -3,8 +3,9 @@
 Rules for Claude Code sessions, and the agents they start, working in this
 repository. They add to [CONTRIBUTING.md](CONTRIBUTING.md) and never override
 it: read CONTRIBUTING.md first (workflow, checks, tests, compatibility,
-releasing), then [ROADMAP.md](ROADMAP.md) §4a (the semver contract) and §10
-(how work is tracked).
+releasing), then [ENGINEERING.md](ENGINEERING.md) (architecture, principles,
+engineering practices, quality bar), [docs/versioning.md](docs/versioning.md)
+(the semver contract) and [ROADMAP.md](ROADMAP.md) §10 (how work is tracked).
 
 ## Where to push
 

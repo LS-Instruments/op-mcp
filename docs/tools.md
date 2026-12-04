@@ -5,7 +5,7 @@
 
 The server offers **56 tools**. Parameters are passed directly (flat), as listed in each table.
 
-Tool names, parameters and how failures are reported follow semantic versioning ([ROADMAP.md §4a](../ROADMAP.md#4a-compatibility-policy)). The tools return markdown text meant to be read, not parsed: its wording and layout may change in any release. A tool that fails raises an MCP error whose message starts with a category: `Invalid input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or `Internal error:`. Tools marked *experimental* may change or go away in a minor release.
+Tool names, parameters and how failures are reported follow semantic versioning ([docs/versioning.md](versioning.md)). The tools return markdown text meant to be read, not parsed: its wording and layout may change in any release. A tool that fails raises an MCP error whose message starts with a category: `Invalid input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or `Internal error:`. Tools marked *experimental* may change or go away in a minor release.
 
 - [Connection and permissions](#connection-and-permissions) (2)
 - [Projects](#projects) (5)

@@ -31,6 +31,7 @@ from openproject_mcp.tool_errors import (
 from openproject_mcp.utils.formatting import (
     assignee_label,
     date_fields,
+    display_value,
     format_success,
     format_work_package_detail,
     format_work_package_list,
@@ -493,8 +494,10 @@ async def search_work_packages(
                 text += " (active only)"
             return text
 
-        text = f"🔍 **Search Results for '{query}'**: Found {total} work package(s)\n\n"
-        text += format_work_package_list(work_packages)
+        text = format_work_package_list(
+            work_packages,
+            heading=f"🔍 **Search Results for '{query}'**: Found {total} work package(s)",
+        )
 
         text += pagination_footer(offset, len(work_packages), total)
 
@@ -1239,8 +1242,8 @@ def _unrequested_changes(
             old_value = before.get(field)
             new_value = after.get(field)
             changes.append(
-                f"{field}: {'none' if old_value is None else old_value} → "
-                f"{'none' if new_value is None else new_value}"
+                f"{field}: {'none' if old_value is None else display_value(old_value)} → "
+                f"{'none' if new_value is None else display_value(new_value)}"
             )
     return changes
 
@@ -1290,7 +1293,7 @@ def _link_value(resource: Mapping[str, Any], field: str) -> str | None:
         return f"{link.get('title') or '?'} (ID: {_href_id(link['href'])})"
     if field in resource and not isinstance(resource[field], dict):
         value = resource[field]
-        return None if value is None else str(value)
+        return None if value is None else display_value(value)
     return None
 
 
@@ -1333,7 +1336,7 @@ async def _allowed_values(
 
     plain = field_schema.get("allowedValues")
     if isinstance(plain, list):
-        return [("", str(v)) for v in plain], len(plain)
+        return [("", display_value(v)) for v in plain], len(plain)
     return None
 
 

@@ -205,6 +205,48 @@ async def test_requires_work_package_or_project(monkeypatch):
         await wp.get_work_package_allowed_values.fn()
 
 
+async def test_booleans_show_as_yes_no(monkeypatch):
+    """Booleans read "Yes"/"No" like everywhere else, not Python's True/False (#194)."""
+
+    class _BooleanForm(_FormClient):
+        async def get_work_package(self, wp_id):
+            return {**CURRENT, "scheduleManually": True, "customField3": False}
+
+        async def get_work_package_form(self, wp_id, changes, current=None):
+            return {
+                "_embedded": {
+                    "payload": {"scheduleManually": False, "customField3": False},
+                    "schema": {
+                        "scheduleManually": {
+                            "type": "Boolean",
+                            "name": "Manual scheduling",
+                            "writable": True,
+                        },
+                        "customField3": {
+                            "type": "Boolean",
+                            "name": "Approved",
+                            "writable": True,
+                            "allowedValues": [True, False],
+                        },
+                    },
+                }
+            }
+
+    monkeypatch.setattr(wp, "get_client", lambda: _BooleanForm())
+
+    result = await wp.get_work_package_allowed_values.fn(
+        work_package_id=5253, fields=["scheduleManually", "customField3"]
+    )
+
+    assert (
+        "**Manual scheduling** (`scheduleManually`): Yes → **No** after the change\n"
+        in result
+    )
+    assert "**Approved** (`customField3`): No\n  Allowed (2): Yes, No\n" in result
+    assert "True" not in result
+    assert "False" not in result
+
+
 # --- client form endpoints ---------------------------------------------------
 
 

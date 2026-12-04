@@ -244,6 +244,39 @@ async def test_backlog_filter(use_client):
     ]
 
 
+class _ClientWithWorkPackages(_Client):
+    async def get_work_packages(self, *args, **kwargs):
+        await super().get_work_packages(*args, **kwargs)
+        elements = [
+            {"id": i, "subject": f"Item {i}", "_links": {"status": {"title": "New"}}}
+            for i in (101, 102)
+        ]
+        return {"_embedded": {"elements": elements}, "total": 7}
+
+
+@pytest.mark.parametrize(
+    "call,heading",
+    [
+        (
+            lambda: sprints.list_sprint_work_packages.fn(sprint_id=12, page_size=2),
+            "📋 **Sprint #12 Work Packages**: 7 work package(s)\n\n### ",
+        ),
+        (
+            lambda: sprints.list_backlog_work_packages.fn(project_id=5, page_size=2),
+            "📥 **Product Backlog — Project #5**: 7 work package(s)\n\n### ",
+        ),
+    ],
+)
+async def test_sprint_lists_have_one_header(monkeypatch, call, heading):
+    """The title carries the count; no second "Found N" line (#194)."""
+    monkeypatch.setattr(sprints, "get_client", lambda: _ClientWithWorkPackages())
+    result = await call()
+    assert result.startswith(heading)
+    assert "Found" not in result
+    assert "#101: Item 101" in result
+    assert "Showing first 2 of 7." in result
+
+
 async def test_list_sprints_status_schema(use_client):
     """status is an enum in the schema; the old spellings still validate."""
     tool = (await mcp.get_tools())["list_sprints"]

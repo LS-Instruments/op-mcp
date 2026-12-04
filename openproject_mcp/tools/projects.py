@@ -20,6 +20,7 @@ from openproject_mcp.utils.formatting import (
     format_project_list,
     format_success,
     project_list_header,
+    yes_no,
 )
 
 
@@ -186,7 +187,7 @@ async def get_project(
         text += f"**Name**: {project.get('name', 'Unknown')}\n"
         text += f"**Identifier**: {project.get('identifier', 'N/A')}\n"
         text += f"**Status**: {'Active' if project.get('active') else 'Inactive'}\n"
-        text += f"**Public**: {'Yes' if project.get('public') else 'No'}\n"
+        text += f"**Public**: {yes_no(project.get('public'))}\n"
         text += f"**Parent**: {_parent_label(project)}\n"
 
         if project.get("description"):
@@ -279,8 +280,8 @@ async def create_project(
         text += f"**Name**: {result.get('name', 'N/A')}\n"
         text += f"**ID**: #{result.get('id', 'N/A')}\n"
         text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
-        text += f"**Public**: {'Yes' if result.get('public') else 'No'}\n"
-        text += f"**Active**: {'Yes' if result.get('active', True) else 'No'}\n"
+        text += f"**Public**: {yes_no(result.get('public'))}\n"
+        text += f"**Active**: {yes_no(result.get('active', True))}\n"
         if parent_id is not None:
             text += (
                 f"**Parent project**: {parent.get('name', 'N/A')} (ID: #{parent_id})\n"
@@ -347,8 +348,8 @@ async def update_project(
         text = format_success(f"Project #{project_id} updated successfully!\n\n")
         text += f"**Name**: {result.get('name', 'N/A')}\n"
         text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
-        text += f"**Public**: {'Yes' if result.get('public') else 'No'}\n"
-        text += f"**Active**: {'Yes' if result.get('active', True) else 'No'}\n"
+        text += f"**Public**: {yes_no(result.get('public'))}\n"
+        text += f"**Active**: {yes_no(result.get('active', True))}\n"
 
         return text
 

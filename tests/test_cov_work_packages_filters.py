@@ -484,8 +484,9 @@ async def test_search_results(monkeypatch):
     _use(monkeypatch, _Client(hal.WORK_PACKAGES, total=2))
     result = await wp.search_work_packages.fn(query="laser")
     assert result.startswith(
-        "🔍 **Search Results for 'laser'**: Found 2 work package(s)\n\n✅ Found 2"
+        "🔍 **Search Results for 'laser'**: Found 2 work package(s)\n\n### "
     )
+    assert result.count("Found") == 1  # one header, not two (#194)
     assert "#101: Calibrate laser module" in result
 
 

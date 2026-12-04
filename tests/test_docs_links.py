@@ -1,4 +1,5 @@
-"""Nothing links to ROADMAP.md, and doc links resolve (#215, #239).
+"""Nothing links to ROADMAP.md, doc links resolve, and the agents and
+commands CLAUDE.md names exist (#200, #215, #239).
 
 There is no plan document: the plan is the GitHub issues, release milestones
 and project, and the rules live in CONTRIBUTING.md, ENGINEERING.md and
@@ -32,6 +33,7 @@ CHECKED_DOCS = [
     "CONTRIBUTING.md",
     "CLAUDE.md",
     "README.md",
+    "docs/manual-testing.md",
 ]
 
 # README.md links to repository files by absolute URL, because PyPI shows it too.
@@ -162,6 +164,61 @@ def test_no_plan_document():
     assert not (ROOT / "ROADMAP.md").exists(), (
         "ROADMAP.md was retired in #239: put plans in issues and milestones, "
         "rules in CONTRIBUTING.md or ENGINEERING.md."
+    )
+
+
+# CLAUDE.md sends Claude to project agents and slash commands where they are
+# needed (#200): "the `mcp-reviewer` agent", "follow `/add-tool`". A rename or
+# deletion must fail here, not leave a rule pointing at nothing.
+CLAUDE_AGENT = re.compile(r"`([a-z][a-z0-9-]*)`\s+agents?\b")
+CLAUDE_COMMAND = re.compile(r"`/([a-z][a-z0-9-]*)`")
+CLAUDE_PATH = re.compile(r"`(\.claude/[^`\s]+)`")
+AGENT_NAME = re.compile(r"^name:\s*(\S+)\s*$", re.MULTILINE)
+
+
+def claude_md_references(text: str) -> tuple[set[str], set[str], set[str]]:
+    """The agents, slash commands and .claude/ paths a CLAUDE.md names."""
+    prose = " ".join(_prose_lines(text))  # a name and "agent" may wrap
+    return (
+        set(CLAUDE_AGENT.findall(prose)),
+        set(CLAUDE_COMMAND.findall(prose)),
+        set(CLAUDE_PATH.findall(prose)),
+    )
+
+
+def test_claude_md_reference_patterns():
+    agents, commands, paths = claude_md_references(
+        "- Review it with the `mcp-reviewer`\n  agent "
+        "(`.claude/agents/mcp-reviewer.md`).\n"
+        "- Follow `/add-tool`; see `docs/tools.md` and the `uv` docs.\n"
+        "```\n`/not-prose` and the `fenced` agent\n```\n"
+    )
+    assert agents == {"mcp-reviewer"}
+    assert commands == {"add-tool"}
+    assert paths == {".claude/agents/mcp-reviewer.md"}
+
+
+def test_claude_md_names_only_existing_agents_and_commands():
+    agents, commands, paths = claude_md_references(
+        (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    )
+    assert agents and commands, "CLAUDE.md names no agent or command any more"
+    missing = []
+    for agent in sorted(agents):
+        path = ROOT / ".claude" / "agents" / f"{agent}.md"
+        if not path.is_file():
+            missing.append(f"agent {agent}: no {path.relative_to(ROOT)}")
+            continue
+        declared = AGENT_NAME.search(path.read_text(encoding="utf-8"))
+        if not declared or declared.group(1) != agent:
+            missing.append(f"agent {agent}: {path.name} declares another name")
+    for command in sorted(commands):
+        path = ROOT / ".claude" / "commands" / f"{command}.md"
+        if not path.is_file():
+            missing.append(f"/{command}: no {path.relative_to(ROOT)}")
+    missing += [f"{p}: no such file" for p in sorted(paths) if not (ROOT / p).exists()]
+    assert not missing, "CLAUDE.md names agents or commands that don't exist:\n" + (
+        "\n".join(missing)
     )
 
 

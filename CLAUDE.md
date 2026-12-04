@@ -57,10 +57,30 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
 `--python`, because uv chooses its interpreter before it reads
 `requires-python`.
 
+## Adding tools
+
+- To add a tool or an OpenProject resource, follow `/add-tool`
+  (`.claude/commands/add-tool.md`): it is the end-to-end recipe, from the
+  endpoint check on every supported major to the regenerated docs and the
+  commit type.
+
+## Reviewing
+
+- Review changes to tools, gateways or services with the `mcp-reviewer`
+  agent (`.claude/agents/mcp-reviewer.md`) for the contract and consistency
+  checks a general code review doesn't know: layering, the error contract,
+  annotations, version gating, generated docs, semver. Verify each finding
+  before acting on it (ENGINEERING.md, "Engineering practices" 4).
+- `tests/test_docs_links.py` fails if an agent or command named here is
+  renamed or deleted: update this file in the same change.
+
 ## Tests
 
 - The unit tests need no network. Run the checks in CONTRIBUTING.md before
   every commit.
+- `.claude/settings.json` denies Claude's file tools access to `.env`, and
+  its hook formats each edited Python file with ruff and reports what
+  `ruff check` still finds. It needs uv; it doesn't replace the checks.
 - An OpenProject container needs about 2–3 GB of memory. When Docker has
   little, keep **one** container and share it:
   - run `OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1 uv run pytest -m integration …`;

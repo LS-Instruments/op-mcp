@@ -146,7 +146,10 @@ image), so one version is the setup users run and the one we test.
 - **Checks:** CI runs everything on that version; the *Clean install*
   workflow installs the newest release from PyPI (and, on pull requests that
   change the dependencies, the pull request's wheel) on fresh Windows, macOS
-  and Linux runners, as the README tells users to.
+  and Linux runners, as the README tells users to. Its *uv-default* jobs
+  install without `--python`, on the Python uv picks by itself; they are
+  informational: when that install fails, the job still passes and shows a
+  warning.
 
 ## Compatibility rules for API work
 

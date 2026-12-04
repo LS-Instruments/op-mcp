@@ -10,7 +10,8 @@ name: Clean install
 # - uv-default: the same without --python, so uv picks its own default (the
 #   newest Python it can download). Informational: it shows early when a new
 #   Python breaks the install for users who leave out --python (#207: lupa on
-#   3.15). Never fails the run.
+#   3.15). Its install steps may fail without failing the job, so its check
+#   stays green; a failure shows as a warning and in the job summary.
 #
 # On pull requests, both also install the wheel built from the pull request.
 # Runs nightly (new dependency releases can break a published version), on
@@ -52,7 +53,6 @@ jobs:
     name: ${{ matrix.os }} (${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    continue-on-error: ${{ matrix.python == 'uv-default' }}
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +83,10 @@ jobs:
       # Outside the checkout, so no project file (.python-version, uv.lock)
       # influences uvx: the users' situation.
       - name: op-mcp from PyPI
+        id: pypi
+        # Step level, not job level: a job with continue-on-error still shows
+        # a failed check. uv-default is informational (see the top).
+        continue-on-error: ${{ matrix.python == 'uv-default' }}
         working-directory: ${{ runner.temp }}
         env:
           PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
@@ -107,6 +111,8 @@ jobs:
 
       - name: op-mcp from this pull request's wheel
         if: github.event_name == 'pull_request'
+        id: pr
+        continue-on-error: ${{ matrix.python == 'uv-default' }}
         working-directory: ${{ runner.temp }}
         env:
           PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
@@ -123,8 +129,10 @@ jobs:
           python=$(grep "^python:" "$RUNNER_TEMP/wheel.log" | cut -d " " -f2)
           echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from this pull request on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
 
+      # A failed step with continue-on-error has outcome 'failure' but
+      # conclusion 'success', so failure() alone misses the uv-default ones.
       - name: Report a failure
-        if: failure()
+        if: failure() || steps.pypi.outcome == 'failure' || steps.pr.outcome == 'failure'
         run: |
           echo "- $RUNNER_OS, $MODE: **failed**, see the log" >> "$GITHUB_STEP_SUMMARY"
           if [ "$MODE" = uv-default ]; then

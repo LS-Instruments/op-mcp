@@ -81,6 +81,11 @@ def test_work_package_list(version):
         assert f"#{wp['id']}" in text
     assert "Assignee: Unassigned" in text
     assert "Assignee: Unknown" not in text
+    # The list shows % complete from the collection itself (#237): every
+    # element carries percentageDone, null on a fresh work package.
+    assert all("percentageDone" in wp for wp in elements)
+    assert text.count("  Progress: ") == len(elements)
+    assert "  Progress: not set\n" in text
 
 
 def test_project_list_shows_identifiers(version):

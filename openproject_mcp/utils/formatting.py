@@ -60,6 +60,16 @@ def date_fields(wp: Mapping[str, Any]) -> list[tuple[str, str, Any]]:
     ]
 
 
+def progress_label(done: Any) -> str:
+    """% complete as text: "N%", or "not set" when OpenProject sends null.
+
+    OpenProject leaves ``percentageDone`` null until someone sets progress
+    (on 15+ that is the default for a new work package); say so rather than
+    showing "None%".
+    """
+    return "not set" if done is None else f"{done}%"
+
+
 def scheduling_mode(wp: Mapping[str, Any]) -> str | None:
     """The scheduling mode (``scheduleManually``) as text, or None if not shown.
 
@@ -232,6 +242,10 @@ def format_work_package_list(
             text += f"  Priority: {priority_display}\n"
 
         text += f"  Assignee: {assignee_label(links)}\n"
+        # Every entry, so a list filtered or sorted by progress shows the
+        # values that matched (#237). The collection elements carry
+        # percentageDone (null when unset) on 14-17: no extra request.
+        text += f"  Progress: {progress_label(wp.get('percentageDone'))}\n"
 
         # Date fields with enhanced display for overdue/due soon. A milestone
         # has a single date, shown as "Date" (#174).
@@ -346,9 +360,7 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
 
     # Progress
     if "percentageDone" in wp:
-        # null on OpenProject 15+ for a work package nobody has set progress on
-        done = wp["percentageDone"]
-        text += f"\n**Progress**: {'not set' if done is None else f'{done}%'}\n"
+        text += f"\n**Progress**: {progress_label(wp['percentageDone'])}\n"
     if "lockVersion" in wp:
         text += f"**Lock Version**: {wp['lockVersion']}\n"
 

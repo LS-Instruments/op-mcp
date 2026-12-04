@@ -28,6 +28,7 @@ from openproject_mcp.tools.work_packages import (
     list_work_packages,
     update_work_package,
 )
+from openproject_mcp.utils.formatting import progress_label
 
 pytestmark = pytest.mark.integration
 
@@ -43,6 +44,17 @@ def _wp_id(text: str) -> int:
 def _listed(text: str, marker: str) -> set:
     """Which of our work packages ("<marker> <label>") a listing shows."""
     return set(re.findall(rf"{marker} ([a-z0-9-]+)", text))
+
+
+def _progress(text: str, marker: str) -> dict:
+    """The "Progress:" line of each of our work packages' list entries (#237)."""
+    shown = {}
+    for entry in text.split("\n### "):
+        name = re.search(rf"{marker} ([a-z0-9-]+)\n", entry)
+        line = re.search(r"^  Progress: (.+)$", entry, re.MULTILINE)
+        if name and line:
+            shown[name.group(1)] = line.group(1)
+    return shown
 
 
 async def test_percentage_filters_and_unset_progress(openproject_target):
@@ -86,6 +98,10 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
 
         everything, text = await listed()
         assert everything == {"unset", "zero", "half", "most"}, text
+        # Each entry shows the progress the server stored (#237).
+        assert _progress(text, marker) == {
+            label: progress_label(done) for label, done in stored.items()
+        }, text
         assert UNSET_NOTE not in text
 
         for filters, expected in (

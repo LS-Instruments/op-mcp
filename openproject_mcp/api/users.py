@@ -58,14 +58,20 @@ class UsersGateway(Transport):
             logger.error(f"Failed to check permissions: {e}")
             return cast(User, {})
 
-    async def get_roles(self) -> dict[str, Any]:
+    async def get_roles(self, filters: str | None = None) -> dict[str, Any]:
         """
         Retrieve available roles.
+
+        Args:
+            filters: Optional JSON-encoded filter string ("grantable", "unit")
 
         Returns:
             Dict: API response containing roles
         """
-        result = await self._request("GET", "/roles")
+        endpoint = "/roles"
+        if filters:
+            endpoint += f"?filters={quote(filters)}"
+        result = await self._request("GET", endpoint)
 
         return normalize_collection(result)
 

@@ -1,0 +1,40 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/roles/2",
+       "title": "Anonymous"
+      }
+     },
+     "_type": "Role",
+     "id": 2,
+     "name": "Anonymous"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/roles/1",
+       "title": "Non member"
+      }
+     },
+     "_type": "Role",
+     "id": 1,
+     "name": "Non member"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/roles?filters=%5B%7B%22grantable%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22f%22%5D%7D%7D%5D"
+   }
+  },
+  "_type": "Collection",
+  "count": 2,
+  "total": 2
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

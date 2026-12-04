@@ -1,9 +1,10 @@
 """User and role management tools."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
+from openproject_mcp.client import OpenProjectClient, OpenProjectError
 from openproject_mcp.params import READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import users as user_queries
@@ -97,13 +98,59 @@ async def get_user(
         raise tool_error(e, f"Failed to get user: {str(e)}") from e
 
 
+# Role kinds (#196): whether a role can be given in a project membership and, if
+# not, why. Shown next to the role as a suffix.
+PROJECT = "project"
+GLOBAL = "global"
+BUILTIN = "builtin"
+OTHER = "other"
+
+KIND_NOTES = {
+    PROJECT: "project role: use it in create_membership and update_membership",
+    GLOBAL: "global role: not for project memberships",
+    BUILTIN: "built-in: can't be given in a project",
+    OTHER: "not a project role: can't be given in a project",
+}
+
+
+def _ids(collection: dict[str, Any]) -> set[Any]:
+    return {r.get("id") for r in collection.get("_embedded", {}).get("elements", [])}
+
+
+async def _role_kinds(client: OpenProjectClient) -> dict[Any, str] | None:
+    """Each role's kind by ID, from the roles collection's filters.
+
+    The role resources carry no type or built-in flag on 14-17, but the
+    collection filters "grantable" and "unit" tell them apart. None when those
+    requests fail (a server that rejects the filters, a timeout), so the caller
+    shows the roles unmarked rather than failing.
+    """
+    try:
+        project = await client.get_roles(encode(user_queries.project_role_filters()))
+        system = await client.get_roles(encode(user_queries.global_role_filters()))
+        builtin = await client.get_roles(encode(user_queries.builtin_role_filters()))
+    except OpenProjectError:
+        return None
+    kinds = dict.fromkeys(_ids(builtin), BUILTIN)
+    kinds.update(dict.fromkeys(_ids(system), GLOBAL))
+    kinds.update(dict.fromkeys(_ids(project), PROJECT))
+    return kinds
+
+
+def _role_line(role: dict[str, Any], note: str | None = None) -> str:
+    line = f"- **{role.get('name', 'Unnamed')}** (ID: {role.get('id', 'N/A')})"
+    return f"{line} ({note})\n" if note else f"{line}\n"
+
+
 @mcp.tool(output_schema=None, annotations=READ_ONLY)
 async def list_roles() -> str:
     """List the roles defined in OpenProject, with their IDs.
 
-    Use the IDs as role_ids in create_membership and update_membership. Only
-    roles that can be given in a project work there: not the built-in
-    "Non member" and "Anonymous" roles, nor global roles.
+    Project roles come first: use their IDs as role_ids in create_membership
+    and update_membership. The other roles are listed after them, each marked
+    with why it can't be given in a project: built-in ("Non member",
+    "Anonymous"), global, or not a project role (e.g. roles for sharing a
+    single work package).
     """
     try:
         client = get_client()
@@ -115,10 +162,32 @@ async def list_roles() -> str:
             return "No roles found."
 
         text = "✅ **Available Roles:**\n\n"
-        for role in roles:
+        kinds = await _role_kinds(client)
+        if kinds is None:
             text += (
-                f"- **{role.get('name', 'Unnamed')}** (ID: {role.get('id', 'N/A')})\n"
+                "(Couldn't find out which of these are project roles. The "
+                'built-in "Non member" and "Anonymous" roles and global roles '
+                "can't be given in a project.)\n\n"
             )
+            for role in roles:
+                text += _role_line(role)
+            return text
+
+        project = [r for r in roles if kinds.get(r.get("id")) == PROJECT]
+        others = [r for r in roles if kinds.get(r.get("id")) != PROJECT]
+        text += (
+            "**Project roles** (for role_ids in create_membership and "
+            "update_membership):\n"
+        )
+        for role in project:
+            text += _role_line(role)
+        if not project:
+            text += "- none visible to this API key\n"
+        if others:
+            text += "\n**Other roles** (can't be given in a project membership):\n"
+            for role in others:
+                kind = kinds.get(role.get("id"), OTHER)
+                text += _role_line(role, KIND_NOTES[kind])
 
         return text
 
@@ -130,14 +199,19 @@ async def list_roles() -> str:
 async def get_role(
     role_id: Annotated[int, Field(description="Role ID (see list_roles)", gt=0)],
 ) -> str:
-    """Get one role: its name and, when OpenProject includes them, up to 10 of its
-    permissions."""
+    """Get one role: its name, whether it can be given in a project membership
+    and, when OpenProject includes them, up to 10 of its permissions."""
     try:
         client = get_client()
         role = await client.get_role(role_id)
 
         text = f"✅ **Role #{role.get('id')}**\n\n"
         text += f"**Name**: {role.get('name', 'Unknown')}\n"
+
+        kinds = await _role_kinds(client)
+        if kinds is not None:
+            note = KIND_NOTES[kinds.get(role.get("id"), OTHER)]
+            text += f"**Kind**: {note}\n"
 
         # Add permissions if available
         if "_embedded" in role and "permissions" in role["_embedded"]:

@@ -438,6 +438,17 @@ def test_markdown_de_scoped_section():
     assert f"| #9 {'y' * 40} | _(Cần cập nhật)_ | Rejected |" in report
 
 
+def test_markdown_appendix_status_is_the_project_health_not_a_work_package():
+    """#217: the De-scoped table used to overwrite the health indicator."""
+    report = render([make_wp(9, status="Rejected")])
+    section_b = report.split("## B.")[1].split("## C.")[0]
+    health = next(
+        h for h in ("🔴 Off track", "🟡 At risk", "🟢 On track") if h in section_b
+    )
+    assert f"**Status:** {health}" in report
+    assert "**Status:** Rejected" not in report
+
+
 def test_markdown_blockers_section():
     wps = [
         make_wp(

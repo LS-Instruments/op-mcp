@@ -384,8 +384,9 @@ def format_weekly_report_markdown(
         for wp in grouped_wps["de_scoped"]:
             wp_id = wp.get("id", "N/A")
             subject = wp.get("subject", "No subject")[:40]
-            status = linked_name(wp, "status", "Unknown")
-            report.append(f"| #{wp_id} {subject} | _(Cần cập nhật)_ | {status} |")
+            # Not `status`: that's the project health shown in the appendix.
+            wp_status = linked_name(wp, "status", "Unknown")
+            report.append(f"| #{wp_id} {subject} | _(Cần cập nhật)_ | {wp_status} |")
         report.append("")
 
     # D. NGUỒN LỰC & NĂNG LỰC

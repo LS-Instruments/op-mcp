@@ -238,6 +238,13 @@ op-mcp supports **one Python version**, today 3.14, named in
   install without `--python`, on the Python uv picks by itself; they are
   informational: when that install fails, the job still passes and shows a
   warning.
+- **Newest dependencies:** CI's unit tests use `uv.lock`, but a fresh
+  `uvx op-mcp` resolves the newest versions `pyproject.toml` allows. The
+  *Newest dependencies* workflow runs the unit tests on those too, nightly and
+  on pull requests that change the dependencies, and blocks those pull
+  requests when they fail. When a new release breaks only the tests (as
+  aiohttp 3.14 broke aioresponses), add a shim in `tests/conftest.py` with a
+  TODO to remove it, rather than an upper bound in `pyproject.toml`.
 
 ## Compatibility rules for API work
 

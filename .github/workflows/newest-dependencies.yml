@@ -1,0 +1,75 @@
+name: Newest dependencies
+
+# A fresh `uvx op-mcp` install doesn't use uv.lock: it resolves the newest
+# versions pyproject.toml allows. CI's unit tests run on the locked versions,
+# so this workflow runs them again on what users get (#229): the newest
+# dependencies, in a throwaway environment, on the one supported Python
+# (.python-version). The job summary lists the versions it tested.
+#
+# Runs nightly (new dependency releases can break op-mcp without a change
+# here), on demand, and on pull requests that change the dependencies, the
+# supported Python or the test shims for new dependency releases
+# (tests/conftest.py). Blocking on those pull requests: a failure means users
+# would get a broken install. A dependency release that breaks only the tests
+# gets a shim in tests/conftest.py, not an upper bound in pyproject.toml.
+
+on:
+  schedule:
+    - cron: "17 5 * * *"  # nightly, 05:17 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
+      - "tests/conftest.py"
+      - ".github/workflows/newest-dependencies.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newest-dependencies-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Unit tests on the newest dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # No cache: always resolve from PyPI, like a first install.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      # `uv pip install` ignores uv.lock and, with --resolution highest, picks
+      # the newest version of every dependency, as uvx does.
+      - name: Install the newest dependencies
+        run: |
+          python=$(tr -d '[:space:]' < .python-version)
+          uv venv --python "$python" "$RUNNER_TEMP/newest"
+          uv pip install --python "$RUNNER_TEMP/newest" --resolution highest ".[dev]"
+          {
+            echo "### Unit tests on the newest dependencies (Python $python)"
+            echo
+            echo "| Package | Version |"
+            echo "|---|---|"
+            uv pip list --python "$RUNNER_TEMP/newest" --format freeze \
+              | grep -iE '^(aiohttp|aioresponses|fastmcp|mcp|pydantic|pydantic-settings|starlette|uvicorn|pytest|pytest-asyncio)==' \
+              | sed -E 's/^([^=]+)==(.*)$/| \1 | \2 |/'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the unit tests
+        run: |
+          status=0
+          "$RUNNER_TEMP/newest/bin/python" -m pytest -q -p no:cacheprovider | tee pytest.log || status=$?
+          echo "\`$(tail -1 pytest.log)\`" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

@@ -62,8 +62,8 @@ possible, deprecation first):*
 
 *Experimental tools* are outside semantic versioning: they may change or go
 away in a minor release. They carry the FastMCP tag `experimental`, say so at
-the start of their description, and are marked in [tools.md](tools.md). The
-weekly report tools are experimental.
+the start of their description, and are marked in [tools.md](tools.md). No tool is experimental at present: the
+weekly report tool, the last one, was removed in 1.1.0.
 
 *Conventions the contract relies on:* on update tools, an omitted or `null`
 parameter means "unchanged", and fields are cleared only through an explicit

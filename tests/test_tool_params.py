@@ -24,7 +24,7 @@ async def _tools():
 
 async def test_no_tool_takes_a_pydantic_model():
     tools = await _tools()
-    assert len(tools) >= 50  # every module loaded (56 after the #52 clean-ups)
+    assert len(tools) >= 50  # every module loaded (55 after #224)
     for name, tool in tools.items():
         for param in inspect.signature(tool.fn).parameters.values():
             annotation = getattr(param.annotation, "__origin__", param.annotation)

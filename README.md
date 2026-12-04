@@ -309,7 +309,7 @@ The full, always-current tool reference is **[docs/tools.md](https://github.com/
 uv run python -m openproject_mcp.utils.tool_docs   # regenerate docs/tools.md after changing a tool
 ```
 
-Tools are grouped by area: connection and permissions, projects, work packages (incl. allowed values and status transitions, hierarchy and relations), time tracking, users and roles, memberships, versions, news, attachments, sprints and backlog, and reports. All tools take flat parameters.
+Tools are grouped by area: connection and permissions, projects, work packages (incl. allowed values and status transitions, hierarchy and relations), time tracking, users and roles, memberships, versions, news, attachments, and sprints and backlog. All tools take flat parameters.
 
 ## Development
 
@@ -381,7 +381,7 @@ uv sync
 ## Compatibility
 
 - **OpenProject versions:** the last four major versions are supported (currently **14–17**). [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) lists each tool's minimum version and the API endpoints it uses, generated from the code and the API specs recorded from each version. Every pull request that touches the client or the tools runs the integration tests against each of them in disposable containers (`.github/workflows/integration.yml`). See [docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md) for the policy.
-- **The tool interface** (tool names, parameters, how failures are reported) follows [semantic versioning](https://semver.org) from 1.0.0: a breaking change comes only with a new major version, announced in the release notes. The wording and layout of the text the tools return may change in any release. Tools marked *experimental* (the weekly report, deprecated and removed in 1.1.0) are outside this promise. [docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md#the-mcp-tool-interface) has the exact rules.
+- **The tool interface** (tool names, parameters, how failures are reported) follows [semantic versioning](https://semver.org) from 1.0.0: a breaking change comes only with a new major version, announced in the release notes. The wording and layout of the text the tools return may change in any release. Tools marked *experimental* are outside this promise; none is left since the weekly report was removed in 1.1.0. [docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md#the-mcp-tool-interface) has the exact rules.
 - **Version-specific features:** sprints and backlogs need OpenProject 17.3 or later; on older servers the sprint tools say so instead of failing with a raw error.
 - **Version detection:** `test_connection` shows the OpenProject version and whether it is supported. OpenProject reports its version only to admin API keys; for other keys, the server checks which endpoints the instance offers (from its API description) instead.
 - **Instance settings matter too.** Whether `update_work_package` can set `percentage_done` (% Complete) depends on the instance's progress calculation mode, set by an administrator under **Administration › Work packages › Progress tracking › Progress calculation mode** (OpenProject 14.6 and later; before 14.6 it was **Progress calculation** under *Work packages › Settings*):

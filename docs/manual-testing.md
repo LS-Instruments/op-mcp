@@ -225,9 +225,10 @@ The two file paths behave differently by transport:
 4. Close #456 (check the allowed statuses first)
 ```
 
-Step 3 needs one `get_work_package` call per item: the
-`list_sprint_work_packages` output shows no progress, and `list_work_packages`
-has no sprint filter.
+Step 3 needs no extra calls: every `list_sprint_work_packages` entry already
+shows its progress (`Progress: N%`, or `Progress: not set`), so the model
+should answer from the step 2 list instead of calling `get_work_package` per
+item.
 
 ## Edge cases to test
 

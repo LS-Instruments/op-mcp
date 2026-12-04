@@ -248,8 +248,13 @@ class _ClientWithWorkPackages(_Client):
     async def get_work_packages(self, *args, **kwargs):
         await super().get_work_packages(*args, **kwargs)
         elements = [
-            {"id": i, "subject": f"Item {i}", "_links": {"status": {"title": "New"}}}
-            for i in (101, 102)
+            {
+                "id": i,
+                "subject": f"Item {i}",
+                "percentageDone": done,
+                "_links": {"status": {"title": "New"}},
+            }
+            for i, done in ((101, 30), (102, None))
         ]
         return {"_embedded": {"elements": elements}, "total": 7}
 
@@ -275,6 +280,9 @@ async def test_sprint_lists_have_one_header(monkeypatch, call, heading):
     assert "Found" not in result
     assert "#101: Item 101" in result
     assert "Showing first 2 of 7." in result
+    # Each entry shows % complete, "not set" for null (#237).
+    assert "  Progress: 30%\n" in result
+    assert "  Progress: not set\n" in result
 
 
 async def test_list_sprints_status_schema(use_client):

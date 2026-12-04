@@ -4,6 +4,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.tools import hierarchy
 from openproject_mcp.tools import work_packages as wp
 from openproject_mcp.utils.formatting import format_work_package_list, is_milestone
 
@@ -201,3 +202,66 @@ def test_progress_line_says_not_set_for_null(done, line):
     text = format_work_package_detail({"id": 1, "subject": "S", "percentageDone": done})
     assert line in text
     assert "None%" not in text
+
+
+@pytest.mark.parametrize(
+    ("done", "line"),
+    [
+        (None, "  Progress: not set\n"),
+        (0, "  Progress: 0%\n"),
+        (40, "  Progress: 40%\n"),
+    ],
+)
+def test_list_entries_show_progress(done, line):
+    """Every list entry shows % complete, so a list filtered or sorted by
+    progress shows the values that matched (#237); null is "not set"."""
+    text = format_work_package_list([dict(WP, percentageDone=done)])
+    assert "  Assignee: Ada Lovelace\n" + line in text
+    assert text.count("Progress:") == 1
+    assert "None%" not in text
+
+
+def test_list_entry_without_progress_says_not_set():
+    """A row without percentageDone (OpenProject 14-17 always send it, null
+    when unset) still gets the line, like every other entry."""
+    text = format_work_package_list([{"id": 1, "subject": "S"}])
+    assert "  Progress: not set\n" in text
+
+
+class _Lists:
+    """Answers the collection requests of the work-package list tools."""
+
+    ELEMENTS = [
+        dict(WP, id=1, percentageDone=60),
+        dict(WP, id=2, percentageDone=0),
+        dict(WP, id=3, percentageDone=None),
+    ]
+
+    def _collection(self):
+        return {"total": 3, "_embedded": {"elements": self.ELEMENTS}}
+
+    async def get_work_packages(self, **kwargs):
+        return self._collection()
+
+    async def list_work_package_children(self, parent_id, offset=None, page_size=None):
+        return self._collection()
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: wp.list_work_packages.fn(),
+        lambda: wp.list_work_packages.fn(percentage_done_min=0),
+        lambda: wp.list_work_packages.fn(sort_by="-percentage_done"),
+        lambda: wp.search_work_packages.fn(query="laser"),
+        lambda: hierarchy.list_work_package_children.fn(work_package_id=4700),
+    ],
+)
+async def test_list_tools_show_progress_per_entry(monkeypatch, call):
+    """All work-package lists share the list format, and so the line (#237)."""
+    for module in (wp, hierarchy):
+        monkeypatch.setattr(module, "get_client", lambda: _Lists())
+    text = await call()
+    for wp_id, progress in ((1, "60%"), (2, "0%"), (3, "not set")):
+        entry = text.split(f"#{wp_id}: ", 1)[1].split("\n### ", 1)[0]
+        assert f"  Progress: {progress}\n" in entry, text

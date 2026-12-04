@@ -112,11 +112,29 @@ uv run pytest --cov=openproject_mcp              # unit tests; fails below the c
 - Everything runs on the one supported Python, the version in
   `.python-version` (see "Supported Python" below). uv reads that file, so
   `uv sync` and `uv run` use it, and download it if needed.
-- If you add, rename or change a tool, its parameters or its docstring,
-  regenerate the tool reference, or the test that compares it fails:
-  `uv run python -m openproject_mcp.utils.tool_docs`.
+- `docs/tools.md` and `docs/compatibility.md` are generated from the code;
+  never edit them by hand. If you add, rename or change a tool, its
+  parameters, its docstring or the API calls behind it, regenerate both, or
+  the tests that compare them (`tests/test_tool_docs.py`,
+  `tests/test_compat_docs.py`) fail:
+
+  ```bash
+  uv run python -m openproject_mcp.utils.tool_docs     # docs/tools.md
+  uv run python -m openproject_mcp.utils.compat_docs   # docs/compatibility.md
+  ```
+
 - The coverage floor (`fail_under` in `pyproject.toml`) only goes up: when your
-  tests raise coverage, you may raise the floor with them.
+  tests raise coverage, you may raise the floor with them. To see what one
+  module's tests leave uncovered, measure only that module and skip the floor
+  (it applies to the full run):
+
+  ```bash
+  uv run pytest -q -m "not integration" tests/test_cov_versions.py \
+    --cov=openproject_mcp.tools.versions --cov=openproject_mcp.api.versions \
+    --cov-report=term-missing --cov-fail-under=0
+  ```
+
+- Report a check as passing only if you ran it.
 
 ## Code layout
 
@@ -125,13 +143,21 @@ uv run pytest --cov=openproject_mcp              # unit tests; fails below the c
 | `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls a service and the client, and formats the result. A tool that fails raises a `ToolError` (see [Compatibility rules](#compatibility-rules-for-api-work)); it never returns an error as text. |
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
+| `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. |
+| `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
-| `openproject_mcp/utils/` | Formatting, paging, durations, the tool-reference generator. |
+| `openproject_mcp/utils/` | Formatting, paging, durations, the generators of the two references below. |
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
+| `docs/compatibility.md` | The OpenProject version table, generated from the code and the recorded API specs. Don't edit by hand. |
 
-Tools take flat parameters (`Annotated[..., Field(...)]`), register with
-`@mcp.tool`, and are imported in order through `TOOL_MODULES` in
-`openproject_mcp/server.py`, which is the order clients list them in.
+Tools take flat parameters (`Annotated[..., Field(description=...)]`),
+register with `@mcp.tool(output_schema=None, annotations=...)`, and are
+imported in order through `TOOL_MODULES` in `openproject_mcp/server.py`,
+which is the order clients list them in. A new area module goes into
+`TOOL_MODULES` and gets a section title in `SECTIONS`
+(`openproject_mcp/utils/tool_docs.py`). An experimental tool carries the
+`experimental` tag and a description that starts with "Experimental"
+(`tests/test_tool_contract.py` checks both).
 
 ## Tests
 
@@ -143,6 +169,42 @@ Tools take flat parameters (`Annotated[..., Field(...)]`), register with
 | MCP end to end | `tests/test_mcp_e2e.py` | The full path through an in-memory MCP client. |
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |
 | Docker image | `tests/test_docker_image.py` (skipped unless `OP_MCP_IMAGE` is set) | The built image: non-root, HTTP with a healthcheck, authentication. `docker build -t op-mcp:dev . && OP_MCP_IMAGE=op-mcp:dev uv run pytest tests/test_docker_image.py`; CI builds and checks the image on every PR. |
+
+**Writing unit tests.** Read an existing test for the same area first (for
+example `tests/test_cov_versions.py`) and follow its style.
+
+- **Files:** `tests/test_<area>.py` or `tests/test_cov_<area>.py` per tool
+  area or module. `tests/test_characterization.py` pins the output of the
+  main tools: change it only on purpose, when the output is meant to change.
+- **Fake the client** in the tool module:
+  `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`, where the
+  fake has only the methods the tool calls. The guard client in
+  `tests/conftest.py` fails any test that forgets and reaches the real one.
+- **Call the tool's coroutine** as `await <module>.<tool>.fn(...)`. Async
+  tests need no marker (`asyncio_mode = "auto"`). `tool.fn(...)` skips the
+  parameter validation; check limits with `validate_args` from
+  `tests/tool_args.py`.
+- **Errors:** a failing tool raises a `ToolError` whose message starts with
+  its category. Have the fake raise a typed error
+  (`OpenProjectAPIError(status, message)` from `openproject_mcp.api.errors`
+  returns the subclass for the status) and match the category and the text:
+
+  ```python
+  from fastmcp.exceptions import ToolError
+
+  with pytest.raises(ToolError, match=r"^Not found: Failed to list versions"):
+      await versions.list_versions.fn(project_id=1)
+  ```
+
+- **Gateways** (`openproject_mcp/api/`): HTTP-level tests with
+  `aioresponses`, as in `tests/test_client_http.py`. **Services:** test the
+  filter JSON they build, as in `tests/test_services.py`. Realistic HAL
+  resources are in `tests/fixtures/hal.py`.
+
+**Manual tests in an MCP client.** [docs/manual-testing.md](docs/manual-testing.md)
+has prompts to try in Claude Desktop or Claude Code against a real instance,
+with the expected answers and the edge cases (ENGINEERING.md, "Engineering
+practices" 5).
 
 Run the integration tests locally with Docker (see the
 [README](README.md#integration-tests-against-a-disposable-openproject) for more

@@ -177,15 +177,22 @@ users run, a shorter CI run, and one number in the docs.
   the changelog, after the nightly *Next Python canary* (wheels on every
   platform and the unit tests, on the next version) has been green.
 - **One source:** `.python-version` names it. CI, the Docker image, the
-  README's examples and the package classifiers follow it, and
+  README's examples, the package classifiers, `requires-python` and the ruff
+  and mypy targets follow it, and
   `tests/test_python_version.py` fails when they drift. A nightly
   clean-install test installs the published release on fresh Windows, macOS
   and Linux machines, the way the README tells users to.
 - Don't add Python versions to CI or to the docs.
 - Every `uvx` or `uv tool` example pins the version with `--python`, because
   uv chooses its interpreter before it reads `requires-python`.
-- `requires-python` still accepts 3.10 and later. Narrowing it changes which
-  Pythons `pip` accepts, so it waits for a minor release (#209).
+- `requires-python` is a floor at that version (`>=3.14`), with no upper
+  bound: with one, `pip` on a newer Python would quietly install the last
+  op-mcp that allowed it. On an older Python, an unpinned `pip install op-mcp`
+  resolves to the last release that accepted it (1.0.2 for Pythons before
+  3.14); only asking for a newer release by version fails, with a clear
+  message.
+- ruff and mypy check the code for that version (`target-version`,
+  `python_version`), so the code may use everything it offers.
 
 How to move to a new version is in
 [CONTRIBUTING.md](CONTRIBUTING.md#supported-python).

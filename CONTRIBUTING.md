@@ -228,8 +228,11 @@ op-mcp supports **one Python version**, today 3.14, named in
 
 - **How it moves:** change `.python-version`, then make
   `tests/test_python_version.py` pass: the README's `--python` examples, the
-  Docker base image and the package classifiers follow it. CI reads the file
-  and needs no change. Refresh `uv.lock` where a pinned package has no wheel
+  Docker base image, the package classifiers, the `requires-python` floor and
+  the ruff and mypy targets (`target-version`, `python_version` in
+  `pyproject.toml`) follow it. Apply what ruff's pyupgrade rules then report.
+  CI reads the file and needs no change. Refresh `uv.lock` with `uv lock` (it
+  records `requires-python`), upgrading any locked package that has no wheel
   for the new version.
 - **Checks:** CI runs everything on that version; the *Clean install*
   workflow installs the newest release from PyPI (and, on pull requests that

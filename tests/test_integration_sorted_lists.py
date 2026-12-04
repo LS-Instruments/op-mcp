@@ -16,7 +16,7 @@ it creates.
 
 import re
 import secrets
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -90,7 +90,7 @@ async def _cleanup(ids):
 
 
 def _today():
-    return datetime.now(timezone.utc).date()  # the disposable server runs in UTC
+    return datetime.now(UTC).date()  # the disposable server runs in UTC
 
 
 async def test_overdue_page_holds_the_most_overdue(openproject_target, created):

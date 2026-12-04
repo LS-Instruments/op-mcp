@@ -54,6 +54,20 @@ def _ends(relation: Mapping[str, Any], from_label: str, to_label: str) -> str:
     return lines
 
 
+def _lag(relation: Mapping[str, Any], label: str) -> str:
+    """The "Lag" line of a relation, also for a lag of 0 (#193).
+
+    OpenProject (checked on 17.9) leaves ``lag`` out of relations that don't
+    schedule (relates, blocks, ...) and returns null for a precedes/follows
+    relation created without one; neither gets a line. A lag that was set,
+    0 included, is shown, so 0 can be told apart from "not reported".
+    """
+    lag = relation.get("lag")
+    if lag is None:
+        return ""
+    return f"{label}: {lag} days\n"
+
+
 @mcp.tool(output_schema=None, annotations=ADDITIVE)
 async def create_work_package_relation(
     from_id: Annotated[
@@ -144,8 +158,7 @@ async def create_work_package_relation(
         # on 17.9, #172). Show what it stored, with its own IDs.
         text += _ends(result, "**From**", "**To**")
 
-        if result.get("lag"):
-            text += f"**Lag**: {result['lag']} days\n"
+        text += _lag(result, "**Lag**")
         if result.get("description"):
             text += f"**Description**: {result['description']}\n"
 
@@ -189,8 +202,7 @@ async def list_work_package_relations(
 
             text += _ends(rel, "  From", "  To")
 
-            if rel.get("lag"):
-                text += f"  Lag: {rel['lag']} days\n"
+            text += _lag(rel, "  Lag")
             if rel.get("description"):
                 text += f"  Description: {rel['description']}\n"
 
@@ -219,8 +231,7 @@ async def get_work_package_relation(
 
         text += _ends(rel, "**From**", "**To**")
 
-        if rel.get("lag"):
-            text += f"**Lag**: {rel['lag']} days\n"
+        text += _lag(rel, "**Lag**")
         if rel.get("description"):
             text += f"**Description**: {rel['description']}\n"
 
@@ -278,8 +289,7 @@ async def update_work_package_relation(
         text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
         text += f"**Type**: {result.get('type', 'Unknown')}\n"
 
-        if result.get("lag"):
-            text += f"**Lag**: {result['lag']} days\n"
+        text += _lag(result, "**Lag**")
         if result.get("description"):
             text += f"**Description**: {result['description']}\n"
 

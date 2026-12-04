@@ -313,9 +313,31 @@ async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
             rf"- \*\*{name}\*\* \(ID: \d+\) \(built-in: can't be given in a project\)",
             others,
         ), text
-    if "Standard global role" in text:
-        assert re.search(
-            r"- \*\*Standard global role\*\* \(ID: \d+\) "
-            r"\(global role: not for project memberships\)",
-            others,
-        ), text
+
+    def elements(name):
+        return load(version, name)["body"]["_embedded"]["elements"]
+
+    # Every recorded role lands where its filter puts it, on every major.
+    marked = {
+        "roles_global": "global role: not for project memberships",
+        "roles_builtin": "built-in: can't be given in a project",
+    }
+    special = set()
+    for name, note in marked.items():
+        assert elements(name), f"{name} is empty for OpenProject {version}"
+        for role in elements(name):
+            special.add(role["id"])
+            line = f"- **{role['name']}** (ID: {role['id']}) ({note})\n"
+            assert line in others, text
+    project_ids = {role["id"] for role in elements("roles_project")}
+    assert project_ids, f"roles_project is empty for OpenProject {version}"
+    assert not project_ids & special
+    for role in elements("roles_collection"):
+        line = f"- **{role['name']}** (ID: {role['id']})"
+        if role["id"] in project_ids:
+            assert f"{line}\n" in project, text
+        else:
+            assert line not in project, text
+            if role["id"] not in special:
+                note = "not a project role: can't be given in a project"
+                assert f"{line} ({note})\n" in others, text

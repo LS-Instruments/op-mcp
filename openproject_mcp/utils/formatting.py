@@ -29,6 +29,13 @@ def is_milestone(wp: Mapping[str, Any]) -> bool:
     return bool(work_type.get("isMilestone"))
 
 
+def due_date(wp: Mapping[str, Any]) -> str | None:
+    """The day a work package is due: a milestone's single ``date``, otherwise
+    its ``dueDate``; None when unset (OpenProject sends null, #91)."""
+    value = wp.get("date") if is_milestone(wp) else wp.get("dueDate")
+    return str(value) if value else None
+
+
 def date_fields(wp: Mapping[str, Any]) -> list[tuple[str, str, Any]]:
     """(label, API field, value) of the dates a work package has.
 

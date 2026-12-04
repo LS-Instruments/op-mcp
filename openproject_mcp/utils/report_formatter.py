@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from openproject_mcp.utils.durations import hours_to_float
+from openproject_mcp.utils.formatting import due_date
 
 
 def linked_name(resource: Mapping[str, Any], key: str, default: str = "") -> str:
@@ -200,11 +201,43 @@ def detect_blockers(
     return blockers
 
 
-def format_work_package_row(wp: Mapping[str, Any]) -> str:
+def eta(wp: Mapping[str, Any]) -> str:
+    """The ETA shown for a work package that isn't done: its due date (a
+    milestone's single date), or "TBD" when it has none. Never another date
+    standing in for it (#197)."""
+    return due_date(wp) or "TBD"
+
+
+def updated_on(wp: Mapping[str, Any]) -> str:
+    """The day a work package was last updated (YYYY-MM-DD), or "N/A".
+
+    The Done table shows this instead of a closing date: OpenProject's API has
+    no closedAt field, and finding the status change in each work package's
+    activities would cost one request per closed work package and depend on
+    the journal format. For a work package closed in the period the last
+    update is usually the closing; a later edit moves it, hence the column's
+    honest name, "Updated" (#197).
+    """
+    updated_at = wp.get("updatedAt")
+    if not updated_at:
+        return "N/A"
+    try:
+        return (
+            datetime.fromisoformat(str(updated_at).replace("Z", "+00:00"))
+            .date()
+            .isoformat()
+        )
+    except ValueError:
+        return "N/A"
+
+
+def format_work_package_row(wp: Mapping[str, Any], done: bool = False) -> str:
     """Format a single work package as a markdown table row.
 
     Args:
         wp: Work package dictionary
+        done: The row is for the Done table: its date column is the day of
+            the last update. Otherwise it is the ETA (see ``eta``).
 
     Returns:
         Markdown table row string
@@ -215,23 +248,13 @@ def format_work_package_row(wp: Mapping[str, Any]) -> str:
     # Get assignee
     assignee_name = linked_name(wp, "assignee", "Unassigned")
 
-    # Get dates
-    due_date = wp.get("dueDate", "N/A")
-    updated_at = wp.get("updatedAt", "")
-    if updated_at:
-        try:
-            updated_dt = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
-            updated_date = updated_dt.strftime("%Y-%m-%d")
-        except (ValueError, AttributeError):
-            updated_date = "N/A"
-    else:
-        updated_date = "N/A"
+    day = updated_on(wp) if done else eta(wp)
 
     # Get status and type
     status = linked_name(wp, "status", "Unknown")
     wp_type = linked_name(wp, "type", "Task")
 
-    return f"| [{wp_type} #{wp_id}] | {subject} | {assignee_name} | {due_date or updated_date} | {status} |"
+    return f"| [{wp_type} #{wp_id}] | {subject} | {assignee_name} | {day} | {status} |"
 
 
 def format_weekly_report_markdown(
@@ -323,10 +346,10 @@ def format_weekly_report_markdown(
     # Done
     report.append("### 1) Công việc đã hoàn thành (Done)\n")
     if grouped_wps["done"]:
-        report.append("| Ticket/Story | Mô tả ngắn | Owner | Ngày Done | Status |")
-        report.append("|--------------|------------|-------|-----------|--------|")
+        report.append("| Ticket/Story | Mô tả ngắn | Owner | Updated | Status |")
+        report.append("|--------------|------------|-------|---------|--------|")
         for wp in grouped_wps["done"]:
-            report.append(format_work_package_row(wp))
+            report.append(format_work_package_row(wp, done=True))
     else:
         report.append("_Không có work package nào hoàn thành trong tuần._")
     report.append("")
@@ -418,9 +441,8 @@ def format_weekly_report_markdown(
     if next_week_wps:
         for i, wp in enumerate(next_week_wps, 1):
             assignee = linked_name(wp, "assignee", "Unassigned")
-            due_date = wp.get("dueDate") or "TBD"  # dueDate is null when unset (#91)
             report.append(
-                f"{i}. #{wp.get('id')} {wp.get('subject', 'N/A')} ({assignee} - ETA: {due_date})"
+                f"{i}. #{wp.get('id')} {wp.get('subject', 'N/A')} ({assignee} - ETA: {eta(wp)})"
             )
     else:
         report.append("_(Cần lập kế hoạch)_")

@@ -7,7 +7,8 @@ for where the project is going, see [ROADMAP.md](ROADMAP.md).
 
 This repository is maintained independently of the project it was forked from
 (see [NOTICE](NOTICE)); changes are made here, not sent upstream. Contributions
-are accepted under the [MIT License](LICENSE).
+are accepted under the [MIT License](LICENSE). AI coding agents also follow
+[CLAUDE.md](CLAUDE.md), which adds rules specific to them.
 
 ## Before you start
 
@@ -15,6 +16,16 @@ are accepted under the [MIT License](LICENSE).
   its roadmap wave ([ROADMAP.md §10](ROADMAP.md#10-tracking-on-github)). Look
   for an existing one first; if you're fixing something new, open one that
   says what's wrong and how to see it.
+- **Keep its status current.** Every issue is on the
+  [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1)
+  project:
+  - its Status is **Todo** when filed;
+  - it becomes **In Progress** when someone starts on it;
+  - it goes back to **Todo** if the work is parked;
+  - closing the issue sets **Done**.
+
+  Set it yourself when you start or stop; without access to the project, say
+  so in the issue and a maintainer will.
 - **Set up once** (needs [uv](https://docs.astral.sh/uv/)):
 
   ```bash
@@ -187,7 +198,10 @@ on their own.
    `main`, and discards hand edits. To change the notes, edit both
    `CHANGELOG.md` (on the release branch) and the description, right before
    merging.
-4. **Merging it is the release.** release-please tags `vX.Y.Z` and creates
+4. **Merging it is the release, and only a maintainer does it, by hand.**
+   Automation and AI agents may prepare and check the release pull request but
+   never merge it: a version published to PyPI can't be withdrawn or
+   re-uploaded. release-please tags `vX.Y.Z` and creates
    the GitHub release as a draft. The same run then builds and checks the tag,
    publishes to PyPI (with attestations) and GHCR (linux/amd64 and
    linux/arm64, with a provenance attestation; the amd64 image is checked

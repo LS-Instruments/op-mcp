@@ -140,17 +140,9 @@ them and commit the files you need under `tests/contract/fixtures/<major>/`.
 ## Supported Python
 
 op-mcp supports **one Python version**, today 3.14, named in
-`.python-version` ([#207](https://github.com/LS-Instruments/op-mcp/issues/207);
-the decision is in [ROADMAP.md §4a](ROADMAP.md#4a-compatibility-policy)).
-Every way we ship op-mcp brings its own Python (`uvx --python …`, the Docker
-image), so one version is the setup users run and the one we test.
+`.python-version`. Why one, which one and when it moves are in
+[ENGINEERING.md](ENGINEERING.md#python); this section is how to work with it.
 
-- **Which one:** the newest Python release for which every dependency
-  publishes ready-made wheels on Windows, macOS and Linux, and on which our
-  full CI passes.
-- **When it moves:** about once a year, in its own minor release announced in
-  the changelog, once the *Next Python canary* workflow (nightly: wheels on
-  every platform and the unit tests, on the next Python) has been green.
 - **How it moves:** change `.python-version`, then make
   `tests/test_python_version.py` pass: the README's `--python` examples, the
   Docker base image and the package classifiers follow it. CI reads the file

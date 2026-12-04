@@ -155,19 +155,28 @@ A change is done when it keeps all of this true:
 
 ## Python
 
-op-mcp targets **exactly one Python version** (decision in #207). It is an
-application, and every way it ships brings its own Python: `uvx --python …`,
-the Docker image, the bundle. One version means one setup tested end to end
-that matches what users run, a shorter CI run, and one number in the docs.
+op-mcp supports **exactly one Python version**, today 3.14 (decided in
+#207). It is an application, and every way it ships brings its own Python:
+`uvx --python …`, the Docker image, the bundle. Supporting several versions
+would only help `pip` installs into an existing Python, which the docs don't
+recommend. One version means one setup tested end to end that matches what
+users run, a shorter CI run, and one number in the docs.
 
 - **Which version:** the newest Python for which every dependency publishes
   wheels on Windows, macOS and Linux and the full CI passes.
-- **When it moves:** about once a year, once the tests pass on the next
-  Python version, in its own minor release announced in the changelog.
+- **When it moves:** about once a year, in its own minor release announced in
+  the changelog, after the nightly *Next Python canary* (wheels on every
+  platform and the unit tests, on the next version) has been green.
+- **One source:** `.python-version` names it. CI, the Docker image, the
+  README's examples and the package classifiers follow it, and
+  `tests/test_python_version.py` fails when they drift. A nightly
+  clean-install test installs the published release on fresh Windows, macOS
+  and Linux machines, the way the README tells users to.
 - Don't add Python versions to CI or to the docs.
 - Every `uvx` or `uv tool` example pins the version with `--python`, because
   uv chooses its interpreter before it reads `requires-python`.
+- `requires-python` still accepts 3.10 and later. Narrowing it changes which
+  Pythons `pip` accepts, so it waits for a minor release (#209).
 
-#207 puts this into effect in CI, the Docker image and the docs. Until it
-lands, CI still tests the Python versions listed in
-[CONTRIBUTING.md](CONTRIBUTING.md#checks-to-run-locally).
+How to move to a new version is in
+[CONTRIBUTING.md](CONTRIBUTING.md#supported-python).

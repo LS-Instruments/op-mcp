@@ -50,8 +50,9 @@ engineering practices, quality bar), [docs/versioning.md](docs/versioning.md)
 
 ## Python
 
-op-mcp supports **exactly one Python version** (decision in #207). Don't add
-versions to CI or to the docs. Every `uvx` / `uv tool` example pins it with
+op-mcp supports **exactly one Python version**, named in `.python-version`
+([ENGINEERING.md](ENGINEERING.md#python) says why). Don't add versions to CI
+or to the docs. Every `uvx` / `uv tool` example pins it with
 `--python`, because uv chooses its interpreter before it reads
 `requires-python`.
 

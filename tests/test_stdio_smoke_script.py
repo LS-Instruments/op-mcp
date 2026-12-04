@@ -5,13 +5,28 @@ running it here too keeps it working as the server changes. It starts the
 installed ``op-mcp`` over stdio, so this test needs no OpenProject either.
 """
 
+import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
+
+import pytest
 
 from openproject_mcp.version import __version__
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "mcp_stdio_smoke.py"
+
+
+@pytest.fixture
+def smoke() -> ModuleType:
+    """The script, imported as a module (scripts/ is not a package)."""
+    spec = importlib.util.spec_from_file_location("mcp_stdio_smoke", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _run(*args: str) -> subprocess.CompletedProcess[str]:
@@ -35,3 +50,47 @@ def test_fails_on_another_version():
     out = _run("--expect-version", "0.0.0")
     assert out.returncode != 0
     assert "expected '0.0.0'" in out.stdout + out.stderr
+
+
+def test_scratch_directory_is_empty_and_removed(smoke):
+    with smoke.scratch_directory() as path:
+        assert os.listdir(path) == []
+    assert not os.path.exists(path)
+
+
+def test_scratch_directory_still_in_use_is_left_behind(smoke, monkeypatch, capsys):
+    """Windows: the server's process tree can hold the directory (WinError 32)
+    for a moment after the client closed. That must not fail the smoke test."""
+    calls = []
+
+    def busy(path):
+        calls.append(path)
+        raise PermissionError(13, "being used by another process", path)
+
+    monkeypatch.setattr(smoke.shutil, "rmtree", busy)
+    monkeypatch.setattr(smoke.time, "sleep", lambda seconds: None)
+    try:
+        with smoke.scratch_directory() as path:
+            pass
+        assert len(calls) == smoke.CLEANUP_ATTEMPTS
+        assert f"note: left {path} behind" in capsys.readouterr().out
+    finally:
+        os.rmdir(path)
+
+
+def test_scratch_directory_removed_once_released(smoke, monkeypatch):
+    real_rmtree = smoke.shutil.rmtree
+    calls = []
+
+    def busy_once(path):
+        calls.append(path)
+        if len(calls) == 1:
+            raise PermissionError(13, "being used by another process", path)
+        real_rmtree(path)
+
+    monkeypatch.setattr(smoke.shutil, "rmtree", busy_once)
+    monkeypatch.setattr(smoke.time, "sleep", lambda seconds: None)
+    with smoke.scratch_directory() as path:
+        pass
+    assert len(calls) == 2
+    assert not os.path.exists(path)

@@ -17,9 +17,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import shutil
 import sys
 import tempfile
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 from fastmcp import Client
@@ -28,6 +31,9 @@ from fastmcp.client.transports import StdioTransport
 # A read-only tool every release has had; its presence shows the tool modules loaded.
 EXPECTED_TOOL = "test_connection"
 TIMEOUT_SECONDS = 120
+# How long to keep trying to remove the scratch directory (see scratch_directory).
+CLEANUP_ATTEMPTS = 10
+CLEANUP_DELAY_SECONDS = 0.5
 
 
 def op_mcp_command() -> list[str]:
@@ -47,6 +53,42 @@ def op_mcp_command() -> list[str]:
     return [sys.executable, "-m", "openproject_mcp"]
 
 
+@contextlib.contextmanager
+def scratch_directory() -> Iterator[str]:
+    """An empty temporary directory, removed best-effort afterwards.
+
+    On Windows the server's process tree (uv's ``op-mcp.exe`` trampoline and
+    its ``python.exe``) can still have the directory as its working directory
+    for a moment after the client has closed, and Windows refuses to remove a
+    directory in use (WinError 32). So removal is retried for a few seconds and
+    then given up: an empty directory left in the temp folder is harmless, a
+    failed smoke test for a server that works is not.
+    """
+    path = tempfile.mkdtemp(prefix="op-mcp-smoke-")
+    try:
+        yield path
+    finally:
+        remove_best_effort(path)
+
+
+def remove_best_effort(path: str) -> bool:
+    """Remove ``path``; return False (and say so) if it is still in use."""
+    last_error: OSError | None = None
+    for attempt in range(CLEANUP_ATTEMPTS):
+        if attempt:
+            time.sleep(CLEANUP_DELAY_SECONDS)
+        try:
+            shutil.rmtree(path)
+        except FileNotFoundError:
+            return True
+        except OSError as error:
+            last_error = error
+        else:
+            return True
+    print(f"note: left {path} behind ({last_error})")
+    return False
+
+
 async def handshake(expect_version: str | None) -> list[str]:
     command, *args = op_mcp_command()
     print(f"starting: {' '.join([command, *args])}")
@@ -58,7 +100,7 @@ async def handshake(expect_version: str | None) -> list[str]:
         "OPENPROJECT_API_KEY": "placeholder",
     }
     # An empty working directory, so no .env is picked up by accident.
-    with tempfile.TemporaryDirectory() as cwd:
+    with scratch_directory() as cwd:
         transport = StdioTransport(command=command, args=args, env=env, cwd=cwd)
         async with Client(transport, timeout=TIMEOUT_SECONDS) as client:
             info = client.initialize_result.serverInfo

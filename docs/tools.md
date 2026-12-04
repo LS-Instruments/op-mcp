@@ -495,8 +495,8 @@ changed here.
 
 ### `get_role`
 
-Get one role: its name and, when OpenProject includes them, up to 10 of its
-permissions.
+Get one role: its name, whether it can be given in a project membership
+and, when OpenProject includes them, up to 10 of its permissions.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -514,9 +514,11 @@ Get one user: name, email, login, status, admin flag and timestamps.
 
 List the roles defined in OpenProject, with their IDs.
 
-Use the IDs as role_ids in create_membership and update_membership. Only
-roles that can be given in a project work there: not the built-in
-"Non member" and "Anonymous" roles, nor global roles.
+Project roles come first: use their IDs as role_ids in create_membership
+and update_membership. The other roles are listed after them, each marked
+with why it can't be given in a project: built-in ("Non member",
+"Anonymous"), global, or not a project role (e.g. roles for sharing a
+single work package).
 
 _No parameters._
 

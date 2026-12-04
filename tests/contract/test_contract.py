@@ -8,13 +8,16 @@ shows up here rather than in production.
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
-from openproject_mcp.tools import connection, work_packages
+from openproject_mcp.services import users as user_queries
+from openproject_mcp.services.filters import encode
+from openproject_mcp.tools import connection, users, work_packages
 from openproject_mcp.utils.formatting import (
     format_project_list,
     format_work_package_detail,
@@ -279,3 +282,40 @@ async def test_capabilities_from_the_real_spec(version):
     assert has_sprints is (compat.parse_version(root["coreVersion"])[:2] >= (17, 3))
     # The endpoint that 404'd in #22 is not part of any supported version's API.
     assert await compat.has_endpoint(client, "/api/v3/time_entries/activities") is False
+
+
+# --- roles (#196) ------------------------------------------------------------------
+
+
+async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
+    """The roles filters tell project roles from built-in and global ones."""
+    responses = {None: load(version, "roles_collection")}
+    for name, filters in (
+        ("roles_project", user_queries.project_role_filters()),
+        ("roles_global", user_queries.global_role_filters()),
+        ("roles_builtin", user_queries.builtin_role_filters()),
+    ):
+        responses[encode(filters)] = load(version, name)
+    assert all(r["status"] == 200 for r in responses.values())
+
+    class _Client:
+        async def get_roles(self, filters=None):
+            return normalize_collection(responses[filters]["body"])
+
+    monkeypatch.setattr(users, "get_client", lambda: _Client())
+    text = await users.list_roles.fn()
+    project, _, others = text.partition("**Other roles**")
+
+    assert "- **Member** (ID: " in project
+    for name in ("Non member", "Anonymous"):
+        assert name not in project
+        assert re.search(
+            rf"- \*\*{name}\*\* \(ID: \d+\) \(built-in: can't be given in a project\)",
+            others,
+        ), text
+    if "Standard global role" in text:
+        assert re.search(
+            r"- \*\*Standard global role\*\* \(ID: \d+\) "
+            r"\(global role: not for project memberships\)",
+            others,
+        ), text

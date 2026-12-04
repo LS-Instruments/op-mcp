@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.0.2](https://github.com/LS-Instruments/op-mcp/compare/v1.0.1...v1.0.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **output:** booleans as Yes/No, one list header, 404 hint asks for the ID ([02f9c24](https://github.com/LS-Instruments/op-mcp/commit/02f9c248cc49d0deee517044a25668e0e33ed365)), closes [#194](https://github.com/LS-Instruments/op-mcp/issues/194)
+* **params:** accept quoted or bracketed ID-list strings, with a clear error ([0058ddd](https://github.com/LS-Instruments/op-mcp/commit/0058dddda8214d8554dff76ce99325c84571ebf2)), closes [#195](https://github.com/LS-Instruments/op-mcp/issues/195)
+* **params:** drop any Unicode whitespace around ID-list elements again ([ed44217](https://github.com/LS-Instruments/op-mcp/commit/ed4421704651ae84bcb3417b5a87b7cc2baab387)), closes [#195](https://github.com/LS-Instruments/op-mcp/issues/195)
+* **relations:** show a lag of 0 ([d3c5ac7](https://github.com/LS-Instruments/op-mcp/commit/d3c5ac785fef5c1a229473db70e7ef2f4c5dd240)), closes [#193](https://github.com/LS-Instruments/op-mcp/issues/193)
+* **reports:** weekly report appendix shows the project health again ([bbc19a2](https://github.com/LS-Instruments/op-mcp/commit/bbc19a2228ea81b55336cf2add9672fae64c0ea6)), closes [#217](https://github.com/LS-Instruments/op-mcp/issues/217)
+* **reports:** weekly report dates done work by its last update, ETAs by due date or milestone date ([db6432c](https://github.com/LS-Instruments/op-mcp/commit/db6432cf3ce6bf65734a14dd1590bb5598342b9a))
+* **roles:** mark the built-in and global roles list_roles shows ([afa5763](https://github.com/LS-Instruments/op-mcp/commit/afa576315e9ef1ca4f2beb4c66fe0060971d081d)), closes [#196](https://github.com/LS-Instruments/op-mcp/issues/196)
+* **work-packages:** percentage_done_min and max together keep both bounds ([a173410](https://github.com/LS-Instruments/op-mcp/commit/a173410508d677373782936b18c3bf3d60688ab0)), closes [#228](https://github.com/LS-Instruments/op-mcp/issues/228)
+* **work-packages:** say that percentage_done filters leave out unset progress ([dc71d86](https://github.com/LS-Instruments/op-mcp/commit/dc71d86eb4fbb042d7b57ced2fa386b3e15b932e)), closes [#192](https://github.com/LS-Instruments/op-mcp/issues/192)
+
+
+### Packaging
+
+* pin Python 3.14 (.python-version, lock, Docker image) ([ad3521f](https://github.com/LS-Instruments/op-mcp/commit/ad3521fbb6963b5ffb2faeaa6adbcee9df26ce94))
+
 ## [1.0.1](https://github.com/LS-Instruments/op-mcp/compare/v1.0.0...v1.0.1) (2026-12-02)
 
 

@@ -16,12 +16,15 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 
 from openproject_mcp.version import __version__
 
 IMAGE = os.getenv("OP_MCP_IMAGE")
+# The one supported Python (#207), which the image is built on.
+PYTHON = (Path(__file__).parents[1] / ".python-version").read_text().strip()
 pytestmark = pytest.mark.skipif(
     not IMAGE, reason="set OP_MCP_IMAGE to a built image to test it"
 )
@@ -133,7 +136,7 @@ def test_contains_the_installed_package_only():
     out = _docker("run", "--rm", "--entrypoint", "python", IMAGE, "-c", script)
     assert out.returncode == 0, out.stderr
     location, extras, layout = out.stdout.splitlines()
-    assert location.startswith("/opt/op-mcp/lib/python3.12/site-packages/")
+    assert location.startswith(f"/opt/op-mcp/lib/python{PYTHON}/site-packages/")
     assert extras == "[]"
     assert layout == "[] False"
 

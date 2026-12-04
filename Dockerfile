@@ -9,8 +9,9 @@
 # Clients connect to http://<host>:8000/mcp with "Authorization: Bearer key1".
 # GET /health is the liveness probe (no key needed). See README.md, "Docker".
 
-# Python and uv are pinned; the dependencies come from uv.lock.
-ARG PYTHON_IMAGE=python:3.12.16-slim-trixie
+# Python and uv are pinned; the dependencies come from uv.lock. The Python
+# minor version is the one in .python-version (tests/test_python_version.py).
+ARG PYTHON_IMAGE=python:3.14.10-slim-trixie
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.24
 
 FROM ${UV_IMAGE} AS uv

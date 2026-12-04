@@ -789,7 +789,7 @@ members and the time logged in the period, and the work packages created
 or last updated in the period plus closed ones updated in the 30 days up
 to to_date (a work package updated again after to_date is left out
 unless it is closed). The Done table dates each work package by its last
-update (OpenProject records no closing date); the other sections give its
+update (the API has no closing-date field); the other sections give its
 due date (a milestone's date) as ETA, or TBD when it has none. Its
 headings and labels are in Vietnamese.
 

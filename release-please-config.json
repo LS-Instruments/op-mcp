@@ -71,6 +71,10 @@
           "type": "toml",
           "path": "uv.lock",
           "jsonpath": "$.package[?(@.name.value=='op-mcp')].version"
+        },
+        {
+          "type": "generic",
+          "path": "README.md"
         }
       ]
     }

@@ -21,8 +21,7 @@ A Model Context Protocol (MCP) server that provides seamless integration with [O
 
 ## Prerequisites
 
-- Python 3.10 or higher
-- [uv](https://docs.astral.sh/uv/) (fast Python package manager)
+- [uv](https://docs.astral.sh/uv/) (fast Python package manager). It also provides Python 3.10 or higher if your system doesn't have it.
 - An OpenProject instance (cloud or self-hosted)
 - OpenProject API key (generated from your user profile)
 
@@ -37,17 +36,39 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-### Run it without installing (recommended)
+### Run it from PyPI (recommended)
 
-`uvx` downloads the server into a cached environment and runs it:
+The server is published on PyPI as [`op-mcp`](https://pypi.org/project/op-mcp/). `uvx` downloads it, together with a suitable Python if needed, into a cached environment and runs it. Nothing is installed system-wide:
+
+<!-- x-release-please-start-version -->
+```bash
+uvx op-mcp==1.0.1 --version
+```
+<!-- x-release-please-end -->
+
+**Pin the version** (`op-mcp==` and the number, as above) wherever an MCP client starts the server. Every start then runs the same release, and upgrading means changing the number (see the [changelog](https://github.com/LS-Instruments/op-mcp/blob/main/CHANGELOG.md)). Without a pin, `uvx op-mcp` keeps reusing the version it downloaded first. `uvx op-mcp@latest` checks PyPI for the newest release at every start instead.
+
+`uvx` resolves the dependencies itself, within the ranges in `pyproject.toml`; it does not use `uv.lock`. To run exactly the dependency versions the tests run against, use a clone (`uv run op-mcp`) or the Docker image.
+
+### Or install the `op-mcp` command
+
+To have `op-mcp` on your `PATH` instead, install it from PyPI with any of:
+
+```bash
+uv tool install op-mcp      # upgrade later with: uv tool upgrade op-mcp
+pipx install op-mcp
+pip install op-mcp          # into a virtual environment of your choice
+```
+
+In client configs, use `op-mcp` (or its full path, from `which op-mcp` or `where op-mcp`) as the command, with no `uvx` in front.
+
+### Or try unreleased changes from GitHub
+
+To run the current `main` branch before it is released, e.g. to try a fix:
 
 ```bash
 uvx --from git+https://github.com/LS-Instruments/op-mcp op-mcp --version
 ```
-
-From the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)) the package is on PyPI as `op-mcp`, and this becomes `uvx op-mcp`.
-
-`uvx` resolves the dependencies itself, within the ranges in `pyproject.toml`; it does not use `uv.lock`. To run exactly the dependency versions the tests run against, use a clone (`uv run op-mcp`) or the Docker image.
 
 ### Or run it from a clone (for development)
 
@@ -109,7 +130,11 @@ op-mcp --env-file /path/to/settings.env    # settings from another file
 op-mcp --help
 ```
 
-Prefix these with `uvx --from git+https://github.com/LS-Instruments/op-mcp` when running without installing, or with `uv run` from a clone.
+<!-- x-release-please-start-version -->
+
+Without installing, run them through `uvx` with the version, e.g. `uvx op-mcp==1.0.1 --transport http`. From a clone, prefix them with `uv run`.
+
+<!-- x-release-please-end -->
 
 **Authentication on the network transports (HTTP and SSE):** these expose every tool, acting with your OpenProject API key, to anyone who can reach the server. They therefore require client keys and refuse to start without them:
 
@@ -132,16 +157,20 @@ The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](https://githu
 
 ### Connecting an MCP client (Claude Code, Claude Desktop)
 
+Both run the server from PyPI with a pinned version (see [Run it from PyPI](#run-it-from-pypi-recommended)). Each user needs their own [API key](#getting-an-api-key).
+
 **Claude Code** (CLI or VS Code extension):
 
+<!-- x-release-please-start-version -->
 ```bash
-claude mcp add openproject \
+claude mcp add -s user openproject \
   -e OPENPROJECT_URL=https://your-instance.openproject.com \
   -e OPENPROJECT_API_KEY=your-api-key \
-  -- uvx --from git+https://github.com/LS-Instruments/op-mcp op-mcp
+  -- uvx op-mcp==1.0.1
 ```
+<!-- x-release-please-end -->
 
-Check it with `claude mcp list` (it should say `✓ Connected`).
+`-s user` makes the server available in all your projects; without it, it's added to the current project only. In Windows PowerShell, write the command on one line without the `\`. Check it with `claude mcp list` (it should say `✓ Connected`). To upgrade, remove it (`claude mcp remove -s user openproject`) and add it again with the new version.
 
 To use a server running with `--transport http` instead, add it by URL with one of its client keys:
 
@@ -150,18 +179,15 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
   -H "Authorization: Bearer key-for-alice"
 ```
 
-**Claude Desktop:** add this to its config file (Windows: `%APPDATA%\Claude\claude_desktop_config.json`; macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`; Linux: `~/.config/Claude/claude_desktop_config.json`) and restart Claude Desktop:
+**Claude Desktop** (its Cowork sessions use the same servers): open Settings → Developer → Edit Config. This opens `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json`; macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`; Linux: `~/.config/Claude/claude_desktop_config.json`). Add the `openproject` entry, next to any servers already under `mcpServers`:
 
+<!-- x-release-please-start-version -->
 ```json
 {
   "mcpServers": {
     "openproject": {
-      "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/LS-Instruments/op-mcp",
-        "op-mcp"
-      ],
+      "command": "/Users/you/.local/bin/uvx",
+      "args": ["op-mcp==1.0.1"],
       "env": {
         "OPENPROJECT_URL": "https://your-instance.openproject.com",
         "OPENPROJECT_API_KEY": "your-api-key"
@@ -170,10 +196,15 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
   }
 }
 ```
+<!-- x-release-please-end -->
 
-To run from a clone instead, use `"command": "uv"` with `"args": ["run", "--directory", "/path/to/op-mcp", "op-mcp"]`.
+- **`command` is the full path of `uvx`.** Desktop apps usually don't see your shell's `PATH`, so plain `"uvx"` often fails. Find the path with `which uvx` (macOS/Linux, typically `/Users/you/.local/bin/uvx`) or `where uvx` (Windows, typically `C:\Users\you\.local\bin\uvx.exe`). In JSON, write Windows backslashes doubled: `"C:\\Users\\you\\.local\\bin\\uvx.exe"`.
+- **Restart Claude Desktop completely**: quit it (macOS: Cmd+Q; Windows: right-click the tray icon → Quit) and open it again. Closing the window is not enough.
+- **To upgrade**, change the version in `args` and restart.
 
-If the client can't find `uvx` (desktop apps don't always see your shell's `PATH`), give its full path as `"command"` (`which uvx`, or `where uvx` on Windows). If it fails to connect, check the URL and API key, and run the same command in a terminal: it prints the reason.
+To run from a clone instead, use `"command": "uv"` (full path) with `"args": ["run", "--directory", "/path/to/op-mcp", "op-mcp"]`.
+
+If a client fails to connect, check the URL and API key, then run the same command and arguments in a terminal, with `OPENPROJECT_URL` and `OPENPROJECT_API_KEY` set: it prints the reason.
 
 ### Docker (HTTP server)
 

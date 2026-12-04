@@ -7,6 +7,7 @@ stale, and the release job's `uv sync --locked` would fail.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -38,9 +39,32 @@ def test_release_please_updates_what_the_package_uses():
     package = _config()["packages"]["."]
     assert package["release-type"] == "python"  # updates [project].version
     assert package["package-name"] == _toml("pyproject.toml")["project"]["name"]
-    (lockfile,) = package["extra-files"]
-    assert lockfile["path"] == "uv.lock"
-    assert "op-mcp" in lockfile["jsonpath"]
+    extra = {f["path"]: f for f in package["extra-files"]}
+    assert set(extra) == {"uv.lock", "README.md"}
+    assert "op-mcp" in extra["uv.lock"]["jsonpath"]
+    assert extra["README.md"]["type"] == "generic"
+
+
+def test_readme_pins_the_current_version():
+    """The README's pinned examples (uvx op-mcp==X) sit between release-please
+    markers, so each release PR bumps them; outside the markers a pin would go
+    stale (issue #205)."""
+    version = _toml("pyproject.toml")["project"]["version"]
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    start, end = "x-release-please-start-version", "x-release-please-end"
+    assert readme.count(start) == readme.count(end) > 0
+    inside, outside, depth = [], [], 0
+    for line in readme.splitlines():
+        if start in line:
+            depth += 1
+        elif end in line:
+            depth -= 1
+        else:
+            (inside if depth else outside).append(line)
+        assert depth in (0, 1), "release-please markers must not nest"
+    pins = re.findall(r"op-mcp==([0-9][^\s\"`]*)", "\n".join(inside))
+    assert pins and set(pins) == {version}
+    assert not re.search(r"op-mcp==[0-9]", "\n".join(outside))
 
 
 def test_tags_are_plain_versions():

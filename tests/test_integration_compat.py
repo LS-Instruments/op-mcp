@@ -1,8 +1,8 @@
 """Known or suspected differences between OpenProject versions (issue #31).
 
 Each test exercises one behaviour that was suspected to differ across the
-supported versions (ROADMAP §4a: the last four majors). Run on the CI matrix
-(.github/workflows/integration.yml) or locally:
+supported versions (docs/versioning.md: the last four majors). Run on the CI
+matrix (.github/workflows/integration.yml) or locally:
 
     OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:14.6.3 \\
     uv run pytest tests/test_integration_compat.py -v

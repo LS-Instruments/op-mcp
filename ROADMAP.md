@@ -15,15 +15,7 @@ contradicts folklore about the repo, the finding wins.
 
 ## 1. North Star
 
-A small, **modern, fully-typed, well-tested Python service** that exposes the OpenProject API v3 to
-MCP clients, is:
-
-- **layered** (transport → typed API gateways → service/domain logic → thin tool adapters → presentation),
-- **safe by construction** (typed settings & secrets, real auth on network transports, typed errors,
-  no lost-update races),
-- **installable in one line** (`uvx op-mcp` / a published Docker image), and
-- **guarded by CI** (lint, types, coverage gate, hermetic integration tests) with **auto-generated,
-  never-drifting docs**.
+Moved to [ENGINEERING.md](ENGINEERING.md#purpose): what the project is for and its architecture.
 
 ## 2. How to read this
 
@@ -52,91 +44,15 @@ version string, `requirements.txt`, the docs. The highest-leverage theme across 
 
 ## 4. Guiding principles
 
-1. **Safety net before the chainsaw.** Do not start the aggressive re-architecture until CI + a
-   hermetic integration harness + characterization tests exist. You cannot "break a lot of things"
-   responsibly without a net.
-2. **Automate the drift away.** Single-source the version; auto-generate the tool catalog from the
-   registered `@mcp.tool` set; tag-driven releases. Kill hand-maintained duplicates.
-3. **One resource per PR** for API expansion (Workstream C) — small, independently testable, live-verified.
-4. **Fork-divergence is explicit.** These are breaking changes aimed at *our* trunk, not upstream PRs.
-   The narrow-upstream-PR discipline no longer applies to Workstreams A/B/D/E.
-5. **Verify feasibility before promising.** Several API items (project archive, cost entries, meetings)
-   need a smoke test on the version matrix before we commit estimates; wiki-content and story-points
-   are **not in the API**.
-6. **Compatibility is designed in, not bolted on.** Every API change states its minimum OpenProject
-   version and is tested on all supported versions (§4a).
+Moved to [ENGINEERING.md](ENGINEERING.md#principles).
 
 ## 4a. Compatibility policy
 
-**OpenProject servers: the last four major versions, rolling.** Today that is **14–17** (newest
-release 17.9.8, 2026-11-19, which is also what the LSI instance runs). When a new major ships, the
-oldest drops out of the CI matrix and the supported range in the README.
-
-- The client reads `coreVersion` from the API root once and reports it; an unknown version is not an
-  error. OpenProject shows `coreVersion` only to **admin** API keys (checked on 14–17). Which
-  endpoints a server offers is therefore read from its OpenAPI spec (`/api/v3/spec.json`), which any
-  key can read; filter/field differences use try-and-fall-back. The version only adds detail ("this
-  server runs 16.6.10") for admin keys.
-- Version differences live in **one compat module**, preferring feature detection with fallback over
-  version-number checks.
-- Features newer than the oldest supported version (e.g. sprints, 17.3+) fail with a clear "not
-  available on OpenProject X" message instead of a raw 400/404.
-- Integration tests run against one disposable container per supported major (nightly and on PRs
-  touching the client/tools).
-
-**Our MCP tool interface** may change freely **until the first published release** (1.0.0, #52).
-From then on it follows semantic versioning, as defined below (#138). The interface clean-ups decided
-before the freeze are milestone Wave 3b.
-
-*Breaking, so only in a major version (with a CHANGELOG entry and, where possible, deprecation first):*
-
-- removing or renaming a tool, or a parameter;
-- changing a parameter's type or meaning in a way that rejects or reinterprets calls that worked:
-  narrowing a type or a set of allowed values, making an optional parameter required, changing a
-  default;
-- reporting as success what used to be reported as an error (`isError`), or the reverse; changing
-  the category at the start of an error message (`Not found:`, `Invalid input:`, ...; see
-  `openproject_mcp/tool_errors.py`);
-- changing an output schema, where a tool publishes one (none does today: the tools return text,
-  #147), or the key structure of a JSON output.
-
-*Not breaking (minor or patch):*
-
-- new tools; new optional parameters;
-- widening a parameter: `int` to `int | str`, a value to a list of values, new allowed values;
-- new or clearer descriptions; tool annotations (hints such as `readOnlyHint`);
-- everything about the **text** of an output or of an error message after its category: wording,
-  layout, labels, emoji, field order, added fields, truncation. Markdown output is meant to be read
-  by people and agents, not parsed.
-
-*Experimental tools* are outside semantic versioning: they may change or go away in a minor release.
-They carry the FastMCP tag `experimental`, say so at the start of their description, and are marked
-in [docs/tools.md](docs/tools.md). The weekly report tools are experimental.
-
-*Conventions the contract relies on:* on update tools, an omitted or `null` parameter means
-"unchanged", and fields are cleared only through an explicit `clear` list. Deprecation means the old
-name keeps working for at least one minor release, with a warning line in its output and a CHANGELOG
-entry, before it is removed in the next major.
+Moved to [docs/versioning.md](docs/versioning.md): supported OpenProject versions and semantic versioning of the tool interface.
 
 ## 5. Definitions of Done (per workstream)
 
-- **A. Architecture:** `mypy --strict` + `ruff` clean; `client.py` split into per-domain gateways over
-  one pooled transport; typed `Settings`/`SecretStr`; injected client (no import-time global); typed
-  error taxonomy (incl. "feature not available on this version"); no bare `except`; single input-model
-  convention; legacy monolith deleted; OpenProject version detected and differences confined to the
-  compat module.
-- **B. Testing:** one pytest suite; coverage measured with an enforced floor (→ 80% on `src/`, `client.py`
-  & `formatting.py` prioritized); hermetic integration (testcontainers/CI service container) run as a
-  **matrix over the supported OpenProject majors**; a few MCP-protocol e2e; all of it green in CI.
-- **C. API coverage:** all P0 + P1 gaps shipped, each with unit tests, its minimum OpenProject version
-  recorded, and green on the version matrix; a published, honest feature × version table ("what's
-  covered / what's intentionally not").
-- **D. Distribution:** `uvx op-mcp` and `pipx install` work; one `--transport` CLI; multi-stage non-root
-  image on GHCR; tag-driven PyPI (OIDC) + image publish; single-sourced version; CHANGELOG; semantic
-  versioning of the tool interface from the first release; supported OpenProject range in release
-  notes.
-- **E. Documentation:** `LICENSE` shipped; auto-generated tool reference; mkdocs-material site
-  (architecture, deploy, auth/security, supported versions) on GH Pages; CONTRIBUTING; no dead links.
+Moved to [ENGINEERING.md](ENGINEERING.md#quality-bar), as the quality bar every change keeps.
 
 ## 6. Workstream backlogs (prioritized)
 

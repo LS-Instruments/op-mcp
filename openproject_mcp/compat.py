@@ -1,4 +1,4 @@
-"""Differences between the supported OpenProject versions (ROADMAP §4a).
+"""Differences between the supported OpenProject versions (docs/versioning.md).
 
 Supported: the last four major versions (14-17 as of 2026-12). Differences are
 handled here, by feature detection with fallback rather than version-number
@@ -28,7 +28,7 @@ from openproject_mcp.client import (
 )  # re-exported
 from openproject_mcp.client import NotFound, OpenProjectAPIError, ValidationError
 
-# Supported range (ROADMAP §4a): the last four majors, rolling. Keep in step
+# Supported range (docs/versioning.md): the last four majors, rolling. Keep in step
 # with the matrix in .github/workflows/integration.yml (a unit test checks).
 OLDEST_SUPPORTED_MAJOR = 14
 NEWEST_TESTED_MAJOR = 17

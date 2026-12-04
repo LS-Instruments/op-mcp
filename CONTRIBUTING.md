@@ -2,8 +2,10 @@
 
 Thanks for helping. This guide covers how changes get made here: the workflow,
 the local checks, the tests, and the compatibility rules for OpenProject API
-work. For what the server does and how to run it, see the [README](README.md);
-for where the project is going, see [ROADMAP.md](ROADMAP.md).
+work. For why the project is built the way it is (architecture, principles,
+engineering practices, quality bar), see [ENGINEERING.md](ENGINEERING.md). For
+what the server does and how to run it, see the [README](README.md); for where
+the project is going, see [ROADMAP.md](ROADMAP.md).
 
 This repository is maintained independently of the project it was forked from
 (see [NOTICE](NOTICE)); changes are made here, not sent upstream. Contributions
@@ -137,8 +139,7 @@ them and commit the files you need under `tests/contract/fixtures/<major>/`.
 
 ## Compatibility rules for API work
 
-The full policy is [ROADMAP.md §4a](ROADMAP.md#4a-compatibility-policy). In
-short:
+The full policy is [docs/versioning.md](docs/versioning.md). In short:
 
 - **Supported OpenProject versions:** the last four majors, today 14–17. Every
   change must work on all of them; the integration tests run against each.
@@ -159,7 +160,7 @@ short:
   and deprecate first where you can. New tools, new optional parameters,
   widened types, descriptions and the wording or layout of text output are
   not breaking. Tools tagged `experimental` are outside this. The full list is
-  in [ROADMAP.md §4a](ROADMAP.md#4a-compatibility-policy).
+  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface).
 - **Failures are raised, not returned:** a tool that can't do what it was
   asked raises a `ToolError` from `openproject_mcp/tool_errors.py`, whose
   first line starts with a fixed category (`Not found:`, `Invalid input:`, ...),

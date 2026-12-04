@@ -60,9 +60,11 @@ are accepted under the [MIT License](LICENSE). AI coding agents also follow
    checked it.
 5. **Keep it up to date** by merging `main` into your branch. Don't rebase or
    force-push a branch others have pulled.
-6. **CI must pass**: lint, format, types, unit tests on Python 3.10, 3.11 and
-   3.12, the Docker image checks, and, when the PR touches `openproject_mcp/` or the dependencies, the integration
-   tests against every supported OpenProject version.
+6. **CI must pass**: lint, format, types, unit tests, the Docker image checks,
+   and, when the PR touches `openproject_mcp/` or the dependencies, the
+   integration tests against every supported OpenProject version. When it
+   changes the dependencies or the supported Python, the clean-install test
+   on Windows, macOS and Linux runs too.
 7. **Pull requests are merged with a merge commit**, not squashed or rebased,
    so each commit and its message stay in the history (and
    `.git-blame-ignore-revs` keeps pointing at the right commits). The merge
@@ -86,11 +88,9 @@ uv run pytest --cov=openproject_mcp              # unit tests; fails below the c
 
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.
-- CI runs the unit tests on Python 3.10, 3.11 and 3.12. Python 3.10 behaves
-  differently in places (type hints, `X | None` handling), so for changes to
-  tool signatures or types, also run
-  `uv run --isolated --python 3.10 --extra dev pytest` (a temporary
-  environment; your `.venv` stays as it is).
+- Everything runs on the one supported Python, the version in
+  `.python-version` (see "Supported Python" below). uv reads that file, so
+  `uv sync` and `uv run` use it, and download it if needed.
 - If you add, rename or change a tool, its parameters or its docstring,
   regenerate the tool reference, or the test that compares it fails:
   `uv run python -m openproject_mcp.utils.tool_docs`.
@@ -136,6 +136,25 @@ OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:14.6.3 uv 
 contract fixtures. When you change it, the *Record contract fixtures* workflow
 records every supported version and uploads the results as artifacts. Download
 them and commit the files you need under `tests/contract/fixtures/<major>/`.
+
+## Supported Python
+
+op-mcp supports **one Python version**, today 3.14, named in
+`.python-version`. Why one, which one and when it moves are in
+[ENGINEERING.md](ENGINEERING.md#python); this section is how to work with it.
+
+- **How it moves:** change `.python-version`, then make
+  `tests/test_python_version.py` pass: the README's `--python` examples, the
+  Docker base image and the package classifiers follow it. CI reads the file
+  and needs no change. Refresh `uv.lock` where a pinned package has no wheel
+  for the new version.
+- **Checks:** CI runs everything on that version; the *Clean install*
+  workflow installs the newest release from PyPI (and, on pull requests that
+  change the dependencies, the pull request's wheel) on fresh Windows, macOS
+  and Linux runners, as the README tells users to. Its *uv-default* jobs
+  install without `--python`, on the Python uv picks by itself; they are
+  informational: when that install fails, the job still passes and shows a
+  warning.
 
 ## Compatibility rules for API work
 
@@ -190,10 +209,10 @@ on their own.
    entry, written from the commits since the last release; its description
    holds the same notes, which become the GitHub release's.
 2. **Its checks.** release-please opens and updates it with the workflow's
-   token, so CI does not start on it by itself. Close and reopen it to run CI
-   before merging. When it is merged, the release run repeats the tests
-   (Python 3.12), the package checks and the image checks before publishing;
-   lint, types and the other Python versions run on `main` after the merge.
+   token, so CI does not start on it by itself. Close and reopen it to run CI,
+   including the clean-install test, before merging. When it is merged, the
+   release run repeats the tests, the package checks and the image checks
+   before publishing; lint and types run on `main` after the merge.
 3. **Editing the notes.** release-please regenerates the pull request, both
    `CHANGELOG.md` and the description, whenever something releasable lands on
    `main`, and discards hand edits. To change the notes, edit both

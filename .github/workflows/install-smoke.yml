@@ -1,0 +1,140 @@
+name: Clean install
+
+# Installs op-mcp the way the README tells users to, on fresh Windows, macOS
+# and Linux runners that have no Python of their own, and checks that the
+# server really runs: `op-mcp --version`, then an MCP initialize + tools/list
+# over stdio (scripts/mcp_stdio_smoke.py). No OpenProject is needed.
+#
+# - pinned: `uvx --python <.python-version> op-mcp==<newest on PyPI>`, as in
+#   the README. Must pass.
+# - uv-default: the same without --python, so uv picks its own default (the
+#   newest Python it can download). Informational: it shows early when a new
+#   Python breaks the install for users who leave out --python (#207: lupa on
+#   3.15). Its install steps may fail without failing the job, so its check
+#   stays green; a failure shows as a warning and in the job summary.
+#
+# On pull requests, both also install the wheel built from the pull request.
+# Runs nightly (new dependency releases can break a published version), on
+# demand, and on pull requests that change the dependencies or the supported
+# Python. release-please's release pull requests always change pyproject.toml
+# and uv.lock, so they are covered (close and reopen one to start its checks,
+# see CONTRIBUTING.md, "Releasing").
+
+on:
+  schedule:
+    - cron: "41 4 * * *"  # nightly, 04:41 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
+      - "scripts/mcp_stdio_smoke.py"
+      - ".github/workflows/install-smoke.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # A PC without Python: use only Pythons uv downloads itself, never the
+  # runner's.
+  UV_PYTHON_PREFERENCE: only-managed
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  install:
+    name: ${{ matrix.os }} (${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: [pinned, uv-default]
+    env:
+      MODE: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # No python-version and no cache: like a first install.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      - name: What to install
+        id: what
+        run: |
+          pinned=$(tr -d '[:space:]' < .python-version)
+          latest=$(curl -fsSL https://pypi.org/pypi/op-mcp/json | jq -r .info.version)
+          if [ "$MODE" = pinned ]; then args="--python $pinned"; else args=""; fi
+          echo "Python: ${args:-the one uv picks}; op-mcp on PyPI: $latest"
+          {
+            echo "python-args=$args"
+            echo "latest=$latest"
+          } >> "$GITHUB_OUTPUT"
+
+      # Outside the checkout, so no project file (.python-version, uv.lock)
+      # influences uvx: the users' situation.
+      - name: op-mcp from PyPI
+        id: pypi
+        # Step level, not job level: a job with continue-on-error still shows
+        # a failed check. uv-default is informational (see the top).
+        continue-on-error: ${{ matrix.python == 'uv-default' }}
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          VERSION: ${{ steps.what.outputs.latest }}
+          SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
+        run: |
+          # shellcheck disable=SC2086  # PYTHON_ARGS is empty or two words
+          got=$(uvx --isolated $PYTHON_ARGS "op-mcp==$VERSION" --version | tr -d '\r')
+          echo "$got"
+          test "$got" = "op-mcp $VERSION"
+          # shellcheck disable=SC2086
+          uvx --isolated $PYTHON_ARGS --from "op-mcp==$VERSION" python "$SCRIPT" --expect-version "$VERSION" | tee "$RUNNER_TEMP/pypi.log"
+          python=$(grep "^python:" "$RUNNER_TEMP/pypi.log" | cut -d " " -f2)
+          echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from PyPI on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the wheel
+        if: github.event_name == 'pull_request'
+        id: wheel
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/dist"
+          echo "version=$(uv version --short)" >> "$GITHUB_OUTPUT"
+
+      - name: op-mcp from this pull request's wheel
+        if: github.event_name == 'pull_request'
+        id: pr
+        continue-on-error: ${{ matrix.python == 'uv-default' }}
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          VERSION: ${{ steps.wheel.outputs.version }}
+          SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
+        run: |
+          wheel=$(ls dist/*.whl)
+          # shellcheck disable=SC2086
+          got=$(uvx --isolated $PYTHON_ARGS --from "$wheel" op-mcp --version | tr -d '\r')
+          echo "$got"
+          test "$got" = "op-mcp $VERSION"
+          # shellcheck disable=SC2086
+          uvx --isolated $PYTHON_ARGS --from "$wheel" python "$SCRIPT" --expect-version "$VERSION" | tee "$RUNNER_TEMP/wheel.log"
+          python=$(grep "^python:" "$RUNNER_TEMP/wheel.log" | cut -d " " -f2)
+          echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from this pull request on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
+
+      # A failed step with continue-on-error has outcome 'failure' but
+      # conclusion 'success', so failure() alone misses the uv-default ones.
+      - name: Report a failure
+        if: failure() || steps.pypi.outcome == 'failure' || steps.pr.outcome == 'failure'
+        run: |
+          echo "- $RUNNER_OS, $MODE: **failed**, see the log" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MODE" = uv-default ]; then
+            echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp without --python fails (informational; the README pins the Python)."
+          fi

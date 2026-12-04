@@ -113,7 +113,57 @@ async def test_create_keeps_zero_lag(use):
     )
 
     assert fake.calls[0][1]["lag"] == 0
-    assert "**Lag**" not in text  # zero lag is not worth a line
+    assert "**Lag**: 0 days" in text  # 0 is shown, unlike no lag (#193)
+
+
+# --- lag: 0, positive and not reported, in every answer (#193) ----------------------
+
+# OpenProject 17.9 returns lag 0 once a lag of 0 is set, null for a
+# precedes/follows relation created without one, and leaves lag out of the
+# other types.
+LAG_CASES = [
+    pytest.param({"lag": 0}, "0 days", id="zero"),
+    pytest.param({"lag": 4}, "4 days", id="positive"),
+    pytest.param({"lag": None}, None, id="null"),
+    pytest.param({}, None, id="missing"),
+]
+
+
+async def _answers(use, lag_field):
+    rel = {"id": 12, "type": "follows", **lag_field}
+    use(response=rel)
+    created = await relations.create_work_package_relation.fn(
+        from_id=1, to_id=2, type="follows"
+    )
+    got = await relations.get_work_package_relation.fn(relation_id=12)
+    updated = await relations.update_work_package_relation.fn(
+        relation_id=12, description="d"
+    )
+    use(response={"_embedded": {"elements": [rel]}})
+    listed = await relations.list_work_package_relations.fn(work_package_id=1)
+    return created, got, updated, listed
+
+
+@pytest.mark.parametrize("lag_field,shown", LAG_CASES)
+async def test_lag_line_in_every_answer(use, lag_field, shown):
+    created, got, updated, listed = await _answers(use, lag_field)
+
+    for text in (created, got, updated):
+        if shown is None:
+            assert "**Lag**" not in text, text
+        else:
+            assert f"**Lag**: {shown}\n" in text, text
+    if shown is None:
+        assert "Lag:" not in listed, listed
+    else:
+        assert f"  Lag: {shown}\n" in listed, listed
+
+
+async def test_update_to_zero_lag_shows_it(use):
+    """update_work_package_relation(lag=0) answers with the 0 it set (#193)."""
+    use(response={"id": 77, "type": "follows", "lag": 0})
+    text = await relations.update_work_package_relation.fn(relation_id=77, lag=0)
+    assert "**Lag**: 0 days\n" in text
 
 
 # --- list --------------------------------------------------------------------------

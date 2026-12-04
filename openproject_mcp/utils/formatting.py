@@ -4,6 +4,16 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 
+def yes_no(value: Any) -> str:
+    """A boolean as the output shows it everywhere: "Yes" or "No" (#194)."""
+    return "Yes" if value else "No"
+
+
+def display_value(value: Any) -> str:
+    """A plain API value as text; booleans as "Yes"/"No", not Python's True/False."""
+    return yes_no(value) if isinstance(value, bool) else str(value)
+
+
 def assignee_label(links: Mapping[str, Any]) -> str:
     """Assignee name from a work package's _links, or "Unassigned".
 
@@ -27,6 +37,13 @@ def is_milestone(wp: Mapping[str, Any]) -> bool:
         return True
     work_type = (wp.get("_embedded") or {}).get("type") or {}
     return bool(work_type.get("isMilestone"))
+
+
+def due_date(wp: Mapping[str, Any]) -> str | None:
+    """The day a work package is due: a milestone's single ``date``, otherwise
+    its ``dueDate``; None when unset (OpenProject sends null, #91)."""
+    value = wp.get("date") if is_milestone(wp) else wp.get("dueDate")
+    return str(value) if value else None
 
 
 def date_fields(wp: Mapping[str, Any]) -> list[tuple[str, str, Any]]:
@@ -121,6 +138,7 @@ def format_work_package_list(
     work_packages: Sequence[Mapping[str, Any]],
     show_days_overdue: bool = False,
     show_days_until: bool = False,
+    heading: str | None = None,
 ) -> str:
     """Format work package list with embedded data and prominent status display.
 
@@ -128,6 +146,9 @@ def format_work_package_list(
         work_packages: List of work package dictionaries from API
         show_days_overdue: If True, show how many days overdue each task is (for overdue filter)
         show_days_until: If True, show how many days until due (for due soon filter)
+        heading: First line of the list, replacing the default
+            "✅ Found N work package(s):", for a tool with a title of its own
+            (one header, not two: #194)
 
     Returns:
         Formatted markdown string with enhanced status visibility
@@ -135,7 +156,9 @@ def format_work_package_list(
     if not work_packages:
         return "No work packages found."
 
-    text = f"✅ Found {len(work_packages)} work package(s):\n\n"
+    if heading is None:
+        heading = f"✅ Found {len(work_packages)} work package(s):"
+    text = f"{heading}\n\n"
     for wp in work_packages:
         wp_id = wp.get("id", "N/A")
         subject = wp.get("subject", "No title")

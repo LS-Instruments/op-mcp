@@ -95,7 +95,7 @@ async def test_empty_and_invalid_json_bodies_become_empty_dicts(client, http):
         (400, None),
         (401, "Authentication failed"),
         (403, "Access denied"),
-        (404, "Resource not found"),
+        (404, "Resource not found. Check the ID"),
         (409, None),
         (422, None),
         (500, "Internal server error"),
@@ -111,6 +111,24 @@ async def test_error_statuses_raise_with_status_and_hint(client, http, status, h
     assert str(exc.value).startswith(f"API Error {status}:")
     if hint:
         assert hint in str(exc.value)
+
+
+async def test_not_found_hint_asks_for_the_id_not_a_url(client, http, monkeypatch):
+    """An MCP caller passes IDs, never URLs (#194); the category stays "Not found:"."""
+    from fastmcp.exceptions import ToolError
+
+    from openproject_mcp.tools import work_packages
+
+    http.get(f"{API}/work_packages/42", status=404, body='{"message": "nope"}')
+    monkeypatch.setattr(work_packages, "get_client", lambda: client)
+    with pytest.raises(ToolError) as exc:
+        await work_packages.get_work_package.fn(work_package_id=42)
+    text = str(exc.value)
+    assert text.startswith("Not found: ")
+    assert text.endswith(
+        "Resource not found. Check the ID, and that this account can see it."
+    )
+    assert "URL" not in text
 
 
 async def test_network_errors_are_reported_with_url(client, http):

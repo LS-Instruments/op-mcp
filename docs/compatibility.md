@@ -79,7 +79,7 @@ tool says it isn't available there instead of failing with a raw error.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `get_role` | all (14+) | `/api/v3/roles/{id}` |  |
+| `get_role` | all (14+) | `/api/v3/roles`, `/api/v3/roles/{id}` |  |
 | `get_user` | all (14+) | `/api/v3/users/{id}` |  |
 | `list_roles` | all (14+) | `/api/v3/roles` |  |
 | `list_users` | all (14+) | `/api/v3/users` |  |

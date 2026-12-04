@@ -1348,6 +1348,17 @@ async def test_update_echoes_custom_fields(monkeypatch):
     assert "**customField2**: Ada (ID: 3)\n**customField4**: abc\n" in result
 
 
+async def test_update_echoes_boolean_custom_fields_as_yes_no(monkeypatch):
+    after = _stored(customField5=True, customField6=False)
+    _use(monkeypatch, _Client(current=_stored(), result=after))
+    result = await wp.update_work_package.fn(
+        work_package_id=8328,
+        custom_fields={"customField5": True, "customField6": False},
+    )
+    # Not Python's True/False (#194); False is a value, not "cleared".
+    assert "**customField5**: Yes\n**customField6**: No\n" in result
+
+
 async def test_update_echoes_long_text_and_multi_value_custom_fields(monkeypatch):
     # A long-text custom field comes back formattable, a multi-value one as
     # a list of links (OpenProject 14-17; seen on 17.9.8).
@@ -1424,7 +1435,7 @@ async def test_update_reports_a_scheduling_mode_change_it_did_not_ask_for(
     )
     _use(monkeypatch, _Client(current=_stored(), result=after))
     result = await wp.update_work_package.fn(work_package_id=8328, parent_id=8325)
-    assert "  - scheduleManually: True → False\n" in result
+    assert "  - scheduleManually: Yes → No\n" in result  # not True/False (#194)
     assert "**Scheduling mode**: automatic" in result
 
 

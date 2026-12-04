@@ -266,8 +266,8 @@ due_within_days, then due_before/due_after.
 | `updated_after` | string | no | `None` |  | Updated on or after this date (YYYY-MM-DD, inclusive) |
 | `unassigned_only` | boolean | no | `False` |  | Only work nobody is assigned to. Takes precedence over assignee_id |
 | `overdue_only` | boolean | no | `False` |  | Only open work due before today; the list shows the days overdue. Takes precedence over due_within_days, due_before and due_after; status_ids, if given, replaces its open-only condition |
-| `percentage_done_min` | integer | no | `None` | ≥ 0, ≤ 100 | At least this % complete (0-100, inclusive) |
-| `percentage_done_max` | integer | no | `None` | ≥ 0, ≤ 100 | At most this % complete (0-100, inclusive); not below percentage_done_min |
+| `percentage_done_min` | integer | no | `None` | ≥ 0, ≤ 100 | At least this % complete (0-100, inclusive). Work packages whose progress is not set never match |
+| `percentage_done_max` | integer | no | `None` | ≥ 0, ≤ 100 | At most this % complete (0-100, inclusive); not below percentage_done_min. Work packages whose progress is not set never match |
 | `author_id` | integer | no | `None` | > 0 | Only work created by this user (ID; see list_users) |
 | `parent_id` | integer | no | `None` | > 0 | Only the direct children of this work package (ID). Ignored when no_parent_only is set |
 | `no_parent_only` | boolean | no | `False` |  | Only top-level work packages (without a parent). Takes precedence over parent_id. OpenProject can't filter for this, so the tool reads the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |
@@ -495,8 +495,8 @@ changed here.
 
 ### `get_role`
 
-Get one role: its name and, when OpenProject includes them, up to 10 of its
-permissions.
+Get one role: its name, whether it can be given in a project membership
+and, when OpenProject includes them, up to 10 of its permissions.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -514,9 +514,11 @@ Get one user: name, email, login, status, admin flag and timestamps.
 
 List the roles defined in OpenProject, with their IDs.
 
-Use the IDs as role_ids in create_membership and update_membership. Only
-roles that can be given in a project work there: not the built-in
-"Non member" and "Anonymous" roles, nor global roles.
+Project roles come first: use their IDs as role_ids in create_membership
+and update_membership. The other roles are listed after them, each marked
+with why it can't be given in a project: built-in ("Non member",
+"Anonymous"), global, or not a project role (e.g. roles for sharing a
+single work package).
 
 _No parameters._
 
@@ -778,7 +780,7 @@ no sprints.
 
 ### `generate_weekly_report` *(experimental)*
 
-Experimental (outside semantic versioning; may change in a minor release). Generate a weekly Agile/Scrum report for a project, in markdown.
+Experimental and deprecated: removed in op-mcp 1.1.0 (use the work package, time entry and version tools to gather the facts for a report instead). Generate a weekly Agile/Scrum report for a project, in markdown.
 
 The period is from_date to to_date (both included), or, without them, a
 Monday-Sunday week (weeks_ago: 0 = this week, 1 = last week). The report
@@ -788,7 +790,9 @@ quality, next week's plan, and sprint health. It uses the project's
 members and the time logged in the period, and the work packages created
 or last updated in the period plus closed ones updated in the 30 days up
 to to_date (a work package updated again after to_date is left out
-unless it is closed). Its
+unless it is closed). The Done table dates each work package by its last
+update (the API has no closing-date field); the other sections give its
+due date (a milestone's date) as ETA, or TBD when it has none. Its
 headings and labels are in Vietnamese.
 
 | Parameter | Type | Required | Default | Rules | Description |

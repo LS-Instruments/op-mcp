@@ -22,7 +22,16 @@ sys.path.insert(0, str(HERE.parent))  # tests/ (openproject_container)
 
 import openproject_container as oc  # noqa: E402
 
+from openproject_mcp.services import users as user_queries  # noqa: E402
+
 FIXTURES = HERE / "fixtures"
+
+# The roles collection, filtered the way list_roles and get_role ask for it (#196).
+ROLE_QUERIES = {
+    "roles_project": user_queries.project_role_filters(),
+    "roles_global": user_queries.global_role_filters(),
+    "roles_builtin": user_queries.builtin_role_filters(),
+}
 
 
 ATTACHMENT_TEXT = b"contract fixture attachment\n"
@@ -98,25 +107,42 @@ def set_status_based_progress(container: str) -> bool:
     return ok
 
 
+def saver(instance):
+    """(directory, save(name, status, body)) for the instance's major version."""
+    version = instance.core_version or "unknown"
+    out = FIXTURES / version.split(".")[0]
+    out.mkdir(parents=True, exist_ok=True)
+
+    def save(name, status, body):
+        (out / f"{name}.json").write_text(
+            json.dumps(
+                {"coreVersion": version, "status": status, "body": body},
+                indent=1,
+                sort_keys=True,
+                ensure_ascii=False,
+            )
+            + "\n"
+        )
+        print(f"  {name}: HTTP {status}", flush=True)
+        return body
+
+    return out, save
+
+
+def record_roles(instance, save) -> None:
+    """The seeded roles, unfiltered and through each filter list_roles uses."""
+    save("roles_collection", *instance.call("GET", "/roles"))
+    for name, filters in ROLE_QUERIES.items():
+        save(
+            name,
+            *instance.call("GET", "/roles?filters=" + quote(json.dumps(filters))),
+        )
+
+
 def record(image: str) -> Path:
     instance = oc.start(image=image, keep=False)
     try:
-        version = instance.core_version or "unknown"
-        out = FIXTURES / version.split(".")[0]
-        out.mkdir(parents=True, exist_ok=True)
-
-        def save(name, status, body):
-            (out / f"{name}.json").write_text(
-                json.dumps(
-                    {"coreVersion": version, "status": status, "body": body},
-                    indent=1,
-                    sort_keys=True,
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
-            print(f"  {name}: HTTP {status}", flush=True)
-            return body
+        out, save = saver(instance)
 
         project = instance.create_scratch_project(prefix="contract")
         pid, type_id = project["id"], instance.type_id(project["id"])
@@ -141,6 +167,7 @@ def record(image: str) -> Path:
         save("statuses_collection", *instance.call("GET", "/statuses"))
         save("types_collection", *instance.call("GET", "/types"))
         save("priorities_collection", *instance.call("GET", "/priorities"))
+        record_roles(instance, save)
         save("users_me", *instance.call("GET", "/users/me"))
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(

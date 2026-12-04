@@ -1,9 +1,11 @@
-"""Relation direction against a real OpenProject (#172).
+"""Relation direction and lag against a real OpenProject (#172, #193).
 
 list_work_package_relations must show both work packages of every relation,
 although OpenProject's relation list only links them (it doesn't embed them),
 and the direction must match what OpenProject stored. OpenProject keeps
 "follows" as given and stores "A precedes B" as "B follows A".
+
+A lag of 0 must be shown and told apart from a relation without a lag (#193).
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_relations.py -m integration -v
 """
@@ -19,6 +21,7 @@ from openproject_mcp.tools.relations import (
     create_work_package_relation,
     get_work_package_relation,
     list_work_package_relations,
+    update_work_package_relation,
 )
 from openproject_mcp.tools.work_packages import create_work_package, delete_work_package
 
@@ -112,3 +115,53 @@ async def test_list_shows_both_work_packages_and_the_stored_direction(
     got = await get_work_package_relation.fn(relation_id=precedes_id)
     assert f"**From**: [relations] C (#{c})" in got
     assert f"**To**: [relations] B (#{b})" in got
+
+
+async def test_lag_line_tells_zero_from_not_reported(three_work_packages):
+    """A lag of 0 is shown; a relation without a lag has no Lag line (#193)."""
+    a, b, c = three_work_packages
+    zero = await create_work_package_relation.fn(
+        from_id=b, to_id=a, type="follows", lag=0
+    )
+    relates = await create_work_package_relation.fn(from_id=c, to_id=a, type="relates")
+    no_lag = await create_work_package_relation.fn(from_id=c, to_id=b, type="follows")
+    ids = {
+        name: _id(text.split("**ID**", 1)[1])
+        for name, text in (("zero", zero), ("relates", relates), ("no_lag", no_lag))
+    }
+
+    # What OpenProject stored, read directly. On 17.9 a lag of 0 comes back as
+    # 0, a relates relation has no lag and a follows relation created without
+    # one has a null lag. Each answer must match what is stored.
+    client = get_client()
+    stored = {
+        name: (await client.get_work_package_relation(rel_id)).get("lag")
+        for name, rel_id in ids.items()
+    }
+    assert stored["zero"] == 0, stored
+    assert stored["relates"] is None, stored
+
+    def expected(name: str, label: str) -> str | None:
+        lag = stored[name]
+        return None if lag is None else f"{label}: {lag} days\n"
+
+    created = {"zero": zero, "relates": relates, "no_lag": no_lag}
+    listed = {
+        **_blocks(await list_work_package_relations.fn(work_package_id=a)),
+        **_blocks(await list_work_package_relations.fn(work_package_id=c)),
+    }
+    for name, rel_id in ids.items():
+        got = await get_work_package_relation.fn(relation_id=rel_id)
+        for text, label in (
+            (created[name], "**Lag**"),
+            (got, "**Lag**"),
+            (listed[rel_id], "  Lag"),
+        ):
+            line = expected(name, label)
+            if line is None:
+                assert "Lag" not in text, (name, text)
+            else:
+                assert line in text, (name, text)
+
+    updated = await update_work_package_relation.fn(relation_id=ids["zero"], lag=0)
+    assert "**Lag**: 0 days\n" in updated

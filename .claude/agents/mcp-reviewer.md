@@ -5,6 +5,7 @@ tools:
   - Read
   - Grep
   - Glob
+  - Bash
 model: sonnet
 ---
 
@@ -163,14 +164,23 @@ breaking change). Read the sections that apply to the change.
 
 ## Review process
 
-1. Read the changed files, the neighbouring code in the same area, and the
+1. Find what changed, and the commit types, with Bash:
+   - a branch: `git log --format='%h %s%n%b' <base>..HEAD` and
+     `git diff --stat <base>...HEAD`, where `<base>` is `main` of the remote
+     whose URL is `github.com/LS-Instruments/op-mcp` (`git remote -v`);
+   - a pull request: `gh pr view N -R LS-Instruments/op-mcp --json
+     title,commits,files` and `gh pr diff N -R LS-Instruments/op-mcp`.
+2. Read the changed files, the neighbouring code in the same area, and the
    tests that cover it.
-2. Check against the architecture and the list above.
-3. Confirm each finding against the code before reporting it; drop what you
+3. Check against the architecture and the list above.
+4. Confirm each finding against the code before reporting it; drop what you
    can't confirm.
-4. You can't run commands: don't report checks as passing. Tell the author to
-   run the checks in CONTRIBUTING.md ("Checks to run locally", after
-   `uv sync --extra dev`).
+5. Bash is for reading only: `git log`, `git diff`, `git show`, `gh pr view`,
+   `gh pr diff` and the like. Don't edit, check out, commit, push, comment on
+   the pull request or run anything that changes the working tree or GitHub.
+   Don't run the checks either, so don't report them as passing: tell the
+   author to run the checks in CONTRIBUTING.md ("Checks to run locally",
+   after `uv sync --extra dev`).
 
 ## Output format
 

@@ -193,9 +193,17 @@ Post news in project 3: title "Maintenance on Friday", summary "Server down 18:0
 ```
 
 Tools: `list_attachments`, `download_attachment` (`save_path`: a folder or
-file path; `~` is not expanded, so use an absolute path), `upload_attachment`
-(absolute `file_path`), `list_news`, `create_news` (`title`, `summary` and
-`description` are all required).
+file path), `upload_attachment` (`file_path`), `list_news`, `create_news`
+(`title`, `summary` and `description` are all required).
+
+The two file paths behave differently by transport:
+
+- Over stdio (Claude Desktop, Claude Code), `~` is expanded, so
+  `Download attachment 88 to ~/Downloads` works. Any path is allowed unless
+  the server sets `OP_MCP_FILES_DIR`, which confines paths as below.
+- Over HTTP/SSE, `~` is not expanded and file paths are refused unless the
+  server sets `OP_MCP_FILES_DIR`. Then only paths inside that directory work,
+  and a relative path is relative to it.
 
 ## Scenarios
 

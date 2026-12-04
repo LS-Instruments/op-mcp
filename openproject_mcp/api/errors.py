@@ -60,7 +60,7 @@ class OpenProjectAPIError(OpenProjectError):
 
     def __new__(
         cls, status: int, message: str = "", details: Iterable[ErrorDetail] = ()
-    ) -> "OpenProjectAPIError":
+    ) -> OpenProjectAPIError:
         if cls is OpenProjectAPIError:
             cls = _BY_STATUS.get(status) or (
                 ServerError if status >= 500 else OpenProjectAPIError
@@ -123,7 +123,7 @@ def error_details(body: Any) -> list[ErrorDetail]:
     if isinstance(body, (str, bytes)):
         try:
             body = json.loads(body) if body else None
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except json.JSONDecodeError, UnicodeDecodeError:
             return []
     if not isinstance(body, dict):
         return []

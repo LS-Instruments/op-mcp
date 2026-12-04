@@ -55,7 +55,7 @@ def _tracked_files() -> list[str]:
             capture_output=True,
             check=True,
         ).stdout
-    except (OSError, subprocess.CalledProcessError):
+    except OSError, subprocess.CalledProcessError:
         pytest.skip("not a git checkout")
     return [name for name in out.decode().split("\0") if name]
 
@@ -130,7 +130,7 @@ def test_nothing_cites_roadmap():
             continue
         try:
             text = (ROOT / name).read_text(encoding="utf-8")
-        except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
+        except UnicodeDecodeError, FileNotFoundError, IsADirectoryError:
             continue  # binary, or deleted but not yet staged
         for number, line in enumerate(text.splitlines(), start=1):
             if ROADMAP_MENTION.search(line):

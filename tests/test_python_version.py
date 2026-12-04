@@ -1,23 +1,19 @@
 """One supported Python, the one in .python-version, everywhere (issue #207).
 
 op-mcp supports exactly one Python version. `.python-version` names it; the
-README's launch commands, the Docker image, the CI workflows and the package
-classifiers must all agree with it, so moving to the next Python is one
-change that this test makes complete.
+README's launch commands, the Docker image, the CI workflows, the package
+classifiers, the `requires-python` floor and the ruff and mypy targets must
+all agree with it (#209), so moving to the next Python is one change that
+this test makes complete.
 
 TODO(#203): when the .mcpb bundle lands, check its manifest's Python too.
 """
 
 import re
-import sys
+import tomllib
 from pathlib import Path
 
 import pytest
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:  # Python 3.10: tomli comes with pytest
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
@@ -31,6 +27,10 @@ def _read(path: Path) -> str:
 
 
 PYTHON = _read(ROOT / ".python-version").strip()
+
+
+def _pyproject() -> dict:
+    return tomllib.loads(_read(ROOT / "pyproject.toml"))
 
 
 def test_python_version_names_one_minor_version():
@@ -78,10 +78,24 @@ def test_the_canary_derives_the_next_python_from_python_version():
 
 
 def test_classifiers_list_only_the_supported_python():
-    pyproject = tomllib.loads(_read(ROOT / "pyproject.toml"))
     versions = {
         classifier.rsplit(" :: ", 1)[1]
-        for classifier in pyproject["project"]["classifiers"]
+        for classifier in _pyproject()["project"]["classifiers"]
         if re.fullmatch(r"Programming Language :: Python :: 3\.\d+", classifier)
     }
     assert versions == {PYTHON}
+
+
+def test_requires_python_is_a_floor_at_the_supported_python():
+    """`>=X.Y` and nothing more (#209): with an upper bound, pip on a newer
+    Python would quietly install the last op-mcp that allowed it."""
+    assert _pyproject()["project"]["requires-python"] == f">={PYTHON}"
+
+
+def test_ruff_targets_the_supported_python():
+    target = _pyproject()["tool"]["ruff"]["target-version"]
+    assert target == "py" + PYTHON.replace(".", "")
+
+
+def test_mypy_targets_the_supported_python():
+    assert _pyproject()["tool"]["mypy"]["python_version"] == PYTHON

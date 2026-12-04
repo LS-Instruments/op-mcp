@@ -75,7 +75,7 @@ class ScheduleState:
     manual: bool | None
 
     @classmethod
-    def of(cls, wp: Mapping[str, Any]) -> "ScheduleState":
+    def of(cls, wp: Mapping[str, Any]) -> ScheduleState:
         manual = wp.get("scheduleManually")
         return cls(
             subject=str(wp.get("subject") or ""),

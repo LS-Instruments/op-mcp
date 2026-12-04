@@ -7,7 +7,9 @@ authors = [
 ]
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.10"
+# A floor only, at .python-version (tests/test_python_version.py). An upper bound
+# would make pip on a newer Python quietly install an older op-mcp instead.
+requires-python = ">=3.14"
 keywords = ["mcp", "openproject", "api", "project-management"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -28,7 +30,6 @@ dependencies = [
     "uvicorn>=0.24.0",  # Required for SSE transport
     "starlette>=0.27.0",  # Required for SSE transport
     "pydantic-settings>=2.0",
-    "typing-extensions>=4.12.2; python_version < '3.11'",  # get_type_hints fix (openproject_mcp/server.py)
 ]
 
 [project.urls]
@@ -67,15 +68,15 @@ include = ["/openproject_mcp", "/README.md", "/LICENSE", "/NOTICE"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py310"
+target-version = "py314"  # .python-version (tests/test_python_version.py)
 
 [tool.ruff.lint]
 # Blocking in CI. E4/E7/E9 + F: pyflakes and core pycodestyle (bugs, dead code);
-# I: sorted imports; UP: pyupgrade for Python 3.10+; B: bugbear; SIM: simplify (#46).
+# I: sorted imports; UP: pyupgrade for the target version; B: bugbear; SIM: simplify (#46).
 select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.14"  # .python-version (tests/test_python_version.py)
 files = ["openproject_mcp"]
 ignore_missing_imports = true
 strict = true

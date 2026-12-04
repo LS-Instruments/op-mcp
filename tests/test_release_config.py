@@ -8,13 +8,8 @@ stale, and the release job's `uv sync --locked` would fail.
 
 import json
 import re
-import sys
+import tomllib
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:  # Python 3.10: tomli comes with pytest
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 

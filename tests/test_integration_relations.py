@@ -7,6 +7,9 @@ and the direction must match what OpenProject stored. OpenProject keeps
 
 A lag of 0 must be shown and told apart from a relation without a lag (#193).
 
+OpenProject allows one relation per pair of work packages: creating a second
+one must name the first (#238), and a real cycle must not be blamed on one.
+
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_relations.py -m integration -v
 """
 
@@ -15,6 +18,7 @@ import re
 from typing import Any
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp.server import get_client
 from openproject_mcp.tools.relations import (
@@ -165,3 +169,39 @@ async def test_lag_line_tells_zero_from_not_reported(three_work_packages):
 
     updated = await update_work_package_relation.fn(relation_id=ids["zero"], lag=0)
     assert "**Lag**: 0 days\n" in updated
+
+
+async def test_second_relation_of_a_pair_names_the_first(three_work_packages):
+    """OpenProject rejects a second relation between two work packages with a
+    422 that doesn't say why; the error names the existing one (#238)."""
+    b1, b2, _ = three_work_packages
+    follows = await create_work_package_relation.fn(
+        from_id=b2, to_id=b1, type="follows"
+    )
+    rel_id = _id(follows.split("**ID**", 1)[1])
+
+    with pytest.raises(ToolError) as caught:
+        await create_work_package_relation.fn(from_id=b1, to_id=b2, type="relates")
+
+    text = str(caught.value)
+    assert text.startswith("Invalid input: Failed to create relation: "), text
+    assert "API Error 422" in text, text
+    assert (
+        f"#{b1} and #{b2} are already related (relation #{rel_id}: #{b2} follows #{b1})"
+    ) in text, text
+    assert "update_work_package_relation" in text, text
+    assert "delete_work_package_relation" in text, text
+
+
+async def test_cycle_through_other_work_packages_keeps_the_plain_error(
+    three_work_packages,
+):
+    """A → B → C → A: no relation joins A and C directly, so no hint (#238)."""
+    a, b, c = three_work_packages
+    await create_work_package_relation.fn(from_id=b, to_id=a, type="follows")
+    await create_work_package_relation.fn(from_id=c, to_id=b, type="follows")
+
+    with pytest.raises(ToolError) as caught:
+        await create_work_package_relation.fn(from_id=a, to_id=c, type="follows")
+
+    assert "already related" not in str(caught.value), str(caught.value)

@@ -364,6 +364,10 @@ create_work_package or update_work_package.
 A precedes/follows relation can make OpenProject reschedule the successor
 and the work packages after it; the answer lists them.
 
+OpenProject allows one relation per pair of work packages, whatever its
+type or direction. If the two are already related, the error names that
+relation: update or delete it instead.
+
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `from_id` | integer | yes |  | > 0 | ID of the work package the relation starts from (A in "A <type> B") |

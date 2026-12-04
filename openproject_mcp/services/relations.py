@@ -1,6 +1,6 @@
 """Relation queries (issue #43), and reading a relation's two work packages."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal
 
 from openproject_mcp.services.filters import Filter, where
@@ -38,6 +38,18 @@ def end(relation: Mapping[str, Any], side: Side) -> tuple[int | None, str | None
     if isinstance(link, Mapping):
         return _id_from_href(link.get("href")), link.get("title")
     return None, None
+
+
+def between(
+    relations: Iterable[Mapping[str, Any]], a: int, b: int
+) -> list[Mapping[str, Any]]:
+    """The relations that join work packages ``a`` and ``b`` directly: any
+    type, either direction. A chain through other work packages
+    (a -> c -> b) doesn't count."""
+    pair = {a, b}
+    return [
+        rel for rel in relations if {end(rel, "from")[0], end(rel, "to")[0]} == pair
+    ]
 
 
 # Relation types that schedule one work package after the other. OpenProject

@@ -120,7 +120,6 @@ def test_list_filters_everything_in_order():
         "createdAt",
         "updatedAt",
         "percentageDone",
-        "percentageDone",
         "author",
         "parent",
     ]
@@ -129,10 +128,9 @@ def test_list_filters_everything_in_order():
         "dueDate": {"operator": "<>d", "values": ["2026-12-01", "2026-12-31"]}
     }
     assert result[6] == {"createdAt": {"operator": "<>d", "values": ["2026-11-01", ""]}}
-    assert result[8:10] == [
-        {"percentageDone": {"operator": ">=", "values": ["20"]}},
-        {"percentageDone": {"operator": "<=", "values": ["80"]}},
-    ]
+    # One percentageDone filter only: OpenProject keeps just the last of two
+    # (#228); the maximum is applied by the caller (percentage_check).
+    assert result[8] == {"percentageDone": {"operator": ">=", "values": ["20"]}}
 
 
 @pytest.mark.parametrize(
@@ -187,6 +185,64 @@ def test_list_filters_precedence(kwargs, expected):
 def test_list_filters_rejects_bad_percentages(kwargs, message):
     with pytest.raises(ValueError, match=message):
         wp.list_filters(**kwargs)
+    with pytest.raises(ValueError, match=message):
+        wp.percentage_check(
+            kwargs.get("percentage_done_min"), kwargs.get("percentage_done_max")
+        )
+
+
+def _pct(operator, value):
+    return {"percentageDone": {"operator": operator, "values": [str(value)]}}
+
+
+@pytest.mark.parametrize(
+    "minimum, maximum, sent, client_max",
+    [
+        (None, None, None, None),
+        (20, None, _pct(">=", 20), None),
+        (None, 80, _pct("<=", 80), None),
+        # OpenProject keeps only the last of two same-name filters (#228), so
+        # a range is never sent as two percentageDone filters.
+        (50, 50, _pct("=", 50), None),
+        (0, 0, _pct("=", 0), None),
+        (100, 100, _pct("=", 100), None),
+        (0, 80, _pct("<=", 80), None),  # >= 0 only drops unset, as <= does
+        (20, 100, _pct(">=", 20), None),  # nothing is above 100
+        (0, 100, _pct("<=", 100), None),
+        (20, 80, _pct(">=", 20), 80),  # the minimum excludes the 0% rows
+        (1, 99, _pct(">=", 1), 99),
+    ],
+)
+def test_percentage_range_sends_one_filter(minimum, maximum, sent, client_max):
+    filters = wp.list_filters(
+        active_only=False, percentage_done_min=minimum, percentage_done_max=maximum
+    )
+    assert filters == [ALL] + ([sent] if sent else [])
+    check = wp.percentage_check(minimum, maximum)
+    if client_max is None:
+        assert check is None
+    else:
+        assert check is not None
+        assert check({"percentageDone": client_max})
+        assert not check({"percentageDone": client_max + 1})
+
+
+@pytest.mark.parametrize(
+    "work_package, kept",
+    [
+        ({"percentageDone": 20}, True),
+        ({"percentageDone": 80}, True),
+        ({"percentageDone": 80.0}, True),
+        ({"percentageDone": 81}, False),
+        ({"percentageDone": 100}, False),
+        ({"percentageDone": None}, False),
+        ({}, False),
+    ],
+)
+def test_percentage_check_keeps_rows_up_to_the_maximum(work_package, kept):
+    check = wp.percentage_check(20, 80)
+    assert check is not None
+    assert check(work_package) is kept
 
 
 @pytest.mark.parametrize(

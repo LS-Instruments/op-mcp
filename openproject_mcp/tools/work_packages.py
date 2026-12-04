@@ -230,7 +230,11 @@ async def list_work_packages(
             le=100,
             description="At most this % complete (0-100, inclusive); not below "
             "percentage_done_min. Work packages whose progress is not set never "
-            "match",
+            "match. OpenProject takes only one % complete filter, so for a range "
+            "such as 20-80 (min above 0, max below 100, min != max) the tool "
+            "applies the maximum itself, reading the matching work packages (up "
+            "to 2000) until the page is full; on a long list the total is then a "
+            "lower bound",
         ),
     ] = None,
     author_id: Annotated[
@@ -347,6 +351,9 @@ async def list_work_packages(
                     no_parent_only=no_parent_only,
                 )
             )
+            at_most_max = wp_queries.percentage_check(
+                percentage_done_min, percentage_done_max
+            )
         except ValueError as e:
             raise tool_error(e, str(e)) from e
 
@@ -365,23 +372,43 @@ async def list_work_packages(
                 sort_by=order,
             )
 
+        # Conditions OpenProject can't apply, kept here while paging: "no
+        # parent" (#173), and the maximum of a percentage range, since only
+        # one percentageDone filter can be sent (#228).
+        checks: list[tuple[str, Callable[[Mapping[str, Any]], bool]]] = []
+        if no_parent_only:
+            checks.append(("for a parent", wp_queries.is_top_level))
+        if at_most_max is not None:
+            checks.append(("against percentage_done_max", at_most_max))
+
         scan_note = ""
         at_least = False
-        if no_parent_only:
-            # OpenProject can't filter for "no parent" (#173): keep the
-            # top-level rows here, paging over those only. The scan stops
+        if checks:
+            # Page over the rows that pass every check only. The scan stops
             # once this page is full, so the total may be a lower bound.
             window = await fetch_matching_window(
-                fetch_page, wp_queries.is_top_level, offset, page_size
+                fetch_page,
+                lambda row: all(check(row) for _, check in checks),
+                offset,
+                page_size,
             )
             work_packages = window.elements
             total = window.total
             at_least = not window.complete
             if window.capped:
+                checked = " and ".join(what for what, _ in checks)
+                kind = " ".join(
+                    part
+                    for part, used in (
+                        ("top-level ones", no_parent_only),
+                        ("in the percentage range", at_most_max is not None),
+                    )
+                    if used
+                )
                 scan_note = (
                     f"\n⚠️ Only the first {window.scanned} of {window.server_total} "
-                    "matching work packages were checked for a parent (safety "
-                    f"limit), so there are at least {total} top-level ones. Narrow "
+                    f"matching work packages were checked {checked} (safety "
+                    f"limit), so there are at least {total} {kind}. Narrow "
                     "the other filters (project_id, type_ids, ...) to see them all.\n"
                 )
         else:

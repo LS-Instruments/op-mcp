@@ -5,7 +5,7 @@ Pure functions, no I/O: the tools call them, send the result to the client
 ValueError with a message for the user.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
 
@@ -45,23 +45,75 @@ def sort_order(sort_by: str | None) -> str | None:
     return order_by((field, "desc" if sort_by.startswith("-") else "asc"))
 
 
-def _percentage_filters(minimum: int | None, maximum: int | None) -> list[Filter]:
+def _percentage_split(
+    minimum: int | None, maximum: int | None
+) -> tuple[Filter | None, int | None]:
+    """The percentageDone filter to send, and a maximum to enforce client-side.
+
+    OpenProject keeps only the last of several filters with the same name
+    (checked on 17.9.8: ``>= 20`` then ``<= 80`` behaves like ``<= 80``
+    alone), and its percentageDone filter has no range operator (only ``=``,
+    ``!``, ``>=``, ``<=``, ``*``, ``!*``), so a range can't be sent as two
+    filters (#228). Instead:
+
+    - min == max: one ``=`` filter;
+    - min == 0: ``<= max`` alone (``>= 0`` only leaves out unset progress,
+      which ``<= max`` leaves out too);
+    - max == 100: ``>= min`` alone (progress never exceeds 100);
+    - otherwise ``>= min`` is sent and ``<= max`` is returned, for the caller
+      to apply while paging (percentage_check). The minimum goes to the
+      server because it is what usually excludes the most rows: work not yet
+      started (0%) is typically the largest group of open work, and ``>= min``
+      drops it before it is read, where ``<= max`` would read it all only to
+      throw it away.
+
+    No filter matches a null percentageDone (progress not set), not even
+    ``>= 0``; list_work_packages says so in its answer (#192).
+    """
     for name, value in (
         ("percentage_done_min", minimum),
         ("percentage_done_max", maximum),
     ):
         if value is not None and not 0 <= value <= 100:
             raise ValueError(f"{name} must be between 0 and 100")
-    if minimum is not None and maximum is not None and minimum > maximum:
-        raise ValueError(
-            "percentage_done_min cannot be greater than percentage_done_max"
-        )
-    # Neither bound matches a null percentageDone (progress not set), not
-    # even >= 0; list_work_packages says so in its answer (#192).
-    return compact(
-        where("percentageDone", ">=", [minimum]) if minimum is not None else None,
-        where("percentageDone", "<=", [maximum]) if maximum is not None else None,
-    )
+    if minimum is not None and maximum is not None:
+        if minimum > maximum:
+            raise ValueError(
+                "percentage_done_min cannot be greater than percentage_done_max"
+            )
+        if minimum == maximum:
+            return where("percentageDone", "=", [minimum]), None
+        if minimum == 0:
+            return where("percentageDone", "<=", [maximum]), None
+        if maximum == 100:
+            return where("percentageDone", ">=", [minimum]), None
+        return where("percentageDone", ">=", [minimum]), maximum
+    if minimum is not None:
+        return where("percentageDone", ">=", [minimum]), None
+    if maximum is not None:
+        return where("percentageDone", "<=", [maximum]), None
+    return None, None
+
+
+def percentage_check(
+    minimum: int | None, maximum: int | None
+) -> Callable[[Mapping[str, Any]], bool] | None:
+    """The percentage condition list_work_packages must apply itself, or None.
+
+    Not None only when both bounds are given and OpenProject can't apply
+    both (see _percentage_split): then list_filters sends ``>= minimum`` and
+    the rows must also pass this test (progress at most ``maximum``).
+    Raises ValueError for invalid bounds, like list_filters.
+    """
+    _, limit = _percentage_split(minimum, maximum)
+    if limit is None:
+        return None
+
+    def at_most(work_package: Mapping[str, Any]) -> bool:
+        done = work_package.get("percentageDone")
+        return isinstance(done, int | float) and done <= limit
+
+    return at_most
 
 
 def list_filters(
@@ -97,6 +149,8 @@ def list_filters(
 
     no_parent_only adds no filter: OpenProject has none for "no parent" (see
     is_top_level), so the caller keeps the rows that pass is_top_level.
+    Likewise, a percentage range sends at most one percentageDone filter;
+    the caller keeps the rows that pass percentage_check, if it isn't None.
     """
     if status_ids:
         status_filter = any_of("status", status_ids)
@@ -143,8 +197,8 @@ def list_filters(
             else None,
             between("updatedAt", updated_after, None) if updated_after else None,
         ),
-        *_percentage_filters(percentage_done_min, percentage_done_max),
         *compact(
+            _percentage_split(percentage_done_min, percentage_done_max)[0],
             where("author", "=", [author_id]) if author_id else None,
             parent_filter,
         ),

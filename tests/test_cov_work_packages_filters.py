@@ -185,12 +185,21 @@ async def test_default_lists_open_work_packages_first_page(client):
             ],
         ),
         (
+            # One percentageDone filter only (#228): the max is applied here.
             {"percentage_done_min": 20, "percentage_done_max": 80},
-            [
-                OPEN,
-                {"percentageDone": {"operator": ">=", "values": ["20"]}},
-                {"percentageDone": {"operator": "<=", "values": ["80"]}},
-            ],
+            [OPEN, {"percentageDone": {"operator": ">=", "values": ["20"]}}],
+        ),
+        (
+            {"percentage_done_min": 50, "percentage_done_max": 50},
+            [OPEN, {"percentageDone": {"operator": "=", "values": ["50"]}}],
+        ),
+        (
+            {"percentage_done_min": 0, "percentage_done_max": 30},
+            [OPEN, {"percentageDone": {"operator": "<=", "values": ["30"]}}],
+        ),
+        (
+            {"percentage_done_min": 70, "percentage_done_max": 100},
+            [OPEN, {"percentageDone": {"operator": ">=", "values": ["70"]}}],
         ),
         (
             {"percentage_done_min": 0},
@@ -849,6 +858,140 @@ async def test_no_parent_only_with_no_top_level_rows(monkeypatch):
     _use(monkeypatch, _Client([_row(1, 7), _row(2, 7)]))
     result = await wp.list_work_packages.fn(no_parent_only=True)
     assert result == "No work packages found."
+
+
+# --- percentage range: one filter sent, the maximum applied here (#228) -------
+
+# What OpenProject returns for ">= 20": every row is at least 20%; three of
+# every five (20, 80, 50) are also at most 80%.
+_CYCLE = {0: 20, 1: 90, 2: 80, 3: 95, 4: 50}
+
+
+def _pct_rows(count, pct=lambda i: _CYCLE[i % 5], parent=lambda i: None):
+    rows = []
+    for i in range(1, count + 1):
+        row = _wp(i, f"P{i}", pct=pct(i))
+        if parent(i):
+            row["_links"]["parent"] = {"href": f"/api/v3/work_packages/{parent(i)}"}
+        rows.append(row)
+    return rows
+
+
+def _shown(result):
+    return [int(i) for i in re.findall(r"### .* #(\d+):", result)]
+
+
+async def test_percentage_range_keeps_both_bounds_and_pages_over_them(monkeypatch):
+    """min=20, max=80 used to send two percentageDone filters, of which
+    OpenProject kept only the last (<= 80), returning 0% work (#228)."""
+    fake = _use(monkeypatch, _Client(_pct_rows(30)))
+    result = await wp.list_work_packages.fn(
+        project_id=5,
+        percentage_done_min=20,
+        percentage_done_max=80,
+        offset=2,
+        page_size=3,
+    )
+    assert _filters(fake) == [
+        OPEN,
+        {"percentageDone": {"operator": ">=", "values": ["20"]}},
+    ]
+    assert _shown(result) == [5, 7, 9]  # in range: 2, 4, 5, 7, 9, 10, ...
+    # The whole list was read, so the total (18 of 30) is exact.
+    assert "Showing 3-5 of 18 total" in result
+    assert "Use `offset=5` to see the next page" in result
+    assert "safety limit" not in result
+    assert UNSET_NOTE in result
+
+
+async def test_percentage_range_pages_across_server_pages(monkeypatch):
+    fake = _use(monkeypatch, _Client(_pct_rows(450)))
+    result = await wp.list_work_packages.fn(
+        percentage_done_min=20,
+        percentage_done_max=80,
+        offset=250,
+        page_size=10,
+        sort_by="-percentage_done",
+    )
+    in_range = [i for i in range(1, 451) if _CYCLE[i % 5] <= 80]
+    assert _shown(result) == in_range[250:260]
+    assert [c["offset"] for c in fake.calls] == [1, 2, 3]
+    assert {c["sort_by"] for c in fake.calls} == {
+        json.dumps([["percentageDone", "desc"]])
+    }
+    assert "Showing 251-260 of 270 total" in result
+
+
+async def test_percentage_range_stops_reading_once_the_page_is_full(monkeypatch):
+    fake = _use(monkeypatch, _Client(_pct_rows(1000)))
+    result = await wp.list_work_packages.fn(
+        percentage_done_min=20, percentage_done_max=80, page_size=5
+    )
+    assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(1, 200)]
+    assert _shown(result) == [2, 4, 5, 7, 9]
+    assert "Showing 1-5 of at least 120\n" in result
+    assert "safety limit" not in result
+
+
+async def test_percentage_range_says_when_the_scan_was_cut(monkeypatch):
+    rows = _pct_rows(2500, pct=lambda i: 50 if i % 500 == 0 else 90)
+    fake = _use(monkeypatch, _Client(rows))
+    result = await wp.list_work_packages.fn(
+        percentage_done_min=20, percentage_done_max=80, page_size=5
+    )
+    assert len(fake.calls) == 10
+    assert _shown(result) == [500, 1000, 1500, 2000]
+    assert (
+        "Only the first 2000 of 2500 matching work packages were checked against "
+        "percentage_done_max (safety limit), so there are at least 4 in the "
+        "percentage range."
+    ) in result
+    # Footer, then the unset-progress note (#192), then the scan note.
+    assert result.index(UNSET_NOTE) < result.index("safety limit")
+
+
+async def test_percentage_range_with_no_parent_only_applies_both(monkeypatch):
+    rows = _pct_rows(
+        2500,
+        pct=lambda i: 50 if i % 250 == 0 else 90,
+        parent=lambda i: 7 if i % 500 else None,
+    )
+    _use(monkeypatch, _Client(rows))
+    result = await wp.list_work_packages.fn(
+        no_parent_only=True,
+        percentage_done_min=20,
+        percentage_done_max=80,
+        page_size=5,
+    )
+    # 250, 750, ... are in range but have a parent; 500, 1000, ... pass both.
+    assert _shown(result) == [500, 1000, 1500, 2000]
+    assert (
+        "were checked for a parent and against percentage_done_max (safety "
+        "limit), so there are at least 4 top-level ones in the percentage range."
+    ) in result
+
+
+@pytest.mark.parametrize(
+    "bounds, sent",
+    [
+        ((50, 50), {"operator": "=", "values": ["50"]}),
+        ((0, 80), {"operator": "<=", "values": ["80"]}),
+        ((20, 100), {"operator": ">=", "values": ["20"]}),
+    ],
+)
+async def test_percentage_ranges_openproject_applies_alone_are_not_scanned(
+    monkeypatch, bounds, sent
+):
+    """These ranges fit in one filter, so the server pages them as usual."""
+    fake = _use(monkeypatch, _Client([_wp(i, f"T{i}", pct=50) for i in range(1, 46)]))
+    low, high = bounds
+    result = await wp.list_work_packages.fn(
+        percentage_done_min=low, percentage_done_max=high, offset=20, page_size=10
+    )
+    assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(3, 10)]
+    assert _filters(fake) == [OPEN, {"percentageDone": sent}]
+    assert "Showing 21-30 of 45 total" in result
+    assert UNSET_NOTE in result
 
 
 # --- API failures --------------------------------------------------------------

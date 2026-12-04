@@ -267,7 +267,7 @@ due_within_days, then due_before/due_after.
 | `unassigned_only` | boolean | no | `False` |  | Only work nobody is assigned to. Takes precedence over assignee_id |
 | `overdue_only` | boolean | no | `False` |  | Only open work due before today; the list shows the days overdue. Takes precedence over due_within_days, due_before and due_after; status_ids, if given, replaces its open-only condition |
 | `percentage_done_min` | integer | no | `None` | ≥ 0, ≤ 100 | At least this % complete (0-100, inclusive). Work packages whose progress is not set never match |
-| `percentage_done_max` | integer | no | `None` | ≥ 0, ≤ 100 | At most this % complete (0-100, inclusive); not below percentage_done_min. Work packages whose progress is not set never match |
+| `percentage_done_max` | integer | no | `None` | ≥ 0, ≤ 100 | At most this % complete (0-100, inclusive); not below percentage_done_min. Work packages whose progress is not set never match. OpenProject takes only one % complete filter, so for a range such as 20-80 (min above 0, max below 100, min != max) the tool applies the maximum itself, reading the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |
 | `author_id` | integer | no | `None` | > 0 | Only work created by this user (ID; see list_users) |
 | `parent_id` | integer | no | `None` | > 0 | Only the direct children of this work package (ID). Ignored when no_parent_only is set |
 | `no_parent_only` | boolean | no | `False` |  | Only top-level work packages (without a parent). Takes precedence over parent_id. OpenProject can't filter for this, so the tool reads the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |

@@ -134,3 +134,17 @@ async def test_startup_creates_the_client_from_settings(monkeypatch):
         await mcp_client.list_tools()
         assert isinstance(server._client, OpenProjectClient)
         assert server._client.base_url == "https://op.example"
+
+
+async def test_every_in_process_session_runs_the_startup(monkeypatch):
+    # fastmcp 2.14 can leave its lifespan marked as running after an in-process
+    # session, so later sessions skipped op-mcp's startup (#229, tests/conftest.py).
+    settings = Settings(
+        _env_file=None, openproject_url="https://op.example", openproject_api_key="k"
+    )
+    monkeypatch.setattr(server, "get_settings", lambda: settings)
+    for _ in range(2):
+        monkeypatch.setattr(server, "_client", None)
+        async with Client(server.mcp) as mcp_client:
+            await mcp_client.list_tools()
+            assert isinstance(server._client, OpenProjectClient)

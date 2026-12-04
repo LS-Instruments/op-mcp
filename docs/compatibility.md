@@ -130,12 +130,6 @@ tool says it isn't available there instead of failing with a raw error.
 | `list_sprint_work_packages` | **17.3+** | `/api/v3`, `/api/v3/projects/{id}/work_packages`, `/api/v3/spec.json`, `/api/v3/work_packages` | Needs the Backlogs module in the project. |
 | `list_sprints` | **17.3+** | `/api/v3`, `/api/v3/projects/{id}/sprints`, `/api/v3/spec.json`, `/api/v3/sprints` | Needs the Backlogs module in the project. |
 
-## Reports
-
-| Tool | OpenProject | API endpoints | Notes |
-|---|---|---|---|
-| `generate_weekly_report` | all (14+) | `/api/v3/memberships`, `/api/v3/projects/{id}`, `/api/v3/projects/{id}/work_packages`, `/api/v3/time_entries`, `/api/v3/work_packages` |  |
-
 ## Not covered
 
 Left out on purpose, because OpenProject's API v3 doesn't offer them:

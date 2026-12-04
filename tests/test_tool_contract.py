@@ -35,7 +35,6 @@ async def test_experimental_tools_say_so_where_clients_look():
     the tag marks them in docs/tools.md, the description tells the client."""
     tools = await mcp.get_tools()
     experimental = {n: t for n, t in tools.items() if EXPERIMENTAL in t.tags}
-    assert experimental, "the weekly report tools are experimental"
     for name, tool in experimental.items():
         assert (tool.description or "").startswith("Experimental"), name
     rendered = render(tools)
@@ -43,6 +42,16 @@ async def test_experimental_tools_say_so_where_clients_look():
         assert f"### `{name}` *(experimental)*" in rendered
     stable = sorted(set(tools) - set(experimental))
     assert all(f"### `{name}`\n" in rendered for name in stable)
+
+
+async def test_the_reference_marks_a_tool_tagged_experimental():
+    """No tool is experimental since the weekly report went (#224); the marker
+    in docs/tools.md must still work for the next one."""
+    tools = await mcp.get_tools()
+    tagged = tools["test_connection"].model_copy(update={"tags": {EXPERIMENTAL}})
+    rendered = render({**tools, "test_connection": tagged})
+    assert "### `test_connection` *(experimental)*" in rendered
+    assert "### `list_projects`\n" in rendered
 
 
 async def test_every_parameter_has_a_description():
@@ -58,7 +67,7 @@ async def test_every_parameter_has_a_description():
 
 
 def _expected_hints(name: str) -> dict:
-    if name.startswith(("get_", "list_", "search_", "generate_")) or name in (
+    if name.startswith(("get_", "list_", "search_")) or name in (
         "test_connection",
         "check_permissions",
     ):

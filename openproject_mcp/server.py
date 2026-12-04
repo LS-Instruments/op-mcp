@@ -138,7 +138,6 @@ TOOL_MODULES = (
     "relations",
     "time_entries",
     "versions",
-    "weekly_reports",
     "news",
     "attachments",
     "sprints",

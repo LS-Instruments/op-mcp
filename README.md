@@ -21,7 +21,7 @@ A Model Context Protocol (MCP) server that provides seamless integration with [O
 
 ## Prerequisites
 
-- [uv](https://docs.astral.sh/uv/) (fast Python package manager). It also provides Python 3.10 or higher if your system doesn't have it.
+- [uv](https://docs.astral.sh/uv/) (fast Python package manager). It also downloads a suitable Python if your system doesn't have one.
 - An OpenProject instance (cloud or self-hosted)
 - OpenProject API key (generated from your user profile)
 
@@ -38,15 +38,17 @@ powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 
 ### Run it from PyPI (recommended)
 
-The server is published on PyPI as [`op-mcp`](https://pypi.org/project/op-mcp/). `uvx` downloads it, together with a suitable Python if needed, into a cached environment and runs it. Nothing is installed system-wide:
+The server is published on PyPI as [`op-mcp`](https://pypi.org/project/op-mcp/). `uvx` downloads it, together with Python if needed, into a cached environment and runs it. Nothing is installed system-wide:
 
 <!-- x-release-please-start-version -->
 ```bash
-uvx op-mcp==1.0.1 --version
+uvx --python 3.12 op-mcp==1.0.1 --version
 ```
 <!-- x-release-please-end -->
 
-**Pin the version** (`op-mcp==` and the number, as above) wherever an MCP client starts the server. Every start then runs the same release, and upgrading means changing the number (see the [changelog](https://github.com/LS-Instruments/op-mcp/blob/main/CHANGELOG.md)). Without a pin, `uvx op-mcp` keeps reusing the version it downloaded first. `uvx op-mcp@latest` checks PyPI for the newest release at every start instead.
+**Pin the Python version** (`--python 3.12`). op-mcp is tested on Python 3.10 to 3.12. Without the option, uv uses whatever Python it finds or, if there is none, downloads the newest release. A Python newer than the tested ones can break the install: some dependencies may not publish ready-made packages for it yet, and uv then tries to compile them (see [Troubleshooting](#troubleshooting)).
+
+**Pin the op-mcp version** (`op-mcp==` and the number, as above) wherever an MCP client starts the server. Every start then runs the same release, and upgrading means changing the number (see the [changelog](https://github.com/LS-Instruments/op-mcp/blob/main/CHANGELOG.md)). Without a pin, `uvx op-mcp` keeps reusing the version it downloaded first. `uvx op-mcp@latest` checks PyPI for the newest release at every start instead.
 
 `uvx` resolves the dependencies itself, within the ranges in `pyproject.toml`; it does not use `uv.lock`. To run exactly the dependency versions the tests run against, use a clone (`uv run op-mcp`) or the Docker image.
 
@@ -55,9 +57,9 @@ uvx op-mcp==1.0.1 --version
 To have `op-mcp` on your `PATH` instead, install it from PyPI with any of:
 
 ```bash
-uv tool install op-mcp      # upgrade later with: uv tool upgrade op-mcp
-pipx install op-mcp
-pip install op-mcp          # into a virtual environment of your choice
+uv tool install --python 3.12 op-mcp    # upgrade later with: uv tool upgrade op-mcp
+pipx install --python 3.12 op-mcp
+pip install op-mcp                       # into a virtual environment with Python 3.10 to 3.12
 ```
 
 In client configs, use `op-mcp` (or its full path, from `which op-mcp` or `where op-mcp`) as the command, with no `uvx` in front.
@@ -67,7 +69,7 @@ In client configs, use `op-mcp` (or its full path, from `which op-mcp` or `where
 To run the current `main` branch before it is released, e.g. to try a fix:
 
 ```bash
-uvx --from git+https://github.com/LS-Instruments/op-mcp op-mcp --version
+uvx --python 3.12 --from git+https://github.com/LS-Instruments/op-mcp op-mcp --version
 ```
 
 ### Or run it from a clone (for development)
@@ -132,7 +134,7 @@ op-mcp --help
 
 <!-- x-release-please-start-version -->
 
-Without installing, run them through `uvx` with the version, e.g. `uvx op-mcp==1.0.1 --transport http`. From a clone, prefix them with `uv run`.
+Without installing, run them through `uvx` with both versions, e.g. `uvx --python 3.12 op-mcp==1.0.1 --transport http`. From a clone, prefix them with `uv run`.
 
 <!-- x-release-please-end -->
 
@@ -157,7 +159,7 @@ The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](https://githu
 
 ### Connecting an MCP client (Claude Code, Claude Desktop)
 
-Both run the server from PyPI with a pinned version (see [Run it from PyPI](#run-it-from-pypi-recommended)). Each user needs their own [API key](#getting-an-api-key).
+Both run the server from PyPI with pinned Python and op-mcp versions (see [Run it from PyPI](#run-it-from-pypi-recommended)). Each user needs their own [API key](#getting-an-api-key).
 
 **Claude Code** (CLI or VS Code extension):
 
@@ -166,7 +168,7 @@ Both run the server from PyPI with a pinned version (see [Run it from PyPI](#run
 claude mcp add -s user openproject \
   -e OPENPROJECT_URL=https://your-instance.openproject.com \
   -e OPENPROJECT_API_KEY=your-api-key \
-  -- uvx op-mcp==1.0.1
+  -- uvx --python 3.12 op-mcp==1.0.1
 ```
 <!-- x-release-please-end -->
 
@@ -187,7 +189,7 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
   "mcpServers": {
     "openproject": {
       "command": "/Users/you/.local/bin/uvx",
-      "args": ["op-mcp==1.0.1"],
+      "args": ["--python", "3.12", "op-mcp==1.0.1"],
       "env": {
         "OPENPROJECT_URL": "https://your-instance.openproject.com",
         "OPENPROJECT_API_KEY": "your-api-key"
@@ -198,7 +200,7 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
 ```
 <!-- x-release-please-end -->
 
-- **`command` is the full path of `uvx`.** Desktop apps usually don't see your shell's `PATH`, so plain `"uvx"` often fails. Find the path with `which uvx` (macOS/Linux, typically `/Users/you/.local/bin/uvx`) or `where uvx` (Windows, typically `C:\Users\you\.local\bin\uvx.exe`). In JSON, write Windows backslashes doubled: `"C:\\Users\\you\\.local\\bin\\uvx.exe"`.
+- **`command` is the full path of `uvx`, not `uv`.** Both programs sit in the same folder. Desktop apps usually don't see your shell's `PATH`, so plain `"uvx"` often fails. Find the path with `which uvx` (macOS/Linux, typically `/Users/you/.local/bin/uvx`) or `where uvx` (Windows, typically `C:\Users\you\.local\bin\uvx.exe`). In JSON, write Windows backslashes doubled: `"C:\\Users\\you\\.local\\bin\\uvx.exe"`.
 - **Restart Claude Desktop completely**: quit it (macOS: Cmd+Q; Windows: right-click the tray icon → Quit) and open it again. Closing the window is not enough.
 - **To upgrade**, change the version in `args` and restart.
 
@@ -418,6 +420,12 @@ Enable debug logging by setting:
 ```env
 LOG_LEVEL=DEBUG
 ```
+
+### Starting the server from an MCP client
+
+- **`error: unrecognized subcommand 'op-mcp==…'`**: the client's `command` points to `uv` (`uv.exe`) instead of `uvx` (`uvx.exe`). Use `uvx`, or keep `uv` and put `"tool", "run"` before the other arguments.
+- **`Failed to build lupa` (or another package), often with a `UnicodeDecodeError`**: uv picked a Python newer than the tested ones, found no ready-made package for it, and tried to compile one. Add `--python 3.12` before `op-mcp==…`, as in the examples above, and restart the client. Further information: [#207](https://github.com/LS-Instruments/op-mcp/issues/207).
+- **The client only says "Server disconnected"**: its log shows the server's own error. Claude Desktop: Settings → Developer → Open Logs Folder, file `mcp-server-openproject.log`. Or run the same command and arguments in a terminal.
 
 ### Common Issues
 

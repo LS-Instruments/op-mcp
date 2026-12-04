@@ -101,7 +101,7 @@ uv run pytest --cov=openproject_mcp              # unit tests; fails below the c
 
 | Where | What |
 |---|---|
-| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls a service and the client, and formats the result. Tools never raise: errors come back as text via `format_error`. |
+| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls a service and the client, and formats the result. A tool that fails raises a `ToolError` (see [Compatibility rules](#compatibility-rules-for-api-work)); it never returns an error as text. |
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |

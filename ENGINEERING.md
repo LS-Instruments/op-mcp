@@ -24,7 +24,8 @@ modern, fully typed and well-tested Python service that:
 
 ## Architecture
 
-The code is layered. Each layer uses only the ones below it:
+The code is layered. A tool call passes through these layers in order, from
+the network to the text the caller reads:
 
 1. **Transport:** one pooled HTTP session, with authentication, retries, and
    HTTP errors mapped to typed exceptions in one place.
@@ -32,9 +33,13 @@ The code is layered. Each layer uses only the ones below it:
    responses.
 3. **Services:** the domain logic (filters, payloads, links) as pure
    functions, testable without a server.
-4. **Thin tool adapters:** the MCP tools validate their input, call a
-   service and a gateway, and hand the result on.
+4. **Thin tool adapters:** the MCP tools validate their input, call services
+   and gateways, and hand the result to presentation.
 5. **Presentation:** formatting the answer as text for people and agents.
+
+The tool adapters drive the work: only they call the other layers. Transport
+knows nothing of the gateways, and the gateways, services and presentation
+know nothing of the tools.
 
 Everything that differs between OpenProject versions lives in one compat
 module. Which file holds which layer is in CONTRIBUTING.md,
@@ -150,18 +155,19 @@ A change is done when it keeps all of this true:
 
 ## Python
 
-op-mcp supports **exactly one Python version.** It is an application, and
-every way it ships brings its own Python: `uvx --python …`, the Docker image,
-the bundle. One version means one setup tested end to end that matches what
-users run, a shorter CI run, and one number in the docs.
+op-mcp targets **exactly one Python version** (decision in #207). It is an
+application, and every way it ships brings its own Python: `uvx --python …`,
+the Docker image, the bundle. One version means one setup tested end to end
+that matches what users run, a shorter CI run, and one number in the docs.
 
 - **Which version:** the newest Python for which every dependency publishes
   wheels on Windows, macOS and Linux and the full CI passes.
-- **When it moves:** about once a year, in its own minor release announced in
-  the changelog. A nightly canary runs the tests on the next Python version
-  and shows when the move is possible.
-- **Where it is written:** the `.python-version` file at the repository root
-  is the one source; CI, the Docker image and the docs follow it, and a test
-  checks that they do (#207; until that lands, CI's Python 3.12).
+- **When it moves:** about once a year, once the tests pass on the next
+  Python version, in its own minor release announced in the changelog.
+- Don't add Python versions to CI or to the docs.
 - Every `uvx` or `uv tool` example pins the version with `--python`, because
   uv chooses its interpreter before it reads `requires-python`.
+
+#207 puts this into effect in CI, the Docker image and the docs. Until it
+lands, CI still tests the Python versions listed in
+[CONTRIBUTING.md](CONTRIBUTING.md#checks-to-run-locally).

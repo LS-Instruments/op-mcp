@@ -118,6 +118,12 @@ The server is **safe by construction**:
    answer. When OpenProject reschedules successors or parents after a date
    change (automatic scheduling), the answer lists the work packages it moved,
    so the caller doesn't have to find out later.
+8. **Few requests, and live data stays live.** Cache only reference data that
+   rarely changes (statuses, types, priorities, the API spec); work packages,
+   time entries and memberships are always read fresh, because an agent acts
+   on what it reads. Filter on the server (the filters built in `services/`)
+   rather than fetching everything and filtering in Python, and avoid N+1
+   requests: one request per element of a list the API could embed or filter.
 
 ## Quality bar
 

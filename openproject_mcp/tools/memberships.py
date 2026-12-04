@@ -5,7 +5,13 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
+from openproject_mcp.params import (
+    ADDITIVE,
+    DESTRUCTIVE,
+    READ_ONLY,
+    NonEmptyIdList,
+    RequiredIdList,
+)
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
@@ -141,8 +147,8 @@ async def create_membership(
         int, Field(description="ID of the project to add the member to", gt=0)
     ],
     role_ids: Annotated[
-        list[Annotated[int, Field(gt=0)]],
-        Field(min_length=1, description="Role IDs to give (see list_roles), e.g. [3]"),
+        RequiredIdList,
+        Field(description="Role IDs to give (see list_roles), e.g. [3]"),
     ],
     user_id: Annotated[
         int | None,
@@ -228,9 +234,8 @@ async def update_membership(
         ),
     ],
     role_ids: Annotated[
-        list[Annotated[int, Field(gt=0)]] | None,
+        NonEmptyIdList,
         Field(
-            min_length=1,
             description="The new role IDs (see list_roles); they replace the "
             "current roles. Omit to keep them.",
         ),

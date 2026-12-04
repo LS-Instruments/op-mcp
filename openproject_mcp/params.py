@@ -12,6 +12,12 @@ around each element are dropped before the IDs are read (#195). An element
 that still isn't an integer fails with one plain message for the parameter
 ("status_ids: pass a list of integer IDs, e.g. [1, 7]"), not with pydantic's
 per-element errors.
+
+A one-element array holding such a string (["3,4"], ['"3,4"']) is read as
+the string (#231).
+
+ID lists that must not be empty (NonEmptyIdList, RequiredIdList, e.g. the
+membership tools' role_ids) take the same forms (#231).
 """
 
 from typing import Annotated, Any
@@ -38,13 +44,16 @@ def _unwrap(text: str) -> str:
 
 def as_list(value: Any) -> Any:
     """Also accept "3,4" (and a single number) for a list, including the
-    wrapped forms '"3,4"', '[3, 4]' and '"\\"3,4\\""'. Used by the schema
-    validation and by code called directly (other tools, tests)."""
+    wrapped forms '"3,4"', '[3, 4]' and '"\\"3,4\\""', and any of these
+    alone in a list (["3,4"]). Used by the schema validation and by code
+    called directly (other tools, tests)."""
     if isinstance(value, str):
         return [part for part in map(_unwrap, value.split(",")) if part]
     if isinstance(value, int) and not isinstance(value, bool):
         return [value]
     if isinstance(value, list | tuple):
+        if len(value) == 1 and isinstance(value[0], str):
+            return as_list(value[0])
         return [_unwrap(v) if isinstance(v, str) else v for v in value]
     return value
 
@@ -82,10 +91,39 @@ def as_id_list(value: Any) -> list[int] | None:
     return ids
 
 
+def as_non_empty_id_list(value: Any) -> list[int] | None:
+    """as_id_list for a list that, when given, holds at least one ID: None
+    stays None (the parameter was omitted), an empty list fails."""
+    ids = as_id_list(value)
+    if ids == []:
+        raise PydanticCustomError(
+            "id_list", "pass at least one integer ID, e.g. [1, 7]"
+        )
+    return ids
+
+
+def as_required_id_list(value: Any) -> list[int]:
+    """as_non_empty_id_list for a required parameter: None fails too."""
+    ids = as_non_empty_id_list(value)
+    if ids is None:
+        raise _not_ids(value)
+    return ids
+
+
+_IDS = list[Annotated[int, Field(gt=0)]]
+_NON_EMPTY_IDS = Annotated[_IDS, Field(min_length=1)]
+
 # Positive integer IDs; None or [] means "no filter".
-IdList = Annotated[
-    list[Annotated[int, Field(gt=0)]] | None, BeforeValidator(as_id_list)
-]
+IdList = Annotated[_IDS | None, BeforeValidator(as_id_list)]
+
+# Positive integer IDs, at least one when given; None means "omitted" (e.g.
+# update_membership's role_ids: None keeps the roles).
+NonEmptyIdList = Annotated[_NON_EMPTY_IDS | None, BeforeValidator(as_non_empty_id_list)]
+
+# Positive integer IDs, at least one, for a required parameter (e.g.
+# create_membership's role_ids).
+RequiredIdList = Annotated[_NON_EMPTY_IDS, BeforeValidator(as_required_id_list)]
+
 
 # Names (e.g. API field names); None or [] means "the default".
 NameList = Annotated[list[str] | None, BeforeValidator(as_list)]

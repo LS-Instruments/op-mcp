@@ -79,7 +79,7 @@ Moved to [ENGINEERING.md](ENGINEERING.md#quality-bar), as the quality bar every 
 | **P1** | **Migrate the 8 root `test_*.py` scripts into `tests/`** as real pytest (`assert`-based); delete manual PASS/FAIL harnesses & brittle count/docs assertions (`test_tools.py` currently always exits 0). |
 | **P1** | **Unit-test `client.py`** — `_request()` retry/error-hints/auth/proxy/SSL + top methods (mocked aiohttp). Biggest untested surface. Backfill `formatting.py`, `report_formatter.py`, `weekly_reports.py`, `auth.py`, and the `format_error` path of every tool ("tools never raise" tripwire). |
 | **P1** | **Hermetic integration tier:** testcontainers locally + a GH Actions **service-container** OpenProject; retarget the 3 existing smokes at the ephemeral URL; run nightly/on-label (`@pytest.mark.integration`). *(Note: the ephemeral-Docker harness currently exists only as throwaway scratchpad scripts — it is not in the repo.)* |
-| **P2** | **Contract tests** with frozen OP HAL fixtures (WP, collection, the 422 `PropertyIsReadOnly` the code special-cases). A few **MCP-protocol e2e** via in-memory `fastmcp.Client`. Ratchet coverage → 80%. |
+| **P2** | **Contract tests** with frozen OP HAL fixtures (WP, collection, the 422 `PropertyIsReadOnly` the code special-cases). A few **MCP-protocol e2e** via in-memory `fastmcp.Client`. Ratchet coverage up *(done: the enforced floor is `fail_under` in `pyproject.toml`, and it only goes up; see [CONTRIBUTING.md](CONTRIBUTING.md#checks-to-run-locally))*. |
 
 ### C. OpenProject API coverage (one resource per PR)
 | Pri | Gap | Value | Feasibility |

@@ -1,10 +1,9 @@
 """Nothing links to ROADMAP.md, and doc links resolve (#215, #239).
 
-ROADMAP.md is only a pointer now: the plan is the GitHub issues, release
-milestones and project, and the rules that outlast any plan live in
-ENGINEERING.md, docs/versioning.md and CONTRIBUTING.md. The file stays only
-because released packages link to it, so nothing in the repository may cite it,
-and it must stay a short pointer.
+There is no plan document: the plan is the GitHub issues, release milestones
+and project, and the rules live in CONTRIBUTING.md, ENGINEERING.md and
+docs/versioning.md. ROADMAP.md was deleted, so nothing may cite it and it must
+not come back.
 
 The second half checks that the relative links in the main documents reach a
 file that exists and, for a ``#anchor`` into a markdown file, a heading that
@@ -20,16 +19,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Files allowed to mention ROADMAP.md: the stub itself, the changelog (history),
-# and this test.
-ROADMAP_EXEMPT = {"ROADMAP.md", "CHANGELOG.md", "tests/test_docs_links.py"}
+# Files allowed to mention ROADMAP.md: the changelog (history) and this test.
+ROADMAP_EXEMPT = {"CHANGELOG.md", "tests/test_docs_links.py"}
 
 # Case-sensitive, so "the op-mcp roadmap project" and pyproject's "Roadmap ="
 # URL key don't count.
 ROADMAP_MENTION = re.compile(r"\bROADMAP\b")
-
-# The stub is a pointer; a plan growing back in it would fail this.
-ROADMAP_MAX_LINES = 20
 
 CHECKED_DOCS = [
     "ENGINEERING.md",
@@ -37,7 +32,6 @@ CHECKED_DOCS = [
     "CONTRIBUTING.md",
     "CLAUDE.md",
     "README.md",
-    "ROADMAP.md",
 ]
 
 # README.md links to repository files by absolute URL, because PyPI shows it too.
@@ -140,7 +134,7 @@ def test_nothing_cites_roadmap():
             if ROADMAP_MENTION.search(line):
                 offenders.append(f"{name}:{number}: {line.strip()}")
     assert not offenders, (
-        "ROADMAP.md is a pointer, not a plan (#239). Link the release milestones "
+        "ROADMAP.md is gone (#239). Link the release milestones "
         "or the op-mcp roadmap project for plans, ENGINEERING.md, "
         "docs/versioning.md or CONTRIBUTING.md for rules:\n" + "\n".join(offenders)
     )
@@ -162,12 +156,12 @@ def test_roadmap_check_catches_the_old_forms():
         assert not ROADMAP_MENTION.search(fine), fine
 
 
-def test_roadmap_stays_a_pointer():
-    lines = (ROOT / "ROADMAP.md").read_text(encoding="utf-8").splitlines()
-    assert len(lines) <= ROADMAP_MAX_LINES, (
-        f"ROADMAP.md has {len(lines)} lines; it is a pointer to GitHub (#239). "
-        "Put plans in issues and milestones, rules in CONTRIBUTING.md or "
-        "ENGINEERING.md."
+def test_no_plan_document():
+    # The plan is the GitHub milestones and project (CONTRIBUTING.md, "Before
+    # you start"); a plan document drifts from them (#239).
+    assert not (ROOT / "ROADMAP.md").exists(), (
+        "ROADMAP.md was retired in #239: put plans in issues and milestones, "
+        "rules in CONTRIBUTING.md or ENGINEERING.md."
     )
 
 

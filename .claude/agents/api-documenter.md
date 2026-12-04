@@ -20,7 +20,7 @@ When invoked:
 - **Parameter descriptions** - the `Field(description=...)` of a parameter declared as `Annotated[..., Field(...)]`, plus its type, limits (`gt`, `ge`, `le`, ...) and default. These become the parameter table in `docs/tools.md`. Many parameters are plain annotations with defaults (`sprint_id: int`, `name: str | None = None`) and show an empty Description cell; to document one, change it to `Annotated[..., Field(description=...)]`.
 - **`README.md`** - installation, configuration (environment variables from `env_example.txt`), deployment (stdio, HTTP, SSE), development checks. Its "Available Tools" section links to `docs/tools.md`.
 - **`ENGINEERING.md`** - architecture, principles, engineering practices and the quality bar. **`docs/versioning.md`** - the compatibility contract (supported OpenProject versions, semantic versioning of the tools). Both are hand-written and permanent; link to them for policy.
-- **`ROADMAP.md`** - planned work.
+- **Planned work** is not a document: it is the GitHub release milestones and the op-mcp roadmap project.
 - **`docs/guides/`**, **`docs/examples/`**, **`docs/prompts/`**, `docs/cheat_sheet_vi.md` and the Vietnamese `HUONG_DAN_*.md` files - hand-written guides. They may name tools, but must use current tool and parameter names (check against `docs/tools.md`).
 
 ## Tool documentation checklist

@@ -35,7 +35,8 @@ dependencies = [
 Homepage = "https://github.com/LS-Instruments/op-mcp"
 Repository = "https://github.com/LS-Instruments/op-mcp"
 Issues = "https://github.com/LS-Instruments/op-mcp/issues"
-Roadmap = "https://github.com/LS-Instruments/op-mcp/blob/main/ROADMAP.md"
+Roadmap = "https://github.com/orgs/LS-Instruments/projects/1"
+Milestones = "https://github.com/LS-Instruments/op-mcp/milestones"
 Upstream = "https://github.com/AndyEverything/openproject-mcp-server"
 
 [project.scripts]

@@ -77,7 +77,8 @@ NOTES = {
     "list_backlog_work_packages": "Needs the Backlogs module in the project.",
 }
 
-# Not covered on purpose (ROADMAP.md §6 C and §8).
+# Not covered on purpose: API v3 doesn't offer them. The single source for
+# docs/compatibility.md "Not covered"; CONTRIBUTING.md says when to add a row.
 NOT_COVERED = [
     (
         "Wiki page content",

@@ -458,4 +458,4 @@ MIT License: see [LICENSE](https://github.com/LS-Instruments/op-mcp/blob/main/LI
 ## Support
 
 - 🐛 Issues: [GitHub Issues](https://github.com/LS-Instruments/op-mcp/issues)
-- 🗺️ Plan: [ROADMAP.md](https://github.com/LS-Instruments/op-mcp/blob/main/ROADMAP.md) and the [milestones](https://github.com/LS-Instruments/op-mcp/milestones)
+- 🗺️ Plan: the [release milestones](https://github.com/LS-Instruments/op-mcp/milestones) and the [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1) project

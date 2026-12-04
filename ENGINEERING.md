@@ -8,7 +8,10 @@ plan:
 - [docs/versioning.md](docs/versioning.md) is the compatibility contract:
   supported OpenProject versions and semantic versioning of the tool
   interface.
-- [ROADMAP.md](ROADMAP.md) is the plan: what comes next, and in which release.
+- The plan (what comes next, and in which release) is on GitHub: the
+  [release milestones](https://github.com/LS-Instruments/op-mcp/milestones) and the
+  [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1) project. CONTRIBUTING.md
+  says [how issues are filed](CONTRIBUTING.md#before-you-start).
 
 ## Purpose
 

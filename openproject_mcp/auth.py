@@ -103,7 +103,7 @@ class _KeyBackend(AuthenticationBackend):
     token in ``Authorization``, with the client key in ``X-API-Key``.
     """
 
-    def __init__(self, verifier: "APIKeyVerifier") -> None:
+    def __init__(self, verifier: APIKeyVerifier) -> None:
         self.verifier = verifier
 
     async def authenticate(

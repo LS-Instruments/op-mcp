@@ -12,7 +12,6 @@ import typing
 from pathlib import Path
 
 import pytest
-from typing_extensions import get_type_hints, is_typeddict
 
 from openproject_mcp.api import types as t
 
@@ -46,9 +45,9 @@ def _check(value, hint, path):
             return 1
         (inner,) = [a for a in args if a is not type(None)]
         return _check(value, inner, path)
-    if is_typeddict(hint) or is_typeddict(origin):
+    if typing.is_typeddict(hint) or typing.is_typeddict(origin):
         assert isinstance(value, dict), f"{path}: expected an object, got {value!r}"
-        hints = get_type_hints(origin or hint)
+        hints = typing.get_type_hints(origin or hint)
         if origin is not None:  # a generic like Collection[WorkPackage]: bind T
             bound = dict(zip(origin.__parameters__, args, strict=True))
             hints = {k: _bind(v, bound) for k, v in hints.items()}

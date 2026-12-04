@@ -7,26 +7,10 @@ Main server file that initializes FastMCP and registers all tools.
 import importlib
 import logging
 import os
-import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
-
-if sys.version_info < (3, 11):
-    # Python 3.10's typing.get_type_hints wraps every parameter that defaults to
-    # None in another Optional[...]. FastMCP resolves tool annotations with it,
-    # so `Annotated[Optional[str], Field(description=...)] = None` became
-    # Optional[Annotated[...]]: the description and limits moved into a nested
-    # anyOf and MCP clients saw a parameter with no type or description.
-    # typing_extensions.get_type_hints removes that inserted Optional.
-    import fastmcp.tools.tool
-    import fastmcp.utilities.types
-    import typing_extensions
-
-    # FastMCP doesn't export the name, hence the ignore (mypy --strict).
-    fastmcp.tools.tool.get_type_hints = typing_extensions.get_type_hints  # type: ignore[attr-defined]
-    fastmcp.utilities.types.get_type_hints = typing_extensions.get_type_hints  # type: ignore[attr-defined]
 
 from openproject_mcp.auth import server_auth
 from openproject_mcp.client import OpenProjectClient

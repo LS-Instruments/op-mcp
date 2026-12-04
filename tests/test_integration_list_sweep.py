@@ -29,7 +29,7 @@ import re
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -303,7 +303,7 @@ async def dataset(
         ds = Dataset(
             project_id=openproject_target.project_id,
             marker=f"sweep-{secrets.token_hex(3)}",
-            today=datetime.now(timezone.utc).date(),
+            today=datetime.now(UTC).date(),
         )
         _DATASETS[ds.project_id] = ds  # registered first: cleanup sees partial builds
         await _build(ds, openproject_target.type_id, openproject_instance)

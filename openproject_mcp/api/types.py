@@ -10,11 +10,7 @@ modules and the API key's permissions (a work package has about 50), and some
 values are lists of links. ``Link`` describes one link.
 """
 
-from typing import Any, Generic, TypeVar
-
-from typing_extensions import TypedDict
-
-T = TypeVar("T")
+from typing import Any, TypedDict
 
 Links = dict[str, Any]
 
@@ -47,11 +43,11 @@ class Named(TypedDict, total=False):
     _links: Links
 
 
-class CollectionEmbedded(TypedDict, Generic[T], total=False):
+class CollectionEmbedded[T](TypedDict, total=False):
     elements: list[T]
 
 
-class Collection(TypedDict, Generic[T], total=False):
+class Collection[T](TypedDict, total=False):
     """A paged collection. normalize_collection() guarantees _embedded.elements."""
 
     _type: str

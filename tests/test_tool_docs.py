@@ -24,8 +24,8 @@ def test_every_tool_is_documented_once():
 
 
 def test_optional_parameters_keep_type_and_description_at_the_top():
-    """On Python 3.10, FastMCP nested `Annotated[Optional[X], Field(...)] = None`
-    in a second anyOf, hiding the type and description from clients (#86)."""
+    """`Annotated[Optional[X], Field(...)] = None` must not end up in a nested
+    anyOf, which hides the type and description from clients (#86)."""
     tools = asyncio.run(server.mcp.get_tools())
     nested = [
         f"{tool.name}.{name}"

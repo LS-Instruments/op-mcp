@@ -42,11 +42,11 @@ The server is published on PyPI as [`op-mcp`](https://pypi.org/project/op-mcp/).
 
 <!-- x-release-please-start-version -->
 ```bash
-uvx --python 3.12 op-mcp==1.0.1 --version
+uvx --python 3.14 op-mcp==1.0.1 --version
 ```
 <!-- x-release-please-end -->
 
-**Pin the Python version** (`--python 3.12`). op-mcp is tested on Python 3.10 to 3.12. Without the option, uv uses whatever Python it finds or, if there is none, downloads the newest release. A Python newer than the tested ones can break the install: some dependencies may not publish ready-made packages for it yet, and uv then tries to compile them (see [Troubleshooting](#troubleshooting)).
+**Pin the Python version** (`--python 3.14`). op-mcp supports one Python version, 3.14, and a fresh install on it is tested on Windows, macOS and Linux. Without the option, uv uses whatever Python it finds or, if there is none, downloads the newest release. Another Python can break the install: a newer one may lack ready-made packages for some dependencies, and uv then tries to compile them (see [Troubleshooting](#troubleshooting)).
 
 **Pin the op-mcp version** (`op-mcp==` and the number, as above) wherever an MCP client starts the server. Every start then runs the same release, and upgrading means changing the number (see the [changelog](https://github.com/LS-Instruments/op-mcp/blob/main/CHANGELOG.md)). Without a pin, `uvx op-mcp` keeps reusing the version it downloaded first. `uvx op-mcp@latest` checks PyPI for the newest release at every start instead.
 
@@ -57,9 +57,9 @@ uvx --python 3.12 op-mcp==1.0.1 --version
 To have `op-mcp` on your `PATH` instead, install it from PyPI with any of:
 
 ```bash
-uv tool install --python 3.12 op-mcp    # upgrade later with: uv tool upgrade op-mcp
-pipx install --python 3.12 op-mcp
-pip install op-mcp                       # into a virtual environment with Python 3.10 to 3.12
+uv tool install --python 3.14 op-mcp    # upgrade later with: uv tool upgrade op-mcp
+pipx install --python 3.14 op-mcp
+pip install op-mcp                       # into a virtual environment with Python 3.14
 ```
 
 In client configs, use `op-mcp` (or its full path, from `which op-mcp` or `where op-mcp`) as the command, with no `uvx` in front.
@@ -69,7 +69,7 @@ In client configs, use `op-mcp` (or its full path, from `which op-mcp` or `where
 To run the current `main` branch before it is released, e.g. to try a fix:
 
 ```bash
-uvx --python 3.12 --from git+https://github.com/LS-Instruments/op-mcp op-mcp --version
+uvx --python 3.14 --from git+https://github.com/LS-Instruments/op-mcp op-mcp --version
 ```
 
 ### Or run it from a clone (for development)
@@ -134,7 +134,7 @@ op-mcp --help
 
 <!-- x-release-please-start-version -->
 
-Without installing, run them through `uvx` with both versions, e.g. `uvx --python 3.12 op-mcp==1.0.1 --transport http`. From a clone, prefix them with `uv run`.
+Without installing, run them through `uvx` with both versions, e.g. `uvx --python 3.14 op-mcp==1.0.1 --transport http`. From a clone, prefix them with `uv run`.
 
 <!-- x-release-please-end -->
 
@@ -168,7 +168,7 @@ Both run the server from PyPI with pinned Python and op-mcp versions (see [Run i
 claude mcp add -s user openproject \
   -e OPENPROJECT_URL=https://your-instance.openproject.com \
   -e OPENPROJECT_API_KEY=your-api-key \
-  -- uvx --python 3.12 op-mcp==1.0.1
+  -- uvx --python 3.14 op-mcp==1.0.1
 ```
 <!-- x-release-please-end -->
 
@@ -189,7 +189,7 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
   "mcpServers": {
     "openproject": {
       "command": "/Users/you/.local/bin/uvx",
-      "args": ["--python", "3.12", "op-mcp==1.0.1"],
+      "args": ["--python", "3.14", "op-mcp==1.0.1"],
       "env": {
         "OPENPROJECT_URL": "https://your-instance.openproject.com",
         "OPENPROJECT_API_KEY": "your-api-key"
@@ -424,7 +424,7 @@ LOG_LEVEL=DEBUG
 ### Starting the server from an MCP client
 
 - **`error: unrecognized subcommand 'op-mcp==…'`**: the client's `command` points to `uv` (`uv.exe`) instead of `uvx` (`uvx.exe`). Use `uvx`, or keep `uv` and put `"tool", "run"` before the other arguments.
-- **`Failed to build lupa` (or another package), often with a `UnicodeDecodeError`**: uv picked a Python newer than the tested ones, found no ready-made package for it, and tried to compile one. Add `--python 3.12` before `op-mcp==…`, as in the examples above, and restart the client. Further information: [#207](https://github.com/LS-Instruments/op-mcp/issues/207).
+- **`Failed to build lupa` (or another package), often with a `UnicodeDecodeError`**: uv picked a Python newer than the supported one (3.14), found no ready-made package for it, and tried to compile one. Add `--python 3.14` before `op-mcp==…`, as in the examples above, and restart the client. Further information: [#207](https://github.com/LS-Instruments/op-mcp/issues/207).
 - **The client only says "Server disconnected"**: its log shows the server's own error. Claude Desktop: Settings → Developer → Open Logs Folder, file `mcp-server-openproject.log`. Or run the same command and arguments in a terminal.
 
 ### Common Issues

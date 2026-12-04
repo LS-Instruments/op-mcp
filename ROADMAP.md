@@ -84,6 +84,22 @@ oldest drops out of the CI matrix and the supported range in the README.
 - Integration tests run against one disposable container per supported major (nightly and on PRs
   touching the client/tools).
 
+**Python: exactly one supported version, today 3.14** (decided 2026-12-04, #207). op-mcp is an
+application, and every way we ship it brings its own Python (`uvx --python …`, the Docker image,
+the `.mcpb` bundle, #203), so several versions would only help `pip` installs into an existing
+Python, which the docs don't recommend. One version is one setup, tested end to end, that matches
+what users run.
+
+- `.python-version` names it; the README's `--python` examples, the Docker base image, the CI
+  workflows and the package classifiers follow it (`tests/test_python_version.py` checks this).
+- The supported Python is the newest release for which every dependency publishes wheels on
+  Windows, macOS and Linux and our full CI passes.
+- It moves about once a year, after the nightly *Next Python canary* (wheels on every platform and
+  the unit tests, on the next version) has been green, in its own minor release announced in the
+  changelog. A nightly clean-install test on Windows, macOS and Linux checks the published release.
+- `requires-python` still allows 3.10 and later; narrowing it to the supported version changes
+  which Pythons `pip` accepts, so it comes in 1.1.0 (#209).
+
 **Our MCP tool interface** may change freely **until the first published release** (1.0.0, #52).
 From then on it follows semantic versioning, as defined below (#138). The interface clean-ups decided
 before the freeze are milestone Wave 3b.

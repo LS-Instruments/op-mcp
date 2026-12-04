@@ -533,7 +533,7 @@ def format_news_detail(news_item: Mapping[str, Any]) -> str:
                 created_at.split("T")[1].split(".")[0] if "T" in created_at else ""
             )
             created_display = f"{created_date} {created_time}"
-        except (AttributeError, IndexError):
+        except AttributeError, IndexError:
             created_display = created_at
     else:
         created_display = created_at

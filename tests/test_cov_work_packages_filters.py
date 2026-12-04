@@ -442,6 +442,46 @@ async def test_list_empty(client):
     assert await wp.list_work_packages.fn() == "No work packages found."
 
 
+UNSET_NOTE = (
+    "Work packages whose progress is not set are not included: "
+    "OpenProject's filter leaves them out."
+)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"percentage_done_min": 0},
+        {"percentage_done_max": 100},
+        {"percentage_done_min": 0, "percentage_done_max": 100},
+        {"percentage_done_min": 50, "percentage_done_max": 50},
+    ],
+)
+async def test_percentage_filters_say_unset_progress_is_left_out(client, kwargs):
+    """OpenProject's percentageDone filter drops null progress, even for 0-100
+    (#192), so an empty answer says why instead of looking like "none"."""
+    result = await wp.list_work_packages.fn(**kwargs)
+    assert result.startswith("No work packages found.")
+    assert UNSET_NOTE in result
+    assert "List without percentage_done_min and percentage_done_max" in result
+
+
+async def test_unset_progress_note_follows_the_listing_and_footer(monkeypatch):
+    _use(monkeypatch, _Client([_wp(i, f"T{i}", pct=90) for i in range(1, 4)]))
+    result = await wp.list_work_packages.fn(percentage_done_min=80, page_size=2)
+    assert result.index("Showing 1-2 of 3 total") < result.index(UNSET_NOTE)
+    assert result.endswith(wp.UNSET_PROGRESS_NOTE)
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{}, {"active_only": False}, {"sort_by": "-percentage_done"}]
+)
+async def test_no_unset_progress_note_without_percentage_filters(monkeypatch, kwargs):
+    _use(monkeypatch, _Client([_wp(1, "T1", pct=None), _wp(2, "T2", pct=0)]))
+    result = await wp.list_work_packages.fn(**kwargs)
+    assert UNSET_NOTE not in result
+
+
 # --- search_work_packages ------------------------------------------------------
 
 

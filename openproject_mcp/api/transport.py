@@ -123,7 +123,7 @@ class Transport:
         logger.debug(f"Response status: {response.status}")
         return self._parse_json_response(response)
 
-    def _parse_json_response(self, response: "_HTTPResponse") -> dict[str, Any]:
+    def _parse_json_response(self, response: _HTTPResponse) -> dict[str, Any]:
         """JSON body of a response, or OpenProjectAPIError for status >= 400."""
         text = response.text
         try:
@@ -177,7 +177,7 @@ class Transport:
                 await session.close()
         self._session_loop = None
 
-    async def __aenter__(self) -> "Transport":
+    async def __aenter__(self) -> Transport:
         return self
 
     async def __aexit__(self, *exc_info: object) -> None:
@@ -192,7 +192,7 @@ class Transport:
         allow_redirects: bool = True,
         timeout: float | None = None,
         **body: Any,
-    ) -> "_HTTPResponse":
+    ) -> _HTTPResponse:
         """The single HTTP path: every request of the client goes through here.
 
         Args:
@@ -230,7 +230,7 @@ class Transport:
                     CIMultiDict(response.headers),
                     await response.read(),
                 )
-        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+        except (TimeoutError, aiohttp.ClientError) as e:
             reason = str(e) or type(e).__name__  # a timeout has no message
             logger.error(f"Network error: {reason}")
             raise TransportError(f"Network error accessing {url}: {reason}") from e
@@ -261,7 +261,7 @@ class Transport:
         """
         try:
             error = json.loads(response_text) if response_text else None
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError, TypeError:
             error = None
 
         if isinstance(error, dict) and (

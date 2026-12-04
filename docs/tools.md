@@ -778,7 +778,7 @@ no sprints.
 
 ### `generate_weekly_report` *(experimental)*
 
-Experimental (outside semantic versioning; may change in a minor release). Generate a weekly Agile/Scrum report for a project, in markdown.
+Experimental and deprecated: removed in op-mcp 1.1.0 (use the work package, time entry and version tools to gather the facts for a report instead). Generate a weekly Agile/Scrum report for a project, in markdown.
 
 The period is from_date to to_date (both included), or, without them, a
 Monday-Sunday week (weeks_ago: 0 = this week, 1 = last week). The report

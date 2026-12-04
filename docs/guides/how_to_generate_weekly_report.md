@@ -1,5 +1,7 @@
 # Hướng dẫn: Tạo Báo cáo Tuần OpenProject
 
+> **Deprecated (#225):** `generate_weekly_report` will be removed in op-mcp 1.1.0 ([#224](https://github.com/LS-Instruments/op-mcp/issues/224)), together with this guide. Use the work package, time entry and version tools to gather the facts for a report instead.
+
 > **Changed in the first release (#146):** the report tools are now one, `generate_weekly_report` (experimental), which returns markdown only. Without `from_date`/`to_date` it reports a Monday–Sunday week: `weeks_ago` 0 is this week, 1 is last week. `get_report_data`, `generate_this_week_report`, `generate_last_week_report` and the JSON format were removed; the examples below use the current calls.
 
 > Hướng dẫn chi tiết cách sử dụng Claude để tạo báo cáo tuần Agile/Scrum từ OpenProject

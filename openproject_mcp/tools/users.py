@@ -9,6 +9,7 @@ from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import tool_error
+from openproject_mcp.utils.formatting import yes_no
 from openproject_mcp.utils.paging import truncation_warning
 
 # The user statuses OpenProject's users filter accepts (14-17).
@@ -83,7 +84,7 @@ async def get_user(
         text += f"**Email**: {user.get('email', 'N/A')}\n"
         text += f"**Login**: {user.get('login', 'N/A')}\n"
         text += f"**Status**: {user.get('status', 'N/A')}\n"
-        text += f"**Admin**: {'Yes' if user.get('admin') else 'No'}\n"
+        text += f"**Admin**: {yes_no(user.get('admin'))}\n"
 
         if user.get("createdAt"):
             text += f"**Created**: {user['createdAt']}\n"

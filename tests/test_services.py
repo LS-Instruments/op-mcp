@@ -13,7 +13,6 @@ from openproject_mcp.services import (
     news,
     projects,
     relations,
-    reports,
     sprints,
     time_entries,
     users,
@@ -457,14 +456,6 @@ def test_time_entries():
     assert time_entries.list_filters(7, "2026-11-01") == [
         {"user_id": {"operator": "=", "values": ["7"]}},
         {"spent_on": {"operator": "<>d", "values": ["2026-11-01", ""]}},
-    ]
-
-
-def test_reports():
-    assert reports.ALL_WORK_PACKAGES == [ALL]
-    assert reports.time_entry_filters(98, "2026-11-02", "2026-11-08") == [
-        {"spentOn": {"operator": "<>d", "values": ["2026-11-02", "2026-11-08"]}},
-        {"project": {"operator": "=", "values": ["98"]}},
     ]
 
 

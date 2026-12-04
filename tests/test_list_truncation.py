@@ -2,7 +2,7 @@
 
 Checked live on OpenProject 17: users (20 of 39), memberships (20 of 3455),
 time entries (20 of 1684) and relations (20 of 478) were cut off without a
-warning, which also made weekly-report hours incomplete. Network-free.
+warning. Network-free.
 """
 
 import json

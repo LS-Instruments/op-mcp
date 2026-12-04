@@ -32,7 +32,6 @@ SECTIONS = {
     "news": "News",
     "attachments": "Attachments",
     "sprints": "Sprints and backlog (OpenProject 17.3+)",
-    "weekly_reports": "Reports",
 }
 
 # FastMCP tag marking a tool outside semantic versioning (docs/versioning.md, #138).

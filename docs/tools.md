@@ -29,7 +29,9 @@ and whether the user is an admin.
 
 The ID is the connected user's: pass it as user_id or assignee_id when a
 request is about "me" (e.g. list_time_entries, list_work_packages). Also
-useful for debugging permission problems (admin or not).
+useful for debugging permission problems (admin or not). Says when the key
+belongs to OpenProject's built-in System user, an internal account that
+can't be a project member or an assignee.
 
 _No parameters._
 
@@ -40,7 +42,8 @@ Test the connection to the OpenProject API.
 Returns the connection status, the instance name, the OpenProject version
 and whether that version is supported (the last four major versions).
 OpenProject reports its version only to admin API keys. Useful for
-checking the API key and that the server is reachable.
+checking the API key and that the server is reachable. Also warns when the
+API key belongs to OpenProject's built-in System user.
 
 _No parameters._
 

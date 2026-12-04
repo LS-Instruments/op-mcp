@@ -1,5 +1,8 @@
 """User queries (issue #43)."""
 
+from collections.abc import Mapping
+from typing import Any
+
 from openproject_mcp.services.filters import Filter, compact, where
 
 
@@ -30,3 +33,22 @@ def global_role_filters() -> list[Filter]:
 def builtin_role_filters() -> list[Filter]:
     """The built-in roles OpenProject applies itself ("Non member", "Anonymous")."""
     return [where("grantable", "=", ["f"])]
+
+
+# OpenProject's built-in System user (#236): the account OpenProject itself acts
+# as. On 14-17 its resource is a "User" like any other (_type "User", admin), so
+# it is told apart by its empty login: every person's account has one. The
+# other built-in principals with no login (Anonymous, Deleted user) can't hold
+# an API key. A login the caller isn't allowed to see is absent, not empty.
+
+SYSTEM_USER_NOTE = (
+    "This API key belongs to OpenProject's built-in System user, an internal "
+    "account, not a person. Everything done with it is attributed to "
+    '"System", and the System user can\'t be a project member or an assignee '
+    "(OpenProject refuses with a 422). Use the API key of a real user."
+)
+
+
+def is_system_user(user: Mapping[str, Any]) -> bool:
+    """Whether a user resource (e.g. /users/me) is OpenProject's System user."""
+    return "login" in user and not user["login"]

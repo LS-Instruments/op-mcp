@@ -1,9 +1,10 @@
-"""Policy links point at the permanent documents, and doc links resolve (#215).
+"""Nothing links to ROADMAP.md, and doc links resolve (#215, #239).
 
-ROADMAP.md is a plan and will be rewritten; the rules that outlast it live in
-ENGINEERING.md (architecture, principles, quality bar) and docs/versioning.md
-(the compatibility contract). ROADMAP's old policy sections (§1, §4, §4a, §5)
-are only pointers now, so nothing else may link to them for a policy.
+ROADMAP.md is only a pointer now: the plan is the GitHub issues, release
+milestones and project, and the rules that outlast any plan live in
+ENGINEERING.md, docs/versioning.md and CONTRIBUTING.md. The file stays only
+because released packages link to it, so nothing in the repository may cite it,
+and it must stay a short pointer.
 
 The second half checks that the relative links in the main documents reach a
 file that exists and, for a ``#anchor`` into a markdown file, a heading that
@@ -19,19 +20,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Files allowed to mention ROADMAP's policy sections: the roadmap itself, the
-# changelog (history), and this test.
-POLICY_EXEMPT = {"ROADMAP.md", "CHANGELOG.md", "tests/test_docs_links.py"}
+# Files allowed to mention ROADMAP.md: the stub itself, the changelog (history),
+# and this test.
+ROADMAP_EXEMPT = {"ROADMAP.md", "CHANGELOG.md", "tests/test_docs_links.py"}
 
-POLICY_ANCHOR = re.compile(
-    r"ROADMAP\.md#(?:1-north-star|4-guiding-principles|4a-compatibility-policy"
-    r"|5-definitions-of-done-per-workstream)(?![\w-])"
-)
-# "ROADMAP §4a", "ROADMAP.md §4a", "[ROADMAP.md §4a](...)" and
-# "[ROADMAP.md](...) §4a"; §10 and the other plan sections are fine.
-POLICY_CITATION = re.compile(
-    r"ROADMAP(?:\.md)?(?:\]\([^)]*\))?\s*§\s*(?:1|4a|4|5)(?!\w)"
-)
+# Case-sensitive, so "the op-mcp roadmap project" and pyproject's "Roadmap ="
+# URL key don't count.
+ROADMAP_MENTION = re.compile(r"\bROADMAP\b")
+
+# The stub is a pointer; a plan growing back in it would fail this.
+ROADMAP_MAX_LINES = 20
 
 CHECKED_DOCS = [
     "ENGINEERING.md",
@@ -113,11 +111,8 @@ def links(path: Path) -> list[str]:
 @pytest.mark.parametrize(
     ("heading", "slug"),
     [
-        ("4a. Compatibility policy", "4a-compatibility-policy"),
-        (
-            "5. Definitions of Done (per workstream)",
-            "5-definitions-of-done-per-workstream",
-        ),
+        ("Before you start", "before-you-start"),
+        ("Compatibility rules for API work", "compatibility-rules-for-api-work"),
         (
             "Connecting an MCP client (Claude Code, Claude Desktop)",
             "connecting-an-mcp-client-claude-code-claude-desktop",
@@ -132,38 +127,48 @@ def test_github_slug(heading, slug):
     assert github_slug(heading) == slug
 
 
-def test_no_policy_links_to_roadmap():
+def test_nothing_cites_roadmap():
     offenders = []
     for name in _tracked_files():
-        if name in POLICY_EXEMPT or name.startswith(".claude/worktrees/"):
+        if name in ROADMAP_EXEMPT or name.startswith(".claude/worktrees/"):
             continue
         try:
             text = (ROOT / name).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
             continue  # binary, or deleted but not yet staged
         for number, line in enumerate(text.splitlines(), start=1):
-            if POLICY_ANCHOR.search(line) or POLICY_CITATION.search(line):
+            if ROADMAP_MENTION.search(line):
                 offenders.append(f"{name}:{number}: {line.strip()}")
     assert not offenders, (
-        "Link policy to ENGINEERING.md or docs/versioning.md, not to ROADMAP.md "
-        "§1/§4/§4a/§5 (#215):\n" + "\n".join(offenders)
+        "ROADMAP.md is a pointer, not a plan (#239). Link the release milestones "
+        "or the op-mcp roadmap project for plans, ENGINEERING.md, "
+        "docs/versioning.md or CONTRIBUTING.md for rules:\n" + "\n".join(offenders)
     )
 
 
-def test_policy_check_catches_the_old_forms():
+def test_roadmap_check_catches_the_old_forms():
     for old in [
         "(ROADMAP §4a)",
-        "[ROADMAP.md §4a](../ROADMAP.md#4a-compatibility-policy)",
-        "[ROADMAP.md](ROADMAP.md) §4 and §5",
-        "see ROADMAP.md §1.",
-        "https://github.com/LS-Instruments/op-mcp/blob/main/ROADMAP.md#1-north-star",
-    ]:
-        assert POLICY_ANCHOR.search(old) or POLICY_CITATION.search(old), old
-    for fine in [
-        "ROADMAP.md §10",
         "[ROADMAP.md §10](ROADMAP.md#10-tracking-on-github)",
+        "see ROADMAP.md.",
+        "https://github.com/LS-Instruments/op-mcp/blob/main/ROADMAP.md",
     ]:
-        assert not (POLICY_ANCHOR.search(fine) or POLICY_CITATION.search(fine)), fine
+        assert ROADMAP_MENTION.search(old), old
+    for fine in [
+        "the [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1)",
+        'Roadmap = "https://github.com/orgs/LS-Instruments/projects/1"',
+        "ROADMAPS",
+    ]:
+        assert not ROADMAP_MENTION.search(fine), fine
+
+
+def test_roadmap_stays_a_pointer():
+    lines = (ROOT / "ROADMAP.md").read_text(encoding="utf-8").splitlines()
+    assert len(lines) <= ROADMAP_MAX_LINES, (
+        f"ROADMAP.md has {len(lines)} lines; it is a pointer to GitHub (#239). "
+        "Put plans in issues and milestones, rules in CONTRIBUTING.md or "
+        "ENGINEERING.md."
+    )
 
 
 @pytest.mark.parametrize("doc", CHECKED_DOCS)

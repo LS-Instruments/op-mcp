@@ -5,7 +5,8 @@ repository. They add to [CONTRIBUTING.md](CONTRIBUTING.md) and never override
 it: read CONTRIBUTING.md first (workflow, checks, tests, compatibility,
 releasing), then [ENGINEERING.md](ENGINEERING.md) (architecture, principles,
 engineering practices, quality bar), [docs/versioning.md](docs/versioning.md)
-(the semver contract) and [ROADMAP.md](ROADMAP.md) §10 (how work is tracked).
+(the semver contract). The plan is the GitHub issues, release milestones and
+project, not a document (CONTRIBUTING.md, "Before you start").
 
 ## Where to push
 

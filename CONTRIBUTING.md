@@ -5,7 +5,8 @@ the local checks, the tests, and the compatibility rules for OpenProject API
 work. For why the project is built the way it is (architecture, principles,
 engineering practices, quality bar), see [ENGINEERING.md](ENGINEERING.md). For
 what the server does and how to run it, see the [README](README.md); for where
-the project is going, see [ROADMAP.md](ROADMAP.md).
+the project is going, see the [release milestones](https://github.com/LS-Instruments/op-mcp/milestones) and the
+[op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1) project.
 
 This repository is maintained independently of the project it was forked from
 (see [NOTICE](NOTICE)); changes are made here, not sent upstream. Contributions
@@ -14,10 +15,29 @@ are accepted under the [MIT License](LICENSE). AI coding agents also follow
 
 ## Before you start
 
-- **Start from an issue.** Every change has an issue, filed in the milestone of
-  its roadmap wave ([ROADMAP.md §10](ROADMAP.md#10-tracking-on-github)). Look
-  for an existing one first; if you're fixing something new, open one that
-  says what's wrong and how to see it.
+- **Start from an issue.** Every change has an issue. Look for an existing
+  one first; if you're fixing something new, open one that says what's wrong
+  and how to see it.
+- **The plan is on GitHub.** There's no plan document: the issues, the
+  [release milestones](https://github.com/LS-Instruments/op-mcp/milestones) and the
+  [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1) project are the plan.
+  - **Milestones are releases.** Each one's description states the release's
+    theme. An issue is in exactly one release milestone, or in none.
+  - **No milestone means backlog:** not planned for a release yet. Label it
+    `backlog`.
+  - **Pick the release by [semantic versioning](docs/versioning.md):**
+    - fixes go to the next patch release;
+    - new tools and parameters go to the next minor one;
+    - breaking changes (rare) go to a major one.
+  - **Issues for later releases are refined** (scope, details) when their
+    release comes up. When a release's scope changes, update its milestone's
+    description.
+- **Label it.**
+  - `area:*` says which part it touches: `architecture`, `testing`, `api`,
+    `distribution`, `docs` or `compat`.
+  - `theme:*` groups work that spans releases: `api-expansion`, `skill` or
+    `docs-site`.
+  - `P0`–`P2` is the priority, P0 first.
 - **Keep its status current.** Every issue is on the
   [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1)
   project:
@@ -41,7 +61,7 @@ are accepted under the [MIT License](LICENSE). AI coding agents also follow
 ## Workflow
 
 1. **One change per pull request.** A bug fix, a refactoring, or one new API
-   resource (workstream C adds one resource per PR). Unrelated fixes you find
+   resource (API expansion adds one OpenProject resource per PR). Unrelated fixes you find
    on the way get their own issue and PR.
 2. **Branch** from `main`, named `<type>/<issue>-<short-description>`, e.g.
    `fix/88-version-due-date` or `docs/67-contributing`.
@@ -172,6 +192,10 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   raw 400 or 404.
 - **Verify on a real server before promising.** Some things that look possible
   aren't in the API; check them against the version matrix first.
+- **What op-mcp doesn't cover**, because the API doesn't offer it, is listed
+  under [Not covered](docs/compatibility.md#not-covered). That list is
+  generated from `NOT_COVERED` in `openproject_mcp/utils/compat_docs.py`: add
+  a row there when a spike shows the API can't do something.
 - **The tool interface follows semantic versioning** from the first release
   (1.0.0). Removing or renaming a tool or parameter, narrowing a type or value
   set, making a parameter required, or changing how a failure is reported is a

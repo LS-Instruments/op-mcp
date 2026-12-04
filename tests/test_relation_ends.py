@@ -46,3 +46,31 @@ def test_end_falls_back_to_the_link():
 )
 def test_end_unknown(relation):
     assert relations.end(relation, "from")[0] is None
+
+
+def _rel(rel_id, from_id, to_id, kind="follows"):
+    return {
+        "id": rel_id,
+        "type": kind,
+        "_links": {
+            "from": {"href": f"/api/v3/work_packages/{from_id}"},
+            "to": {"href": f"/api/v3/work_packages/{to_id}"},
+        },
+    }
+
+
+def test_between_finds_the_pair_in_either_direction():
+    """Relations that join two work packages directly (#238)."""
+    rels = [
+        _rel(1, 10, 20),
+        _rel(2, 20, 10, "relates"),
+        _rel(3, 10, 30),  # another pair
+        _rel(4, 30, 20),  # with 3, a chain 10 -> 30 -> 20: not direct
+        {"id": 5, "type": "relates"},  # ends unknown
+        EMBEDDED,  # 2 and 1
+    ]
+    assert [rel["id"] for rel in relations.between(rels, 10, 20)] == [1, 2]
+    assert [rel["id"] for rel in relations.between(rels, 20, 10)] == [1, 2]
+    assert relations.between(rels, 10, 40) == []
+    assert relations.between(rels, 1, 2) == [EMBEDDED]
+    assert relations.between([], 10, 20) == []

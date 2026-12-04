@@ -59,7 +59,7 @@ tool says it isn't available there instead of failing with a raw error.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `create_work_package_relation` | all (14+) | `/api/v3/work_packages/{id}/relations` |  |
+| `create_work_package_relation` | all (14+) | `/api/v3/relations`, `/api/v3/work_packages/{id}/relations` |  |
 | `delete_work_package_relation` | all (14+) | `/api/v3/relations/{id}` |  |
 | `get_work_package_relation` | all (14+) | `/api/v3/relations/{id}` |  |
 | `list_work_package_relations` | all (14+) | `/api/v3/relations` |  |

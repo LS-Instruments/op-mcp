@@ -1,10 +1,12 @@
 """Work package relation management tools (follows, blocks, relates, etc.)."""
 
+import logging
 from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
+from openproject_mcp.api.errors import ValidationError
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.services import relations as relation_queries
@@ -18,6 +20,8 @@ from openproject_mcp.tool_errors import (
 )
 from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
+
+logger = logging.getLogger(__name__)
 
 # The relation types of the OpenProject API v3 (the same on 14-17). Each pair
 # names one relation from both ends: "A blocks B" is "B blocked A".
@@ -66,6 +70,50 @@ def _lag(relation: Mapping[str, Any], label: str) -> str:
     if lag is None:
         return ""
     return f"{label}: {lag} days\n"
+
+
+def _stored_as(relation: Mapping[str, Any]) -> str:
+    """A relation as OpenProject stored it: "relation #66: #484 follows #483"."""
+    from_id = relation_queries.end(relation, "from")[0]
+    to_id = relation_queries.end(relation, "to")[0]
+    kind = relation.get("type", "unknown type")
+    return f"relation #{relation.get('id', '?')}: #{from_id} {kind} #{to_id}"
+
+
+async def _already_related(client: Any, from_id: int, to_id: int) -> str:
+    """Why creating a relation failed with a 422, when the two work packages
+    are already related (#238).
+
+    OpenProject allows one relation per pair of work packages, of any type and
+    in either direction, and rejects a second one with a message that doesn't
+    say so (e.g. "This relation would create a circular dependency"). Rather
+    than match that (localizable) text, look for a relation that joins the two
+    directly. A real cycle through other work packages has none, and keeps the
+    plain error. "" when there is none, or the relations can't be read.
+    """
+    try:
+        result = await client.list_work_package_relations(
+            encode(relation_queries.involving(from_id))
+        )
+        elements = (result.get("_embedded") or {}).get("elements") or []
+        existing = relation_queries.between(elements, from_id, to_id)
+        if not existing:
+            return ""
+        # OpenProject stores the reverse types the other way round ("A
+        # precedes B" as "B follows A", #172): show each as stored, so its
+        # ID and direction match list_work_package_relations.
+        stored = "; ".join(_stored_as(rel) for rel in existing)
+    except Exception as exc:
+        logger.warning(
+            "could not read the relations between #%s and #%s: %s", from_id, to_id, exc
+        )
+        return ""
+    return (
+        f"\n\n#{from_id} and #{to_id} are already related ({stored}). "
+        "OpenProject allows one relation per pair of work packages: change that "
+        "relation's lag or description with update_work_package_relation, or "
+        "delete it with delete_work_package_relation and then create the new one."
+    )
 
 
 @mcp.tool(output_schema=None, annotations=ADDITIVE)
@@ -123,6 +171,10 @@ async def create_work_package_relation(
     A precedes/follows relation can make OpenProject reschedule the successor
     and the work packages after it; the answer lists them.
 
+    OpenProject allows one relation per pair of work packages, whatever its
+    type or direction. If the two are already related, the error names that
+    relation: update or delete it instead.
+
     Example:
         {
             "from_id": 123,
@@ -147,7 +199,13 @@ async def create_work_package_relation(
             data["description"] = description
 
         knock_on = await rescheduling.watch_relation(client, type, from_id, to_id)
-        result = await client.create_work_package_relation(data)
+        try:
+            result = await client.create_work_package_relation(data)
+        except ValidationError as e:
+            if e.status != 422:
+                raise
+            hint = await _already_related(client, from_id, to_id)
+            raise tool_error(e, f"Failed to create relation: {e}{hint}") from e
 
         text = format_success("Relation created successfully!\n\n")
         text += f"**ID**: #{result.get('id', 'N/A')}\n"

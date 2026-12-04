@@ -5,7 +5,7 @@ import json
 import pytest
 from fastmcp.exceptions import ToolError
 
-from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.api.errors import OpenProjectAPIError, TransportError
 from openproject_mcp.tools import relations
 
 RELATION = {
@@ -24,13 +24,21 @@ RELATION = {
 class FakeClient:
     """Records the calls the relation tools make and returns canned responses."""
 
-    def __init__(self, response=None, error=None):
+    def __init__(self, response=None, error=None, answers=None):
         self.response = response
         self.error = error
+        # Per call name: a response, or an exception to raise. Overrides
+        # response and error for that call.
+        self.answers = answers or {}
         self.calls = []
 
     async def _answer(self, name, *args):
         self.calls.append((name, *args))
+        if name in self.answers:
+            answer = self.answers[name]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
         if self.error:
             raise self.error
         return self.response
@@ -383,6 +391,142 @@ async def test_client_errors_become_tool_errors(use, call, message):
     text = str(caught.value)
     assert message in text
     assert "API Error 404: not found" in text
+
+
+# --- a 422 when the two work packages are already related (#238) -----------------
+
+# OpenProject allows one relation per pair and rejects a second one with a 422
+# that doesn't say so. The message (in the server's language) is not matched.
+CIRCULAR = OpenProjectAPIError(
+    422,
+    "API Error 422: This relation would create a circular dependency. "
+    "[PropertyConstraintViolation, attribute: base]",
+)
+PLAIN = f"Invalid input: Failed to create relation: {CIRCULAR}"
+
+
+def _linked(rel_id, kind, from_id, to_id):
+    """A relation as GET /relations returns it: ends linked, not embedded."""
+    return {
+        "id": rel_id,
+        "type": kind,
+        "_links": {
+            "from": {"href": f"/api/v3/work_packages/{from_id}", "title": "x"},
+            "to": {"href": f"/api/v3/work_packages/{to_id}", "title": "y"},
+        },
+    }
+
+
+def _listing(*rels):
+    return {"total": len(rels), "count": len(rels), "_embedded": {"elements": rels}}
+
+
+async def test_422_names_the_existing_relation(use):
+    # "484 follows 483" exists; creating "483 relates 484" fails.
+    fake = use(
+        answers={
+            "create": CIRCULAR,
+            "list": _listing(
+                _linked(12, "relates", 483, 900),  # another pair: not named
+                _linked(66, "follows", 484, 483),
+            ),
+        }
+    )
+    with pytest.raises(ToolError) as caught:
+        await relations.create_work_package_relation.fn(
+            from_id=483, to_id=484, type="relates"
+        )
+
+    text = str(caught.value)
+    assert text.startswith(PLAIN + "\n\n"), text  # category and error unchanged
+    assert "#483 and #484 are already related (relation #66: #484 follows #483)" in text
+    assert "relation #12" not in text
+    assert "update_work_package_relation" in text
+    assert "delete_work_package_relation" in text
+    # One lookup: the relations of from_id, filtered on the server.
+    assert [call[0] for call in fake.calls] == ["create", "list"]
+    assert json.loads(fake.calls[1][1]) == [
+        {"involved": {"operator": "=", "values": ["483"]}}
+    ]
+
+
+async def test_422_names_every_relation_of_the_pair_as_stored(use):
+    # "483 precedes 484" is stored as "484 follows 483" (#172): shown as stored.
+    use(
+        answers={
+            "create": CIRCULAR,
+            "list": _listing(
+                _linked(66, "follows", 484, 483), _linked(67, "blocks", 483, 484)
+            ),
+        }
+    )
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await relations.create_work_package_relation.fn(
+            from_id=484, to_id=483, type="follows"
+        )
+    assert "(relation #66: #484 follows #483; relation #67: #483 blocks #484)" in str(
+        caught.value
+    )
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [
+        # A real cycle through another work package (483 -> 485 -> 484):
+        # no relation joins the pair directly.
+        pytest.param(
+            _listing(
+                _linked(70, "follows", 485, 483), _linked(71, "follows", 483, 900)
+            ),
+            id="chain",
+        ),
+        pytest.param(_listing(), id="no-relations"),
+        pytest.param({}, id="empty-answer"),
+    ],
+)
+async def test_422_without_a_relation_of_the_pair_keeps_the_plain_error(use, listing):
+    use(answers={"create": CIRCULAR, "list": listing})
+    with pytest.raises(ToolError) as caught:
+        await relations.create_work_package_relation.fn(
+            from_id=483, to_id=484, type="follows"
+        )
+    assert str(caught.value) == PLAIN
+
+
+@pytest.mark.parametrize(
+    "lookup_error",
+    [
+        TransportError("connection reset"),
+        OpenProjectAPIError(500, "API Error 500: boom"),
+        OpenProjectAPIError(403, "API Error 403: no"),
+    ],
+)
+async def test_422_lookup_failure_keeps_the_plain_error(use, lookup_error):
+    use(answers={"create": CIRCULAR, "list": lookup_error})
+    with pytest.raises(ToolError) as caught:
+        await relations.create_work_package_relation.fn(
+            from_id=483, to_id=484, type="relates"
+        )
+    assert str(caught.value) == PLAIN
+
+
+@pytest.mark.parametrize(
+    "error,category",
+    [
+        (OpenProjectAPIError(400, "API Error 400: bad"), "Invalid input"),
+        (OpenProjectAPIError(404, "API Error 404: gone"), "Not found"),
+    ],
+)
+async def test_other_errors_are_not_looked_into(use, error, category):
+    fake = use(
+        answers={"create": error, "list": _listing(_linked(66, "follows", 2, 1))}
+    )
+    with pytest.raises(ToolError, match=rf"^{category}: ") as caught:
+        await relations.create_work_package_relation.fn(
+            from_id=1, to_id=2, type="relates"
+        )
+    assert "already related" not in str(caught.value)
+    assert [call[0] for call in fake.calls] == ["create"]
 
 
 # --- schema ------------------------------------------------------------------------

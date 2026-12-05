@@ -55,9 +55,10 @@ possible, deprecation first):*
   JSON a result carries (`structuredContent`), so that a result valid under
   the new schema can be invalid under the previous release's (*Output
   schemas*, below): removing or renaming a field; changing a field's type,
-  unit or meaning; making a non-null field nullable; adding a value to an
-  `enum`; removing or repurposing a notice code; changing the root shape;
-  moving a fact from the structured content to the text only.
+  unit or meaning; making a non-null field nullable (except a *schema
+  correction*, below); adding a value to an `enum`; removing or repurposing a
+  notice code; changing the root shape; moving a fact from the structured
+  content to the text only.
 
 *Not breaking (minor or patch):*
 
@@ -93,6 +94,27 @@ adding a field later is minor, removing one is major. The structural part is
 to be checked automatically against the last release's schemas, by the
 schema-compatibility check planned before the 2.0.0 release (#321); changes of
 meaning and unit are judged in review.
+
+*Schema corrections* ([ADR 0003](adr/0003-output-schema-corrections.md)): a
+published schema that a supported OpenProject version already violates is
+corrected in a **patch** release, not a major one. Widening the schema to
+what was already sent changes no payload: the server doesn't validate its
+results, so SDK clients that validate already fail on that version, and the
+others already get the value. All four conditions must hold:
+
+1. On a supported OpenProject version, op-mcp provably already sent a value
+   outside the schema. The evidence is a recorded fixture or an integration
+   failure, linked in the issue.
+2. The fix only widens what the schema accepts for that field, for example by
+   making it nullable: no rename, no new meaning, nothing else in the same
+   change.
+3. It is committed as `fix(<area>)`, and the CHANGELOG names the tool, the
+   field and the OpenProject version.
+4. The schema-compatibility check (#321) still flags it, and passes it only
+   through an entry in a reviewed exception file in the repository.
+
+Anything else stays breaking, including a field that "should have been
+nullable" when no supported OpenProject version ever sent `null`.
 
 *What a result holds* (ADR 0002, D1 and part 1): from 2.0.0 on, a successful
 call returns the structured content and one Markdown text block rendered from

@@ -54,6 +54,8 @@ jobs:
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      FASTMCP_MCP_CAMELCASE_COMPAT: "false"  # as in ci.yml's unit tests (#276)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -95,6 +97,8 @@ jobs:
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      FASTMCP_MCP_CAMELCASE_COMPAT: "false"  # as in ci.yml's unit tests (#276)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:

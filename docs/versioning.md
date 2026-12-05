@@ -49,23 +49,89 @@ possible, deprecation first):*
   calls that worked: narrowing a type or a set of allowed values, making an
   optional parameter required, changing a default;
 - reporting as success what used to be reported as an error (`isError`), or
-  the reverse; changing the category at the start of an error message
+  the reverse (except a *schema correction*, below); changing the category at
+  the start of an error message
   (`Not found:`, `Invalid input:`, ...; see `openproject_mcp/tool_errors.py`);
-- changing an output schema, where a tool publishes one (none does today: the
-  tools return text, #147), or the key structure of a JSON output.
+- changing a published output schema, and with it the key structure of the
+  JSON a result carries (`structuredContent`), so that a result valid under
+  the new schema can be invalid under the previous release's (*Output
+  schemas*, below): removing or renaming a field; changing a field's type,
+  unit or meaning; making a non-null field nullable (except a *schema
+  correction*, below); adding a value to an `enum`; removing or repurposing a
+  notice code; changing the root shape; moving a fact from the structured
+  content to the text only.
 
 *Not breaking (minor or patch):*
 
 - new tools; new optional parameters;
 - widening a parameter: `int` to `int | str`, a value to a list of values, new
   allowed values;
-- new or clearer descriptions, and the server instructions every client
-  receives (`openproject_mcp/instructions.py`, shown in [tools.md](tools.md));
-  tool annotations (hints such as `readOnlyHint`);
+- publishing an output schema on a tool that had none; in a published one, a
+  new field (result objects are open, so a client that validates against a
+  tool listing it cached still accepts the result), making a nullable field
+  non-null, a new notice code or a new value in a string vocabulary (names of
+  statuses, types, priorities and the like are strings, never an `enum`);
+- new or clearer descriptions, those in output schemas included, and the
+  server instructions every client receives (`openproject_mcp/instructions.py`,
+  shown in [tools.md](tools.md)); tool annotations (hints such as
+  `readOnlyHint`);
 - everything about the **text** of an output or of an error message after its
   category: wording, layout, labels, emoji, field order, added fields,
   truncation. Markdown output is meant to be read by people and agents, not
-  parsed.
+  parsed; from 2.0.0 on, what an agent acts on is in the structured content.
+  Claude Code's agent reads that JSON in place of the Markdown it read before:
+  for it, the switch is a change of text, so it is not breaking.
+
+*Output schemas* ([ADR 0002](adr/0002-output-contract.md), D2): from 2.0.0
+on, a tool's output schema is part of the contract. Until then the schemas on
+`main` can still change, because nothing is released from it before 2.0.0
+(ADR 0001, decision 2). The rule is structural: a change is compatible when
+every payload valid under the new schema is valid under the previous
+release's schema. The lists above apply it, to each tool's schema and to the
+shared `Page`, `Ref` and `Notice` models alike: a breaking change to one of
+those is a major change for every tool that uses it. Every field published
+in 2.0 is kept until 3.0, so a schema publishes what agents need and no more:
+adding a field later is minor, removing one is major. The structural part is
+to be checked automatically against the last release's schemas, by the
+schema-compatibility check planned before the 2.0.0 release (#321); changes of
+meaning and unit are judged in review.
+
+*Schema corrections* ([ADR 0003](adr/0003-output-schema-corrections.md)): a
+published schema that a supported OpenProject version already violates is
+corrected in a **patch** release, not a major one. On that version the tool
+already fails for clients that validate: op-mcp either sends a value outside
+the schema (the server doesn't validate its results), or, more often, fails
+the call with "Internal error" because the result model can't hold the value.
+Widening the schema makes those calls succeed, and nobody who succeeded starts
+to fail. All four conditions must hold:
+
+1. On a supported OpenProject version, OpenProject's response provably
+   violated the schema: op-mcp sent a value outside it, or failed the call
+   with "Internal error" because of it. The evidence is a recorded fixture or
+   an integration failure, linked in the issue. Turning that error into a
+   success is covered too.
+2. The fix only widens what the schema accepts for that field, for example by
+   making it nullable: no rename, no new meaning, nothing else in the same
+   change.
+3. It is committed as `fix(<area>)`, and the CHANGELOG names the tool, the
+   field and the OpenProject version.
+4. The schema-compatibility check (#321) still flags it, and passes it only
+   through an entry in a reviewed exception file in the repository.
+
+Anything else stays breaking, including a field that "should have been
+nullable" when no supported OpenProject version ever sent `null`.
+
+*What a result holds* (ADR 0002, D1 and part 1): from 2.0.0 on, a successful
+call returns the structured content and one Markdown text block rendered from
+the same result model, so the text holds no fact the structured content
+lacks. This departs on purpose from the MCP specification, under which a tool
+that returns structured content SHOULD also return it serialized as JSON in a
+`TextContent` block: the Markdown is what op-mcp's answers, skill and tests
+are built on, and a second block with the JSON would roughly double the
+tokens of clients that forward every block. The text block stays outside the
+contract (above). A failed call returns `isError` with text content only, its
+category first, and no structured content. No result carries op-mcp's own
+`_meta`.
 
 *Experimental tools* are outside semantic versioning: they may change or go
 away in a minor release. They carry the FastMCP tag `experimental`, say so at

@@ -33,6 +33,7 @@ CHECKED_DOCS = [
     "docs/adr/README.md",
     "docs/adr/0001-platform-baseline.md",
     "docs/adr/0002-output-contract.md",
+    "docs/adr/0003-output-schema-corrections.md",
     "docs/adr/template.md",
     "CONTRIBUTING.md",
     "CLAUDE.md",

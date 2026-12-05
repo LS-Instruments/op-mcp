@@ -152,6 +152,16 @@ breaking change). Read the sections that apply to the change.
    - Tool tests fake `get_client` in the tool module and call the tool function directly (`await <module>.<tool>(...)`);
      errors are checked with `pytest.raises(ToolError, match=r"^<Category>: ...")`.
      Gateway tests use `aioresponses`; service tests check the filter JSON.
+   - Tests that go through the MCP protocol use the `mcp_session` or
+     `call_tool` fixture (`tests/conftest.py`), not a `fastmcp.Client` of
+     their own, so they run in both protocol eras (`--mcp-era auto|legacy`;
+     CI's *Unit tests* runs both). A `Client` of their own is for testing the
+     server's startup or one given era. Flag camelCase names of mcp-type
+     fields (`inputSchema`, `isError`, `structuredContent`, ...) in attribute
+     access, `getattr` or `hasattr`: a plain read fails with the aliases off,
+     but `getattr` with a default and `hasattr` pass silently. Not the
+     fallback in `scripts/mcp_stdio_smoke.py`'s `server_info`, which runs on
+     the fastmcp 2 and 3 that released op-mcp versions bring.
    - New code is tested, since `uv run pytest --cov=openproject_mcp` must stay
      above the coverage floor (`fail_under` in `pyproject.toml`, which only
      goes up).

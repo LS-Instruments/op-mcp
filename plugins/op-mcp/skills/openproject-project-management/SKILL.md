@@ -1,6 +1,10 @@
 ---
 name: openproject-project-management
 description: Project management in OpenProject through the OpenProject MCP server (op-mcp). Use when the user wants to turn a plan into phases, tasks, milestones and dependencies in OpenProject, load or update a plan, create a project, re-parent or restructure work packages, add or remove dependencies, delete work, log time, plan sprints or versions, add members, post project news, check status or write a status report. Load it before calling any of the server's write tools, because it sets a propose-before-write and verify-after-write discipline and the order of calls that keeps dates right. Use it even when the user doesn't say "OpenProject" but is planning or tracking project work that belongs in their OpenProject instance.
+license: MIT
+compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance.
+metadata:
+  version: "1.0.2"  # x-release-please-version
 ---
 
 # OpenProject project management

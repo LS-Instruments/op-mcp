@@ -71,3 +71,18 @@ parameter means "unchanged", and fields are cleared only through an explicit
 `clear` list. Deprecation means the old name keeps working for at least one
 minor release, with a warning line in its output and a CHANGELOG entry, before
 it is removed in the next major.
+
+## The plugin and the skill
+
+The Claude Code plugin (`plugins/op-mcp/`) and the project-management skill
+in it share op-mcp's version (#185): each release pins the server to its own
+version and ships the skill written for that version's tools, so the three
+always match. Users get them from the `release` branch, which moves only to
+released tags.
+
+- *Breaking:* renaming the plugin, its marketplace, its MCP server
+  (`openproject`, part of every tool's name: `mcp__plugin_op-mcp_openproject__…`)
+  or its settings (`openproject_url`, `openproject_api_key`); making a new
+  setting required.
+- *Not breaking:* the skill's text, like a tool description; new optional
+  settings; a newer server, which arrives with the plugin's version.

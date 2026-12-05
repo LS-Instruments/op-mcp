@@ -35,7 +35,13 @@ def test_release_please_updates_what_the_package_uses():
     assert package["release-type"] == "python"  # updates [project].version
     assert package["package-name"] == _toml("pyproject.toml")["project"]["name"]
     extra = {f["path"]: f for f in package["extra-files"]}
-    assert set(extra) == {"uv.lock", "README.md"}
+    # The plugin's files: tests/test_plugin_version.py (#185).
+    plugin = {
+        "plugins/op-mcp/.claude-plugin/plugin.json",
+        "plugins/op-mcp/constraints.txt",
+        "plugins/op-mcp/skills/openproject-project-management/SKILL.md",
+    }
+    assert set(extra) == {"uv.lock", "README.md"} | plugin
     assert "op-mcp" in extra["uv.lock"]["jsonpath"]
     assert extra["README.md"]["type"] == "generic"
 

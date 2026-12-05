@@ -75,6 +75,19 @@
         {
           "type": "generic",
           "path": "README.md"
+        },
+        {
+          "type": "json",
+          "path": "plugins/op-mcp/.claude-plugin/plugin.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "plugins/op-mcp/constraints.txt"
+        },
+        {
+          "type": "generic",
+          "path": "plugins/op-mcp/skills/openproject-project-management/SKILL.md"
         }
       ]
     }

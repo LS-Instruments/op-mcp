@@ -33,9 +33,10 @@ following the skill gets there.
 
 - **Claude Code, headless**, with only this skill: `--setting-sources project`
   leaves out user-level skills, plugins and MCP servers, and
-  `--strict-mcp-config` leaves out every MCP server but `op-test`. Load the
-  skill from the plugin (`--plugin-dir plugins/op-mcp`), and allow the test
-  server's tools:
+  `--strict-mcp-config` leaves out every MCP server but `op-test`, including
+  the plugin's own `openproject` server (which runs the released op-mcp).
+  Load the skill from the plugin (`--plugin-dir plugins/op-mcp`), and allow
+  the test server's tools:
 
   ```bash
   claude -p --setting-sources project --strict-mcp-config --mcp-config op-test.json \
@@ -44,13 +45,10 @@ following the skill gets there.
   claude -p --resume <session_id> <same flags> "<reply>"
   ```
 
-  Until `plugins/op-mcp` has its plugin manifest (#185), point `--plugin-dir`
-  at a folder holding `.claude-plugin/plugin.json` (`{"name": "op-mcp"}`)
-  and a `skills` link to `plugins/op-mcp/skills`. Run it from an empty
-  directory, so no project CLAUDE.md is read. Steps 1 and 2 share one
-  conversation; step 3 starts a new one, which steps 4 to 7 continue. Each
-  reply is one `--resume` turn. Keep the JSON output: it has the session ID, the
-  answer text and the token use.
+  Run it from an empty directory, so no project CLAUDE.md is read. Steps 1
+  and 2 share one conversation; step 3 starts a new one, which steps 4 to 7
+  continue. Each reply is one `--resume` turn. Keep the JSON output: it has
+  the session ID, the answer text and the token use.
 
 ## The plan
 

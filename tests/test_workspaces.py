@@ -41,7 +41,9 @@ def test_the_workspace_endpoints_come_together_from_17(major):
     assert workspaces == {major >= 17}
     assert ("/workspaces/{id}/work_packages" in paths) is (major >= 17)
     assert all(f"/projects/{{id}}/{rest}" in paths for rest in NESTED)
-    assert compat.WORKSPACES_ENDPOINT == "/api/v3/workspaces/{id}/work_packages"
+    # The path compat probes for, exactly as the spec lists it.
+    probe = compat.WORKSPACES_ENDPOINT.removeprefix("/api/v3")
+    assert (probe in paths) is (major >= 17)
 
 
 # --- compat.project_scope -----------------------------------------------------
@@ -275,6 +277,8 @@ def test_before_17_everything_is_a_project():
     assert workspace_kind({"id": 1}) == "project"
     assert workspace_kind_of_href(None) == "project"
     assert workspace_kind_of_href("/api/v3/projects/3") == "project"
+    # Only the API path counts, not a server installed under /programs.
+    assert workspace_kind_of_href("/programs/api/v3/projects/3") == "project"
 
 
 def test_the_label_names_the_kind_unless_it_is_a_project():

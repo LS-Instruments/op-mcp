@@ -124,8 +124,7 @@ List the projects visible to the API key, all of them (not a page).
 
 Each project is shown with its numeric ID and its identifier. On
 OpenProject 17+ the list also has the portfolios and programs, marked as
-such; their IDs work wherever a project ID does. Project names
-are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
+such. Project names are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
 before using a project, or narrow the list with name_contains. The filters
 combine (AND). The header gives the total reported by OpenProject and warns
 if the list was cut at the safety limit.

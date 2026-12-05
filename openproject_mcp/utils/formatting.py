@@ -93,7 +93,7 @@ WORKSPACE_KINDS = {"Project": "project", "Program": "program", "Portfolio": "por
 def workspace_kind_of_href(href: str | None) -> str:
     """ "portfolio" or "program" for a link to one ("/api/v3/portfolios/5"), else "project"."""
     for kind in ("portfolio", "program"):
-        if f"/{kind}s/" in (href or ""):
+        if f"/api/v3/{kind}s/" in (href or ""):
             return kind
     return "project"
 

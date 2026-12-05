@@ -58,8 +58,7 @@ async def list_projects(
 
     Each project is shown with its numeric ID and its identifier. On
     OpenProject 17+ the list also has the portfolios and programs, marked as
-    such; their IDs work wherever a project ID does. Project names
-    are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
+    such. Project names are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
     before using a project, or narrow the list with name_contains. The filters
     combine (AND). The header gives the total reported by OpenProject and warns
     if the list was cut at the safety limit.
@@ -96,7 +95,7 @@ def _parent_id(project: Mapping[str, Any]) -> int | None:
 
 
 def _parent_label(project: Mapping[str, Any]) -> str:
-    """The parent as "<name> (#id)" ("<name> (portfolio #id)" for a portfolio or
+    """The parent as "<name> (#id)" ("<name> (<kind> #id)" for a portfolio or
     program, 17+), or what to say instead (#178).
 
     The parent link has no href for a top-level project; for a parent the

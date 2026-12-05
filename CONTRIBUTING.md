@@ -114,10 +114,19 @@ uv run ruff format .                 # format; CI fails on unformatted code
 uv run ruff check .                  # lint (rules in pyproject.toml)
 uv run mypy                          # strict type check of openproject_mcp/
 uv run pytest --cov=openproject_mcp              # unit tests; fails below the coverage floor
+uv run pytest --mcp-era legacy                   # again, in the legacy MCP protocol era
 ```
 
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.
+- The tests that go through the MCP protocol (the `mcp_session` and
+  `call_tool` fixtures, below) run in one protocol era per run:
+  `--mcp-era auto` (the default; also `OP_MCP_TEST_ERA`) negotiates the
+  current one, 2026-07-28, and `--mcp-era legacy` the 2025-11-25 initialize
+  handshake. CI's *Unit tests* job runs the suite in both.
+- fastmcp's deprecated camelCase aliases (`tool.inputSchema`) are off in the
+  tests, and a `FastMCPDeprecationWarning` fails the test that triggers it:
+  use the snake_case names (`tool.input_schema`).
 - Everything runs on the one supported Python, the version in
   `.python-version` (see "Supported Python" below). uv reads that file, so
   `uv sync` and `uv run` use it, and download it if needed.
@@ -223,7 +232,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 | Unit | `tests/test_*.py` | Tools, services and formatting. Fake the client by monkeypatching the tool module's `get_client`; a guard in `tests/conftest.py` fails any test that reaches the real client. Call a tool's function directly, as `await <module>.<tool>(...)`. |
 | HTTP | `tests/test_client_http.py` and others using `aioresponses` | The client: URLs, payloads, retries, error handling. |
 | Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 15–18 instances. |
-| MCP end to end | `tests/test_mcp_e2e.py` | The full path through an in-memory MCP client. |
+| MCP end to end | `tests/test_mcp_e2e.py`, `tests/test_error_matrix.py`, `tests/test_mcp_eras.py` and other tests using the `mcp_session` or `call_tool` fixture | The full path through an in-memory MCP client, in the run's protocol era (`--mcp-era`). |
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |
 | Docker image | `tests/test_docker_image.py` (skipped unless `OP_MCP_IMAGE` is set) | The built image: non-root, HTTP with a healthcheck, authentication. `docker build -t op-mcp:dev . && OP_MCP_IMAGE=op-mcp:dev uv run pytest tests/test_docker_image.py`; CI builds and checks the image on every PR. |
 
@@ -247,7 +256,10 @@ example `tests/test_cov_versions.py`) and follow its style.
   published schema with `await mcp.get_tool("<tool>")`. To go through the
   MCP protocol, use the `call_tool` or `mcp_session` fixture
   (`tests/conftest.py`): an in-memory client on a new server with your fake
-  as its OpenProject client.
+  as its OpenProject client (`await call_tool("<tool>", {...}, fake)`), in
+  the era the run selects; the fixtures check the client negotiated it.
+  A `fastmcp.Client` of your own runs in one era only: open one only to test
+  the server's startup, or a given era.
 - **Errors:** a failing tool raises a `ToolError` whose message starts with
   its category. Have the fake raise a typed error
   (`OpenProjectAPIError(status, message)` from `openproject_mcp.api.errors`

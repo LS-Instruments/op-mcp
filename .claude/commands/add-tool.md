@@ -187,6 +187,11 @@ per pull request.
      schema, so every major fits it.
    - Parameter limits: `from tool_args import validate_args`
      (`tests/tool_args.py`), as in `tests/test_news_tools.py`.
+   - Through the MCP protocol (schema validation, the error result a client
+     sees): the `call_tool` or `mcp_session` fixture (`tests/conftest.py`),
+     with the fake as the server's client:
+     `result = await call_tool("<tool>", {...}, fake)`. These run in the era
+     the run selects; run the tests with `--mcp-era legacy` too, as CI does.
    - New gateway method: an HTTP-level test with `aioresponses`, as in
      `tests/test_client_http.py`.
    - Service: test the filter JSON it builds, as in `tests/test_services.py`.

@@ -1,7 +1,6 @@
 """Unit tests for the membership tools (openproject_mcp/tools/memberships.py). Network-free."""
 
 import pytest
-from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
@@ -317,9 +316,9 @@ async def test_create_schema_requires_role_ids():
     [[], [0], [-1], [3, 0], None],
     ids=["empty", "zero", "negative", "one-bad", "null"],
 )
-async def test_create_rejects_bad_role_ids_over_mcp(use, role_ids):
+async def test_create_rejects_bad_role_ids_over_mcp(mcp_session, use, role_ids):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "create_membership",
             {"project_id": 98, "user_id": 3, "role_ids": role_ids},
@@ -330,9 +329,9 @@ async def test_create_rejects_bad_role_ids_over_mcp(use, role_ids):
     assert fake.calls == []
 
 
-async def test_create_without_role_ids_is_rejected_over_mcp(use):
+async def test_create_without_role_ids_is_rejected_over_mcp(mcp_session, use):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "create_membership", {"project_id": 98, "user_id": 3}, raise_on_error=False
         )
@@ -341,9 +340,9 @@ async def test_create_without_role_ids_is_rejected_over_mcp(use):
     assert fake.calls == []
 
 
-async def test_create_over_mcp_sends_role_ids(use):
+async def test_create_over_mcp_sends_role_ids(mcp_session, use):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "create_membership", {"project_id": 98, "user_id": 3, "role_ids": [3, 4]}
         )
@@ -369,9 +368,9 @@ ROLE_ID_FORMS = {
 
 
 @pytest.mark.parametrize("role_ids", ROLE_ID_FORMS.values(), ids=ROLE_ID_FORMS.keys())
-async def test_create_accepts_every_id_list_form_over_mcp(use, role_ids):
+async def test_create_accepts_every_id_list_form_over_mcp(mcp_session, use, role_ids):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "create_membership",
             {"project_id": 98, "user_id": 3, "role_ids": role_ids},
@@ -384,9 +383,9 @@ async def test_create_accepts_every_id_list_form_over_mcp(use, role_ids):
 
 
 @pytest.mark.parametrize("role_ids", ROLE_ID_FORMS.values(), ids=ROLE_ID_FORMS.keys())
-async def test_update_accepts_every_id_list_form_over_mcp(use, role_ids):
+async def test_update_accepts_every_id_list_form_over_mcp(mcp_session, use, role_ids):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "update_membership",
             {"membership_id": 40, "role_ids": role_ids},
@@ -397,9 +396,9 @@ async def test_update_accepts_every_id_list_form_over_mcp(use, role_ids):
 
 
 @pytest.mark.parametrize("role_ids", [7, "7", ["7"]], ids=["int", "string", "list"])
-async def test_create_accepts_a_single_role_id_over_mcp(use, role_ids):
+async def test_create_accepts_a_single_role_id_over_mcp(mcp_session, use, role_ids):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "create_membership",
             {"project_id": 98, "user_id": 3, "role_ids": role_ids},
@@ -431,10 +430,10 @@ async def test_create_accepts_a_single_role_id_over_mcp(use, role_ids):
     ids=repr,
 )
 async def test_bad_role_ids_get_one_plain_error_over_mcp(
-    use, tool, arguments, role_ids, message
+    mcp_session, use, tool, arguments, role_ids, message
 ):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             tool, {**arguments, "role_ids": role_ids}, raise_on_error=False
         )
@@ -443,9 +442,9 @@ async def test_bad_role_ids_get_one_plain_error_over_mcp(
     assert fake.calls == []
 
 
-async def test_create_null_role_ids_gets_the_plain_error_over_mcp(use):
+async def test_create_null_role_ids_gets_the_plain_error_over_mcp(mcp_session, use):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "create_membership",
             {"project_id": 98, "user_id": 3, "role_ids": None},
@@ -458,9 +457,9 @@ async def test_create_null_role_ids_gets_the_plain_error_over_mcp(use):
     assert fake.calls == []
 
 
-async def test_update_null_role_ids_keeps_the_roles_over_mcp(use):
+async def test_update_null_role_ids_keeps_the_roles_over_mcp(mcp_session, use):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "update_membership",
             {"membership_id": 40, "role_ids": None, "notification_message": "Hi"},
@@ -527,9 +526,9 @@ async def test_update_schema_role_ids_optional_but_not_empty():
 
 
 @pytest.mark.parametrize("role_ids", [[], [0], [-2]], ids=["empty", "zero", "negative"])
-async def test_update_rejects_bad_role_ids_over_mcp(use, role_ids):
+async def test_update_rejects_bad_role_ids_over_mcp(mcp_session, use, role_ids):
     fake = use(response=CREATED)
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "update_membership",
             {"membership_id": 40, "role_ids": role_ids},

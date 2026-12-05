@@ -21,15 +21,17 @@ classifiers = [
 ]
 
 dependencies = [
-    "fastmcp>=4.2.7,<5",  # ADR 0001, decisions 3 and 7; reviewed in #278
-    "mcp>=2.3,<3",  # imported directly (auth.py, params.py, tool_errors.py)
-    "aiohttp>=3.8.0",
-    "python-dotenv>=1.0.0",
-    "certifi>=2022.0.0",
-    "pydantic>=2.0.0",
-    "uvicorn>=0.24.0",  # Required for SSE transport
-    "starlette>=0.27.0",  # Required for SSE transport
-    "pydantic-settings>=2.0",
+    # What openproject_mcp imports, each with the floor and cap of ADR 0001
+    # (section 2, decisions 7 and 11). Every cap is reviewed in #278; #290
+    # adds a nightly canary that tries the release past each one.
+    "fastmcp>=4.2.7,<5",  # cap: #278
+    "mcp>=2.3,<3",  # imported directly (auth.py, params.py, tool_errors.py); cap: #278
+    "aiohttp>=3.14.4,<4",  # cap: #278
+    "multidict>=6.7,<8",  # imported by api/transport.py; 6.7: first cp314 wheels; cap: #278
+    "pydantic>=2.14,<3",  # also brings pydantic_core, pinned exactly by it; cap: #278
+    "pydantic-settings>=2.16,<3",  # cap: #278
+    "python-dotenv>=1.2.2,<2",  # cap: #278
+    "starlette>=1.3.1,<2",  # imported by auth.py and health.py; cap: #278
 ]
 
 [project.urls]

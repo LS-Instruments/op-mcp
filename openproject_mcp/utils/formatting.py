@@ -3,15 +3,10 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-
-def yes_no(value: Any) -> str:
-    """A boolean as the output shows it everywhere: "Yes" or "No" (#194)."""
-    return "Yes" if value else "No"
-
-
-def display_value(value: Any) -> str:
-    """A plain API value as text; booleans as "Yes"/"No", not Python's True/False."""
-    return yes_no(value) if isinstance(value, bool) else str(value)
+# Shared with the renderers; defined in presentation, where they stay when this
+# module goes (ADR 0002, part 2).
+from openproject_mcp.presentation.common import display_value as display_value
+from openproject_mcp.presentation.common import yes_no as yes_no
 
 
 def assignee_label(links: Mapping[str, Any]) -> str:

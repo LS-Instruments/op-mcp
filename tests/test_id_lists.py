@@ -10,7 +10,6 @@ import inspect
 import json
 
 import pytest
-from fastmcp import Client
 from pydantic_core import PydanticCustomError
 
 from openproject_mcp.params import (
@@ -66,8 +65,8 @@ async def test_the_schema_shows_integer_arrays():
     [[3, 4], "3,4", " 3 , 4 ", [3, "4"]],
     ids=["list", "string", "spaces", "mixed"],
 )
-async def test_lists_and_the_legacy_string_over_mcp(client, value):
-    async with Client(mcp) as mcp_client:
+async def test_lists_and_the_legacy_string_over_mcp(mcp_session, client, value):
+    async with mcp_session() as mcp_client:
         result = await mcp_client.call_tool(
             "list_work_packages", {"priority_ids": value}, raise_on_error=False
         )
@@ -76,8 +75,8 @@ async def test_lists_and_the_legacy_string_over_mcp(client, value):
 
 
 @pytest.mark.parametrize("value", [[0], [-1], ["x"], "3,abc"])
-async def test_invalid_ids_are_rejected_before_any_request(client, value):
-    async with Client(mcp) as mcp_client:
+async def test_invalid_ids_are_rejected_before_any_request(mcp_session, client, value):
+    async with mcp_session() as mcp_client:
         result = await mcp_client.call_tool(
             "list_work_packages", {"type_ids": value}, raise_on_error=False
         )
@@ -206,8 +205,8 @@ def test_names_are_unwrapped_too():
     "name", ["status_ids", "priority_ids", "type_ids", "version_ids"]
 )
 @pytest.mark.parametrize("value", WRAPPED.values(), ids=WRAPPED.keys())
-async def test_wrapped_strings_over_mcp(client, name, value):
-    async with Client(mcp) as mcp_client:
+async def test_wrapped_strings_over_mcp(mcp_session, client, name, value):
+    async with mcp_session() as mcp_client:
         result = await mcp_client.call_tool(
             "list_work_packages", {name: value}, raise_on_error=False
         )
@@ -229,7 +228,7 @@ def _id_list_parameters(tools):
                 yield tool.name, name
 
 
-async def test_every_id_list_parameter_names_itself_in_the_error(client):
+async def test_every_id_list_parameter_names_itself_in_the_error(mcp_session, client):
     tools = {t.name: t for t in await mcp.list_tools()}
     parameters = sorted(_id_list_parameters(tools))
     assert parameters == [
@@ -242,7 +241,7 @@ async def test_every_id_list_parameter_names_itself_in_the_error(client):
         ("list_work_packages", "version_ids"),
         ("update_membership", "role_ids"),
     ]
-    async with Client(mcp) as mcp_client:
+    async with mcp_session() as mcp_client:
         for tool, name in parameters:
             result = await mcp_client.call_tool(
                 tool, {name: '"\\"1,x\\""'}, raise_on_error=False
@@ -254,9 +253,9 @@ async def test_every_id_list_parameter_names_itself_in_the_error(client):
     assert client.filters == []
 
 
-async def test_the_reported_case_over_mcp(client):
+async def test_the_reported_case_over_mcp(mcp_session, client):
     # The production run (#195): status_ids sent as '"\"1,7\""'.
-    async with Client(mcp) as mcp_client:
+    async with mcp_session() as mcp_client:
         result = await mcp_client.call_tool(
             "list_work_packages", {"status_ids": '"\\"1,7\\""'}, raise_on_error=False
         )
@@ -272,9 +271,9 @@ async def test_the_reported_case_over_mcp(client):
     )
 
 
-async def test_trailing_unicode_whitespace_over_mcp(client):
+async def test_trailing_unicode_whitespace_over_mcp(mcp_session, client):
     # JSON carries a no-break space; "3, " still means [3], as before #195.
-    async with Client(mcp) as mcp_client:
+    async with mcp_session() as mcp_client:
         result = await mcp_client.call_tool(
             "list_work_packages", {"status_ids": "3, "}, raise_on_error=False
         )

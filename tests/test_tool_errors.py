@@ -4,7 +4,6 @@ import ast
 from pathlib import Path
 
 import pytest
-from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp import tool_errors as te
@@ -56,7 +55,9 @@ def test_without_a_message_the_exception_text_is_used():
     assert str(te.tool_error(RuntimeError())) == "Internal error: RuntimeError"
 
 
-async def test_clients_receive_an_error_result_with_the_category(monkeypatch):
+async def test_clients_receive_an_error_result_with_the_category(
+    mcp_session, monkeypatch
+):
     """Over MCP, a failing tool is an error result (isError), not text."""
 
     class _Failing:
@@ -64,7 +65,7 @@ async def test_clients_receive_an_error_result_with_the_category(monkeypatch):
             raise OpenProjectAPIError(404, "The work package does not exist.")
 
     monkeypatch.setattr(wp, "get_client", lambda: _Failing())
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "get_work_package", {"work_package_id": 7}, raise_on_error=False
         )
@@ -103,9 +104,11 @@ def test_no_tool_returns_failure_text():
         ({}, "Invalid input: work_package_id: Missing required argument"),
     ],
 )
-async def test_arguments_the_schema_rejects_are_invalid_input(arguments, expected):
+async def test_arguments_the_schema_rejects_are_invalid_input(
+    mcp_session, arguments, expected
+):
     """Rejected before the tool runs, and reported with the category (#148)."""
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool(
             "get_work_package", arguments, raise_on_error=False
         )
@@ -248,7 +251,9 @@ async def test_descriptions_keep_the_sections_of_the_docstring():
         (RuntimeError("a bug"), "ERROR"),
     ],
 )
-async def test_only_internal_errors_are_logged_as_errors(monkeypatch, error, level):
+async def test_only_internal_errors_are_logged_as_errors(
+    mcp_session, monkeypatch, error, level
+):
     """fastmcp 4 logs each failed call; an expected failure such as Not found
     must not read as a server fault in the operator's log (#262)."""
     import logging
@@ -266,7 +271,7 @@ async def test_only_internal_errors_are_logged_as_errors(monkeypatch, error, lev
     fastmcp_logger.setLevel(logging.DEBUG)
     monkeypatch.setattr(wp, "get_client", lambda: _Failing())
     try:
-        async with Client(mcp) as client:
+        async with mcp_session() as client:
             result = await client.call_tool(
                 "get_work_package", {"work_package_id": 1}, raise_on_error=False
             )

@@ -10,7 +10,6 @@ import json
 from pathlib import Path
 
 import pytest
-from fastmcp import Client
 
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectAPIError, normalize_collection
@@ -89,23 +88,25 @@ class _RecordedOpenProject:
 
 
 @pytest.fixture
-def recorded(monkeypatch):
-    fake = _RecordedOpenProject()
-    monkeypatch.setattr(server, "_client", fake)
-    # Tools look the client up through their module's get_client binding.
-    for module in ("work_packages", "projects", "memberships"):
-        monkeypatch.setattr(f"openproject_mcp.tools.{module}.get_client", lambda: fake)
-    return fake
+def recorded():
+    return _RecordedOpenProject()
 
 
-async def _call(name, arguments):
-    async with Client(server.mcp) as client:
-        result = await client.call_tool(name, arguments)
-    return result.content[0].text
+@pytest.fixture
+def call(call_tool, recorded):
+    """Call a tool with ``recorded`` as the server's OpenProject client; the
+    text of its result, which must not be an error."""
+
+    async def call(name, arguments):
+        result = await call_tool(name, arguments, recorded)
+        assert not result.is_error, result.content
+        return result.content[0].text
+
+    return call
 
 
-async def test_tool_list_matches_the_reference():
-    async with Client(server.mcp) as client:
+async def test_tool_list_matches_the_reference(mcp_session):
+    async with mcp_session() as client:
         tools = await client.list_tools()
     reference = (
         Path(__file__).resolve().parent.parent / "docs" / "tools.md"
@@ -114,17 +115,17 @@ async def test_tool_list_matches_the_reference():
     assert all(f"### `{t.name}`" in reference for t in tools)
 
 
-async def test_get_work_package_over_mcp(recorded):
+async def test_get_work_package_over_mcp(call, recorded):
     wp = recorded.wp
-    text = await _call("get_work_package", {"work_package_id": wp["id"]})
+    text = await call("get_work_package", {"work_package_id": wp["id"]})
     assert f"Work Package #{wp['id']}" in text
     assert wp["subject"] in text
     assert "**Assignee**: Unassigned" in text
     assert recorded.calls == [("get_work_package", wp["id"])]
 
 
-async def test_missing_work_package_is_a_readable_error_over_mcp(recorded):
-    async with Client(server.mcp) as client:
+async def test_missing_work_package_is_a_readable_error_over_mcp(mcp_session, recorded):
+    async with mcp_session(recorded) as client:
         result = await client.call_tool(
             "get_work_package", {"work_package_id": 99999999}, raise_on_error=False
         )
@@ -135,20 +136,20 @@ async def test_missing_work_package_is_a_readable_error_over_mcp(recorded):
     assert "cannot be found" in text
 
 
-async def test_list_projects_over_mcp(recorded):
-    text = await _call("list_projects", {"active_only": False})
+async def test_list_projects_over_mcp(call, recorded):
+    text = await call("list_projects", {"active_only": False})
     for project in _body("projects_collection")["_embedded"]["elements"]:
         assert f"identifier: {project['identifier']}" in text
 
 
-async def test_list_statuses_over_mcp(recorded):
-    text = await _call("list_statuses", {})
+async def test_list_statuses_over_mcp(call, recorded):
+    text = await call("list_statuses", {})
     for status in _body("statuses_collection")["_embedded"]["elements"]:
         assert status["name"] in text
 
 
-async def test_list_memberships_over_mcp(recorded):
-    text = await _call("list_memberships", {"project_id": 98})
+async def test_list_memberships_over_mcp(call, recorded):
+    text = await call("list_memberships", {"project_id": 98})
     assert recorded.calls == [("get_memberships", 98, None)]
     assert "- **Ada Lovelace** (User ID: 3), membership ID: 31" in text
     assert "- **Optics team** (Group ID: 9), membership ID: 32" in text
@@ -156,20 +157,20 @@ async def test_list_memberships_over_mcp(recorded):
     assert "Roles: Member" in text
 
 
-async def test_list_memberships_by_user_over_mcp(recorded):
-    await _call("list_memberships", {"user_id": 3})
+async def test_list_memberships_by_user_over_mcp(call, recorded):
+    await call("list_memberships", {"user_id": 3})
     assert recorded.calls == [("get_memberships", None, 3)]
 
 
-async def test_old_membership_list_tools_are_gone():
-    async with Client(server.mcp) as client:
+async def test_old_membership_list_tools_are_gone(mcp_session):
+    async with mcp_session() as client:
         names = {t.name for t in await client.list_tools()}
     assert "list_memberships" in names
     assert not names & {"list_project_members", "list_user_projects"}
 
 
-async def test_create_membership_schema_over_mcp():
-    async with Client(server.mcp) as client:
+async def test_create_membership_schema_over_mcp(mcp_session):
+    async with mcp_session() as client:
         tool = {t.name: t for t in await client.list_tools()}["create_membership"]
     schema = tool.input_schema
     assert "role_ids" in schema["required"]
@@ -178,8 +179,8 @@ async def test_create_membership_schema_over_mcp():
     assert schema["properties"]["role_ids"]["items"]["exclusiveMinimum"] == 0
 
 
-async def test_create_membership_over_mcp(recorded):
-    text = await _call(
+async def test_create_membership_over_mcp(call, recorded):
+    text = await call(
         "create_membership", {"project_id": 98, "group_id": 9, "role_ids": [4]}
     )
     assert "**ID**: #40" in text
@@ -188,8 +189,10 @@ async def test_create_membership_over_mcp(recorded):
     ]
 
 
-async def test_create_membership_with_empty_roles_is_rejected_over_mcp(recorded):
-    async with Client(server.mcp) as client:
+async def test_create_membership_with_empty_roles_is_rejected_over_mcp(
+    mcp_session, recorded
+):
+    async with mcp_session(recorded) as client:
         result = await client.call_tool(
             "create_membership",
             {"project_id": 98, "user_id": 3, "role_ids": []},
@@ -200,13 +203,13 @@ async def test_create_membership_with_empty_roles_is_rejected_over_mcp(recorded)
     assert recorded.calls == []
 
 
-async def test_tools_are_listed_in_module_order():
+async def test_tools_are_listed_in_module_order(mcp_session):
     """Clients see the tools grouped by area, in AREAS order (#46)."""
     module_of = {
         tool.name: tool.fn.__module__.rsplit(".", 1)[-1]
         for tool in await server.mcp.list_tools()
     }
-    async with Client(server.mcp) as client:
+    async with mcp_session() as client:
         listed = [t.name for t in await client.list_tools()]
     order = [module_of[listed[0]]]
     for name in listed[1:]:

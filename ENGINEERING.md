@@ -31,21 +31,44 @@ modern, fully typed and well-tested Python service that:
 ## Architecture
 
 The code is layered. A tool call passes through these layers in order, from
-the network to the text the caller reads:
+the network to the answer the caller reads:
 
 1. **Transport:** one pooled HTTP session, with authentication, retries, and
    HTTP errors mapped to typed exceptions in one place.
 2. **Typed API gateways:** one per OpenProject area, returning typed
-   responses.
+   responses (OpenProject's HAL shapes).
 3. **Services:** the domain logic (filters, payloads, links) as pure
    functions, testable without a server.
-4. **Thin tool adapters:** the MCP tools validate their input, call services
-   and gateways, and hand the result to presentation.
-5. **Presentation:** formatting the answer as text for people and agents.
+4. **Mappers:** pure functions from the gateways' typed responses to result
+   models.
+5. **Thin tool adapters:** the MCP tools validate their input, call the
+   services, gateways and mappers, and return a result model.
+6. **Presentation:** one renderer per result model, writing the answer as
+   Markdown text for people and agents.
 
-The tool adapters drive the work: only they call the other layers. Transport
-knows nothing of the gateways, and the gateways, services and presentation
-know nothing of the tools.
+The **result models** are the output contract
+([ADR 0002](docs/adr/0002-output-contract.md)): what each tool returns, in
+op-mcp's own names, never OpenProject's HAL. A tool sends its result model
+twice: as JSON in `structuredContent`, described by the output schema
+inferred from the model, and as the Markdown that presentation renders from
+it. The text holds no fact the model lacks, because some clients give the
+model only the JSON.
+
+Who calls whom:
+
+- The tool adapters drive the work: they call the gateways, services and
+  mappers. The registration helper, not the adapter, hands what the adapter
+  returns to presentation and sends the result, so a failure while rendering
+  is reported like any other.
+- Transport knows nothing of the gateways, and the gateways, services,
+  mappers and presentation know nothing of the tools.
+- The result models import nothing else from op-mcp, so a diff in them is a
+  change to the contract, and nothing outside them can change it. The mappers
+  import only the result models, the typed responses and the compat module;
+  presentation imports only the result models (`tests/test_layers.py`).
+
+Until every area has moved to result models (#277), some tools still build
+their Markdown themselves and return it as text, with no output schema.
 
 Everything that differs between OpenProject versions lives in one compat
 module. Which file holds which layer is in CONTRIBUTING.md,

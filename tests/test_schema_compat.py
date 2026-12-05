@@ -9,6 +9,7 @@ throwaway git repository. No network.
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -382,6 +383,291 @@ def test_a_missing_snapshot_loads_as_none():
     assert schema_compat.load_snapshot(lambda path: None) is None
 
 
+# --- schema corrections (ADR 0003) --------------------------------------------
+
+
+def correction(field="name", tool="t", issue=7):
+    return schema_compat.Correction(
+        tool, field, "16.4.1", issue, "OpenProject sent null."
+    )
+
+
+def _corrected(release, head, *entries, experimental=()):
+    """apply_corrections on tool t: (path, kind, what) of t's changes, and
+    (entry field, why) of the stale and the refused entries."""
+    old, new = {"t": release}, {"t": head}
+    result = schema_compat.apply_corrections(
+        schema_compat.compare_tools(old, new, experimental),
+        old,
+        new,
+        entries,
+        experimental,
+    )
+    changes = {(c.path, c.kind.value, c.what) for c in result.found.get("t", [])}
+    stale = [(e.field, why) for e, why in result.stale]
+    refused = [(e.field, why) for e, why in result.refused]
+    return changes, stale, refused
+
+
+def test_a_correction_passes_a_field_made_nullable_without_a_mark():
+    changes, stale, refused = _corrected(
+        obj(id=INT, name=STR), obj(id=INT, name=NULLABLE_STR), correction()
+    )
+    assert changes == {
+        ("name", "not breaking", "description changed"),
+        ("name", "correction", "made nullable: schema correction (ADR 0003, #7)"),
+    }
+    assert stale == refused == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        (
+            {"type": "integer"},
+            {"type": "number"},
+            "type widened from integer to number",
+        ),
+        ({"type": "integer"}, {"type": ["integer", "string"]}, "type string added"),
+        (
+            {"type": "string", "enum": ["a"]},
+            {"type": "string", "enum": ["a", "b"]},
+            'value "b" added',
+        ),
+        (
+            {"type": "string", "const": "a"},
+            {"type": "string"},
+            'no longer limited to ["a"]',
+        ),
+        (
+            {"type": "integer", "minimum": 1},
+            {"type": "integer", "minimum": 0},
+            "lower bound relaxed",
+        ),
+        ({"type": "integer", "maximum": 9}, {"type": "integer"}, "upper bound removed"),
+        ({"type": "string", "maxLength": 9}, {"type": "string"}, "maxLength removed"),
+        ({"type": "array", "minItems": 1}, {"type": "array"}, "minItems removed"),
+        (
+            {"type": "string", "format": "date"},
+            {"type": "string"},
+            "format date removed",
+        ),
+        ({"type": "string", "pattern": "^a"}, {"type": "string"}, "pattern removed"),
+    ],
+)
+def test_a_correction_passes_every_kind_of_widening(old, new, what):
+    changes, stale, refused = _corrected(obj(x=old), obj(x=new), correction("x"))
+    assert changes == {("x", "correction", f"{what}: schema correction (ADR 0003, #7)")}
+    assert stale == refused == []
+
+
+@pytest.mark.parametrize(
+    ("new", "what"),
+    [
+        (obj(id=INT), "field removed"),  # removed
+        (obj(id=INT, title=STR), "field removed"),  # renamed
+        (obj(id=INT, name=INT), "type changed from string to integer"),
+        (obj(id=INT, name={"type": "object"}), "type changed from string to object"),
+        (obj(id=INT, name={"description": "A."}), "any value now valid"),
+    ],
+)
+def test_a_correction_doesnt_pass_more_than_a_widening_of_its_field(new, what):
+    changes, stale, refused = _corrected(obj(id=INT, name=STR), new, correction())
+    assert ("name", "breaking", what) in changes
+    assert not any(kind == "correction" for _, kind, _ in changes)
+    assert stale == []
+    assert refused == [("name", f"not only a widening: {what}")]
+
+
+def test_a_correction_doesnt_pass_a_field_no_longer_required():
+    old = obj(id=INT, name=STR)
+    changes, _, refused = _corrected(old, {**old, "required": ["id"]}, correction())
+    assert changes == {("name", "breaking", "no longer required")}
+    assert refused == [("name", "not only a widening: no longer required")]
+
+
+def test_a_correction_doesnt_pass_a_widening_bundled_with_a_narrowing():
+    old = obj(x={"type": "string", "maxLength": 9})
+    new = obj(x={"type": ["string", "null"], "maxLength": 5})
+    changes, _, refused = _corrected(old, new, correction("x"))
+    assert ("x", "breaking", "made nullable") in changes
+    assert refused == [
+        (
+            "x",
+            "the field also accepts less than in the release (the release's "
+            "schema against the new one: maxLength relaxed)",
+        )
+    ]
+
+
+def test_a_correction_doesnt_pass_a_narrowing_inside_its_field():
+    old = obj(status=obj(id=INT))
+    new = obj(status={**obj(id={**INT, "minimum": 1}), "type": ["object", "null"]})
+    changes, _, refused = _corrected(old, new, correction("status"))
+    assert ("status", "breaking", "made nullable") in changes
+    assert refused == [
+        (
+            "status",
+            "the field also accepts less than in the release (the release's "
+            "schema against the new one: lower bound removed)",
+        )
+    ]
+
+
+def test_a_correction_leaves_breaking_changes_elsewhere_breaking():
+    changes, stale, refused = _corrected(
+        obj(id=INT, name=STR, items={"type": "array", "items": obj(title=STR)}),
+        obj(id=STR, name=NULLABLE_STR, items={"type": "array", "items": obj()}),
+        correction(),
+    )
+    assert {(path, kind) for path, kind, _ in changes if kind != "not breaking"} == {
+        ("id", "breaking"),
+        ("items[].title", "breaking"),
+        ("name", "correction"),
+    }
+    assert stale == refused == []
+
+
+def test_a_correction_covers_its_field_and_not_one_inside_it():
+    old = obj(status=obj(name=STR))
+    new = obj(status=obj(name=NULLABLE_STR))
+    changes, stale, _ = _corrected(old, new, correction("status"))
+    assert ("status.name", "breaking", "made nullable") in changes
+    assert [field for field, _ in stale] == ["status"]
+
+
+def test_a_correction_the_release_already_has_is_stale():
+    schema = obj(id=INT, name=NULLABLE_STR)
+    changes, stale, refused = _corrected(schema, schema, correction())
+    assert changes == set()
+    assert stale == [
+        (
+            "name",
+            "nothing at this field breaks the release's schema: the release has "
+            "the correction already, or there is no such tool or field",
+        )
+    ]
+    assert refused == []
+
+
+def test_a_correction_of_no_such_field_or_tool_is_stale():
+    _, stale, _ = _corrected(
+        obj(id=INT, name=STR),
+        obj(id=INT, name=NULLABLE_STR),
+        correction("title"),
+        correction(tool="u"),
+    )
+    assert [field for field, _ in stale] == ["title", "name"]
+
+
+def test_a_correction_of_an_experimental_tool_is_stale():
+    changes, stale, _ = _corrected(
+        obj(name=STR), obj(name=NULLABLE_STR), correction(), experimental={"t"}
+    )
+    assert ("name", "not breaking", "made nullable (experimental in the release)") in (
+        changes
+    )
+    assert stale == [
+        ("name", "the tool is experimental in the release, outside the contract")
+    ]
+
+
+# --- the schema-corrections file ----------------------------------------------
+
+ENTRY = """
+[[correction]]
+tool = "t"
+field = "items[].title"
+openproject = "16.4.1"
+issue = 7
+reason = "OpenProject 16.4.1 sends null for an untitled item."
+"""
+
+
+def _load(text):
+    return schema_compat.load_corrections(lambda path: text)
+
+
+def test_the_corrections_file_loads():
+    assert _load(ENTRY + ENTRY.replace('"t"', '"u"')) == [
+        schema_compat.Correction(
+            "t",
+            "items[].title",
+            "16.4.1",
+            7,
+            "OpenProject 16.4.1 sends null for an untitled item.",
+        ),
+        schema_compat.Correction(
+            "u",
+            "items[].title",
+            "16.4.1",
+            7,
+            "OpenProject 16.4.1 sends null for an untitled item.",
+        ),
+    ]
+
+
+@pytest.mark.parametrize("text", ["", "# only comments\n"])
+def test_an_empty_corrections_file_has_no_entries(text):
+    assert _load(text) == []
+
+
+def test_a_missing_corrections_file_has_no_entries():
+    assert _load(None) == []
+
+
+def test_the_committed_corrections_file_loads():
+    read = schema_compat.working_tree(ROOT)
+    assert read(schema_compat.CORRECTIONS) is not None
+    schema_compat.load_corrections(read)
+
+
+def test_the_corrections_files_example_is_a_valid_entry():
+    text = (ROOT / schema_compat.CORRECTIONS).read_text(encoding="utf-8")
+    example = [
+        line.removeprefix("#   ")
+        for line in text.splitlines()
+        if line.startswith("#   ")
+    ]
+    (entry,) = _load("\n".join(example))
+    assert entry.issue == 123
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        (
+            ENTRY.replace("issue = 7\n", ""),
+            "correction 1: missing keys ['issue'], unknown keys []",
+        ),
+        (
+            ENTRY + "expires = 2027-01-01\n",
+            "correction 1: missing keys [], unknown keys ['expires']",
+        ),
+        (ENTRY + ENTRY, "correction 2: t items[].title is listed twice"),
+        (ENTRY.replace('"items[].title"', '""'), "field must be a non-empty string"),
+        (ENTRY.replace('"t"', "1"), "tool must be a non-empty string"),
+        (ENTRY.replace("issue = 7", 'issue = "#7"'), "issue must be an issue number"),
+        (ENTRY.replace("issue = 7", "issue = true"), "issue must be an issue number"),
+        (ENTRY.replace("issue = 7", "issue = 0"), "issue must be an issue number"),
+        (
+            ENTRY.replace('"16.4.1"', "16"),
+            "openproject must be a version string",
+        ),
+        (
+            ENTRY.replace('"16.4.1"', '"latest"'),
+            "openproject must be a version string",
+        ),
+        ("[correction]\ntool = 't'\n", "each entry is a [[correction]] table"),
+        ("[[corrections]]\ntool = 't'\n", "unknown keys ['corrections']"),
+        ("[[correction]\n", "not TOML"),
+    ],
+)
+def test_a_malformed_corrections_file_is_refused(text, error):
+    with pytest.raises(ValueError, match=re.escape(error)):
+        _load(text)
+
+
 # --- what a branch introduces -------------------------------------------------
 
 
@@ -609,6 +895,77 @@ def test_a_mark_already_released_doesnt_count(repo):
     _snapshot(repo, t=obj(id=INT), u=None)
     _commit(repo, "feat(t): drop name")
     assert schema_compat.main(["--base", "v1.0.0"], cwd=repo) == 1
+
+
+def _corrections(repo: Path, *fields: str) -> None:
+    """The schema-corrections file, with an entry for each of t's fields."""
+    entries = "".join(
+        f'[[correction]]\ntool = "t"\nfield = "{field}"\nopenproject = "16.4.1"\n'
+        f'issue = 7\nreason = "OpenProject sent null."\n\n'
+        for field in fields
+    )
+    path = repo / schema_compat.CORRECTIONS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(entries, encoding="utf-8")
+
+
+def test_a_schema_correction_passes_without_a_mark(repo, capsys):
+    _snapshot(repo, t=obj(id=INT, name=NULLABLE_STR), u=None)
+    _corrections(repo, "name")
+    _commit(repo, "fix(t): name may be null on OpenProject 16")
+    assert _run(repo) == 0
+    out = capsys.readouterr().out
+    assert "correction    name: made nullable: schema correction (ADR 0003, #7)" in out
+    assert "Passed: no breaking change." in out
+
+
+def test_a_schema_correction_doesnt_pass_a_break_elsewhere(repo, capsys):
+    _snapshot(repo, t=obj(name=NULLABLE_STR), u=None)
+    _corrections(repo, "name")
+    _commit(repo, "fix(t): name may be null; drop id")
+    assert _run(repo) == 1
+    out = capsys.readouterr().out
+    assert "t: id: field removed" in out
+    assert "Failed: no commit" in out
+
+
+def test_a_schema_correction_on_main_isnt_stale_before_the_release(repo, capsys):
+    _git(repo, "checkout", "-q", "main")
+    _snapshot(repo, t=obj(id=INT, name=NULLABLE_STR), u=None)
+    _corrections(repo, "name")
+    _commit(repo, "fix(t): name may be null on OpenProject 16")
+    _git(repo, "checkout", "-q", "-b", "next")
+    _snapshot(repo, t=obj(id=INT, name=NULLABLE_STR), u=obj(id=INT))
+    _commit(repo, "feat(u): publish u's schema")
+    assert _run(repo) == 0
+    assert "schema correction (ADR 0003, #7)" in capsys.readouterr().out
+
+
+def test_a_schema_correction_is_stale_once_released(repo, capsys):
+    _git(repo, "checkout", "-q", "main")
+    _snapshot(repo, t=obj(id=INT, name=NULLABLE_STR), u=None)
+    _corrections(repo, "name")
+    _commit(repo, "fix(t): name may be null on OpenProject 16")
+    _git(repo, "tag", "v2.0.1")
+    _git(repo, "checkout", "-q", "-b", "next")
+    _commit(repo, "chore: something else")
+    assert _run(repo) == 1
+    out = capsys.readouterr().out
+    assert "Passed: no breaking change." in out
+    assert "Failed: 1 stale schema correction(s)" in out
+    assert "remove the entry" in out
+    assert "t: name (#7): nothing at this field breaks" in out
+
+
+def test_a_malformed_schema_corrections_file_stops_the_check(repo, capsys):
+    (repo / ".github").mkdir()
+    (repo / schema_compat.CORRECTIONS).write_text(
+        "[[correction]]\ntool = 't'\n", encoding="utf-8"
+    )
+    assert _run(repo) == 2
+    assert "schema-corrections.toml, correction 1: missing keys" in (
+        capsys.readouterr().err
+    )
 
 
 def test_without_a_release_tag_the_check_cant_run(tmp_path, capsys):

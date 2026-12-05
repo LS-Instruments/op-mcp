@@ -1,0 +1,27 @@
+# Schema corrections the output-schema check accepts (scripts/schema_compat.py,
+# #321; ADR 0003, docs/adr/0003-output-schema-corrections.md).
+#
+# A published output schema that a supported OpenProject version already
+# violates may be corrected in a patch release, not a major one, when all four
+# conditions of ADR 0003 hold (docs/versioning.md, "Schema corrections"). The
+# check still reports the correction as breaking: an entry here, reviewed like
+# the code, lets it pass without a "!" mark. An entry covers the breaking
+# changes at exactly its tool and field, and only when each of them widens
+# what the field accepts (made nullable, a type widened or added, a value
+# added to an enum or const, an enum or const freed, a bound, format or
+# pattern relaxed or removed) and nothing at the field, or inside it, now
+# accepts less. Every other breaking change still needs a mark.
+#
+# An entry is stale, and fails the check, when nothing at its field breaks the
+# last release's schema: once a release ships the correction, or when there is
+# no such tool or field. An entry for a tool that is experimental in the last
+# release is stale too: experimental tools are outside the contract. Remove a
+# stale entry. tests/test_schema_compat.py checks the format.
+#
+#   [[correction]]
+#   tool = "list_news"          # the tool, as tools/list names it
+#   field = "items[].title"     # the field, as the check reports it
+#   openproject = "16.4.1"      # the OpenProject version that sent the value
+#   issue = 123                 # the GitHub issue with the evidence
+#   reason = "what OpenProject sent, and how the schema widens to accept it"
+#

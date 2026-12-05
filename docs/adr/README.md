@@ -33,4 +33,4 @@ plan. The plan is the GitHub issues and milestones (CONTRIBUTING.md,
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-platform-baseline.md) | The platform baseline for op-mcp 2.x | Accepted |
-| [0002](0002-output-contract.md) | Output contract | Proposed |
+| [0002](0002-output-contract.md) | Output contract | Accepted |

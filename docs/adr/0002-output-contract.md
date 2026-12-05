@@ -1,8 +1,8 @@
 # ADR 0002: Output contract
 
-- **Status:** Proposed, 2026-12-05.
+- **Status:** Accepted, 2026-12-06. The decisions are in [Decision](#decision).
 - **Issue:** [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
-- **Revisit:** 2027-07, at the six-monthly dependency review. Revisit earlier if any of these happens:
+- **Revisit:** 2027-07, at the six-monthly dependency review: [#317](https://github.com/LS-Instruments/op-mcp/issues/317). Revisit earlier if any of these happens:
   - Claude Desktop or claude.ai turn out to give the model only `structuredContent` for ordinary server tools;
   - a client op-mcp targets changes which part of a result it gives the model;
   - a new MCP specification revision changes structured content or output schemas;
@@ -11,7 +11,7 @@
 
 ## Context
 
-[ADR 0001](0001-platform-baseline.md), decision 12, settles **that** every tool publishes a reviewed output schema next to its Markdown text in 2.0, because changing a published schema later is a major change. It does not settle **how**. CONTRIBUTING.md:415-417 lists "the output contract" among the mechanisms that need a record, and ADR 0001:422 names "output contract" as a record of its own [V]. This record proposes the how. The "Options" and "Recommendation" sections are the proposal, and the open choices are D1–D9. The maintainers decide them in the Decision section.
+[ADR 0001](0001-platform-baseline.md), decision 12, settles **that** every tool publishes a reviewed output schema next to its Markdown text in 2.0, because changing a published schema later is a major change. It does not settle **how**. CONTRIBUTING.md:415-417 lists "the output contract" among the mechanisms that need a record, and ADR 0001:422 names "output contract" as a record of its own [V]. This record proposes the how. The "Options" and "Recommendation" sections are the proposal, and the open choices are D1–D9. The Decision section records what the maintainers decided. The work goes into issues and the 2.0.0 milestone, not here, and this record is not updated to follow them.
 
 **Today** [V]:
 - 55 tools in 12 areas. Each returns a Markdown `str` and is registered with `output_schema=None`. Two tests forbid a schema (tests/test_tool_contract.py:17-30).
@@ -400,13 +400,24 @@ The proposed contract (parts 1, 2, 4, 5 and 6), and:
 
 ## Decision
 
-Empty while the status is Proposed. The maintainers decide D1–D9 and whether to adopt the rest of the proposed contract (parts 1, 2, 4, 5 and 6). They write here what they decided and where it differs from the recommendation.
+Taken by the maintainers on 2026-12-06: **the recommendation is accepted as a whole**, with no differences.
+
+- **The proposed contract**, parts 1, 2, 4, 5 and 6: result models with an object root and the Markdown rendered from them; the `results/`, mapping and `presentation/` layers with their import rules; the shared base models; the conventions table as the schema review checklist; the tests and review.
+- **D1 (a):** one Markdown text block, rendered from the model. versioning.md states the departure from the specification's SHOULD.
+- **D2 (a):** the structural semver rule for output schemas and its lists, written into versioning.md, with the compatibility check from 2.0.0 on.
+- **D3 (a):** shared `Page`, `Ref` and `Notice`, kept minimal.
+- **D4 (b):** `download_attachment`'s file text goes in `structuredContent` too, as a nullable field next to the metadata.
+- **D5 (d):** the infrastructure and the news pilot now; every other area right after its #274 conversion, never on the same area at the same time.
+- **D6 (a):** freeze now: `display_id: str | null` on work packages, and `identifier` and `kind` on projects. Which 17 releases send `displayId`, and whether it carries semantic IDs, is checked with #283 before 2.0.0.
+- **D7 (a):** `feat(<area>)` per area, `refactor` for the infrastructure, `docs(versioning)` for the rules.
+- **D8: M2.** The registration helper's wrapper renders the model and returns the `ToolResult`. fastmcp's inference is the one schema source, with no `output_schema_of`.
+- **D9 (a):** the mappers live in a new `openproject_mcp/mapping/` package.
 
 ## Consequences
 
-If the recommendation is accepted:
+The recommendation was accepted as a whole (Decision):
 
-- **Work** (issues to file once the record is accepted; none is filed yet):
+- **Work** (filed as issues in the 2.0.0 milestone; #277 tracks the area migrations):
   - **The structured-output infrastructure:**
     - `results/`, `mapping/` and `presentation/`;
     - the rendering wrapper in today's shim, then in #274's `Area.tool`;

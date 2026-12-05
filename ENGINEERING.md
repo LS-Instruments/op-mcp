@@ -63,9 +63,12 @@ Who calls whom:
 - Transport knows nothing of the gateways, and the gateways, services,
   mappers and presentation know nothing of the tools.
 - The result models import nothing else from op-mcp, so a diff in them is a
-  change to the contract, and nothing outside them can change it. The mappers
-  import only the result models, the typed responses and the compat module;
-  presentation imports only the result models (`tests/test_layers.py`).
+  change to the contract. A published schema can also change when a tool
+  returns another model, or when a fastmcp or pydantic upgrade generates it
+  differently; the `tools/list` snapshot (`tests/snapshots/tools_list.json`)
+  shows every such change. The mappers import only the result models, the
+  typed responses and the compat module; presentation imports only the result
+  models (`tests/test_layers.py`).
 
 Until every area has moved to result models (#277), some tools still build
 their Markdown themselves and return it as text, with no output schema.

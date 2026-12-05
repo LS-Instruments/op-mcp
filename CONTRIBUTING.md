@@ -292,8 +292,11 @@ checked; this section is how to work with it.
   Python on the supported minor version; the actions, minor and patch updates
   together and each new major on its own; the Claude Code that validates the
   plugin in CI (`.github/plugin-validator/`); and the ruff pre-commit hook.
-  Dependabot alerts and security updates are on too. Review them like any
-  pull request: CI and the audit run on each.
+  The lock refresh also updates the audit's own tools, pip-audit and zizmor
+  (the `audit` dependency group). Version updates wait 7 days after a
+  release; security updates don't. Dependabot alerts and security updates
+  are on too. Review them like any pull request: CI and the audit run on
+  each.
 - **Commit types:** a lock refresh, Dependabot's or yours, is `build(deps)`
   (released, as "Packaging"), or `security(deps)` when you make it because of
   an advisory. Never `chore`: release-please hides it, so the refresh would
@@ -321,12 +324,13 @@ checked; this section is how to work with it.
   that date the audit fails on it again, until the entry is renewed with a new
   reason or removed. A zizmor finding that is wrong for this repository is
   ignored inline (`# zizmor: ignore[<audit>]`), with the reason in a comment.
-- **Locally**, with the versions `audit.yml` pins:
+- **Locally**, with the versions `audit.yml` uses (the `audit` dependency
+  group in `pyproject.toml`, locked in `uv.lock`):
 
   ```bash
   uv export --frozen --no-dev --no-emit-project --format requirements.txt -o /tmp/locked.txt
-  uvx --python 3.14 pip-audit==2.10.1 -r /tmp/locked.txt --require-hashes --disable-pip --strict
-  uvx --python 3.14 zizmor==1.33.1 .
+  uv run --only-group audit pip-audit -r /tmp/locked.txt --require-hashes --disable-pip --strict
+  uv run --only-group audit zizmor .
   ```
 
 ## Compatibility rules for API work

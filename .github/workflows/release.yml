@@ -20,7 +20,10 @@ name: Release
 # If a check or a publish job fails, the release stays a draft. Fix the cause
 # and re-run the failed jobs, or run this workflow on the tag (Actions →
 # Release → Run workflow → "Use workflow from: Tags: vX.Y.Z"): a run on a tag
-# publishes it only while its GitHub release is still a draft.
+# publishes it only while its GitHub release is still a draft. A failed audit
+# that comes from the tag's own files (a new advisory against its lock or
+# image, an expired entry in its accepted list) fails again on every re-run:
+# fix it on main, which makes the next version.
 #
 # Publishing runs in this workflow because the tag and release release-please
 # creates with GITHUB_TOKEN cannot trigger another workflow.

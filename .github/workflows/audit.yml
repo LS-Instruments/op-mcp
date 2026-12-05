@@ -12,7 +12,8 @@ name: Audit
 # - Docker image: Grype on the image as built here, failing on a High or
 #   Critical vulnerability that has a fix (OS packages and the venv's Python
 #   packages);
-# - Workflows: zizmor's findings in .github/workflows.
+# - Workflows: zizmor's findings in the workflows, .github/dependabot.yml and
+#   .pre-commit-config.yaml.
 #
 # An advisory accepted in .github/accepted-advisories.toml, with a reason and
 # an expiry date, doesn't fail pip-audit or Grype until it expires.
@@ -21,6 +22,10 @@ name: Audit
 # workflows; in the release build before anything is published (release.yml
 # calls it); nightly, because advisories appear without a change here; and on
 # demand. A failed nightly run opens an issue, or comments on the open one.
+#
+# pip-audit and zizmor are the versions uv.lock holds for the `audit`
+# dependency group in pyproject.toml, so Dependabot's lock refresh updates
+# them.
 
 on:
   pull_request:
@@ -32,6 +37,8 @@ on:
       - ".dockerignore"
       - ".github/workflows/**"
       - ".github/dependabot.yml"
+      - ".github/plugin-validator/**"
+      - ".pre-commit-config.yaml"
       - ".github/accepted-advisories.toml"
       - "scripts/accepted_advisories.py"
   schedule:
@@ -51,10 +58,6 @@ concurrency:
 defaults:
   run:
     shell: bash
-
-env:
-  PIP_AUDIT: pip-audit==2.10.1
-  ZIZMOR: zizmor==1.33.1
 
 jobs:
   accepted:
@@ -101,12 +104,11 @@ jobs:
 
       - name: pip-audit
         run: |
-          python=$(tr -d '[:space:]' < .python-version)
           mapfile -t accepted < <(uv run --no-project scripts/accepted_advisories.py pip-audit-args)
           status=0
           for which in locked fresh; do
             echo "::group::pip-audit: $which"
-            uvx --python "$python" "$PIP_AUDIT" -r "$RUNNER_TEMP/$which.txt" \
+            uv run --frozen --only-group audit pip-audit -r "$RUNNER_TEMP/$which.txt" \
               --require-hashes --disable-pip --strict --progress-spinner off \
               --desc on --aliases on "${accepted[@]}" || status=1
             echo "::endgroup::"
@@ -167,7 +169,7 @@ jobs:
       - name: zizmor
         env:
           GH_TOKEN: ${{ github.token }}
-        run: uvx --python "$(tr -d '[:space:]' < .python-version)" "$ZIZMOR" --format github .
+        run: uv run --frozen --only-group audit zizmor --format github .
 
   report:
     name: Open an issue

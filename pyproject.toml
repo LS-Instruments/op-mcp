@@ -57,6 +57,15 @@ dev = [
     "pyyaml>=6",
 ]
 
+# The audit's tools (.github/workflows/audit.yml, #271), not installed by
+# `uv sync`: `uv run --only-group audit pip-audit ...`. uv.lock pins them,
+# and Dependabot's lock refresh keeps them current.
+[dependency-groups]
+audit = [
+    "pip-audit>=2.10.1,<3",
+    "zizmor>=1.33.1,<2",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

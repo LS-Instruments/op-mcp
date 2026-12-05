@@ -96,6 +96,30 @@ def test_what_ships_is_updated_as_build_and_released():
     assert '"type": "build",\n      "section": "Packaging"\n    }' in config
 
 
+def test_version_updates_wait_a_week():
+    """A cooldown of at least 7 days on every ecosystem (zizmor's
+    dependabot-cooldown, which the audit runs, asks for it)."""
+    for ecosystem, update in _dependabot().items():
+        assert update["cooldown"]["default-days"] >= 7, ecosystem
+
+
+def test_the_audit_tools_come_from_the_lock():
+    """pip-audit and zizmor are in the `audit` dependency group, so the lock
+    refresh updates them; audit.yml runs them from it, not from a pin of its
+    own."""
+    import tomllib
+
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    group = {
+        re.split(r"[<>=]", req)[0] for req in pyproject["dependency-groups"]["audit"]
+    }
+    assert group == {"pip-audit", "zizmor"}
+    audit = (ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")
+    assert "uv run --frozen --only-group audit pip-audit" in audit
+    assert "uv run --frozen --only-group audit zizmor" in audit
+    assert not re.search(r"^\s+(?:run: )?uvx ", audit, re.M)
+
+
 def test_python_stays_on_the_supported_minor_version():
     ignored = _dependabot()["docker"]["ignore"]
     assert {

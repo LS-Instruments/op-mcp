@@ -8,6 +8,11 @@
 # turned on in the repository settings; security updates take the same
 # commit types (a `security` entry in the changelog is written by hand).
 #
+# Version updates wait 7 days after a release (cooldown), so a release that
+# is withdrawn or found compromised in its first days isn't proposed;
+# security updates don't wait. zizmor's dependabot-cooldown audit asks for
+# at least 7.
+#
 # The audit gates (.github/workflows/audit.yml) run on each of these pull
 # requests, as on any change to the dependencies or the workflows.
 
@@ -22,6 +27,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     versioning-strategy: "lockfile-only"
     allow:
       - dependency-type: "all"
@@ -44,6 +51,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: "python"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
@@ -58,6 +67,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "ci"
       include: "scope"
@@ -72,6 +83,8 @@ updates:
     directory: "/.github/plugin-validator"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "ci"
       include: "scope"
@@ -82,6 +95,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]

@@ -24,12 +24,12 @@
 - **A backstop.** An `ErrorCategories` `on_call_tool` middleware (b3c2e3a).
 - **Test fixtures.** `mcp_session` and `call_tool` run over an in-memory MCP session (cf33899).
 
-#274's body still says that one middleware maps exceptions and that the helper sets "version metadata". The maintainers' choices for #274 are not recorded on the issue yet:
-- errors are mapped in the wrapper, with the middleware as a backstop (the branch's commits show it);
-- the unit tests move onto the shared client fixture (the branch's commits show it);
-- no version metadata goes in `_meta` (nothing written shows it).
+#274's body still says that one middleware maps exceptions and that the helper sets "version metadata". The maintainers' choices, given on 2026-12-05, amend it ([#274 comment](https://github.com/LS-Instruments/op-mcp/issues/274#issuecomment-7447177752)) [V]:
+- errors are mapped in the wrapper, with the middleware as a backstop;
+- the unit tests move onto the shared client fixture;
+- no version metadata goes in `_meta`.
 
-This record assumes all three. If #274 lands differently, D8 is weighed again.
+This record builds on all three. If #274 lands differently, D8 is weighed again.
 
 **Related state** [V]:
 - fastmcp 4.2.7 and mcp 2.3.0 are locked (#262, closed).
@@ -421,7 +421,6 @@ If the recommendation is accepted:
   - The schema-compatibility check, before the 2.0.0 release pull request.
   - In #275: a pydantic `ValidationError` raised while building a result, and a missing renderer, report "Internal error", with tests.
   - A size check on `tools/list` with the output schemas, next to the budget planned for 2.1 (ADR 0001 gap 3.15).
-  - A comment on #274 that records its decisions (Context), before the infrastructure pull request depends on them.
 - **Rules out:**
   - HAL in the output;
   - `enum` for vocabularies OpenProject owns;

@@ -33,7 +33,7 @@ async def _listed(app: FastMCP) -> dict[type, dict]:
     return schemas
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 async def op_mcp_schemas():
     return await _listed(server.create_server(client=object()))
 

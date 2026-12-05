@@ -102,4 +102,10 @@ fail_under = 93
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# Each async fixture runs in its test's event loop (pytest-asyncio's coming default).
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+# Code that uses an API fastmcp deprecated fails, here and in CI, before the
+# release that removes it (#276). Only pytest can make it an error: fastmcp's
+# __init__ resets its warning filter, so `python -W error::...` has no effect.
+filterwarnings = ["error::fastmcp._warnings.FastMCPDeprecationWarning"]

@@ -1,0 +1,57 @@
+name: Dependency review
+
+# Opens the six-monthly dependency review issue (#263) on 1 January and
+# 1 July. The review itself is done by hand: CONTRIBUTING.md, "Dependency
+# review". The issue lists the Python packages with newer versions, as a
+# starting point; the review covers more than that.
+
+on:
+  schedule:
+    - cron: "17 6 1 1,7 *"  # 06:17 UTC on 1 January and 1 July
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  open-issue:
+    name: Open the review issue
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # No python-version: uv reads .python-version.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      - name: Open the issue, unless this period's is already open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Dependency review $(date -u +%Y-%m)"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all \
+            --search "\"$title\" in:title" --json title --jq ".[] | select(.title == \"$title\") | .title")
+          if [ -n "$existing" ]; then
+            echo "\"$title\" already exists."
+            exit 0
+          fi
+          outdated=$(uv tree --locked --outdated --depth 1 2>&1)
+          {
+            echo "The six-monthly dependency review: [CONTRIBUTING.md, \"Dependency review\"](https://github.com/$GITHUB_REPOSITORY/blob/main/CONTRIBUTING.md#dependency-review) says what to check and how to record it. Add this issue to the op-mcp roadmap project and the next release milestone."
+            echo
+            echo "Python packages in \`uv.lock\` with newer versions (\`uv tree --outdated --depth 1\`):"
+            echo
+            echo '```'
+            echo "$outdated"
+            echo '```'
+            echo
+            echo "Still to check by hand: Python, the Docker images, the GitHub Actions, the pinned CI tools (release-please, Claude Code), the OpenProject versions."
+            echo
+            echo "| Dependency | Ours | Newest | Ours supported until | Move | Why |"
+            echo "|---|---|---|---|---|---|"
+          } > body.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md

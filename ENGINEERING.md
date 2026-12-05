@@ -125,6 +125,17 @@ The server is **safe by construction**:
    on what it reads. Filter on the server (the filters built in `services/`)
    rather than fetching everything and filtering in Python, and avoid N+1
    requests: one request per element of a list the API could embed or filter.
+9. **Every six months, review the dependencies: new versions, end of life,
+   and whether to move.** Nothing else catches a dependency line quietly
+   going out of support: op-mcp still required fastmcp 2.x months after
+   fastmcp stopped supporting it, and it was found by chance (#262). The
+   nightly checks only say whether the newest versions still pass the tests.
+   So each January and July, every dependency is checked: Python packages, dev tools,
+   Python, Docker images, GitHub Actions, pinned CI tools and the OpenProject
+   versions. Is there a newer version? Is ours still supported, and until
+   when? Is there an opportunity (features, fixes, simpler code) or a need
+   (end of life, security) to move? Each move worth making becomes an issue.
+   How: [CONTRIBUTING.md](CONTRIBUTING.md#dependency-review).
 
 ## Quality bar
 

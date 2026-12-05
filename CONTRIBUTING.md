@@ -257,6 +257,56 @@ op-mcp supports **one Python version**, today 3.14, named in
   aiohttp 3.14 broke aioresponses), add a shim in `tests/conftest.py` with a
   TODO to remove it, rather than an upper bound in `pyproject.toml`.
 
+## Dependency review
+
+Every six months, in January and July, someone reviews op-mcp's dependencies
+(ENGINEERING.md, "Engineering practices" 9). The *Dependency review* workflow
+opens the issue for it on 1 January and 1 July. Whoever takes it adds it to
+the project and the next release milestone.
+
+1. **What to check.**
+   - **Python packages:** the `dependencies` and the `dev` extra in
+     `pyproject.toml`, as locked in `uv.lock`. `uv tree --outdated --depth 1`
+     lists the newer versions; the issue lists them when it opens.
+   - **Python:** the version in `.python-version`, and when it reaches end
+     of life. Whether to move follows ENGINEERING.md, "Python", and the *Next
+     Python canary*.
+   - **Docker images:** `PYTHON_IMAGE` and `UV_IMAGE` in the `Dockerfile`.
+   - **GitHub Actions:** the `uses:` versions in `.github/workflows/`, and
+     what GitHub has announced as deprecated (runner images, Node versions).
+   - **Pinned CI tools:** release-please in `release.yml` and Claude Code
+     in `ci.yml`. Keep the ruff pin in `pyproject.toml` and its pre-commit
+     hook in step.
+   - **OpenProject:** the supported range is the last four majors
+     ([docs/versioning.md](docs/versioning.md)). Check whether a new major
+     has shipped, and the newest patch of each major in the test matrix.
+2. **Three questions for each,** answered from the project's own sources:
+   its release notes, its security policy or support table, or
+   [endoflife.date](https://endoflife.date).
+   - **Newer:** what is the newest version, and how far behind are we (patch,
+     minor, major)?
+   - **Supported:** is our version still supported, and until when? Does a
+     security advisory affect it?
+   - **Move:** is there a **need** (end of life within six months, a security
+     fix, another dependency requires it) or an **opportunity** (features,
+     fixes, simpler code, a test shim we could drop)? What would it cost or
+     break?
+3. **Record it in the review issue:** one row per dependency, with ours, the
+   newest, supported until, move (now, next release, later, no) and why.
+   Dependencies with nothing to report can share one line.
+4. **Act on it.**
+   - A **need** becomes an issue in the next release milestone.
+   - An **opportunity** becomes an issue: in a release milestone, or in the
+     backlog.
+   - A move that changes what users see follows
+     [docs/versioning.md](docs/versioning.md): raising a dependency's minimum
+     is fine in a minor release. Dropping an OpenProject or Python version
+     follows their own rules.
+   - Close the review issue when every move has an issue, linked from it.
+
+Patch and minor updates within the allowed ranges need no review. Refresh
+them with `uv lock --upgrade` whenever convenient, in their own pull request.
+
 ## Compatibility rules for API work
 
 The full policy is [docs/versioning.md](docs/versioning.md). In short:

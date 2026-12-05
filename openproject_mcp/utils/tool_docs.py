@@ -17,27 +17,40 @@ from pathlib import Path
 from typing import Any
 
 from openproject_mcp.instructions import INSTRUCTIONS
+from openproject_mcp.registry import EXPERIMENTAL
 
 OUTPUT = Path(__file__).resolve().parent.parent.parent / "docs" / "tools.md"
 
-# Module -> section title, in display order.
-SECTIONS = {
-    "connection": "Connection and permissions",
-    "projects": "Projects",
-    "work_packages": "Work packages",
-    "hierarchy": "Work package hierarchy",
-    "relations": "Relations",
-    "time_entries": "Time tracking",
-    "users": "Users and roles",
-    "memberships": "Memberships",
-    "versions": "Versions",
-    "news": "News",
-    "attachments": "Attachments",
-    "sprints": "Sprints and backlog (OpenProject 17.3+)",
-}
+# The areas (openproject_mcp/tools) in the order of their sections here; each
+# section's title is its area's. MCP clients list the tools in AREAS order.
+DOCS_ORDER = (
+    "connection",
+    "projects",
+    "work_packages",
+    "hierarchy",
+    "relations",
+    "time_entries",
+    "users",
+    "memberships",
+    "versions",
+    "news",
+    "attachments",
+    "sprints",
+)
 
-# FastMCP tag marking a tool outside semantic versioning (docs/versioning.md, #138).
-EXPERIMENTAL = "experimental"
+
+def sections() -> dict[str, str]:
+    """Area name -> section title, in display order."""
+    from openproject_mcp.tools import AREAS
+
+    titles = {area.name: area.section for area in AREAS}
+    missing = sorted(set(titles) - set(DOCS_ORDER))
+    if missing:
+        raise ValueError(
+            f"add the area(s) to DOCS_ORDER in tool_docs.py: {', '.join(missing)}"
+        )
+    return {name: titles[name] for name in DOCS_ORDER if name in titles}
+
 
 # Docstring sections that describe the Python function rather than the tool.
 _DEV_SECTIONS = re.compile(
@@ -143,11 +156,10 @@ def render(tools: dict[str, Any] | None = None) -> str:
     for tool in tools.values():
         module = tool.fn.__module__.rsplit(".", 1)[-1]
         grouped.setdefault(module, []).append(tool)
-    unknown = sorted(set(grouped) - set(SECTIONS))
+    titles = sections()
+    unknown = sorted(set(grouped) - set(titles))
     if unknown:
-        raise ValueError(
-            f"add a section title for tool module(s): {', '.join(unknown)}"
-        )
+        raise ValueError(f"tools outside every area, in: {', '.join(unknown)}")
 
     lines = [
         "# Tool reference",
@@ -169,7 +181,7 @@ def render(tools: dict[str, Any] | None = None) -> str:
         "",
         "- [Server instructions](#server-instructions)",
     ]
-    for module, title in SECTIONS.items():
+    for module, title in titles.items():
         if module in grouped:
             anchor = re.sub(r"[^a-z0-9 -]", "", title.lower()).replace(" ", "-")
             lines.append(f"- [{title}](#{anchor}) ({len(grouped[module])})")
@@ -187,7 +199,7 @@ def render(tools: dict[str, Any] | None = None) -> str:
         "```",
         "",
     ]
-    for module, title in SECTIONS.items():
+    for module, title in titles.items():
         if module not in grouped:
             continue
         lines += [f"## {title}", ""]

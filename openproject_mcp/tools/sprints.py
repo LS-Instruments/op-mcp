@@ -11,8 +11,9 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import BeforeValidator, Field
 
 from openproject_mcp import compat
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import READ_ONLY, IdList
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import UNAVAILABLE, failure, invalid_input, tool_error
@@ -22,6 +23,8 @@ from openproject_mcp.utils.paging import (
     pagination_footer,
     truncation_warning,
 )
+
+AREA = Area("sprints", "Sprints and backlog (OpenProject 17.3+)")
 
 SprintStatus = Literal["in_planning", "active", "completed"]
 _STATUS_ICONS = {"in_planning": "📋", "active": "🟢", "completed": "✅"}
@@ -108,7 +111,7 @@ async def _all_sprints(client: Any, project_id: int | None) -> dict[str, Any]:
     }
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_sprints(
     project_id: Annotated[
         int | None,
@@ -222,7 +225,7 @@ async def list_sprints(
         raise tool_error(e, f"Failed to list sprints: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_sprint(
     sprint_id: Annotated[int, Field(gt=0, description="Sprint ID (see list_sprints).")],
 ) -> str:
@@ -253,7 +256,7 @@ async def get_sprint(
         raise tool_error(e, f"Failed to get sprint #{sprint_id}: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_sprint_work_packages(
     sprint_id: Annotated[int, Field(gt=0, description="Sprint ID (see list_sprints).")],
     project_id: Annotated[
@@ -329,7 +332,7 @@ async def list_sprint_work_packages(
         raise tool_error(e, f"Failed to list sprint work packages: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_backlog_work_packages(
     project_id: Annotated[
         int,

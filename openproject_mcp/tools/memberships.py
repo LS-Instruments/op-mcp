@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -12,7 +13,7 @@ from openproject_mcp.params import (
     NonEmptyIdList,
     RequiredIdList,
 )
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     failure,
@@ -21,6 +22,8 @@ from openproject_mcp.tool_errors import (
 )
 from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
+
+AREA = Area("memberships", "Memberships")
 
 
 def _format_membership(member: Mapping[str, Any]) -> str:
@@ -50,7 +53,7 @@ def _format_membership(member: Mapping[str, Any]) -> str:
     return text + "\n"
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_memberships(
     project_id: Annotated[
         int | None,
@@ -98,7 +101,7 @@ async def list_memberships(
         raise tool_error(e, f"Failed to list memberships: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_membership(
     membership_id: Annotated[
         int, Field(gt=0, description="Membership ID (see list_memberships)")
@@ -141,7 +144,7 @@ async def get_membership(
         raise tool_error(e, f"Failed to get membership: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def create_membership(
     project_id: Annotated[
         int, Field(description="ID of the project to add the member to", gt=0)
@@ -225,7 +228,7 @@ async def create_membership(
         raise tool_error(e, f"Failed to create membership: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@AREA.tool(annotations=None)
 async def update_membership(
     membership_id: Annotated[
         int,
@@ -279,7 +282,7 @@ async def update_membership(
         raise tool_error(e, f"Failed to update membership: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE)
 async def delete_membership(
     membership_id: Annotated[
         int,

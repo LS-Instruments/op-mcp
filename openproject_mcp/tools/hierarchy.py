@@ -4,16 +4,19 @@ from typing import Annotated
 
 from pydantic import Field
 
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.formatting import (
     format_work_package_list,
 )
 from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
+AREA = Area("hierarchy", "Work package hierarchy")
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+
+@AREA.tool(annotations=READ_ONLY)
 async def list_work_package_children(
     work_package_id: Annotated[
         int, Field(gt=0, description="ID of the parent work package")

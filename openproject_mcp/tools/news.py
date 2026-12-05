@@ -4,8 +4,9 @@ from typing import Annotated
 
 from pydantic import Field
 
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.services import news as news_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -19,8 +20,10 @@ from openproject_mcp.utils.formatting import (
 )
 from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
+AREA = Area("news", "News")
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+
+@AREA.tool(annotations=READ_ONLY)
 async def list_news(
     project_id: Annotated[
         int | None,
@@ -82,7 +85,7 @@ async def list_news(
         raise tool_error(e, f"Failed to list news: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def create_news(
     project_id: Annotated[
         int, Field(description="ID of the project to publish the news in", gt=0)
@@ -139,7 +142,7 @@ async def create_news(
         raise tool_error(e, f"Failed to create news: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_news(
     news_id: Annotated[int, Field(gt=0, description="News ID (see list_news)")],
 ) -> str:
@@ -157,7 +160,7 @@ async def get_news(
         raise tool_error(e, f"Failed to get news entry: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@AREA.tool(annotations=None)
 async def update_news(
     news_id: Annotated[
         int, Field(description="ID of the news entry to update (see list_news)", gt=0)
@@ -210,7 +213,7 @@ async def update_news(
         raise tool_error(e, f"Failed to update news: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE)
 async def delete_news(
     news_id: Annotated[
         int, Field(gt=0, description="ID of the news entry to delete (see list_news)")

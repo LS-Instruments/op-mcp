@@ -14,6 +14,7 @@ from fastmcp import Client
 
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectAPIError, normalize_collection
+from openproject_mcp.tools import AREAS
 
 FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures" / "17"
 
@@ -200,7 +201,7 @@ async def test_create_membership_with_empty_roles_is_rejected_over_mcp(recorded)
 
 
 async def test_tools_are_listed_in_module_order():
-    """Clients see the tools grouped by area, in server.TOOL_MODULES order (#46)."""
+    """Clients see the tools grouped by area, in AREAS order (#46)."""
     module_of = {
         tool.name: tool.fn.__module__.rsplit(".", 1)[-1]
         for tool in await server.mcp.list_tools()
@@ -211,5 +212,5 @@ async def test_tools_are_listed_in_module_order():
     for name in listed[1:]:
         if module_of[name] != order[-1]:
             order.append(module_of[name])
-    assert order == list(server.TOOL_MODULES)
+    assert order == [area.name for area in AREAS]
     assert listed[0] == "test_connection"

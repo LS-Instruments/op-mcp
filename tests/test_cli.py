@@ -5,6 +5,7 @@ server, or load it by file path, in a subprocess.
 """
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
@@ -174,16 +175,14 @@ def test_old_entry_scripts_are_gone():
 
 def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
     """Some runners load the entry point by file path
-    (`openproject_mcp/server.py:mcp`), as a second module: it must still serve
-    the instance the tools are registered on, not an empty server."""
+    (`openproject_mcp/server.py:mcp`), as a second module: its server must
+    list the same tools, in the same order, as the package's."""
     probe = (
-        "import asyncio, importlib.util, sys\n"
+        "import asyncio, importlib.util, json, sys\n"
         "spec = importlib.util.spec_from_file_location('loaded_by_path', sys.argv[1])\n"
         "module = importlib.util.module_from_spec(spec)\n"
         "spec.loader.exec_module(module)\n"
-        "import openproject_mcp.server as package\n"
-        "assert module.mcp is package.mcp\n"
-        "print(len(asyncio.run(module.mcp.list_tools())))\n"
+        "print(json.dumps([t.name for t in asyncio.run(module.mcp.list_tools())]))\n"
     )
     env = {
         "PATH": os.environ.get("PATH", ""),
@@ -199,7 +198,8 @@ def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    assert int(result.stdout.strip()) == len(asyncio.run(server.mcp.list_tools()))
+    listed = json.loads(result.stdout.strip().splitlines()[-1])
+    assert listed == [t.name for t in asyncio.run(server.mcp.list_tools())]
 
 
 @pytest.mark.parametrize("mode", ["auto", "legacy"])

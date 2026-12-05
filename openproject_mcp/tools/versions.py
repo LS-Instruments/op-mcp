@@ -5,13 +5,16 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from openproject_mcp import compat
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import ADDITIVE, READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.formatting import format_success
 
+AREA = Area("versions", "Versions")
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+
+@AREA.tool(annotations=READ_ONLY)
 async def list_versions(
     project_id: Annotated[
         int, Field(gt=0, description="Project ID (see list_projects)")
@@ -64,7 +67,7 @@ async def list_versions(
         raise tool_error(e, f"Failed to list versions: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def create_version(
     project_id: Annotated[
         int,

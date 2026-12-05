@@ -2,11 +2,14 @@
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
 from openproject_mcp.tool_errors import OPENPROJECT_ERROR, failure, tool_error
 from openproject_mcp.utils.formatting import yes_no
+
+AREA = Area("connection", "Connection and permissions")
 
 
 async def _system_user_line(client: OpenProjectClient) -> str:
@@ -24,7 +27,7 @@ async def _system_user_line(client: OpenProjectClient) -> str:
     return ""
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def test_connection() -> str:
     """Test the connection to the OpenProject API.
 
@@ -59,7 +62,7 @@ async def test_connection() -> str:
         raise tool_error(e, f"Connection test failed: {e}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def check_permissions() -> str:
     """Show who the API key belongs to: user ID, name, email, login, status,
     and whether the user is an admin.

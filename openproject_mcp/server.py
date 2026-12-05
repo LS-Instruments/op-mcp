@@ -1,16 +1,13 @@
 """
 OpenProject MCP Server - FastMCP Implementation
 
-Main server file that initializes FastMCP and registers all tools.
+Main server file: the FastMCP server, with the tools of every area.
 """
 
-import importlib
-import inspect
 import logging
 import os
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, TypeVar
 
 from fastmcp import FastMCP
 
@@ -24,6 +21,7 @@ from openproject_mcp.settings import (
     load_env_file_into_environ,
 )
 from openproject_mcp.tool_errors import ErrorCategories
+from openproject_mcp.tools import AREAS
 from openproject_mcp.version import __version__
 
 # The settings file into the environment (real variables win), for the
@@ -39,8 +37,6 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
-
-F = TypeVar("F", bound=Callable[..., Any])
 
 # The OpenProject client used by all tools. Not created at import: get_client()
 # builds it from the settings on first use (normally at server startup, see
@@ -107,70 +103,13 @@ mcp = FastMCP(
     lifespan=_lifespan,
     # Client keys on the HTTP endpoints, whoever serves the object (#133).
     auth=server_auth(),
+    # The tools, one provider per area, in the order clients list them
+    # (openproject_mcp/tools/__init__.py).
+    providers=[area.provider() for area in AREAS],
+    # Failures outside a tool body get their category too: arguments the
+    # schema rejects are "Invalid input: ..." (#148).
+    middleware=[ErrorCategories()],
 )
-
-_register_tool = mcp.tool
-
-
-def _tool_with_full_description(**options: Any) -> Callable[[F], F]:
-    """``@mcp.tool(...)``, with the tool's whole docstring as its description.
-
-    fastmcp 4 ends a description at the first docstring section (``Example:``,
-    ``Note:``, ...), which would cut what op-mcp's descriptions tell the model:
-    examples, units, what to call next (#262). The tool modules call it as
-    ``@mcp.tool(...)``, with keyword arguments only.
-    """
-
-    def register(fn: F) -> F:
-        _register_tool(description=inspect.getdoc(fn), **options)(fn)
-        return fn
-
-    return register
-
-
-mcp.tool = _tool_with_full_description  # type: ignore[method-assign,assignment]
-
-# Failures outside a tool body get their category too: arguments the schema
-# rejects are "Invalid input: ..." (#148).
-mcp.add_middleware(ErrorCategories())
 
 # GET /health on the HTTP transport (the Docker HEALTHCHECK); see health.py.
 mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)(health)
-
-
-# Importing a tool module registers its tools (the @mcp.tool decorators), and
-# MCP clients list the tools in registration order: most-used areas first.
-# Imported by name, so import sorting can't reorder them. docs/tools.md lists
-# the tools; sprints need OpenProject 17.3+.
-TOOL_MODULES = (
-    "connection",
-    "work_packages",
-    "projects",
-    "users",
-    "memberships",
-    "hierarchy",
-    "relations",
-    "time_entries",
-    "versions",
-    "news",
-    "attachments",
-    "sprints",
-)
-
-logger.info("Loading tool modules...")
-
-try:
-    for _module in TOOL_MODULES:
-        importlib.import_module(f"openproject_mcp.tools.{_module}")
-
-    logger.info("✅ All tool modules loaded successfully")
-except ImportError as e:
-    logger.warning(f"⚠️  Some tool modules failed to import: {e}")
-    raise
-
-# Loaded by file path rather than imported (as `openproject_mcp/server.py:mcp`,
-# the form some runners use for the entry point), this file runs as a second
-# module with its own, empty `mcp`: the tool modules above register on the
-# package's instance. Serve that one, rather than a server with no tools.
-if __name__ != "openproject_mcp.server":
-    mcp = importlib.import_module("openproject_mcp.server").mcp

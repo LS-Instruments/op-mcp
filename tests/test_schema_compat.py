@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -448,3 +449,19 @@ def test_without_a_release_tag_the_check_cant_run(tmp_path, capsys):
     _commit(tmp_path, "chore: first")
     assert schema_compat.main([], cwd=tmp_path) == 2
     assert "no release tag" in capsys.readouterr().err
+
+
+# --- CI -----------------------------------------------------------------------
+
+
+def test_ci_runs_the_check_on_pull_requests_with_the_history():
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    )
+    steps = workflow["jobs"]["lint"]["steps"]
+    checkout = steps[0]
+    assert checkout["with"]["fetch-depth"] == 0
+    assert checkout["with"]["persist-credentials"] is False
+    (step,) = [s for s in steps if "scripts/schema_compat.py" in s.get("run", "")]
+    assert step["if"] == "github.event_name == 'pull_request'"
+    assert "--base" in step["run"]

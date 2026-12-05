@@ -22,8 +22,8 @@ classifiers = [
 
 dependencies = [
     # What openproject_mcp imports, each with the floor and cap of ADR 0001
-    # (section 2, decisions 7 and 11). Every cap is reviewed in #278; #290
-    # adds a nightly canary that tries the release past each one.
+    # (section 2, decisions 7 and 11). Every cap is reviewed in #278; the
+    # Canaries workflow (#290) tries the release past each one nightly.
     "fastmcp>=4.2.7,<5",  # cap: #278
     "mcp>=2.3,<3",  # imported directly (auth.py, params.py, tool_errors.py); cap: #278
     "aiohttp>=3.14.4,<4",  # cap: #278

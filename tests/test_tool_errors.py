@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from fastmcp import Client
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp import tool_errors as te
 from openproject_mcp.api.errors import (
@@ -112,16 +113,118 @@ async def test_arguments_the_schema_rejects_are_invalid_input(arguments, expecte
     assert result.content[0].text.startswith(expected), result.content[0].text
 
 
-async def test_schema_errors_pass_other_validation_errors_through():
-    """Only fastmcp's wrapper around pydantic's argument errors becomes
-    "Invalid input"; another ValidationError keeps its own text (#262)."""
+def _raised_from(error: BaseException, cause: BaseException) -> BaseException:
+    """``error``, raised from ``cause`` (as ``raise error from cause`` sets it)."""
+    try:
+        raise error from cause
+    except BaseException as raised:
+        return raised
+
+
+@pytest.mark.parametrize(
+    ("category", "level"),
+    [(category, "DEBUG") for category in te.CATEGORIES if category != te.INTERNAL_ERROR]
+    + [(te.INTERNAL_ERROR, "ERROR")],
+)
+def test_an_op_error_carries_its_category_and_log_level(category, level):
+    """fastmcp logs a failed call at the error's level: only an internal error
+    is a fault of the server (#262)."""
+    import logging
+
+    error = te.failure(category, "Failed to do it: details")
+    assert isinstance(error, te.OpError)
+    assert isinstance(error, ToolError)
+    assert str(error) == f"{category}: Failed to do it: details"
+    assert error.category == category
+    assert logging.getLevelName(error.log_level) == level
+
+
+def test_to_tool_error_categorises_the_exception_the_tool_raised():
+    error = te.to_tool_error(OpenProjectAPIError(404, "gone"), "Failed to get it")
+    assert str(error) == "Not found: Failed to get it: gone"
+    assert str(te.to_tool_error(KeyError("x"))) == "Internal error: 'x'"
+    assert str(te.to_tool_error(RuntimeError())) == "Internal error: RuntimeError"
+
+
+def test_to_tool_error_passes_an_op_error_unchanged():
+    original = te.invalid_input("page_size must be between 1 and 100")
+    assert te.to_tool_error(original, "Failed to list") is original
+
+
+def test_to_tool_error_uses_the_raised_error_not_its_deepest_cause():
+    """transport.py raises TransportError from the TimeoutError or aiohttp
+    error underneath: that is a connection failure, not an internal error."""
+    raised = _raised_from(TransportError("Network error: TimeoutError"), TimeoutError())
+    error = te.to_tool_error(raised, "Failed to get work package")
+    assert str(error) == (
+        "Connection failed: Failed to get work package: Network error: TimeoutError"
+    )
+
+
+def test_to_tool_error_looks_under_fastmcps_wrappers_only():
+    """fastmcp wraps what a tool raises in a plain ToolError ("Error calling
+    tool ...") or, for a pydantic error from its body, a _ToolBodyError; the
+    category is the wrapped exception's, and an OpError inside survives."""
+    from fastmcp.tools.function_tool import _ToolBodyError
+
+    timeout = _raised_from(TransportError("timed out"), TimeoutError())
+    wrapped = _raised_from(ToolError("Error calling tool 'x': timed out"), timeout)
+    assert str(te.to_tool_error(wrapped)) == "Connection failed: timed out"
+
+    original = te.failure(te.CONFLICT, "stale")
+    assert (
+        te.to_tool_error(_raised_from(ToolError("Error calling tool"), original))
+        is original
+    )
+
+    body = _raised_from(_ToolBodyError("bad"), ValueError("bad"))
+    assert str(te.to_tool_error(body)) == "Invalid input: bad"
+    # A ToolError without a cause is the tool's own: not unwrapped.
+    assert te.to_tool_error(ToolError("plain")).category == te.INTERNAL_ERROR
+
+
+async def _middleware_raises(error: BaseException) -> BaseException:
+    async def call_next(context):
+        raise error
+
+    with pytest.raises(BaseException) as caught:
+        await te.ErrorCategories().on_call_tool(None, call_next)
+    return caught.value
+
+
+async def test_error_categories_pass_op_errors_unknown_tools_and_mcp_errors():
+    from fastmcp.exceptions import NotFoundError
+    from mcp.shared.exceptions import MCPError
+
+    for error in (
+        te.failure(te.NOT_FOUND, "gone"),
+        NotFoundError("Unknown tool: 'nope'"),
+        MCPError(code=-32021, message="missing capability"),
+    ):
+        assert await _middleware_raises(error) is error
+
+
+async def test_error_categories_map_what_fails_around_a_tool():
+    """A dependency that can't be resolved, or any error that reaches the
+    middleware unmapped, gets the category of the exception the tool raised."""
     from fastmcp.exceptions import ValidationError
 
-    async def call_next(context):
-        raise ValidationError("not about the arguments")
+    unresolved = _raised_from(
+        ToolError("Error calling tool 'x'"),
+        RuntimeError("Failed to resolve dependency 'client' for x"),
+    )
+    error = await _middleware_raises(unresolved)
+    assert isinstance(error, te.OpError)
+    assert str(error) == "Internal error: Failed to resolve dependency 'client' for x"
 
-    with pytest.raises(ValidationError, match="not about the arguments"):
-        await te.SchemaErrors().on_call_tool(None, call_next)
+    timeout = _raised_from(TransportError("timed out"), TimeoutError())
+    error = await _middleware_raises(_raised_from(ToolError("Error calling"), timeout))
+    assert str(error) == "Connection failed: timed out"
+
+    # Only fastmcp's wrapper around pydantic's argument errors is "Invalid
+    # input"; another ValidationError is not about the arguments (#262).
+    error = await _middleware_raises(ValidationError("not about the arguments"))
+    assert str(error) == "Internal error: not about the arguments"
 
 
 async def test_descriptions_keep_the_sections_of_the_docstring():

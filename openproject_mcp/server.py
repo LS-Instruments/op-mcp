@@ -23,7 +23,7 @@ from openproject_mcp.settings import (
     get_settings,
     load_env_file_into_environ,
 )
-from openproject_mcp.tool_errors import SchemaErrors
+from openproject_mcp.tool_errors import ErrorCategories
 from openproject_mcp.version import __version__
 
 # The settings file into the environment (real variables win), for the
@@ -130,8 +130,9 @@ def _tool_with_full_description(**options: Any) -> Callable[[F], F]:
 
 mcp.tool = _tool_with_full_description  # type: ignore[method-assign,assignment]
 
-# Arguments rejected by a tool's schema are reported as "Invalid input: ..." (#148).
-mcp.add_middleware(SchemaErrors())
+# Failures outside a tool body get their category too: arguments the schema
+# rejects are "Invalid input: ..." (#148).
+mcp.add_middleware(ErrorCategories())
 
 # GET /health on the HTTP transport (the Docker HEALTHCHECK); see health.py.
 mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)(health)

@@ -1,6 +1,6 @@
 """Differences between the supported OpenProject versions (docs/versioning.md).
 
-Supported: the last four major versions (14-17 as of 2026-12). Differences are
+Supported: the last four major versions (15-18 as of 2026-12). Differences are
 handled here, by feature detection with fallback rather than version-number
 checks: try the current API form first and fall back when the server rejects
 it. Which variant a server accepts is remembered per client, so the fallback
@@ -13,8 +13,8 @@ clear message when the server is known not to offer them: from the version
 
 Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
 - Time entries per work package: 16+ filter through the polymorphic
-  ``entity_type``/``entity_id`` filters; 14 and 15 only know ``work_package``
-  (they answer 422 "Entity filter does not exist").
+  ``entity_type``/``entity_id`` filters; 15 only knows ``work_package``
+  (it answers 422 "Entity filter does not exist").
 """
 
 import contextlib

@@ -25,7 +25,9 @@ from openproject_mcp.tools import users
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"
 CONTRACT = Path(__file__).parent / "contract" / "fixtures"
-MAJORS = ["14", "15", "16", "17"]
+# The supported majors with recorded fixtures (tests/contract/test_contract.py
+# checks they are the supported range).
+MAJORS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)
 
 
 def contract_body(major, name):

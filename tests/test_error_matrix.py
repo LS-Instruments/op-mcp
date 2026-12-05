@@ -1,0 +1,146 @@
+"""Every failure category, as an MCP client receives it (#139, #262, #274).
+
+One call per category through an in-memory MCP session: the error result
+(``isError``), the category that starts its first line, the level fastmcp logs
+it at (only an internal error is a fault of the server, logged at ERROR), and
+the same text whether or not the server masks error details. Also the
+failures that happen before a tool runs: an unknown tool, arguments the
+schema rejects.
+"""
+
+import logging
+
+import pytest
+
+from openproject_mcp import tool_errors as te
+from openproject_mcp.api.errors import (
+    FeatureUnavailable,
+    OpenProjectAPIError,
+    TransportError,
+)
+
+
+def _transport_error_from_timeout() -> TransportError:
+    """As api/transport.py raises it: a TransportError whose cause is the
+    TimeoutError (or aiohttp error) underneath."""
+    try:
+        try:
+            raise TimeoutError()
+        except TimeoutError as timeout:
+            raise TransportError("Network error: TimeoutError") from timeout
+    except TransportError as error:
+        return error
+
+
+class _Failing:
+    """An OpenProject client whose get_work_package raises ``error``."""
+
+    def __init__(self, error: BaseException):
+        self.error = error
+
+    async def aclose(self) -> None:
+        pass
+
+    async def get_work_package(self, *args, **kwargs):
+        raise self.error
+
+
+CASES = [
+    (OpenProjectAPIError(422, "Subject can't be blank."), te.INVALID_INPUT),
+    (
+        OpenProjectAPIError(404, "The requested resource could not be found."),
+        te.NOT_FOUND,
+    ),
+    (OpenProjectAPIError(403, "You are not authorized."), te.ACCESS_DENIED),
+    (OpenProjectAPIError(409, "Outdated lock version."), te.CONFLICT),
+    (FeatureUnavailable("sprints need OpenProject 17.3 or later"), te.UNAVAILABLE),
+    (TransportError("Network error: connection refused"), te.CONNECTION_FAILED),
+    (_transport_error_from_timeout(), te.CONNECTION_FAILED),
+    (OpenProjectAPIError(500, "Internal server error."), te.SERVER_ERROR),
+    (OpenProjectAPIError(418, "I'm a teapot."), te.OPENPROJECT_ERROR),
+    (KeyError("a bug"), te.INTERNAL_ERROR),
+]
+
+
+@pytest.fixture
+def fastmcp_records():
+    """The records fastmcp logs, at every level."""
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logger = logging.getLogger("fastmcp")
+    old_level = logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    yield records
+    logger.removeHandler(handler)
+    logger.setLevel(old_level)
+
+
+def _faults(records: list[logging.LogRecord]) -> list[logging.LogRecord]:
+    return [r for r in records if r.levelno >= logging.ERROR]
+
+
+def test_every_category_is_covered():
+    assert {category for _, category in CASES} == set(te.CATEGORIES)
+
+
+@pytest.mark.parametrize("mask_error_details", [False, True])
+@pytest.mark.parametrize(
+    ("error", "category"), CASES, ids=[f"{c}-{type(e).__name__}" for e, c in CASES]
+)
+async def test_each_category_reaches_the_client(
+    call_tool, fastmcp_records, error, category, mask_error_details
+):
+    result = await call_tool(
+        "get_work_package",
+        {"work_package_id": 42},
+        _Failing(error),
+        mask_error_details=mask_error_details,
+    )
+    assert result.is_error
+    text = result.content[0].text
+    assert text.startswith(f"{category}: Failed to get work package #42: "), text
+    calls = [r for r in fastmcp_records if "Error calling tool" in r.getMessage()]
+    expected = "ERROR" if category == te.INTERNAL_ERROR else "DEBUG"
+    assert [r.levelname for r in calls] == [expected]
+    assert all(not r.exc_info for r in calls)
+    assert len(_faults(fastmcp_records)) == (category == te.INTERNAL_ERROR)
+
+
+async def test_a_timeout_is_a_connection_failure(call_tool, fastmcp_records):
+    """The category comes from the error the tool raised, not from the deepest
+    cause: a TransportError raised from a TimeoutError is "Connection failed",
+    not "Internal error", and not logged as a fault (#274)."""
+    result = await call_tool(
+        "get_work_package",
+        {"work_package_id": 7},
+        _Failing(_transport_error_from_timeout()),
+    )
+    assert result.is_error
+    assert result.content[0].text.startswith("Connection failed: "), result.content
+    assert _faults(fastmcp_records) == []
+
+
+@pytest.mark.parametrize("mask_error_details", [False, True])
+async def test_an_unknown_tool_is_an_error_result(
+    call_tool, fastmcp_records, mask_error_details
+):
+    result = await call_tool("no_such_tool", mask_error_details=mask_error_details)
+    assert result.is_error
+    assert result.content[0].text == "Unknown tool: 'no_such_tool'"
+    assert _faults(fastmcp_records) == []
+
+
+@pytest.mark.parametrize("mask_error_details", [False, True])
+async def test_arguments_the_schema_rejects_are_invalid_input(
+    call_tool, fastmcp_records, mask_error_details
+):
+    result = await call_tool(
+        "get_work_package",
+        {"work_package_id": "x"},
+        mask_error_details=mask_error_details,
+    )
+    assert result.is_error
+    assert result.content[0].text.startswith("Invalid input: work_package_id: ")
+    assert _faults(fastmcp_records) == []

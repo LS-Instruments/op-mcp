@@ -15,16 +15,25 @@ fixture, which needs one of:
   ``OPENPROJECT_TEST_TYPE_ID``) and real credentials: a live instance.
 
 Without either they are skipped, so the default run stays network-free.
+
+Tests that go through the MCP protocol use ``mcp_session`` or ``call_tool``
+(below): an in-memory MCP client on op-mcp's server, with a fake OpenProject
+client behind it.
 """
 
 import inspect
 import os
 import types
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
+from typing import Any
 
 import aiohttp
 import aioresponses.core
 import pytest
+from fastmcp import Client
+from fastmcp.client.client import CallToolResult
 
 import openproject_mcp.server as server
 
@@ -76,6 +85,70 @@ class _NoNetworkClient:
 
 
 server.set_client(_NoNetworkClient())
+
+
+# --- MCP sessions -----------------------------------------------------------------
+
+McpSession = Callable[..., AbstractAsyncContextManager[Client]]
+CallTool = Callable[..., Awaitable[CallToolResult]]
+
+
+@pytest.fixture
+def mcp_era() -> str:
+    """The protocol era the in-memory client negotiates: "auto" (the current
+    one). #276 parametrises this fixture, so every test that uses
+    ``mcp_session`` or ``call_tool`` runs in each era."""
+    return "auto"
+
+
+@pytest.fixture
+def mcp_session(mcp_era, monkeypatch) -> McpSession:
+    """Open an in-memory MCP session on op-mcp's server:
+
+        async with mcp_session(fake) as client:
+            result = await client.call_tool("get_work_package", {...})
+
+    ``fake`` stands in for the OpenProject client (default: the guard, which
+    fails the test if a tool uses it). ``mask_error_details`` sets the
+    server's FastMCP option for the session.
+    """
+
+    @asynccontextmanager
+    async def session(
+        openproject: Any = None, *, mask_error_details: bool = False
+    ) -> AsyncIterator[Client]:
+        app = server.mcp
+        monkeypatch.setattr(
+            server,
+            "_client",
+            openproject if openproject is not None else _NoNetworkClient(),
+        )
+        monkeypatch.setattr(app, "_mask_error_details", mask_error_details)
+        async with Client(app, mode=mcp_era) as client:
+            yield client
+
+    return session
+
+
+@pytest.fixture
+def call_tool(mcp_session) -> CallTool:
+    """Call one tool over MCP in a fresh session and return the result, an
+    error result included (``raise_on_error=False``):
+
+        result = await call_tool("get_work_package", {"work_package_id": 1}, fake)
+    """
+
+    async def call(
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        openproject: Any = None,
+        **options: Any,
+    ) -> CallToolResult:
+        async with mcp_session(openproject, **options) as client:
+            return await client.call_tool(name, arguments or {}, raise_on_error=False)
+
+    return call
+
 
 DOCKER = os.getenv("OPENPROJECT_DOCKER") == "1"
 LIVE = os.getenv("OPENPROJECT_SMOKE") == "1" and bool(

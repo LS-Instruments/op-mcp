@@ -174,7 +174,7 @@ async def test_milestone_date_is_shown_by_get_list_and_create(
         "milestone", type_id=milestone_type, start_date="2026-12-21"
     )
     stored = await _read(ms)
-    # OpenProject (14-17) stores a milestone's one date in "date".
+    # OpenProject (15-18) stores a milestone's one date in "date".
     assert stored.get("date") == "2026-12-21", stored
     assert "startDate" not in stored and "dueDate" not in stored
 
@@ -243,7 +243,7 @@ async def test_milestone_update_needs_both_dates_on_the_same_day(
         "milestone update", type_id=milestone_type, due_date="2026-12-21"
     )
 
-    # One date alone is rejected (14-17: only a type change unifies the dates);
+    # One date alone is rejected (15-18: only a type change unifies the dates);
     # the error says why.
     with pytest.raises(ToolError) as caught:
         await update_work_package(work_package_id=ms, start_date="2026-12-29")
@@ -274,7 +274,7 @@ async def test_create_flags_dates_a_new_child_gets_from_its_parent(new_wp):
 
     start, due = child_wp.get("startDate"), child_wp.get("dueDate")
     if parent_wp.get("startDate") or parent_wp.get("dueDate"):
-        # The parent took its child's dates; OpenProject (14-17) gives a new
+        # The parent took its child's dates; OpenProject (15-18) gives a new
         # child without dates the parent's dates.
         assert (start, due) == (parent_wp.get("startDate"), parent_wp.get("dueDate"))
     if start or due:

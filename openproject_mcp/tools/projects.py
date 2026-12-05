@@ -95,7 +95,7 @@ def _parent_label(project: Mapping[str, Any]) -> str:
     """The parent project as "<name> (#id)", or what to say instead (#178).
 
     The parent link has no href for a top-level project; for a parent the
-    API key can't see, OpenProject (14-17) sends an "undisclosed" URN.
+    API key can't see, OpenProject (15-17; 18 not checked) sends an "undisclosed" URN.
     """
     link = project.get("_links", {}).get("parent") or {}
     href = link.get("href")

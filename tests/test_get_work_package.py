@@ -222,7 +222,7 @@ def test_list_entries_show_progress(done, line):
 
 
 def test_list_entry_without_progress_says_not_set():
-    """A row without percentageDone (OpenProject 14-17 always send it, null
+    """A row without percentageDone (OpenProject 15-18 always send it, null
     when unset) still gets the line, like every other entry."""
     text = format_work_package_list([{"id": 1, "subject": "S"}])
     assert "  Progress: not set\n" in text

@@ -13,7 +13,7 @@ from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.formatting import yes_no
 from openproject_mcp.utils.paging import truncation_warning
 
-# The user statuses OpenProject's users filter accepts (14-17).
+# The user statuses OpenProject's users filter accepts (15-17; 18 not checked).
 UserStatus = Literal["active", "registered", "locked", "invited"]
 
 
@@ -120,7 +120,7 @@ def _ids(collection: dict[str, Any]) -> set[Any]:
 async def _role_kinds(client: OpenProjectClient) -> dict[Any, str] | None:
     """Each role's kind by ID, from the roles collection's filters.
 
-    The role resources carry no type or built-in flag on 14-17, but the
+    The role resources carry no type or built-in flag on 15-18, but the
     collection filters "grantable" and "unit" tell them apart. None when those
     requests fail (a server that rejects the filters, a timeout), so the caller
     shows the roles unmarked rather than failing.

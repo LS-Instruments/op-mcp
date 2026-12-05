@@ -907,7 +907,7 @@ async def update_work_package(
             )
         except ValidationError as exc:
             # The 422 carries the stable v3 error identifier and the API attribute
-            # (checked on OpenProject 14-17), not just a localizable message.
+            # (checked on OpenProject 15-18), not just a localizable message.
             if percentage_done is None or not exc.has(
                 "PropertyIsReadOnly", "percentageDone"
             ):
@@ -1060,7 +1060,7 @@ def _custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
     Besides the plain values and single links ``_link_value`` reads, a
     multi-value field (list, user, version, hierarchy) is a list of links
     under ``_links``, and a long-text field is formattable ({"raw": ...}),
-    as on OpenProject 14-17.
+    as seen on 17.9.8 (15, 16 and 18 not checked).
     """
     link = (wp.get("_links") or {}).get(key)
     if isinstance(link, list):
@@ -1079,7 +1079,7 @@ def _custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
 def _milestone_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
     """What became of start_date/due_date on a milestone, or "" (#174).
 
-    A milestone has one date. On create, OpenProject (14-17) stores the due
+    A milestone has one date. On create, OpenProject (15-18) stores the due
     date, or else the start date, as that date; on update it accepts them
     only as the same day.
     """
@@ -1130,7 +1130,7 @@ def _schedule_mode_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
 
 # The API attributes a rejected milestone date change is reported on: the
 # milestone check names dueDate (not_start_date), the duration check duration
-# (WorkPackages::BaseContract, OpenProject 14-17).
+# (WorkPackages::BaseContract, seen on 14-17; 18 not checked).
 _DATE_ERROR_ATTRIBUTES = frozenset({"startDate", "dueDate", "date", "duration"})
 
 
@@ -1168,7 +1168,7 @@ _CREATE_DEFAULT_LINKS = {
 def _set_on_create(wp: Mapping[str, Any], data: Mapping[str, Any]) -> list[str]:
     """Fields OpenProject filled in on a new work package that the call didn't set.
 
-    E.g. a child created without dates gets its parent's dates (14-17), and a
+    E.g. a child created without dates gets its parent's dates (15-18), and a
     type with a description template fills in the description.
     """
     asked = set(data)

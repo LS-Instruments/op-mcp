@@ -1357,7 +1357,7 @@ async def test_update_echoes_boolean_custom_fields_as_yes_no(monkeypatch):
 
 async def test_update_echoes_long_text_and_multi_value_custom_fields(monkeypatch):
     # A long-text custom field comes back formattable, a multi-value one as
-    # a list of links (OpenProject 14-17; seen on 17.9.8).
+    # a list of links (seen on 17.9.8; 15, 16 and 18 not checked).
     after = _stored(
         customField7={"format": "markdown", "raw": "hello", "html": "<p>hello</p>"},
         _links={

@@ -66,7 +66,7 @@ async def list_time_entries(
 
         if work_package_id:
             # The work package filter differs by OpenProject version (entity_*
-            # on 16+, work_package on 14-15); openproject_mcp/compat.py picks the right one.
+            # on 16+, work_package on 15); openproject_mcp/compat.py picks the right one.
             result = await compat.get_time_entries_for_work_package(
                 client, work_package_id, filters
             )

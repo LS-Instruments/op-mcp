@@ -18,7 +18,7 @@ below them), and ``format_deleted`` lists what was deleted and what was kept,
 with the work packages outside that lost a predecessor or a successor.
 
 Uses the same version-independent queries as services/rescheduling.py, and
-compat for the time entry filter (it differs between 14-15 and 16+).
+compat for the time entry filter (it differs between 15 and 16+).
 """
 
 import logging
@@ -124,7 +124,7 @@ def _project(wp: Mapping[str, Any]) -> str | None:
 
 def _entry_work_package(entry: Mapping[str, Any]) -> int | None:
     links = entry.get("_links") or {}
-    for name in ("workPackage", "entity"):  # 14-17; entity on 16+
+    for name in ("workPackage", "entity"):  # 15-17, entity on 16+; 18 not checked
         href = (links.get(name) or {}).get("href")
         if "/work_packages/" in str(href or ""):
             return _href_id(href)

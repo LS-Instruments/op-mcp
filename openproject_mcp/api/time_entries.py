@@ -133,7 +133,7 @@ class TimeEntriesGateway(Transport):
         Time entry activities allowed in a context, from the time entry form.
 
         OpenProject has no activities collection endpoint (``GET
-        /time_entries/activities`` is 404 on 14-17); activities are
+        /time_entries/activities`` isn't in the API spec of 15-18); activities are
         project-scoped and listed as the form's allowed values. The form is a
         dry run: nothing is created.
 

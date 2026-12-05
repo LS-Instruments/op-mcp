@@ -2,7 +2,7 @@
 
 TypedDicts are annotations only, so nothing checks them at runtime. This test
 does: every field a type declares, when present in a response recorded from
-OpenProject 14-17 (tests/contract/fixtures), must hold a value of the declared
+OpenProject 15-18 (tests/contract/fixtures), must hold a value of the declared
 type. A wrong annotation (say, percentageDone declared str) fails here.
 """
 

@@ -161,7 +161,7 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> str 
     """A clear message for a 404 that likely means ``feature`` is missing, else None.
 
     Fallback for when the version is unknown: OpenProject hides ``coreVersion``
-    from non-admin API keys (checked on 14-17, #30), so ``require`` can't
+    from non-admin API keys (checked on 15-18, #30), so ``require`` can't
     decide early for most users. A 404 from a feature endpoint is then
     explained instead of surfacing raw.
     """
@@ -197,7 +197,7 @@ def _time_entry_wp_filters(
             {"entity_type": {"operator": "=", "values": ["WorkPackage"]}},
             {"entity_id": {"operator": "=", "values": values}},
         ]
-    return [{"work_package": {"operator": "=", "values": values}}]  # 14-15
+    return [{"work_package": {"operator": "=", "values": values}}]  # 15
 
 
 async def get_time_entries_for_work_package(

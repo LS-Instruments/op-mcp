@@ -69,7 +69,7 @@ def test_work_package_detail(version):
     assert (
         "**Assignee**: Unassigned" in text
     )  # fresh work package: assignee href null (#77)
-    # A top-level work package: parent href null on 14-17.
+    # A top-level work package: parent href null on 15-18.
     assert "**Parent**: none (top-level, or one you can't see)\n" in text
 
 
@@ -145,7 +145,7 @@ def synthetic_real_user():
 async def test_check_permissions_on_the_system_user(version, monkeypatch):
     """The recorded harness key is OpenProject's built-in System user (#236, #249)."""
     me = load(version, "users_me")["body"]
-    # Not told apart by type: the System user is a plain "User" on 14-17.
+    # Not told apart by type: the System user is a plain "User" on 15-18.
     assert me["_type"] == "User"
     assert me["login"] == ""
 

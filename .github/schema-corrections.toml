@@ -5,22 +5,28 @@
 # violates may be corrected in a patch release, not a major one, when all four
 # conditions of ADR 0003 hold (docs/versioning.md, "Schema corrections"). The
 # check still reports the correction as breaking: an entry here, reviewed like
-# the code, lets it pass without a "!" mark. An entry covers the breaking
-# changes at exactly its tool and field, and only when each of them widens
-# what the field accepts (made nullable, a type widened or added, a value
-# added to an enum or const, an enum or const freed, a bound, format or
-# pattern relaxed or removed) and nothing at the field, or inside it, now
-# accepts less. Every other breaking change still needs a mark.
+# the code, lets it pass without a "!" mark. An entry lists the breaking
+# changes at exactly its tool and field that it was reviewed for, as the check
+# reports them, and each must only widen what the field accepts (made
+# nullable, a type widened or added, a value added to an enum or const, an
+# enum or const freed, a bound, format or pattern relaxed or removed). It
+# passes them only when they are the field's only breaking changes and
+# nothing at the field, or inside it, now accepts less; otherwise it
+# passes nothing. Every other breaking change still needs a mark, including
+# a later widening of the same field: that needs its own evidence and entry.
 #
-# An entry is stale, and fails the check, when nothing at its field breaks the
-# last release's schema: once a release ships the correction, or when there is
-# no such tool or field. An entry for a tool that is experimental in the last
-# release is stale too: experimental tools are outside the contract. Remove a
-# stale entry. tests/test_schema_compat.py checks the format.
+# An entry is stale, and fails the check, when the check doesn't report a
+# change it lists at its field against the last release: once a release ships
+# the correction, or when the entry doesn't name the tool, the field or the
+# change as the check reports them. An entry for a tool that is experimental
+# in the last release is stale too: experimental tools are outside the
+# contract. Remove a stale entry, or correct one that misnames a change.
+# tests/test_schema_compat.py checks the format.
 #
 #   [[correction]]
 #   tool = "list_news"          # the tool, as tools/list names it
 #   field = "items[].title"     # the field, as the check reports it
+#   changes = ["made nullable"] # its breaking changes, as the check reports them
 #   openproject = "16.4.1"      # the OpenProject version that sent the value
 #   issue = 123                 # the GitHub issue with the evidence
 #   reason = "what OpenProject sent, and how the schema widens to accept it"

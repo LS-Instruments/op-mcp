@@ -41,14 +41,18 @@ other; when the base has no snapshot, every breaking change is the branch's.
 
 Schema corrections (ADR 0003, condition 4): an entry in
 .github/schema-corrections.toml (read from the working tree; the file's header
-has the format) names a tool and a field. The breaking changes at exactly
-that field pass without a mark, reported as a schema correction, when each of
-them only widens what the field accepts (WIDENINGS) and the release's schema
-compared with the new one finds nothing the field, or a field inside it, no
-longer accepts. Every other breaking change, at that field or elsewhere, is
-unaffected. An entry is stale, and fails the check, when nothing at its field
-breaks the release's schema (the release has the correction already, or there
-is no such tool or field), or when its tool is experimental in the release.
+has the format) names a tool, a field, and the breaking changes at exactly
+that field it was reviewed for, as the check reports them; each must only
+widen what the field accepts (WIDENINGS). The entry passes those changes
+without a mark, reported as a schema correction, when they are the only
+breaking changes at the field and the release's schema compared with the new
+one finds nothing the field, or a field inside it, no longer accepts;
+otherwise it passes nothing. Every other breaking change, at that field or
+elsewhere, is unaffected. An entry is stale, and fails the check, when a
+change it lists doesn't break the release's schema at its field (the release
+has the correction already, or the entry doesn't name the tool, the field or
+the change as the check reports them), or when its tool is experimental in
+the release.
 
 Exit status: 0 when the check passes, 1 when an unmarked breaking change or a
 stale schema correction is found, 2 when it can't run (no release tag, no
@@ -76,7 +80,9 @@ type Schemas = dict[str, Json | None]
 
 SNAPSHOT = "tests/snapshots/tools_list.json"
 CORRECTIONS = ".github/schema-corrections.toml"
-CORRECTION_KEYS = frozenset({"tool", "field", "openproject", "issue", "reason"})
+CORRECTION_KEYS = frozenset(
+    {"tool", "field", "changes", "openproject", "issue", "reason"}
+)
 OPENPROJECT_VERSION = re.compile(r"^\d+(\.\d+){0,2}$")
 PROJECT_URL = re.compile(r"github\.com[:/]LS-Instruments/op-mcp(\.git)?$", re.I)
 RELEASE_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
@@ -650,12 +656,18 @@ class Correction:
 
     tool: str
     field: str  # as the check reports it, e.g. items[].title
+    changes: tuple[str, ...]  # the field's breaking changes, as it reports them
     openproject: str  # the OpenProject version that sent the value
     issue: int  # the GitHub issue with the evidence
     reason: str
 
     def show(self) -> str:
         return f"{self.tool}: {self.field} (#{self.issue})"
+
+
+def _widens(what: str) -> bool:
+    """Whether a breaking change, by Change.what, only widens its field."""
+    return any(pattern.fullmatch(what) for pattern in WIDENINGS)
 
 
 def load_corrections(read: Reader) -> list[Correction]:
@@ -686,6 +698,24 @@ def load_corrections(read: Reader) -> list[Correction]:
         for key in ("tool", "field", "reason"):
             if not isinstance(entry[key], str) or not entry[key].strip():
                 raise ValueError(f"{where}: {key} must be a non-empty string")
+        changes = entry["changes"]
+        if (
+            not isinstance(changes, list)
+            or not changes
+            or not all(isinstance(c, str) and c.strip() for c in changes)
+        ):
+            raise ValueError(
+                f"{where}: changes must list the field's breaking changes as "
+                'the check reports them, as ["made nullable"]'
+            )
+        for what in changes:
+            if not _widens(what):
+                raise ValueError(
+                    f"{where}: {what!r} is not a widening a schema correction "
+                    "may consist of (ADR 0003, condition 2)"
+                )
+        if len(set(changes)) < len(changes):
+            raise ValueError(f"{where}: changes lists a change twice")
         version = entry["openproject"]
         if not isinstance(version, str) or not OPENPROJECT_VERSION.match(version):
             raise ValueError(
@@ -695,7 +725,12 @@ def load_corrections(read: Reader) -> list[Correction]:
         if type(issue) is not int or issue < 1:
             raise ValueError(f"{where}: issue must be an issue number, as 123")
         correction = Correction(
-            entry["tool"], entry["field"], version, issue, entry["reason"]
+            entry["tool"],
+            entry["field"],
+            tuple(changes),
+            version,
+            issue,
+            entry["reason"],
         )
         if any(
             (c.tool, c.field) == (correction.tool, correction.field)
@@ -711,10 +746,6 @@ def load_corrections(read: Reader) -> list[Correction]:
 def _within(path: str, field: str) -> bool:
     """Whether a path is the field or inside it."""
     return path == field or path.startswith((f"{field}.", f"{field}["))
-
-
-def _widens(change: Change) -> bool:
-    return any(pattern.fullmatch(change.what) for pattern in WIDENINGS)
 
 
 @dataclass(frozen=True)
@@ -750,14 +781,20 @@ def apply_corrections(
             for i, c in enumerate(changes)
             if c.kind is Kind.BREAKING and c.path == entry.field
         ]
-        if not at_field:
+        reported = {changes[i].what for i in at_field}
+        missing = [what for what in entry.changes if what not in reported]
+        if missing:
             why = (
-                "nothing at this field breaks the release's schema: the release "
-                "has the correction already, or there is no such tool or field"
+                f"against the release, the check reports no {'; '.join(missing)} "
+                "at this field: the release has the correction already, or the "
+                "entry doesn't name the tool, the field or the change as the "
+                "check reports them"
             )
             stale.append((entry, why))
             continue
-        others = [changes[i].what for i in at_field if not _widens(changes[i])]
+        others = [
+            changes[i].what for i in at_field if changes[i].what not in entry.changes
+        ]
         # The other way round: what the release's schema accepts that the new
         # one doesn't, at the field or inside it. Both schemas exist, as a
         # field breaks.
@@ -769,7 +806,8 @@ def apply_corrections(
         ]
         if others or narrowed:
             why = (
-                f"not only a widening: {'; '.join(others)}"
+                f"the field changed in more ways than the entry lists: "
+                f"{'; '.join(others)}"
                 if others
                 else "the field also accepts less than in the release (the "
                 f"release's schema against the new one: {'; '.join(narrowed)})"
@@ -950,7 +988,7 @@ def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int
     if corrected.stale:
         say(
             f"\nFailed: {len(corrected.stale)} stale schema correction(s) in "
-            f"{CORRECTIONS} (ADR 0003); remove the entry:"
+            f"{CORRECTIONS} (ADR 0003); remove the entry, or correct it:"
         )
         for entry, why in corrected.stale:
             say(f"  {entry.show()}: {why}")

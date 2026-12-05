@@ -386,9 +386,9 @@ def test_a_missing_snapshot_loads_as_none():
 # --- schema corrections (ADR 0003) --------------------------------------------
 
 
-def correction(field="name", tool="t", issue=7):
+def correction(field="name", tool="t", issue=7, changes=("made nullable",)):
     return schema_compat.Correction(
-        tool, field, "16.4.1", issue, "OpenProject sent null."
+        tool, field, tuple(changes), "16.4.1", issue, "OpenProject sent null."
     )
 
 
@@ -456,9 +456,32 @@ def test_a_correction_passes_a_field_made_nullable_without_a_mark():
     ],
 )
 def test_a_correction_passes_every_kind_of_widening(old, new, what):
-    changes, stale, refused = _corrected(obj(x=old), obj(x=new), correction("x"))
+    changes, stale, refused = _corrected(
+        obj(x=old), obj(x=new), correction("x", changes=[what])
+    )
     assert changes == {("x", "correction", f"{what}: schema correction (ADR 0003, #7)")}
     assert stale == refused == []
+
+
+@pytest.mark.parametrize(
+    ("name", "what"),
+    [
+        ({"type": ["integer", "null"]}, "type changed from string to integer"),
+        ({"type": ["object", "null"]}, "type changed from string to object"),
+    ],
+)
+def test_a_correction_doesnt_pass_more_than_a_widening_of_its_field(name, what):
+    changes, stale, refused = _corrected(
+        obj(id=INT, name=STR), obj(id=INT, name=name), correction()
+    )
+    assert {("name", "breaking", "made nullable"), ("name", "breaking", what)} <= (
+        changes
+    )
+    assert not any(kind == "correction" for _, kind, _ in changes)
+    assert stale == []
+    assert refused == [
+        ("name", f"the field changed in more ways than the entry lists: {what}")
+    ]
 
 
 @pytest.mark.parametrize(
@@ -466,24 +489,78 @@ def test_a_correction_passes_every_kind_of_widening(old, new, what):
     [
         (obj(id=INT), "field removed"),  # removed
         (obj(id=INT, title=STR), "field removed"),  # renamed
-        (obj(id=INT, name=INT), "type changed from string to integer"),
-        (obj(id=INT, name={"type": "object"}), "type changed from string to object"),
         (obj(id=INT, name={"description": "A."}), "any value now valid"),
     ],
 )
-def test_a_correction_doesnt_pass_more_than_a_widening_of_its_field(new, what):
+def test_a_correction_of_a_change_the_check_doesnt_report_passes_nothing(new, what):
     changes, stale, refused = _corrected(obj(id=INT, name=STR), new, correction())
     assert ("name", "breaking", what) in changes
     assert not any(kind == "correction" for _, kind, _ in changes)
-    assert stale == []
-    assert refused == [("name", f"not only a widening: {what}")]
+    assert [field for field, _ in stale] == ["name"]
+    assert refused == []
 
 
 def test_a_correction_doesnt_pass_a_field_no_longer_required():
     old = obj(id=INT, name=STR)
-    changes, _, refused = _corrected(old, {**old, "required": ["id"]}, correction())
-    assert changes == {("name", "breaking", "no longer required")}
-    assert refused == [("name", "not only a widening: no longer required")]
+    new = {**obj(id=INT, name=NULLABLE_STR), "required": ["id"]}
+    changes, _, refused = _corrected(old, new, correction())
+    assert ("name", "breaking", "no longer required") in changes
+    assert refused == [
+        (
+            "name",
+            "the field changed in more ways than the entry lists: no longer required",
+        )
+    ]
+
+
+def test_a_correction_passes_only_the_changes_it_lists():
+    # ADR 0003: "a widening bundled with other schema changes" stays breaking,
+    # widenings included: each needs its own evidence.
+    old = obj(id=INT, name={"type": "string", "maxLength": 10})
+    new = obj(id=INT, name={"type": ["string", "integer", "null"]})
+    changes, stale, refused = _corrected(old, new, correction())
+    assert {(p, k) for p, k, _ in changes} == {("name", "breaking")}
+    assert stale == []
+    assert refused == [
+        (
+            "name",
+            "the field changed in more ways than the entry lists: "
+            "maxLength removed; type integer added",
+        )
+    ]
+    listed = ("made nullable", "maxLength removed", "type integer added")
+    changes, stale, refused = _corrected(old, new, correction(changes=listed))
+    assert {(p, k) for p, k, _ in changes} == {("name", "correction")}
+    assert stale == refused == []
+
+
+def test_a_correction_doesnt_outlive_the_change_it_lists():
+    # The release has the correction; a later widening of the same field
+    # doesn't keep the entry alive.
+    old = obj(id=INT, name=NULLABLE_STR)
+    new = obj(id=INT, name={"type": ["string", "integer", "null"]})
+    changes, stale, refused = _corrected(old, new, correction())
+    assert ("name", "breaking", "type integer added") in changes
+    assert stale == [
+        (
+            "name",
+            "against the release, the check reports no made nullable at this "
+            "field: the release has the correction already, or the entry doesn't "
+            "name the tool, the field or the change as the check reports them",
+        )
+    ]
+    assert refused == []
+
+
+def test_a_correction_with_a_change_the_check_doesnt_report_is_stale():
+    listed = ("made nullable", "maxLength removed")
+    changes, stale, _ = _corrected(
+        obj(name=STR), obj(name=NULLABLE_STR), correction(changes=listed)
+    )
+    assert ("name", "breaking", "made nullable") in changes
+    assert [why.split(" at this field")[0] for _, why in stale] == [
+        "against the release, the check reports no maxLength removed"
+    ]
 
 
 def test_a_correction_doesnt_pass_a_widening_bundled_with_a_narrowing():
@@ -543,8 +620,9 @@ def test_a_correction_the_release_already_has_is_stale():
     assert stale == [
         (
             "name",
-            "nothing at this field breaks the release's schema: the release has "
-            "the correction already, or there is no such tool or field",
+            "against the release, the check reports no made nullable at this "
+            "field: the release has the correction already, or the entry doesn't "
+            "name the tool, the field or the change as the check reports them",
         )
     ]
     assert refused == []
@@ -578,6 +656,7 @@ ENTRY = """
 [[correction]]
 tool = "t"
 field = "items[].title"
+changes = ["made nullable"]
 openproject = "16.4.1"
 issue = 7
 reason = "OpenProject 16.4.1 sends null for an untitled item."
@@ -593,6 +672,7 @@ def test_the_corrections_file_loads():
         schema_compat.Correction(
             "t",
             "items[].title",
+            ("made nullable",),
             "16.4.1",
             7,
             "OpenProject 16.4.1 sends null for an untitled item.",
@@ -600,6 +680,7 @@ def test_the_corrections_file_loads():
         schema_compat.Correction(
             "u",
             "items[].title",
+            ("made nullable",),
             "16.4.1",
             7,
             "OpenProject 16.4.1 sends null for an untitled item.",
@@ -657,6 +738,34 @@ def test_the_corrections_files_example_is_a_valid_entry():
         (
             ENTRY.replace('"16.4.1"', '"latest"'),
             "openproject must be a version string",
+        ),
+        (
+            ENTRY.replace('changes = ["made nullable"]\n', ""),
+            "correction 1: missing keys ['changes'], unknown keys []",
+        ),
+        *(
+            (
+                ENTRY.replace('["made nullable"]', bad),
+                "changes must list the field's breaking changes",
+            )
+            for bad in ("[]", '"made nullable"', "[1]", '[""]')
+        ),
+        *(
+            (
+                ENTRY.replace('"made nullable"', f'"{what}"'),
+                f"'{what}' is not a widening a schema correction may consist of",
+            )
+            for what in (
+                "field removed",
+                "no longer required",
+                "type changed from string to integer",
+                "object opened to other fields",
+                "made nullable; field removed",
+            )
+        ),
+        (
+            ENTRY.replace('["made nullable"]', '["made nullable", "made nullable"]'),
+            "changes lists a change twice",
         ),
         ("[correction]\ntool = 't'\n", "each entry is a [[correction]] table"),
         ("[[corrections]]\ntool = 't'\n", "unknown keys ['corrections']"),
@@ -897,10 +1006,11 @@ def test_a_mark_already_released_doesnt_count(repo):
     assert schema_compat.main(["--base", "v1.0.0"], cwd=repo) == 1
 
 
-def _corrections(repo: Path, *fields: str) -> None:
+def _corrections(repo: Path, *fields: str, changes=("made nullable",)) -> None:
     """The schema-corrections file, with an entry for each of t's fields."""
     entries = "".join(
-        f'[[correction]]\ntool = "t"\nfield = "{field}"\nopenproject = "16.4.1"\n'
+        f'[[correction]]\ntool = "t"\nfield = "{field}"\n'
+        f'changes = {json.dumps(list(changes))}\nopenproject = "16.4.1"\n'
         f'issue = 7\nreason = "OpenProject sent null."\n\n'
         for field in fields
     )
@@ -954,7 +1064,53 @@ def test_a_schema_correction_is_stale_once_released(repo, capsys):
     assert "Passed: no breaking change." in out
     assert "Failed: 1 stale schema correction(s)" in out
     assert "remove the entry" in out
-    assert "t: name (#7): nothing at this field breaks" in out
+    assert "t: name (#7): against the release, the check reports no made" in out
+
+
+def test_a_released_schema_correction_doesnt_pass_a_later_widening(repo, capsys):
+    _git(repo, "checkout", "-q", "main")
+    _snapshot(repo, t=obj(id=INT, name=NULLABLE_STR), u=None)
+    _corrections(repo, "name")
+    _commit(repo, "fix(t): name may be null on OpenProject 16")
+    _git(repo, "tag", "v2.0.1")
+    _git(repo, "checkout", "-q", "-b", "next")
+    widened = {"type": ["string", "integer", "null"]}
+    _snapshot(repo, t=obj(id=INT, name=widened), u=None)
+    _commit(repo, "feat(t): name may be an integer")
+    assert _run(repo) == 1
+    out = capsys.readouterr().out
+    assert "schema correction (ADR 0003" not in out
+    assert "t: name: type integer added" in out
+    assert "Failed: no commit" in out
+    assert "Failed: 1 stale schema correction(s)" in out
+    assert "t: name (#7): against the release, the check reports no made" in out
+
+
+def test_a_schema_correction_doesnt_pass_a_later_widening_before_the_release(
+    repo, capsys
+):
+    _git(repo, "checkout", "-q", "main")
+    _snapshot(repo, t=obj(id=INT, name={"type": "string", "maxLength": 10}), u=None)
+    _commit(repo, "feat(t)!: limit the name")
+    _git(repo, "tag", "v2.1.0")
+    nullable = {"type": ["string", "null"], "maxLength": 10}
+    _snapshot(repo, t=obj(id=INT, name=nullable), u=None)
+    _corrections(repo, "name")
+    _commit(repo, "fix(t): name may be null on OpenProject 16")
+    _git(repo, "checkout", "-q", "-b", "next")
+    widened = {"type": ["string", "integer", "null"]}
+    _snapshot(repo, t=obj(id=INT, name=widened), u=None)
+    _commit(repo, "feat(t): name may be an integer, of any length")
+    assert _run(repo) == 1
+    out = capsys.readouterr().out
+    assert "schema correction (ADR 0003" not in out
+    assert "that pass nothing (ADR 0003):" in out
+    assert (
+        "t: name (#7): the field changed in more ways than the entry lists: "
+        "maxLength removed; type integer added"
+    ) in out
+    assert "this branch introduces 2" in out
+    assert "Failed: no commit" in out
 
 
 def test_a_malformed_schema_corrections_file_stops_the_check(repo, capsys):

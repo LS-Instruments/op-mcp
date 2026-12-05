@@ -8,6 +8,9 @@ plan:
 - [docs/versioning.md](docs/versioning.md) is the compatibility contract:
   supported OpenProject versions and semantic versioning of the tool
   interface.
+- [docs/adr/](docs/adr/README.md) holds the architecture decision records:
+  why the platform is built on what it is built on, and the options that were
+  weighed.
 - The plan (what comes next, and in which release) is on GitHub: the
   [release milestones](https://github.com/LS-Instruments/op-mcp/milestones) and the
   [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1) project. CONTRIBUTING.md

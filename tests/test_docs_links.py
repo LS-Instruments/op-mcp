@@ -30,6 +30,8 @@ ROADMAP_MENTION = re.compile(r"\bROADMAP\b")
 CHECKED_DOCS = [
     "ENGINEERING.md",
     "docs/versioning.md",
+    "docs/adr/README.md",
+    "docs/adr/0001-platform-baseline.md",
     "CONTRIBUTING.md",
     "CLAUDE.md",
     "README.md",

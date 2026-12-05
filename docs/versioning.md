@@ -53,8 +53,9 @@ possible, deprecation first):*
 - new tools; new optional parameters;
 - widening a parameter: `int` to `int | str`, a value to a list of values, new
   allowed values;
-- new or clearer descriptions; tool annotations (hints such as
-  `readOnlyHint`);
+- new or clearer descriptions, and the server instructions every client
+  receives (`openproject_mcp/instructions.py`, shown in [tools.md](tools.md));
+  tool annotations (hints such as `readOnlyHint`);
 - everything about the **text** of an output or of an error message after its
   category: wording, layout, labels, emoji, field order, added fields,
   truncation. Markdown output is meant to be read by people and agents, not

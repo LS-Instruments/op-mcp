@@ -762,7 +762,9 @@ async def update_work_package(
             description="Switch the work package to manual scheduling. When True, "
             "its dates are kept as given and are not shifted by its relations "
             "(predecessors) -- needed to pin a date the dependencies would "
-            "otherwise push out; when False, it follows automatic scheduling."
+            "otherwise push out; when False, it follows automatic scheduling. "
+            "A predecessor added later switches it back to automatic: set it "
+            "after adding the relations."
         ),
     ] = None,
     parent_id: Annotated[

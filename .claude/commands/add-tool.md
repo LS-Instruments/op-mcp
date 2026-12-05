@@ -74,6 +74,9 @@ per pull request.
      description, so keep all of it client-oriented; `docs/tools.md` shows it
      without the `Args:`/`Returns:`/`Raises:`/`Example(s):`/`Yields:`
      sections.
+   - If the tool changes what the server instructions
+     (`openproject_mcp/instructions.py`) say, such as list defaults, paging or
+     what a delete takes with it, update them in the same change.
    - **Failures are raised, not returned** (`openproject_mcp/tool_errors.py`):
      wrap the body in `try` and end with
      `except Exception as e: raise tool_error(e, f"Failed to ...: {e}") from e`;

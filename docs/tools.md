@@ -7,6 +7,7 @@ The server offers **55 tools**. Parameters are passed directly (flat), as listed
 
 Tool names, parameters and how failures are reported follow semantic versioning ([docs/versioning.md](versioning.md)). The tools return markdown text meant to be read, not parsed: its wording and layout may change in any release. A tool that fails raises an MCP error whose message starts with a category: `Invalid input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or `Internal error:`. Tools marked *experimental* may change or go away in a minor release.
 
+- [Server instructions](#server-instructions)
 - [Connection and permissions](#connection-and-permissions) (2)
 - [Projects](#projects) (5)
 - [Work packages](#work-packages) (12)
@@ -19,6 +20,40 @@ Tool names, parameters and how failures are reported follow semantic versioning 
 - [News](#news) (5)
 - [Attachments](#attachments) (5)
 - [Sprints and backlog (OpenProject 17.3+)](#sprints-and-backlog-openproject-173) (4)
+
+## Server instructions
+
+The server sends these instructions to every MCP client when it connects, so the model knows OpenProject's behaviour across tools. Like the descriptions, they are not part of the semantic-versioning contract.
+
+```text
+op-mcp works on one OpenProject instance through its API. Each tool's description covers that call; these are the behaviours of OpenProject that span several calls.
+
+IDs
+- The tools take numeric IDs. Look them up by name first: list_projects(name_contains), list_users, list_types(project_id), list_statuses, list_priorities. Type, status and priority names and IDs differ between instances.
+
+Relations and scheduling
+- OpenProject stores a precedes relation as follows, with the two work packages swapped: "A precedes B" is read back as "B follows A". create_work_package_relation, get_work_package_relation and list_work_package_relations print From and To lines: take the direction from them.
+- A new predecessor switches its successor to automatic scheduling and moves it after the predecessor, even when the successor had dates and was scheduled manually. Work packages further down the chain can move too.
+- update_work_package(schedule_manually=true) pins a work package's dates, but a predecessor added later switches it back to automatic. Set it after adding the relations.
+- Removing a work package's last predecessor can switch it back to manual scheduling: it keeps its current dates and no longer moves with the chain.
+- A new work package can start in manual scheduling, and a work package with neither predecessors nor children can stay manual even when schedule_manually=false is passed (the answer says so). get_work_package shows the scheduling mode.
+
+Dates and hierarchy
+- A child created without dates gets its parent's current dates.
+- A parent scheduled automatically takes its dates from its children.
+- A milestone has a single date. In create_work_package give it as start_date or due_date; in update_work_package pass start_date and due_date as the same day.
+
+Deleting
+- delete_work_package also deletes the work package's descendants, their relations and the time logged on them. From OpenProject 17.7 on, descendants in projects where the API key may not delete work packages are kept, without their parent; before 17.7 they are deleted too, even those the key can't see. Nothing deleted through these tools can be restored.
+
+Lists
+- list_work_packages, search_work_packages and list_backlog_work_packages show only open work packages unless active_only=false. In list_work_packages, status_ids and overdue_only replace active_only. list_sprint_work_packages shows open and closed work by default. list_projects hides archived projects unless active_only=false.
+- list_work_packages, search_work_packages, list_work_package_children, list_sprints and list_news return a page at a time: pass offset for the next one. list_sprint_work_packages and list_backlog_work_packages return only the first page (up to 100). list_projects returns every project, not a page.
+
+Answers
+- Write tools report what OpenProject did that wasn't asked for: fields it set on its own, other work packages whose dates or scheduling mode it changed, and for a delete, what was deleted with it and what was kept. Read these parts before reporting the result.
+- A failed call returns an error whose first line starts with a category: Invalid input, Not found, Access denied, Conflict, Unavailable, Connection failed, OpenProject server error, OpenProject error or Internal error. For Access denied, check_permissions shows which user the API key belongs to and whether it is an admin.
+```
 
 ## Connection and permissions
 
@@ -325,7 +360,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `due_date` | string | no | `None` |  | New due date (YYYY-MM-DD) |
 | `percentage_done` | integer | no | `None` | ≥ 0, ≤ 100 | Progress percentage (0-100) |
 | `version_id` | integer | no | `None` | > 0 | Version/milestone ID to assign work package to |
-| `schedule_manually` | boolean | no | `None` |  | Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. |
+| `schedule_manually` | boolean | no | `None` |  | Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. A predecessor added later switches it back to automatic: set it after adding the relations. |
 | `parent_id` | integer | no | `None` | > 0 | Make it a child of this work package (to remove the parent, use clear=['parent']) |
 | `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
 | `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
@@ -364,8 +399,14 @@ Relation types, read as "A <type> B":
 Parent/child hierarchy is not a relation: set it with parent_id on
 create_work_package or update_work_package.
 
-A precedes/follows relation can make OpenProject reschedule the successor
-and the work packages after it; the answer lists them.
+OpenProject stores precedes as follows with the two ends swapped: "A
+precedes B" is read back as "B follows A".
+
+A precedes/follows relation switches the successor to automatic
+scheduling, even when it had dates and was scheduled manually, and
+OpenProject moves it and the work packages after it; the answer lists
+them. To pin the successor's dates, call
+update_work_package(schedule_manually=true) after adding its relations.
 
 OpenProject allows one relation per pair of work packages, whatever its
 type or direction. If the two are already related, the error names that

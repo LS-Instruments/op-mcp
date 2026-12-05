@@ -159,6 +159,14 @@ which is the order clients list them in. A new area module goes into
 `experimental` tag and a description that starts with "Experimental"
 (`tests/test_tool_contract.py` checks both).
 
+Behaviour of OpenProject that spans several tools (relation storage,
+rescheduling, cascading deletes, list defaults) goes in the server
+instructions, `openproject_mcp/instructions.py`, which every MCP client
+receives; the descriptions of the tools concerned repeat the part that applies
+to the call. Name an OpenProject version there only where an integration test
+checks it. `tests/test_instructions.py` fails if they name a tool or parameter
+that doesn't exist.
+
 ## Tests
 
 | Kind | Where | Use it for |

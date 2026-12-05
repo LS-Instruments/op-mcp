@@ -20,6 +20,8 @@ from openproject_mcp.utils.formatting import (
     format_project_list,
     format_success,
     project_list_header,
+    workspace_kind,
+    workspace_kind_of_href,
     yes_no,
 )
 
@@ -54,7 +56,9 @@ async def list_projects(
 ) -> str:
     """List the projects visible to the API key, all of them (not a page).
 
-    Each project is shown with its numeric ID and its identifier. Project names
+    Each project is shown with its numeric ID and its identifier. On
+    OpenProject 17+ the list also has the portfolios and programs, marked as
+    such; their IDs work wherever a project ID does. Project names
     are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
     before using a project, or narrow the list with name_contains. The filters
     combine (AND). The header gives the total reported by OpenProject and warns
@@ -92,7 +96,8 @@ def _parent_id(project: Mapping[str, Any]) -> int | None:
 
 
 def _parent_label(project: Mapping[str, Any]) -> str:
-    """The parent project as "<name> (#id)", or what to say instead (#178).
+    """The parent as "<name> (#id)" ("<name> (portfolio #id)" for a portfolio or
+    program, 17+), or what to say instead (#178).
 
     The parent link has no href for a top-level project; for a parent the
     API key can't see, OpenProject (15-17; 18 not checked) sends an "undisclosed" URN.
@@ -100,11 +105,13 @@ def _parent_label(project: Mapping[str, Any]) -> str:
     link = project.get("_links", {}).get("parent") or {}
     href = link.get("href")
     if not href:
-        return "none (top-level project)"
+        return f"none (top-level {workspace_kind(project)})"
     parent_id = _parent_id(project)
     if parent_id is None:
         return "a project you can't see (undisclosed)"
-    return f"{link.get('title') or 'Unknown'} (#{parent_id})"
+    kind = workspace_kind_of_href(href)
+    number = f"#{parent_id}" if kind == "project" else f"{kind} #{parent_id}"
+    return f"{link.get('title') or 'Unknown'} ({number})"
 
 
 def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> str:
@@ -147,7 +154,8 @@ def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> 
         )
         parent_id = _parent_id(project)
         if indent == 0 and parent_id is not None:
-            text += f"{prefix}  Parent: project {parent_id} (not in this list)\n"
+            kind = workspace_kind_of_href(project["_links"]["parent"]["href"])
+            text += f"{prefix}  Parent: {kind} {parent_id} (not in this list)\n"
         for child in children_map.get(project.get("id"), []):
             text += format_tree(child, indent + 1)
         return text
@@ -171,7 +179,8 @@ async def get_project(
 ) -> str:
     """Get a project: ID, name, identifier, active, public, its parent project
     (or that it is top-level), description, and when it was created and last
-    updated."""
+    updated. On OpenProject 17+ it may be a portfolio or program; the
+    heading says so."""
     try:
         if isinstance(project_id, str):
             project_id = project_id.strip()
@@ -183,7 +192,8 @@ async def get_project(
         client = get_client()
         project = await client.get_project(project_id)
 
-        text = f"✅ Project #{project.get('id')}\n\n"
+        kind = workspace_kind(project).capitalize()
+        text = f"✅ {kind} #{project.get('id')}\n\n"
         text += f"**Name**: {project.get('name', 'Unknown')}\n"
         text += f"**Identifier**: {project.get('identifier', 'N/A')}\n"
         text += f"**Status**: {'Active' if project.get('active') else 'Inactive'}\n"

@@ -57,6 +57,19 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
 `--python`, because uv chooses its interpreter before it reads
 `requires-python`.
 
+## Architecture decisions
+
+- A change that needs an architecture decision record (CONTRIBUTING.md,
+  "Architecture decisions") doesn't start without an *Accepted* one. When a
+  task turns out to need one, stop and say so; offer to draft it.
+- Draft records with status *Proposed*, from `docs/adr/template.md`. Evaluate
+  every technology an option adopts or keeps from primary sources: the version
+  in use, the latest release, its support horizon, the alternatives. Check
+  the facts with an independent reviewer before handing the record over.
+- **Never decide for the maintainers.** Don't write the *Decision* section,
+  set *Accepted* or *Rejected*, or merge the record until the maintainer has
+  given each decision; ask for them, then record them as given.
+
 ## Adding tools
 
 - To add a tool or an OpenProject resource, follow `/add-tool`
@@ -66,10 +79,11 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
 
 ## Reviewing
 
-- Review changes to tools, gateways or services with the `mcp-reviewer`
-  agent (`.claude/agents/mcp-reviewer.md`) for the contract and consistency
-  checks a general code review doesn't know: layering, the error contract,
-  annotations, version gating, generated docs, semver. Verify each finding
+- Review changes to tools, gateways, services or the dependencies with the
+  `mcp-reviewer` agent (`.claude/agents/mcp-reviewer.md`) for the contract
+  and consistency checks a general code review doesn't know: layering, the
+  error contract, annotations, version gating, generated docs, semver,
+  architecture decision records. Verify each finding
   before acting on it (ENGINEERING.md, "Engineering practices" 4).
 - `tests/test_docs_links.py` fails if an agent or command named here is
   renamed or deleted: update this file in the same change.

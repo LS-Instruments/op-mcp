@@ -17,12 +17,92 @@ fixture, which needs one of:
 Without either they are skipped, so the default run stays network-free.
 """
 
+import contextlib
+import inspect
 import os
+import types
 from dataclasses import dataclass
 
+import aiohttp
+import aioresponses.core
 import pytest
 
 import openproject_mcp.server as server
+
+
+def _patch_aioresponses_for_aiohttp_3_14() -> None:
+    """Let aioresponses 0.7.9 build responses on aiohttp 3.14 (#229).
+
+    aiohttp 3.14 added a required keyword argument, ``stream_writer``, to
+    ``ClientResponse.__init__``. aioresponses 0.7.9, the newest release, doesn't
+    pass it, so every mocked request fails with a TypeError. A fresh
+    ``uvx op-mcp`` install gets aiohttp 3.14, so the tests must run on it.
+
+    Only when aiohttp requires the argument, aioresponses gets a ClientResponse
+    subclass that supplies it. aioresponses builds its responses as already
+    sent (``writer=None``), and then aiohttp only reads
+    ``stream_writer.output_size``. On aiohttp 3.13 and older nothing changes.
+
+    TODO(#229): remove this once an aioresponses release supports aiohttp 3.14
+    (then require that release in pyproject.toml's dev extra).
+    """
+    parameter = inspect.signature(aiohttp.ClientResponse.__init__).parameters.get(
+        "stream_writer"
+    )
+    if parameter is None or parameter.default is not inspect.Parameter.empty:
+        return
+
+    class _ClientResponse(aiohttp.ClientResponse):
+        def __init__(self, *args, **kwargs):
+            kwargs.setdefault("stream_writer", types.SimpleNamespace(output_size=0))
+            super().__init__(*args, **kwargs)
+
+    aioresponses.core.ClientResponse = _ClientResponse
+
+
+_patch_aioresponses_for_aiohttp_3_14()
+
+
+def _rerun_the_lifespan_for_each_in_process_session() -> None:
+    """Run the server lifespan for every in-process ``Client(server.mcp)`` (#229).
+
+    fastmcp's ``FastMCP._lifespan_manager`` marks the lifespan as running
+    (``_lifespan_result_set``) and clears the mark only when the lifespan exits
+    without an exception. Its in-process transport cancels the session's task
+    group before it leaves the lifespan, and since fastmcp 2.14 the lifespan
+    also exits a Docket, which awaits and so gets the CancelledError. The mark
+    then stays set, and every later in-process session of the run skips the
+    lifespan: op-mcp's startup (create the client from the settings) and
+    shutdown (close it) silently stop running, and tests that check them fail
+    depending on which tests ran before.
+
+    Servers that op-mcp runs (stdio, HTTP) enter the lifespan once per process,
+    so only the tests are affected. This wrapper clears the mark however the
+    lifespan exits, as fastmcp 2.13 effectively did; a nested entry (lifespan
+    already running) is left alone.
+
+    TODO(#229): remove this once fastmcp clears the mark in a ``finally``.
+    """
+    mcp = server.mcp
+    if not hasattr(mcp, "_lifespan_result_set"):
+        return
+    lifespan_manager = mcp._lifespan_manager
+
+    @contextlib.asynccontextmanager
+    async def _lifespan_manager():
+        entered = not mcp._lifespan_result_set
+        try:
+            async with lifespan_manager():
+                yield
+        finally:
+            if entered:
+                mcp._lifespan_result_set = False
+                mcp._lifespan_result = None
+
+    mcp._lifespan_manager = _lifespan_manager
+
+
+_rerun_the_lifespan_for_each_in_process_session()
 
 
 class _NoNetworkClient:

@@ -23,6 +23,7 @@ A Model Context Protocol (MCP) server that provides seamless integration with [O
 
 - [uv](https://docs.astral.sh/uv/) (fast Python package manager). It also downloads a suitable Python if your system doesn't have one.
 - An OpenProject instance (cloud or self-hosted)
+- Windows, Linux, or macOS on Apple Silicon. Intel Macs aren't supported: a dependency (cryptography) publishes no ready-made package for them, so an install there needs a Rust toolchain (see [Troubleshooting](#troubleshooting)).
 - OpenProject API key (generated from your user profile)
 
 ## Installation
@@ -46,7 +47,7 @@ uvx --python 3.14 op-mcp==1.0.2 --version
 ```
 <!-- x-release-please-end -->
 
-**Pin the Python version** (`--python 3.14`). op-mcp supports one Python version, 3.14, and a fresh install on it is tested on Windows, macOS and Linux. Without the option, uv uses whatever Python it finds or, if there is none, downloads the newest release. Another Python can break the install: a newer one may lack ready-made packages for some dependencies, and uv then tries to compile them (see [Troubleshooting](#troubleshooting)).
+**Pin the Python version** (`--python 3.14`). op-mcp supports one Python version, 3.14, and a fresh install on it is tested on Windows, macOS (Apple Silicon) and Linux. Without the option, uv uses whatever Python it finds or, if there is none, downloads the newest release. Another Python can break the install: a newer one may lack ready-made packages for some dependencies, and uv then tries to compile them (see [Troubleshooting](#troubleshooting)).
 
 **Pin the op-mcp version** (`op-mcp==` and the number, as above) wherever an MCP client starts the server. Every start then runs the same release, and upgrading means changing the number (see the [changelog](https://github.com/LS-Instruments/op-mcp/blob/main/CHANGELOG.md)). Without a pin, `uvx op-mcp` keeps reusing the version it downloaded first. `uvx op-mcp@latest` checks PyPI for the newest release at every start instead.
 
@@ -411,6 +412,7 @@ LOG_LEVEL=DEBUG
 ### Starting the server from an MCP client
 
 - **`error: unrecognized subcommand 'op-mcp==…'`**: the client's `command` points to `uv` (`uv.exe`) instead of `uvx` (`uvx.exe`). Use `uvx`, or keep `uv` and put `"tool", "run"` before the other arguments.
+- **`Failed to build cryptography` on an Intel Mac** (asking for Rust or `cargo`): cryptography publishes no ready-made package for Intel Macs, so uv tries to compile it. Intel Macs aren't supported ([#230](https://github.com/LS-Instruments/op-mcp/issues/230)); install a Rust toolchain if you want to try anyway, or run op-mcp from the Docker image.
 - **`Failed to build lupa` (or another package), often with a `UnicodeDecodeError`**: uv picked a Python newer than the supported one (3.14), found no ready-made package for it, and tried to compile one. Add `--python 3.14` before `op-mcp==…`, as in the examples above, and restart the client. Further information: [#207](https://github.com/LS-Instruments/op-mcp/issues/207).
 - **The client only says "Server disconnected"**: its log shows the server's own error. Claude Desktop: Settings → Developer → Open Logs Folder, file `mcp-server-openproject.log`. Or run the same command and arguments in a terminal.
 

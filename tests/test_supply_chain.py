@@ -53,7 +53,7 @@ def test_checkouts_do_not_keep_the_token(workflow: Path):
     checkouts = re.findall(
         r"uses: actions/checkout@.*\n((?:\s+.*\n)*?)\s+(?:- |$)", text
     )
-    assert checkouts, "no checkout found"
+    assert len(checkouts) == text.count("uses: actions/checkout@")
     assert all("persist-credentials: false" in block for block in checkouts)
 
 

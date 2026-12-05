@@ -71,4 +71,4 @@ async def test_health_is_a_plain_route_not_a_tool():
     assert HEALTH_PATH in {
         getattr(r, "path", None) for r in mcp._get_additional_http_routes()
     }
-    assert not [name for name in await mcp.get_tools() if "health" in name]
+    assert not [t.name for t in await mcp.list_tools() if "health" in t.name]

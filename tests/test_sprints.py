@@ -124,7 +124,7 @@ async def test_list_sprints_filters_status_client_side(use_client):
             _sprint(2, "Active one", "active"),
         ]
     )
-    result = await sprints.list_sprints.fn(project_id=5, status="active")
+    result = await sprints.list_sprints(project_id=5, status="active")
     assert "Active one" in result
     assert "Planning one" not in result
     assert "(1 shown)" in result
@@ -138,7 +138,7 @@ async def test_list_sprints_status_filter_reads_every_page(use_client):
     client = use_client(
         sprint_list=[*planning, _sprint(151, "Current", "Active")], paged=True
     )
-    result = await sprints.list_sprints.fn(status="active")
+    result = await sprints.list_sprints(status="active")
     assert "Current" in result
     assert "(1 shown)" in result
     assert "Pagination" not in result  # one match: nothing more to page through
@@ -150,13 +150,13 @@ async def test_list_sprints_status_filter_pages_over_the_matches(use_client):
         _sprint(i, f"S{i}", "active" if i % 2 else "completed") for i in range(1, 11)
     ]  # actives: S1, S3, S5, S7, S9
     use_client(sprint_list=sprint_list, paged=True)
-    result = await sprints.list_sprints.fn(status="active", offset=2, page_size=2)
+    result = await sprints.list_sprints(status="active", offset=2, page_size=2)
     assert "**S5**" in result and "**S7**" in result
     assert "**S1**" not in result and "**S9**" not in result
     assert "Showing 3-4 of 5 total" in result
     assert "`offset=4` to see the next page" in result
 
-    past_end = await sprints.list_sprints.fn(status="active", offset=5)
+    past_end = await sprints.list_sprints(status="active", offset=5)
     assert past_end.startswith("No sprints found for all projects with status")
     assert "offset 5 is past the end (5 total)" in past_end
 
@@ -166,14 +166,14 @@ async def test_list_sprints_status_filter_warns_at_the_cap(use_client, monkeypat
     use_client(
         sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 6)], paged=True
     )
-    result = await sprints.list_sprints.fn(status="active")
+    result = await sprints.list_sprints(status="active")
     assert result.startswith("⚠️ Showing 3 of 5 sprints")
     assert "(3 shown)" in result
 
 
 async def test_list_sprints_no_match(use_client):
     use_client(sprint_list=[_sprint(1, "Planning one", "in_planning")])
-    result = await sprints.list_sprints.fn(project_id=5, status="completed")
+    result = await sprints.list_sprints(project_id=5, status="completed")
     assert result == "No sprints found for project #5 with status 'completed'."
 
 
@@ -181,7 +181,7 @@ async def test_list_sprints_pagination_hint(use_client):
     client = use_client(
         sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 3)], total=5
     )
-    result = await sprints.list_sprints.fn(offset=2, page_size=2)
+    result = await sprints.list_sprints(offset=2, page_size=2)
     assert "Showing 3-4 of 5 total" in result
     assert "`offset=4` to see the next page" in result
     # item offset 2 with page_size 2 is OpenProject page 2
@@ -200,7 +200,7 @@ async def test_list_sprints_pagination_hint(use_client):
 async def test_list_sprints_rejects_bad_arguments(use_client, kwargs, message):
     client = use_client()
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await sprints.list_sprints.fn(**kwargs)
+        await sprints.list_sprints(**kwargs)
     assert message in str(caught.value)
     assert client.sprint_queries == []
 
@@ -208,7 +208,7 @@ async def test_list_sprints_rejects_bad_arguments(use_client, kwargs, message):
 @pytest.mark.parametrize("active_only,status_op", [(False, "*"), (True, "o")])
 async def test_sprint_work_packages_filter(use_client, active_only, status_op):
     client = use_client()
-    result = await sprints.list_sprint_work_packages.fn(
+    result = await sprints.list_sprint_work_packages(
         sprint_id=12, project_id=5, active_only=active_only
     )
     assert result == "No work packages found in sprint #12."
@@ -226,7 +226,7 @@ async def test_sprint_work_packages_filter(use_client, active_only, status_op):
 
 async def test_backlog_filter(use_client):
     client = use_client()
-    result = await sprints.list_backlog_work_packages.fn(
+    result = await sprints.list_backlog_work_packages(
         project_id=5, type_ids="1, 2,", priority_ids="3"
     )
     assert result == "Product backlog for project #5 is empty."
@@ -263,11 +263,11 @@ class _ClientWithWorkPackages(_Client):
     "call,heading",
     [
         (
-            lambda: sprints.list_sprint_work_packages.fn(sprint_id=12, page_size=2),
+            lambda: sprints.list_sprint_work_packages(sprint_id=12, page_size=2),
             "📋 **Sprint #12 Work Packages**: 7 work package(s)\n\n### ",
         ),
         (
-            lambda: sprints.list_backlog_work_packages.fn(project_id=5, page_size=2),
+            lambda: sprints.list_backlog_work_packages(project_id=5, page_size=2),
             "📥 **Product Backlog — Project #5**: 7 work package(s)\n\n### ",
         ),
     ],
@@ -287,7 +287,7 @@ async def test_sprint_lists_have_one_header(monkeypatch, call, heading):
 
 async def test_list_sprints_status_schema(use_client):
     """status is an enum in the schema; the old spellings still validate."""
-    tool = (await mcp.get_tools())["list_sprints"]
+    tool = await mcp.get_tool("list_sprints")
     schema = tool.parameters["properties"]["status"]
     enum = next(option["enum"] for option in schema["anyOf"] if "enum" in option)
     assert sorted(enum) == ["active", "completed", "in_planning"]

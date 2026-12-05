@@ -63,7 +63,7 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
     created = []
 
     async def listed(**filters) -> tuple[set, str]:
-        text = await list_work_packages.fn(project_id=pid, page_size=100, **filters)
+        text = await list_work_packages(project_id=pid, page_size=100, **filters)
         return _listed(text, marker), text
 
     try:
@@ -73,13 +73,13 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
             ("half", 50),
             ("most", 90),
         ):
-            text = await create_work_package.fn(
+            text = await create_work_package(
                 project_id=pid, subject=f"{marker} {label}", type_id=tid
             )
             assert "created successfully" in text.lower(), text
             created.append(_wp_id(text))
             if pct is not None:
-                text = await update_work_package.fn(
+                text = await update_work_package(
                     work_package_id=created[-1], percentage_done=pct
                 )
                 assert "updated successfully" in text.lower(), text
@@ -125,4 +125,4 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
             assert UNSET_NOTE in text, (filters, text)
     finally:
         for wp_id in created:
-            await delete_work_package.fn(work_package_id=wp_id)
+            await delete_work_package(work_package_id=wp_id)

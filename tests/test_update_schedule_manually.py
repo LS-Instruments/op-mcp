@@ -26,7 +26,7 @@ async def test_tool_passes_schedule_manually(monkeypatch):
     fake = _CaptureClient()
     monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.update_work_package.fn(
+    result = await wp.update_work_package(
         work_package_id=1, due_date="2026-08-21", schedule_manually=True
     )
 
@@ -39,7 +39,7 @@ async def test_tool_omits_schedule_manually_when_not_set(monkeypatch):
     fake = _CaptureClient()
     monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    await wp.update_work_package.fn(work_package_id=1, status_id=2)
+    await wp.update_work_package(work_package_id=1, status_id=2)
 
     assert "schedule_manually" not in fake.calls[0]
 

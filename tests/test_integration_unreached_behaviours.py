@@ -125,7 +125,7 @@ async def new_wp(openproject_target):
 
     async def create(subject: str, **kwargs: Any) -> int:
         kwargs.setdefault("type_id", openproject_target.type_id)
-        text = await create_work_package.fn(
+        text = await create_work_package(
             project_id=openproject_target.project_id,
             subject=f"[unreached] {subject}",
             **kwargs,
@@ -136,7 +136,7 @@ async def new_wp(openproject_target):
     yield create
     for wp_id in reversed(created):
         with contextlib.suppress(Exception):
-            await delete_work_package.fn(wp_id)
+            await delete_work_package(wp_id)
 
 
 async def _set_dates(wp_id: int, start: str, due: str) -> dict[str, Any]:
@@ -247,7 +247,7 @@ async def test_status_id_on_create_allowed_and_refused(openproject_target, as_me
 
     async def create(subject: str, **kwargs: Any) -> int:
         # A refused status is not an error: no ToolError here.
-        text = await create_work_package.fn(
+        text = await create_work_package(
             project_id=pid, subject=f"[unreached] {subject}", type_id=tid, **kwargs
         )
         created.append(_wp_id(text))
@@ -294,7 +294,7 @@ async def test_precedes_is_stored_as_follows_the_other_way_round(new_wp):
     a = await new_wp("precedes a")
     b = await new_wp("precedes b")
 
-    await create_work_package_relation.fn(from_id=a, to_id=b, type="precedes")
+    await create_work_package_relation(from_id=a, to_id=b, type="precedes")
 
     stored = await _only_relation(a, b)
     # "a precedes b" is stored as "b follows a".
@@ -311,16 +311,16 @@ async def test_lag_on_create_and_update(openproject_target, new_wp):
     await _set_dates(a, PRED_START, PRED_DUE)
     b = await new_wp("lag successor")  # no dates: scheduled from a
 
-    await create_work_package_relation.fn(from_id=b, to_id=a, type="follows", lag=2)
+    await create_work_package_relation(from_id=b, to_id=a, type="follows", lag=2)
     relation = await _only_relation(a, b)
     assert relation["lag"] == 2, relation
     start_lag_2 = (await _read(b)).get("startDate")
 
-    await update_work_package_relation.fn(relation_id=relation["id"], lag=5)
+    await update_work_package_relation(relation_id=relation["id"], lag=5)
     assert (await get_client().get_work_package_relation(relation["id"]))["lag"] == 5
     start_lag_5 = (await _read(b)).get("startDate")
 
-    await update_work_package_relation.fn(relation_id=relation["id"], lag=0)
+    await update_work_package_relation(relation_id=relation["id"], lag=0)
     stored = await get_client().get_work_package_relation(relation["id"])
     assert stored.get("lag") in (0, None), stored  # 0 removes the lag
 
@@ -344,7 +344,7 @@ async def test_dateless_work_package_switches_to_automatic_with_predecessor(
     before = await _read(b)
     assert (before.get("startDate"), before.get("dueDate")) == (None, None)
 
-    await create_work_package_relation.fn(from_id=b, to_id=a, type="follows")
+    await create_work_package_relation(from_id=b, to_id=a, type="follows")
     after = await _read(b)
 
     # Whatever else differs, a successor never starts before its predecessor
@@ -374,11 +374,11 @@ async def test_manual_dated_work_package_switches_to_automatic_with_predecessor(
     b = await new_wp("manual successor")
     # Monday to Wednesday of the predecessor's week: 3 working days.
     await _set_dates(b, PRED_START, "2026-09-02")
-    await update_work_package.fn(work_package_id=b, schedule_manually=True)
+    await update_work_package(work_package_id=b, schedule_manually=True)
     before = await _read(b)
     assert before.get("scheduleManually") is True, before.get("scheduleManually")
 
-    await create_work_package_relation.fn(from_id=b, to_id=a, type="follows")
+    await create_work_package_relation(from_id=b, to_id=a, type="follows")
     after = await _read(b)
 
     if _major(openproject_target) == 14:
@@ -464,13 +464,13 @@ async def test_assignee_and_version_set_on_create_and_cleared(
         assert _link(stored, "assignee") == user, stored["_links"].get("assignee")
         assert _version(stored) == version["id"], stored["_links"]
 
-        await update_work_package.fn(work_package_id=wp, clear=["assignee", "version"])
+        await update_work_package(work_package_id=wp, clear=["assignee", "version"])
         cleared = await _read(wp)
         assert _link(cleared, "assignee") is None, cleared["_links"].get("assignee")
         assert _version(cleared) is None, cleared["_links"]
     finally:
         if wp is not None:  # the version can only go once nothing uses it
-            await delete_work_package.fn(wp)
+            await delete_work_package(wp)
         with contextlib.suppress(Exception):
             await client._request("DELETE", f"/versions/{version['id']}")
         if membership is not None:
@@ -489,19 +489,19 @@ async def test_duplicate_check_finds_closed_work_only_with_active_only_false(
     wp = await new_wp(f"{token} already done")
     statuses = (await client._request("GET", "/statuses"))["_embedded"]["elements"]
     closed = min(s["id"] for s in statuses if s.get("isClosed"))
-    await update_work_package.fn(work_package_id=wp, status_id=closed)
+    await update_work_package(work_package_id=wp, status_id=closed)
     assert _link(await _read(wp), "status") == closed
 
     def shows(text: str) -> bool:
         return re.search(rf"#{wp}\b", text) is not None
 
-    assert not shows(await search_work_packages.fn(query=token))
-    assert shows(await search_work_packages.fn(query=token, active_only=False))
+    assert not shows(await search_work_packages(query=token))
+    assert shows(await search_work_packages(query=token, active_only=False))
 
     pid = openproject_target.project_id
     listing = {"project_id": pid, "page_size": 100, "sort_by": "-created_at"}
-    assert not shows(await list_work_packages.fn(**listing))
-    assert shows(await list_work_packages.fn(active_only=False, **listing))
+    assert not shows(await list_work_packages(**listing))
+    assert shows(await list_work_packages(active_only=False, **listing))
 
 
 # --- the recording helper (no server needed) ----------------------------------

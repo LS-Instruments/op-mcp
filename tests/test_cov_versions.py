@@ -10,6 +10,7 @@ from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.server import mcp
 from openproject_mcp.tools import versions
 
 BASE = "https://op.test"
@@ -59,7 +60,7 @@ def use(monkeypatch):
 async def test_list_versions(use):
     fake = use(response=collection(VERSIONS + [VERSION_EMBEDDED]))
 
-    text = await versions.list_versions.fn(project_id=98)
+    text = await versions.list_versions(project_id=98)
 
     assert fake.calls == [("list", 98)]
     assert text.startswith("✅ **Versions for Project #98 (2):**")
@@ -76,7 +77,7 @@ async def test_list_versions(use):
 async def test_list_versions_empty(use, response):
     use(response=response)
     assert (
-        await versions.list_versions.fn(project_id=5)
+        await versions.list_versions(project_id=5)
         == "No versions found for project #5."
     )
 
@@ -87,7 +88,7 @@ async def test_list_versions_empty(use, response):
 async def test_create_version_all_fields(use):
     fake = use(response=VERSIONS[0])
 
-    text = await versions.create_version.fn(
+    text = await versions.create_version(
         project_id=98,
         name="Version 1",
         description="First release",
@@ -121,7 +122,7 @@ async def test_create_version_all_fields(use):
 async def test_create_version_minimal(use):
     fake = use(response={"id": 183, "name": "Hotfix", "status": "open"})
 
-    text = await versions.create_version.fn(project_id=98, name="Hotfix")
+    text = await versions.create_version(project_id=98, name="Hotfix")
 
     assert fake.calls == [("create", 98, {"name": "Hotfix"})]
     assert "**ID**: #183" in text
@@ -145,16 +146,17 @@ def test_create_version_rejects_other_statuses(status):
 
 
 async def test_create_version_publishes_the_statuses():
-    status = versions.create_version.parameters["properties"]["status"]
+    tool = await mcp.get_tool("create_version")
+    status = tool.parameters["properties"]["status"]
     assert {"enum": ["open", "locked", "closed"], "type": "string"} in status["anyOf"]
 
 
 @pytest.mark.parametrize(
     "call,message",
     [
-        (lambda: versions.list_versions.fn(project_id=1), "Failed to list versions"),
+        (lambda: versions.list_versions(project_id=1), "Failed to list versions"),
         (
-            lambda: versions.create_version.fn(project_id=1, name="X"),
+            lambda: versions.create_version(project_id=1, name="X"),
             "Failed to create version",
         ),
     ],
@@ -245,9 +247,7 @@ async def test_create_version_tool_sends_due_date_as_end_date(
     http.post(f"{API}/versions", payload={"id": 1, "name": "V"}, status=201)
     monkeypatch.setattr(versions, "get_client", lambda: client)
 
-    text = await versions.create_version.fn(
-        project_id=98, name="V", due_date="2026-12-31"
-    )
+    text = await versions.create_version(project_id=98, name="V", due_date="2026-12-31")
 
     assert text.startswith("✅")
     ((_, _, kwargs),) = _calls(http)

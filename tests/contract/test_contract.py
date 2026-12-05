@@ -117,7 +117,7 @@ async def test_reference_data_tools(version, monkeypatch, tool, client_method, f
     fake = _Client()
     setattr(fake, client_method, respond)
     monkeypatch.setattr(work_packages, "get_client", lambda: fake)
-    text = await tool.fn()
+    text = await tool()
     assert not text.startswith("❌"), text
     for element in body["_embedded"]["elements"]:
         assert element["name"] in text
@@ -150,7 +150,7 @@ async def test_check_permissions_on_the_system_user(version, monkeypatch):
     assert me["login"] == ""
 
     monkeypatch.setattr(connection, "get_client", lambda: _Connected(me))
-    text = await connection.check_permissions.fn()
+    text = await connection.check_permissions()
     assert f"**ID**: {me['id']}\n" in text  # for user_id / assignee_id = "me" (#118)
     assert me["name"] in text
     assert "**Login**: (empty)\n" in text
@@ -161,7 +161,7 @@ async def test_check_permissions_on_the_system_user(version, monkeypatch):
 async def test_check_permissions_on_a_real_user(monkeypatch):
     me = synthetic_real_user()
     monkeypatch.setattr(connection, "get_client", lambda: _Connected(me))
-    text = await connection.check_permissions.fn()
+    text = await connection.check_permissions()
     assert f"**ID**: {me['id']}\n" in text
     assert f"**Login**: {me['login']}\n" in text
     assert "**Admin**: No" in text
@@ -173,7 +173,7 @@ async def test_connection_warns_about_the_system_user(version, monkeypatch):
     me = load(version, "users_me")["body"]
     root = load(version, "root")["body"]
     monkeypatch.setattr(connection, "get_client", lambda: _Connected(me, root))
-    text = await connection.test_connection.fn()
+    text = await connection.test_connection()
     assert text.startswith("✅ API connection successful!"), text
     assert text.endswith(f"\n⚠️ {SYSTEM_USER_NOTE}\n"), text
 
@@ -182,7 +182,7 @@ async def test_connection_says_nothing_about_a_real_user(version, monkeypatch):
     root = load(version, "root")["body"]
     client = _Connected(synthetic_real_user(), root)
     monkeypatch.setattr(connection, "get_client", lambda: client)
-    text = await connection.test_connection.fn()
+    text = await connection.test_connection()
     assert text.startswith("✅ API connection successful!"), text
     assert "System user" not in text
 
@@ -234,7 +234,7 @@ async def test_read_only_percentage_retry_on_the_real_error(version, monkeypatch
             return wp
 
     monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.update_work_package.fn(
+    text = await work_packages.update_work_package(
         work_package_id=wp["id"], subject="x", percentage_done=50
     )
     assert "updated successfully" in text.lower(), text
@@ -265,9 +265,7 @@ async def test_allowed_values_from_a_real_form(version, monkeypatch):
             return {"total": 0, "_embedded": {"elements": []}}
 
     monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.get_work_package_allowed_values.fn(
-        work_package_id=wp["id"]
-    )
+    text = await work_packages.get_work_package_allowed_values(work_package_id=wp["id"])
     assert not text.startswith("❌"), text
     assert f"**Status** (`status`): {wp['_embedded']['status']['name']}" in text
     assert "Allowed (" in text
@@ -299,7 +297,7 @@ async def test_allowed_values_shows_whether_percentage_done_is_writable(
             return form
 
     monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.get_work_package_allowed_values.fn(
+    text = await work_packages.get_work_package_allowed_values(
         work_package_id=wp["id"], fields="percentageDone"
     )
     line = next(row for row in text.splitlines() if "(`percentageDone`)" in row)
@@ -359,7 +357,7 @@ async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
             return normalize_collection(responses[filters]["body"])
 
     monkeypatch.setattr(users, "get_client", lambda: _Client())
-    text = await users.list_roles.fn()
+    text = await users.list_roles()
     project, _, others = text.partition("**Other roles**")
 
     assert "- **Member** (ID: " in project

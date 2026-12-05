@@ -136,7 +136,7 @@ async def test_list_projects_shows_identifier_and_complete_count(monkeypatch):
     )
     monkeypatch.setattr(pj, "get_client", lambda: fake)
 
-    result = await pj.list_projects.fn()
+    result = await pj.list_projects()
 
     assert result.startswith("✅ Found 2 project(s)")
     assert "**Tasks** (ID: 450, identifier: tasks-2)" in result
@@ -147,7 +147,7 @@ async def test_list_projects_warns_when_truncated(monkeypatch):
     fake = _FakeClient([_project(1, "A", "a")], total=1500)
     monkeypatch.setattr(pj, "get_client", lambda: fake)
 
-    result = await pj.list_projects.fn()
+    result = await pj.list_projects()
 
     assert "Showing 1 of 1500 project(s)" in result
     assert "truncated" in result
@@ -158,8 +158,8 @@ async def test_list_projects_name_filter(monkeypatch):
     fake = _FakeClient([])
     monkeypatch.setattr(pj, "get_client", lambda: fake)
 
-    await pj.list_projects.fn(name_contains="  tasks ")
-    await pj.list_projects.fn(active_only=False)
+    await pj.list_projects(name_contains="  tasks ")
+    await pj.list_projects(active_only=False)
 
     assert fake.filters[0] == [
         {"active": {"operator": "=", "values": ["t"]}},
@@ -180,7 +180,7 @@ async def test_hierarchy_shows_every_project_once(monkeypatch):
     ]
     monkeypatch.setattr(pj, "get_client", lambda: _FakeClient(projects))
 
-    result = await pj.list_projects.fn(show_hierarchy=True)
+    result = await pj.list_projects(show_hierarchy=True)
 
     assert "Found 6 project(s) in hierarchical view" in result
     for p in projects:
@@ -195,11 +195,11 @@ async def test_get_project_tool_accepts_identifier_and_numeric_string(monkeypatc
     fake = _FakeClient([])
     monkeypatch.setattr(pj, "get_client", lambda: fake)
 
-    by_identifier = await pj.get_project.fn(project_id="tasks")
-    await pj.get_project.fn(project_id="98")
-    await pj.get_project.fn(project_id=98)
+    by_identifier = await pj.get_project(project_id="tasks")
+    await pj.get_project(project_id="98")
+    await pj.get_project(project_id=98)
     with pytest.raises(ToolError, match=r"^Invalid input: "):
-        await pj.get_project.fn(project_id="../users")
+        await pj.get_project(project_id="../users")
 
     assert "CS Tasks" in by_identifier
     assert fake.get_project_args == ["tasks", 98, 98]

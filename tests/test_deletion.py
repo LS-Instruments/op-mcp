@@ -165,7 +165,7 @@ async def test_delete_work_package_answer(monkeypatch):
     op = tree()
     monkeypatch.setattr(wp_tools, "get_client", lambda: op)
 
-    text = await wp_tools.delete_work_package.fn(work_package_id=1)
+    text = await wp_tools.delete_work_package(work_package_id=1)
 
     assert text.startswith("✅ Work package #1 deleted successfully\n" + EXPECTED)
     # The deleted subtree is not "rescheduled"; 9 went back to manual.
@@ -192,7 +192,7 @@ async def test_descendants_kept_by_openproject(monkeypatch):
         return done
 
     op.delete_work_package = delete_and_reschedule
-    text = await wp_tools.delete_work_package.fn(work_package_id=1)
+    text = await wp_tools.delete_work_package(work_package_id=1)
 
     assert text == (
         "✅ Work package #1 deleted successfully\n"

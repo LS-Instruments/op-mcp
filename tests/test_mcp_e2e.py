@@ -170,7 +170,7 @@ async def test_old_membership_list_tools_are_gone():
 async def test_create_membership_schema_over_mcp():
     async with Client(server.mcp) as client:
         tool = {t.name: t for t in await client.list_tools()}["create_membership"]
-    schema = tool.inputSchema
+    schema = tool.input_schema
     assert "role_ids" in schema["required"]
     assert "role_id" not in schema["properties"]
     assert schema["properties"]["role_ids"]["minItems"] == 1
@@ -202,8 +202,8 @@ async def test_create_membership_with_empty_roles_is_rejected_over_mcp(recorded)
 async def test_tools_are_listed_in_module_order():
     """Clients see the tools grouped by area, in server.TOOL_MODULES order (#46)."""
     module_of = {
-        name: tool.fn.__module__.rsplit(".", 1)[-1]
-        for name, tool in (await server.mcp.get_tools()).items()
+        tool.name: tool.fn.__module__.rsplit(".", 1)[-1]
+        for tool in await server.mcp.list_tools()
     }
     async with Client(server.mcp) as client:
         listed = [t.name for t in await client.list_tools()]

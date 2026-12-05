@@ -5,10 +5,12 @@ Main server file that initializes FastMCP and registers all tools.
 """
 
 import importlib
+import inspect
 import logging
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from typing import Any, TypeVar
 
 from fastmcp import FastMCP
 
@@ -36,6 +38,8 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 # The OpenProject client used by all tools. Not created at import: get_client()
 # builds it from the settings on first use (normally at server startup, see
@@ -103,6 +107,27 @@ mcp = FastMCP(
     # Client keys on the HTTP/SSE endpoints, whoever runs the server (#133).
     auth=server_auth(),
 )
+
+_register_tool = mcp.tool
+
+
+def _tool_with_full_description(**options: Any) -> Callable[[F], F]:
+    """``@mcp.tool(...)``, with the tool's whole docstring as its description.
+
+    fastmcp 4 ends a description at the first docstring section (``Example:``,
+    ``Note:``, ...), which would cut what op-mcp's descriptions tell the model:
+    examples, units, what to call next (#262). The tool modules call it as
+    ``@mcp.tool(...)``, with keyword arguments only.
+    """
+
+    def register(fn: F) -> F:
+        _register_tool(description=inspect.getdoc(fn), **options)(fn)
+        return fn
+
+    return register
+
+
+mcp.tool = _tool_with_full_description  # type: ignore[method-assign,assignment]
 
 # Arguments rejected by a tool's schema are reported as "Invalid input: ..." (#148).
 mcp.add_middleware(SchemaErrors())

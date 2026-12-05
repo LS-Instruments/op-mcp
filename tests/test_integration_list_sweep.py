@@ -35,6 +35,7 @@ from urllib.parse import quote
 
 import pytest
 
+import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.server import get_client
 from openproject_mcp.tools.work_packages import (
@@ -51,7 +52,9 @@ NOT_FILTERS = {"project_id", "offset", "page_size", "sort_by"}
 
 
 def _tool_params() -> dict[str, Any]:
-    return dict(list_work_packages.parameters["properties"])
+    tool = asyncio.run(server.mcp.get_tool("list_work_packages"))
+    assert tool is not None
+    return dict(tool.parameters["properties"])
 
 
 def _filter_params() -> list[str]:
@@ -218,7 +221,7 @@ async def _build(ds: Dataset, type_id: int, instance: Any) -> None:
 
     async def create(label: str, **kwargs: Any) -> int:
         kwargs.setdefault("type_id", type_id)
-        text = await create_work_package.fn(
+        text = await create_work_package(
             project_id=pid, subject=f"{ds.marker} {label}", **kwargs
         )
         ds.ids[label] = _wp_id(text)
@@ -230,15 +233,15 @@ async def _build(ds: Dataset, type_id: int, instance: Any) -> None:
     await create("kid2", parent_id=top)
     await create("late", priority_id=highest, assignee_id=ds.assignee)
     await _set(ds.ids["late"], dueDate=late)
-    await update_work_package.fn(work_package_id=ds.ids["late"], percentage_done=30)
+    await update_work_package(work_package_id=ds.ids["late"], percentage_done=30)
     await create("soon", version_id=ds.version, type_id=ds.other_type)
     await _set(ds.ids["soon"], dueDate=(ds.today + timedelta(days=5)).isoformat())
-    await update_work_package.fn(work_package_id=ds.ids["soon"], percentage_done=80)
+    await update_work_package(work_package_id=ds.ids["soon"], percentage_done=80)
     await create("later", priority_id=lowest)
     await _set(ds.ids["later"], dueDate=(ds.today + timedelta(days=60)).isoformat())
     await create("done")
     await _set(ds.ids["done"], dueDate=late)
-    await update_work_package.fn(
+    await update_work_package(
         work_package_id=ds.ids["done"], status_id=ds.closed_status
     )
     user_client = OpenProjectClient(instance.url, user["api_key"])
@@ -455,9 +458,7 @@ def _listed_ids(text: str) -> list[int]:
 
 async def _list(ds: Dataset, **kwargs: Any) -> list[str]:
     """The dataset's labels in a list_work_packages answer, in its order."""
-    text = await list_work_packages.fn(
-        project_id=ds.project_id, page_size=100, **kwargs
-    )
+    text = await list_work_packages(project_id=ds.project_id, page_size=100, **kwargs)
     labels = [ds.label(i) for i in _listed_ids(text)]
     return [label for label in labels if label is not None]
 

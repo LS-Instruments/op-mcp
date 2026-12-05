@@ -45,7 +45,7 @@ def _values(filters, field):
 
 
 async def test_the_schema_shows_integer_arrays():
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     for tool, name in [
         ("list_work_packages", "status_ids"),
         ("list_work_packages", "priority_ids"),
@@ -230,7 +230,7 @@ def _id_list_parameters(tools):
 
 
 async def test_every_id_list_parameter_names_itself_in_the_error(client):
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     parameters = sorted(_id_list_parameters(tools))
     assert parameters == [
         ("create_membership", "role_ids"),

@@ -41,14 +41,7 @@ def _wp_id(text: str) -> int:
 
 
 async def test_work_package_crud_roundtrip(openproject_target):
-    # @mcp.tool wraps the coroutine in a FunctionTool; the callable is at `.fn`.
-    create = create_work_package.fn
-    update = update_work_package.fn
-    get = get_work_package.fn
-    search = search_work_packages.fn
-    delete = delete_work_package.fn
-
-    created = await create(
+    created = await create_work_package(
         project_id=openproject_target.project_id,
         subject="[smoke] flattened create/update payload",
         type_id=openproject_target.type_id,
@@ -58,18 +51,20 @@ async def test_work_package_crud_roundtrip(openproject_target):
     wp_id = _wp_id(created)
 
     try:
-        detail = await get(work_package_id=wp_id)
+        detail = await get_work_package(work_package_id=wp_id)
         assert f"Work Package #{wp_id}" in detail, detail
         assert "Temporary work package" in detail, detail
 
-        found = await search(query=str(wp_id), project_id=openproject_target.project_id)
+        found = await search_work_packages(
+            query=str(wp_id), project_id=openproject_target.project_id
+        )
         assert str(wp_id) in found, found
 
         kwargs = {"work_package_id": wp_id, "subject": "[smoke] updated subject"}
         if STATUS_ID:
             kwargs["status_id"] = int(STATUS_ID)
-        updated = await update(**kwargs)
+        updated = await update_work_package(**kwargs)
         assert "updated successfully" in updated.lower(), updated
     finally:
-        deleted = await delete(wp_id)
+        deleted = await delete_work_package(wp_id)
         assert "deleted successfully" in deleted.lower(), deleted

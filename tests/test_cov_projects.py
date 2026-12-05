@@ -10,8 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
-from fastmcp.exceptions import ToolError
-from pydantic import ValidationError
+from fastmcp.exceptions import ToolError, ValidationError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.server import mcp
@@ -111,13 +110,13 @@ CHILDREN_OF_98 = {"parent_id": {"operator": "=", "values": ["98"]}}
 async def test_list_projects_failure(monkeypatch):
     _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(401, "Unauthorized")))
     with pytest.raises(ToolError) as caught:
-        await pj.list_projects.fn()
+        await pj.list_projects()
     assert str(caught.value) == "Access denied: Failed to list projects: Unauthorized"
 
 
 async def test_hierarchy_of_nothing(monkeypatch):
     _use(monkeypatch, _Client(projects=[]))
-    assert await pj.list_projects.fn(show_hierarchy=True) == "No projects found."
+    assert await pj.list_projects(show_hierarchy=True) == "No projects found."
 
 
 @pytest.mark.parametrize(
@@ -148,7 +147,7 @@ async def test_hierarchy_nests_children_and_marks_orphans(monkeypatch):
         _project(5, "Odd", "/api/v3/projects/not-a-number"),
     ]
     _use(monkeypatch, _Client(projects=projects))
-    result = await pj.list_projects.fn(show_hierarchy=True, active_only=False)
+    result = await pj.list_projects(show_hierarchy=True, active_only=False)
     assert "- **Root** (ID: 1, identifier: root)\n  Status: Active\n" in result
     assert "  - **Child** (ID: 2, identifier: child)\n    Status: Active\n" in result
     assert (
@@ -167,7 +166,7 @@ async def test_hierarchy_shows_duplicated_entries_once(monkeypatch):
     # The same child can come back twice when pages shift during pagination.
     child = _project(2, "Child", "/api/v3/projects/1")
     _use(monkeypatch, _Client(projects=[_project(1, "Root"), child, dict(child)]))
-    result = await pj.list_projects.fn(show_hierarchy=True)
+    result = await pj.list_projects(show_hierarchy=True)
     assert result.count("**Child**") == 1
 
 
@@ -176,9 +175,9 @@ async def test_hierarchy_shows_duplicated_entries_once(monkeypatch):
 
 async def test_list_projects_parent_filter(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    await pj.list_projects.fn(parent_id=98)
-    await pj.list_projects.fn(parent_id=98, active_only=False)
-    await pj.list_projects.fn(parent_id=98, name_contains="opt")
+    await pj.list_projects(parent_id=98)
+    await pj.list_projects(parent_id=98, active_only=False)
+    await pj.list_projects(parent_id=98, name_contains="opt")
     assert _filters(fake) == [
         [ACTIVE, CHILDREN_OF_98],
         [CHILDREN_OF_98],
@@ -194,8 +193,8 @@ async def test_list_projects_parent_filter(monkeypatch):
 
 async def test_list_projects_without_parent_sends_no_parent_filter(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    await pj.list_projects.fn()
-    await pj.list_projects.fn(active_only=False)
+    await pj.list_projects()
+    await pj.list_projects(active_only=False)
     assert _filters(fake) == [[ACTIVE], None]
 
 
@@ -205,19 +204,19 @@ async def test_list_projects_lists_the_children_it_gets(monkeypatch):
         _project(121, "Mechanics", "/api/v3/projects/98", active=False),
     ]
     _use(monkeypatch, _Client(projects=children))
-    result = await pj.list_projects.fn(parent_id=98, active_only=False)
+    result = await pj.list_projects(parent_id=98, active_only=False)
     assert "**Optics** (ID: 120, identifier: optics)" in result
     assert "**Mechanics** (ID: 121, identifier: mechanics)" in result
 
 
 async def test_list_projects_no_children(monkeypatch):
     _use(monkeypatch, _Client(projects=[]))
-    result = await pj.list_projects.fn(parent_id=98)
+    result = await pj.list_projects(parent_id=98)
     assert "No projects found" in result
 
 
 async def test_list_projects_parent_id_must_be_positive():
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     parent_id = tools["list_projects"].parameters["properties"]["parent_id"]
     assert {"type": "integer", "exclusiveMinimum": 0} in parent_id["anyOf"]
     with pytest.raises(ValidationError):
@@ -233,7 +232,7 @@ async def test_get_project_rejects_blank_identifier(monkeypatch, project_id):
     with pytest.raises(
         ToolError, match=r"^Invalid input: invalid project ID or identifier"
     ):
-        await pj.get_project.fn(project_id=project_id)
+        await pj.get_project(project_id=project_id)
     assert fake.calls == []
 
 
@@ -242,7 +241,7 @@ async def test_get_project_plain_string_description(monkeypatch):
         monkeypatch,
         _Client(project={"id": 4, "name": "P", "description": "Plain text"}),
     )
-    result = await pj.get_project.fn(project_id=4)
+    result = await pj.get_project(project_id=4)
     assert result == (
         "✅ Project #4\n\n"
         "**Name**: P\n"
@@ -277,13 +276,13 @@ async def test_get_project_plain_string_description(monkeypatch):
 async def test_get_project_shows_the_parent(monkeypatch, parent, line):
     project = {"id": 4, "name": "P", "_links": {"parent": parent}}
     _use(monkeypatch, _Client(project=project))
-    assert line in await pj.get_project.fn(project_id=4)
+    assert line in await pj.get_project(project_id=4)
 
 
 async def test_get_project_failure(monkeypatch):
     _use(monkeypatch, _Client(project_error=OpenProjectAPIError(404, "Not Found")))
     with pytest.raises(ToolError) as caught:
-        await pj.get_project.fn(project_id=4)
+        await pj.get_project(project_id=4)
     assert str(caught.value) == "Not found: Failed to get project: Not Found"
 
 
@@ -291,7 +290,7 @@ async def test_get_project_failure(monkeypatch):
 async def test_get_project_recorded_response(monkeypatch, version):
     body = _recorded(version, "project")
     _use(monkeypatch, _Client(project=body))
-    result = await pj.get_project.fn(project_id=body["identifier"])
+    result = await pj.get_project(project_id=body["identifier"])
     assert result.startswith(f"✅ Project #{body['id']}\n\n**Name**: {body['name']}\n")
     assert f"**Identifier**: {body['identifier']}\n" in result
     assert f"**Status**: {'Active' if body['active'] else 'Inactive'}\n" in result
@@ -319,7 +318,7 @@ CREATED = {
 
 async def test_create_project_sends_all_fields(monkeypatch):
     fake = _use(monkeypatch, _Client(result=CREATED))
-    result = await pj.create_project.fn(
+    result = await pj.create_project(
         name="Optics",
         identifier="optics",
         description="Lens work",
@@ -352,9 +351,7 @@ async def test_create_project_sends_all_fields(monkeypatch):
 
 async def test_create_project_minimal(monkeypatch):
     fake = _use(monkeypatch, _Client(result={}))
-    result = await pj.create_project.fn(
-        name="Optics", identifier="optics", public=False
-    )
+    result = await pj.create_project(name="Optics", identifier="optics", public=False)
     # No parent: no parent lookup, no parent line.
     assert fake.calls == [
         ("create_project", {"name": "Optics", "identifier": "optics", "public": False})
@@ -371,14 +368,14 @@ async def test_create_project_minimal(monkeypatch):
 
 async def test_create_project_reports_inactive_result(monkeypatch):
     _use(monkeypatch, _Client(result={**CREATED, "active": False}))
-    result = await pj.create_project.fn(name="Optics", identifier="optics")
+    result = await pj.create_project(name="Optics", identifier="optics")
     assert "**Active**: No\n" in result
     assert "**Status**" not in result
 
 
 async def test_create_subproject_minimal_payload(monkeypatch):
     fake = _use(monkeypatch, _Client(result=CREATED))
-    await pj.create_project.fn(name="Optics", identifier="optics", parent_id=98)
+    await pj.create_project(name="Optics", identifier="optics", parent_id=98)
     assert fake.calls == [
         ("get_project", 98),
         ("create_project", {"name": "Optics", "identifier": "optics", "parent_id": 98}),
@@ -406,7 +403,7 @@ async def test_create_subproject_minimal_payload(monkeypatch):
 async def test_create_project_refuses_bad_parent(monkeypatch, client_kwargs, expected):
     fake = _use(monkeypatch, _Client(**client_kwargs))
     with pytest.raises(ToolError) as caught:
-        await pj.create_project.fn(name="X", identifier="x", parent_id=98)
+        await pj.create_project(name="X", identifier="x", parent_id=98)
     assert str(caught.value) == expected
     # Refused before anything is created.
     assert [c[0] for c in fake.calls] == ["get_project"]
@@ -420,7 +417,7 @@ async def test_create_project_failure(monkeypatch):
         ),
     )
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await pj.create_project.fn(name="Optics", identifier="optics")
+        await pj.create_project(name="Optics", identifier="optics")
     assert str(caught.value) == (
         "Invalid input: Failed to create project: Identifier has already been taken"
     )
@@ -429,7 +426,7 @@ async def test_create_project_failure(monkeypatch):
 async def test_create_subproject_failure(monkeypatch):
     fake = _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(403, "Forbidden")))
     with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
-        await pj.create_project.fn(name="X", identifier="x", parent_id=98)
+        await pj.create_project(name="X", identifier="x", parent_id=98)
     assert str(caught.value) == "Access denied: Failed to create project: Forbidden"
     assert [c[0] for c in fake.calls] == ["get_project", "create_project"]
 
@@ -439,7 +436,7 @@ async def test_create_subproject_failure(monkeypatch):
 
 @pytest.mark.parametrize("tool", ["create_project", "update_project"])
 async def test_status_is_not_a_parameter(tool):
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     assert "status" not in tools[tool].parameters["properties"]
 
 
@@ -452,7 +449,7 @@ async def test_status_is_not_a_parameter(tool):
 )
 async def test_status_is_refused_and_not_sent(monkeypatch, tool, arguments):
     fake = _use(monkeypatch, _Client(result=CREATED))
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     with pytest.raises(ValidationError, match="status"):
         await tools[tool].run({**arguments, "status": "on_track"})
     assert fake.calls == []
@@ -467,7 +464,7 @@ async def test_status_is_refused_and_not_sent(monkeypatch, tool, arguments):
 
 async def test_update_project_sends_only_given_fields(monkeypatch):
     fake = _use(monkeypatch, _Client(result=CREATED))
-    result = await pj.update_project.fn(
+    result = await pj.update_project(
         project_id=120,
         name="Optics",
         identifier="optics",
@@ -499,24 +496,24 @@ async def test_update_project_sends_only_given_fields(monkeypatch):
 
 async def test_update_project_reports_active_flag(monkeypatch):
     _use(monkeypatch, _Client(result={"id": 120, "active": False}))
-    result = await pj.update_project.fn(project_id=120, name="X")
+    result = await pj.update_project(project_id=120, name="X")
     assert "**Active**: No\n" in result
     _use(monkeypatch, _Client(result={"id": 120}))
-    result = await pj.update_project.fn(project_id=120, name="X")
+    result = await pj.update_project(project_id=120, name="X")
     assert "**Active**: Yes\n" in result
     assert "**Status**" not in result
 
 
 async def test_update_project_single_falsy_field_is_sent(monkeypatch):
     fake = _use(monkeypatch, _Client(result={}))
-    await pj.update_project.fn(project_id=120, public=False)
+    await pj.update_project(project_id=120, public=False)
     assert fake.calls == [("update_project", 120, {"public": False})]
 
 
 async def test_update_project_without_fields(monkeypatch):
     fake = _use(monkeypatch, _Client())
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await pj.update_project.fn(project_id=120)
+        await pj.update_project(project_id=120)
     assert str(caught.value) == "Invalid input: No fields provided to update"
     assert fake.calls == []
 
@@ -524,14 +521,14 @@ async def test_update_project_without_fields(monkeypatch):
 async def test_update_project_failure(monkeypatch):
     _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(409, "Conflict")))
     with pytest.raises(ToolError, match=r"^Conflict: ") as caught:
-        await pj.update_project.fn(project_id=120, name="X")
+        await pj.update_project(project_id=120, name="X")
     assert str(caught.value) == "Conflict: Failed to update project: Conflict"
 
 
 async def test_delete_project(monkeypatch):
     fake = _use(monkeypatch, _Client())
     assert (
-        await pj.delete_project.fn(project_id=120)
+        await pj.delete_project(project_id=120)
         == "✅ Project #120 deleted successfully"
     )
     assert fake.calls == [("delete_project", 120)]
@@ -540,7 +537,7 @@ async def test_delete_project(monkeypatch):
 async def test_delete_project_refused(monkeypatch):
     fake = _use(monkeypatch, _Client(delete_ok=False))
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
-        await pj.delete_project.fn(project_id=120)
+        await pj.delete_project(project_id=120)
     assert str(caught.value) == "OpenProject error: Failed to delete project #120"
     assert fake.calls == [("delete_project", 120)]
 
@@ -548,6 +545,6 @@ async def test_delete_project_refused(monkeypatch):
 async def test_delete_project_failure(monkeypatch):
     fake = _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(403, "Forbidden")))
     with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
-        await pj.delete_project.fn(project_id=120)
+        await pj.delete_project(project_id=120)
     assert str(caught.value) == "Access denied: Failed to delete project: Forbidden"
     assert fake.calls == [("delete_project", 120)]

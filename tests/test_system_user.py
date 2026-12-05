@@ -41,7 +41,7 @@ async def test_check_permissions_without_a_login(monkeypatch):
             return {"id": 5, "name": "Jane Doe"}
 
     monkeypatch.setattr(connection, "get_client", lambda: _Client())
-    text = await connection.check_permissions.fn()
+    text = await connection.check_permissions()
     assert "**Login**: N/A\n" in text
     assert SYSTEM_USER_NOTE not in text
 
@@ -70,7 +70,7 @@ class _Root:
 )
 async def test_connection_never_fails_on_the_extra_request(monkeypatch, client):
     monkeypatch.setattr(connection, "get_client", lambda: client)
-    text = await connection.test_connection.fn()
+    text = await connection.test_connection()
     assert text.startswith("✅ API connection successful!"), text
     assert "**Supported**: yes" in text
     assert SYSTEM_USER_NOTE not in text
@@ -93,6 +93,6 @@ async def test_connection_over_http(monkeypatch, client, me, warned):
     with aioresponses() as http:
         http.get(API, payload=ROOT)
         http.get(f"{API}/users/me", **me)
-        text = await connection.test_connection.fn()
+        text = await connection.test_connection()
     assert text.startswith("✅ API connection successful!"), text
     assert (SYSTEM_USER_NOTE in text) is warned

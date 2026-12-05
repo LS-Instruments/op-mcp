@@ -87,7 +87,7 @@ async def test_list_attachments(monkeypatch):
         "contentType": "text/plain",
     }
     fake = _use(monkeypatch, _Client(elements=[PDF, other]))
-    result = await attachments.list_attachments.fn(work_package_id=101)
+    result = await attachments.list_attachments(work_package_id=101)
     assert fake.calls == [("list", 101)]
     assert result == (
         "✅ **Attachments for Work Package #101 (2):**\n\n"
@@ -99,21 +99,21 @@ async def test_list_attachments(monkeypatch):
 async def test_list_attachments_empty(monkeypatch):
     _use(monkeypatch, _Client())
     assert (
-        await attachments.list_attachments.fn(work_package_id=101)
+        await attachments.list_attachments(work_package_id=101)
         == "No attachments found for work package #101."
     )
 
 
 async def test_get_attachment(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    result = await attachments.get_attachment.fn(attachment_id=11)
+    result = await attachments.get_attachment(attachment_id=11)
     assert fake.calls == [("get", 11)]
     assert result == "✅ **Attachment #11**\n\n" + PDF_TEXT
 
 
 async def test_get_attachment_without_id_uses_requested_one(monkeypatch):
     _use(monkeypatch, _Client(attachment={}))
-    result = await attachments.get_attachment.fn(attachment_id=11)
+    result = await attachments.get_attachment(attachment_id=11)
     assert result.startswith("✅ **Attachment #11**\n\n- **unnamed** (ID: N/A)\n")
 
 
@@ -125,7 +125,7 @@ async def test_download_undecodable_text_is_treated_as_binary(monkeypatch):
     }
     _use(monkeypatch, _Client(download=download))
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await attachments.download_attachment.fn(attachment_id=3)
+        await attachments.download_attachment(attachment_id=3)
     assert str(caught.value) == (
         "Invalid input: 'data.csv' is binary (text/csv, 6 bytes). "
         "Re-run with save_path to download it to disk."
@@ -140,7 +140,7 @@ async def test_download_to_explicit_file_path(monkeypatch, tmp_path):
     }
     _use(monkeypatch, _Client(download=download))
     target = tmp_path / "renamed.pdf"
-    result = await attachments.download_attachment.fn(
+    result = await attachments.download_attachment(
         attachment_id=11, save_path=str(target)
     )
     assert target.read_bytes() == b"%PDF-1.7"
@@ -161,7 +161,7 @@ async def test_upload_reports_content_type(monkeypatch, tmp_path):
             }
         ),
     )
-    result = await attachments.upload_attachment.fn(
+    result = await attachments.upload_attachment(
         work_package_id=7, file_path=str(local)
     )
     assert fake.calls == [
@@ -186,7 +186,7 @@ async def test_upload_falls_back_to_local_name_and_size(monkeypatch, tmp_path):
     local = tmp_path / "blob"
     local.write_bytes(b"12345")
     _use(monkeypatch, _Client(upload_result={}))
-    result = await attachments.upload_attachment.fn(
+    result = await attachments.upload_attachment(
         work_package_id=7, file_path=str(local)
     )
     assert result == (
@@ -197,7 +197,7 @@ async def test_upload_falls_back_to_local_name_and_size(monkeypatch, tmp_path):
 async def test_delete_attachment(monkeypatch):
     fake = _use(monkeypatch, _Client())
     assert (
-        await attachments.delete_attachment.fn(attachment_id=11)
+        await attachments.delete_attachment(attachment_id=11)
         == "✅ Attachment #11 deleted successfully."
     )
     assert fake.calls == [("delete", 11)]
@@ -215,7 +215,7 @@ async def test_delete_attachment(monkeypatch):
 async def test_api_failure_is_reported(monkeypatch, tool, kwargs, prefix):
     _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(403, "Forbidden")))
     with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
-        await getattr(attachments, tool).fn(**kwargs)
+        await getattr(attachments, tool)(**kwargs)
     assert str(caught.value) == f"Access denied: {prefix}: Forbidden"
 
 
@@ -227,7 +227,7 @@ async def test_upload_failure_is_reported(monkeypatch, tmp_path):
         _Client(fail_with=OpenProjectAPIError(413, "Payload Too Large")),
     )
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
-        await attachments.upload_attachment.fn(work_package_id=7, file_path=str(local))
+        await attachments.upload_attachment(work_package_id=7, file_path=str(local))
     assert str(caught.value) == (
         "OpenProject error: Failed to upload attachment: Payload Too Large"
     )

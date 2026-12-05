@@ -133,6 +133,6 @@ NameList = Annotated[list[str] | None, BeforeValidator(as_list)]
 # for a read-only tool or to ask before a destructive one. Per the MCP spec a
 # tool without hints is treated as possibly destructive, so update_* tools
 # (which overwrite fields) carry none.
-READ_ONLY = ToolAnnotations(readOnlyHint=True)
-ADDITIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=False)
-DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True)
+READ_ONLY = ToolAnnotations(read_only_hint=True)
+ADDITIVE = ToolAnnotations(read_only_hint=False, destructive_hint=False)
+DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True)

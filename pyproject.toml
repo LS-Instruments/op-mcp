@@ -21,8 +21,8 @@ classifiers = [
 ]
 
 dependencies = [
-    "fastmcp>=2.0.0,<3",  # 2.x tool API (@mcp.tool -> FunctionTool.fn); 3.x changes this
-    "mcp>=1.0.0",
+    "fastmcp>=4.2.7,<5",  # ADR 0001, decisions 3 and 7; reviewed in #278
+    "mcp>=2.3,<3",  # imported directly (auth.py, params.py, tool_errors.py)
     "aiohttp>=3.8.0",
     "python-dotenv>=1.0.0",
     "certifi>=2022.0.0",

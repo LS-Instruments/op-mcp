@@ -122,7 +122,7 @@ async def test_not_found_hint_asks_for_the_id_not_a_url(client, http, monkeypatc
     http.get(f"{API}/work_packages/42", status=404, body='{"message": "nope"}')
     monkeypatch.setattr(work_packages, "get_client", lambda: client)
     with pytest.raises(ToolError) as exc:
-        await work_packages.get_work_package.fn(work_package_id=42)
+        await work_packages.get_work_package(work_package_id=42)
     text = str(exc.value)
     assert text.startswith("Not found: ")
     assert text.endswith(

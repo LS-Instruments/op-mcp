@@ -76,9 +76,9 @@ async def test_over_http_paths_are_refused_without_a_files_dir(
 ):
     monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
     with pytest.raises(ToolError, match=r"^Access denied: .*OP_MCP_FILES_DIR"):
-        await attachments.upload_attachment.fn(work_package_id=7, file_path=str(secret))
+        await attachments.upload_attachment(work_package_id=7, file_path=str(secret))
     with pytest.raises(ToolError, match=r"^Access denied: "):
-        await attachments.download_attachment.fn(
+        await attachments.download_attachment(
             attachment_id=1, save_path=str(secret.parent / "out.txt")
         )
     assert client.uploads == []
@@ -94,7 +94,7 @@ async def test_over_http_nothing_outside_the_files_dir(
 ):
     (files_dir / "sub").mkdir()
     with pytest.raises(ToolError, match=r"^(Access denied|Not found): ") as caught:
-        await attachments.upload_attachment.fn(
+        await attachments.upload_attachment(
             work_package_id=7, file_path=path.format(secret=secret)
         )
     assert client.uploads == []
@@ -104,7 +104,7 @@ async def test_over_http_nothing_outside_the_files_dir(
 async def test_a_symlink_pointing_out_is_outside(client, network, files_dir, secret):
     (files_dir / "link.env").symlink_to(secret)
     with pytest.raises(ToolError, match=r"^Access denied: "):
-        await attachments.upload_attachment.fn(work_package_id=7, file_path="link.env")
+        await attachments.upload_attachment(work_package_id=7, file_path="link.env")
     assert client.uploads == []
 
 
@@ -112,13 +112,13 @@ async def test_over_http_files_inside_work_relative_to_the_dir(
     client, network, files_dir
 ):
     (files_dir / "report.pdf").write_bytes(b"%PDF")
-    result = await attachments.upload_attachment.fn(
+    result = await attachments.upload_attachment(
         work_package_id=7, file_path="report.pdf"
     )
     assert "uploaded" in result.lower()
     assert client.uploads[0]["file_content"] == b"%PDF"
 
-    result = await attachments.download_attachment.fn(attachment_id=1, save_path=".")
+    result = await attachments.download_attachment(attachment_id=1, save_path=".")
     assert (files_dir / "report.txt").read_bytes() == b"secret-free content"
     assert str(files_dir) not in result  # shown relative to the dir
     assert "report.txt" in result
@@ -131,7 +131,7 @@ async def test_downloads_never_write_through_a_symlink(
     target.write_text("keep")
     (files_dir / "report.txt").symlink_to(target)
     with pytest.raises(ToolError, match=r"^Access denied: "):
-        await attachments.download_attachment.fn(attachment_id=1, save_path=".")
+        await attachments.download_attachment(attachment_id=1, save_path=".")
     assert target.read_text() == "keep"
 
 
@@ -145,7 +145,7 @@ async def test_an_attachments_own_name_cannot_add_directories(
     monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
     out = tmp_path / "out"
     out.mkdir()
-    await attachments.download_attachment.fn(attachment_id=9, save_path=str(out))
+    await attachments.download_attachment(attachment_id=9, save_path=str(out))
     written = [p.name for p in out.iterdir()]
     assert len(written) == 1 and "/" not in written[0] and written[0] not in ("", "..")
     assert sorted(os.listdir(tmp_path)) == ["out"]
@@ -153,13 +153,13 @@ async def test_an_attachments_own_name_cannot_add_directories(
 
 async def test_stdio_without_a_files_dir_is_unrestricted(client, secret, monkeypatch):
     monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
-    await attachments.upload_attachment.fn(work_package_id=7, file_path=str(secret))
+    await attachments.upload_attachment(work_package_id=7, file_path=str(secret))
     assert client.uploads[0]["file_content"].startswith(b"OPENPROJECT_API_KEY")
 
 
 async def test_stdio_with_a_files_dir_is_confined_too(client, files_dir, secret):
     with pytest.raises(ToolError, match=r"^Access denied: "):
-        await attachments.upload_attachment.fn(work_package_id=7, file_path=str(secret))
+        await attachments.upload_attachment(work_package_id=7, file_path=str(secret))
 
 
 async def test_a_files_dir_that_does_not_exist_is_reported(
@@ -167,7 +167,7 @@ async def test_a_files_dir_that_does_not_exist_is_reported(
 ):
     monkeypatch.setenv(local_files.FILES_DIR_ENV, str(tmp_path / "missing"))
     with pytest.raises(ToolError, match=r"^Unavailable: OP_MCP_FILES_DIR"):
-        await attachments.upload_attachment.fn(work_package_id=7, file_path="x")
+        await attachments.upload_attachment(work_package_id=7, file_path="x")
 
 
 # --- From the review of #137 ------------------------------------------------
@@ -180,7 +180,7 @@ async def test_downloads_stay_inside_the_files_dir(
     (files_dir / "sub").mkdir()
     outside = tmp_path / "out.txt"
     with pytest.raises(ToolError, match=r"^Access denied: "):
-        await attachments.download_attachment.fn(
+        await attachments.download_attachment(
             attachment_id=1, save_path=save_path.format(outside=outside)
         )
     assert not outside.exists()
@@ -193,7 +193,7 @@ async def test_a_symlink_named_as_save_path_is_refused(
     target.write_text("keep")
     (files_dir / "named.txt").symlink_to(target)
     with pytest.raises(ToolError, match=r"^Access denied: "):
-        await attachments.download_attachment.fn(attachment_id=1, save_path="named.txt")
+        await attachments.download_attachment(attachment_id=1, save_path="named.txt")
     assert target.read_text() == "keep"
 
 
@@ -205,7 +205,7 @@ async def test_a_hard_link_inside_is_replaced_not_written_through(
     outside = tmp_path / "hard-target.txt"
     outside.write_text("keep")
     os.link(outside, files_dir / "hard.txt")
-    await attachments.download_attachment.fn(attachment_id=1, save_path="hard.txt")
+    await attachments.download_attachment(attachment_id=1, save_path="hard.txt")
     assert outside.read_text() == "keep"
     assert (files_dir / "hard.txt").read_bytes() == b"secret-free content"
 
@@ -215,9 +215,7 @@ async def test_a_hard_linked_file_is_not_read_when_confined(
 ):
     os.link(secret, files_dir / "linked.env")
     with pytest.raises(ToolError, match=r"^Access denied: .*hard links"):
-        await attachments.upload_attachment.fn(
-            work_package_id=7, file_path="linked.env"
-        )
+        await attachments.upload_attachment(work_package_id=7, file_path="linked.env")
     assert client.uploads == []
 
 
@@ -225,19 +223,19 @@ async def test_a_hard_linked_file_is_not_read_when_confined(
     "call, category",
     [
         (
-            lambda: attachments.download_attachment.fn(
+            lambda: attachments.download_attachment(
                 attachment_id=1, save_path="nope/x.txt"
             ),
             "Not found",
         ),
         (
-            lambda: attachments.upload_attachment.fn(
+            lambda: attachments.upload_attachment(
                 work_package_id=7, file_path="a" * 5000
             ),
             "Invalid input",
         ),
         (
-            lambda: attachments.download_attachment.fn(
+            lambda: attachments.download_attachment(
                 attachment_id=1, save_path="b" * 5000
             ),
             "Invalid input",
@@ -262,5 +260,5 @@ async def test_a_missing_directory_with_a_trailing_slash_is_not_a_file_name(
     with pytest.raises(
         ToolError, match=r"^Not found: directory 'newdir/' does not exist"
     ):
-        await attachments.download_attachment.fn(attachment_id=1, save_path="newdir/")
+        await attachments.download_attachment(attachment_id=1, save_path="newdir/")
     assert not (tmp_path / "newdir").exists()

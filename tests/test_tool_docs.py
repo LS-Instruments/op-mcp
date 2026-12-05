@@ -16,7 +16,7 @@ def test_committed_tool_reference_is_current():
 
 
 def test_every_tool_is_documented_once():
-    tools = asyncio.run(server.mcp.get_tools())
+    tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
     text = tool_docs.OUTPUT.read_text()
     for name in tools:
         assert text.count(f"### `{name}`") == 1, name
@@ -26,7 +26,7 @@ def test_every_tool_is_documented_once():
 def test_optional_parameters_keep_type_and_description_at_the_top():
     """`Annotated[Optional[X], Field(...)] = None` must not end up in a nested
     anyOf, which hides the type and description from clients (#86)."""
-    tools = asyncio.run(server.mcp.get_tools())
+    tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
     nested = [
         f"{tool.name}.{name}"
         for tool in tools.values()

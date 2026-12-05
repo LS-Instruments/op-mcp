@@ -58,13 +58,12 @@ def _enum_values(schema: Any) -> set[str]:
 
 
 async def registered_tools() -> Tools:
-    tools = await server.mcp.get_tools()
+    tools = await server.mcp.list_tools()
     return Tools(
         params={
-            name: set(tool.parameters.get("properties", {}))
-            for name, tool in tools.items()
+            tool.name: set(tool.parameters.get("properties", {})) for tool in tools
         },
-        values=set().union(*(_enum_values(t.parameters) for t in tools.values())),
+        values=set().union(*(_enum_values(t.parameters) for t in tools)),
     )
 
 

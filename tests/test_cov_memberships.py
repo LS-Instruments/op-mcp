@@ -93,7 +93,7 @@ def collection(elements, total=None):
 async def test_list_all_shows_principal_project_and_roles(use):
     fake = use(response=collection([MEMBER_LINKS, GROUP_MEMBER]))
 
-    text = await memberships.list_memberships.fn()
+    text = await memberships.list_memberships()
 
     assert fake.calls == [("list", None, None)]
     assert text.startswith("✅ **Found 2 membership(s):**")
@@ -107,7 +107,7 @@ async def test_list_all_shows_principal_project_and_roles(use):
 
 async def test_list_entry_layout(use):
     use(response=collection([MEMBER_LINKS]))
-    text = await memberships.list_memberships.fn()
+    text = await memberships.list_memberships()
     assert text.endswith(
         "- **Ada Lovelace** (User ID: 3), membership ID: 31\n"
         "  Project: CS Tasks (ID: 98)\n"
@@ -119,7 +119,7 @@ async def test_list_by_project_still_shows_the_project(use):
     """A project's members (formerly list_project_members): filter sent, project kept."""
     fake = use(response=collection([MEMBER_LINKS, GROUP_MEMBER]))
 
-    text = await memberships.list_memberships.fn(project_id=98)
+    text = await memberships.list_memberships(project_id=98)
 
     assert fake.calls == [("list", 98, None)]
     assert text.count("Project: CS Tasks (ID: 98)") == 2
@@ -139,7 +139,7 @@ async def test_list_by_user_shows_each_project(use):
     }
     fake = use(response=collection([MEMBER_LINKS, other]))
 
-    text = await memberships.list_memberships.fn(user_id=3)
+    text = await memberships.list_memberships(user_id=3)
 
     assert fake.calls == [("list", None, 3)]
     assert "Project: CS Tasks (ID: 98)" in text
@@ -149,14 +149,14 @@ async def test_list_by_user_shows_each_project(use):
 
 async def test_list_by_project_and_user(use):
     fake = use(response=collection([MEMBER_LINKS]))
-    text = await memberships.list_memberships.fn(project_id=98, user_id=3)
+    text = await memberships.list_memberships(project_id=98, user_id=3)
     assert fake.calls == [("list", 98, 3)]
     assert "Project: CS Tasks (ID: 98)" in text
 
 
 async def test_list_member_without_links(use):
     use(response=collection([{"id": 1}]))
-    text = await memberships.list_memberships.fn()
+    text = await memberships.list_memberships()
     assert "- **Unknown** (User ID: ?), membership ID: 1\n" in text
     assert "Project: Unknown (ID: ?)" in text
     assert "Roles:" not in text
@@ -170,7 +170,7 @@ async def test_list_member_without_id_or_hrefs(use):
         }
     }
     use(response=collection([member]))
-    text = await memberships.list_memberships.fn()
+    text = await memberships.list_memberships()
     assert "- **Ghost** (User ID: ?), membership ID: ?\n" in text
     assert "Project: Hidden (ID: ?)" in text
 
@@ -184,7 +184,7 @@ async def test_list_ids_tolerate_trailing_slash(use):
         },
     }
     use(response=collection([member]))
-    text = await memberships.list_memberships.fn()
+    text = await memberships.list_memberships()
     assert "(Group ID: 9), membership ID: 7" in text
     assert "Project: CS Tasks (ID: 98)" in text
 
@@ -193,19 +193,19 @@ async def test_list_ids_tolerate_trailing_slash(use):
 @pytest.mark.parametrize("kwargs", [{}, {"project_id": 7}, {"user_id": 3}])
 async def test_list_empty(use, response, kwargs):
     use(response=response)
-    assert await memberships.list_memberships.fn(**kwargs) == "No memberships found."
+    assert await memberships.list_memberships(**kwargs) == "No memberships found."
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"project_id": 7}, {"user_id": 3}])
 async def test_list_warns_when_truncated(use, kwargs):
     use(response=collection([MEMBER_LINKS], total=3455))
-    text = await memberships.list_memberships.fn(**kwargs)
+    text = await memberships.list_memberships(**kwargs)
     assert "⚠️ Showing 1 of 3455 memberships" in text
     assert "Filter by project_id or user_id." in text
 
 
 async def test_list_schema_filters_are_optional_positive_ids():
-    params = (await mcp.get_tools())["list_memberships"].parameters
+    params = (await mcp.get_tool("list_memberships")).parameters
     assert params.get("required", []) == []
     for name in ("project_id", "user_id"):
         integer, null = params["properties"][name]["anyOf"]
@@ -219,7 +219,7 @@ async def test_list_schema_filters_are_optional_positive_ids():
 async def test_get_shows_all_details(use):
     fake = use(response=MEMBER_LINKS)
 
-    text = await memberships.get_membership.fn(membership_id=31)
+    text = await memberships.get_membership(membership_id=31)
 
     assert fake.calls == [("get", 31)]
     assert text.startswith("✅ **Membership #31**")
@@ -232,7 +232,7 @@ async def test_get_shows_all_details(use):
 
 async def test_get_minimal(use):
     use(response={"id": 5})
-    text = await memberships.get_membership.fn(membership_id=5)
+    text = await memberships.get_membership(membership_id=5)
     assert text == "✅ **Membership #5**\n\n"
 
 
@@ -264,7 +264,7 @@ async def test_get_minimal(use):
 async def test_create_builds_data(use, kwargs, sent):
     fake = use(response=CREATED)
 
-    text = await memberships.create_membership.fn(project_id=98, **kwargs)
+    text = await memberships.create_membership(project_id=98, **kwargs)
 
     assert fake.calls == [("create", sent)]
     assert text.startswith("✅")
@@ -276,7 +276,7 @@ async def test_create_builds_data(use, kwargs, sent):
 
 async def test_create_sends_role_ids_only(use):
     fake = use(response=CREATED)
-    await memberships.create_membership.fn(project_id=98, user_id=3, role_ids=[5])
+    await memberships.create_membership(project_id=98, user_id=3, role_ids=[5])
     ((_, data),) = fake.calls
     assert data["role_ids"] == [5]
     assert "role_id" not in data
@@ -284,9 +284,7 @@ async def test_create_sends_role_ids_only(use):
 
 async def test_create_minimal_response(use):
     use(response={"id": 41})
-    text = await memberships.create_membership.fn(
-        project_id=98, user_id=3, role_ids=[4]
-    )
+    text = await memberships.create_membership(project_id=98, user_id=3, role_ids=[4])
     assert "**ID**: #41" in text
     assert "**Project**" not in text and "**Roles**" not in text
 
@@ -294,18 +292,18 @@ async def test_create_minimal_response(use):
 async def test_create_rejects_missing_principal(use):
     fake = use(response=CREATED)
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await memberships.create_membership.fn(project_id=98, role_ids=[4])
+        await memberships.create_membership(project_id=98, role_ids=[4])
     assert "Either user_id or group_id is required" in str(caught.value)
     assert fake.calls == []
 
 
 async def test_create_has_no_single_role_id_parameter():
     with pytest.raises(TypeError):
-        await memberships.create_membership.fn(project_id=98, user_id=3, role_id=4)
+        await memberships.create_membership(project_id=98, user_id=3, role_id=4)
 
 
 async def test_create_schema_requires_role_ids():
-    params = (await mcp.get_tools())["create_membership"].parameters
+    params = (await mcp.get_tool("create_membership")).parameters
     assert set(params["required"]) == {"project_id", "role_ids"}
     assert "role_id" not in params["properties"]
     role_ids = params["properties"]["role_ids"]
@@ -490,7 +488,7 @@ async def test_update_null_role_ids_keeps_the_roles_over_mcp(use):
 async def test_update_builds_data(use, kwargs, sent):
     fake = use(response=CREATED)
 
-    text = await memberships.update_membership.fn(membership_id=40, **kwargs)
+    text = await memberships.update_membership(membership_id=40, **kwargs)
 
     assert fake.calls == [("update", 40, sent)]
     assert text.startswith("✅")
@@ -500,25 +498,25 @@ async def test_update_builds_data(use, kwargs, sent):
 
 async def test_update_response_without_roles(use):
     use(response={"id": 40})
-    text = await memberships.update_membership.fn(membership_id=40, role_ids=[4])
+    text = await memberships.update_membership(membership_id=40, role_ids=[4])
     assert "**Roles**" not in text
 
 
 async def test_update_without_fields_is_rejected(use):
     fake = use(response=CREATED)
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await memberships.update_membership.fn(membership_id=40)
+        await memberships.update_membership(membership_id=40)
     assert "No fields provided" in str(caught.value)
     assert fake.calls == []
 
 
 async def test_update_has_no_single_role_id_parameter():
     with pytest.raises(TypeError):
-        await memberships.update_membership.fn(membership_id=40, role_id=4)
+        await memberships.update_membership(membership_id=40, role_id=4)
 
 
 async def test_update_schema_role_ids_optional_but_not_empty():
-    params = (await mcp.get_tools())["update_membership"].parameters
+    params = (await mcp.get_tool("update_membership")).parameters
     assert params["required"] == ["membership_id"]
     assert "role_id" not in params["properties"]
     array, null = params["properties"]["role_ids"]["anyOf"]
@@ -547,7 +545,7 @@ async def test_update_rejects_bad_role_ids_over_mcp(use, role_ids):
 
 async def test_delete(use):
     fake = use(response=True)
-    text = await memberships.delete_membership.fn(membership_id=31)
+    text = await memberships.delete_membership(membership_id=31)
     assert fake.calls == [("delete", 31)]
     assert text.startswith("✅")
     assert "#31" in text
@@ -556,7 +554,7 @@ async def test_delete(use):
 async def test_delete_not_confirmed(use):
     fake = use(response=False)
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
-        await memberships.delete_membership.fn(membership_id=31)
+        await memberships.delete_membership(membership_id=31)
     assert fake.calls == [("delete", 31)]
     assert "#31" in str(caught.value)
 
@@ -567,19 +565,19 @@ async def test_delete_not_confirmed(use):
 @pytest.mark.parametrize(
     "call,message",
     [
-        (lambda: memberships.list_memberships.fn(), "Failed to list memberships"),
+        (lambda: memberships.list_memberships(), "Failed to list memberships"),
         (
-            lambda: memberships.get_membership.fn(membership_id=1),
+            lambda: memberships.get_membership(membership_id=1),
             "Failed to get membership",
         ),
         (
-            lambda: memberships.create_membership.fn(
+            lambda: memberships.create_membership(
                 project_id=1, user_id=3, role_ids=[4]
             ),
             "Failed to create membership",
         ),
         (
-            lambda: memberships.update_membership.fn(membership_id=1, role_ids=[4]),
+            lambda: memberships.update_membership(membership_id=1, role_ids=[4]),
             "Failed to update membership",
         ),
     ],
@@ -595,7 +593,7 @@ async def test_client_errors_become_error_messages(use, call, message):
 async def test_delete_client_error_keeps_its_category(use):
     use(error=OpenProjectAPIError(403, "denied"))
     with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
-        await memberships.delete_membership.fn(membership_id=1)
+        await memberships.delete_membership(membership_id=1)
     assert "Failed to delete membership" in str(caught.value)
     assert "denied" in str(caught.value)
 
@@ -618,7 +616,7 @@ async def test_placeholder_users_are_not_labelled_as_users(monkeypatch):
             return {"_embedded": {"elements": [member]}, "total": 1, "count": 1}
 
     monkeypatch.setattr(memberships, "get_client", lambda: _Fake())
-    text = await memberships.list_memberships.fn(project_id=98)
+    text = await memberships.list_memberships(project_id=98)
     assert "(Placeholder user ID: 12), membership ID: 77" in text
 
 
@@ -634,7 +632,7 @@ async def test_create_refuses_both_user_and_group(monkeypatch):
     with pytest.raises(
         ToolError, match=r"^Invalid input: Pass user_id or group_id, not both"
     ):
-        await memberships.create_membership.fn(
+        await memberships.create_membership(
             project_id=1, role_ids=[3], user_id=7, group_id=9
         )
     assert calls == []

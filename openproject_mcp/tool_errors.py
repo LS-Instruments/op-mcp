@@ -11,9 +11,12 @@ The categories are part of the interface (see the stability contract, #138);
 the explanation after the colon is not.
 """
 
+import logging
+
 from fastmcp.exceptions import ToolError
+from fastmcp.exceptions import ValidationError as FastMCPValidationError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
-from fastmcp.tools.tool import ToolResult
+from fastmcp.tools import ToolResult
 from mcp.types import CallToolRequestParams
 from pydantic import ValidationError as PydanticValidationError
 
@@ -81,8 +84,15 @@ def category_of(exc: BaseException) -> str:
 
 
 def failure(category: str, message: str) -> ToolError:
-    """A ToolError whose first line starts with ``category``."""
-    return ToolError(f"{category}: {message}")
+    """A ToolError whose first line starts with ``category``.
+
+    fastmcp 4 logs each failed call at the error's ``log_level`` (ERROR by
+    default). Only an internal error is a fault of the server; the others are
+    answers the client handles (an unknown ID, a refused request), so they are
+    logged at DEBUG and don't read as faults in the operator's log (#262).
+    """
+    level = logging.ERROR if category == INTERNAL_ERROR else logging.DEBUG
+    return ToolError(f"{category}: {message}", log_level=level)
 
 
 def invalid_input(message: str) -> ToolError:
@@ -110,8 +120,13 @@ class SchemaErrors(Middleware):
     ) -> ToolResult:
         try:
             return await call_next(context)
-        except PydanticValidationError as exc:
-            raise invalid_input(_schema_problems(exc)) from exc
+        except FastMCPValidationError as exc:
+            # fastmcp wraps pydantic's error for the arguments; anything else
+            # it reports this way is not about the tool's schema.
+            cause = exc.__cause__
+            if isinstance(cause, PydanticValidationError):
+                raise invalid_input(_schema_problems(cause)) from exc
+            raise
 
 
 def _schema_problems(exc: PydanticValidationError) -> str:

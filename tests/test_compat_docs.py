@@ -30,7 +30,7 @@ def test_committed_compatibility_page_is_current():
 
 
 def test_every_registered_tool_is_analysed(tools):
-    assert set(tools) == set(asyncio.run(server.mcp.get_tools()))
+    assert set(tools) == {t.name for t in asyncio.run(server.mcp.list_tools())}
 
 
 def test_every_tool_uses_an_endpoint(tools):

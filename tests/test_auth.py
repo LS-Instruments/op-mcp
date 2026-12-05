@@ -11,9 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import fastmcp
 import pytest
-from fastmcp.server.auth.providers.debug import DebugTokenVerifier
 from starlette.testclient import TestClient
 
 from openproject_mcp.auth import (
@@ -48,14 +46,18 @@ def configure(monkeypatch):
     def _configure(
         keys: str | None = None, allow: bool = False, fastmcp_auth: str | None = None
     ):
-        monkeypatch.delenv("MCP_API_KEYS", raising=False)
-        monkeypatch.delenv("MCP_ALLOW_UNAUTHENTICATED", raising=False)
+        for name in (
+            "MCP_API_KEYS",
+            "MCP_ALLOW_UNAUTHENTICATED",
+            "FASTMCP_SERVER_AUTH",
+        ):
+            monkeypatch.delenv(name, raising=False)
         if keys is not None:
             monkeypatch.setenv("MCP_API_KEYS", keys)
         if allow:
             monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
-        # FASTMCP_SERVER_AUTH, as fastmcp read it from the environment.
-        monkeypatch.setattr(fastmcp.settings, "server_auth", fastmcp_auth)
+        if fastmcp_auth is not None:
+            monkeypatch.setenv("FASTMCP_SERVER_AUTH", fastmcp_auth)
         mcp.auth = server_auth()
 
     yield _configure
@@ -105,26 +107,50 @@ def test_x_api_key_works_next_to_someone_elses_bearer_token(configure):
     assert _post_initialize(headers).status_code == 200
 
 
+def test_x_api_key_alone_is_checked_not_turned_away_unread(configure):
+    """fastmcp 4 answers 401 to any request without a bearer token before
+    authentication runs; the key in X-API-Key must still be checked (#262)."""
+    configure("alice-key:Alice")
+    assert _post_initialize({"X-API-Key": "alice-key"}).status_code == 200
+    assert _post_initialize({"X-API-Key": "wrong"}).status_code == 401
+    headers = {"X-API-Key": "wrong", "Authorization": "Basic alice-key"}
+    assert _post_initialize(headers).status_code == 401
+
+
 DEBUG_PROVIDER = "fastmcp.server.auth.providers.debug.DebugTokenVerifier"
 
 
 @pytest.mark.parametrize("allow", [False, True])
-def test_fastmcps_own_auth_from_its_environment_is_kept(configure, allow):
-    """FASTMCP_SERVER_AUTH without MCP_API_KEYS: FastMCP's provider applies,
-    even with MCP_ALLOW_UNAUTHENTICATED=1 (which must not open the server)."""
+def test_fastmcp_server_auth_is_refused_not_ignored(configure, monkeypatch, allow):
+    """FASTMCP_SERVER_AUTH is gone in 2.0 (#281). A server that relied on it
+    must not open up, even with MCP_ALLOW_UNAUTHENTICATED=1: every request is
+    rejected, and op-mcp refuses to start, naming it."""
     configure(allow=allow, fastmcp_auth=DEBUG_PROVIDER)
-    assert isinstance(mcp.auth, DebugTokenVerifier)
+    assert isinstance(mcp.auth, APIKeyVerifier)
     assert _post_initialize().status_code == 401
-    assert _post_initialize({"Authorization": "Bearer t"}).status_code == 200
-    assert require_network_auth() == f"FastMCP provider {DEBUG_PROVIDER}"
+    assert _post_initialize({"Authorization": "Bearer t"}).status_code == 401
+    with pytest.raises(SystemExit, match="FASTMCP_SERVER_AUTH is set"):
+        require_network_auth()
 
 
-def test_client_keys_take_precedence_over_fastmcps_auth(configure, caplog):
+def test_client_keys_apply_and_fastmcp_server_auth_is_reported(configure, caplog):
     with caplog.at_level(logging.WARNING, logger="openproject_mcp.auth"):
         configure("alice-key:Alice", fastmcp_auth=DEBUG_PROVIDER)
     assert isinstance(mcp.auth, APIKeyVerifier)
-    assert "FASTMCP_SERVER_AUTH" in caplog.text
+    assert "FASTMCP_SERVER_AUTH is set but not used" in caplog.text
     assert _post_initialize({"Authorization": "Bearer t"}).status_code == 401
+    assert _post_initialize({"Authorization": "Bearer alice-key"}).status_code == 200
+    assert require_network_auth() == "API keys"
+
+
+def test_rejecting_everything_names_fastmcp_server_auth(configure, caplog):
+    configure(fastmcp_auth=DEBUG_PROVIDER)
+    with caplog.at_level(logging.WARNING, logger="openproject_mcp.auth"):
+        mcp.http_app()
+    assert (
+        "FASTMCP_SERVER_AUTH is set, but op-mcp 2.0 no longer supports it"
+        in caplog.text
+    )
 
 
 def test_rejecting_everything_says_why_when_served(configure, caplog):
@@ -160,6 +186,21 @@ def test_keys_in_dotenv_apply_when_loaded_like_fastmcp_run(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "APIKeyVerifier {'dotenv-key': 'Dora'}"
+
+
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [({"X-API-Key": "alice-key"}, 200), ({"X-API-Key": "wrong"}, 401)],
+)
+def test_sse_app_checks_x_api_key_alone(configure, headers, status):
+    """The X-API-Key step also runs in front of the SSE endpoint (#262)."""
+    configure("alice-key:Alice")
+    with TestClient(mcp.http_app(transport="sse")) as client:
+        if status == 200:
+            with client.stream("GET", "/sse", headers=headers) as response:
+                assert response.status_code == 200
+        else:
+            assert client.get("/sse", headers=headers).status_code == 401
 
 
 def test_sse_app_is_protected_too(configure):
@@ -201,7 +242,7 @@ def test_key_parsing(monkeypatch):
 
 
 def test_op_mcp_refuses_to_start_without_keys(monkeypatch):
-    monkeypatch.setattr(fastmcp.settings, "server_auth", None)
+    monkeypatch.delenv("FASTMCP_SERVER_AUTH", raising=False)
     monkeypatch.delenv("MCP_API_KEYS", raising=False)
     monkeypatch.delenv("MCP_ALLOW_UNAUTHENTICATED", raising=False)
     with pytest.raises(SystemExit, match="Refusing to start without authentication"):
@@ -209,7 +250,7 @@ def test_op_mcp_refuses_to_start_without_keys(monkeypatch):
 
 
 def test_op_mcp_starts_when_keys_or_explicitly_unauthenticated(monkeypatch):
-    monkeypatch.setattr(fastmcp.settings, "server_auth", None)
+    monkeypatch.delenv("FASTMCP_SERVER_AUTH", raising=False)
     monkeypatch.setenv("MCP_API_KEYS", "k:Alice")
     assert require_network_auth() == "API keys"
     monkeypatch.delenv("MCP_API_KEYS")

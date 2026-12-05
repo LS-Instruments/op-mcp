@@ -19,7 +19,7 @@ from openproject_mcp.tools import time_entries as te
 
 
 async def _tools():
-    return await server.mcp.get_tools()
+    return {t.name: t for t in await server.mcp.list_tools()}
 
 
 async def test_no_tool_takes_a_pydantic_model():

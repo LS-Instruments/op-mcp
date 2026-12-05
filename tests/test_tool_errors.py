@@ -110,3 +110,66 @@ async def test_arguments_the_schema_rejects_are_invalid_input(arguments, expecte
         )
     assert result.is_error
     assert result.content[0].text.startswith(expected), result.content[0].text
+
+
+async def test_schema_errors_pass_other_validation_errors_through():
+    """Only fastmcp's wrapper around pydantic's argument errors becomes
+    "Invalid input"; another ValidationError keeps its own text (#262)."""
+    from fastmcp.exceptions import ValidationError
+
+    async def call_next(context):
+        raise ValidationError("not about the arguments")
+
+    with pytest.raises(ValidationError, match="not about the arguments"):
+        await te.SchemaErrors().on_call_tool(None, call_next)
+
+
+async def test_descriptions_keep_the_sections_of_the_docstring():
+    """fastmcp 4 ends a description at the first docstring section; op-mcp
+    publishes the whole docstring, examples included (server.py, #262)."""
+    import inspect
+
+    from openproject_mcp.tools import versions
+
+    tool = await mcp.get_tool("create_version")
+    assert "Example:" in inspect.getdoc(versions.create_version)
+    assert tool.description == inspect.getdoc(versions.create_version)
+    for listed in await mcp.list_tools():
+        assert listed.description == inspect.getdoc(listed.fn), listed.name
+
+
+@pytest.mark.parametrize(
+    ("error", "level"),
+    [
+        (OpenProjectAPIError(404, "gone"), "DEBUG"),
+        (RuntimeError("a bug"), "ERROR"),
+    ],
+)
+async def test_only_internal_errors_are_logged_as_errors(monkeypatch, error, level):
+    """fastmcp 4 logs each failed call; an expected failure such as Not found
+    must not read as a server fault in the operator's log (#262)."""
+    import logging
+
+    class _Failing:
+        async def get_work_package(self, *args, **kwargs):
+            raise error
+
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    fastmcp_logger = logging.getLogger("fastmcp")
+    fastmcp_logger.addHandler(handler)
+    old_level = fastmcp_logger.level
+    fastmcp_logger.setLevel(logging.DEBUG)
+    monkeypatch.setattr(wp, "get_client", lambda: _Failing())
+    try:
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_work_package", {"work_package_id": 1}, raise_on_error=False
+            )
+    finally:
+        fastmcp_logger.removeHandler(handler)
+        fastmcp_logger.setLevel(old_level)
+    assert result.is_error
+    calls = [r for r in records if "Error calling tool" in r.getMessage()]
+    assert [r.levelname for r in calls] == [level]

@@ -68,7 +68,7 @@ async def test_non_validation_errors_are_not_retried():
 async def test_list_time_entries_tool_works_on_old_servers(monkeypatch):
     server = _Server(supports_entity=False)
     monkeypatch.setattr(time_entries, "get_client", lambda: server)
-    result = await time_entries.list_time_entries.fn(work_package_id=5)
+    result = await time_entries.list_time_entries(work_package_id=5)
     assert "#9" in result and "❌" not in result
 
 
@@ -93,7 +93,7 @@ async def test_activities_listed_from_the_server(monkeypatch):
         ]
     )
     monkeypatch.setattr(time_entries, "get_client", lambda: fake)
-    result = await time_entries.list_time_entry_activities.fn(work_package_id=5)
+    result = await time_entries.list_time_entry_activities(work_package_id=5)
     assert fake.calls == [(5, None)]
     assert "**Development** (ID: 7) (default)" in result
     assert "**Testing** (ID: 9)" in result
@@ -104,7 +104,7 @@ async def test_no_invented_ids_when_the_server_lists_none(monkeypatch):
     texts = []
     for kwargs, category in (({}, "Invalid input"), ({"project_id": 3}, "Unavailable")):
         with pytest.raises(ToolError, match=rf"^{category}: ") as caught:
-            await time_entries.list_time_entry_activities.fn(**kwargs)
+            await time_entries.list_time_entry_activities(**kwargs)
         texts.append(str(caught.value))
     without_context, in_project = texts
     for text in texts:

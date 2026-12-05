@@ -49,7 +49,8 @@ possible, deprecation first):*
   calls that worked: narrowing a type or a set of allowed values, making an
   optional parameter required, changing a default;
 - reporting as success what used to be reported as an error (`isError`), or
-  the reverse; changing the category at the start of an error message
+  the reverse (except a *schema correction*, below); changing the category at
+  the start of an error message
   (`Not found:`, `Invalid input:`, ...; see `openproject_mcp/tool_errors.py`);
 - changing a published output schema, and with it the key structure of the
   JSON a result carries (`structuredContent`), so that a result valid under
@@ -97,14 +98,18 @@ meaning and unit are judged in review.
 
 *Schema corrections* ([ADR 0003](adr/0003-output-schema-corrections.md)): a
 published schema that a supported OpenProject version already violates is
-corrected in a **patch** release, not a major one. Widening the schema to
-what was already sent changes no payload: the server doesn't validate its
-results, so SDK clients that validate already fail on that version, and the
-others already get the value. All four conditions must hold:
+corrected in a **patch** release, not a major one. On that version the tool
+already fails for clients that validate: op-mcp either sends a value outside
+the schema (the server doesn't validate its results), or, more often, fails
+the call with "Internal error" because the result model can't hold the value.
+Widening the schema makes those calls succeed, and nobody who succeeded starts
+to fail. All four conditions must hold:
 
-1. On a supported OpenProject version, op-mcp provably already sent a value
-   outside the schema. The evidence is a recorded fixture or an integration
-   failure, linked in the issue.
+1. On a supported OpenProject version, OpenProject's response provably
+   violated the schema: op-mcp sent a value outside it, or failed the call
+   with "Internal error" because of it. The evidence is a recorded fixture or
+   an integration failure, linked in the issue. Turning that error into a
+   success is covered too.
 2. The fix only widens what the schema accepts for that field, for example by
    making it nullable: no rename, no new meaning, nothing else in the same
    change.

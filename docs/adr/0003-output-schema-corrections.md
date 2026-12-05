@@ -17,10 +17,11 @@
 - **The server never validates its results.** A `structuredContent` that doesn't match the schema goes out with only a pydantic serializer warning (0002-output-contract.md:86).
 - **The mcp SDK client validates every result that isn't an error** against the listed schema, and raises `RuntimeError` ("Invalid structured content returned by tool …") when it doesn't conform (mcp/client/session.py:1101-1102, :1118-1154; 0002-output-contract.md:87).
 - **So a schema that one OpenProject version violates already breaks the tool** for SDK clients on that version (0002-output-contract.md:88). Clients that don't validate already receive the value.
+- **More often, nothing is sent at all.** Tools build a pydantic result model from OpenProject's response, so a `null` for a non-null field usually makes the model fail to build, and the call returns an error ("Internal error" once #275 lands; 0002-output-contract.md:94, :346, :433) [I]. docs/versioning.md lists turning an error into a success as breaking.
 - **Prevention comes first.** ADR 0002 part 6 maps the recorded 15–18 fixtures and validates the dumps against the published schemas (0002-output-contract.md:236). Results through the test `Client` fixture are validated by the SDK too (:237). Most such slips should be caught before a release [I].
 - **The compatibility check** (#321) compares each tool's schema snapshot with the last release tag's and fails a breaking change not marked `!` (0002-output-contract.md:239).
 
-From these [I]: widening the schema to accept what was already sent changes no payload. A validating client that failed on that version starts to succeed; nobody who succeeded starts to fail.
+From these [I]: widening the schema to accept what that OpenProject version sends changes no payload that a client could have succeeded with. In both cases a client that failed on that version starts to succeed; nobody who succeeded starts to fail.
 
 ## Options
 
@@ -32,7 +33,7 @@ From these [I]: widening the schema to accept what was already sent changes no p
 - **(b) A patch-level fix under conditions** that keep the exception narrow and visible (the four in [Decision](#decision)).
   - Semver: patch (`fix(<area>)`).
   - Cost: one reviewed exception file read by #321's check, and a paragraph in docs/versioning.md.
-  - Risk [I]: the exception grows into a loophole. The conditions answer that: evidence of a value actually sent, only a widening, nothing else in the change, and an entry a reviewer approves.
+  - Risk [I]: the exception grows into a loophole. The conditions answer that: evidence of a response outside the schema, only a widening, nothing else in the change, and an entry a reviewer approves.
 
 No option adopts, replaces or drops a technology. Both rely on the mcp SDK's client-side validation as ADR 0002 evaluated it.
 
@@ -42,9 +43,9 @@ No option adopts, replaces or drops a technology. Both rely on the mcp SDK's cli
 
 ## Decision
 
-Taken by the maintainers on 2026-12-06 (#324): **(b), as recommended.** A schema correction that meets all four conditions is a patch-level fix:
+Taken by the maintainers on 2026-12-06 (#324): **(b), as recommended.** A schema correction that meets all four conditions is a patch-level fix. The same day, after the fact-check pointed out that the result model usually fails to build instead, the maintainers extended condition 1 to that case (recommended):
 
-1. **The evidence.** On a supported OpenProject version, op-mcp provably already sent a value outside the schema. The evidence is a recorded fixture or an integration failure, linked in the issue.
+1. **The evidence.** On a supported OpenProject version, OpenProject's response provably violated the schema: op-mcp either sent the value outside the schema, or failed the call with "Internal error" because the result model couldn't hold it. The evidence is a recorded fixture or an integration failure, linked in the issue. In the second case, the call that failed now succeeds; this exception covers that too, although docs/versioning.md otherwise lists turning an error into a success as breaking.
 2. **Only a widening.** The fix only widens what the schema accepts for that field, for example by making it nullable. No rename, no new meaning, and nothing else in the same change.
 3. **The commit.** It is committed as `fix(<area>)`, and the CHANGELOG entry names the tool, the field and the OpenProject version.
 4. **The check.** The schema-compatibility check (#321) still flags it. It passes only through an entry in a reviewed exception file in the repository, in the style of `.github/accepted-advisories.toml`.
@@ -63,8 +64,8 @@ This amends ADR 0002, D2, for this one case only. ADR 0002 otherwise stands, and
     - an entry is stale, and fails the check, once the baseline release already contains the widened schema; it is removed then.
 - **What stays breaking:**
   - anything beyond widening one field: a rename, a type or meaning change, a narrowing, or a widening bundled with other schema changes;
-  - a widening with no supported OpenProject version shown to send the value.
-- **What the conditions leave out** [I]: condition 1 needs a value that went out in `structuredContent`. When the result model fails to build from OpenProject's response instead, the call already returns an error ("Internal error", #275; 0002-output-contract.md:94, :433). Fixing that case is not this exception, and is judged by docs/versioning.md as it stands.
+  - a widening with no supported OpenProject version shown to send the value;
+  - turning any other error into a success: only an error caused by the schema being too narrow for a supported OpenProject version is covered.
 - **Semver:** a correction under this record is a patch. Every other change to a published schema is judged by ADR 0002, D2.
 - **Version caps:** none set or changed.
 - **Signals that this is wrong before the revisit:**

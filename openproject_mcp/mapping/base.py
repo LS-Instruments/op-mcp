@@ -1,0 +1,137 @@
+"""The mappers every area shares: references from HAL links, and the ``Page``
+of each way op-mcp pages a list (utils/paging.py)."""
+
+from collections.abc import Mapping, Sequence, Sized
+from typing import Any, Protocol
+
+from openproject_mcp.api.types import Collection
+from openproject_mcp.results import Page, Ref
+
+# The href OpenProject sends for a linked resource the API key can't see, such
+# as a parent project (checked on 15-17).
+UNDISCLOSED = "urn:openproject-org:api:v3:undisclosed"
+
+
+def id_of_href(href: str | None) -> int | None:
+    """The ID at the end of an API href ("/api/v3/projects/42" -> 42); None
+    for no href, the undisclosed URN, or an href that doesn't end in one."""
+    tail = (href or "").rstrip("/").rsplit("/", 1)[-1]
+    return int(tail) if tail.isdigit() else None
+
+
+def ref_of_link(link: Mapping[str, Any] | None) -> Ref | None:
+    """The resource a HAL link points to.
+
+    - None for no link or a link whose href is null: there is none
+      (OpenProject marks "unassigned" or "top-level" that way). A linked
+      resource the API key can't see also comes with a null href on some
+      links (a work package's parent, checked on 17.9.8), and can't be told
+      apart.
+    - ``Ref(id=None, name=None)`` for the undisclosed URN: there is one, but
+      the API key can't see it. The link's title then explains that; it is
+      not the resource's name.
+    - Otherwise the ID from the href (None if it doesn't end in one) and the
+      link's title as the name (None without one).
+    """
+    if not link or not link.get("href"):
+        return None
+    href = str(link["href"])
+    if href == UNDISCLOSED:
+        return Ref(id=None, name=None)
+    return Ref(id=id_of_href(href), name=link.get("title") or None)
+
+
+def ref_of_resource(resource: Mapping[str, Any] | None) -> Ref | None:
+    """An embedded resource (``_embedded.status``, ``.assignee``...) as a
+    reference: its ``id`` and ``name``. None when it isn't embedded."""
+    if not resource:
+        return None
+    return Ref(id=resource.get("id"), name=resource.get("name") or None)
+
+
+def _next_offset(offset: int, count: int, total: int | None) -> int | None:
+    """Where the next page starts, if there is one to page to."""
+    if count == 0 or total is None or offset + count >= total:
+        return None
+    return offset + count
+
+
+def _elements(result: Mapping[str, Any]) -> Sequence[Any]:
+    return (result.get("_embedded") or {}).get("elements") or []
+
+
+def page_of_window(result: Collection[Any], offset: int) -> Page:
+    """A window fetched with ``fetch_window``: the items from ``offset`` on,
+    of a collection whose ``total`` OpenProject reports exactly."""
+    count = len(_elements(result))
+    total = result.get("total", count)
+    return Page(
+        offset=offset,
+        count=count,
+        total=total,
+        total_exact=True,
+        next_offset=_next_offset(offset, count, total),
+        truncated=False,
+    )
+
+
+class MatchingWindowLike(Protocol):
+    """What ``page_of_matching_window`` reads of a
+    ``utils.paging.MatchingWindow``."""
+
+    @property
+    def elements(self) -> Sequence[Any]: ...
+
+    @property
+    def total(self) -> int: ...
+
+    @property
+    def complete(self) -> bool: ...
+
+    @property
+    def capped(self) -> bool: ...
+
+
+def page_of_matching_window(window: MatchingWindowLike, offset: int) -> Page:
+    """A window fetched with ``fetch_matching_window``: the items that passed
+    a test op-mcp applies. Its total is a lower bound unless every item of
+    the query was checked, and the scan may have stopped at its safety limit
+    (``capped``): then there are more items that paging can't reach."""
+    count = len(window.elements)
+    return Page(
+        offset=offset,
+        count=count,
+        total=window.total,
+        total_exact=window.complete,
+        next_offset=_next_offset(offset, count, window.total),
+        truncated=window.capped,
+    )
+
+
+def page_of_fetch_all(result: Collection[Any]) -> Page:
+    """A whole collection read by a client method that follows every page up
+    to a safety limit: ``count`` items read of the ``total`` OpenProject
+    reports. When the limit cut the list, ``truncated`` is set; there is no
+    next page, because the tool takes no offset."""
+    count = result.get("count", len(_elements(result)))
+    total = result.get("total", count)
+    return Page(
+        offset=0,
+        count=count,
+        total=total,
+        total_exact=True,
+        next_offset=None,
+        truncated=total > count,
+    )
+
+
+def page_of_list(items: Sized) -> Page:
+    """A list returned whole, with no paging (statuses, types, roles...)."""
+    return Page(
+        offset=0,
+        count=len(items),
+        total=len(items),
+        total_exact=True,
+        next_offset=None,
+        truncated=False,
+    )

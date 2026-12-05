@@ -47,7 +47,8 @@ async def test_without_a_client_the_server_creates_one_from_its_settings(
         created = server._client
         assert isinstance(created, OpenProjectClient)
         assert created.base_url == "https://given.example"
-    assert created._session is None  # closed at shutdown
+        opened = await created._get_session()  # as a tool's first request would
+    assert opened.closed  # the server closed what it created at shutdown
 
 
 async def test_every_server_serves_health():

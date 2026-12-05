@@ -20,7 +20,7 @@ tool says it isn't available there instead of failing with a raw error.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `check_permissions` | all (14+) | `/api/v3/users/me` |  |
-| `test_connection` | all (14+) | `/api/v3` | The OpenProject version is shown only to admin API keys. |
+| `test_connection` | all (14+) | `/api/v3`, `/api/v3/users/me` | The OpenProject version is shown only to admin API keys. |
 
 ## Projects
 

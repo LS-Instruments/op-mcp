@@ -1,0 +1,39 @@
+{
+ "_synthetic": "NOT recorded: hand-written from fixtures/17/users_me.json (the System user) for #236, as the /users/me of an ordinary person's API key. The recorded users_me fixtures are all the System user until #249. Fictional user.",
+ "body": {
+  "_links": {
+   "lock": {
+    "href": "/api/v3/users/5/lock",
+    "method": "post",
+    "title": "Set lock on jdoe"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D",
+    "title": "Memberships"
+   },
+   "self": {
+    "href": "/api/v3/users/5",
+    "title": "Jane Doe"
+   },
+   "showUser": {
+    "href": "/users/5",
+    "type": "text/html"
+   }
+  },
+  "_type": "User",
+  "admin": false,
+  "avatar": null,
+  "createdAt": "2026-12-01T21:20:00.000Z",
+  "email": "jane.doe@example.test",
+  "firstName": "Jane",
+  "id": 5,
+  "identityUrl": null,
+  "language": "en",
+  "lastName": "Doe",
+  "login": "jdoe",
+  "name": "Jane Doe",
+  "status": "active",
+  "updatedAt": "2026-12-01T21:20:00.000Z"
+ },
+ "status": 200
+}

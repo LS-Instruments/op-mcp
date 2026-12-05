@@ -15,6 +15,8 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.server import get_client
+from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
+from openproject_mcp.tools.connection import check_permissions
 from openproject_mcp.tools.connection import test_connection as connection_tool
 from openproject_mcp.tools.relations import (
     create_work_package_relation,
@@ -183,6 +185,9 @@ async def test_connection_reports_supported_version(openproject_target):
     if openproject_target.core_version:
         assert openproject_target.core_version in result, result
         assert "**Supported**: yes" in result, result
+    # The System user warning follows whoever the configured key is (#236).
+    me = await get_client()._request("GET", "/users/me")
+    assert (SYSTEM_USER_NOTE in result) is is_system_user(me), (me, result)
 
 
 async def test_version_visible_to_non_admin_keys(
@@ -213,6 +218,11 @@ async def test_version_visible_to_non_admin_keys(
     assert result.startswith("✅"), result
     if not visible:
         assert "not reported to this API key" in result, result
+    # An ordinary person's key is not taken for the System user (#236).
+    assert SYSTEM_USER_NOTE not in result, result
+    permissions = await check_permissions.fn()
+    assert SYSTEM_USER_NOTE not in permissions, permissions
+    assert "**Login**: (empty)" not in permissions, permissions
 
     # A non-admin key can read the API spec (#75), so endpoint detection works...
     from openproject_mcp import compat

@@ -3,15 +3,10 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-
-def yes_no(value: Any) -> str:
-    """A boolean as the output shows it everywhere: "Yes" or "No" (#194)."""
-    return "Yes" if value else "No"
-
-
-def display_value(value: Any) -> str:
-    """A plain API value as text; booleans as "Yes"/"No", not Python's True/False."""
-    return yes_no(value) if isinstance(value, bool) else str(value)
+# Shared with the renderers; defined in presentation, where they stay when this
+# module goes (ADR 0002, part 2).
+from openproject_mcp.presentation.common import display_value as display_value
+from openproject_mcp.presentation.common import yes_no as yes_no
 
 
 def assignee_label(links: Mapping[str, Any]) -> str:
@@ -397,76 +392,6 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
 def _id_from_href(href: str) -> str:
     """Return the trailing ID segment of an API href (/api/v3/x/42 -> '42')."""
     return str(href).rstrip("/").split("/")[-1]
-
-
-def format_user_list(users: Sequence[Mapping[str, Any]]) -> str:
-    """Format user list.
-
-    Args:
-        users: List of user dictionaries from API
-
-    Returns:
-        Formatted markdown string
-    """
-    if not users:
-        return "No users found."
-
-    text = f"✅ Found {len(users)} user(s):\n\n"
-    for user in users:
-        text += f"- **{user.get('name', 'Unknown')}** (ID: {user.get('id')})\n"
-        if user.get("email"):
-            text += f"  Email: {user['email']}\n"
-        if user.get("login"):
-            text += f"  Login: {user['login']}\n"
-        text += (
-            f"  Status: {'Active' if user.get('status') == 'active' else 'Inactive'}\n"
-        )
-        text += "\n"
-    return text
-
-
-def format_time_entry_list(time_entries: Sequence[Mapping[str, Any]]) -> str:
-    """Format time entry list.
-
-    Args:
-        time_entries: List of time entry dictionaries from API
-
-    Returns:
-        Formatted markdown string
-    """
-    if not time_entries:
-        return "No time entries found."
-
-    text = f"✅ Found {len(time_entries)} time entr{'y' if len(time_entries) == 1 else 'ies'}:\n\n"
-    for entry in time_entries:
-        text += f"- **{entry.get('hours', 'N/A')}** on {entry.get('spentOn', 'N/A')}\n"
-
-        # Extract embedded data
-        embedded = entry.get("_embedded", {})
-        if "workPackage" in embedded:
-            wp = embedded["workPackage"]
-            text += (
-                f"  Work Package: {wp.get('subject', 'Unknown')} (#{wp.get('id')})\n"
-            )
-        if "activity" in embedded:
-            activity = embedded["activity"]
-            text += f"  Activity: {activity.get('name', 'Unknown')}\n"
-        if "user" in embedded:
-            user = embedded["user"]
-            text += f"  User: {user.get('name', 'Unknown')}\n"
-
-        # Comment
-        if entry.get("comment"):
-            comment = entry["comment"]
-            if isinstance(comment, dict):
-                comment_text = comment.get("raw", "")[:100]
-            else:
-                comment_text = str(comment)[:100]
-            if comment_text:
-                text += f"  Comment: {comment_text}...\n"
-
-        text += "\n"
-    return text
 
 
 def format_success(message: str) -> str:

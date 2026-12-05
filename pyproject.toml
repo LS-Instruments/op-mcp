@@ -55,6 +55,9 @@ dev = [
     "pre-commit>=3.5",
     "aioresponses>=0.7.6",
     "pyyaml>=6",
+    # Validates each result model's sample against its tool's output schema
+    # with Draft202012Validator, the validator the MCP SDK client uses (ADR 0002).
+    "jsonschema>=4.26",
 ]
 
 # The audit's tools (.github/workflows/audit.yml, #271), not installed by

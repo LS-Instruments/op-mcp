@@ -158,13 +158,17 @@ uv run pytest --mcp-era legacy                   # again, in the legacy MCP prot
 
 | Where | What |
 |---|---|
-| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls a service and the client, and formats the result. A tool that fails raises a `ToolError` (see [Compatibility rules](#compatibility-rules-for-api-work)); it never returns an error as text. |
+| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls the services, the client and the mappers, and returns a result model; the registration helper renders it. A tool that fails raises a `ToolError` (see [Compatibility rules](#compatibility-rules-for-api-work)); it never returns an error as text. Tools not yet moved to result models (#277) return their Markdown as `str`. |
+| `openproject_mcp/results/` | The result models, the output contract ([ADR 0002](docs/adr/0002-output-contract.md)): models only, importing nothing else from op-mcp, so a diff here changes an output schema. `ResultModel` is the base; `Ref`, `Page` and `Notice` are shared by every tool. |
+| `openproject_mcp/mapping/` | Pure functions from the gateways' typed responses (`api/types.py`) to result models; they import only `results`, `api.types` and `compat`. |
+| `openproject_mcp/presentation/` | The Markdown text: one renderer per result model, registered with `@render.register`, and the shared pieces (the paging footer, the notices, `yes_no`). Imports only `results`. |
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
+| `openproject_mcp/registry.py` | `Area.tool`, the one way to register a tool (below). |
 | `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. |
 | `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
-| `openproject_mcp/utils/` | Formatting, paging, durations, the generators of the two references below. |
+| `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
 | `docs/compatibility.md` | The OpenProject version table, generated from the code and the recorded API specs. Don't edit by hand. |
 
@@ -176,14 +180,28 @@ Tools take flat parameters (`Annotated[..., Field(description=...)]`).
 `@AREA.tool(annotations=...)`. `annotations` is required: `READ_ONLY`,
 `ADDITIVE`, `DESTRUCTIVE` from `params.py`, or `None`. The helper publishes
 the whole docstring as the description, the title (the name in title case),
-no output schema for a tool returning `str`, and the `experimental` tag with
-`experimental=True`; an experimental tool's description starts with
-"Experimental" (`tests/test_tool_contract.py` checks both). It returns a
-wrapper that turns whatever the body raises into a categorised error,
-"Failed to <tool name in words>: ..." (`failing=` names it otherwise, e.g.
-`failing="get work package #{work_package_id}"`). A new area module goes into
-`AREAS` in `openproject_mcp/tools/__init__.py`, which is the order clients
-list the tools in, and into `DOCS_ORDER` in
+and the `experimental` tag with `experimental=True`; an experimental tool's
+description starts with "Experimental" (`tests/test_tool_contract.py` checks
+both). It returns a wrapper that turns whatever the body raises into a
+categorised error, "Failed to <tool name in words>: ..." (`failing=` names it
+otherwise, e.g. `failing="get work package #{work_package_id}"`).
+
+**What a tool returns** ([ADR 0002](docs/adr/0002-output-contract.md)). The
+function returns a result model from `openproject_mcp/results/`, built by a
+mapper. The tool publishes the output schema fastmcp infers from the return
+annotation, and the helper's wrapper renders the model
+(`openproject_mcp/presentation/`) and returns the Markdown as the text and
+the model's JSON dump as `structuredContent`. The helper refuses, at import,
+a return annotation that is neither a result model with a renderer nor `str`.
+Result models follow the conventions table of ADR 0002 (part 5): snake_case
+names, `null` for absence and `[]` for an empty list, every field described,
+no aliases. `tests/test_tool_contract.py` checks each published schema, and
+`tests/test_results.py` the models; every model has a sample in
+`tests/result_samples.py`, validated against its tool's schema. A tool still
+returning `str` publishes no output schema and is listed in `PENDING` in
+`tests/test_tool_contract.py` until its area moves (#277). A new area
+module goes into `AREAS` in `openproject_mcp/tools/__init__.py`, which is
+the order clients list the tools in, and into `DOCS_ORDER` in
 `openproject_mcp/utils/tool_docs.py`, the order of the sections in
 `docs/tools.md`. `create_server()` (`openproject_mcp/server.py`) builds a
 server with every area; `tests/test_registration.py` fails on a tool
@@ -230,7 +248,9 @@ example `tests/test_cov_versions.py`) and follow its style.
   `tests/conftest.py` fails any test that forgets and reaches the real one.
 - **Call the tool's function** directly, as `await <module>.<tool>(...)`:
   `@AREA.tool` returns a wrapper that calls it and raises its failures as
-  categorised errors. Async tests need no marker
+  categorised errors. For a tool that returns a result model, the wrapper
+  returns fastmcp's `ToolResult`: the text is `result.content[0].text`, the
+  JSON `result.structured_content`. Async tests need no marker
   (`asyncio_mode = "auto"`). A direct call skips the parameter validation;
   check limits with `validate_args` from `tests/tool_args.py`, or read the
   published schema with `await mcp.get_tool("<tool>")`. To go through the

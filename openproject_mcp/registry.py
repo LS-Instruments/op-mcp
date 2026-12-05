@@ -5,7 +5,7 @@ Each tool module defines one ``Area`` and registers its tools on it:
     AREA = Area("versions", "Versions")
 
     @AREA.tool(annotations=READ_ONLY)
-    async def list_versions(...) -> str:
+    async def list_versions(...) -> VersionList:
         \"\"\"The description clients see: the whole docstring.\"\"\"
 
 ``openproject_mcp.tools.AREAS`` lists the areas in the order clients list the
@@ -13,6 +13,13 @@ tools; ``create_server`` (server.py) gives each server a fresh provider per
 area. The decorator returns a wrapper around the function: called over MCP or
 directly, a tool fails with an ``OpError`` whose first line starts with its
 category (tool_errors.py).
+
+A tool returns a result model (``openproject_mcp.results``, ADR 0002): the
+wrapper renders it (``openproject_mcp.presentation``) and returns a
+``ToolResult`` with the Markdown as its one text block and the model's JSON
+dump as ``structuredContent``, described by the output schema fastmcp infers
+from the function's return annotation. Until every tool has moved (#277), a
+tool may still return ``str``: its text alone, with no output schema.
 """
 
 import functools
@@ -23,10 +30,13 @@ from dataclasses import dataclass, field
 from typing import Any, NoReturn
 
 from fastmcp.server.providers import LocalProvider
+from fastmcp.tools import ToolResult
 from fastmcp.tools import tool as fastmcp_tool
 from fastmcp.utilities.types import NotSet
-from mcp.types import ToolAnnotations
+from mcp.types import TextContent, ToolAnnotations
 
+from openproject_mcp.presentation import has_renderer, render
+from openproject_mcp.results import ResultModel
 from openproject_mcp.tool_errors import raised_by_tool, to_tool_error
 
 # FastMCP tag marking a tool outside semantic versioning (docs/versioning.md, #138).
@@ -75,6 +85,43 @@ def _failing(fn: ToolFunction, template: str | None) -> Callable[..., str]:
     return failing
 
 
+def _result_model(fn: ToolFunction) -> type[ResultModel] | None:
+    """The result model ``fn`` returns, or None for a tool returning ``str``.
+
+    Raises TypeError for any other return annotation, and for a result model
+    without a renderer: the error shows at import, not on the first call.
+    """
+    returns = inspect.signature(fn, eval_str=True).return_annotation
+    if returns is str:
+        return None
+    if not (isinstance(returns, type) and issubclass(returns, ResultModel)):
+        given = "nothing" if returns is inspect.Signature.empty else repr(returns)
+        raise TypeError(
+            f"{fn.__name__}: a tool returns a result model "
+            f"(openproject_mcp/results/) or str; its annotation says {given}"
+        )
+    if not has_renderer(returns):
+        raise TypeError(
+            f"{fn.__name__}: {returns.__name__} has no renderer; register one "
+            "with @render.register in openproject_mcp/presentation/"
+        )
+    return returns
+
+
+def _respond(fn: ToolFunction, model: type[ResultModel], result: Any) -> ToolResult:
+    """What a tool returning ``model`` sends: the Markdown rendered from the
+    result as its one text block, and the result's JSON dump as
+    ``structuredContent`` (ADR 0002, D1 (a) and D8)."""
+    if not isinstance(result, model):
+        raise TypeError(
+            f"{fn.__name__} returned {type(result).__name__}, not {model.__name__}"
+        )
+    return ToolResult(
+        content=[TextContent(type="text", text=render(result))],
+        structured_content=result.model_dump(mode="json"),
+    )
+
+
 @dataclass(eq=False)
 class Area:
     """The tools of one module, in the order they are registered.
@@ -104,8 +151,13 @@ class Area:
         - ``title`` defaults to the name in title case (``default_title``).
         - ``experimental`` tags a tool outside semantic versioning; its
           description must start with "Experimental".
-        - A tool returning ``str`` publishes no output schema: its text is
-          meant to be read, not parsed.
+        - The function returns a result model with a renderer: the tool
+          publishes the output schema fastmcp infers from the return
+          annotation, and the wrapper returns the rendered Markdown and the
+          model's JSON dump (``structuredContent``). Rendering is inside the
+          error mapping below. A function returning ``str`` (until #277 is
+          done) publishes no output schema. Any other return annotation is
+          refused at registration.
         - ``failing`` says what the tool was doing, for an error its body
           doesn't map itself: "get work package #{work_package_id}" gives
           "Not found: Failed to get work package #42: ...". It may name the
@@ -115,9 +167,12 @@ class Area:
         def register(fn: ToolFunction) -> ToolFunction:
             if not inspect.iscoroutinefunction(fn):
                 raise TypeError(f"{fn.__name__}: a tool must be an async function")
-            returns = inspect.signature(fn, eval_str=True).return_annotation
+            model = _result_model(fn)
             failing_text = _failing(fn, failing)
 
+            # fastmcp reads the signature through functools.wraps'
+            # __wrapped__: the parameters, and the return annotation it infers
+            # the output schema from, are the function's own.
             @functools.wraps(fn)
             async def call(*args: Any, **kwargs: Any) -> Any:
                 # Outside the try: arguments the function doesn't take (a
@@ -125,7 +180,10 @@ class Area:
                 # caller's mistake, a TypeError, not a failure of the tool.
                 running = fn(*args, **kwargs)
                 try:
-                    return await running
+                    result = await running
+                    if model is None:
+                        return result
+                    return _respond(fn, model, result)
                 except Exception as exc:
                     _reraise(exc, f"Failed to {failing_text(*args, **kwargs)}")
 
@@ -135,7 +193,8 @@ class Area:
                 description=inspect.getdoc(fn),
                 tags={EXPERIMENTAL} if experimental else set(),
                 annotations=annotations,
-                output_schema=None if returns is str else NotSet,
+                # None: fastmcp would publish {"result": string} for str.
+                output_schema=None if model is None else NotSet,
             )(call)
             self.tools.append(call)
             return call

@@ -15,4 +15,4 @@ plan. The plan is the GitHub issues and milestones (CONTRIBUTING.md,
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-platform-baseline.md) | The platform baseline for op-mcp 2.x | Proposed |
+| [0001](0001-platform-baseline.md) | The platform baseline for op-mcp 2.x | Accepted |

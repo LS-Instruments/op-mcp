@@ -141,6 +141,16 @@ uv run pytest --mcp-era legacy                   # again, in the legacy MCP prot
   uv run python -m openproject_mcp.utils.compat_docs   # docs/compatibility.md
   ```
 
+- To see what a tool change costs in context, run the size report: the
+  characters of each tool's `tools/list` entry, its description and schemas,
+  and of the server instructions (characters are a proxy for tokens). CI's
+  *Unit tests* job adds it to the run's summary. It sets no budget yet: the
+  budgets come with #292.
+
+  ```bash
+  uv run python -m openproject_mcp.utils.tool_sizes    # Markdown; --json, --era legacy
+  ```
+
 - The coverage floor (`fail_under` in `pyproject.toml`) only goes up: when your
   tests raise coverage, you may raise the floor with them. To see what one
   module's tests leave uncovered, measure only that module and skip the floor

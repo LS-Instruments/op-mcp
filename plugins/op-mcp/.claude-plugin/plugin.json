@@ -1,6 +1,6 @@
 {
   "name": "op-mcp",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "OpenProject in Claude Code: the op-mcp MCP server (projects, work packages, relations, time tracking, memberships, versions, news, attachments, sprints) and a project-management skill that proposes changes before writing them and verifies them after.",
   "author": {
     "name": "LS Instruments AG",
@@ -9,7 +9,11 @@
   "homepage": "https://github.com/LS-Instruments/op-mcp",
   "repository": "https://github.com/LS-Instruments/op-mcp",
   "license": "MIT",
-  "keywords": ["openproject", "project-management", "mcp"],
+  "keywords": [
+    "openproject",
+    "project-management",
+    "mcp"
+  ],
   "userConfig": {
     "openproject_url": {
       "type": "string",

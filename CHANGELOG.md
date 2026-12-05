@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.1.0](https://github.com/LS-Instruments/op-mcp/compare/v1.0.2...v1.1.0) (2026-12-05)
+
+
+### Features
+
+* **connection:** say when the API key belongs to the System user ([dcccb94](https://github.com/LS-Instruments/op-mcp/commit/dcccb94b5861f9101bdb7cef17685327b2d71881)), closes [#236](https://github.com/LS-Instruments/op-mcp/issues/236)
+* **dist:** ship the skill as a Claude Code plugin and a release zip ([#185](https://github.com/LS-Instruments/op-mcp/issues/185)) ([489fca2](https://github.com/LS-Instruments/op-mcp/commit/489fca29255bd509819a6113b44a4c2753aba7a6))
+* **memberships:** role_ids accept the same forms as other ID lists ([14cdba5](https://github.com/LS-Instruments/op-mcp/commit/14cdba5148800bdb17fb5e842e47450d3757c3b3)), closes [#231](https://github.com/LS-Instruments/op-mcp/issues/231)
+* **relations:** say when the two work packages are already related ([a796c4f](https://github.com/LS-Instruments/op-mcp/commit/a796c4f13080b0b7c2a74f58478f59557e0956a5)), closes [#238](https://github.com/LS-Instruments/op-mcp/issues/238)
+* **server:** send MCP instructions with OpenProject's behaviour across tools ([#183](https://github.com/LS-Instruments/op-mcp/issues/183)) ([88fe89c](https://github.com/LS-Instruments/op-mcp/commit/88fe89c1160f2cf3c66b48753d2a69ae4b132568))
+* **skill:** add the openproject-project-management skill ([#184](https://github.com/LS-Instruments/op-mcp/issues/184)) ([9414e46](https://github.com/LS-Instruments/op-mcp/commit/9414e4622dcb3a7473f7a00fd59547c37d53a38b))
+* **work-packages:** show % complete in every list entry ([5c8c538](https://github.com/LS-Instruments/op-mcp/commit/5c8c53883a853e4df5e13ed1f3c2a024ea8dd457)), closes [#237](https://github.com/LS-Instruments/op-mcp/issues/237)
+
+
+### Removals
+
+* **reports:** the experimental `generate_weekly_report` tool, deprecated in 1.0.2, is removed. Use the work package, time entry and version tools (`list_work_packages`, `search_work_packages`, `list_time_entries`, `list_versions`) to gather the facts for a report, and let the client write it; the project-management skill shows how ([e048e90](https://github.com/LS-Instruments/op-mcp/commit/e048e90f043eb854398a12636d6825c13c23f6cd)), closes [#224](https://github.com/LS-Instruments/op-mcp/issues/224)
+
+
+### Bug Fixes
+
+* **server:** a manual successor switches to automatic only from OpenProject 15 ([#183](https://github.com/LS-Instruments/op-mcp/issues/183)) ([4f60fc0](https://github.com/LS-Instruments/op-mcp/commit/4f60fc0dd44a9bbc3b0fc23931dc5427059dab71))
+* **server:** keep the instructions to what the tests check ([#183](https://github.com/LS-Instruments/op-mcp/issues/183)) ([5b8098c](https://github.com/LS-Instruments/op-mcp/commit/5b8098cd168e8e84b9f250e5a1258246d335a1b9))
+* **skill:** apply the re-review of the fixes ([#184](https://github.com/LS-Instruments/op-mcp/issues/184)) ([b27bd85](https://github.com/LS-Instruments/op-mcp/commit/b27bd85dc95a2dd6976db5bdfabf2b5d15716bde))
+* **skill:** apply the review of the acceptance run ([#184](https://github.com/LS-Instruments/op-mcp/issues/184)) ([efee565](https://github.com/LS-Instruments/op-mcp/commit/efee565e7614fb9b14d95847f1d50795c1c83bf4))
+
+
+### Security
+
+* **deps:** refresh uv.lock, fixing 110 of 113 known advisories ([#265](https://github.com/LS-Instruments/op-mcp/issues/265)) ([c2b59fa](https://github.com/LS-Instruments/op-mcp/commit/c2b59fa85bed69692fffe0f6a907d8ce587a81c5)). Three advisories remain until op-mcp moves to fastmcp 4 in 2.0.0 ([#262](https://github.com/LS-Instruments/op-mcp/issues/262)): PYSEC-2026-2475 and PYSEC-2026-2476 in fastmcp 2.14.7, and PYSEC-2026-2447 in diskcache 5.6.3. With mcp 1.30, the HTTP transport now expires idle sessions after 30 minutes and accepts at most 10,000; a client then reconnects with a new session. cryptography 51 publishes no Intel-Mac wheels, so **macOS support is Apple Silicon only** ([#230](https://github.com/LS-Instruments/op-mcp/issues/230))
+
+
+### Packaging
+
+* require Python 3.14 (requires-python &gt;=3.14) and target it in ruff and mypy ([6e0bbcc](https://github.com/LS-Instruments/op-mcp/commit/6e0bbccd0c17094136d73e15ffcc5b5da1cee8bb)), closes [#209](https://github.com/LS-Instruments/op-mcp/issues/209). op-mcp 1.1.0 requires Python 3.14 or later, so pip or uv on an older Python installs 1.0.2 instead. Start it with `uvx --python 3.14 op-mcp==1.1.0`
+
 ## [1.0.2](https://github.com/LS-Instruments/op-mcp/compare/v1.0.1...v1.0.2) (2026-12-04)
 
 

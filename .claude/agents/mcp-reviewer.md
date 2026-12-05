@@ -34,6 +34,17 @@ breaking change). Read the sections that apply to the change.
   the description (fastmcp 4 would cut it at the first section) and wraps
   the function so what it raises becomes a categorised error. Tools get the
   client from `get_client()` (`openproject_mcp/deps.py`).
+- The output contract (`docs/adr/0002-output-contract.md`): a tool returns a
+  result model from `openproject_mcp/results/` (models only, base
+  `ResultModel`, shared `Ref`, `Page`, `Notice`), built by a pure mapper in
+  `openproject_mcp/mapping/` from the gateway's TypedDicts. `Area.tool`
+  refuses a return annotation that is neither `str` nor a result model with
+  a renderer; its wrapper renders the model with `render`
+  (`openproject_mcp/presentation/`, one `@render.register` renderer per
+  model) and returns the Markdown as the text block and the model's JSON
+  dump as `structuredContent`. fastmcp infers the output schema from the
+  return annotation (the one schema source). Tools still returning `str`
+  are listed in `PENDING` in `tests/test_tool_contract.py` (#277).
 - `openproject_mcp/client.py` is a facade over the per-area gateways in
   `openproject_mcp/api/*.py`. `transport.py` is the HTTP core (`_request`, one
   pooled aiohttp session, error messages, paging, the lockVersion retry) and
@@ -65,9 +76,12 @@ breaking change). Read the sections that apply to the change.
 1. **Tools**
    - Registered with `@AREA.tool(annotations=...)` in the right
      `openproject_mcp/tools/<area>.py` (`tests/test_registration.py` fails on
-     any other registration, `tests/test_tool_contract.py` on a published
-     output schema); `tests/snapshots/tools_list.json` changes only for the
-     tools the change means to add or change.
+     any other registration); `tests/snapshots/tools_list.json` changes only
+     for the tools the change means to add or change, and an output schema
+     changes only for them.
+   - A new tool returns a result model, not `str`; a tool moved to a result
+     model leaves `PENDING` in `tests/test_tool_contract.py`, and nothing
+     joins `PENDING`.
    - The annotation matches the name prefix, as `_expected_hints` in
      `tests/test_tool_contract.py` checks: `get_*`, `list_*`, `search_*`,
      `test_connection` and `check_permissions` take `READ_ONLY`; `create_*`,
@@ -97,10 +111,16 @@ breaking change). Read the sections that apply to the change.
    - Tools don't build filter JSON: they call `openproject_mcp/services/` and
      pass `encode(...)` to the client.
    - Return types use the TypedDicts in `api/types.py` where one exists.
-   - Paged lists use `fetch_window` / `pagination_footer`, or
-     `truncation_warning` after a fetch-all (`utils/paging.py`); the tool's
-     `offset` is a 0-based item index that `fetch_window` turns into the API's
-     1-based page.
+   - Paged lists use `fetch_window` (`utils/paging.py`) and
+     `page_of_window`, or a fetch-all and `page_of_fetch_all`
+     (`openproject_mcp/mapping/`); the renderer writes the footer or warning
+     from the `Page` (`pagination_footer`, `truncation_warning`). The tool's
+     `offset` is a 0-based item index that `fetch_window` turns into the
+     API's 1-based page.
+   - The import rules (`tests/test_layers.py`): `results/` imports nothing
+     else from op-mcp, `presentation/` only `results`, `mapping/` only
+     `results`, `api.types` and `compat`. The tool, not the mapper, calls the
+     gateways; the helper, not the tool, calls `render`.
 
 3. **Errors** (CONTRIBUTING.md, "Failures are raised, not returned")
    - A tool that can't do what it was asked **raises** a `ToolError` from
@@ -126,11 +146,38 @@ breaking change). Read the sections that apply to the change.
      `openproject_mcp/compat.py` and covered by contract tests
      (`tests/contract/`) or integration tests on every supported version.
 
-5. **Responses**
-   - Success text uses `format_success(...)` or the area's formatter in
-     `openproject_mcp/utils/formatting.py`.
-   - Lists show IDs and key fields; details show labelled fields; answers say
-     what OpenProject did on its own (ENGINEERING.md, practice 7).
+5. **Results** (ADR 0002, `docs/adr/0002-output-contract.md`)
+   - Each tool that returns a result model has all of: the model in
+     `openproject_mcp/results/<area>.py`, a mapper in
+     `openproject_mcp/mapping/`, a renderer registered with
+     `@render.register` in `openproject_mcp/presentation/` (imported by its
+     `__init__.py`), a sample in `tests/result_samples.py`, and the
+     regenerated `tests/snapshots/tools_list.json` and `docs/tools.md`
+     (its Output table).
+   - The model follows the conventions table (ADR 0002, part 5), which is
+     the schema review checklist: snake_case names that match the
+     parameters (a link is a `Ref` named after the parameter without `_id`);
+     no HAL (`_links`, `_embedded`, hrefs, camelCase); `id: int`; absence is
+     `null`, declared nullable from the start, lists `[]`, non-null only
+     where OpenProject 15–18 guarantee it; vocabularies are `str` with the
+     known values in the description, never `enum` (`Literal` only for sets
+     that can't grow); `date`, `datetime` named `*_at`, `float` hours named
+     `*_hours`; version-dependent fields nullable with "null before
+     OpenProject X"; `custom_fields` as a list, never dynamic keys; no
+     recursion, `dict` or `Any`; every field described; lists are
+     `{items, page, notices}` with the shared `Page` and `Notice`. Flag a
+     field agents don't need: removing it later is breaking.
+   - None of the constructs banned in `results/`: `alias`,
+     `serialization_alias`, `serialize_by_alias`, `model_construct`, field
+     or model serializers, `PlainSerializer`, `extra="forbid"`.
+   - The renderer is a pure function of the model: the text holds no fact
+     the model lacks. A tool moved to a model keeps its Markdown
+     byte-identical (its existing text assertions pass unchanged); wording
+     changes come in their own change.
+   - Answers say what OpenProject did on its own (ENGINEERING.md, practice
+     7), in the model (`notices`, typed side effects), not only in the text.
+   - A mapper that fails to build a model from an unexpected OpenProject
+     response is a bug of op-mcp, not of the caller (#275).
 
 6. **Semantic versioning** (`docs/versioning.md`, CONTRIBUTING.md
    "Compatibility rules for API work")
@@ -141,6 +188,12 @@ breaking change). Read the sections that apply to the change.
      `feat:` commit.
    - A new tool or a new optional parameter is `feat:`. Tools tagged
      `experimental` are outside the contract.
+   - Output schemas: publishing one on a tool that had none is additive
+     (`feat(<area>):` for an area's migration, ADR 0002 D7). A change to a
+     published output schema, including the shared `Ref`, `Page` and
+     `Notice` and a change through a fastmcp or pydantic upgrade that the
+     snapshot shows, is judged by `docs/versioning.md`; flag one hidden in a
+     non-`!` commit. The Markdown text is outside the contract.
    - The operator interface (`docs/versioning.md`, "The operator interface")
      is covered too: removing or renaming an `op-mcp` option, transport,
      setting, header, endpoint, the entry point or an image property, a new
@@ -149,8 +202,13 @@ breaking change). Read the sections that apply to the change.
      change to it must be named for the release notes.
 
 7. **Tests**
-   - Tool tests fake `get_client` in the tool module and call the tool function directly (`await <module>.<tool>(...)`);
+   - Tool tests fake `get_client` in the tool module and call the tool function directly (`await <module>.<tool>(...)`;
+     a tool returning a result model then returns a `ToolResult`, checked on
+     `structured_content` and the text);
      errors are checked with `pytest.raises(ToolError, match=r"^<Category>: ...")`.
+   - Mappers are checked on the recorded responses of every supported major
+     (`tests/contract/fixtures/<major>/`), their dumps validated against the
+     tool's schema.
      Gateway tests use `aioresponses`; service tests check the filter JSON.
    - New code is tested, since `uv run pytest --cov=openproject_mcp` must stay
      above the coverage floor (`fail_under` in `pyproject.toml`, which only

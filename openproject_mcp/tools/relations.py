@@ -7,8 +7,9 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from openproject_mcp.api.errors import ValidationError
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling
 from openproject_mcp.services.filters import encode
@@ -20,6 +21,8 @@ from openproject_mcp.tool_errors import (
 )
 from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
+
+AREA = Area("relations", "Relations")
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +119,7 @@ async def _already_related(client: Any, from_id: int, to_id: int) -> str:
     )
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def create_work_package_relation(
     from_id: Annotated[
         int,
@@ -233,7 +236,7 @@ async def create_work_package_relation(
         raise tool_error(e, f"Failed to create relation: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_work_package_relations(
     work_package_id: Annotated[
         int,
@@ -279,7 +282,7 @@ async def list_work_package_relations(
         raise tool_error(e, f"Failed to list relations: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_work_package_relation(
     relation_id: Annotated[
         int,
@@ -306,7 +309,7 @@ async def get_work_package_relation(
         raise tool_error(e, f"Failed to get relation: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@AREA.tool(annotations=None)
 async def update_work_package_relation(
     relation_id: Annotated[
         int,
@@ -364,7 +367,7 @@ async def update_work_package_relation(
         raise tool_error(e, f"Failed to update relation: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE)
 async def delete_work_package_relation(
     relation_id: Annotated[
         int,

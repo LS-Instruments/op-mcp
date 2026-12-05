@@ -9,14 +9,21 @@ agent can tell kinds of failure apart; the rest is a readable explanation:
 
 The categories are part of the interface (see the stability contract, #138);
 the explanation after the colon is not.
+
+Each tool's registration (registry.py) turns whatever its body raises into an
+``OpError``, before fastmcp logs it; ``ErrorCategories`` does the same for the
+failures that happen outside a tool's body (arguments the schema rejects, a
+dependency that can't be resolved).
 """
 
 import logging
 
-from fastmcp.exceptions import ToolError
+from fastmcp.exceptions import NotFoundError, ToolError
 from fastmcp.exceptions import ValidationError as FastMCPValidationError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
+from fastmcp.tools.function_tool import _ToolBodyError
+from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolRequestParams
 from pydantic import ValidationError as PydanticValidationError
 
@@ -83,19 +90,27 @@ def category_of(exc: BaseException) -> str:
     return INTERNAL_ERROR
 
 
-def failure(category: str, message: str) -> ToolError:
-    """A ToolError whose first line starts with ``category``.
+class OpError(ToolError):
+    """A failure as op-mcp reports it: the first line starts with ``category``.
 
-    fastmcp 4 logs each failed call at the error's ``log_level`` (ERROR by
-    default). Only an internal error is a fault of the server; the others are
-    answers the client handles (an unknown ID, a refused request), so they are
-    logged at DEBUG and don't read as faults in the operator's log (#262).
+    fastmcp 4 logs each failed call at the error's ``log_level``. Only an
+    internal error is a fault of the server; the others are answers the client
+    handles (an unknown ID, a refused request), so they are logged at DEBUG
+    and don't read as faults in the operator's log (#262).
     """
-    level = logging.ERROR if category == INTERNAL_ERROR else logging.DEBUG
-    return ToolError(f"{category}: {message}", log_level=level)
+
+    def __init__(self, category: str, message: str) -> None:
+        level = logging.ERROR if category == INTERNAL_ERROR else logging.DEBUG
+        super().__init__(f"{category}: {message}", log_level=level)
+        self.category = category
 
 
-def invalid_input(message: str) -> ToolError:
+def failure(category: str, message: str) -> OpError:
+    """The error for a failure of kind ``category``, explained by ``message``."""
+    return OpError(category, message)
+
+
+def invalid_input(message: str) -> OpError:
     """The request itself is wrong (a bad value, a missing argument)."""
     return failure(INVALID_INPUT, message)
 
@@ -108,10 +123,49 @@ def tool_error(exc: BaseException, message: str | None = None) -> ToolError:
     return failure(category_of(exc), message or str(exc) or type(exc).__name__)
 
 
-class SchemaErrors(Middleware):
-    """Arguments the tool's schema rejects (a wrong type, a value out of range,
-    an unknown parameter) fail before the tool runs, with pydantic's own text.
-    Report them like every other failure: "Invalid input: <parameter>: <why>"."""
+def raised_by_tool(exc: BaseException) -> BaseException:
+    """The exception a tool raised, under the ones fastmcp wraps it in.
+
+    fastmcp reports an exception from a tool as a plain ``ToolError`` ("Error
+    calling tool ...") and a pydantic error from its body as a
+    ``_ToolBodyError``, each raised from the original. Only those wrappers are
+    skipped: the category is the one of the exception the tool raised, never
+    of its deepest cause. A ``TransportError`` raised from a ``TimeoutError``
+    is "Connection failed", not an internal error.
+    """
+    while exc.__cause__ is not None and (
+        type(exc) is ToolError or isinstance(exc, _ToolBodyError)
+    ):
+        exc = exc.__cause__
+    return exc
+
+
+def to_tool_error(exc: BaseException, context: str | None = None) -> OpError:
+    """The ``OpError`` reporting ``exc``: an ``OpError`` as it is, anything
+    else with the category of the exception the tool raised and its text,
+    after ``context`` ("Failed to get work package") when given."""
+    raised = raised_by_tool(exc)
+    if isinstance(raised, OpError):
+        return raised
+    text = str(raised) or type(raised).__name__
+    return failure(category_of(raised), f"{context}: {text}" if context else text)
+
+
+class ErrorCategories(Middleware):
+    """Every failed call reaches the client as an ``OpError``.
+
+    Tools already raise one (registry.py maps what their bodies raise); this
+    is the backstop for what fails around them:
+
+    - arguments the tool's schema rejects (a wrong type, a value out of range,
+      an unknown parameter) fail before the tool runs, with pydantic's own
+      text: "Invalid input: <parameter>: <why>" (#148);
+    - anything else, such as a dependency that can't be resolved, gets the
+      category of the exception the tool raised (``to_tool_error``).
+
+    An unknown tool (fastmcp's ``NotFoundError``) and MCP protocol errors pass
+    unchanged: they are not failures of a tool.
+    """
 
     async def on_call_tool(
         self,
@@ -120,13 +174,16 @@ class SchemaErrors(Middleware):
     ) -> ToolResult:
         try:
             return await call_next(context)
+        except OpError, NotFoundError, MCPError:
+            raise
         except FastMCPValidationError as exc:
-            # fastmcp wraps pydantic's error for the arguments; anything else
-            # it reports this way is not about the tool's schema.
+            # fastmcp wraps pydantic's error for the arguments.
             cause = exc.__cause__
             if isinstance(cause, PydanticValidationError):
                 raise invalid_input(_schema_problems(cause)) from exc
-            raise
+            raise to_tool_error(exc) from exc
+        except Exception as exc:
+            raise to_tool_error(exc) from exc
 
 
 def _schema_problems(exc: PydanticValidationError) -> str:

@@ -1,1 +1,37 @@
-"""OpenProject MCP Tools - FastMCP implementation."""
+"""The MCP tools, one module per area.
+
+``AREAS`` is every area, in the order MCP clients list the tools: most-used
+areas first. A new tool module defines its ``AREA`` (registry.py) and is added
+here; tests/test_registration.py fails if one is missing.
+"""
+
+from openproject_mcp.registry import Area
+from openproject_mcp.tools import (
+    attachments,
+    connection,
+    hierarchy,
+    memberships,
+    news,
+    projects,
+    relations,
+    sprints,
+    time_entries,
+    users,
+    versions,
+    work_packages,
+)
+
+AREAS: tuple[Area, ...] = (
+    connection.AREA,
+    work_packages.AREA,
+    projects.AREA,
+    users.AREA,
+    memberships.AREA,
+    hierarchy.AREA,
+    relations.AREA,
+    time_entries.AREA,
+    versions.AREA,
+    news.AREA,
+    attachments.AREA,
+    sprints.AREA,
+)

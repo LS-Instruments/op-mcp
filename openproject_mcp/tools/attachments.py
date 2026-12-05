@@ -6,13 +6,16 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp import local_files
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.tool_errors import (
     invalid_input,
     tool_error,
 )
 from openproject_mcp.utils.formatting import format_success
+
+AREA = Area("attachments", "Attachments")
 
 # Content types that are safe to render inline as text.
 _TEXT_CONTENT_TYPES = {
@@ -70,7 +73,7 @@ def _looks_like_text(file_name: str, content_type: str) -> bool:
     return file_name.lower().endswith(_TEXT_EXTENSIONS)
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_attachments(
     work_package_id: Annotated[int, Field(gt=0, description="Work package ID")],
 ) -> str:
@@ -96,7 +99,7 @@ async def list_attachments(
         raise tool_error(e, f"Failed to list attachments: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_attachment(
     attachment_id: Annotated[
         int, Field(gt=0, description="Attachment ID (see list_attachments)")
@@ -115,7 +118,7 @@ async def get_attachment(
         raise tool_error(e, f"Failed to get attachment: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@AREA.tool(annotations=None)
 async def download_attachment(
     attachment_id: Annotated[
         int, Field(gt=0, description="Attachment ID (see list_attachments)")
@@ -184,7 +187,7 @@ async def download_attachment(
         raise tool_error(e, f"Failed to download attachment: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def upload_attachment(
     work_package_id: Annotated[
         int, Field(description="ID of the work package to attach the file to", gt=0)
@@ -252,7 +255,7 @@ async def upload_attachment(
         raise tool_error(e, f"Failed to upload attachment: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE)
 async def delete_attachment(
     attachment_id: Annotated[
         int, Field(gt=0, description="ID of the attachment to delete")

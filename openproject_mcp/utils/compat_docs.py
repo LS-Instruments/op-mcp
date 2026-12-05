@@ -223,7 +223,7 @@ class ToolUse:
 
 
 def _is_mcp_tool(fn: ast.AST) -> bool:
-    """Decorated with @mcp.tool or @mcp.tool(...)."""
+    """Decorated with @AREA.tool(...) (or any other ``.tool`` decorator)."""
     for decorator in getattr(fn, "decorator_list", []):
         target = decorator.func if isinstance(decorator, ast.Call) else decorator
         if isinstance(target, ast.Attribute) and target.attr == "tool":
@@ -287,18 +287,10 @@ def tool_uses() -> dict[str, ToolUse]:
 
 
 def compat_order_modules() -> list[str]:
-    """Tool modules in registration order (openproject_mcp/server.py TOOL_MODULES)."""
-    tree = ast.parse((ROOT / "openproject_mcp" / "server.py").read_text())
-    for node in tree.body:
-        if (
-            isinstance(node, ast.Assign)
-            and any(getattr(t, "id", None) == "TOOL_MODULES" for t in node.targets)
-            and isinstance(node.value, ast.Tuple)
-        ):
-            return [
-                str(e.value) for e in node.value.elts if isinstance(e, ast.Constant)
-            ]
-    raise ValueError("TOOL_MODULES not found in openproject_mcp/server.py")
+    """Tool modules in the order clients list their tools (openproject_mcp.tools.AREAS)."""
+    from openproject_mcp.tools import AREAS
+
+    return [area.name for area in AREAS]
 
 
 # --- versions -------------------------------------------------------------------
@@ -427,7 +419,7 @@ def _api_paths(endpoints: list[str], specs: dict[int, tuple[str, set[str]]]) -> 
 
 
 def render() -> str:
-    from openproject_mcp.utils.tool_docs import SECTIONS
+    from openproject_mcp.utils.tool_docs import sections
 
     specs = recorded_specs()
     tools = tool_versions()
@@ -465,7 +457,7 @@ def render() -> str:
     by_module: dict[str, list[ToolVersion]] = {}
     for tool in tools:
         by_module.setdefault(tool.module, []).append(tool)
-    for module, title in SECTIONS.items():
+    for module, title in sections().items():
         if module not in by_module:
             continue
         lines += [

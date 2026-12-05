@@ -1,10 +1,11 @@
 """The op-mcp command (issue #48).
 
-Unit tests run main() with mcp.run replaced; end-to-end tests start the real
+Unit tests run main() with the server's run() replaced; end-to-end tests start the real
 server, or load it by file path, in a subprocess.
 """
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
@@ -22,12 +23,27 @@ from openproject_mcp.version import __version__
 ROOT = Path(__file__).resolve().parent.parent
 
 
+class _Runs(list):
+    """The run() calls of the servers main() builds, and those servers."""
+
+    def __init__(self):
+        super().__init__()
+        self.servers = []
+
+
 @pytest.fixture
 def runs(monkeypatch):
-    """Record mcp.run calls instead of serving."""
-    calls = []
-    monkeypatch.setattr(server.mcp, "run", lambda **kwargs: calls.append(kwargs))
-    monkeypatch.setattr(server.mcp, "auth", server.mcp.auth)  # main() sets it
+    """Record the servers main() builds and their run() calls, instead of serving."""
+    calls = _Runs()
+    build = server.create_server
+
+    def create_server(*args, **kwargs):
+        app = build(*args, **kwargs)
+        monkeypatch.setattr(app, "run", lambda **options: calls.append(options))
+        calls.servers.append(app)
+        return app
+
+    monkeypatch.setattr(server, "create_server", create_server)
     return calls
 
 
@@ -94,9 +110,10 @@ def test_http_with_keys_checks_them_and_uses_the_defaults(runs, clean_env, monke
     assert cli.main(["--transport", "http"]) == 0
     (call,) = runs
     assert call == {"transport": "http", "host": "0.0.0.0", "port": 8000}
-    # The server object carries the key check (#133), from the current keys.
-    assert isinstance(server.mcp.auth, APIKeyVerifier)
-    assert server.mcp.auth.keys.valid_keys == {"k1": "Alice"}
+    # The server it serves carries the key check (#133), from the current keys.
+    (served,) = runs.servers
+    assert isinstance(served.auth, APIKeyVerifier)
+    assert served.auth.keys.valid_keys == {"k1": "Alice"}
 
 
 def test_http_host_and_port_from_the_environment_and_arguments(
@@ -174,16 +191,14 @@ def test_old_entry_scripts_are_gone():
 
 def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
     """Some runners load the entry point by file path
-    (`openproject_mcp/server.py:mcp`), as a second module: it must still serve
-    the instance the tools are registered on, not an empty server."""
+    (`openproject_mcp/server.py:mcp`), as a second module: its server must
+    list the same tools, in the same order, as the package's."""
     probe = (
-        "import asyncio, importlib.util, sys\n"
+        "import asyncio, importlib.util, json, sys\n"
         "spec = importlib.util.spec_from_file_location('loaded_by_path', sys.argv[1])\n"
         "module = importlib.util.module_from_spec(spec)\n"
         "spec.loader.exec_module(module)\n"
-        "import openproject_mcp.server as package\n"
-        "assert module.mcp is package.mcp\n"
-        "print(len(asyncio.run(module.mcp.list_tools())))\n"
+        "print(json.dumps([t.name for t in asyncio.run(module.mcp.list_tools())]))\n"
     )
     env = {
         "PATH": os.environ.get("PATH", ""),
@@ -199,7 +214,8 @@ def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    assert int(result.stdout.strip()) == len(asyncio.run(server.mcp.list_tools()))
+    listed = json.loads(result.stdout.strip().splitlines()[-1])
+    assert listed == [t.name for t in asyncio.run(server.mcp.list_tools())]
 
 
 @pytest.mark.parametrize("mode", ["auto", "legacy"])

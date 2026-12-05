@@ -5,8 +5,9 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp import compat
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.services import time_entries as time_entry_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -20,8 +21,10 @@ from openproject_mcp.utils.durations import hours_to_float
 from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
 
+AREA = Area("time_entries", "Time tracking")
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+
+@AREA.tool(annotations=READ_ONLY)
 async def list_time_entries(
     work_package_id: Annotated[
         int | None,
@@ -113,7 +116,7 @@ async def list_time_entries(
         raise tool_error(e, f"Failed to list time entries: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def create_time_entry(
     work_package_id: Annotated[
         int, Field(description="ID of the work package the time is logged on", gt=0)
@@ -200,7 +203,7 @@ async def create_time_entry(
         raise tool_error(e, f"Failed to create time entry: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@AREA.tool(annotations=None)
 async def update_time_entry(
     time_entry_id: Annotated[
         int, Field(description="Time entry ID (see list_time_entries)", gt=0)
@@ -273,7 +276,7 @@ async def update_time_entry(
         raise tool_error(e, f"Failed to update time entry: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE)
 async def delete_time_entry(
     time_entry_id: Annotated[
         int, Field(description="Time entry ID (see list_time_entries)", gt=0)
@@ -296,7 +299,7 @@ async def delete_time_entry(
         raise tool_error(e, f"Failed to delete time entry: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_time_entry_activities(
     work_package_id: Annotated[
         int | None,

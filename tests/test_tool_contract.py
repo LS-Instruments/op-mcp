@@ -4,7 +4,8 @@ The tools return markdown text: that text is their only output. FastMCP
 infers an outputSchema ``{result: string}`` from a ``-> str`` return and then
 duplicates the text into ``structuredContent``. Published that way, the
 wrapper would be part of the frozen interface (#52), so every tool is
-registered with ``output_schema=None``. A real schema can be added per tool
+registered without one (``Area.tool`` sets ``output_schema=None`` for a
+``-> str`` tool). A real schema can be added per tool
 later, which is an additive change.
 """
 
@@ -19,7 +20,8 @@ async def test_no_tool_publishes_an_output_schema():
     assert tools, "no tools registered"
     with_schema = sorted(name for name, tool in tools.items() if tool.output_schema)
     assert with_schema == [], (
-        "register tools with @mcp.tool(output_schema=None): " + ", ".join(with_schema)
+        "tools returning str publish no output schema (registry.Area.tool): "
+        + ", ".join(with_schema)
     )
 
 

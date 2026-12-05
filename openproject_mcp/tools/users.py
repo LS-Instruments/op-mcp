@@ -5,19 +5,22 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from openproject_mcp.client import OpenProjectClient, OpenProjectError
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.formatting import yes_no
 from openproject_mcp.utils.paging import truncation_warning
 
+AREA = Area("users", "Users and roles")
+
 # The user statuses OpenProject's users filter accepts (15-17; 18 not checked).
 UserStatus = Literal["active", "registered", "locked", "invited"]
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_users(
     name: Annotated[
         str | None,
@@ -71,7 +74,7 @@ async def list_users(
         raise tool_error(e, f"Failed to list users: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_user(
     user_id: Annotated[int, Field(description="User ID (see list_users)", gt=0)],
 ) -> str:
@@ -142,7 +145,7 @@ def _role_line(role: dict[str, Any], note: str | None = None) -> str:
     return f"{line} ({note})\n" if note else f"{line}\n"
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_roles() -> str:
     """List the roles defined in OpenProject, with their IDs.
 
@@ -195,7 +198,7 @@ async def list_roles() -> str:
         raise tool_error(e, f"Failed to list roles: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_role(
     role_id: Annotated[int, Field(description="Role ID (see list_roles)", gt=0)],
 ) -> str:

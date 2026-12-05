@@ -5,8 +5,9 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.services import projects as project_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -25,8 +26,10 @@ from openproject_mcp.utils.formatting import (
     yes_no,
 )
 
+AREA = Area("projects", "Projects")
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+
+@AREA.tool(annotations=READ_ONLY)
 async def list_projects(
     active_only: Annotated[
         bool,
@@ -166,7 +169,7 @@ def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> 
     return text
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_project(
     project_id: Annotated[
         int | str,
@@ -216,7 +219,7 @@ async def get_project(
         raise tool_error(e, f"Failed to get project: {e}") from e
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def create_project(
     name: Annotated[
         str,
@@ -302,7 +305,7 @@ async def create_project(
         raise tool_error(e, f"Failed to create project: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@AREA.tool(annotations=None)
 async def update_project(
     project_id: Annotated[int, Field(description="ID of the project to update", gt=0)],
     name: Annotated[
@@ -366,7 +369,7 @@ async def update_project(
         raise tool_error(e, f"Failed to update project: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE)
 async def delete_project(
     project_id: Annotated[int, Field(gt=0, description="ID of the project to delete")],
 ) -> str:

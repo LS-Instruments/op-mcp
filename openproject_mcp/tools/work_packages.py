@@ -11,6 +11,7 @@ from pydantic import Field
 from openproject_mcp import compat
 from openproject_mcp.api.types import Collection, WorkPackage
 from openproject_mcp.client import ValidationError
+from openproject_mcp.deps import get_client
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -19,7 +20,7 @@ from openproject_mcp.params import (
     NameList,
     as_list,
 )
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.services import deletion, rescheduling
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
@@ -44,6 +45,8 @@ from openproject_mcp.utils.paging import (
     fetch_window,
     pagination_footer,
 )
+
+AREA = Area("work_packages", "Work packages")
 
 # All tools take explicit (flat) parameters rather than one wrapped Pydantic
 # model: that gives a self-describing schema, and avoids the opaque object
@@ -104,7 +107,7 @@ _CLEARED_KEYS: dict[str, str] = {
 }
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_work_packages(
     project_id: Annotated[
         int | None,
@@ -447,7 +450,7 @@ async def list_work_packages(
         raise tool_error(e, f"Failed to list work packages: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def search_work_packages(
     query: Annotated[
         str,
@@ -557,7 +560,7 @@ async def search_work_packages(
         raise tool_error(e, f"Failed to search work packages: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def create_work_package(
     project_id: Annotated[
         int,
@@ -722,7 +725,7 @@ async def create_work_package(
         raise tool_error(e, f"Failed to create work package: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None)
+@AREA.tool(annotations=None)
 async def update_work_package(
     work_package_id: Annotated[
         int, Field(gt=0, description="Work package ID to update")
@@ -1300,7 +1303,7 @@ def _unrequested_changes(
     return changes
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_work_package(
     work_package_id: Annotated[
         int, Field(gt=0, description="Work package ID to retrieve")
@@ -1392,7 +1395,7 @@ async def _allowed_values(
     return None
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_work_package_allowed_values(
     work_package_id: Annotated[
         int | None,
@@ -1564,7 +1567,7 @@ async def get_work_package_allowed_values(
         raise tool_error(e, f"Failed to get allowed values: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE)
 async def delete_work_package(
     work_package_id: Annotated[
         int, Field(gt=0, description="ID of the work package to delete")
@@ -1620,7 +1623,7 @@ async def delete_work_package(
         raise tool_error(e, f"Failed to delete work package: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_types(
     project_id: Annotated[
         int | None,
@@ -1663,7 +1666,7 @@ async def list_types(
         raise tool_error(e, f"Failed to list work package types: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_statuses() -> str:
     """List work package statuses (e.g. New, In progress, Closed) with their IDs.
 
@@ -1694,7 +1697,7 @@ async def list_statuses() -> str:
         raise tool_error(e, f"Failed to list work package statuses: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_priorities() -> str:
     """List work package priorities (e.g. Low, Normal, High) with their IDs.
 
@@ -1725,7 +1728,7 @@ async def list_priorities() -> str:
         raise tool_error(e, f"Failed to list work package priorities: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def add_work_package_comment(
     work_package_id: Annotated[
         int, Field(gt=0, description="ID of the work package to comment on")
@@ -1792,7 +1795,7 @@ async def add_work_package_comment(
         raise tool_error(e, f"Failed to add comment: {str(e)}") from e
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_work_package_activities(
     work_package_id: Annotated[int, Field(gt=0, description="Work package ID")],
 ) -> str:

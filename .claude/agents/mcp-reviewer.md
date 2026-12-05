@@ -206,10 +206,10 @@ breaking change). Read the sections that apply to the change.
      a tool returning a result model then returns a `ToolResult`, checked on
      `structured_content` and the text);
      errors are checked with `pytest.raises(ToolError, match=r"^<Category>: ...")`.
+     Gateway tests use `aioresponses`; service tests check the filter JSON.
    - Mappers are checked on the recorded responses of every supported major
      (`tests/contract/fixtures/<major>/`), their dumps validated against the
      tool's schema.
-     Gateway tests use `aioresponses`; service tests check the filter JSON.
    - New code is tested, since `uv run pytest --cov=openproject_mcp` must stay
      above the coverage floor (`fail_under` in `pyproject.toml`, which only
      goes up).

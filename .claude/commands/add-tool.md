@@ -177,14 +177,14 @@ per pull request.
      by the fake, and invalid input if the tool takes any. A tool returning a
      result model returns fastmcp's `ToolResult` when called directly: check
      `result.structured_content` and the text, `result.content[0].text`.
-   - Mapper: map the recorded responses in `tests/contract/fixtures/<major>/`
-     for every supported major, and validate the dumps against the tool's
-     schema, so every major fits it. Errors are checked
-     as in `tests/test_cov_versions.py`: the fake raises
+     Errors are checked as in `tests/test_cov_versions.py`: the fake raises
      `OpenProjectAPIError(422, "...")` (from `openproject_mcp.api.errors`;
      the status picks the subclass), and the test expects
      `with pytest.raises(ToolError, match=r"^Invalid input: ")`, with
      `from fastmcp.exceptions import ToolError`.
+   - Mapper: map the recorded responses in `tests/contract/fixtures/<major>/`
+     for every supported major, and validate the dumps against the tool's
+     schema, so every major fits it.
    - Parameter limits: `from tool_args import validate_args`
      (`tests/tool_args.py`), as in `tests/test_news_tools.py`.
    - New gateway method: an HTTP-level test with `aioresponses`, as in

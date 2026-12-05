@@ -1,0 +1,63 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "author": {
+       "href": "/api/v3/users/1",
+       "title": "System"
+      },
+      "delete": {
+       "href": "/api/v3/news/9",
+       "method": "delete"
+      },
+      "project": {
+       "href": "/api/v3/projects/26",
+       "title": "contract-7d7b4cf8"
+      },
+      "self": {
+       "href": "/api/v3/news/9",
+       "title": "Contract fixture (edited)"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/news/9",
+       "method": "patch"
+      }
+     },
+     "_type": "News",
+     "createdAt": "2026-12-05T23:57:57.749Z",
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">Contract <strong>body</strong></p>",
+      "raw": "Contract **body**"
+     },
+     "id": 9,
+     "summary": "Contract summary",
+     "title": "Contract fixture (edited)",
+     "updatedAt": "2026-12-05T23:57:57.995Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/news?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2226%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D&sortBy=%5B%5B%22createdAt%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/news?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2226%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=5&sortBy=%5B%5B%22createdAt%22%2C%22desc%22%5D%5D",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/news?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2226%22%5D%7D%7D%5D&offset=1&pageSize=5&sortBy=%5B%5B%22createdAt%22%2C%22desc%22%5D%5D"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "offset": 1,
+  "pageSize": 5,
+  "total": 1
+ },
+ "coreVersion": "17.9.8",
+ "status": 200
+}

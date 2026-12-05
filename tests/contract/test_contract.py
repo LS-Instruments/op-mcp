@@ -9,21 +9,30 @@ shows up here rather than in production.
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 import pytest
+from fastmcp import Client
+from jsonschema import Draft202012Validator
 
+import openproject_mcp.server as server
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
+from openproject_mcp.mapping import news as news_mapping
+from openproject_mcp.presentation import render
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import connection, users, work_packages
 from openproject_mcp.utils.formatting import (
+    format_news_detail,
+    format_news_list,
     format_project_list,
     format_work_package_detail,
     format_work_package_list,
 )
+from openproject_mcp.utils.paging import pagination_footer
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 VERSIONS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
@@ -395,3 +404,67 @@ async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
             if role["id"] not in special:
                 note = "not a project role: can't be given in a project"
                 assert f"{line} ({note})\n" in others, text
+
+
+# --- results: real responses map into the published output schemas (ADR 0002) ----
+
+
+async def _output_schemas() -> dict:
+    """Each tool's output schema, as a client lists it."""
+    async with Client(server.create_server(client=object())) as client:
+        return {tool.name: tool.output_schema for tool in await client.list_tools()}
+
+
+NEWS_RESULTS = {
+    "news_created": ("create_news", news_mapping.created_news),
+    "news": ("get_news", news_mapping.news_entry),
+    "news_updated": (
+        "update_news",
+        lambda news: news_mapping.updated_news(news, summary_changed=True),
+    ),
+    "news_collection": (
+        "list_news",
+        lambda body: news_mapping.news_list(normalize_collection(body), 0),
+    ),
+}
+
+
+@pytest.mark.parametrize("fixture", NEWS_RESULTS)
+async def test_news_maps_into_the_published_schema(version, fixture):
+    """Every supported major must map into the frozen schema (#319)."""
+    recorded = load(version, fixture)
+    assert recorded["status"] in (200, 201), recorded
+    tool, mapper = NEWS_RESULTS[fixture]
+    result = mapper(recorded["body"])
+    schema = (await _output_schemas())[tool]
+    Draft202012Validator(schema).validate(result.model_dump(mode="json"))
+
+
+def test_a_real_news_entry_maps_every_field(version):
+    news = load(version, "news")["body"]
+    entry = news_mapping.news_entry(news)
+    assert entry.id == news["id"]
+    assert entry.title == news["title"]
+    assert entry.summary == news["summary"] == "Contract summary"
+    assert entry.description == news["description"]["raw"] == "Contract **body**"
+    project = news["_links"]["project"]
+    assert entry.project is not None
+    assert f"/api/v3/projects/{entry.project.id}" == project["href"]
+    assert entry.project.name == project["title"]
+    assert entry.author is not None and entry.author.id is not None
+    assert entry.author.name == news["_links"]["author"]["title"]
+    assert entry.created_at == datetime.fromisoformat(news["createdAt"])
+
+
+def test_the_news_text_of_real_responses_is_todays(version):
+    """The renderers write what the formatters wrote for the same response,
+    including the hrefs they rebuild from IDs (#319)."""
+    news = load(version, "news")["body"]
+    assert render(news_mapping.news_entry(news)) == format_news_detail(news)
+    collection = normalize_collection(load(version, "news_collection")["body"])
+    elements = collection["_embedded"]["elements"]
+    assert elements, "the recorded project has a news entry"
+    today = format_news_list(elements) + pagination_footer(
+        0, len(elements), collection["total"], "news entries"
+    )
+    assert render(news_mapping.news_list(collection, 0)) == today

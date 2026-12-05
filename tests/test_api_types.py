@@ -20,7 +20,10 @@ MAJORS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
 
 
 def _body(major, name):
-    return json.loads((FIXTURES / major / f"{name}.json").read_text())["body"]
+    path = FIXTURES / major / f"{name}.json"
+    if not path.exists():
+        pytest.skip(f"{name} not recorded for OpenProject {major}")
+    return json.loads(path.read_text())["body"]
 
 
 def _bind(hint, bound):
@@ -82,6 +85,10 @@ CASES = [
     ("project", t.Project),
     ("projects_collection", t.Collection[t.Project]),
     ("users_me", t.User),
+    ("news", t.News),
+    ("news_created", t.News),
+    ("news_updated", t.News),
+    ("news_collection", t.Collection[t.News]),
 ]
 
 

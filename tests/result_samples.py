@@ -10,10 +10,41 @@ renders differently.
 
 import importlib
 import pkgutil
+from datetime import UTC, datetime
 from pathlib import Path
 
 import openproject_mcp.results as results
 from openproject_mcp.results import Notice, Page, Ref, ResultModel
+from openproject_mcp.results.news import (
+    CreatedNews,
+    DeletedNews,
+    NewsEntry,
+    NewsItem,
+    NewsList,
+    UpdatedNews,
+)
+
+NEWS_ITEM = NewsItem(
+    id=5,
+    title="Release 2.0 shipped",
+    summary="Version 2.0 is available",
+    project=Ref(id=3, name="Platform"),
+    author=Ref(id=2, name="Jane Smith"),
+    created_at=datetime(2026, 12, 4, 9, 30, 15, 123000, tzinfo=UTC),
+)
+# An entry with what can be null left so.
+BARE_NEWS = NewsEntry(
+    id=6,
+    title="Bare",
+    summary=None,
+    project=None,
+    author=None,
+    created_at=None,
+    description=None,
+)
+NEWS_ENTRY = NewsEntry(
+    **NEWS_ITEM.model_dump(), description="## Highlights\n\n- Faster search"
+)
 
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
@@ -26,6 +57,38 @@ SAMPLES: list[ResultModel] = [
     ),
     Notice(code="scan_capped", field=None, message="Only the first 2000 were checked."),
     Notice(code="deprecated", field="status", message="Use status_ids instead."),
+    # news
+    NEWS_ITEM,
+    NEWS_ENTRY,
+    BARE_NEWS,
+    NewsList(
+        items=[NEWS_ITEM, NewsItem(**BARE_NEWS.model_dump(exclude={"description"}))],
+        page=Page(
+            offset=20,
+            count=2,
+            total=45,
+            total_exact=True,
+            next_offset=22,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    NewsList(
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    CreatedNews(**NEWS_ENTRY.model_dump()),
+    UpdatedNews(**NEWS_ENTRY.model_dump(), summary_changed=True),
+    UpdatedNews(**BARE_NEWS.model_dump(), summary_changed=False),
+    DeletedNews(id=5),
 ]
 
 

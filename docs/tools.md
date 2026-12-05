@@ -684,6 +684,22 @@ the instance allows them). Needs the "Manage news" permission.
 | `summary` | string | yes |  | min length 1 | Short summary shown in news lists |
 | `description` | string | yes |  |  | Main content (Markdown) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | News entry ID. |
+| `title` | string | Headline. |
+| `summary` | string or null | Short summary shown in news lists; null when it has none. |
+| `project` | object or null | The project it is published in; null if OpenProject sends none. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `author` | object or null | Who published it; null if OpenProject sends none. |
+| `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) or null | When it was published; null if OpenProject sends no time. |
+| `description` | string or null | Main content, as raw Markdown; null when it has none. |
+
 ### `delete_news`
 
 Delete a news entry permanently. This cannot be undone.
@@ -694,6 +710,12 @@ Needs the "Manage news" permission in the project.
 |---|---|---|---|---|---|
 | `news_id` | integer | yes |  | > 0 | ID of the news entry to delete (see list_news) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID of the deleted news entry. |
+
 ### `get_news`
 
 Get a news entry with its full content.
@@ -701,6 +723,22 @@ Get a news entry with its full content.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `news_id` | integer | yes |  | > 0 | News ID (see list_news) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | News entry ID. |
+| `title` | string | Headline. |
+| `summary` | string or null | Short summary shown in news lists; null when it has none. |
+| `project` | object or null | The project it is published in; null if OpenProject sends none. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `author` | object or null | Who published it; null if OpenProject sends none. |
+| `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) or null | When it was published; null if OpenProject sends no time. |
+| `description` | string or null | Main content, as raw Markdown; null when it has none. |
 
 ### `list_news`
 
@@ -712,6 +750,33 @@ List news entries (project announcements), a page at a time.
 | `sort_by_created` | boolean | no | `True` |  | Newest first (true, the default); false uses OpenProject's default order |
 | `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first entry to show; the footer gives the offset of the next page |
 | `page_size` | integer | no | `20` | ≥ 1 | Number of entries to show |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The news entries on this page. |
+| `items[].id` | integer | News entry ID. |
+| `items[].title` | string | Headline. |
+| `items[].summary` | string or null | Short summary shown in news lists; null when it has none. |
+| `items[].project` | object or null | The project it is published in; null if OpenProject sends none. |
+| `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].author` | object or null | Who published it; null if OpenProject sends none. |
+| `items[].author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].created_at` | string (date-time) or null | When it was published; null if OpenProject sends no time. |
+| `page` | object | Where this page sits in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `update_news`
 
@@ -726,6 +791,22 @@ Needs the "Manage news" permission in the project.
 | `title` | string | no | `None` | min length 1, max length 255 | New headline |
 | `summary` | string | no | `None` | min length 1 | New summary |
 | `description` | string | no | `None` |  | New content (Markdown); replaces the current one |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | News entry ID. |
+| `title` | string | Headline. |
+| `summary` | string or null | Short summary shown in news lists; null when it has none. |
+| `project` | object or null | The project it is published in; null if OpenProject sends none. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `author` | object or null | Who published it; null if OpenProject sends none. |
+| `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) or null | When it was published; null if OpenProject sends no time. |
+| `description` | string or null | Main content, as raw Markdown; null when it has none. |
 
 ## Attachments
 

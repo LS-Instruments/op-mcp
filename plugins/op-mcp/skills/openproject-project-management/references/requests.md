@@ -1,0 +1,137 @@
+# Example requests
+
+Requests a project manager types, with the tools that answer them. Names in
+angle brackets are placeholders. Every write below follows the two hard rules
+in SKILL.md: propose a change set first, verify after.
+
+## Planning and sprints
+
+- "Create the work for a new feature in `<project>`: a parent *User
+  authentication* for `<person>`, priority High, due `<date>`; children
+  *Design login UI*, *Implement API integration* and *Write unit tests*, each
+  with its own assignee and due date. *Write unit tests* follows *Implement
+  API integration*."
+  `list_projects(name_contains)`, `list_users(name)`,
+  `list_types(project_id)`, `list_priorities`, `create_work_package`
+  (`parent_id`), `create_work_package_relation` (`follows`). Report the new
+  IDs.
+- "Create version *Release 2.0* in `<project>`, `<start>` to `<end>`, then put
+  every open work package whose subject mentions v2.0 in it."
+  `create_version`, `search_work_packages`,
+  `update_work_package(version_id)`. OpenProject has no tags, so match on the
+  subject, the type or another filter.
+- "Sprint planning: show unassigned high-priority work in the current sprint
+  and in the backlog."
+  With the sprint tools (OpenProject 17.3+): `list_sprints(status="active")`,
+  `list_sprint_work_packages`, `list_backlog_work_packages(priority_ids)`.
+  Neither list filters by assignee, so keep the unassigned items from the
+  result. Without them: `list_work_packages(version_ids, unassigned_only,
+  priority_ids)`.
+- "Assign all frontend work in `<project>` to `<person A>` and all backend API
+  work to `<person B>`."
+  `search_work_packages` or `list_work_packages`, then
+  `update_work_package(assignee_id)` per item. There is no bulk tool, so the
+  change set lists every item.
+- "Move every unassigned work package in status New or In progress from
+  `<old project>` to `<new project>`, assign it to `<person>`, priority
+  Normal."
+  `list_work_packages(project_id, status_ids, unassigned_only)`, preview with
+  `get_work_package_allowed_values(work_package_id, project_id=...)`, then
+  `update_work_package(project_id, assignee_id, priority_id)`.
+- "Create this week's planning meeting, code review and team sync tasks in
+  `<project>`, each with its owner, all due Friday."
+  `create_work_package`. Nothing runs on a schedule: the user asks each week.
+- "Add `<user>` to `<project>` as `<role>`."
+  `list_users`, `list_roles`, `create_membership` (optional
+  `notification_message`). The user must already exist.
+
+## Dependencies and scheduling
+
+- "Build a dependency chain for the login feature:
+  - *Design UI mockup* (3 days);
+  - *Implement frontend* and *Create API endpoints* each follow it with a lag
+    of 1 day;
+  - *Integrate frontend and backend* follows both;
+  - *Write tests* follows the integration;
+  - *Deploy to staging* follows the tests.
+
+  Assign them and let the dates follow."
+  `create_work_package`, `create_work_package_relation(type="follows",
+  lag=1)`. OpenProject reschedules successors itself (lag is in working
+  days), so read the dates back. Give each task a duration (start and due
+  date): successors without dates get a start date only. `requires` has no
+  scheduling effect, so use `follows` when the dates must follow.
+- "Which work in `<project>` is blocked?"
+  A *Blocked* status, if the instance has one: `list_statuses`,
+  `list_work_packages(status_ids)`. For blocking relations, call
+  `list_work_package_relations` on the open items, one call each, so keep the
+  scope small.
+- "If #`<id>` is done, close its children, create *Deploy to production* and
+  assign it to `<person>`."
+  `get_work_package`, `list_work_package_children`, `list_statuses` (which
+  statuses are closed), `get_work_package_allowed_values` (which of them each
+  child can move to), `update_work_package`, `create_work_package`. It runs
+  when asked, not as a trigger. To tell someone, use
+  `add_work_package_comment`.
+- "Keep the launch milestone on `<date>` whatever happens to its tasks."
+  `update_work_package(work_package_id, schedule_manually=true,
+  start_date=<date>, due_date=<date>)`, after its relations exist; then
+  `get_work_package` to check the date and the scheduling mode.
+
+## Status and reporting
+
+- "Give me this week's picture of `<project>`: open work, what is overdue,
+  what has no assignee."
+  `list_work_packages(project_id)`, then again with `overdue_only`, then with
+  `unassigned_only`.
+- "Summarise `<project>`: how many work packages are open, in progress, closed
+  and overdue."
+  One `list_work_packages` call per status (`status_ids`, `page_size=1`), plus
+  one with `overdue_only`. The pagination footer gives the total; no footer
+  means 0 or 1.
+- "The 5 highest-priority open work packages in `<project>`."
+  `list_work_packages(project_id, sort_by="-priority", page_size=5)`.
+- "Everything assigned to me in every project, due in the next 3 days,
+  priority High or Immediate, by due date."
+  `check_permissions` (your own user ID), `list_priorities`,
+  `list_work_packages(assignee_id, due_within_days=3, priority_ids,
+  sort_by="due_date")` without `project_id`.
+- "Bugs created in `<project>` in the last 7 days."
+  `list_types`, `list_work_packages(type_ids, created_within_days=7)`.
+- "Open work per member of `<project>`: who has the most, who has none?"
+  `list_memberships(project_id)`, then `list_work_packages(project_id,
+  assignee_id, page_size=1)` per member.
+- "Hours logged on `<project>` this month, and by `<person>`."
+  `list_time_entries(from_date, to_date, user_id)`. It has no project filter,
+  so keep the entries whose work package is in the project.
+- "Log my time for today: #`<a>` 3 h development, #`<b>` 2 h testing."
+  `list_time_entry_activities(work_package_id)` (activity IDs differ per
+  instance), then `create_time_entry`.
+- "Compare the progress of `<project A>` and `<project B>`" / "Which projects
+  have the most overdue or blocked work?"
+  `list_projects`, then the counts above, per project.
+
+For full reports (weekly status, stand-up, executive one-pager, sprint
+review), see [reporting.md](reporting.md).
+
+## Cleanup
+
+- "Sprint cleanup: open work that is 80 to 99 % done."
+  `list_work_packages(percentage_done_min=80, percentage_done_max=99)`. Work
+  with no progress set never matches.
+- "Extend every overdue work package in `<project>` by one week and comment
+  why."
+  `list_work_packages(overdue_only)`, `update_work_package(due_date)`,
+  `add_work_package_comment`. Moving a due date can move successors; the
+  answer lists them.
+- "Before deleting `<project>`, list everything in it."
+  There is no export: list the work packages (`active_only=false`) and keep
+  the IDs. Then follow the per-item confirmation in SKILL.md ("Delete").
+
+## Escalation
+
+- "Overdue by more than 5 days, high priority, nobody assigned."
+  `list_work_packages(overdue_only, priority_ids, unassigned_only)`. The list
+  shows the days overdue; keep the items above 5.
+- "Which projects need attention first?"
+  Rank the projects by overdue and blocked work, as above.

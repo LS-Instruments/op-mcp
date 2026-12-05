@@ -260,6 +260,27 @@ uv run python -m openproject_mcp.utils.tool_docs   # regenerate docs/tools.md af
 
 Tools are grouped by area: connection and permissions, projects, work packages (incl. allowed values and status transitions, hierarchy and relations), time tracking, users and roles, memberships, versions, news, attachments, and sprints and backlog. All tools take flat parameters.
 
+The server also sends every MCP client short **instructions** on how OpenProject behaves across tools (relations, rescheduling, inherited dates, cascading deletes, list defaults); docs/tools.md shows them.
+
+### Project-management skill
+
+The repository includes a Claude skill, **[openproject-project-management](https://github.com/LS-Instruments/op-mcp/tree/main/plugins/op-mcp/skills/openproject-project-management)**: a working method for managing projects through these tools. It proposes changes before writing them and verifies them after, creates work in the order that keeps dates right, re-runs a plan without duplicates, lists everything a delete takes with it before asking, and builds status reports. To use it with Claude Code, copy the `openproject-project-management` folder into `~/.claude/skills/`.
+
+### Prompting tips
+
+- Give IDs when you have them: "#123" is clearer than "the login task".
+- Name the project and give context: "in `<project>`, `<person>`'s work in progress", not "find tasks".
+- Be complete: who, what, when ("assign #123 to `<person>`, due `<date>`").
+- Names are fine: the agent looks up the IDs of projects, people and statuses.
+- Dates: the tools take YYYY-MM-DD. The agent converts other formats, but an unambiguous date avoids mistakes (20/12 or 12/20?).
+- Combine filters in one request: "open work in X, assigned to Y, priority High".
+- Chain steps: "create A, then log 2 h on it".
+- Ask to see an item, and what goes with it, before deleting it.
+- For long lists, ask for more: pages hold up to 100.
+- If the agent misunderstands, split the request into smaller steps.
+- "Not found": ask for the list of projects to get the exact name. "Access denied": ask the agent to run `check_permissions`, then ask an OpenProject admin. Connection problems: ask it to run `test_connection`.
+- Not sure what is possible? Ask: "I want to `<goal>`: which OpenProject tools can do that?"
+
 ## Development
 
 ### Setting up Development Environment

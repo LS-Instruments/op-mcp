@@ -53,6 +53,37 @@ async def test_the_footer_of_a_window_is_todays(total):
         assert pagination_footer(page, noun) == today, (offset, page_size, noun)
 
 
+@pytest.mark.parametrize(
+    ("result", "offset", "expected"),
+    [
+        (
+            {"total": 5, "_embedded": {"elements": []}},
+            0,
+            "\n📄 **Pagination**: offset 0 is past the end (5 total)\n",
+        ),
+        (
+            {"total": 5, "_embedded": {"elements": []}},
+            2,
+            "\n📄 **Pagination**: offset 2 is past the end (5 total)\n",
+        ),
+        (
+            {"total": 1, "_embedded": {"elements": [{}, {}]}},
+            0,
+            "",
+        ),
+    ],
+)
+def test_the_footer_of_a_window_that_contradicts_its_total_is_todays(
+    result, offset, expected
+):
+    """OpenProject's ``total`` and the items it returns disagree, as the
+    consistent windows above never do."""
+    elements = result["_embedded"]["elements"]
+    today = paging.pagination_footer(offset, len(elements), result["total"])
+    page = mapping.page_of_window(result, offset)
+    assert pagination_footer(page) == today == expected
+
+
 @pytest.mark.parametrize("max_scanned", [2000, 10, 30])
 @pytest.mark.parametrize("every", [1, 3, 50])
 async def test_the_footer_of_a_matching_window_is_todays(max_scanned, every):

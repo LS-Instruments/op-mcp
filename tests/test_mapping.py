@@ -109,6 +109,15 @@ async def test_page_of_a_window():
     )
 
 
+def test_page_of_a_window_that_contradicts_its_total():
+    """No items although ``total`` says the window should hold some: there is
+    no next page to point to."""
+    result = {"total": 5, "_embedded": {"elements": []}}
+    assert page_of_window(result, 0) == Page(
+        offset=0, count=0, total=5, total_exact=True, next_offset=None, truncated=False
+    )
+
+
 def test_page_of_a_window_without_a_total():
     """As the tools do today: without ``total``, the window is the whole list."""
     page = page_of_window({"_embedded": {"elements": [{"id": 1}]}}, 0)

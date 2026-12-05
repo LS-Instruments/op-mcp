@@ -19,9 +19,14 @@ plan. The plan is the GitHub issues and milestones (CONTRIBUTING.md,
   - *Superseded by ADR NNNN* when a later record replaces it.
 
   A record isn't rewritten after it is accepted; a new record supersedes it.
-- **Revisit:** every record names the month it is checked again, or the event
-  that reopens it earlier. The six-monthly dependency review goes through the
-  records whose date has come.
+  Then only the old record's Status line, its Revisit line and its index row
+  change.
+- **Revisit:** every record names the month it is checked again, and the
+  event that would reopen it earlier. An accepted record links its revisit
+  issue; the six-monthly dependency review (#263) goes through those that are
+  due.
+- **An issue that needs a record** has the `needs-adr` label until the record
+  is accepted.
 
 `tests/test_adr.py` checks the numbering, the header fields and this index.
 

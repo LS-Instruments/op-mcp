@@ -3,7 +3,8 @@
 CONTRIBUTING.md, "Architecture decisions": each record in docs/adr/ is
 numbered in order, names its status, its issue and when it is revisited, and
 is listed in docs/adr/README.md with the same title and status. An accepted
-or rejected record carries the maintainers' decision.
+or rejected record carries the maintainers' decision, and an accepted one links
+the issue that revisits it.
 """
 
 import re
@@ -26,6 +27,11 @@ STATUS = re.compile(
 ISSUE = re.compile(
     r"^\[#(\d+)\]\(https://github\.com/LS-Instruments/op-mcp/issues/(\d+)\)"
 )
+REVISIT_ISSUE = re.compile(
+    r"\[#(\d+)\]\(https://github\.com/LS-Instruments/op-mcp/issues/\1\)"
+)
+# The template's Decision text, which an accepted record must have replaced.
+PLACEHOLDER = "Empty while the status is Proposed"
 DECISION = re.compile(r"^## (?:\d+\. )?Decisions?\s*$", re.MULTILINE)
 INDEX_ROW = re.compile(
     r"^\| \[(\d{4})\]\(([^)]+)\) \| (.+?) \| (.+?) \|$", re.MULTILINE
@@ -76,13 +82,22 @@ def test_record_header(record):
 
     issue = ISSUE.match(fields["Issue"])
     assert issue and issue.group(1) == issue.group(2), fields["Issue"]
-    assert re.search(r"\b\d{4}-\d{2}\b", fields["Revisit"]), (
-        "Revisit names a month (YYYY-MM)"
-    )
+    if status in ("Proposed", "Accepted"):
+        assert re.search(r"\b\d{4}-\d{2}\b", fields["Revisit"]), (
+            "Revisit names a month (YYYY-MM)"
+        )
+    if status == "Accepted":
+        assert REVISIT_ISSUE.search(fields["Revisit"]), (
+            "an accepted record links its revisit issue"
+        )
 
-    if status in ("Accepted", "Rejected") or status.startswith("Superseded"):
+    if status != "Proposed":
         text = record.read_text(encoding="utf-8")
-        assert DECISION.search(text), f"a {status} record has a Decision section"
+        decision = DECISION.search(text)
+        assert decision, f"a {status} record has a Decision section"
+        body = re.split(r"^## ", text[decision.end() :], maxsplit=1, flags=re.M)[0]
+        assert body.strip(), "the Decision section is empty"
+        assert PLACEHOLDER not in body, "the Decision section is the template's"
 
 
 def test_index_lists_every_record_with_its_title_and_status():

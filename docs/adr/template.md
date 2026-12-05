@@ -9,7 +9,7 @@ needed and how it is accepted.
 
 - **Status:** Proposed, YYYY-MM-DD.
 - **Issue:** [#N](https://github.com/LS-Instruments/op-mcp/issues/N)
-- **Revisit:** YYYY-MM, or earlier if <the event that would reopen it>.
+- **Revisit:** YYYY-MM, or earlier if _the event that would reopen it_. Once accepted: [#N](https://github.com/LS-Instruments/op-mcp/issues/N).
 
 ## Context
 
@@ -22,12 +22,13 @@ estimates as such.
 Each option considered, including keeping things as they are, with its cost,
 risks and semver impact under [docs/versioning.md](../versioning.md).
 
-When an option adopts or keeps a technology (a framework, a library, a
-protocol revision, a runtime, a base image, a service), evaluate it:
+When an option adopts a technology, or keeps one it depends on (a framework,
+a library, a protocol revision, a runtime, a base image, a service), evaluate
+it:
 
-| Component | Version today | Latest | Support horizon / end of life | Alternatives |
-|---|---|---|---|---|
-| | | | (source) | |
+| Component | Version today | Latest | Declared range | Support horizon / end of life | Alternatives |
+|---|---|---|---|---|---|
+| | | | | (source) | |
 
 ## Recommendation
 
@@ -41,4 +42,6 @@ and say where it differs from the recommendation.
 ## Consequences
 
 What follows from the decision: the work it creates (as issues), what it
-rules out, the semver impact, and what to watch until the revisit date.
+rules out, and the semver impact. The version caps it sets or keeps, each
+with the issue that reviews it and its review date. The signal that would
+show the decision is wrong before the revisit date.

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted, 2026-12-05. The decisions are in [section 7](#7-decisions).
 - **Issue:** [#266](https://github.com/LS-Instruments/op-mcp/issues/266)
-- **Revisit:** 2027-07, at the six-monthly dependency review, or earlier if fastmcp 5.0 or a new MCP specification revision ships.
+- **Revisit:** 2027-07, at the six-monthly dependency review, or earlier if fastmcp 5.0 or a new MCP specification revision ships: [#278](https://github.com/LS-Instruments/op-mcp/issues/278).
 - **Scope:** which dependency versions op-mcp adopts, and the architectural gaps between 1.0.x and a modern, long-lived platform.
 
 ## Context

@@ -379,13 +379,17 @@ def _compare_branch(
             Change(path, Kind.BREAKING, f"no longer limited to {json.dumps(values)}")
         ]
     if "format" in old and new.get("format") != old["format"]:
-        changes.append(
-            Change(path, Kind.BREAKING, f"format {old['format']} changed or removed")
+        what = (
+            f"format changed from {old['format']} to {new['format']}"
+            if "format" in new
+            else f"format {old['format']} removed"
         )
+        changes.append(Change(path, Kind.BREAKING, what))
     elif "format" in new and "format" not in old:
         changes.append(Change(path, Kind.COMPATIBLE, f"format {new['format']} added"))
     if "pattern" in old and new.get("pattern") != old["pattern"]:
-        changes.append(Change(path, Kind.BREAKING, "pattern changed or removed"))
+        what = "pattern changed" if "pattern" in new else "pattern removed"
+        changes.append(Change(path, Kind.BREAKING, what))
     elif "pattern" in new and "pattern" not in old:
         changes.append(Change(path, Kind.COMPATIBLE, "pattern added"))
     changes.extend(_compare_bounds(old, new, path))
@@ -399,6 +403,28 @@ def _compare_branch(
 
 def _type_fits(new: str | None, old: str | None) -> bool:
     return old is None or new == old or (new == "integer" and old == "number")
+
+
+def _covers(new: str | None, old: str | None) -> bool:
+    """Whether every value of type `old` has type `new`."""
+    return new is None or new == old or (new == "number" and old == "integer")
+
+
+def _type_change(
+    old: list[dict[str, Json]], new: list[dict[str, Json]], kind: str | None
+) -> str:
+    """What a new branch of type `kind` that fits no old branch does: widen an
+    old type, add a type while every old one stays, or change the type."""
+    old_types = {b.get("type") for b in old} - {"null"}
+    new_types = {b.get("type") for b in new} - {"null"}
+    was, now = _types(old), kind or "any type"
+    if kind is None or not all(
+        any(_covers(n, o) for n in new_types) for o in old_types
+    ):
+        return f"type changed from {was} to {now}"
+    if any(_covers(kind, o) for o in old_types):
+        return f"type widened from {was} to {now}"
+    return f"type {now} added"
 
 
 def _types(branches: Iterable[dict[str, Json]]) -> str:
@@ -461,8 +487,7 @@ def _compare_branches(
             key=lambda b: b.get("type") != kind,  # the same type first
         )
         if not fits:
-            was, now = _types(old), kind or "any type"
-            what = f"type changed from {was} to {now}"
+            what = _type_change(old, new, kind)
             if not path:
                 what = f"root shape changed: {what}"
             changes.append(Change(path, Kind.BREAKING, what))

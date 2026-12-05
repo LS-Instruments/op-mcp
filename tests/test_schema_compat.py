@@ -76,7 +76,19 @@ def test_changing_a_fields_type_is_breaking():
 def test_widening_integer_to_number_is_breaking():
     number = {"type": "number", "description": INT["description"]}
     assert found(obj(id=INT), obj(id=number)) == {
-        ("id", "breaking", "type changed from integer to number")
+        ("id", "breaking", "type widened from integer to number")
+    }
+
+
+def test_adding_a_type_is_breaking():
+    both = {"type": ["integer", "string"], "description": INT["description"]}
+    assert found(obj(id=INT), obj(id=both)) == {("id", "breaking", "type string added")}
+
+
+def test_replacing_one_of_two_types_is_a_type_change():
+    old = obj(x={"type": ["integer", "string"]})
+    assert found(old, obj(x={"type": ["integer", "boolean"]})) == {
+        ("x", "breaking", "type changed from integer or string to boolean")
     }
 
 
@@ -181,9 +193,9 @@ def test_dropping_every_constraint_is_breaking():
 def test_changing_or_removing_a_format_is_breaking():
     date = {"type": "string", "format": "date"}
     assert found(date, {"type": "string", "format": "date-time"}) == {
-        ("", "breaking", "format date changed or removed")
+        ("", "breaking", "format changed from date to date-time")
     }
-    assert kinds(date, {"type": "string"}) == {"breaking"}
+    assert found(date, {"type": "string"}) == {("", "breaking", "format date removed")}
 
 
 @pytest.mark.parametrize(
@@ -194,7 +206,8 @@ def test_changing_or_removing_a_format_is_breaking():
         ({"maximum": 100}, {}, "upper bound removed"),
         ({"maxLength": 10}, {"maxLength": 11}, "maxLength relaxed"),
         ({"minItems": 1}, {}, "minItems removed"),
-        ({"pattern": "^a"}, {"pattern": "^b"}, "pattern changed or removed"),
+        ({"pattern": "^a"}, {"pattern": "^b"}, "pattern changed"),
+        ({"pattern": "^a"}, {}, "pattern removed"),
     ],
 )
 def test_relaxing_a_bound_is_breaking(old, new, what):

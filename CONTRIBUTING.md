@@ -306,6 +306,15 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   widened types, descriptions and the wording or layout of text output are
   not breaking. Tools tagged `experimental` are outside this. The full list is
   in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface).
+- **So does the operator interface** from 2.0.0: the `op-mcp` options and
+  transports, the settings, the HTTP headers and `/health`, the Docker image
+  and the entry point `openproject_mcp.server:mcp`. Removing or renaming one,
+  a new required setting, or refusing what used to be accepted is breaking.
+  `tests/test_operator_interface.py` fails when the list in
+  [docs/versioning.md](docs/versioning.md#the-operator-interface) and the code
+  disagree: update the list in the same change. Behaviour the MCP SDK or
+  FastMCP sets (protocol revisions, session limits) is not covered, but the
+  release notes name its changes.
 - **Failures are raised, not returned:** a tool that can't do what it was
   asked raises a `ToolError` from `openproject_mcp/tool_errors.py`, whose
   first line starts with a fixed category (`Not found:`, `Invalid input:`, ...),
@@ -399,7 +408,7 @@ Code plugin on the `release` branch (#185).
 **Commit messages decide the version** (Conventional Commits): `feat:` bumps
 the minor version, and `feat!:` or a `BREAKING CHANGE:` footer the major one
 (from the first release on, a breaking change to a tool's name, parameters or
-output; see #52). Every other type the changelog shows (`fix`, `security`,
+output; from 2.0.0 also to the operator interface; see docs/versioning.md). Every other type the changelog shows (`fix`, `security`,
 `perf`, `build`, `revert`) bumps the patch version. The hidden types (`docs`,
 `test`, `ci`, `refactor`, `style`, `chore`) and unknown types make no release
 on their own.

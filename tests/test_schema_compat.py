@@ -1,0 +1,450 @@
+"""scripts/schema_compat.py: output schemas against the last release (#321).
+
+ADR 0002, D2 (a) and part 6. The comparison is checked case by case with
+synthetic schemas, one case per item of D2's lists and per keyword the script
+understands; the marks on sample commit messages; and the whole check once in a
+throwaway git repository. No network.
+"""
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+_spec = importlib.util.spec_from_file_location(
+    "schema_compat", ROOT / "scripts" / "schema_compat.py"
+)
+assert _spec and _spec.loader
+schema_compat = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = schema_compat  # dataclasses look their module up
+_spec.loader.exec_module(schema_compat)
+
+Kind = schema_compat.Kind
+compare = schema_compat.compare
+
+STR = {"type": "string", "description": "A name."}
+INT = {"type": "integer", "description": "An ID."}
+NULLABLE_STR = {"anyOf": [{"type": "string"}, {"type": "null"}], "description": "A."}
+
+
+def obj(required: bool = True, **properties):
+    """An open object, as a result model publishes it: every field required."""
+    schema = {"type": "object", "properties": properties}
+    if required and properties:
+        schema["required"] = sorted(properties)
+    return schema
+
+
+def found(old, new) -> set[tuple[str, str, str]]:
+    return {(c.path, c.kind.value, c.what) for c in compare(old, new)}
+
+
+def kinds(old, new) -> set[str]:
+    return {c.kind.value for c in compare(old, new)}
+
+
+# --- D2 (a), breaking ---------------------------------------------------------
+
+
+def test_removing_a_field_is_breaking():
+    assert found(obj(id=INT, name=STR), obj(id=INT)) == {
+        ("name", "breaking", "field removed")
+    }
+
+
+def test_renaming_a_field_is_breaking():
+    assert found(obj(id=INT, name=STR), obj(id=INT, title=STR)) == {
+        ("name", "breaking", "field removed"),
+        ("title", "additive", "field added"),
+    }
+
+
+def test_changing_a_fields_type_is_breaking():
+    assert found(obj(id=INT), obj(id=STR)) == {
+        ("id", "not breaking", "description changed"),
+        ("id", "breaking", "type changed from integer to string"),
+    }
+
+
+def test_widening_integer_to_number_is_breaking():
+    number = {"type": "number", "description": INT["description"]}
+    assert found(obj(id=INT), obj(id=number)) == {
+        ("id", "breaking", "type changed from integer to number")
+    }
+
+
+def test_making_a_non_null_field_nullable_is_breaking():
+    nullable = {"anyOf": [STR, {"type": "null"}], "description": STR["description"]}
+    assert found(obj(name=STR), obj(name=nullable)) == {
+        ("name", "breaking", "made nullable")
+    }
+
+
+def test_making_it_nullable_with_a_type_list_is_breaking_too():
+    assert found(STR, {**STR, "type": ["string", "null"]}) == {
+        ("", "breaking", "made nullable")
+    }
+
+
+def test_adding_a_value_to_an_enum_is_breaking():
+    old = {"type": "string", "enum": ["created", "updated"]}
+    new = {"type": "string", "enum": ["created", "updated", "deleted"]}
+    assert found(old, new) == {("", "breaking", 'value "deleted" added')}
+
+
+def test_a_const_becoming_an_enum_with_more_values_is_breaking():
+    old = {"const": "created", "type": "string"}
+    new = {"enum": ["created", "updated"], "type": "string"}
+    assert found(old, new) == {("", "breaking", 'value "updated" added')}
+
+
+def test_a_literal_becoming_a_free_string_is_breaking():
+    old = {"type": "string", "enum": ["created", "updated"]}
+    assert found(old, {"type": "string"}) == {
+        ("", "breaking", 'no longer limited to ["created", "updated"]')
+    }
+
+
+def test_changing_the_root_shape_is_breaking():
+    old = obj(items={"type": "array", "items": INT})
+    new = {"type": "array", "items": INT}
+    assert found(old, new) == {
+        ("", "breaking", "root shape changed: type changed from object to array")
+    }
+
+
+def test_moving_a_fact_to_the_text_only_is_a_removed_field():
+    old = obj(text=NULLABLE_STR, name=STR)
+    assert found(old, obj(name=STR)) == {("text", "breaking", "field removed")}
+
+
+def test_a_field_no_longer_required_is_breaking():
+    old = obj(id=INT, name=STR)
+    new = {**old, "required": ["id"]}
+    assert found(old, new) == {("name", "breaking", "no longer required")}
+
+
+def test_changes_inside_nested_objects_and_list_items_are_found():
+    old = obj(items={"type": "array", "items": obj(id=INT, status=obj(name=STR))})
+    new = obj(items={"type": "array", "items": obj(id=INT, status=obj())})
+    assert found(old, new) == {
+        ("items[].status.name", "breaking", "field removed"),
+    }
+
+
+def test_a_new_field_on_a_closed_object_is_breaking():
+    old = {**obj(id=INT), "additionalProperties": False}
+    new = {**obj(id=INT, name=STR), "additionalProperties": False}
+    assert found(old, new) == {("name", "breaking", "field added to a closed object")}
+
+
+def test_opening_a_closed_object_is_breaking():
+    old = {**obj(id=INT), "additionalProperties": False}
+    assert found(old, obj(id=INT)) == {
+        ("", "breaking", "object opened to other fields")
+    }
+
+
+def test_dropping_every_constraint_is_breaking():
+    assert found(obj(id=INT), obj(id={"description": "Anything."})) == {
+        ("id", "not breaking", "description changed"),
+        ("id", "breaking", "any value now valid"),
+    }
+
+
+def test_changing_or_removing_a_format_is_breaking():
+    date = {"type": "string", "format": "date"}
+    assert found(date, {"type": "string", "format": "date-time"}) == {
+        ("", "breaking", "format date changed or removed")
+    }
+    assert kinds(date, {"type": "string"}) == {"breaking"}
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "what"),
+    [
+        ({"minimum": 0}, {"minimum": -1}, "lower bound relaxed"),
+        ({"exclusiveMinimum": 0}, {"minimum": 0}, "lower bound relaxed"),
+        ({"maximum": 100}, {}, "upper bound removed"),
+        ({"maxLength": 10}, {"maxLength": 11}, "maxLength relaxed"),
+        ({"minItems": 1}, {}, "minItems removed"),
+        ({"pattern": "^a"}, {"pattern": "^b"}, "pattern changed or removed"),
+    ],
+)
+def test_relaxing_a_bound_is_breaking(old, new, what):
+    assert found({"type": "number", **old}, {"type": "number", **new}) == {
+        ("", "breaking", what)
+    }
+
+
+def test_what_it_cant_prove_is_breaking_and_says_why():
+    old = obj(kind={"oneOf": [STR, INT]})
+    new = obj(kind={"oneOf": [STR, INT, {"type": "boolean"}]})
+    assert found(old, new) == {
+        ("kind", "breaking", "can't prove compatible: unsupported keyword oneOf")
+    }
+
+
+def test_an_unknown_keyword_left_unchanged_is_no_change():
+    schema = obj(kind={"oneOf": [STR, INT]})
+    assert compare(schema, json.loads(json.dumps(schema))) == []
+
+
+def test_only_a_description_changed_next_to_an_unknown_keyword_is_not_breaking():
+    old = {"oneOf": [STR, INT], "description": "Old."}
+    assert found(old, {**old, "description": "New."}) == {
+        ("", "not breaking", "description changed")
+    }
+
+
+def test_a_ref_is_unprovable():
+    assert kinds(obj(a={"$ref": "#/$defs/A"}), obj(a={"$ref": "#/$defs/B"})) == {
+        "breaking"
+    }
+
+
+# --- D2 (a), not breaking -----------------------------------------------------
+
+
+def test_a_new_field_is_additive_because_objects_are_open():
+    assert found(obj(id=INT), obj(id=INT, name=STR)) == {
+        ("name", "additive", "field added")
+    }
+
+
+def test_making_a_nullable_field_non_null_is_not_breaking():
+    assert found(obj(name=NULLABLE_STR), obj(name={**STR, "description": "A."})) == {
+        ("name", "not breaking", "no longer nullable")
+    }
+
+
+def test_descriptions_and_other_annotations_are_not_breaking():
+    old = obj(id=INT)
+    new = obj(id={**INT, "description": "The ID.", "title": "Id"})
+    new["description"] = "A result."
+    assert found(old, new) == {
+        ("", "not breaking", "description changed"),
+        ("id", "not breaking", "description changed"),
+        ("id", "not breaking", "title changed"),
+    }
+
+
+def test_removing_an_enum_value_is_not_breaking():
+    old = {"type": "string", "enum": ["created", "updated"]}
+    assert found(old, {"type": "string", "enum": ["created"]}) == {
+        ("", "not breaking", 'value "updated" removed')
+    }
+
+
+def test_narrowing_number_to_integer_is_not_breaking():
+    assert kinds({"type": "number"}, {"type": "integer"}) == set()
+
+
+def test_a_field_now_required_is_not_breaking():
+    old = {**obj(id=INT, name=STR), "required": ["id"]}
+    assert found(old, obj(id=INT, name=STR)) == {
+        ("name", "not breaking", "now required")
+    }
+
+
+def test_tightening_a_bound_or_adding_a_format_is_not_breaking():
+    old = {"type": "string", "maxLength": 10}
+    new = {"type": "string", "maxLength": 5, "format": "date"}
+    assert kinds(old, new) == {"not breaking"}
+
+
+def test_a_closed_object_dropping_an_optional_field_is_not_breaking():
+    old = {**obj(required=False, id=INT, name=STR), "additionalProperties": False}
+    new = {**obj(required=False, id=INT), "additionalProperties": False}
+    assert found(old, new) == {("name", "not breaking", "optional field removed")}
+
+
+def test_identical_schemas_have_no_changes():
+    schema = obj(id=INT, name=NULLABLE_STR, tags={"type": "array", "items": STR})
+    assert compare(schema, json.loads(json.dumps(schema))) == []
+
+
+# --- tools --------------------------------------------------------------------
+
+
+def test_publishing_a_schema_is_additive():
+    changes = schema_compat.compare_tools({"t": None}, {"t": obj(id=INT)})
+    assert [(c.kind, c.what) for c in changes["t"]] == [
+        (Kind.ADDITIVE, "output schema published")
+    ]
+
+
+def test_with_no_snapshot_at_the_release_every_schema_is_additive():
+    changes = schema_compat.compare_tools(None, {"t": obj(id=INT), "u": None})
+    assert list(changes) == ["t"]
+    assert changes["t"][0].kind is Kind.ADDITIVE
+
+
+def test_removing_a_schema_or_a_tool_is_breaking():
+    old = {"t": obj(id=INT), "u": obj(id=INT)}
+    changes = schema_compat.compare_tools(old, {"t": None})
+    assert {t: [c.what for c in cs] for t, cs in changes.items()} == {
+        "u": ["tool removed"],
+        "t": ["output schema removed"],
+    }
+
+
+def test_tools_without_a_schema_on_both_sides_are_not_listed():
+    assert schema_compat.compare_tools({"t": None}, {"t": None}) == {}
+
+
+def test_the_snapshot_loads_every_tool_with_its_schema_or_none():
+    def read(path):
+        return (ROOT / path).read_text(encoding="utf-8")
+
+    schemas = schema_compat.load_schemas(read)
+    listing = json.loads((ROOT / schema_compat.SNAPSHOT).read_text(encoding="utf-8"))
+    assert list(schemas) == [tool["name"] for tool in listing]
+    assert all(s is None or isinstance(s, dict) for s in schemas.values())
+
+
+def test_a_missing_snapshot_loads_as_none():
+    assert schema_compat.load_schemas(lambda path: None) is None
+
+
+# --- marking a breaking change ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "feat!: drop the text field",
+        "feat(news)!: rename author",
+        "fix!: make due_date nullable",
+        "refactor: move news\n\nBREAKING CHANGE: news results changed shape",
+        "feat(news): x\n\nWhy.\n\nBREAKING-CHANGE: author is now a Ref\nRefs: #1",
+    ],
+)
+def test_a_breaking_change_is_marked_by_bang_or_footer(message):
+    assert schema_compat.is_marked(message)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "feat: add a field",
+        "feat(news): nothing breaks!",
+        "docs: BREAKING CHANGE: in the subject is not a footer",
+        "fix: x\n\nbreaking change: lowercase is not the token",
+        "fix: x\n\nThis is a BREAKING CHANGE: but not at a line start",
+        "Merge pull request #1 from x/y",
+    ],
+)
+def test_other_messages_are_not_marked(message):
+    assert not schema_compat.is_marked(message)
+
+
+# --- the whole check in a throwaway repository --------------------------------
+
+
+def _git(repo: Path, *args: str) -> str:
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    }
+    done = subprocess.run(
+        ["git", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout.strip()
+
+
+def _snapshot(repo: Path, **schemas) -> None:
+    listing = [{"name": n, "outputSchema": s} for n, s in schemas.items()]
+    path = repo / schema_compat.SNAPSHOT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(listing), encoding="utf-8")
+
+
+def _commit(repo: Path, message: str) -> None:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", message)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A release v1.0.0 without a snapshot, and a 2.0.0 with t's schema; main
+    is at the 2.0.0 release, and HEAD is a branch off it."""
+    _git(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "README").write_text("x", encoding="utf-8")
+    _commit(tmp_path, "chore: first")
+    _git(tmp_path, "tag", "v1.0.0")
+    _snapshot(tmp_path, t=obj(id=INT, name=STR), u=None)
+    _commit(tmp_path, "feat!: publish t's schema")
+    _git(tmp_path, "tag", "v2.0.0")
+    _git(tmp_path, "tag", "v2.1.0-rc.1")  # not a final release: not compared with
+    _git(tmp_path, "checkout", "-q", "-b", "topic")
+    return tmp_path
+
+
+def _run(repo: Path, *args: str) -> int:
+    return schema_compat.main(["--base", "main", *args], cwd=repo)
+
+
+def test_against_a_release_without_a_snapshot_everything_passes(repo, capsys):
+    assert _run(repo, "--against", "v1.0.0") == 0
+    out = capsys.readouterr().out
+    assert "v1.0.0 has no tests/snapshots/tools_list.json" in out
+    assert "output schema published" in out
+
+
+def test_an_unmarked_breaking_change_fails_and_is_reported(repo, capsys):
+    _snapshot(repo, t=obj(id=INT), u=None)
+    _commit(repo, "feat(t): drop name")
+    assert _run(repo) == 1
+    out = capsys.readouterr().out
+    assert "v2.0.0 (the last release)" in out
+    assert "name: field removed" in out
+    assert "Failed: no commit" in out
+
+
+def test_a_marked_breaking_change_passes(repo, capsys):
+    _snapshot(repo, t=obj(id=INT), u=None)
+    _commit(repo, "feat(t)!: drop name")
+    assert _run(repo) == 0
+    assert "feat(t)!: drop name" in capsys.readouterr().out
+
+
+def test_allow_breaking_passes_an_unmarked_one(repo):
+    _snapshot(repo, t=obj(id=INT), u=None)  # not committed: the working tree
+    assert _run(repo) == 1
+    assert _run(repo, "--allow-breaking") == 0
+
+
+def test_a_breaking_change_already_on_the_base_doesnt_need_a_new_mark(repo, capsys):
+    _git(repo, "checkout", "-q", "main")
+    _snapshot(repo, t=obj(id=INT), u=None)
+    _commit(repo, "feat(t)!: drop name")
+    _git(repo, "checkout", "-q", "-b", "other")
+    _snapshot(repo, t=obj(id=INT), u=obj(id=INT))
+    _commit(repo, "feat(u): publish u's schema")
+    assert _run(repo) == 0
+    assert "the base already had them" in capsys.readouterr().out
+
+
+def test_without_a_release_tag_the_check_cant_run(tmp_path, capsys):
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _snapshot(tmp_path, t=None)
+    _commit(tmp_path, "chore: first")
+    assert schema_compat.main([], cwd=tmp_path) == 2
+    assert "no release tag" in capsys.readouterr().err

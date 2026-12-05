@@ -170,6 +170,12 @@ breaking change). Read the sections that apply to the change.
      transport headers.
    - Error text doesn't expose the API key or the request headers.
    - The network transport (HTTP) stays behind `openproject_mcp/auth.py`.
+   - Supply chain (CONTRIBUTING.md, "Dependency updates and audits"): a new
+     or changed action is pinned by commit SHA with its version as a comment,
+     a base image by tag and digest on its `FROM` line; a lock refresh is
+     `build(deps)` or `security(deps)`, never `chore`; a new entry in
+     `.github/accepted-advisories.toml` has a reason that says what ends it,
+     and an expiry date.
 
 10. **Architecture decisions** (CONTRIBUTING.md, "Architecture decisions";
     `docs/adr/`)

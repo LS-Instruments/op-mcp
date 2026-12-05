@@ -90,7 +90,9 @@ are accepted under the [MIT License](LICENSE). AI coding agents also follow
    and, when the PR touches `openproject_mcp/` or the dependencies, the
    integration tests against every supported OpenProject version. When it
    changes the dependencies or the supported Python, the clean-install test
-   on Windows, macOS and Linux runs too.
+   on Windows, macOS and Linux runs too; when it changes the dependencies, the
+   Dockerfile or the workflows, the audit does (see "Dependency updates and
+   audits").
 7. **Pull requests are merged with a merge commit**, not squashed or rebased,
    so each commit and its message stay in the history (and
    `.git-blame-ignore-revs` keeps pointing at the right commits). The merge
@@ -277,6 +279,55 @@ op-mcp supports **one Python version**, today 3.14, named in
   job runs the unit tests with each of them at its floor, from wheels only.
   Raise a floor when you use something newer, and when its version has no
   wheel for the supported Python.
+
+## Dependency updates and audits
+
+ADR 0001 (section 6, decision 10) sets how dependencies are kept current and
+checked; this section is how to work with it.
+
+- **Dependabot** (`.github/dependabot.yml`) opens pull requests every week:
+  one lock refresh of `uv.lock`, direct and indirect dependencies, inside the
+  ranges (it never edits `pyproject.toml`: moving a range is a change of its
+  own, see docs/versioning.md, "Dependencies"); the Python and uv base images,
+  Python on the supported minor version; the actions, minor and patch updates
+  together and each new major on its own; the Claude Code that validates the
+  plugin in CI (`.github/plugin-validator/`); and the ruff pre-commit hook.
+  Dependabot alerts and security updates are on too. Review them like any
+  pull request: CI and the audit run on each.
+- **Commit types:** a lock refresh, Dependabot's or yours, is `build(deps)`
+  (released, as "Packaging"), or `security(deps)` when you make it because of
+  an advisory. Never `chore`: release-please hides it, so the refresh would
+  never be released. Dependabot has one commit type per ecosystem, so its
+  security updates come as `build(deps)` too. Updates to the actions and
+  developer tools are `ci(deps)` and `chore(deps)`.
+- **Pins:** every action is pinned by commit SHA, with its version as a
+  comment (`uses: actions/checkout@<sha>  # v4.4.0`); the base images by tag
+  and digest, written out on each `FROM` line (Dependabot doesn't read
+  `ARG`s). Pin a new action the same way: `gh api
+  repos/OWNER/REPO/commits/vX.Y.Z -q .sha`. This repository's own reusable
+  workflows are called with `uses: $/.github/workflows/...`.
+  `tests/test_supply_chain.py` checks all of it.
+- **The audit** (`.github/workflows/audit.yml`) fails on: a known
+  vulnerability in the locked runtime dependencies or in a fresh resolution of
+  the ranges (pip-audit); a High or Critical vulnerability with a fix in the
+  Docker image (Grype); a finding of zizmor's in the workflows; an expired
+  accepted advisory. It runs on pull requests that change the dependencies,
+  the Dockerfile or the workflows, in the release build before anything is
+  published, and nightly on `main`, where a failure opens an issue (or
+  comments on the open one).
+- **When the audit fails:** fix the cause (update the dependency or the base
+  image, or fix the workflow). An advisory that can't be fixed yet goes in
+  `.github/accepted-advisories.toml`, with the reason and an expiry date; from
+  that date the audit fails on it again, until the entry is renewed with a new
+  reason or removed. A zizmor finding that is wrong for this repository is
+  ignored inline (`# zizmor: ignore[<audit>]`), with the reason in a comment.
+- **Locally**, with the versions `audit.yml` pins:
+
+  ```bash
+  uv export --frozen --no-dev --no-emit-project --format requirements.txt -o /tmp/locked.txt
+  uvx --python 3.14 pip-audit==2.10.1 -r /tmp/locked.txt --require-hashes --disable-pip --strict
+  uvx --python 3.14 zizmor==1.33.1 .
+  ```
 
 ## Compatibility rules for API work
 

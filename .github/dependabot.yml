@@ -1,0 +1,91 @@
+# Dependabot version updates (#271; ADR 0001, section 6 and decision 10).
+#
+# Weekly pull requests that keep what op-mcp is built and tested with
+# current. Commit types follow release-please-config.json: `build(deps)`
+# (shown as "Packaging" in the changelog, and released) for what ships in the
+# package or the image; `ci(deps)` and `chore(deps)` (hidden, not released)
+# for CI and developer tools. Dependabot alerts and security updates are
+# turned on in the repository settings; security updates take the same
+# commit types (a `security` entry in the changelog is written by hand).
+#
+# The audit gates (.github/workflows/audit.yml) run on each of these pull
+# requests, as on any change to the dependencies or the workflows.
+
+version: 2
+
+updates:
+  # uv.lock, direct and indirect dependencies, inside the ranges in
+  # pyproject.toml: lockfile-only never edits a range, so a release past an
+  # upper bound (fastmcp <5, ...) is left out. Moving a range is a change of
+  # its own (docs/versioning.md, "Dependencies").
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    versioning-strategy: "lockfile-only"
+    allow:
+      - dependency-type: "all"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    labels: ["area:distribution"]
+    groups:
+      lock-refresh:
+        applies-to: version-updates
+        patterns: ["*"]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # The Python and uv base images, by tag and digest. Python stays on the
+  # supported minor version (.python-version): moving to the next one is a
+  # change of its own (#207).
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    labels: ["area:distribution"]
+
+  # The actions, pinned by commit SHA. Minor and patch updates together; a
+  # new major version on its own.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels: ["area:distribution"]
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
+
+  # The Claude Code whose validator checks the plugin in CI (ci.yml).
+  - package-ecosystem: "npm"
+    directory: "/.github/plugin-validator"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels: ["area:distribution"]
+
+  # The ruff hook, kept on the ruff minor version pyproject.toml allows.
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels: ["area:distribution"]

@@ -32,13 +32,15 @@ packages swapped: "A precedes B" is read back as "B follows A". \
 create_work_package_relation, get_work_package_relation and \
 list_work_package_relations print From and To lines: take the direction \
 from them.
-- A new predecessor switches its successor to automatic scheduling and moves \
-it after the predecessor, even when the successor had dates and was scheduled \
-manually. Work packages further down the chain can move too. A successor \
+- A new predecessor moves its successor after it, and work packages further \
+down the chain can move too. From OpenProject 15 on, this happens even when \
+the successor had dates and was scheduled manually: it switches to automatic \
+scheduling. On OpenProject 14, a manually scheduled successor keeps its \
+dates. A successor \
 without dates gets a start date but no due date.
 - update_work_package(schedule_manually=true) pins a work package's dates, \
-but a predecessor added later switches it back to automatic. Set it after \
-adding the relations.
+but from OpenProject 15 on, a predecessor added later switches it back to \
+automatic. Set it after adding the relations.
 - Removing a work package's last predecessor can switch it back to manual \
 scheduling: it keeps its current dates and no longer moves with the chain.
 - A new work package can start in manual scheduling, and a work package with \

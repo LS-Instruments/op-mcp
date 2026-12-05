@@ -171,11 +171,12 @@ async def create_work_package_relation(
     OpenProject stores precedes as follows with the two ends swapped: "A
     precedes B" is read back as "B follows A".
 
-    A precedes/follows relation switches the successor to automatic
-    scheduling, even when it had dates and was scheduled manually, and
-    OpenProject moves it and the work packages after it; the answer lists
-    them. To pin the successor's dates, call
-    update_work_package(schedule_manually=true) after adding its relations.
+    A precedes/follows relation makes OpenProject move the successor and the
+    work packages after it; the answer lists them. From OpenProject 15 on, a
+    successor that had dates and was scheduled manually switches to automatic
+    scheduling and moves too (14 leaves it alone). To pin the successor's
+    dates, call update_work_package(schedule_manually=true) after adding its
+    relations.
 
     OpenProject allows one relation per pair of work packages, whatever its
     type or direction. If the two are already related, the error names that

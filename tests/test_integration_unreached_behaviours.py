@@ -14,7 +14,8 @@ of reading the tool's answer, whose wording 1.0.1 changes. Covered:
 - A child created without dates under a parent with dates.
 - A work package without dates that gets a predecessor switches to automatic
   scheduling and starts after it.
-- So does a dated, manually scheduled one, which moves after it (#183).
+- From 15 on, so does a dated, manually scheduled one, which moves after it;
+  14 leaves it manual with its dates (#183).
 
 Where OpenProject versions may differ, the test asserts what holds on every
 version, and asserts the scheduling details on the majors where they were
@@ -365,8 +366,9 @@ async def test_dateless_work_package_switches_to_automatic_with_predecessor(
 async def test_manual_dated_work_package_switches_to_automatic_with_predecessor(
     openproject_target, new_wp
 ):
-    """The server instructions (#183) say a new predecessor switches even a
-    dated, manually scheduled successor to automatic and moves it."""
+    """The server instructions (#183): from OpenProject 15 on, a new
+    predecessor switches even a dated, manually scheduled successor to
+    automatic and moves it; 14 leaves it manual with its dates."""
     a = await new_wp("predecessor of a manual one")
     await _set_dates(a, PRED_START, PRED_DUE)
     b = await new_wp("manual successor")
@@ -379,11 +381,17 @@ async def test_manual_dated_work_package_switches_to_automatic_with_predecessor(
     await create_work_package_relation.fn(from_id=b, to_id=a, type="follows")
     after = await _read(b)
 
+    if _major(openproject_target) == 14:
+        confirmed = (True, PRED_START, "2026-09-02")  # manual, dates kept
+    else:
+        # Automatic, moved after Friday. _set_dates ignores non-working days,
+        # so B keeps a 3-calendar-day span starting on Saturday.
+        confirmed = (False, "2026-09-05", "2026-09-07")
     _confirmed_or_record(
         openproject_target,
         "the manual successor's (scheduleManually, start, due) after the relation",
         (after.get("scheduleManually"), after.get("startDate"), after.get("dueDate")),
-        (False, "2026-09-07", "2026-09-09"),  # automatic, moved after Friday
+        confirmed,
     )
 
 

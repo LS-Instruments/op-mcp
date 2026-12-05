@@ -33,8 +33,8 @@ IDs
 
 Relations and scheduling
 - OpenProject stores a precedes relation as follows, with the two work packages swapped: "A precedes B" is read back as "B follows A". create_work_package_relation, get_work_package_relation and list_work_package_relations print From and To lines: take the direction from them.
-- A new predecessor switches its successor to automatic scheduling and moves it after the predecessor, even when the successor had dates and was scheduled manually. Work packages further down the chain can move too. A successor without dates gets a start date but no due date.
-- update_work_package(schedule_manually=true) pins a work package's dates, but a predecessor added later switches it back to automatic. Set it after adding the relations.
+- A new predecessor moves its successor after it, and work packages further down the chain can move too. From OpenProject 15 on, this happens even when the successor had dates and was scheduled manually: it switches to automatic scheduling. On OpenProject 14, a manually scheduled successor keeps its dates. A successor without dates gets a start date but no due date.
+- update_work_package(schedule_manually=true) pins a work package's dates, but from OpenProject 15 on, a predecessor added later switches it back to automatic. Set it after adding the relations.
 - Removing a work package's last predecessor can switch it back to manual scheduling: it keeps its current dates and no longer moves with the chain.
 - A new work package can start in manual scheduling, and a work package with neither predecessors nor children can stay manual even when schedule_manually=false is passed (the answer says so). get_work_package shows the scheduling mode.
 
@@ -360,7 +360,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `due_date` | string | no | `None` |  | New due date (YYYY-MM-DD) |
 | `percentage_done` | integer | no | `None` | ≥ 0, ≤ 100 | Progress percentage (0-100) |
 | `version_id` | integer | no | `None` | > 0 | Version/milestone ID to assign work package to |
-| `schedule_manually` | boolean | no | `None` |  | Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. A predecessor added later switches it back to automatic: set it after adding the relations. |
+| `schedule_manually` | boolean | no | `None` |  | Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. From OpenProject 15 on, a predecessor added later switches it back to automatic: set it after adding the relations. |
 | `parent_id` | integer | no | `None` | > 0 | Make it a child of this work package (to remove the parent, use clear=['parent']) |
 | `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
 | `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
@@ -402,11 +402,12 @@ create_work_package or update_work_package.
 OpenProject stores precedes as follows with the two ends swapped: "A
 precedes B" is read back as "B follows A".
 
-A precedes/follows relation switches the successor to automatic
-scheduling, even when it had dates and was scheduled manually, and
-OpenProject moves it and the work packages after it; the answer lists
-them. To pin the successor's dates, call
-update_work_package(schedule_manually=true) after adding its relations.
+A precedes/follows relation makes OpenProject move the successor and the
+work packages after it; the answer lists them. From OpenProject 15 on, a
+successor that had dates and was scheduled manually switches to automatic
+scheduling and moves too (14 leaves it alone). To pin the successor's
+dates, call update_work_package(schedule_manually=true) after adding its
+relations.
 
 OpenProject allows one relation per pair of work packages, whatever its
 type or direction. If the two are already related, the error names that

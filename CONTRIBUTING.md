@@ -114,6 +114,7 @@ uv run ruff format .                 # format; CI fails on unformatted code
 uv run ruff check .                  # lint (rules in pyproject.toml)
 uv run mypy                          # strict type check of openproject_mcp/
 uv run pytest --cov=openproject_mcp              # unit tests; fails below the coverage floor
+uv run python scripts/schema_compat.py           # output schemas against the last release
 ```
 
 - Integration tests are skipped unless you ask for them (see below), so the
@@ -143,6 +144,26 @@ uv run pytest --cov=openproject_mcp              # unit tests; fails below the c
     --cov-report=term-missing --cov-fail-under=0
   ```
 
+- **The output-schema check** (`scripts/schema_compat.py`, #321) compares
+  each tool's output schema in the `tools/list` snapshot
+  (`tests/snapshots/tools_list.json`) with the one in the last release (the
+  highest `vX.Y.Z` tag reachable from `HEAD`), by the structural rule of
+  [ADR 0002, D2](docs/adr/0002-output-contract.md): a change is not breaking
+  when every result valid under the new schema is also valid under the
+  release's. It lists every change as breaking, additive or not breaking, and
+  reports what it can't prove compatible as breaking, with the reason.
+  Changes of meaning or unit, and notice codes (values of a string field),
+  are left to review. In CI it runs on pull requests, in "Lint and type
+  check", and fails a breaking change that no commit of the pull request
+  marks: `feat!:` or `feat(<area>)!:`, or a `BREAKING CHANGE:` footer (see
+  "Releasing"). A breaking change already on `main` was marked when it
+  landed, so later pull requests don't repeat the mark. Locally it needs the
+  tags (`git fetch --tags`) and takes the merge base with the
+  `LS-Instruments/op-mcp` remote's `main` (otherwise `origin/main`; choose with
+  `--base REF`) as the start of the branch's commits. `--against REF`
+  compares with another release, and `--allow-breaking` reports without
+  failing. No release up to 1.1.0 has the snapshot, so until 2.0.0 every
+  published schema is additive.
 - Report a check as passing only if you ran it.
 
 ## Code layout
@@ -392,7 +413,10 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   and deprecate first where you can. New tools, new optional parameters,
   widened types, descriptions and the wording or layout of text output are
   not breaking. Tools tagged `experimental` are outside this. The full list is
-  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface).
+  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface). Output
+  schemas follow the structural rule of
+  [ADR 0002, D2](docs/adr/0002-output-contract.md), which the output-schema
+  check applies (see "Checks to run locally").
 - **So does the operator interface** from 2.0.0: the `op-mcp` options and
   transports, the settings, the HTTP headers and `/health`, the Docker image
   and the entry point `openproject_mcp.server:mcp`. Removing or renaming one,

@@ -1,68 +1,59 @@
 """The MCP server instructions (#183): sent to clients, and naming only real tools.
 
-The instructions name tools and parameters. A tool renamed or removed in a
-later major would leave them pointing at nothing, so every snake_case name in
-them must be a registered tool or one of its parameters, and in
-``tool(param=...)`` the parameter must be that tool's. #186 extends the check
-to the skill.
+The instructions name tools and parameters: tests/tool_names.py checks that
+each one exists. tests/test_skill.py runs the same check on the skill (#186).
 """
-
-import re
 
 import pytest
 from fastmcp import Client
+from tool_names import Tools, registered_tools, stale_lines
 
 import openproject_mcp.server as server
 from openproject_mcp.instructions import INSTRUCTIONS
 from openproject_mcp.tool_errors import CATEGORIES
 
-# A snake_case name, optionally followed by "(arg, arg=value)".
-_NAME = re.compile(r"\b([a-z]+(?:_[a-z]+)+)\b(?:\(([^)]*)\))?")
-
-
-def stale_names(text: str, tools: dict[str, set[str]]) -> list[str]:
-    """The names in ``text`` that aren't a tool or a parameter of the tools.
-
-    ``tools`` maps each tool name to its parameter names.
-    """
-    every_param = set().union(*tools.values())
-    stale = []
-    for match in _NAME.finditer(text):
-        name, args = match.group(1), match.group(2)
-        if args is not None:
-            if name not in tools:
-                stale.append(f"{name}(...): no such tool")
-                continue
-            for part in args.split(","):
-                arg = part.split("=", 1)[0].strip()
-                if arg and arg not in tools[name]:
-                    stale.append(f"{name}({arg}): no such parameter")
-        elif name not in tools and name not in every_param:
-            stale.append(f"{name}: neither a tool nor a parameter")
-    return stale
-
 
 @pytest.fixture
-async def registered() -> dict[str, set[str]]:
-    tools = await server.mcp.get_tools()
-    return {
-        name: set(tool.parameters.get("properties", {})) for name, tool in tools.items()
-    }
+async def registered() -> Tools:
+    return await registered_tools()
 
 
 async def test_instructions_name_only_registered_tools_and_parameters(registered):
-    assert stale_names(INSTRUCTIONS, registered) == []
+    assert stale_lines(INSTRUCTIONS, registered, "instructions") == []
 
 
 async def test_the_check_catches_stale_names(registered):
     text = (
         "Call generate_weekly_report, or list_projects(name_contains), "
-        "list_projects(identifier=x) and missing_tool(a=1); set active_only."
+        "list_projects(identifier=x) and missing_tool(a=1); set active_only.\n"
+        'Sort with sort_by="updated_at", not "modified_at"; call\n'
+        "mcp__openproject__list_projects, mcp__<server>__list_projects,\n"
+        "mcp__plugin_<plugin>_<server>__get_project or mcp__<server>__get_report."
     )
-    assert stale_names(text, registered) == [
-        "generate_weekly_report: neither a tool nor a parameter",
-        "list_projects(identifier): no such parameter",
-        "missing_tool(...): no such tool",
+    assert stale_lines(text, registered, "t") == [
+        "t:1: generate_weekly_report: not a tool, a parameter or a parameter's value",
+        "t:1: list_projects(identifier): no such parameter",
+        "t:1: missing_tool(...): no such tool",
+        "t:2: modified_at: not a tool, a parameter or a parameter's value",
+        "t:3: mcp__openproject__list_projects: write the prefix as mcp__<server>__ "
+        "(or mcp__plugin_<plugin>_<server>__), not a client's",
+        "t:4: mcp__<server>__get_report: no such tool",
+    ]
+    # Inside a call: each argument against that tool, on its own line, and
+    # the values too; the same for a full MCP name. Wildcards are prefixes.
+    text = (
+        "list_projects(\n  active_only,\n  nope)\n"
+        'list_work_packages(sort_by="-modified_at", status_ids=<closed>)\n'
+        "mcp__<server>__list_projects(identifier=x)\n"
+        "mcp__openproject__*, mcp__<server>__*, "
+        'list_work_packages(sort_by="-updated_at")'
+    )
+    assert stale_lines(text, registered, "t") == [
+        "t:3: list_projects(nope): no such parameter",
+        "t:4: modified_at: not a tool, a parameter or a parameter's value",
+        "t:5: list_projects(identifier): no such parameter",
+        "t:6: mcp__openproject__*: write the prefix as mcp__<server>__ "
+        "(or mcp__plugin_<plugin>_<server>__), not a client's",
     ]
 
 

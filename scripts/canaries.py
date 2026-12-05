@@ -1,0 +1,252 @@
+"""The nightly canaries (#290): .github/workflows/canaries.yml.
+
+ADR 0001, section 6 (items 3 and 4) and decision 7: a canary one step past
+each cap in pyproject.toml, so moving a cap is a decision made on evidence,
+and a watch on the MCP specification's revisions. Each finding opens an issue,
+or updates the open one. Standard library only.
+
+    python scripts/canaries.py caps
+        Prints the capped runtime dependencies, one per line:
+        package, cap and the issue the cap is reviewed in, tab-separated.
+    python scripts/canaries.py cap-finding PACKAGE CAP ISSUE VERSION OUTCOME
+        Prints the finding (one JSON line) for a release past a cap.
+        OUTCOME is "passes", "fails" or "does not install".
+    python scripts/canaries.py revisions [SERVED...] < releases
+        Reads the MCP specification repository's GitHub releases (JSON, one
+        release per line) and prints a finding (one JSON line) for each
+        released revision newer than every revision in SERVED: the ones the
+        MCP SDK in uv.lock serves.
+    python scripts/canaries.py report < findings
+        Reads findings (JSON, one per line) and, with gh, opens an issue for
+        each, or comments on the open one, when what it reports has changed.
+
+A finding is {"title", "state", "body", "labels"}. Its issue is the newest
+issue with that exact title, which records the last state it reported in a
+hidden marker. The same state again changes nothing. A new state is a comment
+on that issue if it is open, or a new issue if it was closed: closing the
+issue acknowledges what it reported, not everything that comes later.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+PYPROJECT = ROOT / "pyproject.toml"
+PREFIX = "Canary: "
+OUTCOMES = ("passes", "fails", "does not install")
+MARKER = re.compile(r"<!-- canary-state: (.*?) -->")
+REVISION = re.compile(r"\d{4}-\d{2}-\d{2}")
+SPEC = "https://github.com/modelcontextprotocol/modelcontextprotocol"
+
+Finding = dict[str, Any]  # {"title", "state", "body", "labels"}
+
+
+@dataclass(frozen=True)
+class Cap:
+    package: str
+    cap: str  # the version in `<cap`
+    issue: str  # the issue the cap is reviewed in, without "#"
+
+
+def caps(pyproject: str | None = None) -> list[Cap]:
+    """Every runtime dependency with its cap, or ValueError if one has none.
+
+    The issue comes from the `cap: #N` comment on the dependency's line
+    (tests/test_dependencies.py requires one on each).
+    """
+    text = pyproject if pyproject is not None else PYPROJECT.read_text("utf-8")
+    declared = tomllib.loads(text)["project"]["dependencies"]
+    issues = dict(re.findall(r'^\s*"([^"]+)",.*?\bcap: #(\d+)', text, re.M))
+    found = []
+    for requirement in declared:
+        # name[extras] specifier, specifier ; marker
+        name = re.match(r"\s*([A-Za-z0-9._-]+)\s*(\[[^\]]*\])?", requirement)
+        specifiers = requirement[name.end() if name else 0 :].split(";")[0]
+        upper = [
+            s.strip()[1:].strip()
+            for s in specifiers.split(",")
+            if s.strip().startswith("<") and not s.strip().startswith("<=")
+        ]
+        if not name or len(upper) != 1:
+            raise ValueError(f"{requirement}: no cap (`<X`)")
+        if requirement not in issues:
+            raise ValueError(f"{requirement}: no `cap: #N` comment")
+        package = re.sub(r"[-_.]+", "-", name.group(1)).lower()
+        found.append(Cap(package, upper[0], issues[requirement]))
+    return found
+
+
+def _clean(state: str) -> str:
+    """The state as its marker records it: one line, no comment delimiter."""
+    return " ".join(state.replace("--", "- -").split())
+
+
+def _marker(state: str) -> str:
+    return f"<!-- canary-state: {_clean(state)} -->"
+
+
+def _finding(title: str, state: str, body: str, labels: list[str]) -> Finding:
+    return {"title": PREFIX + title, "state": state, "body": body, "labels": labels}
+
+
+def cap_finding(cap: Cap, version: str, outcome: str, run: str) -> Finding:
+    """The finding for `version` of `cap.package`, the newest past its cap."""
+    if outcome not in OUTCOMES:
+        raise ValueError(f"outcome {outcome!r} is not one of {OUTCOMES}")
+    result = {
+        "passes": "the unit and contract tests **pass**",
+        "fails": "the unit and contract tests **fail**",
+        "does not install": "op-mcp **does not install** with it: the other "
+        "dependencies, or their ranges, exclude it",
+    }[outcome]
+    body = (
+        f"{cap.package} {version} is past op-mcp's cap (`<{cap.cap}` in "
+        f"pyproject.toml). The nightly canary installed op-mcp with "
+        f"{cap.package} {version} and every other dependency at the newest "
+        f"version its range allows: {result}.\n\n"
+        f"Run: {run}\n\n"
+        f"The cap is reviewed in #{cap.issue}. Moving it is a change of its "
+        f"own, which needs an architecture decision record (CONTRIBUTING.md, "
+        f'"Architecture decisions"). This issue is updated when a newer '
+        f"release past the cap, or a different result, comes up."
+    )
+    return _finding(
+        f"{cap.package} past its cap (<{cap.cap})",
+        f"{cap.package} {version}: {outcome}",
+        body,
+        ["area:distribution"],
+    )
+
+
+def revisions(
+    releases: Iterable[dict[str, Any]], served: list[str], run: str
+) -> list[Finding]:
+    """A finding for each released revision newer than every one served.
+
+    Release candidates (pre-releases), drafts, and tags that aren't a bare
+    date (`2024-11-05-final`) aren't revisions.
+    """
+    if not served or not all(REVISION.fullmatch(s) for s in served):
+        raise ValueError(f"served revisions must be dates: {served}")
+    newest = max(served)
+    found = []
+    for release in releases:
+        tag = release.get("tag_name", "")
+        if release.get("draft") or release.get("prerelease"):
+            continue
+        if not REVISION.fullmatch(tag) or tag <= newest:
+            continue
+        body = (
+            f"The MCP specification published revision {tag}: "
+            f"{release.get('html_url') or SPEC}\n\n"
+            f"op-mcp serves {', '.join(f'`{s}`' for s in sorted(served))}, the "
+            f'revisions of the MCP SDK in uv.lock (docs/versioning.md, "The '
+            f'operator interface"). Find out what the revision changes for '
+            f"op-mcp's tools and transports, and when the MCP SDK and fastmcp "
+            f"support it.\n\nRun: {run}"
+        )
+        found.append(
+            _finding(
+                f"MCP specification revision {tag}",
+                "published",
+                body,
+                ["area:architecture"],
+            )
+        )
+    return sorted(found, key=lambda f: f["title"])
+
+
+# --- issues -------------------------------------------------------------------
+
+Gh = Callable[[list[str], str | None], str]
+
+
+def _gh(args: list[str], stdin: str | None = None) -> str:
+    return subprocess.run(
+        ["gh", *args], input=stdin, capture_output=True, text=True, check=True
+    ).stdout
+
+
+def _last_state(issue: dict[str, Any]) -> str | None:
+    texts = [issue.get("body") or ""] + [
+        c.get("body") or "" for c in issue.get("comments") or []
+    ]
+    states = [m for text in texts for m in MARKER.findall(text)]
+    return states[-1] if states else None
+
+
+def report(findings: Iterable[Finding], repo: str, gh: Gh = _gh) -> list[str]:
+    """Open or update an issue per finding; returns what was done, per line."""
+    findings = list(findings)
+    if not findings:
+        return []
+    listed = json.loads(
+        gh(
+            [
+                "issue", "list", "--repo", repo, "--state", "all",
+                "--search", f'"{PREFIX.strip()}" in:title', "--limit", "500",
+                "--json", "number,title,state,body,comments",
+            ],
+            None,
+        )
+    )  # fmt: skip
+    done = []
+    for finding in findings:
+        title, state = finding["title"], finding["state"]
+        body = f"{finding['body']}\n\n{_marker(state)}\n"
+        same = [i for i in listed if i["title"] == title]
+        issue = max(same, key=lambda i: i["number"], default=None)
+        if issue and _last_state(issue) == _clean(state):
+            done.append(f"#{issue['number']} unchanged: {state}")
+        elif issue and issue["state"].upper() == "OPEN":
+            gh(["issue", "comment", str(issue["number"]), "--repo", repo,
+                "--body-file", "-"], body)  # fmt: skip
+            done.append(f"#{issue['number']} updated: {state}")
+        else:
+            labels = [x for label in finding["labels"] for x in ("--label", label)]
+            url = gh(["issue", "create", "--repo", repo, "--title", title,
+                      "--body-file", "-", *labels], body)  # fmt: skip
+            done.append(f"{url.strip()} opened: {state}")
+    return done
+
+
+def _json_lines(stream: Iterable[str]) -> list[Finding]:
+    return [json.loads(line) for line in stream if line.strip()]
+
+
+def main(argv: list[str]) -> int:
+    run = os.environ.get("RUN", "(not in a workflow run)")
+    command, args = (argv[0], argv[1:]) if argv else ("", [])
+    if command == "caps" and not args:
+        for cap in caps():
+            print(f"{cap.package}\t{cap.cap}\t{cap.issue}")
+    elif command == "cap-finding" and len(args) == 5:
+        package, upper, issue, version, outcome = args
+        print(
+            json.dumps(cap_finding(Cap(package, upper, issue), version, outcome, run))
+        )
+    elif command == "revisions" and args:
+        for finding in revisions(_json_lines(sys.stdin), args, run):
+            print(json.dumps(finding))
+    elif command == "report" and not args:
+        repo = os.environ["GITHUB_REPOSITORY"]
+        for line in report(_json_lines(sys.stdin), repo):
+            print(line)
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

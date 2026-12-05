@@ -281,6 +281,18 @@ op-mcp supports **one Python version**, today 3.14, named in
   job runs the unit tests with each of them at its floor, from wheels only.
   Raise a floor when you use something newer, and when its version has no
   wheel for the supported Python.
+- **Past the caps:** the nightly *Canaries* workflow looks for a release
+  past each cap (a pre-release only when there is no final one), installs
+  op-mcp with it and every other dependency at the newest its range allows,
+  and runs the unit and contract tests. A release past a cap opens an issue
+  "Canary: *package* past its cap (<*N*)" saying whether the tests pass, and
+  the open issue gets a comment when a newer release or another result comes
+  up; after the issue is closed, the next change opens a new one. A new major
+  of the MCP SDK is a release past `mcp`'s cap. Moving a cap needs an
+  architecture decision record (see "Architecture decisions"). The same
+  workflow opens an issue "Canary: MCP specification revision *date*" when
+  the specification releases a revision newer than every one the MCP SDK in
+  `uv.lock` serves.
 
 ## Dependency updates and audits
 

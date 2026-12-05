@@ -298,7 +298,9 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
 
 Releases are automated with [release-please](https://github.com/googleapis/release-please)
 (#51) and published by `.github/workflows/release.yml` (#50): the package to
-PyPI as `op-mcp`, the Docker image to GHCR as `ghcr.io/ls-instruments/op-mcp`.
+PyPI as `op-mcp`, the Docker image to GHCR as `ghcr.io/ls-instruments/op-mcp`,
+the project-management skill as a zip on the GitHub release, and the Claude
+Code plugin on the `release` branch (#185).
 
 **Commit messages decide the version** (Conventional Commits): `feat:` bumps
 the minor version, and `feat!:` or a `BREAKING CHANGE:` footer the major one
@@ -310,9 +312,13 @@ on their own.
 
 1. **The release pull request.** On every push to `main`, release-please
    opens or updates a pull request titled `chore: release X.Y.Z`. It bumps the
-   version in `pyproject.toml` and `uv.lock` and adds the `CHANGELOG.md`
-   entry, written from the commits since the last release; its description
-   holds the same notes, which become the GitHub release's.
+   version in `pyproject.toml`, `uv.lock`, the README, and the plugin
+   (`plugins/op-mcp/.claude-plugin/plugin.json`, the server pin in
+   `plugins/op-mcp/constraints.txt` and the skill's `metadata.version`), and
+   adds the `CHANGELOG.md` entry, written from the commits since the last
+   release; its description holds the same notes, which become the GitHub
+   release's. `tests/test_plugin_version.py` fails if a plugin file falls
+   behind `pyproject.toml`.
 2. **Its checks.** release-please opens and updates it with the workflow's
    token, so CI does not start on it by itself. Close and reopen it to run CI,
    including the clean-install test, before merging. When it is merged, the
@@ -321,8 +327,8 @@ on their own.
 3. **Editing the notes.** release-please regenerates the pull request, both
    `CHANGELOG.md` and the description, whenever something releasable lands on
    `main`, and discards hand edits. To change the notes, edit both
-   `CHANGELOG.md` (on the release branch) and the description, right before
-   merging.
+   `CHANGELOG.md` (on the release pull request's branch) and the
+   description, right before merging.
 4. **Merging it is the release, and only a maintainer does it, by hand.**
    Automation and AI agents may prepare and check the release pull request but
    never merge it: a version published to PyPI can't be withdrawn or
@@ -330,8 +336,10 @@ on their own.
    the GitHub release as a draft. The same run then builds and checks the tag,
    publishes to PyPI (with attestations) and GHCR (linux/amd64 and
    linux/arm64, with a provenance attestation; the amd64 image is checked
-   again right before the push, from the same build), attaches the wheel and
-   sdist to the release, and only then makes the release public.
+   again right before the push, from the same build), attaches the wheel, the
+   sdist and the skill zip (`openproject-project-management.zip`, for
+   claude.ai) to the release, fast-forwards the `release` branch to the tag,
+   and only then makes the release public.
 5. **If a check or a publish job fails**, the release stays a draft and
    nothing is public that shouldn't be. Fix the cause, then either re-run the
    failed jobs, or run the Release workflow on the tag (Actions → Release →
@@ -341,6 +349,14 @@ on their own.
    files already there); a broken version that reached PyPI is fixed with a
    new patch release.
 6. **Image tags:** a version `2.1.0` gets `2.1.0`, `2.1`, `2` and `latest`.
+   **The `release` branch** is the plugin marketplace users add
+   (`LS-Instruments/op-mcp@release`): it only moves forward, to each released
+   tag, so users get the plugin and skill of the server version the plugin
+   pins, and only after that version is on PyPI. Only the Release workflow
+   moves it. To try the plugin as it is on `main`, add the marketplace without
+   the `@release`, or load a checkout with
+   `claude --plugin-dir plugins/op-mcp`; until the next release its pin still
+   names the last released server.
 7. **To choose the version** (the first release, say), put
    `Release-As: 2.1.0` in the body of a commit on `main`; the release pull
    request then proposes that version. Pre-releases are not supported by this

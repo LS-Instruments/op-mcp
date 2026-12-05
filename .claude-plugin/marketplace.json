@@ -1,0 +1,17 @@
+{
+  "name": "op-mcp",
+  "owner": {
+    "name": "LS Instruments AG",
+    "url": "https://github.com/LS-Instruments"
+  },
+  "description": "op-mcp, the OpenProject MCP server, with its project-management skill.",
+  "plugins": [
+    {
+      "name": "op-mcp",
+      "source": "./plugins/op-mcp",
+      "description": "The op-mcp MCP server for OpenProject and a project-management skill.",
+      "category": "productivity",
+      "tags": ["openproject", "project-management", "mcp"]
+    }
+  ]
+}

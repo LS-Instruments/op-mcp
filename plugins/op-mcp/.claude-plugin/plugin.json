@@ -1,0 +1,44 @@
+{
+  "name": "op-mcp",
+  "version": "1.0.2",
+  "description": "OpenProject in Claude Code: the op-mcp MCP server (projects, work packages, relations, time tracking, memberships, versions, news, attachments, sprints) and a project-management skill that proposes changes before writing them and verifies them after.",
+  "author": {
+    "name": "LS Instruments AG",
+    "url": "https://github.com/LS-Instruments"
+  },
+  "homepage": "https://github.com/LS-Instruments/op-mcp",
+  "repository": "https://github.com/LS-Instruments/op-mcp",
+  "license": "MIT",
+  "keywords": ["openproject", "project-management", "mcp"],
+  "userConfig": {
+    "openproject_url": {
+      "type": "string",
+      "title": "OpenProject URL",
+      "description": "Base URL of your OpenProject instance, e.g. https://openproject.example.com",
+      "required": true
+    },
+    "openproject_api_key": {
+      "type": "string",
+      "title": "OpenProject API key",
+      "description": "An API key from your OpenProject account (My account > Access tokens). Kept in the system's credential store.",
+      "required": true,
+      "sensitive": true
+    }
+  },
+  "mcpServers": {
+    "openproject": {
+      "command": "uvx",
+      "args": [
+        "--python",
+        "3.14",
+        "--constraints",
+        "${CLAUDE_PLUGIN_ROOT}/constraints.txt",
+        "op-mcp"
+      ],
+      "env": {
+        "OPENPROJECT_URL": "${user_config.openproject_url}",
+        "OPENPROJECT_API_KEY": "${user_config.openproject_api_key}"
+      }
+    }
+  }
+}

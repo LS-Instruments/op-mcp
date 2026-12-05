@@ -10,8 +10,11 @@ name: Release
 #      (amd64 checked, arm64 built) (#50);
 #   3. only then it publishes: the wheel and sdist to PyPI with Trusted
 #      Publishing (OIDC, no stored token), the image to GHCR (linux/amd64 and
-#      linux/arm64), the files on the GitHub release;
-#   4. and makes the GitHub release public, last.
+#      linux/arm64), the files on the GitHub release (with the skill zip for
+#      claude.ai, #185);
+#   4. moves the `release` branch, which the Claude Code plugin is installed
+#      from, to the tag (#185);
+#   5. and makes the GitHub release public, last.
 #
 # If a check or a publish job fails, the release stays a draft. Fix the cause
 # and re-run the failed jobs, or run this workflow on the tag (Actions →
@@ -200,10 +203,39 @@ jobs:
             test "$got" = "op-mcp $VERSION"
           done
 
+      # The skill for claude.ai (Customize → Skills → Upload a skill): a zip
+      # holding one folder, named after the skill, with SKILL.md in it (#185).
+      # Not in dist/: everything there goes to PyPI.
+      - name: Build and check the skill zip
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SKILL: openproject-project-management
+        run: |
+          mkdir skill-dist
+          (cd plugins/op-mcp/skills && zip -r -X "../../../skill-dist/$SKILL.zip" "$SKILL" -x '*.DS_Store')
+          unzip -Z1 "skill-dist/$SKILL.zip"
+          outside=$(unzip -Z1 "skill-dist/$SKILL.zip" | grep -v "^$SKILL/" || true)
+          if [ -n "$outside" ]; then
+            echo "::error::Files outside the $SKILL/ folder in the skill zip:"
+            echo "$outside"
+            exit 1
+          fi
+          if ! unzip -p "skill-dist/$SKILL.zip" "$SKILL/SKILL.md" | grep -qF "version: \"$VERSION\""; then
+            echo "::error::The skill zip's SKILL.md does not carry version $VERSION."
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skill
+          path: skill-dist/
           if-no-files-found: error
           retention-days: 30
 
@@ -372,7 +404,7 @@ jobs:
           push-to-registry: true
 
   make-public:
-    name: Attach the files and make the GitHub release public
+    name: Attach the files, move the release branch, make the release public
     needs: [plan, build, pypi, ghcr]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
@@ -384,10 +416,39 @@ jobs:
           name: dist
           path: dist/
 
-      - name: Attach the wheel and sdist, then publish the release
+      - uses: actions/download-artifact@v4
+        with:
+          name: skill
+          path: skill-dist/
+
+      - name: Attach the wheel, the sdist and the skill zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: gh release upload "$TAG" dist/* skill-dist/* --repo "$GITHUB_REPOSITORY" --clobber
+
+      # The plugin marketplace is added as LS-Instruments/op-mcp@release, so
+      # users get the plugin and skill of a released version, whose server
+      # (pinned in plugins/op-mcp/constraints.txt) is now on PyPI. Only ever
+      # fast-forwarded (force=false): a run that would move it backwards, to
+      # an older tag, fails here and the release stays a draft.
+      - name: Move the release branch to the tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release" --silent 2>/dev/null; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/release" \
+              -f sha="$sha" -F force=false --silent
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref=refs/heads/release -f sha="$sha" --silent
+          fi
+          echo "release → $TAG ($sha)"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

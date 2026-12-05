@@ -95,12 +95,21 @@ jobs:
     # !cancelled(): runs also when changes is skipped (a manual run).
     if: >-
       !cancelled() && (
-        (github.event_name == 'pull_request' &&
-         github.event.pull_request.head.repo.full_name == github.repository &&
-         needs.changes.outputs.run == 'true') ||
+        (github.event_name == 'pull_request' && needs.changes.outputs.run == 'true') ||
         (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/')))
     runs-on: ubuntu-latest
     steps:
+      # The dry run reads the branch from this repository, where a fork's
+      # branch doesn't exist. Skipping it would leave "Release result" green
+      # on a change to the release setup nobody checked, so fail instead.
+      - name: The pull request's branch is in this repository
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error::The release-please dry run can't run on a pull request from a fork. A maintainer pushes this branch to the repository and opens the pull request again (CONTRIBUTING.md, Releasing)."
+          exit 1
+
       # Reads the config from this branch and prints the release pull request
       # it would open (version, changelog); fails on an invalid config. The
       # same major version as the action's bundled release-please.

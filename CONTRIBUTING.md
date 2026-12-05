@@ -546,7 +546,10 @@ a branch, are dry runs: the build and checks, plus the release pull request
 release-please would open from that branch; nothing is published. The
 workflow starts on every pull request, and skips the dry run on one that
 changes none of those files (nor `changes.yml` or `audit.yml`, which it
-calls); its "Release result" job is a required check (#309).
+calls); its "Release result" job is a required check (#309). The
+release-please dry run can't run on a pull request from a fork (it reads the
+branch from this repository), so on one that changes the release setup it
+fails: a maintainer pushes the branch here and opens the pull request again.
 
 **The first release** (#52) needs two fixes by hand in its release pull
 request, in both `CHANGELOG.md` and the description, before merging: the
@@ -584,9 +587,10 @@ this list (and, for the rulesets, the files) should say what they are.
   - `main.json`: no deletion or force-push; changes only through a pull
     request, merged with a merge commit; the required checks are the CI jobs
     and the result jobs of the audit, integration, newest-dependencies,
-    clean-install and release workflows, reported by GitHub Actions. Those workflows
-    start on every pull request and skip their real jobs when nothing they
-    are about changed (`changes.yml`), so their result job always reports.
+    clean-install and release workflows, reported by GitHub Actions. Those
+    workflows start on every pull request and skip their real jobs when
+    nothing they are about changed (`changes.yml`), so their result job always
+    reports.
     Renaming a required job means changing the ruleset in the same pull
     request. Its bypass list is empty.
   - `release-tags.json`: a `v*` tag can be created (release-please does it

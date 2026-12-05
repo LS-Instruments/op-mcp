@@ -171,3 +171,14 @@ def test_the_release_setup_patterns_match_what_the_release_reads():
         assert matched(path), path
     for path in ("README.md", "openproject_mcp/server.py", ".github/workflows/ci.yml"):
         assert not matched(path), path
+
+
+def test_a_fork_cant_pass_the_release_dry_run_by_skipping_it():
+    """The dry run needs the branch in this repository; on a fork's pull
+    request that changes the release setup it fails rather than skips, so
+    "Release result" isn't green on a change nobody checked."""
+    job = RELEASE["jobs"]["release-please-check"]
+    assert "head.repo.full_name" not in job["if"]
+    guard = job["steps"][0]
+    assert "head.repo.full_name != github.repository" in guard["if"]
+    assert "exit 1" in guard["run"]

@@ -15,6 +15,9 @@ Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
 - Time entries per work package: 16+ filter through the polymorphic
   ``entity_type``/``entity_id`` filters; 15 only knows ``work_package``
   (it answers 422 "Entity filter does not exist").
+- Project-scoped endpoints: 17+ offer them under ``/workspaces/{id}/...``
+  and deprecate the ``/projects/{id}/...`` ones (#270); 15-16 have only the
+  latter (project_scope).
 """
 
 import contextlib
@@ -22,7 +25,7 @@ import json
 import re
 from typing import Any
 
-from openproject_mcp.api.types import Collection, TimeEntry
+from openproject_mcp.api.types import Collection, ProjectScope, TimeEntry
 from openproject_mcp.client import (
     FeatureUnavailable as FeatureUnavailable,
 )  # re-exported
@@ -105,6 +108,30 @@ async def has_endpoint(client: Any, path: str) -> bool | None:
     """Whether the server offers ``path`` (e.g. "/api/v3/sprints"); None if unknown."""
     paths = await api_paths(client)
     return None if paths is None else path in paths
+
+
+# The spec path that shows the server has the workspace endpoints. OpenProject
+# 17.0 added /workspaces/{id}/work_packages, .../work_packages/form, .../types
+# and .../versions together, so this one stands for all of them.
+WORKSPACES_ENDPOINT = "/api/v3/workspaces/{id}/work_packages"
+
+
+async def project_scope(client: Any) -> ProjectScope:
+    """The path prefix for project-scoped endpoints, once per client (#270).
+
+    "workspaces" when the server's spec lists the workspace endpoints
+    (OpenProject 17+, where the "/projects/{id}/..." ones are deprecated),
+    else "projects": on 15-16, and when the spec can't be read, since 17 and
+    18 still answer under "/projects" too.
+    """
+    cache = _cache(client)
+    if "project_scope" not in cache:
+        offered = await has_endpoint(client, WORKSPACES_ENDPOINT)
+        if offered is None:  # unknown: don't remember, a later call may read it
+            return "projects"
+        cache["project_scope"] = "workspaces" if offered else "projects"
+    scope: ProjectScope = cache["project_scope"]
+    return scope
 
 
 def remember_version(client: Any, version: str | None) -> None:

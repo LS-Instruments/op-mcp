@@ -125,6 +125,7 @@ async def test_default_lists_open_work_packages_first_page(client):
             "offset": 1,
             "page_size": 20,
             "sort_by": None,
+            "scope": "projects",  # no project: nothing to scope
         }
     ]
 

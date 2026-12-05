@@ -7,7 +7,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from openproject_mcp.api.transport import Transport, normalize_collection
-from openproject_mcp.api.types import Collection, WorkPackage
+from openproject_mcp.api.types import Collection, ProjectScope, WorkPackage
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +22,7 @@ class WorkPackagesGateway(Transport):
         offset: int | None = None,
         page_size: int | None = None,
         sort_by: str | None = None,
+        scope: ProjectScope = "projects",
     ) -> Collection[WorkPackage]:
         """
         Retrieve work packages.
@@ -33,11 +34,14 @@ class WorkPackagesGateway(Transport):
             page_size: Optional number of results per page
             sort_by: Optional JSON-encoded sort criteria, applied by the server
                 before paging (e.g. [["dueDate", "asc"]])
+            scope: The path prefix for project_id (compat.project_scope)
 
         Returns:
             Dict: API response containing work packages
         """
-        if project_id:
+        if project_id and scope == "workspaces":
+            endpoint = f"/workspaces/{project_id}/work_packages"
+        elif project_id:
             endpoint = f"/projects/{project_id}/work_packages"
         else:
             endpoint = "/work_packages"
@@ -297,7 +301,10 @@ class WorkPackagesGateway(Transport):
         )
 
     async def get_create_form(
-        self, project_id: int | str, changes: dict[str, Any] | None = None
+        self,
+        project_id: int | str,
+        changes: dict[str, Any] | None = None,
+        scope: ProjectScope = "projects",
     ) -> dict[str, Any]:
         """
         Fetch the create form for a new work package in a project.
@@ -305,14 +312,18 @@ class WorkPackagesGateway(Transport):
         Args:
             project_id: Project ID or identifier
             changes: Proposed initial values, keyed as for update_work_package
+            scope: The path prefix for project_id (compat.project_scope)
 
         Returns:
             Dict: Form resource (see get_work_package_form)
         """
+        project = quote(str(project_id), safe="")
+        if scope == "workspaces":
+            endpoint = f"/workspaces/{project}/work_packages/form"
+        else:
+            endpoint = f"/projects/{project}/work_packages/form"
         return await self._request(
-            "POST",
-            f"/projects/{quote(str(project_id), safe='')}/work_packages/form",
-            self._build_wp_payload(changes or {}),
+            "POST", endpoint, self._build_wp_payload(changes or {})
         )
 
     async def delete_work_package(self, work_package_id: int) -> bool:

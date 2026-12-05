@@ -10,9 +10,14 @@ modules and the API key's permissions (a work package has about 50), and some
 values are lists of links. ``Link`` describes one link.
 """
 
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 Links = dict[str, Any]
+
+# The path prefix of the endpoints scoped to one project: "/workspaces" on
+# OpenProject 17+, where it replaces the deprecated "/projects" one (#270);
+# compat.project_scope picks it.
+ProjectScope = Literal["projects", "workspaces"]
 
 
 class Link(TypedDict, total=False):

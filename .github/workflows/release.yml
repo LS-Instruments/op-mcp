@@ -30,7 +30,10 @@ name: Release
 #
 # Pull requests that change the release setup, and manual runs on a branch,
 # are dry runs: the build and checks plus a release-please dry run; nothing is
-# published.
+# published. The workflow starts on every pull request (#309): on one that
+# changes nothing of the release setup, the changes job says so and the dry
+# run is skipped. Either way the "Release result" job reports, and it is a
+# required check on main, so a broken dry run blocks the merge.
 #
 # One-time setup and the release steps: CONTRIBUTING.md, "Releasing".
 
@@ -38,10 +41,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths:
-      - .github/workflows/release.yml
-      - release-please-config.json
-      - .release-please-manifest.json
   workflow_dispatch:
 
 permissions:
@@ -58,6 +57,22 @@ env:
   IMAGE: ghcr.io/ls-instruments/op-mcp
 
 jobs:
+  # Pull requests only: does this one change the release setup? Pushes and
+  # manual runs skip it and behave as they did before (#309).
+  changes:
+    name: Changes
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      # The release setup, and the workflows the release calls.
+      patterns: |
+        ^release-please-config\.json$
+        ^\.release-please-manifest\.json$
+        ^\.github/workflows/(release|changes|audit)\.yml$
+
   release-please:
     name: Release pull request / release
     if: github.event_name == 'push'
@@ -76,12 +91,25 @@ jobs:
 
   release-please-check:
     name: Release-please dry run
+    needs: changes
+    # !cancelled(): runs also when changes is skipped (a manual run).
     if: >-
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.head.repo.full_name == github.repository) ||
-      (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/'))
+      !cancelled() && (
+        (github.event_name == 'pull_request' && needs.changes.outputs.run == 'true') ||
+        (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/')))
     runs-on: ubuntu-latest
     steps:
+      # The dry run reads the branch from this repository, where a fork's
+      # branch doesn't exist. Skipping it would leave "Release result" green
+      # on a change to the release setup nobody checked, so fail instead.
+      - name: The pull request's branch is in this repository
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error::The release-please dry run can't run on a pull request from a fork. A maintainer pushes this branch to the repository and opens the pull request again (CONTRIBUTING.md, Releasing)."
+          exit 1
+
       # Reads the config from this branch and prints the release pull request
       # it would open (version, changelog); fails on an invalid config. The
       # same major version as the action's bundled release-please.
@@ -96,8 +124,12 @@ jobs:
 
   plan:
     name: Publish or dry run
-    needs: release-please
-    if: "!cancelled() && needs.release-please.result != 'failure'"
+    needs: [release-please, changes]
+    # On a pull request, only when it changes the release setup; build,
+    # image and audit need this job, so they are skipped with it.
+    if: >-
+      !cancelled() && needs.release-please.result != 'failure' &&
+      (github.event_name != 'pull_request' || needs.changes.outputs.run == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: write  # read-only use: draft releases are listed only to writers
@@ -473,3 +505,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+  # The required check on main (#309): every job passed or was skipped. A
+  # push skips the dry-run jobs and, without a release, the publishing ones;
+  # a pull request that doesn't change the release setup skips all but the
+  # changes job.
+  result:
+    name: Release result
+    needs:
+      - changes
+      - release-please
+      - release-please-check
+      - plan
+      - build
+      - image
+      - audit
+      - pypi
+      - ghcr
+      - make-public
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null

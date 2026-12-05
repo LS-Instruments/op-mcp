@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
+from openproject_mcp import compat
 from openproject_mcp.api.types import Collection, WorkPackage
 from openproject_mcp.client import ValidationError
 from openproject_mcp.params import (
@@ -363,6 +364,8 @@ async def list_work_packages(
         if page_size < 1 or page_size > 100:
             raise invalid_input("page_size must be between 1 and 100")
 
+        scope = await compat.project_scope(client) if project_id else "projects"
+
         def fetch_page(page: int, size: int) -> Awaitable[Collection[WorkPackage]]:
             return client.get_work_packages(
                 project_id=project_id,
@@ -370,6 +373,7 @@ async def list_work_packages(
                 offset=page,
                 page_size=size,
                 sort_by=order,
+                scope=scope,
             )
 
         # Conditions OpenProject can't apply, kept here while paging: "no
@@ -515,9 +519,14 @@ async def search_work_packages(
         if page_size < 1 or page_size > 100:
             raise invalid_input("page_size must be between 1 and 100")
 
+        scope = await compat.project_scope(client) if project_id else "projects"
         result = await fetch_window(
             lambda page, size: client.get_work_packages(
-                project_id=project_id, filters=filters, offset=page, page_size=size
+                project_id=project_id,
+                filters=filters,
+                offset=page,
+                page_size=size,
+                scope=scope,
             ),
             offset,
             page_size,
@@ -1459,7 +1468,9 @@ async def get_work_package_allowed_values(
             text = f"✅ Allowed values for work package #{work_package_id}"
         else:
             assert project_id is not None  # checked above: one of the two is given
-            form = await client.get_create_form(project_id, changes)
+            form = await client.get_create_form(
+                project_id, changes, scope=await compat.project_scope(client)
+            )
             text = f"✅ Allowed values for a new work package in project {project_id}"
 
         if changes:
@@ -1631,7 +1642,8 @@ async def list_types(
     try:
         client = get_client()
 
-        result = await client.get_types(project_id)
+        scope = await compat.project_scope(client) if project_id else "projects"
+        result = await client.get_types(project_id, scope=scope)
         types = result.get("_embedded", {}).get("elements", [])
 
         if not types:

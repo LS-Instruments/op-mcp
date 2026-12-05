@@ -305,6 +305,7 @@ async def list_sprint_work_packages(
             project_id=project_id,
             filters=encode(filters),
             page_size=page_size,
+            scope=await compat.project_scope(client),
         )
         work_packages = result.get("_embedded", {}).get("elements", [])
         total = result.get("total", len(work_packages))
@@ -391,6 +392,7 @@ async def list_backlog_work_packages(
             project_id=project_id,
             filters=encode(filters),
             page_size=page_size,
+            scope=await compat.project_scope(client),
         )
         work_packages = result.get("_embedded", {}).get("elements", [])
         total = result.get("total", len(work_packages))

@@ -52,6 +52,7 @@ dev = [
     "mypy>=1.10",
     "pre-commit>=3.5",
     "aioresponses>=0.7.6",
+    "pyyaml>=6",
 ]
 
 [build-system]

@@ -103,3 +103,25 @@ jobs:
         env:
           OP_MCP_IMAGE: op-mcp:ci
         run: uv run pytest tests/test_docker_image.py -v
+
+  # The marketplace and the plugin as Claude Code reads them (#186), with the
+  # validator of a pinned Claude Code: it needs no account or API key.
+  # tests/test_skill.py checks the rest (the skills' tool names, frontmatter).
+  plugin:
+    name: Claude plugin
+    runs-on: ubuntu-latest
+    env:
+      CLAUDE_CODE: "@anthropic-ai/claude-code@2.1.311"
+      DISABLE_AUTOUPDATER: "1"
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate the marketplace and the plugin
+        run: |
+          npx --yes "$CLAUDE_CODE" plugin validate --strict .
+          npx --yes "$CLAUDE_CODE" plugin validate --strict plugins/op-mcp

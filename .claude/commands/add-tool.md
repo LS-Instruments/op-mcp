@@ -76,7 +76,10 @@ per pull request.
      sections.
    - If the tool changes what the server instructions
      (`openproject_mcp/instructions.py`) say, such as list defaults, paging or
-     what a delete takes with it, update them in the same change.
+     what a delete takes with it, update them in the same change. A renamed
+     or removed tool or parameter must also go from the skill
+     (`plugins/op-mcp/skills/`): `tests/test_skill.py` lists where it is
+     still named.
    - **Failures are raised, not returned** (`openproject_mcp/tool_errors.py`):
      wrap the body in `try` and end with
      `except Exception as e: raise tool_error(e, f"Failed to ...: {e}") from e`;

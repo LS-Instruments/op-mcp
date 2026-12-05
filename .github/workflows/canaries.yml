@@ -5,10 +5,9 @@ name: Canaries
 #
 # - past the caps: every runtime dependency in pyproject.toml has a cap on
 #   the next major (fastmcp <5, mcp <3, ...). For each, this run looks for a
-#   release past the cap (pre-releases only when there is no final one), and
-#   if there is one, installs op-mcp with it and every other dependency at
-#   the newest version its range allows, and runs the unit and contract tests
-#   on it. A new major of the MCP SDK (mcp) is a release past its cap. The
+#   final release past the cap, and if there is one, installs op-mcp with it
+#   and every other dependency at the newest version its range allows, and
+#   runs the unit and contract tests on it. A new major of the MCP SDK (mcp) is a release past its cap. The
 #   newest-dependencies workflow tests inside the caps; this one is the signal
 #   for moving them;
 # - MCP specification revisions: a released revision of the specification
@@ -19,9 +18,9 @@ name: Canaries
 # a cap that fails the tests is a finding, not a broken run: the run fails
 # only when a canary can't run.
 #
-# The canaries install and run releases nobody has reviewed yet, pre-releases
-# included, so they run with a read-only token; only the report job, which
-# runs nothing from those releases, can write issues.
+# The canaries install and run releases nobody has reviewed yet (Dependabot
+# waits 7 days; they don't), so they run with a read-only token; only the
+# report job, which runs nothing from those releases, can write issues.
 #
 # Runs nightly and on demand; on pull requests that change the canaries it
 # runs them without opening issues.
@@ -77,43 +76,53 @@ jobs:
             echo "| Package | Cap | Release past it | Result |"
             echo "|---|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          uv run --no-project scripts/canaries.py caps > "$RUNNER_TEMP/caps.tsv"
-          while IFS=$'\t' read -r package cap issue; do
-            echo "::group::$package past <$cap"
-            past="$RUNNER_TEMP/past-$package.in"
+
+          # One package. Returns non-zero when the canary itself can't run
+          # (uv fails for another reason than the ones below); called from
+          # `if`, so `set -e` is off in here and every step checks itself.
+          canary() {
+            local package=$1 cap=$2 issue=$3
+            local past="$RUNNER_TEMP/past-$package.in" err="$RUNNER_TEMP/past-$package.err"
+            local venv="$RUNNER_TEMP/venv-$package" version outcome
+            # Final releases only: `>=5` leaves out 5.0.0a1 (PEP 440), and an
+            # explicit pre-release floor would also take aiohttp 4.0.0a1, from
+            # 2019.
             echo "$package>=$cap" > "$past"
-            # Is there a release past the cap? uv takes a pre-release only
-            # when no final release matches.
             if ! uv pip compile "$past" --no-deps --python-version "$python" --quiet \
-                   --output-file "$RUNNER_TEMP/past-$package.txt" 2> "$RUNNER_TEMP/past-$package.err"; then
-              cat "$RUNNER_TEMP/past-$package.err"
+                   --output-file "$RUNNER_TEMP/past-$package.txt" 2> "$err"; then
+              cat "$err"
               # "Because only fastmcp<=4.2.7 is available and you require
               # fastmcp>=5": no release past the cap. uv wraps its messages.
-              if tr -s '[:space:]' ' ' < "$RUNNER_TEMP/past-$package.err" \
+              if tr -s '[:space:]' ' ' < "$err" \
                    | grep -qE "only ${package}[^ ]* (is|are) available and you require ${package}>="; then
                 echo "No release of $package past <$cap yet."
                 echo "| $package | <$cap | none yet | |" >> "$GITHUB_STEP_SUMMARY"
-                echo "::endgroup::"
-                continue
+                return 0
               fi
-              echo "::error title=Canary for $package::uv could not look for a release past <$cap (see the log)."
-              exit 1
+              return 1
             fi
-            venv="$RUNNER_TEMP/venv-$package"
-            uv venv --quiet --python "$python" "$venv"
+            version=$(sed -nE "s/^${package}==([^ ]+).*$/\1/p" "$RUNNER_TEMP/past-$package.txt" | head -1)
+            [ -n "$version" ] || return 1
+            uv venv --quiet --python "$python" "$venv" || return 1
             # The override replaces every requirement on the package, op-mcp's
             # and its dependencies', with ">= cap": one step past it, the rest
             # resolved as a fresh install would.
-            if uv pip install --python "$venv" --resolution highest --override "$past" ".[dev]"; then
+            if uv pip install --python "$venv" --resolution highest --override "$past" ".[dev]" 2> "$err"; then
+              cat "$err"
               version=$(uv pip list --python "$venv" --format json \
                 | jq -r --arg p "$package" '.[] | select(.name | ascii_downcase | gsub("[._]"; "-") == $p) | .version')
+              [ -n "$version" ] || return 1
               if "$venv/bin/python" -m pytest -q -p no:cacheprovider; then
                 outcome=passes
               else
                 outcome=fails
               fi
             else
-              version=$(grep -vE '^\s*#' "$RUNNER_TEMP/past-$package.txt" | sed -nE 's/^[^=]+==(.+)$/\1/p' | head -1)
+              cat "$err"
+              # A resolver conflict is a finding: something else excludes the
+              # release (fastmcp 5 needing mcp 3, say). A download or build
+              # failure is not.
+              grep -q "No solution found" "$err" || return 1
               outcome="does not install"
             fi
             echo "$package $version: $outcome"
@@ -122,10 +131,24 @@ jobs:
               echo "::warning title=$package $version::$outcome (past the cap <$cap; see the log)"
             fi
             uv run --no-project scripts/canaries.py cap-finding \
-              "$package" "$cap" "$issue" "$version" "$outcome" >> "$findings"
+              "$package" "$cap" "$issue" "$version" "$outcome" >> "$findings" || return 1
+          }
+
+          broken=()
+          uv run --no-project scripts/canaries.py caps > "$RUNNER_TEMP/caps.tsv"
+          while IFS=$'\t' read -r package cap issue; do
+            echo "::group::$package past <$cap"
+            if ! canary "$package" "$cap" "$issue"; then
+              echo "::error title=Canary for $package::the canary past <$cap could not run (see the log)"
+              echo "| $package | <$cap | | **could not run** |" >> "$GITHUB_STEP_SUMMARY"
+              broken+=("$package")
+            fi
             echo "::endgroup::"
           done < "$RUNNER_TEMP/caps.tsv"
+          # The findings of the canaries that ran count even when another
+          # couldn't run: the report job runs anyway.
           echo "findings=$(jq -cs . "$findings")" >> "$GITHUB_OUTPUT"
+          [ "${#broken[@]}" -eq 0 ]
 
   spec:
     name: MCP specification revisions

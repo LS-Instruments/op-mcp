@@ -106,8 +106,9 @@ def cap_finding(cap: Cap, version: str, outcome: str, run: str) -> Finding:
     result = {
         "passes": "the unit and contract tests **pass**",
         "fails": "the unit and contract tests **fail**",
-        "does not install": "op-mcp **does not install** with it: the other "
-        "dependencies, or their ranges, exclude it",
+        "does not install": "op-mcp **does not install** with it: the "
+        "resolver finds no solution (the run's log says which requirement "
+        "excludes it)",
     }[outcome]
     body = (
         f"{cap.package} {version} is past op-mcp's cap (`<{cap.cap}` in "

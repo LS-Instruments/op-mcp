@@ -7,33 +7,17 @@ validated, or from the names the schema publishes.
 """
 
 import ast
-import importlib
-import pkgutil
-import re
 from pathlib import Path
 
 import pytest
+from output_contract import SNAKE_CASE
 from pydantic import PlainSerializer
+from result_samples import result_models
 
 import openproject_mcp.results as results
 from openproject_mcp.results import ResultModel
 
 RESULTS = Path(results.__file__).parent
-SNAKE_CASE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
-
-
-def result_models() -> list[type[ResultModel]]:
-    """Every result model defined in openproject_mcp.results."""
-    for module in pkgutil.iter_modules([str(RESULTS)]):
-        importlib.import_module(f"{results.__name__}.{module.name}")
-    found: list[type[ResultModel]] = []
-    pending = [ResultModel]
-    while pending:
-        for model in pending.pop().__subclasses__():
-            pending.append(model)
-            if model.__module__.startswith(results.__name__ + "."):
-                found.append(model)
-    return sorted(set(found), key=lambda m: (m.__module__, m.__name__))
 
 
 MODELS = result_models()

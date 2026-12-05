@@ -190,9 +190,9 @@ no aliases. `tests/test_tool_contract.py` checks each published schema, and
 `tests/test_results.py` the models; every model has a sample in
 `tests/result_samples.py`, validated against its tool's schema. A tool still
 returning `str` publishes no output schema and is listed in `PENDING` in
-`tests/test_tool_contract.py` until its area moves (#277). A new area module goes into
-`AREAS` in `openproject_mcp/tools/__init__.py`, which is the order clients
-list the tools in, and into `DOCS_ORDER` in
+`tests/test_tool_contract.py` until its area moves (#277). A new area
+module goes into `AREAS` in `openproject_mcp/tools/__init__.py`, which is
+the order clients list the tools in, and into `DOCS_ORDER` in
 `openproject_mcp/utils/tool_docs.py`, the order of the sections in
 `docs/tools.md`. `create_server()` (`openproject_mcp/server.py`) builds a
 server with every area; `tests/test_registration.py` fails on a tool

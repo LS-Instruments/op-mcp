@@ -2,8 +2,9 @@
 
 The catalog is built from what an MCP client actually sees: each tool's
 description (its docstring), its parameters' JSON schema (names, types,
-limits, defaults, descriptions) and its output schema, if it publishes one. A test compares the committed file with a fresh
-rendering, so the catalog can't drift from the code again.
+limits, defaults, descriptions) and its output schema, if it publishes one.
+A test compares the committed file with a fresh rendering, so the catalog
+can't drift from the code again.
 
     uv run python -m openproject_mcp.utils.tool_docs           # rewrite docs/tools.md
     uv run python -m openproject_mcp.utils.tool_docs --check   # exit 1 if it is out of date
@@ -240,8 +241,8 @@ def render(tools: dict[str, Any] | None = None) -> str:
         "result. The JSON is the contract; the text is meant to be read, not "
         "parsed, and its wording and layout may change in any release. A tool "
         "without an Output table returns the text only. A tool that fails "
-        "raises an MCP "
-        "error whose message starts with a category: `Invalid input:`, `Not found:`, "
+        "raises an MCP error whose message starts with a category: "
+        "`Invalid input:`, `Not found:`, "
         "`Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, "
         "`OpenProject server error:`, `OpenProject error:` or `Internal error:`. "
         "Tools marked *experimental* may change or go away in a minor release.",

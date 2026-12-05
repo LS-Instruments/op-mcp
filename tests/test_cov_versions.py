@@ -37,7 +37,7 @@ class FakeClient:
             raise self.error
         return self.response
 
-    async def get_versions(self, project_id=None):
+    async def get_versions(self, project_id=None, scope="projects"):
         return await self._answer("list", project_id)
 
     async def create_version(self, project_id, data):

@@ -4,7 +4,7 @@ import logging
 from typing import Any, cast
 
 from openproject_mcp.api.transport import Transport, normalize_collection
-from openproject_mcp.api.types import Collection, Version
+from openproject_mcp.api.types import Collection, ProjectScope, Version
 
 logger = logging.getLogger(__name__)
 
@@ -12,17 +12,25 @@ logger = logging.getLogger(__name__)
 class VersionsGateway(Transport):
     """Versions (milestones / releases)."""
 
-    async def get_versions(self, project_id: int | None = None) -> Collection[Version]:
+    async def get_versions(
+        self, project_id: int | None = None, scope: ProjectScope = "projects"
+    ) -> Collection[Version]:
         """
         Retrieve project versions.
 
         Args:
             project_id: Optional project ID to filter versions by project
+            scope: The path prefix for project_id (compat.project_scope)
 
         Returns:
             Dict: API response containing versions
         """
-        endpoint = f"/projects/{project_id}/versions" if project_id else "/versions"
+        if project_id and scope == "workspaces":
+            endpoint = f"/workspaces/{project_id}/versions"
+        elif project_id:
+            endpoint = f"/projects/{project_id}/versions"
+        else:
+            endpoint = "/versions"
 
         result = await self._request("GET", endpoint)
 

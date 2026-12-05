@@ -125,8 +125,8 @@ class _Client:
         self._maybe_fail()
         return self.result
 
-    async def get_types(self, project_id=None):
-        self.calls.append(("types", project_id))
+    async def get_types(self, project_id=None, scope="projects"):
+        self.calls.append(("types", project_id, scope))
         self._maybe_fail()
         return self.result
 
@@ -1090,7 +1090,7 @@ async def test_reference_lists_empty(monkeypatch, tool, expected):
 async def test_list_types_passes_project(monkeypatch):
     fake = _use(monkeypatch, _Client(result={"_embedded": {"elements": []}}))
     await wp.list_types(project_id=98)
-    assert fake.calls == [("types", 98)]
+    assert fake.calls == [("types", 98, "projects")]  # the fake has no spec
 
 
 @pytest.mark.parametrize("version", VERSIONS)

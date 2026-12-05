@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from openproject_mcp import compat
 from openproject_mcp.params import ADDITIVE, READ_ONLY
 from openproject_mcp.server import get_client, mcp
 from openproject_mcp.tool_errors import tool_error
@@ -26,7 +27,9 @@ async def list_versions(
     try:
         client = get_client()
 
-        result = await client.get_versions(project_id)
+        result = await client.get_versions(
+            project_id, scope=await compat.project_scope(client)
+        )
         versions = result.get("_embedded", {}).get("elements", [])
 
         if not versions:

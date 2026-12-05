@@ -100,7 +100,13 @@ class _WpClient:
         self.offsets = []
 
     async def get_work_packages(
-        self, project_id=None, filters=None, offset=None, page_size=None, sort_by=None
+        self,
+        project_id=None,
+        filters=None,
+        offset=None,
+        page_size=None,
+        sort_by=None,
+        scope="projects",
     ):
         self.offsets.append(offset)
         start = (offset - 1) * page_size

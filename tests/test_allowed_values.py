@@ -113,7 +113,8 @@ class _FormClient:
         self.form_calls.append((wp_id, dict(changes)))
         return self.form
 
-    async def get_create_form(self, project_id, changes):
+    async def get_create_form(self, project_id, changes, scope="projects"):
+        assert scope == "projects"  # no spec: the path every version has
         self.create_calls.append((project_id, dict(changes)))
         return self.form
 

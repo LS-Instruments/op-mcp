@@ -43,8 +43,18 @@ ALWAYS_AVAILABLE = {"/spec.json"}
 # work: endpoint -> the fixture (per major) that must show a successful call.
 RECORDED_EVIDENCE = {"/attachments/{}/content": "attachment_content"}
 
+# Endpoints a client method requests instead of another where the server
+# offers them: newer form -> the one used where it doesn't (compat picks;
+# compat.project_scope for the workspace endpoints of OpenProject 17+, #270).
+# A tool needs one of the two on each version.
+ALTERNATIVES = {
+    f"/workspaces/{{}}/{rest}": f"/projects/{{}}/{rest}"
+    for rest in ("work_packages", "work_packages/form", "types", "versions")
+}
+
 # compat helpers -> the client methods they call.
 COMPAT_CALLS = {
+    "project_scope": {"get_api_spec"},
     "get_time_entries_for_work_package": {"get_time_entries"},
     "server_version": {"test_connection"},
     "api_paths": {"get_api_spec"},
@@ -336,6 +346,15 @@ def offered(endpoint: str, paths: Iterable[str], major: int | None = None) -> bo
     return any(_matches(endpoint, p) for p in paths)
 
 
+def available(endpoint: str, paths: Iterable[str], major: int | None = None) -> bool:
+    """Whether a tool requesting ``endpoint`` works on such a server: it is
+    offered, or its older alternative is (ALTERNATIVES)."""
+    paths = set(paths)
+    return offered(endpoint, paths, major) or (
+        endpoint in ALTERNATIVES and offered(ALTERNATIVES[endpoint], paths, major)
+    )
+
+
 @dataclass
 class ToolVersion:
     name: str
@@ -358,7 +377,7 @@ def tool_versions() -> list[ToolVersion]:
             + [compat.FEATURES[f][0] for f in use.features]
         )
         missing = {
-            major: [e for e in endpoints if not offered(e, paths, major)]
+            major: [e for e in endpoints if not available(e, paths, major)]
             for major, (_, paths) in specs.items()
             if major >= minimum[0]
         }
@@ -387,6 +406,24 @@ def _api_path(endpoint: str) -> str:
     return (
         "`/api/v3" + endpoint.replace("{}", "{id}") + "`" if endpoint else "`/api/v3`"
     )
+
+
+def _api_paths(endpoints: list[str], specs: dict[int, tuple[str, set[str]]]) -> str:
+    """The endpoints for the table; an alternative pair as one entry."""
+    shown = []
+    for endpoint in endpoints:
+        if endpoint in ALTERNATIVES.values() and any(
+            ALTERNATIVES.get(e) == endpoint for e in endpoints
+        ):
+            continue  # shown with the endpoint that replaces it
+        text = _api_path(endpoint)
+        if endpoint in ALTERNATIVES:
+            first = min(
+                m for m, (_, paths) in specs.items() if offered(endpoint, paths, m)
+            )
+            text += f" ({first}+; before: {_api_path(ALTERNATIVES[endpoint])})"
+        shown.append(text)
+    return ", ".join(shown) or "none"
 
 
 def render() -> str:
@@ -421,6 +458,8 @@ def render() -> str:
         ),
         '"all" means every supported version. On an older server, a version-gated',
         "tool says it isn't available there instead of failing with a raw error.",
+        'An endpoint marked "(17+; before: ...)" is requested from that version on,',
+        "where the server offers it; older versions get the one it replaces.",
         "",
     ]
     by_module: dict[str, list[ToolVersion]] = {}
@@ -436,7 +475,7 @@ def render() -> str:
             "|---|---|---|---|",
         ]
         for tool in sorted(by_module[module], key=lambda t: t.name):
-            endpoints = ", ".join(_api_path(e) for e in tool.endpoints) or "none"
+            endpoints = _api_paths(tool.endpoints, specs)
             lines.append(
                 f"| `{tool.name}` | {_version_label(tool.minimum)} | {endpoints} | "
                 f"{NOTES.get(tool.name, '')} |"

@@ -14,6 +14,8 @@ against the API spec recorded from every supported
 version, plus the minimum of any version-gated feature it needs (sprints: 17.3).
 "all" means every supported version. On an older server, a version-gated
 tool says it isn't available there instead of failing with a raw error.
+An endpoint marked "(17+; before: ...)" is requested from that version on,
+where the server offers it; older versions get the one it replaces.
 
 ## Connection and permissions
 
@@ -40,13 +42,13 @@ tool says it isn't available there instead of failing with a raw error.
 | `create_work_package` | all (15+) | `/api/v3/work_packages`, `/api/v3/work_packages/form`, `/api/v3/work_packages/{id}` |  |
 | `delete_work_package` | all (15+) | `/api/v3/work_packages/{id}` |  |
 | `get_work_package` | all (15+) | `/api/v3/work_packages/{id}` |  |
-| `get_work_package_allowed_values` | all (15+) | `/api/v3/projects/{id}/work_packages/form`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form` | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. |
+| `get_work_package_allowed_values` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form`, `/api/v3/workspaces/{id}/work_packages/form` (17+; before: `/api/v3/projects/{id}/work_packages/form`) | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. |
 | `list_priorities` | all (15+) | `/api/v3/priorities` |  |
 | `list_statuses` | all (15+) | `/api/v3/statuses` |  |
-| `list_types` | all (15+) | `/api/v3/projects/{id}/types`, `/api/v3/types` |  |
+| `list_types` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`) |  |
 | `list_work_package_activities` | all (15+) | `/api/v3/work_packages/{id}/activities` |  |
-| `list_work_packages` | all (15+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `search_work_packages` | all (15+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
+| `list_work_packages` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
+| `search_work_packages` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `update_work_package` | all (15+) | `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode; it is then skipped (see the README). |
 
 ## Work package hierarchy
@@ -99,7 +101,7 @@ tool says it isn't available there instead of failing with a raw error.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `create_version` | all (15+) | `/api/v3/versions` |  |
-| `list_versions` | all (15+) | `/api/v3/projects/{id}/versions`, `/api/v3/versions` |  |
+| `list_versions` | all (15+) | `/api/v3/spec.json`, `/api/v3/versions`, `/api/v3/workspaces/{id}/versions` (17+; before: `/api/v3/projects/{id}/versions`) |  |
 
 ## News
 
@@ -126,8 +128,8 @@ tool says it isn't available there instead of failing with a raw error.
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `get_sprint` | **17.3+** | `/api/v3`, `/api/v3/spec.json`, `/api/v3/sprints/{id}` | Needs the Backlogs module in the project. |
-| `list_backlog_work_packages` | **17.3+** | `/api/v3`, `/api/v3/projects/{id}/work_packages`, `/api/v3/spec.json`, `/api/v3/work_packages` | Needs the Backlogs module in the project. |
-| `list_sprint_work_packages` | **17.3+** | `/api/v3`, `/api/v3/projects/{id}/work_packages`, `/api/v3/spec.json`, `/api/v3/work_packages` | Needs the Backlogs module in the project. |
+| `list_backlog_work_packages` | **17.3+** | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) | Needs the Backlogs module in the project. |
+| `list_sprint_work_packages` | **17.3+** | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) | Needs the Backlogs module in the project. |
 | `list_sprints` | **17.3+** | `/api/v3`, `/api/v3/projects/{id}/sprints`, `/api/v3/spec.json`, `/api/v3/sprints` | Needs the Backlogs module in the project. |
 
 ## Not covered

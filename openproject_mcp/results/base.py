@@ -55,7 +55,7 @@ class Page(ResultModel):
     count: int = Field(description="Number of items returned.")
     total: int | None = Field(
         description="Number of items in the whole list (a lower bound when "
-        "total_exact is false); null when OpenProject doesn't report it."
+        "total_exact is false)."
     )
     total_exact: bool = Field(
         description="false when total is a lower bound: op-mcp stopped counting "

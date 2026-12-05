@@ -2,6 +2,7 @@
 
 - **Status:** Accepted, 2026-12-05. The decisions are in [section 7](#7-decisions).
 - **Issue:** [#266](https://github.com/LS-Instruments/op-mcp/issues/266)
+- **Revisit:** 2027-07, at the six-monthly dependency review, or earlier if fastmcp 5.0 or a new MCP specification revision ships.
 - **Scope:** which dependency versions op-mcp adopts, and the architectural gaps between 1.0.x and a modern, long-lived platform.
 
 ## Context
@@ -27,11 +28,13 @@ The 1.0.x **code** largely fits a long-lived platform. Its **foundations** do no
 
 The release pipeline is good: Trusted Publishing, attestations and SBOM. Around it, nothing tells you when a dependency, the protocol or OpenProject has moved. That gap is why this happened.
 
-**The most important decision:** do one deliberate **platform release (2.0.0 is recommended) before the API expansion.** It moves op-mcp to fastmcp 4 / mcp 2, `/workspaces` and a written operator contract. It also restructures how tools are registered, so the expansion is not built on the 2.x patterns that would have to be ported later. Two things must come **before** it, in 1.1.x:
+**The most important decision:** do one deliberate **platform release (2.0.0 is recommended) before the API expansion.** (Decided: decision 2.) It moves op-mcp to fastmcp 4 / mcp 2, `/workspaces` and a written operator contract. It also restructures how tools are registered, so the expansion is not built on the 2.x patterns that would have to be ported later. Two things must come **before** it, in 1.1.x:
 - a decision on where 2.0 is built, so that 1.1.x fixes can still ship while it is built (§5, "Where 2.0 is built");
 - the OpenProject 15–18 matrix, which the published rolling rule already requires.
 
-Before 2.0 you also need to decide **op-mcp's position next to OpenProject's native MCP server**, because that decides whether per-user OAuth is in scope.
+(Decided otherwise: there is no 1.1.x line; both are the first part of the 2.0 work. See decision 2.)
+
+Before 2.0, **op-mcp's position next to OpenProject's native MCP server** had to be decided, because that decides whether per-user OAuth is in scope. (Decided: a companion, decision 1.)
 
 ## 2. Target platform
 
@@ -447,10 +450,10 @@ Taken by the maintainers on 2026-12-05. Where a decision differs from the recomm
    - A spike on composing the native `/mcp` through fastmcp's proxy follows 2.0. The Stable MCP auth extensions (Client Credentials, Enterprise-Managed Authorization) are tracked as the long-term route for agents that act for employees.
 2. **Re-baseline: a small 1.1.0, then 2.0.0 built on `main`** (a variant of option B).
    - **1.1.0** ships what is merged (the skill, the plugin, the skill check) plus the lock refresh (#265) and a short end-to-end check in Claude Desktop and Claude Code. The other open 1.1.0 issues move to 2.0.0 or the backlog. Its point is to give the new release steps (plugin version, skill zip, `release` branch) their first run on a small release.
-   - **No 1.1.x line.** Nothing released needs fixes (Context, "Adoption"), so 2.0 is built directly on `main`: "neither" in §5, "Where 2.0 is built". The groundwork that §5 put in 1.1.x (OpenProject 15–18, the release canary, the versioning.md rules, the dependency automation and gates) is the first part of the 2.0 work.
-   - **2.0.0** is the platform release (§5, option B's scope, with decisions 3–12).
+   - **No 1.1.x line.** Nothing released needs fixes (Context, "Adoption"), so 2.0 is built directly on `main`: "neither" in §5, "Where 2.0 is built". The groundwork that §5 put in 1.1.0 and 1.1.x is the first part of the 2.0 work: OpenProject 15–18 and the release canary, the versioning.md rules, the dependency automation and gates (including the pip-audit gate §6 placed in 1.1.0), the plugin constraints from uv.lock, and the token-expiry hint. With decision 12, that means about 9–15 weeks with no release from `main`; this is accepted because nothing released needs fixes.
+   - **2.0.0** is the platform release (§5, option B's scope, as amended by the decisions below).
    - **2.1** brings Python 3.15, toolsets and result budgets, resilience and observability, and the evaluation of serving the skill over MCP. The API expansion follows in 2.1 and 2.2 (formerly the 1.2.0 and 1.3.0 milestones), re-triaged as in §5.
-3. **Framework: fastmcp 4.x on mcp 2.x** (as recommended): `fastmcp>=4.2.7,<5` and `mcp>=2.3,<3`, after the 1-day spike passes its go/no-go criteria (§5). The fallback is fastmcp 3.4.x, only if the error/`isError` contract fails over real transports.
+3. **Framework: fastmcp 4.x on mcp 2.x** (as recommended): `fastmcp>=4.2.7,<5` and `mcp>=2.3,<3`, after the 1-day spike passes its go/no-go criteria (§5). The fallback is fastmcp 3.4.x on mcp 1.x (maintenance-only), only if the error/`isError` contract fails over real transports; taking it reopens this decision and the pins in decision 7.
 4. **versioning.md covers the operator interface** (as recommended), in 2.0.0 since there is no 1.1.x.
    - An "Operator interface" section: environment variables, headers, CLI flags and transports; Docker tags, port, UID and /health; the supported embedding entry point; the MCP protocol revisions served.
    - Behaviour set upstream (protocol revisions, session lifetime and caps set by the SDK) is not covered, but is named in the release notes.
@@ -458,15 +461,15 @@ Taken by the maintainers on 2026-12-05. Where a decision differs from the recomm
 
    This is what makes 2.0.0 a major: its tool-interface changes alone would be minor (3.1).
 5. **Removals in 2.0** (as recommended, all three): the SSE transport (`--transport sse`); the `FASTMCP_SERVER_AUTH` passthrough; embedding through `fastmcp run`, FastMCP Cloud and `mcp.http_app()`, except the one documented entry point `openproject_mcp.server:mcp`. OpenProject 14 leaves with the 15–18 matrix.
-6. **Python and macOS** (as recommended): macOS support is Apple Silicon only (cryptography ≥49 has no x86_64 wheels; fix README.md:49 and align the canary). 2.0 stays on Python 3.14; 2.1 moves to 3.15 as its own minor if the Next-Python canary passes on the fastmcp 4 tree.
+6. **Python and macOS** (as recommended): macOS support is Apple Silicon only from 1.1.0, because the #265 lock refresh brings cryptography 51.0.1, which has no x86_64 wheels; README.md:49 and the canary are fixed in that release. 2.0 stays on Python 3.14; 2.1 moves to 3.15 as its own minor if the Next-Python canary passes on the fastmcp 4 tree.
 7. **Pin policy** (as recommended):
-   - fastmcp declared `>=4.2.x,<5`, with an explicit `mcp<3`, guarded by the weekly lock refresh, the nightly full-contract run on the newest dependencies, and a nightly canary one step past each cap, all opening issues. Every upper cap carries an issue link and a review date. If fastmcp breaks the contract in a minor twice within a year, switch to a minor cap.
-   - The plugin's constraints are generated from uv.lock at release, so plugin installs are as reproducible as the Docker image. Lock refreshes are committed as `build(deps)` or `security`, never `chore`, and a refresh leads to a patch release at least monthly.
+   - fastmcp declared `>=4.2.7,<5` (or the version the spike validates; see decision 3), with an explicit `mcp>=2.3,<3`, guarded by the weekly lock refresh, the nightly full-contract run on the newest dependencies, and a nightly canary one step past each cap, all opening issues. Every upper cap carries an issue link and a review date. If fastmcp breaks the contract in a minor twice within a year, switch to a minor cap.
+   - The plugin's constraints are generated from uv.lock at release, so plugin installs are as reproducible as the Docker image. Lock refreshes are committed as `build(deps)` or `security`, never `chore`, and from 2.0.0 on, a refresh leads to a patch release at least monthly. While 2.0 is built on `main` (decision 2), lock refreshes are merged but not released.
 8. **Support policy** (follows from "Adoption"): only the latest release is supported, and there are no maintenance branches. Published 1.x versions stay installable and get no fixes; 1.0.x keeps `requires-python>=3.10` and an uncapped mcp, and the 2.0.0 release notes and the README say so. Large changes are built on `main` while nothing released needs fixes. If maintenance lines are ever needed, they are named `maint/X.Y` (so the plugin's `release` branch keeps its name) and need the release.yml changes in 3.8.
 9. **Error categories** (as recommended): internal `ValueError`s are reported as "Internal error", not "Invalid input", in 2.0, as a documented break.
-10. **Dependency automation: Dependabot** (as recommended): alerts and security updates, plus weekly grouped version updates for uv (including indirect dependencies), GitHub Actions and the Docker base, all pinned by SHA or digest; the npm and pre-commit pins get their own update path. The gates of §6 (pip-audit on the lock and on a fresh resolution, an image scan, zizmor) block dependency PRs and releases. The six-monthly review (#263, PR #264) becomes the horizon check described in §6.
+10. **Dependency automation: Dependabot** (as recommended): alerts and security updates, plus weekly grouped version updates for uv (including indirect dependencies), GitHub Actions and the Docker base, all pinned by SHA or digest; the npm and pre-commit pins get their own update path. The gates of §6 (pip-audit on the lock and on a fresh resolution, an image scan, zizmor) block dependency PRs and releases. The six-monthly review (#263, PR #264) becomes the horizon check described in §6. The §6 vulnerability deadlines apply from 2.0.0 on; while 2.0 is built on `main`, fixes are merged and ship with 2.0.0.
 11. **HTTP client: keep aiohttp in 2.0** (as recommended), `>=3.14.4,<4`, with `multidict` declared. The move to httpx2 comes with per-user credentials, once httpx2 has a stability policy or a longer track record.
-12. **Structured output: every tool in 2.0** (**differs** from the recommendation, which was the infrastructure in 2.0 and the tools area by area). Every existing tool publishes a reviewed output schema next to its Markdown text in 2.0, and every new tool does from the start. The reason: once a schema is published, changing it is a major change (versioning.md), so 2.0, a major anyway, is the cheapest moment to publish them all. Cost: about 0.25–0.5 day per tool on top of the 3–4 days of infrastructure, so 2.0 grows from about 26–40 to about 40–68 person-days [I].
+12. **Structured output: every tool in 2.0** (**differs** from the recommendation, which was the infrastructure in 2.0 and the tools area by area). Every existing tool publishes a reviewed output schema next to its Markdown text in 2.0, and every new tool does from the start. The reason: once a schema is published, changing it is a major change (versioning.md), so 2.0, a major anyway, is the cheapest moment to publish them all. Cost: about 0.25–0.5 day per tool on top of the 3–4 days of infrastructure, so 2.0 grows from about 26–40 to about 40–68 person-days, plus about 3–5 days of groundwork moved from 1.1.x by decision 2: about 43–73 in all, roughly 9–15 weeks for one engineer [I].
 13. **Skill distribution** (as recommended): the plugin and the zip for 1.1.0 and 2.0; serving the skill over MCP is evaluated in 2.1 (3.18), once client and fastmcp support are confirmed.
 
 ## 8. Still unverified

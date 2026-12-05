@@ -269,51 +269,74 @@ op-mcp supports **one Python version**, today 3.14, named in
 
 Every six months, in January and July, someone reviews op-mcp's dependencies
 (ENGINEERING.md, "Engineering practices" 9). The *Dependency review* workflow
-opens the issue for it on 1 January and 1 July. Whoever takes it adds it to
-the project and the next release milestone.
+opens the issue for it on 1 January and 1 July, labelled `backlog`. The day it
+opens, a maintainer (or the agent working on the repository) adds it to the
+op-mcp roadmap project with Status Todo, moves it to the next release
+milestone and removes `backlog`. If no issue has opened by the end of the
+first week of January or July, GitHub may have disabled the workflow after 60
+days without activity in the repository: enable it again in the Actions tab
+and run it by hand (*Run workflow*).
 
 1. **What to check.**
-   - **Python packages:** the `dependencies` and the `dev` extra in
-     `pyproject.toml`, as locked in `uv.lock`. `uv tree --outdated --depth 1`
-     lists the newer versions; the issue lists them when it opens.
+   - **Python packages, direct:** the `dependencies` and the `dev` extra in
+     `pyproject.toml`, as locked in `uv.lock`. The issue lists the ones with
+     a newer version (`uv tree --outdated --depth 1`).
+   - **Python packages, all of them:** the issue lists the known
+     vulnerabilities in every package of `uv.lock`, transitive ones included
+     ([pip-audit](https://pypi.org/project/pip-audit/)). To repeat it:
+
+     ```bash
+     uv export --frozen --all-extras --no-emit-project --no-hashes -o requirements.txt
+     uvx --python 3.14 pip-audit --no-deps --disable-pip -r requirements.txt
+     ```
+
    - **Python:** the version in `.python-version`, and when it reaches end
      of life. Whether to move follows ENGINEERING.md, "Python", and the *Next
      Python canary*.
    - **Docker images:** `PYTHON_IMAGE` and `UV_IMAGE` in the `Dockerfile`.
    - **GitHub Actions:** the `uses:` versions in `.github/workflows/`, and
      what GitHub has announced as deprecated (runner images, Node versions).
-   - **Pinned CI tools:** release-please in `release.yml` and Claude Code
-     in `ci.yml`. Keep the ruff pin in `pyproject.toml` and its pre-commit
-     hook in step.
+   - **Pinned CI tools:** release-please in `release.yml`; Claude Code and
+     the Node.js it runs on (`node-version`) in `ci.yml`'s plugin job. Keep
+     the ruff pin in `pyproject.toml` and its pre-commit hook in step.
    - **OpenProject:** the supported range is the last four majors
      ([docs/versioning.md](docs/versioning.md)). Check whether a new major
      has shipped, and the newest patch of each major in the test matrix.
-2. **Three questions for each,** answered from the project's own sources:
+2. **Four questions for each,** answered from the project's own sources:
    its release notes, its security policy or support table, or
    [endoflife.date](https://endoflife.date).
    - **Newer:** what is the newest version, and how far behind are we (patch,
      minor, major)?
-   - **Supported:** is our version still supported, and until when? Does a
-     security advisory affect it?
-   - **Move:** is there a **need** (end of life within six months, a security
-     fix, another dependency requires it) or an **opportunity** (features,
-     fixes, simpler code, a test shim we could drop)? What would it cost or
-     break?
+   - **Supported:** is our version still supported, and until when?
+   - **Vulnerable:** does a security advisory affect the version we use or
+     ship?
+   - **Move:** is there a **need** (end of life within six months, a known
+     vulnerability, another dependency requires it) or an **opportunity**
+     (features, fixes, simpler code, a test shim we could drop)? What would
+     it cost or break?
 3. **Record it in the review issue:** one row per dependency, with ours, the
    newest, supported until, move (now, next release, later, no) and why.
    Dependencies with nothing to report can share one line.
 4. **Act on it.**
-   - A **need** becomes an issue in the next release milestone.
+   - **Refresh the lock:** every review ends with a pull request that runs
+     `uv lock --upgrade` (CI, *Newest dependencies* and the integration tests
+     check it), so CI and the Docker image get the patch and minor releases
+     the ranges in `pyproject.toml` allow, security fixes included. Updates
+     that need only this refresh need no row of their own. A major version
+     that an open range allows (0.x to 1.x included) still gets the four
+     questions.
+   - A **need** becomes an issue in the earliest release milestone that
+     semantic versioning allows ("Before you start", "Pick the release").
+     A known vulnerability in what op-mcp ships is fixed in a patch release.
    - An **opportunity** becomes an issue: in a release milestone, or in the
      backlog.
-   - A move that changes what users see follows
-     [docs/versioning.md](docs/versioning.md): raising a dependency's minimum
-     is fine in a minor release. Dropping an OpenProject or Python version
-     follows their own rules.
-   - Close the review issue when every move has an issue, linked from it.
+   - How a dependency move counts for semantic versioning:
+     [docs/versioning.md](docs/versioning.md#dependencies).
+   - Close the review issue when the lock is refreshed and every other move
+     has an issue, linked from it.
 
-Patch and minor updates within the allowed ranges need no review. Refresh
-them with `uv lock --upgrade` whenever convenient, in their own pull request.
+Between reviews, a known vulnerability in a locked package needs no review:
+refresh the lock in its own pull request and release a patch.
 
 ## Compatibility rules for API work
 

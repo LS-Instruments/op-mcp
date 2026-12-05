@@ -72,6 +72,21 @@ parameter means "unchanged", and fields are cleared only through an explicit
 minor release, with a warning line in its output and a CHANGELOG entry, before
 it is removed in the next major.
 
+## Dependencies
+
+What op-mcp requires of its dependencies is not part of the tool interface,
+so changing it is not breaking in itself. A dependency move is judged by what
+users see:
+
+- *Patch:* a refreshed `uv.lock` (what CI and the Docker image use), and a
+  higher minimum version in `pyproject.toml` that a patch needs, such as a
+  security fix.
+- *Minor:* any other higher minimum, or a new major version of a dependency,
+  as long as the tool interface, the error contract and the plugin stay as
+  above. If they change, the rules above decide.
+- *Python:* its own rules ([ENGINEERING.md](../ENGINEERING.md#python)): a new
+  version moves in its own minor release.
+
 ## The plugin and the skill
 
 The Claude Code plugin (`plugins/op-mcp/`) and the project-management skill

@@ -2,8 +2,9 @@ name: Dependency review
 
 # Opens the six-monthly dependency review issue (#263) on 1 January and
 # 1 July. The review itself is done by hand: CONTRIBUTING.md, "Dependency
-# review". The issue lists the Python packages with newer versions, as a
-# starting point; the review covers more than that.
+# review". As a starting point, the issue lists the direct Python packages
+# with a newer version and the known vulnerabilities in uv.lock; the review
+# covers more than that.
 
 on:
   schedule:
@@ -28,6 +29,8 @@ jobs:
         with:
           enable-cache: false
 
+      # The listings help the review but never stop the issue from opening:
+      # when one fails, the issue says so.
       - name: Open the issue, unless this period's is already open
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,19 +42,44 @@ jobs:
             echo "\"$title\" already exists."
             exit 0
           fi
-          outdated=$(uv tree --locked --outdated --depth 1 2>&1)
+
+          if tree=$(uv tree --quiet --locked --outdated --depth 1 2>&1); then
+            outdated=$(grep 'latest:' <<< "$tree" || true)
+            outdated=${outdated:-None.}
+          else
+            outdated="uv tree failed; run 'uv tree --outdated --depth 1' by hand. Its output:
+          $tree"
+          fi
+
+          requirements="$RUNNER_TEMP/requirements.txt"
+          if uv export --quiet --frozen --all-extras --no-emit-project --no-hashes -o "$requirements" 2>"$RUNNER_TEMP/export.err"; then
+            # pip-audit exits 1 when it finds vulnerabilities: that is a result.
+            # Its advice to hash pinned requirements doesn't apply to a lock export.
+            audit=$(uvx --quiet --python "$(cat .python-version)" pip-audit --no-deps --disable-pip -r "$requirements" 2>&1 \
+              | grep -v '^WARNING:pip_audit') || true
+          else
+            audit="uv export failed; run the audit by hand (CONTRIBUTING.md). $(cat "$RUNNER_TEMP/export.err")"
+          fi
+
           {
-            echo "The six-monthly dependency review: [CONTRIBUTING.md, \"Dependency review\"](https://github.com/$GITHUB_REPOSITORY/blob/main/CONTRIBUTING.md#dependency-review) says what to check and how to record it. Add this issue to the op-mcp roadmap project and the next release milestone."
+            echo "The six-monthly dependency review: [CONTRIBUTING.md, \"Dependency review\"](https://github.com/$GITHUB_REPOSITORY/blob/main/CONTRIBUTING.md#dependency-review) says what to check, how to record it and what to do with it. Add this issue to the op-mcp roadmap project (Status Todo) and to the next release milestone, and remove \`backlog\`."
             echo
-            echo "Python packages in \`uv.lock\` with newer versions (\`uv tree --outdated --depth 1\`):"
+            echo "**Direct Python packages with a newer version** (\`uv tree --outdated --depth 1\`):"
             echo
             echo '```'
             echo "$outdated"
             echo '```'
             echo
-            echo "Still to check by hand: Python, the Docker images, the GitHub Actions, the pinned CI tools (release-please, Claude Code), the OpenProject versions."
+            echo "**Known vulnerabilities in \`uv.lock\`**, transitive packages included (pip-audit):"
+            echo
+            echo '```'
+            echo "$audit"
+            echo '```'
+            echo
+            echo "Still to check by hand: Python, the Docker images, the GitHub Actions, the pinned CI tools (release-please, Claude Code, Node.js), the OpenProject versions. Last step: a pull request that refreshes the lock (\`uv lock --upgrade\`)."
             echo
             echo "| Dependency | Ours | Newest | Ours supported until | Move | Why |"
             echo "|---|---|---|---|---|---|"
           } > body.md
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md \
+            --label backlog --label area:distribution --label P1

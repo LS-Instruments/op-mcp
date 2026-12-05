@@ -104,11 +104,12 @@ def serve(
         raise SystemExit(f"op-mcp: {exc}") from None
 
     # Imported after the environment is set: the server reads LOG_LEVEL at import.
-    from openproject_mcp.auth import require_network_auth, server_auth
-    from openproject_mcp.server import mcp
+    from openproject_mcp import server
+    from openproject_mcp.auth import require_network_auth
 
-    # The client-key check, from the environment as it is now (.env loaded).
-    mcp.auth = server_auth()
+    # A server of its own, built now: its client-key check comes from the
+    # environment as it is now (.env loaded), its client from these settings.
+    mcp = server.create_server(get_settings())
 
     if transport == "stdio":
         mcp.run(transport="stdio")

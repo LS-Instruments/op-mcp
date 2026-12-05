@@ -31,6 +31,7 @@ from typing import Any
 
 import aiohttp
 import aioresponses.core
+import fastmcp
 import pytest
 from fastmcp import Client
 from fastmcp.client.client import CallToolResult
@@ -102,8 +103,8 @@ def mcp_era() -> str:
 
 
 @pytest.fixture
-def mcp_session(mcp_era, monkeypatch) -> McpSession:
-    """Open an in-memory MCP session on op-mcp's server:
+def mcp_session(mcp_era) -> McpSession:
+    """Open an in-memory MCP session on a new op-mcp server:
 
         async with mcp_session(fake) as client:
             result = await client.call_tool("get_work_package", {...})
@@ -117,13 +118,11 @@ def mcp_session(mcp_era, monkeypatch) -> McpSession:
     async def session(
         openproject: Any = None, *, mask_error_details: bool = False
     ) -> AsyncIterator[Client]:
-        app = server.mcp
-        monkeypatch.setattr(
-            server,
-            "_client",
-            openproject if openproject is not None else _NoNetworkClient(),
-        )
-        monkeypatch.setattr(app, "_mask_error_details", mask_error_details)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(fastmcp.settings, "mask_error_details", mask_error_details)
+            app = server.create_server(
+                client=openproject if openproject is not None else _NoNetworkClient()
+            )
         async with Client(app, mode=mcp_era) as client:
             yield client
 

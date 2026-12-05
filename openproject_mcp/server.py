@@ -8,6 +8,7 @@ import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastmcp import FastMCP
 
@@ -38,9 +39,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# The OpenProject client used by all tools. Not created at import: get_client()
-# builds it from the settings on first use (normally at server startup, see
-# _lifespan), and set_client() injects one (tests, embedding code).
+# The process-wide OpenProject client. Not created at import: get_client()
+# builds it from the settings on first use, and set_client() injects one
+# (tests, embedding code). It is the client of the servers created without
+# one, `mcp` among them, and what deps.get_client() returns outside an MCP
+# request, while the tool modules still call get_client() (#274).
 _client: OpenProjectClient | None = None
 
 
@@ -61,7 +64,7 @@ def create_client(settings: Settings | None = None) -> OpenProjectClient:
 
 
 def get_client() -> OpenProjectClient:
-    """The OpenProject client shared by all tools (created on first use)."""
+    """The process-wide OpenProject client (created on first use)."""
     global _client
     if _client is None:
         _client = create_client()
@@ -69,47 +72,70 @@ def get_client() -> OpenProjectClient:
 
 
 def set_client(client: OpenProjectClient | None) -> None:
-    """Use ``client`` for all tools (None: create one from the settings on next use)."""
+    """Use ``client`` as the process-wide client (None: create one from the
+    settings on next use)."""
     global _client
     _client = client
 
 
-@asynccontextmanager
-async def _lifespan(server: FastMCP) -> AsyncIterator[None]:
-    """Server startup/shutdown.
+def create_server(
+    settings: Settings | None = None, *, client: OpenProjectClient | None = None
+) -> FastMCP:
+    """A new op-mcp server: every tool, the error middleware, GET /health and
+    the client-key check for the HTTP transport.
 
-    Startup creates the client from the settings unless one was injected, so a
-    misconfigured server fails right away with a clear message instead of on
-    the first tool call. Shutdown closes its pooled HTTP session.
+    Its lifespan gives the tools their OpenProject client (``deps.CLIENT``):
+
+    - ``client``, if given. The server doesn't close it: whoever created it
+      does.
+    - Otherwise the process-wide client (``set_client``), or a new one from
+      ``settings`` (default: the environment and .env, read at startup), so a
+      misconfigured server fails at startup with a clear message instead of
+      on the first tool call. The server closes it when it stops.
+
+    Internal: op-mcp's own entry points are ``mcp`` below and the op-mcp
+    command (cli.py).
     """
-    if _client is None:
-        settings = get_settings()
-        logging.getLogger().setLevel(settings.log_level)
-        set_client(create_client(settings))
-    try:
-        yield
-    finally:
-        client = _client
-        if client is not None and hasattr(client, "aclose"):
-            await client.aclose()
+
+    @asynccontextmanager
+    async def lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
+        if client is not None:
+            yield {"client": client}
+            return
+        if _client is None:
+            current = settings or get_settings()
+            logging.getLogger().setLevel(current.log_level)
+            set_client(create_client(current))
+        created = _client
+        try:
+            yield {"client": created}
+        finally:
+            if created is not None and hasattr(created, "aclose"):
+                await created.aclose()
+
+    server = FastMCP(
+        name="op-mcp",  # serverInfo.name (#160)
+        version=__version__,  # serverInfo.version, as `op-mcp --version` prints it
+        # OpenProject's behaviour across tools, for every MCP client (#183).
+        instructions=INSTRUCTIONS,
+        lifespan=lifespan,
+        # Client keys on the HTTP endpoints, from the environment as it is now
+        # (#133).
+        auth=server_auth(),
+        # The tools, one new provider per area, in the order clients list them
+        # (openproject_mcp/tools/__init__.py).
+        providers=[area.provider() for area in AREAS],
+        # Failures outside a tool body get their category too: arguments the
+        # schema rejects are "Invalid input: ..." (#148).
+        middleware=[ErrorCategories()],
+    )
+    # GET /health on the HTTP transport (the Docker HEALTHCHECK); see health.py.
+    server.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)(health)
+    return server
 
 
-# Initialize FastMCP server
-mcp = FastMCP(
-    name="op-mcp",  # serverInfo.name (#160)
-    version=__version__,  # serverInfo.version, as `op-mcp --version` prints it
-    # OpenProject's behaviour across tools, for every MCP client (#183).
-    instructions=INSTRUCTIONS,
-    lifespan=_lifespan,
-    # Client keys on the HTTP endpoints, whoever serves the object (#133).
-    auth=server_auth(),
-    # The tools, one provider per area, in the order clients list them
-    # (openproject_mcp/tools/__init__.py).
-    providers=[area.provider() for area in AREAS],
-    # Failures outside a tool body get their category too: arguments the
-    # schema rejects are "Invalid input: ..." (#148).
-    middleware=[ErrorCategories()],
-)
-
-# GET /health on the HTTP transport (the Docker HEALTHCHECK); see health.py.
-mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)(health)
+# The entry point `openproject_mcp.server:mcp`, for runners that serve a
+# server object (docs/versioning.md). Loaded by file path
+# (`openproject_mcp/server.py:mcp`), this module runs a second time and builds
+# a second server with the same tools.
+mcp = create_server()

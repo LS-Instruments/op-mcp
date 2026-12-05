@@ -164,8 +164,16 @@ rescheduling, cascading deletes, list defaults) goes in the server
 instructions, `openproject_mcp/instructions.py`, which every MCP client
 receives; the descriptions of the tools concerned repeat the part that applies
 to the call. Name an OpenProject version there only where an integration test
-checks it. `tests/test_instructions.py` fails if they name a tool or parameter
-that doesn't exist.
+checks it. How to plan and run a project with the tools goes in the skill,
+`plugins/op-mcp/skills/openproject-project-management/` (ENGINEERING.md,
+"Engineering practices" 6). `tests/test_instructions.py` and
+`tests/test_skill.py` fail if
+either names a tool, a parameter or a parameter's value that doesn't exist,
+with the file and line: renaming or removing a tool means updating both. Write
+full tool names with a placeholder prefix (`mcp__<server>__create_project`),
+never a client's own (`mcp__openproject__...`). `tests/test_skill.py` also
+checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
+`claude plugin validate --strict` on them.
 
 ## Tests
 

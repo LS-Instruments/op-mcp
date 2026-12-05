@@ -1,0 +1,93 @@
+# Advisories the audit gates accept (.github/workflows/audit.yml, #271;
+# ADR 0001, section 6).
+#
+# The gates fail on a known vulnerability in the locked dependencies or in a
+# fresh resolution of the ranges in pyproject.toml (pip-audit), and on a High
+# or Critical vulnerability with a fix in the Docker image (the image scan).
+# An advisory listed here doesn't fail them until its expiry date; from that
+# date the gates fail on the entry itself, until it is renewed with a new
+# reason or removed. scripts/accepted_advisories.py reads this file;
+# tests/test_supply_chain.py checks its format.
+#
+#   [[advisory]]
+#   id = "GHSA-xxxx-xxxx-xxxx"  # as the gate reports it (PYSEC-, GHSA-, CVE-)
+#   package = "name"            # the affected package
+#   scope = ["python"]          # "python" (pip-audit), "image" (image scan), or both
+#   reason = "why it is accepted, and what ends it"
+#   expires = 2027-03-01        # a date
+#
+
+# The first scan (2026-12-05) of python:3.14.10-slim-trixie: Debian has fixed
+# these in openssl 3.5.10-1~deb13u1, the image still has 3.5.9-1~deb13u1; and
+# CPython fixes CVE-2026-119170 in 3.14.11, not released yet. Dependabot moves
+# the base image when a fixed one is published.
+
+[[advisory]]
+id = "CVE-2026-84786"
+package = "openssl"
+scope = ["image"]
+reason = "Fixed in Debian's openssl 3.5.10-1~deb13u1, not yet in python:3.14.10-slim-trixie (3.5.9-1~deb13u1). Ends with a base image that has the fix."
+expires = 2026-12-19
+
+[[advisory]]
+id = "CVE-2026-88823"
+package = "openssl"
+scope = ["image"]
+reason = "Fixed in Debian's openssl 3.5.10-1~deb13u1, not yet in python:3.14.10-slim-trixie (3.5.9-1~deb13u1). Ends with a base image that has the fix."
+expires = 2026-12-19
+
+[[advisory]]
+id = "CVE-2026-95691"
+package = "openssl"
+scope = ["image"]
+reason = "Fixed in Debian's openssl 3.5.10-1~deb13u1, not yet in python:3.14.10-slim-trixie (3.5.9-1~deb13u1). Ends with a base image that has the fix."
+expires = 2026-12-19
+
+[[advisory]]
+id = "CVE-2026-95692"
+package = "openssl"
+scope = ["image"]
+reason = "Fixed in Debian's openssl 3.5.10-1~deb13u1, not yet in python:3.14.10-slim-trixie (3.5.9-1~deb13u1). Ends with a base image that has the fix."
+expires = 2026-12-19
+
+[[advisory]]
+id = "CVE-2026-107493"
+package = "openssl"
+scope = ["image"]
+reason = "Fixed in Debian's openssl 3.5.10-1~deb13u1, not yet in python:3.14.10-slim-trixie (3.5.9-1~deb13u1). Ends with a base image that has the fix."
+expires = 2026-12-19
+
+[[advisory]]
+id = "CVE-2026-107494"
+package = "openssl"
+scope = ["image"]
+reason = "Fixed in Debian's openssl 3.5.10-1~deb13u1, not yet in python:3.14.10-slim-trixie (3.5.9-1~deb13u1). Ends with a base image that has the fix."
+expires = 2026-12-19
+
+[[advisory]]
+id = "CVE-2026-107496"
+package = "openssl"
+scope = ["image"]
+reason = "Fixed in Debian's openssl 3.5.10-1~deb13u1, not yet in python:3.14.10-slim-trixie (3.5.9-1~deb13u1). Ends with a base image that has the fix."
+expires = 2026-12-19
+
+[[advisory]]
+id = "CVE-2026-121482"
+package = "openssl"
+scope = ["image"]
+reason = "Fixed in Debian's openssl 3.5.10-1~deb13u1, not yet in python:3.14.10-slim-trixie (3.5.9-1~deb13u1). Ends with a base image that has the fix."
+expires = 2026-12-19
+
+[[advisory]]
+id = "CVE-2026-124709"
+package = "openssl"
+scope = ["image"]
+reason = "Fixed in Debian's openssl 3.5.10-1~deb13u1, not yet in python:3.14.10-slim-trixie (3.5.9-1~deb13u1). Ends with a base image that has the fix."
+expires = 2026-12-19
+
+[[advisory]]
+id = "CVE-2026-119170"
+package = "python"
+scope = ["image"]
+reason = "Fixed in CPython 3.14.11, which is not released yet (3.14.10 is the newest). Ends with the python:3.14.11-slim-trixie image."
+expires = 2026-12-19

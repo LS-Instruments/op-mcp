@@ -1,0 +1,200 @@
+name: Audit
+
+# The supply-chain gates (#271; ADR 0001, section 6). Each job fails on what
+# it finds:
+#
+# - Accepted advisories: .github/accepted-advisories.toml is well formed and
+#   none of its entries has expired;
+# - Python dependencies: pip-audit on the locked runtime dependencies
+#   (uv.lock, as the image and `uv sync` install them) and on a fresh
+#   resolution of pyproject.toml's ranges (what `uvx op-mcp` installs today),
+#   failing on any known vulnerability;
+# - Docker image: Grype on the image as built here, failing on a High or
+#   Critical vulnerability that has a fix (OS packages and the venv's Python
+#   packages);
+# - Workflows: zizmor's findings in the workflows, .github/dependabot.yml and
+#   .pre-commit-config.yaml.
+#
+# An advisory accepted in .github/accepted-advisories.toml, with a reason and
+# an expiry date, doesn't fail pip-audit or Grype until it expires.
+#
+# Runs on pull requests that change the dependencies, the image or the
+# workflows; in the release build before anything is published (release.yml
+# calls it); nightly, because advisories appear without a change here; and on
+# demand. A failed nightly run opens an issue, or comments on the open one.
+#
+# pip-audit and zizmor are the versions uv.lock holds for the `audit`
+# dependency group in pyproject.toml, so Dependabot's lock refresh updates
+# them.
+
+on:
+  pull_request:
+    paths:
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/**"
+      - ".github/dependabot.yml"
+      - ".github/plugin-validator/**"
+      - ".pre-commit-config.yaml"
+      - ".github/accepted-advisories.toml"
+      - "scripts/accepted_advisories.py"
+  schedule:
+    - cron: "29 4 * * *"  # nightly, 04:29 UTC
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A superseded pull request run is cancelled; every other run, the release's
+# included, has its own group.
+concurrency:
+  group: audit-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  accepted:
+    name: Accepted advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: None expired
+        run: uv run --no-project scripts/accepted_advisories.py check
+
+  python:
+    name: Python dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      # Runtime dependencies only (no dev extra), with their hashes, so
+      # pip-audit checks exactly these files without installing anything.
+      # pip-audit evaluates their environment markers on this runner, so it
+      # audits what Linux (and the image) installs. --strict: a package it
+      # can't audit is a failure too.
+      - name: The locked and the fresh dependencies
+        run: |
+          python=$(tr -d '[:space:]' < .python-version)
+          uv export --frozen --no-dev --no-emit-project --format requirements.txt \
+            -o "$RUNNER_TEMP/locked.txt"
+          uv pip compile --python "$python" --universal --resolution highest \
+            --generate-hashes pyproject.toml -o "$RUNNER_TEMP/fresh.txt"
+
+      - name: pip-audit
+        run: |
+          mapfile -t accepted < <(uv run --no-project scripts/accepted_advisories.py pip-audit-args)
+          status=0
+          for which in locked fresh; do
+            echo "::group::pip-audit: $which"
+            uv run --frozen --only-group audit pip-audit -r "$RUNNER_TEMP/$which.txt" \
+              --require-hashes --disable-pip --strict --progress-spinner off \
+              --desc on --aliases on "${accepted[@]}" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3.12.0
+
+      # Built from scratch, as released; loaded for the scan, never pushed.
+      - name: Build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6.19.2
+        with:
+          context: .
+          load: true
+          tags: op-mcp:audit
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: Accepted advisories for Grype
+        run: uv run --no-project scripts/accepted_advisories.py grype-config > "$RUNNER_TEMP/grype.yaml"
+
+      - name: Scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6  # v7.4.3
+        with:
+          image: op-mcp:audit
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+          config: ${{ runner.temp }}/grype.yaml
+
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      # The token lets zizmor's online audits look up the pinned actions
+      # (impostor commits, known-vulnerable versions).
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --frozen --only-group audit zizmor --format github .
+
+  report:
+    name: Open an issue
+    needs: [accepted, python, image, workflows]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          title="Nightly audit failed"
+          failed=$(jq -r 'to_entries[] | select(.value.result == "failure") | "- " + .key' <<<"$RESULTS")
+          body=$(printf 'The nightly audit on main failed: %s\n\nFailed jobs:\n%s\n\nFix the cause, or accept the advisory in .github/accepted-advisories.toml with a reason and an expiry date.\n' "$RUN" "$failed")
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | first | .number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body" --label area:distribution
+          fi

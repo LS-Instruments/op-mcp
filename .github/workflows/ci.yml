@@ -18,10 +18,12 @@ jobs:
     name: Lint and type check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
       # No python-version: uv reads .python-version (the one supported Python).
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: true
 
@@ -45,9 +47,11 @@ jobs:
     name: Unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: true
 
@@ -66,7 +70,7 @@ jobs:
           --cov-report=xml
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: coverage-xml
           path: coverage.xml
@@ -76,13 +80,15 @@ jobs:
     name: Docker image
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3.12.0
 
       # The image as users build it, loaded into the runner's Docker for the checks.
       - name: Build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6.19.2
         with:
           context: .
           load: true
@@ -91,9 +97,10 @@ jobs:
           cache-to: type=gha,mode=max
 
       # No python-version: uv reads .python-version (the one supported Python).
-      - uses: astral-sh/setup-uv@v6
+      # No cache in a job that builds the image (zizmor: cache-poisoning).
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
-          enable-cache: true
+          enable-cache: false
 
       - name: Install dependencies
         run: uv sync --locked --extra dev
@@ -105,23 +112,31 @@ jobs:
         run: uv run pytest tests/test_docker_image.py -v
 
   # The marketplace and the plugin as Claude Code reads them (#186), with the
-  # validator of a pinned Claude Code: it needs no account or API key.
+  # validator of a pinned Claude Code: it needs no account or API key. The pin
+  # is .github/plugin-validator/package.json (and its lockfile), which
+  # Dependabot updates (#271).
   # tests/test_skill.py checks the rest (the skills' tool names, frontmatter).
   plugin:
     name: Claude plugin
     runs-on: ubuntu-latest
     env:
-      CLAUDE_CODE: "@anthropic-ai/claude-code@2.1.311"
       DISABLE_AUTOUPDATER: "1"
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
         with:
           node-version: 22
 
+      - name: Install the pinned Claude Code
+        run: npm ci --prefix .github/plugin-validator --no-audit --no-fund
+
       - name: Validate the marketplace and the plugin
         run: |
-          npx --yes "$CLAUDE_CODE" plugin validate --strict .
-          npx --yes "$CLAUDE_CODE" plugin validate --strict plugins/op-mcp
+          claude=.github/plugin-validator/node_modules/.bin/claude
+          "$claude" --version
+          "$claude" plugin validate --strict .
+          "$claude" plugin validate --strict plugins/op-mcp

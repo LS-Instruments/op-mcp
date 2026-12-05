@@ -9,15 +9,15 @@
 # Clients connect to http://<host>:8000/mcp with "Authorization: Bearer key1".
 # GET /health is the liveness probe (no key needed). See README.md, "Docker".
 
-# Python and uv are pinned; the dependencies come from uv.lock. The Python
-# minor version is the one in .python-version (tests/test_python_version.py).
-ARG PYTHON_IMAGE=python:3.14.10-slim-trixie
-ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.24
-
-FROM ${UV_IMAGE} AS uv
+# Python and uv are pinned by tag and digest, written out on every FROM line
+# so that Dependabot can update them (it doesn't read ARGs); the dependencies
+# come from uv.lock. The Python minor version is the one in .python-version
+# (tests/test_python_version.py), and both python lines name the same image
+# (tests/test_supply_chain.py).
+FROM ghcr.io/astral-sh/uv:0.11.24@sha256:99ea34acedc870ba4ad11a1f540a1c04267c9f30aadc465a94406f52dfda2c36 AS uv
 
 # --- build: resolve the locked dependencies and install the package into a venv
-FROM ${PYTHON_IMAGE} AS build
+FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/op-mcp \
     UV_PYTHON_DOWNLOADS=never \
@@ -36,7 +36,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
 # --- runtime: the venv and a non-root user, nothing else
-FROM ${PYTHON_IMAGE}
+FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 LABEL org.opencontainers.image.title="op-mcp" \
       org.opencontainers.image.description="OpenProject MCP server (HTTP transport)" \
       org.opencontainers.image.source="https://github.com/LS-Instruments/op-mcp" \

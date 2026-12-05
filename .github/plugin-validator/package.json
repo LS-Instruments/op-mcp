@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "The Claude Code whose validator checks the marketplace and the plugin in CI (ci.yml, job plugin). Pinned here so that Dependabot updates it (#271).",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.311"
+  }
+}

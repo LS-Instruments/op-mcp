@@ -49,12 +49,17 @@ def test_readme_launch_commands_use_the_supported_python():
 
 
 def test_docker_image_uses_the_supported_python():
+    """Every python base image is python:X.Y.Z-slim-<debian>@sha256:<digest>
+    (#271: pinned by digest), on the supported X.Y."""
     dockerfile = _read(ROOT / "Dockerfile")
-    match = re.search(
-        r"^ARG PYTHON_IMAGE=python:(\d+\.\d+)\.\d+-slim-\w+$", dockerfile, re.M
-    )
-    assert match, "PYTHON_IMAGE should pin a python:X.Y.Z-slim-<debian> image"
-    assert match.group(1) == PYTHON
+    images = re.findall(r"^FROM (python:\S+)", dockerfile, re.M)
+    assert images, "the image should be built FROM a python image"
+    for image in images:
+        match = re.fullmatch(
+            r"python:(\d+\.\d+)\.\d+-slim-\w+@sha256:[0-9a-f]{64}", image
+        )
+        assert match, f"{image} should be python:X.Y.Z-slim-<debian>@sha256:<digest>"
+        assert match.group(1) == PYTHON
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda path: path.name)

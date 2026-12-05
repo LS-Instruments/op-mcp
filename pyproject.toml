@@ -108,4 +108,4 @@ testpaths = ["tests"]
 # Code that uses an API fastmcp deprecated fails, here and in CI, before the
 # release that removes it (#276). Only pytest can make it an error: fastmcp's
 # __init__ resets its warning filter, so `python -W error::...` has no effect.
-filterwarnings = ["error::fastmcp._warnings.FastMCPDeprecationWarning"]
+filterwarnings = ["error::fastmcp.FastMCPDeprecationWarning"]

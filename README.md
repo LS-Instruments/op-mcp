@@ -264,7 +264,7 @@ The server also sends every MCP client short **instructions** on how OpenProject
 
 ### Claude plugin and skill
 
-op-mcp comes with a Claude skill, **[openproject-project-management](https://github.com/LS-Instruments/op-mcp/tree/main/plugins/op-mcp/skills/openproject-project-management)**: a working method for managing projects through these tools. It proposes changes before writing them and verifies them after, creates work in the order that keeps dates right, re-runs a plan without duplicates, lists everything a delete takes with it before asking, and builds status reports. Each release of the skill matches the tools of the same op-mcp release.
+From 1.1.0 on, op-mcp comes with a Claude skill, **[openproject-project-management](https://github.com/LS-Instruments/op-mcp/tree/main/plugins/op-mcp/skills/openproject-project-management)**: a working method for managing projects through these tools. It proposes changes before writing them and verifies them after, creates work in the order that keeps dates right, re-runs a plan without duplicates, lists everything a delete takes with it before asking, and builds status reports. Each release of the skill matches the tools of the same op-mcp release.
 
 **Claude Code: the plugin** installs the skill and the MCP server together. It needs [uv](https://docs.astral.sh/uv/) on your `PATH`, because it runs the server with `uvx`, at the op-mcp version of the plugin.
 
@@ -278,6 +278,7 @@ Or, in a Claude Code session, run `/plugin marketplace add LS-Instruments/op-mcp
 
 - If you added op-mcp by hand before (`claude mcp add ... openproject`), remove it with `claude mcp remove openproject`, or every tool appears twice.
 - With the plugin, the tools are named `mcp__plugin_op-mcp_openproject__<tool>` instead of `mcp__openproject__<tool>`. Update any permission rules that name them.
+- Skills uploaded to claude.ai also appear in Claude Code. If you have uploaded the zip below, delete it there, or Claude Code has two copies of the skill, which can be of different versions.
 - **Updates** aren't automatic for this marketplace unless you turn them on (`/plugin` → Marketplaces). To update by hand: `claude plugin marketplace update op-mcp`, then `claude plugin update op-mcp@op-mcp`.
 
 **claude.ai: the skill alone.** Download [`openproject-project-management.zip`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/openproject-project-management.zip) from the latest release, then in claude.ai go to Customize → Skills → **+** → Create skill → Upload a skill. Skills need code execution to be turned on. The skill works only where the chat can also use op-mcp's tools. To update it, delete the skill and upload the new zip.

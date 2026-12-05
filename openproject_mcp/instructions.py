@@ -34,7 +34,8 @@ list_work_package_relations print From and To lines: take the direction \
 from them.
 - A new predecessor switches its successor to automatic scheduling and moves \
 it after the predecessor, even when the successor had dates and was scheduled \
-manually. Work packages further down the chain can move too.
+manually. Work packages further down the chain can move too. A successor \
+without dates gets a start date but no due date.
 - update_work_package(schedule_manually=true) pins a work package's dates, \
 but a predecessor added later switches it back to automatic. Set it after \
 adding the relations.
@@ -56,20 +57,21 @@ Deleting
 - delete_work_package also deletes the work package's descendants, their \
 relations and the time logged on them. From OpenProject 17.7 on, descendants \
 in projects where the API key may not delete work packages are kept, without \
-their parent; before 17.7 they are deleted too, even those the key can't \
-see. Nothing deleted through these tools can be restored.
+their parent. Nothing deleted through these tools can be restored.
 
 Lists
 - list_work_packages, search_work_packages and list_backlog_work_packages \
 show only open work packages unless active_only=false. In \
-list_work_packages, status_ids and overdue_only replace active_only. \
+list_work_packages, status_ids replaces active_only, and overdue_only lists \
+open work only, whatever active_only says. \
 list_sprint_work_packages shows open and closed work by default. \
 list_projects hides archived projects unless active_only=false.
 - list_work_packages, search_work_packages, list_work_package_children, \
 list_sprints and list_news return a page at a time: pass offset for the \
 next one. list_sprint_work_packages and list_backlog_work_packages return \
-only the first page (up to 100). list_projects returns every project, not a \
-page.
+only the first page (up to 100). list_projects returns every project in \
+one answer, and says if a safety limit cut the list. The other list tools \
+take no offset.
 
 Answers
 - Write tools report what OpenProject did that wasn't asked for: fields it \

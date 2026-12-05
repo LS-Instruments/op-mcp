@@ -6,9 +6,10 @@ name: Next Python canary
 #
 # - wheels: resolve op-mcp's dependencies as a fresh `uvx op-mcp` would (the
 #   newest versions pyproject.toml allows), then require a ready-made wheel
-#   for every resolved package on Windows x64, macOS arm64 and x64, Linux x64
-#   and arm64. A resolve with --only-binary alone isn't enough: it falls back
-#   to old versions that have wheels, which users wouldn't get;
+#   for every resolved package on Windows x64, macOS arm64, Linux x64 and
+#   arm64 (Intel Macs aren't supported: #230, ADR 0001 decision 6). A
+#   resolve with --only-binary alone isn't enough: it falls back to old
+#   versions that have wheels, which users wouldn't get;
 # - unit tests on that Python, in a throwaway environment with those newest
 #   dependencies (not uv.lock's: its pins are chosen for the supported Python,
 #   and moving means refreshing it).
@@ -65,7 +66,7 @@ jobs:
             echo "| Platform | Result |"
             echo "|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          for platform in x86_64-pc-windows-msvc aarch64-apple-darwin x86_64-apple-darwin \
+          for platform in x86_64-pc-windows-msvc aarch64-apple-darwin \
                           x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
             echo "::group::$platform"
             if ! uv pip compile pyproject.toml --python-version "$NEXT" --python-platform "$platform" \

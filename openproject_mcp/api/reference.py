@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from openproject_mcp.api.transport import Transport, normalize_collection
+from openproject_mcp.api.types import ProjectScope
 
 logger = logging.getLogger(__name__)
 
@@ -11,17 +12,25 @@ logger = logging.getLogger(__name__)
 class ReferenceDataGateway(Transport):
     """Reference data: work package types, statuses, priorities."""
 
-    async def get_types(self, project_id: int | None = None) -> dict[str, Any]:
+    async def get_types(
+        self, project_id: int | None = None, scope: ProjectScope = "projects"
+    ) -> dict[str, Any]:
         """
         Retrieve available work package types.
 
         Args:
             project_id: Optional project ID to filter types by
+            scope: The path prefix for project_id (compat.project_scope)
 
         Returns:
             Dict: API response containing types
         """
-        endpoint = f"/projects/{project_id}/types" if project_id else "/types"
+        if project_id and scope == "workspaces":
+            endpoint = f"/workspaces/{project_id}/types"
+        elif project_id:
+            endpoint = f"/projects/{project_id}/types"
+        else:
+            endpoint = "/types"
 
         result = await self._request("GET", endpoint)
 

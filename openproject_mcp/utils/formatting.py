@@ -85,9 +85,36 @@ def scheduling_mode(wp: Mapping[str, Any]) -> str | None:
     return "automatic (its dates follow its predecessors and children)"
 
 
+# OpenProject 17+ has three kinds of workspace, all listed by /projects and
+# read through /projects/{id} (#270). Each has its own _type and self href.
+WORKSPACE_KINDS = {"Project": "project", "Program": "program", "Portfolio": "portfolio"}
+
+
+def workspace_kind_of_href(href: str | None) -> str:
+    """ "portfolio" or "program" for a link to one ("/api/v3/portfolios/5"), else "project"."""
+    for kind in ("portfolio", "program"):
+        if f"/api/v3/{kind}s/" in (href or ""):
+            return kind
+    return "project"
+
+
+def workspace_kind(project: Mapping[str, Any]) -> str:
+    """ "project", "program" or "portfolio"; always "project" before OpenProject 17."""
+    kind = WORKSPACE_KINDS.get(str(project.get("_type")))
+    if kind:
+        return kind
+    self_link = (project.get("_links") or {}).get("self") or {}
+    return workspace_kind_of_href(self_link.get("href"))
+
+
 def format_project_label(project: Mapping[str, Any]) -> str:
-    """One-line project label: bold name plus ID and identifier."""
-    label = f"**{project.get('name', 'Unnamed')}** (ID: {project.get('id')}"
+    """One-line project label: bold name plus ID and identifier, and the kind
+    of workspace if it isn't a project (a portfolio or program, 17+)."""
+    kind = workspace_kind(project)
+    label = f"**{project.get('name', 'Unnamed')}** ("
+    if kind != "project":
+        label += f"{kind}, "
+    label += f"ID: {project.get('id')}"
     if project.get("identifier"):
         label += f", identifier: {project['identifier']}"
     return label + ")"

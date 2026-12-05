@@ -39,7 +39,7 @@ class _FakeClient:
     async def get_statuses(self):
         return hal.collection(hal.STATUSES)
 
-    async def get_types(self, project_id=None):
+    async def get_types(self, project_id=None, scope="projects"):
         return hal.collection(hal.TYPES)
 
     async def get_priorities(self):
@@ -51,7 +51,7 @@ class _FakeClient:
     async def get_time_entries(self, filters=None):
         return hal.collection(hal.TIME_ENTRIES)
 
-    async def get_versions(self, project_id=None):
+    async def get_versions(self, project_id=None, scope="projects"):
         return hal.collection(hal.VERSIONS)
 
 

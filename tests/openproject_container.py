@@ -148,6 +148,28 @@ class OpenProjectInstance:
                 f"{result.stdout[-300:]} {result.stderr[-300:]}"
             )
 
+    def make_workspace(self, project_id: int, kind: str) -> None:
+        """Turn a project into a portfolio or program (OpenProject 17+, #270).
+
+        The API can't create either, and the web form needs an Enterprise
+        token, so this writes the database inside the container.
+        """
+        if not self.container:
+            raise OpenProjectHarnessError("making a workspace needs the container")
+        if kind not in ("portfolio", "program"):
+            raise ValueError(f"not a workspace kind: {kind!r}")
+        ruby = (
+            f"n = Project.where(id: {int(project_id)}).update_all("
+            f'workspace_type: "{kind}"); '
+            'puts "CHANGED=#{n}"'
+        )
+        result = rails_runner(self.container, ruby)
+        if "CHANGED=1" not in result.stdout:
+            raise OpenProjectHarnessError(
+                f"could not make project {project_id} a {kind}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+
     def cleanup(self) -> None:
         """Delete the projects this harness created (deletion runs as a background job)."""
         for project_id in reversed(self._created_projects):

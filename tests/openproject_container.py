@@ -31,7 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-DEFAULT_IMAGE = "openproject/openproject:17.9.8"
+DEFAULT_IMAGE = "openproject/openproject:18.0.1"
 LABEL = "op-mcp-test=1"
 # supervisord restarts crashing processes; more exits than this means a crash loop.
 MAX_PROCESS_EXITS = 5

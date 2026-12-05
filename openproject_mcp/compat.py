@@ -30,8 +30,8 @@ from openproject_mcp.client import NotFound, OpenProjectAPIError, ValidationErro
 
 # Supported range (docs/versioning.md): the last four majors, rolling. Keep in step
 # with the matrix in .github/workflows/integration.yml (a unit test checks).
-OLDEST_SUPPORTED_MAJOR = 14
-NEWEST_TESTED_MAJOR = 17
+OLDEST_SUPPORTED_MAJOR = 15
+NEWEST_TESTED_MAJOR = 18
 
 # Features newer than the oldest supported version:
 # feature -> (minimum version, label, endpoint that proves the server offers it).

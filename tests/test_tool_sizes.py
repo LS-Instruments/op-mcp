@@ -144,7 +144,23 @@ def test_instructions_over_the_cutoff_are_flagged():
     assert "**4 over**" in tool_sizes.to_markdown(report)
 
 
-async def test_the_report_never_uses_the_openproject_client():
+@BOTH
+async def test_the_report_never_uses_the_openproject_client(era, monkeypatch):
+    """Any attribute of the stand-in client is recorded, even one whose
+    RuntimeError the server would catch."""
+    used: list[str] = []
+
+    def record(self, name):
+        used.append(name)
+        raise RuntimeError(f"tool_sizes used the OpenProject client (.{name})")
+
+    monkeypatch.setattr(tool_sizes._NoClient, "__getattr__", record)
+    report = await tool_sizes.measure(era)
+    assert report.tools
+    assert used == []
+
+
+async def test_the_stand_in_client_raises_if_used():
     await tool_sizes._NoClient().aclose()
     with pytest.raises(RuntimeError, match="OpenProject client"):
         tool_sizes._NoClient().get_project  # noqa: B018

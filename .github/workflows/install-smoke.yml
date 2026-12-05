@@ -100,8 +100,12 @@ jobs:
       - name: op-mcp from PyPI
         id: pypi
         # Step level, not job level: a job with continue-on-error still shows
-        # a failed check. uv-default is informational (see the top).
-        continue-on-error: ${{ matrix.python == 'uv-default' }}
+        # a failed check. uv-default is informational (see the top). So is
+        # this step on a pull request: what it installs is already published,
+        # and a pull request can't change it, so its failure mustn't block the
+        # pull request that fixes it ("Clean install result" is required,
+        # #272). The nightly run still fails on it.
+        continue-on-error: ${{ matrix.python == 'uv-default' || github.event_name == 'pull_request' }}
         working-directory: ${{ runner.temp }}
         env:
           PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
@@ -148,10 +152,15 @@ jobs:
       # conclusion 'success', so failure() alone misses the uv-default ones.
       - name: Report a failure
         if: failure() || steps.pypi.outcome == 'failure' || steps.pr.outcome == 'failure'
+        env:
+          PYPI: ${{ steps.pypi.outcome }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "- $RUNNER_OS, $MODE: **failed**, see the log" >> "$GITHUB_STEP_SUMMARY"
           if [ "$MODE" = uv-default ]; then
             echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp without --python fails (informational; the README pins the Python)."
+          elif [ "$PYPI" = failure ] && [ "$EVENT" = pull_request ]; then
+            echo "::warning title=The newest op-mcp on PyPI no longer installs::On $RUNNER_OS, the published op-mcp fails to install or start; only a new release fixes it (this pull request's wheel is checked separately)."
           fi
 
   # The required check: fails if a job above failed or was cancelled; passes

@@ -60,13 +60,23 @@ def test_a_required_check_is_one_job_that_always_reports(context: str):
     triggers = workflow["on"]
     assert "pull_request" in triggers, f"{path.name} doesn't run on pull requests"
     pull_request = triggers["pull_request"] or {}
-    assert not {"paths", "paths-ignore", "branches"} & set(pull_request), (
-        f"{path.name} doesn't start on every pull request"
-    )
+    assert not {"paths", "paths-ignore", "branches", "branches-ignore", "types"} & set(
+        pull_request
+    ), f"{path.name} doesn't start on every pull request"
     # A job skipped because a job it needs failed would count as passing.
     expected = "always()" if "needs" in job else None
     assert job.get("if") == expected, f"{context!r} can be skipped without reporting"
     assert "strategy" not in job, f"{context!r} is a matrix job"
+
+
+@pytest.mark.parametrize("context", [c for c in REQUIRED if c.endswith(" result")])
+def test_a_result_job_needs_every_job_of_its_workflow(context: str):
+    """A gated job left out of the result job's needs could fail while the
+    required check stays green."""
+    path, workflow, job = _jobs_named(context)[0]
+    others = {name for name, other in workflow["jobs"].items() if other is not job}
+    others -= {"report"}  # audit.yml's nightly issue: runs after the result
+    assert set(job["needs"]) == others, path.name
 
 
 def test_required_checks_come_from_github_actions():

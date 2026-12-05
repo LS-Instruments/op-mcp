@@ -557,9 +557,9 @@ their merge commits carried the pull request title.
 
 ## Repository settings
 
-ADR 0001 (section 6, item 5) sets how the repository is hardened (#272). A
-repository admin keeps these settings; change them only with a pull request
-that updates this list (and, for the rulesets, the files).
+ADR 0001 (section 6, item 5) sets how the repository is hardened (#272).
+These are the settings as configured; a repository admin changes them, and
+this list (and, for the rulesets, the files) should say what they are.
 
 - **Rulesets,** defined in `.github/rulesets/` and applied with `gh api`
   (`tests/test_rulesets.py` checks them against the workflows):
@@ -570,7 +570,7 @@ that updates this list (and, for the rulesets, the files).
     start on every pull request and skip their real jobs when nothing they
     are about changed (`changes.yml`), so their result job always reports.
     Renaming a required job means changing the ruleset in the same pull
-    request. Nobody bypasses it.
+    request. Its bypass list is empty.
   - `release-tags.json`: a `v*` tag can be created (release-please does it
     with the workflow token) but never moved or deleted.
   - `release-branch.json`: the `release` branch can't be deleted and only

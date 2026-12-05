@@ -81,11 +81,10 @@ def test_missing_settings_stop_with_one_readable_line(
     assert runs == []
 
 
-@pytest.mark.parametrize("transport", ["http", "sse"])
-def test_network_transports_refuse_to_run_without_keys(runs, clean_env, transport):
-    """The authentication from #24 still applies to every network transport."""
+def test_http_refuses_to_run_without_keys(runs, clean_env):
+    """The authentication from #24 applies to the network transport."""
     with pytest.raises(SystemExit) as caught:
-        cli.main(["--transport", transport])
+        cli.main(["--transport", "http"])
     assert "Refusing to start without authentication" in str(caught.value)
     assert runs == []
 
@@ -114,18 +113,21 @@ def test_http_host_and_port_from_the_environment_and_arguments(
     ]
 
 
-def test_sse_passes_only_what_was_asked_for(runs, clean_env, monkeypatch, capsys):
+def test_sse_is_refused_with_what_replaced_it(runs, clean_env, capsys):
+    """Removed in 2.0 (#281): the error names --transport http and its URL."""
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--transport", "sse"])
+    assert caught.value.code == 2
+    error = capsys.readouterr().err
+    assert "sse was removed in op-mcp 2.0" in error
+    assert "--transport http" in error and "/mcp" in error
+    assert runs == []
+
+
+def test_http_startup_line_names_the_address(runs, clean_env, monkeypatch, capsys):
     monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
-    cli.main(["--transport", "sse"])
-    cli.main(["--transport", "sse", "--port", "9200"])
-    assert runs == [
-        {"transport": "sse"},
-        {"transport": "sse", "port": 9200},
-    ]
-    # The startup line names the address FastMCP will really use.
-    banners = capsys.readouterr().err
-    assert "(sse) on 127.0.0.1:8000;" in banners
-    assert "(sse) on 127.0.0.1:9200;" in banners
+    cli.main(["--transport", "http", "--host", "127.0.0.1", "--port", "9200"])
+    assert "(http) on 127.0.0.1:9200;" in capsys.readouterr().err
 
 
 def test_env_file_in_the_current_directory_is_read(runs, clean_env, monkeypatch):
@@ -171,9 +173,9 @@ def test_old_entry_scripts_are_gone():
 
 
 def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
-    """`fastmcp run|dev|inspect openproject_mcp/server.py:mcp` and FastMCP
-    Cloud load the file by path, as a second module: it must still serve the
-    instance the tools are registered on."""
+    """Some runners load the entry point by file path
+    (`openproject_mcp/server.py:mcp`), as a second module: it must still serve
+    the instance the tools are registered on, not an empty server."""
     probe = (
         "import asyncio, importlib.util, sys\n"
         "spec = importlib.util.spec_from_file_location('loaded_by_path', sys.argv[1])\n"

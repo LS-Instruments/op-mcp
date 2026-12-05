@@ -1,8 +1,8 @@
-"""API-key authentication on the network transports (issues #24, #133).
+"""API-key authentication on the network transport (issues #24, #133).
 
 The check is part of the server object, so these tests serve the real FastMCP
-apps exactly as `fastmcp run`, FastMCP Cloud or `mcp.http_app()` would: no
-extra middleware. Network-free.
+app built from it, with no extra middleware, as op-mcp and any code serving
+`openproject_mcp.server:mcp` do. Network-free.
 """
 
 import logging
@@ -160,9 +160,9 @@ def test_rejecting_everything_says_why_when_served(configure, caplog):
     assert "rejects every request" in caplog.text
 
 
-def test_keys_in_dotenv_apply_when_loaded_like_fastmcp_run(tmp_path):
-    """`fastmcp run openproject_mcp/server.py:mcp` from a directory with a
-    .env: MCP_API_KEYS comes from that file, like OPENPROJECT_*."""
+def test_keys_in_dotenv_apply_when_the_entry_point_is_loaded_by_path(tmp_path):
+    """The entry point loaded as `openproject_mcp/server.py:mcp` from a
+    directory with a .env: MCP_API_KEYS comes from that file, like OPENPROJECT_*."""
     (tmp_path / ".env").write_text(
         "OPENPROJECT_URL=https://op.example\nOPENPROJECT_API_KEY=k\n"
         "MCP_API_KEYS=dotenv-key:Dora\n"
@@ -186,36 +186,6 @@ def test_keys_in_dotenv_apply_when_loaded_like_fastmcp_run(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "APIKeyVerifier {'dotenv-key': 'Dora'}"
-
-
-@pytest.mark.parametrize(
-    ("headers", "authenticated"),
-    [({"X-API-Key": "alice-key"}, True), ({"X-API-Key": "wrong"}, False)],
-)
-def test_sse_app_checks_x_api_key_alone(configure, headers, authenticated):
-    """The X-API-Key step also runs in front of the SSE endpoints (#262).
-
-    A POST to the message endpoint, not a GET of the event stream: the stream
-    never ends, and closing it hangs some starlette versions' test client.
-    Past authentication, the unknown session is refused with 400 or 404.
-    """
-    configure("alice-key:Alice")
-    with TestClient(mcp.http_app(transport="sse")) as client:
-        response = client.post(
-            "/messages/?session_id=0123456789abcdef0123456789abcdef",
-            json=INITIALIZE,
-            headers=headers,
-        )
-    expected = {400, 404} if authenticated else {401}
-    assert response.status_code in expected, response.text
-
-
-def test_sse_app_is_protected_too(configure):
-    configure("alice-key:Alice")
-    app = mcp.http_app(transport="sse")
-    client = TestClient(app)
-    assert client.get("/sse").status_code == 401
-    assert client.post("/messages/?session_id=x", json=INITIALIZE).status_code == 401
 
 
 def test_no_keys_means_every_request_is_rejected(configure):

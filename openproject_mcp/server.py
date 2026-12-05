@@ -28,7 +28,8 @@ from openproject_mcp.version import __version__
 
 # The settings file into the environment (real variables win), for the
 # variables read outside Settings (MCP_API_KEYS, LOG_LEVEL...) when the server
-# is imported by something other than op-mcp (`fastmcp run`, FastMCP Cloud).
+# object is served by something other than op-mcp (the entry point
+# `openproject_mcp.server:mcp`, #281).
 load_env_file_into_environ()
 
 # Configure logging (LOG_LEVEL from the environment here; the .env value is
@@ -104,7 +105,7 @@ mcp = FastMCP(
     # OpenProject's behaviour across tools, for every MCP client (#183).
     instructions=INSTRUCTIONS,
     lifespan=_lifespan,
-    # Client keys on the HTTP/SSE endpoints, whoever runs the server (#133).
+    # Client keys on the HTTP endpoints, whoever serves the object (#133).
     auth=server_auth(),
 )
 
@@ -132,7 +133,7 @@ mcp.tool = _tool_with_full_description  # type: ignore[method-assign,assignment]
 # Arguments rejected by a tool's schema are reported as "Invalid input: ..." (#148).
 mcp.add_middleware(SchemaErrors())
 
-# GET /health on the network transports (the Docker HEALTHCHECK); see health.py.
+# GET /health on the HTTP transport (the Docker HEALTHCHECK); see health.py.
 mcp.custom_route(HEALTH_PATH, methods=["GET"], include_in_schema=False)(health)
 
 
@@ -166,9 +167,9 @@ except ImportError as e:
     logger.warning(f"⚠️  Some tool modules failed to import: {e}")
     raise
 
-# Loaded by file path rather than imported (`fastmcp run|dev|inspect
-# openproject_mcp/server.py:mcp`, FastMCP Cloud's entrypoint), this file runs
-# as a second module with its own, empty `mcp`: the tool modules above
-# register on the package's instance. Serve that one.
+# Loaded by file path rather than imported (as `openproject_mcp/server.py:mcp`,
+# the form some runners use for the entry point), this file runs as a second
+# module with its own, empty `mcp`: the tool modules above register on the
+# package's instance. Serve that one, rather than a server with no tools.
 if __name__ != "openproject_mcp.server":
     mcp = importlib.import_module("openproject_mcp.server").mcp

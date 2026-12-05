@@ -1,6 +1,6 @@
 """Attachment tools and the server's files (issue #137).
 
-Over HTTP/SSE a remote client must not read or write the server's files:
+Over HTTP a remote client must not read or write the server's files:
 paths are refused unless OP_MCP_FILES_DIR allows one directory, and then they
 stay inside it. Over stdio they are unrestricted unless that is set.
 """

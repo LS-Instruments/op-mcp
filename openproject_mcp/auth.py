@@ -1,8 +1,8 @@
-"""API-key authentication for the network transports (HTTP and SSE).
+"""API-key authentication for the network transport (HTTP).
 
 The stdio transport is a local process and needs no authentication. The HTTP
-and SSE transports expose every tool -- acting with the server's OpenProject
-API key -- to anyone who can reach the port, so they require a client key:
+transport exposes every tool -- acting with the server's OpenProject API key
+-- to anyone who can reach the port, so it requires a client key:
 
     MCP_API_KEYS=key1:Alice,key2:Bob
 
@@ -10,9 +10,9 @@ Clients send one of the keys as ``Authorization: Bearer <key>`` or as an
 ``X-API-Key: <key>`` header. Requests without a valid key get HTTP 401.
 
 The check is part of the server object (``FastMCP(auth=server_auth())``), so
-it applies however the server is run over HTTP/SSE: ``op-mcp``, ``fastmcp
-run``, FastMCP Cloud, or code that serves ``mcp.http_app()`` (#133). Only the
-MCP endpoints are protected; ``GET /health`` (health.py), the liveness probe,
+it applies however that object is served: by ``op-mcp``, the Docker image, or
+code that serves the one supported entry point, ``openproject_mcp.server:mcp``
+(#133, #281). Only the MCP endpoints are protected; ``GET /health`` (health.py), the liveness probe,
 is open and reveals nothing but "up".
 
 Which authentication applies, in this order:
@@ -20,8 +20,8 @@ Which authentication applies, in this order:
 1. MCP_API_KEYS set: the client keys.
 2. Otherwise MCP_ALLOW_UNAUTHENTICATED=1: none (local testing, or a platform
    that authenticates users in front of the server and forwards only them).
-3. Otherwise: every HTTP/SSE request is rejected, and a warning says why when
-   an HTTP/SSE app is built. ``op-mcp`` refuses to start in this case.
+3. Otherwise: every HTTP request is rejected, and a warning says why when an
+   HTTP app is built. ``op-mcp`` refuses to start in this case.
 
 FastMCP's own FASTMCP_SERVER_AUTH is no longer read (fastmcp 4 dropped it; op-mcp
 2.0 removes it, #281). So that it can't open a server that relied on it, it
@@ -187,9 +187,9 @@ class _RejectEverything(APIKeyVerifier):
         super().__init__({})
 
     def get_middleware(self) -> list[Middleware]:
-        # Called when an HTTP/SSE app is built, not for stdio.
+        # Called when an HTTP app is built, not for stdio.
         logger.warning(
-            "No %s: the HTTP/SSE server rejects every request. Set "
+            "No %s: the HTTP server rejects every request. Set "
             "%s=key1:Name1,..., or %s=1 to serve without authentication.%s",
             API_KEYS_ENV,
             API_KEYS_ENV,
@@ -229,7 +229,7 @@ def server_auth() -> AuthProvider | None:
 
 
 def require_network_auth() -> str | None:
-    """For op-mcp's network transports: which authentication applies, as a
+    """For op-mcp's HTTP transport: which authentication applies, as a
     label for the startup line ("API keys"), or None
     when unauthenticated access was explicitly allowed (logs a warning).
 

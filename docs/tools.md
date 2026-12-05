@@ -746,7 +746,7 @@ inline; binary content fails with a hint to re-run with save_path.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `attachment_id` | integer | yes |  | > 0 | Attachment ID (see list_attachments) |
-| `save_path` | string | no | `None` |  | File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside it are allowed and a relative path is relative to it; over HTTP/SSE without it, file paths are refused. Omit to get text content inline. |
+| `save_path` | string | no | `None` |  | File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. Omit to get text content inline. |
 | `max_inline_chars` | integer | no | `50000` |  | Inline text longer than this many characters is cut (with a note). Ignored when save_path is given. |
 
 ### `get_attachment`
@@ -773,7 +773,7 @@ Upload a local file as an attachment to a work package.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer | yes |  | > 0 | ID of the work package to attach the file to |
-| `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on; ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only files inside it are allowed and a relative path is relative to it; over HTTP/SSE without it, file paths are refused. |
+| `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on; ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only files inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. |
 | `file_name` | string | no | `None` |  | File name to store it under (also used to guess the content type). Omit to use the local file's name. |
 | `description` | string | no | `None` |  | Attachment description. Omit for none. |
 

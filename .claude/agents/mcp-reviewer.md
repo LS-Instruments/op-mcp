@@ -163,7 +163,7 @@ breaking change). Read the sections that apply to the change.
    - No hardcoded credentials; the API key stays in `Settings` and the
      transport headers.
    - Error text doesn't expose the API key or the request headers.
-   - The network transports (HTTP, SSE) stay behind `openproject_mcp/auth.py`.
+   - The network transport (HTTP) stays behind `openproject_mcp/auth.py`.
 
 10. **Architecture decisions** (CONTRIBUTING.md, "Architecture decisions";
     `docs/adr/`)

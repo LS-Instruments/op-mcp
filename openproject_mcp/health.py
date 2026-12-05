@@ -1,4 +1,4 @@
-"""Liveness endpoint for the network transports (issue #49).
+"""Liveness endpoint for the HTTP transport (issue #49).
 
 ``GET /health`` answers 200 while the server process is serving HTTP. It is
 what the Docker image's HEALTHCHECK calls, and it needs no client API key

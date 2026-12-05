@@ -48,8 +48,8 @@ def use_env_file(path: Path | None) -> None:
 def load_env_file_into_environ() -> None:
     """Load the settings file in use into ``os.environ`` (real variables win).
 
-    op-mcp does this through use_env_file(); this covers the server imported
-    some other way (``fastmcp run``, FastMCP Cloud), so the variables read
+    op-mcp does this through use_env_file(); this covers the server object
+    served some other way (``openproject_mcp.server:mcp``), so the variables read
     outside Settings (MCP_API_KEYS, ...) come from the same single file.
     """
     if _env_file is not None and _env_file.is_file():

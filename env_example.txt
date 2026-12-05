@@ -15,10 +15,10 @@ OPENPROJECT_PROXY=
 # Optional: Log level (DEBUG, INFO, WARNING, ERROR)
 LOG_LEVEL=INFO
 
-# HTTP/SSE only: client keys for the network transports (key:Name pairs)
+# HTTP only: client keys for the HTTP transport (key:Name pairs)
 # MCP_API_KEYS=key1:Alice,key2:Bob
 
-# Optional: 1 runs the network transports without client keys, on purpose
+# Optional: 1 runs the HTTP transport without client keys, on purpose
 # MCP_ALLOW_UNAUTHENTICATED=1
 
 # Optional: default address for --transport http
@@ -26,5 +26,5 @@ LOG_LEVEL=INFO
 # MCP_HTTP_PORT=8000
 
 # Optional: the one directory the attachment tools may read from and write to
-# over HTTP/SSE; also confines them over stdio when set
+# over HTTP; also confines them over stdio when set
 # OP_MCP_FILES_DIR=/srv/op-mcp/files

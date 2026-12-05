@@ -201,7 +201,7 @@ The two file paths behave differently by transport:
 - Over stdio (Claude Desktop, Claude Code), `~` is expanded, so
   `Download attachment 88 to ~/Downloads` works. Any path is allowed unless
   the server sets `OP_MCP_FILES_DIR`, which confines paths as below.
-- Over HTTP/SSE, `~` is not expanded and file paths are refused unless the
+- Over HTTP, `~` is not expanded and file paths are refused unless the
   server sets `OP_MCP_FILES_DIR`. Then only paths inside that directory work,
   and a relative path is relative to it.
 

@@ -3,10 +3,10 @@
 ``upload_attachment(file_path)`` reads and ``download_attachment(save_path)``
 writes files on the machine the server runs on. Over stdio that is the
 user's own machine, for their own client, so any path works (``~`` included).
-Over HTTP/SSE the caller is a remote client: it must not read the server's
+Over HTTP the caller is a remote client: it must not read the server's
 files (its .env holds the OpenProject API key) or overwrite them. So:
 
-- Over HTTP/SSE, file paths are refused unless the server sets
+- Over HTTP, file paths are refused unless the server sets
   ``OP_MCP_FILES_DIR``; then they resolve inside that directory (a relative
   path is relative to it), and nothing outside it -- no ``..``, no symlink
   pointing out -- is reachable. ``~`` is not expanded.
@@ -39,7 +39,7 @@ FILES_DIR_ENV = "OP_MCP_FILES_DIR"
 
 
 def over_network() -> bool:
-    """True while handling a tool call that came in over HTTP/SSE."""
+    """True while handling a tool call that came in over HTTP."""
     try:
         get_http_request()
     except RuntimeError:
@@ -69,7 +69,7 @@ def _candidate(user_path: str) -> tuple[Path, Path | None, bool]:
         raise failure(
             ACCESS_DENIED,
             "local file paths are disabled when the server is reached over "
-            f"HTTP/SSE; the server's operator can allow one directory with "
+            f"HTTP; the server's operator can allow one directory with "
             f"{FILES_DIR_ENV}",
         )
     path = Path(user_path) if network else Path(os.path.expanduser(user_path))
@@ -152,7 +152,7 @@ def read(path: Path) -> bytes:
 
 def shown(path: Path) -> str:
     """How to name a resolved path in a tool's answer: relative to
-    OP_MCP_FILES_DIR over HTTP/SSE (the server's layout stays private)."""
+    OP_MCP_FILES_DIR over HTTP (the server's layout stays private)."""
     base = _files_dir()
     if base is not None and over_network() and path.is_relative_to(base):
         return str(path.relative_to(base))

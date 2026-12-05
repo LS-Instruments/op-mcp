@@ -128,7 +128,7 @@ async def download_attachment(
             "name is used; an existing file is replaced. ~ is expanded over "
             "stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside "
             "it are allowed and a relative path is relative to it; over "
-            "HTTP/SSE without it, file paths are refused. Omit to get text "
+            "HTTP without it, file paths are refused. Omit to get text "
             "content inline."
         ),
     ] = None,
@@ -196,7 +196,7 @@ async def upload_attachment(
                 "Path to the file to upload, on the machine the server runs on; "
                 "~ is expanded over stdio only. If the server sets "
                 "OP_MCP_FILES_DIR, only files inside it are allowed and a "
-                "relative path is relative to it; over HTTP/SSE without it, file "
+                "relative path is relative to it; over HTTP without it, file "
                 "paths are refused."
             ),
             min_length=1,

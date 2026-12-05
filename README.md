@@ -106,10 +106,10 @@ OPENPROJECT_API_KEY=your-api-key-here
 | `OPENPROJECT_API_KEY` | Yes | API key from your OpenProject user profile | `8169846b42461e6e...` |
 | `OPENPROJECT_PROXY` | No | HTTP proxy URL if needed | `http://proxy.company.com:8080` |
 | `LOG_LEVEL` | No | Logging level (DEBUG, INFO, WARNING, ERROR) | `INFO` |
-| `MCP_API_KEYS` | HTTP/SSE only | Client keys for the network transports (see "Authentication on the network transports") | `key1:Alice,key2:Bob` |
-| `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the network transports without client keys, on purpose | `1` |
+| `MCP_API_KEYS` | HTTP only | Client keys for the HTTP transport (see "Authentication on the network transport") | `key1:Alice,key2:Bob` |
+| `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the HTTP transport without client keys, on purpose | `1` |
 | `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | No | Default address for `--transport http` | `0.0.0.0`, `8000` |
-| `OP_MCP_FILES_DIR` | No | The one directory the attachment tools may read from and write to when the server is reached over HTTP/SSE (see below); also confines them over stdio when set | `/srv/op-mcp/files` |
+| `OP_MCP_FILES_DIR` | No | The one directory the attachment tools may read from and write to when the server is reached over HTTP (see below); also confines them over stdio when set | `/srv/op-mcp/files` |
 
 Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing or invalid, the server stops right away with a message naming the variable. The API key is never written to logs or error messages.
 
@@ -128,7 +128,6 @@ Settings are read from the environment and from one file: the one `--env-file` n
 ```bash
 op-mcp                                     # stdio (default): an MCP client starts the server
 op-mcp --transport http --port 8000        # a network server, for several clients
-op-mcp --transport sse                     # the older SSE network transport
 op-mcp --env-file /path/to/settings.env    # settings from another file
 op-mcp --help
 ```
@@ -139,7 +138,7 @@ Without installing, run them through `uvx` with both versions, e.g. `uvx --pytho
 
 <!-- x-release-please-end -->
 
-**Authentication on the network transports (HTTP and SSE):** these expose every tool, acting with your OpenProject API key, to anyone who can reach the server. They therefore require client keys and refuse to start without them:
+**Authentication on the network transport (HTTP):** it exposes every tool, acting with your OpenProject API key, to anyone who can reach the server. It therefore requires client keys and refuses to start without them:
 
 ```bash
 export MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob"   # or put the line, without export, in the .env file
@@ -148,13 +147,19 @@ op-mcp --transport http
 
 Clients send one key as `Authorization: Bearer <key>` (or `X-API-Key: <key>`); anything else gets HTTP 401. To run without authentication on purpose (local testing, or a platform that already authenticates users in front of the server), set `MCP_ALLOW_UNAUTHENTICATED=1`. The stdio transport is a local process and needs no keys.
 
-The check is part of the server itself, so it applies however the server is run over HTTP or SSE: `op-mcp`, the Docker image, `fastmcp run openproject_mcp/server.py:mcp`, FastMCP Cloud, or your own code serving `mcp.http_app()`. Run by anything other than `op-mcp` without `MCP_API_KEYS`, the server starts but answers every request with 401 (and logs why) until keys are set. The keys are read from the environment or the same `.env` file as the other settings. Only `GET /health` is open without a key.
+The check is part of the server itself, so it applies however the server is served: by `op-mcp`, the Docker image, or your own code serving the entry point `openproject_mcp.server:mcp` (see [Embedding](#embedding)). Served by anything other than `op-mcp` without `MCP_API_KEYS`, the server starts but answers every request with 401 (and logs why) until keys are set. The keys are read from the environment or the same `.env` file as the other settings. If something in front of the server uses the `Authorization` header for its own authentication, clients send their key as `X-API-Key: <key>` instead. Only `GET /health` is open without a key.
 
-**Files on the server:** `upload_attachment` (`file_path`) and `download_attachment` (`save_path`) read and write files on the machine the server runs on. Over stdio that's your own machine, and any path works. Over HTTP/SSE a remote client must not reach the server's files (its `.env` holds your OpenProject API key), so these paths are refused unless you set `OP_MCP_FILES_DIR` to one directory. Paths then stay inside it: a relative path is relative to it, and `..` or a symlink pointing out is refused. Downloads replace the file name rather than write through it, so a symlink or hard link there can't redirect them, and a hard-linked file isn't uploaded while paths are confined.
+**Files on the server:** `upload_attachment` (`file_path`) and `download_attachment` (`save_path`) read and write files on the machine the server runs on. Over stdio that's your own machine, and any path works. Over HTTP a remote client must not reach the server's files (its `.env` holds your OpenProject API key), so these paths are refused unless you set `OP_MCP_FILES_DIR` to one directory. Paths then stay inside it: a relative path is relative to it, and `..` or a symlink pointing out is refused. Downloads replace the file name rather than write through it, so a symlink or hard link there can't redirect them, and a hard-linked file isn't uploaded while paths are confined.
 
-FastMCP's own authentication (`FASTMCP_SERVER_AUTH`) is not supported from op-mcp 2.0: FastMCP 4 no longer reads it. If it is still set without `MCP_API_KEYS`, `op-mcp` refuses to start over HTTP or SSE, and a server run another way rejects every request, even with `MCP_ALLOW_UNAUTHENTICATED=1`; set `MCP_API_KEYS` instead. In order: `MCP_API_KEYS`, then `MCP_ALLOW_UNAUTHENTICATED=1` (no authentication), otherwise every request is rejected.
+FastMCP's own authentication (`FASTMCP_SERVER_AUTH`) is not supported from op-mcp 2.0: FastMCP 4 no longer reads it. If it is still set without `MCP_API_KEYS`, `op-mcp` refuses to start over HTTP, and a server run another way rejects every request, even with `MCP_ALLOW_UNAUTHENTICATED=1`; set `MCP_API_KEYS` instead. In order: `MCP_API_KEYS`, then `MCP_ALLOW_UNAUTHENTICATED=1` (no authentication), otherwise every request is rejected.
 
-**Coming from the old entry scripts?** `openproject-mcp-fastmcp.py`, `openproject-mcp-http.py` and `openproject-mcp-sse.py` were removed in the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)). Replace `python openproject-mcp-fastmcp.py` with `op-mcp` (see [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) for client configs), `python openproject-mcp-http.py` with `op-mcp --transport http`, and `python openproject-mcp-sse.py` with `op-mcp --transport sse`. They read the `.env` next to the script; `op-mcp` reads the one in the current directory, or pass `--env-file /path/to/.env`.
+**Upgrading from 1.x:** op-mcp 2.0 removes three things (#281):
+
+- **The SSE transport** (`--transport sse`), which the MCP specification deprecated in 2025-03-26. Use `--transport http`, MCP's streamable HTTP, and point clients at `http://<host>:<port>/mcp`.
+- **`FASTMCP_SERVER_AUTH`**, see above. Use `MCP_API_KEYS`.
+- **Running the server through FastMCP's own tools**: `fastmcp run`, FastMCP Cloud and `mcp.http_app()` are no longer documented or supported. Use `op-mcp --transport http` or the Docker image; code that serves the server itself uses the one supported entry point (see [Embedding](#embedding)).
+
+**Coming from the old entry scripts?** `openproject-mcp-fastmcp.py`, `openproject-mcp-http.py` and `openproject-mcp-sse.py` were removed in the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)). Replace `python openproject-mcp-fastmcp.py` with `op-mcp` (see [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) for client configs), and both `python openproject-mcp-http.py` and `python openproject-mcp-sse.py` with `op-mcp --transport http` (op-mcp 2.0 removed SSE). They read the `.env` next to the script; `op-mcp` reads the one in the current directory, or pass `--env-file /path/to/.env`.
 
 The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](https://github.com/LS-Instruments/op-mcp/blob/main/CONTRIBUTING.md#code-layout) describes its layout.
 
@@ -238,18 +243,9 @@ MCP_API_KEYS=key-for-alice:Alice,key-for-bob:Bob
 - **TLS:** the server speaks plain HTTP; put it behind a reverse proxy that terminates HTTPS when clients reach it over a network.
 - **Published image:** from the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)) every version is also on GHCR as `ghcr.io/ls-instruments/op-mcp` (tags such as `2.1.0`, `2.1` and `latest`; linux/amd64 and linux/arm64). Use it in place of `op-mcp` in the run command above and skip the build. To check that an image was built by this repository's release workflow, from `main`: `gh attestation verify oci://ghcr.io/ls-instruments/op-mcp:<version> -R LS-Instruments/op-mcp --signer-workflow LS-Instruments/op-mcp/.github/workflows/release.yml --source-ref refs/heads/main`. Each release's changes are in its [GitHub release](https://github.com/LS-Instruments/op-mcp/releases) notes and in `CHANGELOG.md`.
 
-### Cloud deployment (FastMCP Cloud) ☁️
+### Embedding
 
-op-mcp can also run on a hosting platform for MCP servers, such as FastMCP Cloud, so that users connect to one shared server instead of each running their own.
-
-- **Entry point:** the server object, `openproject_mcp/server.py:mcp` (`fastmcp inspect openproject_mcp/server.py:mcp` lists its tools).
-- **Environment variables**, set in the platform's settings:
-  - `OPENPROJECT_URL`: your OpenProject instance URL
-  - `OPENPROJECT_API_KEY`: the API key the server acts with
-  - `OPENPROJECT_PROXY`: (optional) proxy URL if needed
-  - `MCP_API_KEYS`: client keys, `key1:Name1,key2:Name2` (see "Authentication on the network transports" above)
-- **Authentication:** the server checks `MCP_API_KEYS` on FastMCP Cloud too; without keys it rejects every request. If the platform authenticates users itself and uses the `Authorization` header for that, clients send their key as `X-API-Key: <key>` instead (either header is accepted). To rely on the platform's authentication alone, set `MCP_ALLOW_UNAUTHENTICATED=1`, but only if the platform lets no unauthenticated request through to the server.
-- **Clients** connect to the URL the platform gives the server, as to any server running with `--transport http` (see [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop)).
+To serve op-mcp from your own code or on a hosting platform for MCP servers, use the one supported entry point, the server object **`openproject_mcp.server:mcp`**. It carries every tool, the server instructions and the client-key check, and reads its settings like `op-mcp` does (the environment, then `.env` in the current directory). How you serve it is up to you: FastMCP's own ways of running a server (`fastmcp run`, FastMCP Cloud, `mcp.http_app()`) change with each FastMCP major, so op-mcp doesn't document or test them, and its version numbers don't track their changes. Set `MCP_API_KEYS` as for `--transport http`; without it every request is refused.
 
 ### Available Tools
 

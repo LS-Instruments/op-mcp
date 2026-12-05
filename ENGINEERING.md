@@ -55,7 +55,7 @@ The server is **safe by construction**:
 
 - settings are typed and validated at start-up, and the API key is a secret
   that never appears in logs or error messages;
-- the network transports (HTTP, SSE) refuse to start without authentication
+- the network transport (HTTP) refuses to start without authentication
   unless it is switched off explicitly;
 - errors are typed: a tool that fails raises an MCP error whose message starts
   with a fixed category, never a success that says "error";

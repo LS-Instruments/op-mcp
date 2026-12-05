@@ -92,7 +92,8 @@ are accepted under the [MIT License](LICENSE). AI coding agents also follow
    changes the dependencies or the supported Python, the clean-install test
    on Windows, macOS and Linux runs too; when it changes the dependencies, the
    Dockerfile or the workflows, the audit does (see "Dependency updates and
-   audits").
+   audits"). The ruleset on `main` requires these checks (see "Repository
+   settings"), so a pull request merges only when they pass.
 7. **Pull requests are merged with a merge commit**, not squashed or rebased,
    so each commit and its message stay in the history (and
    `.git-blame-ignore-revs` keeps pointing at the right commits). The merge
@@ -102,6 +103,7 @@ are accepted under the [MIT License](LICENSE). AI coding agents also follow
    no setting for that (its *Default message* puts the title in the body), so
    empty the body when merging: `gh pr merge N --merge --body ""`, or on the
    website clear the description box under the commit title before confirming.
+   The ruleset on `main` allows only merge commits.
 
 ## Checks to run locally
 
@@ -478,8 +480,10 @@ on their own.
    release's. `tests/test_plugin_version.py` fails if a plugin file falls
    behind `pyproject.toml`.
 2. **Its checks.** release-please opens and updates it with the workflow's
-   token, so CI does not start on it by itself. Close and reopen it to run CI,
-   including the clean-install test, before merging. When it is merged, the
+   token, so its workflow runs wait for approval: on the pull request, choose
+   *Approve workflows to run* (or close and reopen it) to run CI, including
+   the clean-install test, before merging. The ruleset on `main` requires
+   their checks, so it can't be merged before they pass. When it is merged, the
    release run repeats the tests, the package checks and the image checks
    before publishing; lint and types run on `main` after the merge.
 3. **Editing the notes.** release-please regenerates the pull request, both
@@ -539,10 +543,10 @@ their merge commits carried the pull request title.
   `op-mcp`, owner `LS-Instruments`, repository `op-mcp`, workflow
   `release.yml` and environment `pypi`. The first upload creates the project;
   no API token is ever stored.
-- **GitHub environment `pypi`** (Settings → Environments; it is created on the
-  first run otherwise): add yourself as a required reviewer if each PyPI
-  upload should be approved by hand. If you restrict its deployment branches,
-  allow `main`, where releases run.
+- **GitHub environment `pypi`** (Settings → Environments): deploys only from
+  `main`, where releases run, and from `v*` tags, for a recovery run on a tag
+  (see "Repository settings"). Add yourself as a required reviewer if each
+  PyPI upload should be approved by hand.
 - **Actions may create pull requests** (Settings → Actions → General →
   "Allow GitHub Actions to create and approve pull requests"): release-please
   needs it for the release pull request. It is on for this repository.
@@ -550,6 +554,44 @@ their merge commits carried the pull request title.
   public in the organization's Packages → `op-mcp` → Package settings. The
   image's `org.opencontainers.image.source` label links it to this
   repository.
+
+## Repository settings
+
+ADR 0001 (section 6, item 5) sets how the repository is hardened (#272).
+These are the settings as configured; a repository admin changes them, and
+this list (and, for the rulesets, the files) should say what they are.
+
+- **Rulesets,** defined in `.github/rulesets/` and applied with `gh api`
+  (`tests/test_rulesets.py` checks them against the workflows):
+  - `main.json`: no deletion or force-push; changes only through a pull
+    request, merged with a merge commit; the required checks are the CI jobs
+    and the result jobs of the audit, integration, newest-dependencies and
+    clean-install workflows, reported by GitHub Actions. Those workflows
+    start on every pull request and skip their real jobs when nothing they
+    are about changed (`changes.yml`), so their result job always reports.
+    Renaming a required job means changing the ruleset in the same pull
+    request. Its bypass list is empty.
+  - `release-tags.json`: a `v*` tag can be created (release-please does it
+    with the workflow token) but never moved or deleted.
+  - `release-branch.json`: the `release` branch can't be deleted and only
+    moves forward (the Release workflow fast-forwards it).
+
+  To apply a changed file: `gh api repos/LS-Instruments/op-mcp/rulesets`
+  lists the rulesets and their IDs; then
+  `gh api -X PUT repos/LS-Instruments/op-mcp/rulesets/<id> --input .github/rulesets/<file>`
+  (or `-X POST repos/LS-Instruments/op-mcp/rulesets --input <file>` for a new
+  one).
+- **Actions** (Settings → Actions → General): every action must be pinned by
+  a full commit SHA, and the workflow token is read-only by default (each
+  workflow and job asks for what it needs in `permissions:`).
+- **Security:** Dependabot alerts and
+  security updates, secret scanning with push protection, and private
+  vulnerability reporting, where `SECURITY.md` sends reporters.
+- **Releases are immutable** (Settings → General → Releases): once
+  published, a release's files and tag can't change, so a fix is always a
+  new version. Drafts stay editable, which the Release workflow relies on:
+  it attaches the files to the draft before publishing it.
+- **The `pypi` environment** deploys only from `main` and `v*` tags.
 
 ## Code from others
 

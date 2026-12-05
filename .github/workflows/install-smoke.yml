@@ -16,7 +16,8 @@ name: Clean install
 # On pull requests, both also install the wheel built from the pull request.
 # Runs nightly (new dependency releases can break a published version), on
 # demand, and on pull requests that change the dependencies or the supported
-# Python. release-please's release pull requests always change pyproject.toml
+# Python; on other pull requests its jobs skip (changes.yml), so that "Clean
+# install result" can be a required check (#272). release-please's release pull requests always change pyproject.toml
 # and uv.lock, so they are covered (close and reopen one to start its checks,
 # see CONTRIBUTING.md, "Releasing").
 
@@ -25,12 +26,6 @@ on:
     - cron: "41 4 * * *"  # nightly, 04:41 UTC
   workflow_dispatch:
   pull_request:
-    paths:
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".python-version"
-      - "scripts/mcp_stdio_smoke.py"
-      - ".github/workflows/install-smoke.yml"
 
 permissions:
   contents: read
@@ -49,8 +44,26 @@ defaults:
     shell: bash
 
 jobs:
+  # Runs on every pull request, so that "Clean install result" can be a required check;
+  # the jobs below skip when nothing they are about changed (changes.yml).
+  changes:
+    name: Changes
+    uses: $/.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      patterns: |
+        ^pyproject\.toml$
+        ^uv\.lock$
+        ^\.python-version$
+        ^scripts/mcp_stdio_smoke\.py$
+        ^\.github/workflows/(install-smoke|changes)\.yml$
+
   install:
     name: ${{ matrix.os }} (${{ matrix.python }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -87,8 +100,12 @@ jobs:
       - name: op-mcp from PyPI
         id: pypi
         # Step level, not job level: a job with continue-on-error still shows
-        # a failed check. uv-default is informational (see the top).
-        continue-on-error: ${{ matrix.python == 'uv-default' }}
+        # a failed check. uv-default is informational (see the top). So is
+        # this step on a pull request: what it installs is already published,
+        # and a pull request can't change it, so its failure mustn't block the
+        # pull request that fixes it ("Clean install result" is required,
+        # #272). The nightly run still fails on it.
+        continue-on-error: ${{ matrix.python == 'uv-default' || github.event_name == 'pull_request' }}
         working-directory: ${{ runner.temp }}
         env:
           PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
@@ -135,8 +152,29 @@ jobs:
       # conclusion 'success', so failure() alone misses the uv-default ones.
       - name: Report a failure
         if: failure() || steps.pypi.outcome == 'failure' || steps.pr.outcome == 'failure'
+        env:
+          PYPI: ${{ steps.pypi.outcome }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "- $RUNNER_OS, $MODE: **failed**, see the log" >> "$GITHUB_STEP_SUMMARY"
           if [ "$MODE" = uv-default ]; then
             echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp without --python fails (informational; the README pins the Python)."
+          elif [ "$PYPI" = failure ] && [ "$EVENT" = pull_request ]; then
+            echo "::warning title=The newest op-mcp on PyPI no longer installs::On $RUNNER_OS, the published op-mcp fails to install or start; only a new release fixes it (this pull request's wheel is checked separately)."
           fi
+
+  # The required check: fails if a job above failed or was cancelled; passes
+  # when they passed, or were skipped because nothing they are about changed.
+  result:
+    name: Clean install result
+    needs: [changes, install]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null

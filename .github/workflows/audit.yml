@@ -9,7 +9,7 @@ name: Audit
 #   (uv.lock, as the image and `uv sync` install them) and on a fresh
 #   resolution of pyproject.toml's ranges (what `uvx op-mcp` installs today),
 #   failing on any known vulnerability;
-# - Docker image: Grype on the image as built here, failing on a High or
+# - Image scan: Grype on the image as built here, failing on a High or
 #   Critical vulnerability that has a fix (OS packages and the venv's Python
 #   packages);
 # - Workflows: zizmor's findings in the workflows, .github/dependabot.yml and
@@ -19,7 +19,9 @@ name: Audit
 # an expiry date, doesn't fail pip-audit or Grype until it expires.
 #
 # Runs on pull requests that change the dependencies, the image or the
-# workflows; in the release build before anything is published (release.yml
+# workflows (it starts on every pull request, but its jobs skip unless those
+# files changed, changes.yml, so that "Audit result" can be a required check,
+# #272); in the release build before anything is published (release.yml
 # calls it); nightly, because advisories appear without a change here; and on
 # demand. A failed nightly run opens an issue, or comments on the open one.
 #
@@ -29,18 +31,6 @@ name: Audit
 
 on:
   pull_request:
-    paths:
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".python-version"
-      - "Dockerfile"
-      - ".dockerignore"
-      - ".github/workflows/**"
-      - ".github/dependabot.yml"
-      - ".github/plugin-validator/**"
-      - ".pre-commit-config.yaml"
-      - ".github/accepted-advisories.toml"
-      - "scripts/accepted_advisories.py"
   schedule:
     - cron: "29 4 * * *"  # nightly, 04:29 UTC
   workflow_dispatch:
@@ -60,8 +50,32 @@ defaults:
     shell: bash
 
 jobs:
+  # Runs on every pull request, so that "Audit result" can be a required check;
+  # the jobs below skip when nothing they are about changed (changes.yml).
+  changes:
+    name: Changes
+    uses: $/.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      patterns: |
+        ^pyproject\.toml$
+        ^uv\.lock$
+        ^\.python-version$
+        ^Dockerfile$
+        ^\.dockerignore$
+        ^\.github/workflows/
+        ^\.github/dependabot\.yml$
+        ^\.github/plugin-validator/
+        ^\.pre-commit-config\.yaml$
+        ^\.github/accepted-advisories\.toml$
+        ^scripts/accepted_advisories\.py$
+
   accepted:
     name: Accepted advisories
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -78,6 +92,8 @@ jobs:
 
   python:
     name: Python dependencies
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -116,7 +132,9 @@ jobs:
           exit "$status"
 
   image:
-    name: Docker image
+    name: Image scan
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -153,6 +171,8 @@ jobs:
 
   workflows:
     name: Workflows
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -198,3 +218,19 @@ jobs:
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body" --label area:distribution
           fi
+
+  # The required check: fails if a job above failed or was cancelled; passes
+  # when they passed, or were skipped because nothing they are about changed.
+  result:
+    name: Audit result
+    needs: [changes, accepted, python, image, workflows]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null

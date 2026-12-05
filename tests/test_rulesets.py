@@ -1,0 +1,119 @@
+"""The rulesets in .github/rulesets/ fit the workflows they require (#272).
+
+The ruleset on main requires checks by name. A required check that no job
+reports blocks every merge, and so does one whose job can be left out of a
+pull request (a path filter, an `if:` that skips the job without reporting).
+So each required check must be the name of exactly one job, in a workflow
+that starts on every pull request, and that job must always report.
+CONTRIBUTING.md, "Repository settings", says how the files are applied.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+RULESETS = ROOT / ".github" / "rulesets"
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+GITHUB_ACTIONS = 15368  # the GitHub Actions app: only its check runs count
+
+
+def _ruleset(name: str) -> dict:
+    return json.loads((RULESETS / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def _rules(ruleset: dict) -> dict[str, dict]:
+    return {rule["type"]: rule.get("parameters", {}) for rule in ruleset["rules"]}
+
+
+def _workflow(path: Path) -> dict:
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    workflow["on"] = workflow.pop(True, workflow.get("on"))  # YAML 1.1: on is True
+    return workflow
+
+
+def _jobs_named(context: str) -> list[tuple[Path, dict, dict]]:
+    found = []
+    for path in WORKFLOWS:
+        workflow = _workflow(path)
+        for job in workflow.get("jobs", {}).values():
+            if job.get("name") == context:
+                found.append((path, workflow, job))
+    return found
+
+
+REQUIRED = [
+    check["context"]
+    for check in _rules(_ruleset("main"))["required_status_checks"][
+        "required_status_checks"
+    ]
+]
+
+
+@pytest.mark.parametrize("context", REQUIRED)
+def test_a_required_check_is_one_job_that_always_reports(context: str):
+    found = _jobs_named(context)
+    assert len(found) == 1, f"{context!r} is the name of {len(found)} jobs"
+    path, workflow, job = found[0]
+    triggers = workflow["on"]
+    assert "pull_request" in triggers, f"{path.name} doesn't run on pull requests"
+    pull_request = triggers["pull_request"] or {}
+    assert not {"paths", "paths-ignore", "branches", "branches-ignore", "types"} & set(
+        pull_request
+    ), f"{path.name} doesn't start on every pull request"
+    # A job skipped because a job it needs failed would count as passing.
+    expected = "always()" if "needs" in job else None
+    assert job.get("if") == expected, f"{context!r} can be skipped without reporting"
+    assert "strategy" not in job, f"{context!r} is a matrix job"
+
+
+@pytest.mark.parametrize("context", [c for c in REQUIRED if c.endswith(" result")])
+def test_a_result_job_needs_every_job_of_its_workflow(context: str):
+    """A gated job left out of the result job's needs could fail while the
+    required check stays green."""
+    path, workflow, job = _jobs_named(context)[0]
+    others = {name for name, other in workflow["jobs"].items() if other is not job}
+    others -= {"report"}  # audit.yml's nightly issue: runs after the result
+    assert set(job["needs"]) == others, path.name
+
+
+def test_required_checks_come_from_github_actions():
+    checks = _rules(_ruleset("main"))["required_status_checks"]
+    assert {check["integration_id"] for check in checks["required_status_checks"]} == {
+        GITHUB_ACTIONS
+    }
+
+
+def test_main_takes_pull_requests_merged_with_a_merge_commit():
+    """CONTRIBUTING.md, Workflow rule 7: merge commits, never squash or rebase."""
+    rules = _rules(_ruleset("main"))
+    assert rules["pull_request"]["allowed_merge_methods"] == ["merge"]
+    assert {"deletion", "non_fast_forward"} <= set(rules)
+
+
+def test_release_tags_can_be_created_but_not_moved_or_deleted():
+    """release-please creates vX.Y.Z with the workflow token, so creation
+    stays allowed; once created, a release tag never changes."""
+    ruleset = _ruleset("release-tags")
+    assert ruleset["conditions"]["ref_name"]["include"] == ["refs/tags/v*"]
+    assert set(_rules(ruleset)) == {"deletion", "non_fast_forward", "update"}
+
+
+def test_the_release_branch_only_moves_forward():
+    """The Release workflow fast-forwards it (release.yml, force=false)."""
+    ruleset = _ruleset("release-branch")
+    assert ruleset["conditions"]["ref_name"]["include"] == ["refs/heads/release"]
+    assert set(_rules(ruleset)) == {"deletion", "non_fast_forward"}
+    release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "-F force=false" in release
+
+
+@pytest.mark.parametrize("name", ["main", "release-tags", "release-branch"])
+def test_no_one_bypasses_the_rulesets(name: str):
+    ruleset = _ruleset(name)
+    assert ruleset["enforcement"] == "active"
+    assert ruleset["bypass_actors"] == []

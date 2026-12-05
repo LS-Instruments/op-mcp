@@ -303,6 +303,7 @@ jobs:
     uses: $/.github/workflows/audit.yml
     permissions:
       contents: read
+      pull-requests: read  # audit.yml's changes job (it runs everything outside pull requests)
       issues: write  # audit.yml's report job, which runs only on its nightly schedule
 
   pypi:

@@ -355,6 +355,123 @@ async def test_create_over_mcp_sends_role_ids(use):
     ]
 
 
+# role_ids accept the forms every ID list accepts (#195, #231).
+ROLE_ID_FORMS = {
+    "array": [3, 4],
+    "string": "3,4",
+    "spaced": " 3 , 4 ",
+    "quoted": '"3,4"',
+    "escaped-quotes": '"\\"3,4\\""',
+    "json-text": "[3, 4]",
+    "json-strings": '["3", "4"]',
+    "string-elements": ["3", "4"],
+    "one-element-string": ["3,4"],
+    "one-element-json-text": ["[3, 4]"],
+}
+
+
+@pytest.mark.parametrize("role_ids", ROLE_ID_FORMS.values(), ids=ROLE_ID_FORMS.keys())
+async def test_create_accepts_every_id_list_form_over_mcp(use, role_ids):
+    fake = use(response=CREATED)
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "create_membership",
+            {"project_id": 98, "user_id": 3, "role_ids": role_ids},
+            raise_on_error=False,
+        )
+    assert not result.is_error, result.content[0].text
+    assert fake.calls == [
+        ("create", {"project_id": 98, "user_id": 3, "role_ids": [3, 4]})
+    ]
+
+
+@pytest.mark.parametrize("role_ids", ROLE_ID_FORMS.values(), ids=ROLE_ID_FORMS.keys())
+async def test_update_accepts_every_id_list_form_over_mcp(use, role_ids):
+    fake = use(response=CREATED)
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "update_membership",
+            {"membership_id": 40, "role_ids": role_ids},
+            raise_on_error=False,
+        )
+    assert not result.is_error, result.content[0].text
+    assert fake.calls == [("update", 40, {"role_ids": [3, 4]})]
+
+
+@pytest.mark.parametrize("role_ids", [7, "7", ["7"]], ids=["int", "string", "list"])
+async def test_create_accepts_a_single_role_id_over_mcp(use, role_ids):
+    fake = use(response=CREATED)
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "create_membership",
+            {"project_id": 98, "user_id": 3, "role_ids": role_ids},
+            raise_on_error=False,
+        )
+    assert not result.is_error, result.content[0].text
+    assert fake.calls == [("create", {"project_id": 98, "user_id": 3, "role_ids": [7]})]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("create_membership", {"project_id": 98, "user_id": 3}),
+        ("update_membership", {"membership_id": 40}),
+    ],
+)
+@pytest.mark.parametrize(
+    ("role_ids", "message"),
+    [
+        ("3,abc", "pass a list of integer IDs, e.g. [1, 7] (got 'abc')"),
+        ('"\\"1,x\\""', "pass a list of integer IDs, e.g. [1, 7] (got 'x')"),
+        (["1,x"], "pass a list of integer IDs, e.g. [1, 7] (got 'x')"),
+        ([1.5], "pass a list of integer IDs, e.g. [1, 7] (got 1.5)"),
+        ([], "pass at least one integer ID, e.g. [1, 7]"),
+        ("", "pass at least one integer ID, e.g. [1, 7]"),
+        ("[]", "pass at least one integer ID, e.g. [1, 7]"),
+        ('""', "pass at least one integer ID, e.g. [1, 7]"),
+    ],
+    ids=repr,
+)
+async def test_bad_role_ids_get_one_plain_error_over_mcp(
+    use, tool, arguments, role_ids, message
+):
+    fake = use(response=CREATED)
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            tool, {**arguments, "role_ids": role_ids}, raise_on_error=False
+        )
+    assert result.is_error
+    assert result.content[0].text == f"Invalid input: role_ids: {message}"
+    assert fake.calls == []
+
+
+async def test_create_null_role_ids_gets_the_plain_error_over_mcp(use):
+    fake = use(response=CREATED)
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "create_membership",
+            {"project_id": 98, "user_id": 3, "role_ids": None},
+            raise_on_error=False,
+        )
+    assert result.is_error
+    assert result.content[0].text == (
+        "Invalid input: role_ids: pass a list of integer IDs, e.g. [1, 7] (got None)"
+    )
+    assert fake.calls == []
+
+
+async def test_update_null_role_ids_keeps_the_roles_over_mcp(use):
+    fake = use(response=CREATED)
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "update_membership",
+            {"membership_id": 40, "role_ids": None, "notification_message": "Hi"},
+            raise_on_error=False,
+        )
+    assert not result.is_error, result.content[0].text
+    assert fake.calls == [("update", 40, {"notification_message": "Hi"})]
+
+
 # --- update ------------------------------------------------------------------------
 
 

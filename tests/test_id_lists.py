@@ -13,7 +13,12 @@ import pytest
 from fastmcp import Client
 from pydantic_core import PydanticCustomError
 
-from openproject_mcp.params import as_id_list, as_list
+from openproject_mcp.params import (
+    as_id_list,
+    as_list,
+    as_non_empty_id_list,
+    as_required_id_list,
+)
 from openproject_mcp.server import mcp
 from openproject_mcp.services.filters import any_of
 from openproject_mcp.tools import work_packages as wp
@@ -95,6 +100,10 @@ WRAPPED = {
     "parentheses": "(3,4)",
     "padded": "  3 , 4  ",
     "quoted-elements": ['"3"', " 4 "],
+    # One element holding the whole list (#231).
+    "one-element-string": ["3,4"],
+    "one-element-quoted": ['"3,4"'],
+    "one-element-json-text": ["[3, 4]"],
 }
 
 
@@ -144,11 +153,53 @@ def test_unicode_whitespace_is_dropped(value, expected):
     assert as_id_list(value) == expected
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(["7"], [7]), ([""], []), (['""'], []), (["[]"], []), ((" 3,4 ",), [3, 4])],
+    ids=repr,
+)
+def test_one_element_lists(value, expected):
+    assert as_id_list(value) == expected
+
+
+@pytest.mark.parametrize("value", [["3,4", "5"], ["3", "4,5"]], ids=["first", "second"])
+def test_a_comma_string_among_other_elements_is_not_split(value):
+    # Only a list holding nothing but the string is read as that string.
+    with pytest.raises(PydanticCustomError):
+        as_id_list(value)
+
+
+@pytest.mark.parametrize(
+    "check", [as_non_empty_id_list, as_required_id_list], ids=["non-empty", "required"]
+)
+@pytest.mark.parametrize("value", [[], "", "[]", '""', [""], ["[]"]], ids=repr)
+def test_non_empty_id_lists_refuse_no_ids(check, value):
+    with pytest.raises(PydanticCustomError) as raised:
+        check(value)
+    assert raised.value.message() == "pass at least one integer ID, e.g. [1, 7]"
+
+
+@pytest.mark.parametrize("value", WRAPPED.values(), ids=WRAPPED.keys())
+def test_non_empty_id_lists_read_every_form(value):
+    assert as_non_empty_id_list(value) == [3, 4]
+    assert as_required_id_list(value) == [3, 4]
+
+
+def test_none_is_omitted_for_non_empty_but_refused_for_required():
+    assert as_non_empty_id_list(None) is None
+    with pytest.raises(PydanticCustomError) as raised:
+        as_required_id_list(None)
+    assert raised.value.message() == (
+        "pass a list of integer IDs, e.g. [1, 7] (got None)"
+    )
+
+
 def test_names_are_unwrapped_too():
     assert as_list("status,\u00a0type") == ["status", "type"]
     assert as_list("status,\u00a0") == ["status"]
     assert as_list('["status", "type"]') == ["status", "type"]
     assert as_list("'status', assignee") == ["status", "assignee"]
+    assert as_list(["status, type"]) == ["status", "type"]
 
 
 @pytest.mark.parametrize(
@@ -165,12 +216,16 @@ async def test_wrapped_strings_over_mcp(client, name, value):
     assert _values(client.filters[0], field) == [["3", "4"]]
 
 
+_ID_LIST_READERS = (as_id_list, as_non_empty_id_list, as_required_id_list)
+
+
 def _id_list_parameters(tools):
-    """(tool, parameter) for every parameter typed IdList (params.as_id_list)."""
+    """(tool, parameter) for every parameter typed IdList, NonEmptyIdList or
+    RequiredIdList (read by params.as_id_list and its variants)."""
     for tool in tools.values():
         for name, param in inspect.signature(tool.fn).parameters.items():
             metadata = getattr(param.annotation, "__metadata__", ())
-            if any(getattr(m, "func", None) is as_id_list for m in metadata):
+            if any(getattr(m, "func", None) in _ID_LIST_READERS for m in metadata):
                 yield tool.name, name
 
 
@@ -178,12 +233,14 @@ async def test_every_id_list_parameter_names_itself_in_the_error(client):
     tools = await mcp.get_tools()
     parameters = sorted(_id_list_parameters(tools))
     assert parameters == [
+        ("create_membership", "role_ids"),
         ("list_backlog_work_packages", "priority_ids"),
         ("list_backlog_work_packages", "type_ids"),
         ("list_work_packages", "priority_ids"),
         ("list_work_packages", "status_ids"),
         ("list_work_packages", "type_ids"),
         ("list_work_packages", "version_ids"),
+        ("update_membership", "role_ids"),
     ]
     async with Client(mcp) as mcp_client:
         for tool, name in parameters:

@@ -2,16 +2,17 @@ name: Changes
 
 # Does this pull request touch the files a workflow is about? (#272)
 #
-# The audit, integration, newest-dependencies and clean-install workflows run
-# on every pull request, so that their result jobs can be required checks in
-# the ruleset on main: a workflow filtered by `on.pull_request.paths` never
-# starts on other pull requests, and a required check that never reports
-# blocks the merge. Each calls this workflow first, skips its real jobs when
+# The audit, integration, newest-dependencies, clean-install and release
+# workflows run on every pull request, so that their result jobs can be
+# required checks in the ruleset on main: a workflow filtered by
+# `on.pull_request.paths` never starts on other pull requests, and a required
+# check that never reports blocks the merge. Each calls this workflow first, skips its real jobs when
 # nothing it is about changed (a skipped job counts as passing), and ends in
 # a result job that fails if any of its jobs failed or was cancelled.
 #
 # Anything but a pull request (a schedule, a manual run, a release calling
-# the audit) always runs.
+# the audit) always runs. The release workflow calls this one on pull
+# requests only, so its publishing runs don't depend on it.
 
 on:
   workflow_call:

@@ -9,6 +9,7 @@ CONTRIBUTING.md, "Repository settings", says how the files are applied.
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -117,3 +118,56 @@ def test_no_one_bypasses_the_rulesets(name: str):
     ruleset = _ruleset(name)
     assert ruleset["enforcement"] == "active"
     assert ruleset["bypass_actors"] == []
+
+
+# --- the release workflow's result job (#309) ------------------------------------
+
+RELEASE = _workflow(ROOT / ".github" / "workflows" / "release.yml")
+PUBLISHING = {"release-please", "pypi", "ghcr", "make-public"}
+
+
+def test_only_pull_requests_ask_whether_the_release_setup_changed():
+    """Pushes and manual runs publish, or dry-run, as before: they skip the
+    changes job, and no publishing job waits for it."""
+    jobs = RELEASE["jobs"]
+    assert jobs["changes"]["if"] == "github.event_name == 'pull_request'"
+    assert jobs["changes"]["uses"] == "$/.github/workflows/changes.yml"
+    for name in PUBLISHING:
+        assert "changes" not in jobs[name].get("needs", []), name
+    # The jobs that need it run when it is skipped (!cancelled()), and let
+    # every other event through.
+    for name in ("plan", "release-please-check"):
+        condition = " ".join(jobs[name]["if"].split())
+        assert condition.startswith("!cancelled() &&"), name
+        assert "needs.changes.outputs.run == 'true'" in condition, name
+    assert (
+        "github.event_name != 'pull_request' || needs.changes.outputs.run == 'true'"
+        in " ".join(jobs["plan"]["if"].split())
+    )
+
+
+def test_the_dry_run_follows_the_plan_job():
+    """Build, image and audit run only after plan succeeds, which a pull
+    request outside the release setup skips."""
+    for name in ("build", "image", "audit"):
+        job = RELEASE["jobs"][name]
+        assert job["needs"] == "plan", name
+        assert "needs.plan.result == 'success'" in job["if"], name
+
+
+def test_the_release_setup_patterns_match_what_the_release_reads():
+    patterns = RELEASE["jobs"]["changes"]["with"]["patterns"].split()
+
+    def matched(path: str) -> bool:
+        return any(re.search(p, path) for p in patterns)
+
+    for path in (
+        "release-please-config.json",
+        ".release-please-manifest.json",
+        ".github/workflows/release.yml",
+        ".github/workflows/changes.yml",
+        ".github/workflows/audit.yml",
+    ):
+        assert matched(path), path
+    for path in ("README.md", "openproject_mcp/server.py", ".github/workflows/ci.yml"):
+        assert not matched(path), path

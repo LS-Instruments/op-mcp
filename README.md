@@ -420,6 +420,8 @@ LOG_LEVEL=DEBUG
 
 ## Security Considerations
 
+To report a vulnerability in op-mcp, see [SECURITY.md](https://github.com/LS-Instruments/op-mcp/blob/main/SECURITY.md): use GitHub's private reporting, not a public issue.
+
 - Never commit your `.env` file to version control
 - Use environment variables for sensitive data
 - Rotate API keys regularly

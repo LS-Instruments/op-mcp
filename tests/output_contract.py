@@ -1,12 +1,14 @@
 """The checks every published output schema passes (ADR 0002, parts 5 and 6),
-shared by tests/test_tool_contract.py (op-mcp's tools) and
-tests/test_result_tools.py (the test area).
+shared by tests/test_tool_contract.py (op-mcp's tools),
+tests/test_result_tools.py (the test area) and tests/test_result_samples.py.
 """
 
 import json
 import re
 from collections.abc import Iterator
 from typing import Any
+
+from fastmcp import Client, FastMCP
 
 # fastmcp's Client modes and the protocol version each negotiates: the
 # 2026-07-28 era, and the legacy handshake (initialize), which offers
@@ -76,3 +78,17 @@ def listing(tools: list[Any]) -> str:
         sort_keys=True,
         indent=1,
     )
+
+
+async def schema_of(returns: Any) -> dict[str, Any] | None:
+    """The output schema a client lists for a tool whose function returns
+    ``returns``: fastmcp's inference, as for op-mcp's tools."""
+    app = FastMCP("schema")
+
+    async def tool() -> None:
+        """A tool."""
+
+    tool.__annotations__["return"] = returns
+    app.tool(tool)
+    async with Client(app) as client:
+        return (await client.list_tools())[0].output_schema

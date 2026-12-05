@@ -18,7 +18,9 @@ Without either they are skipped, so the default run stays network-free.
 
 Tests that go through the MCP protocol use ``mcp_session`` or ``call_tool``
 (below): an in-memory MCP client on op-mcp's server, with a fake OpenProject
-client behind it.
+client behind it. The client negotiates the protocol era the run selects,
+``--mcp-era auto|legacy`` (or ``OP_MCP_TEST_ERA``; default ``auto``), and
+the fixtures check it got that era. CI runs the unit tests in both (#276).
 """
 
 import inspect
@@ -80,12 +82,20 @@ class _NoNetworkClient:
 
     def __getattr__(self, name):
         raise RuntimeError(
-            f"a unit test used the real OpenProject client (.{name}); fake it by "
-            "monkeypatching the tool module's get_client, or use openproject_target"
+            f"a unit test used the real OpenProject client (.{name}); pass a fake "
+            "to the mcp_session or call_tool fixture (tests/conftest.py), "
+            "monkeypatch the tool module's get_client, or use openproject_target"
         )
 
 
 server.set_client(_NoNetworkClient())
+
+# The camelCase aliases fastmcp still adds to the mcp types (``inputSchema``
+# beside ``input_schema``) are off for the whole run, as in CI
+# (FASTMCP_MCP_CAMELCASE_COMPAT=false): code that reads them fails here, not
+# when fastmcp removes them. Set here, so a developer's .env can't turn them
+# back on (#276).
+fastmcp.settings.mcp_camelcase_compat = False
 
 
 # --- MCP sessions -----------------------------------------------------------------
@@ -93,13 +103,31 @@ server.set_client(_NoNetworkClient())
 McpSession = Callable[..., AbstractAsyncContextManager[Client]]
 CallTool = Callable[..., Awaitable[CallToolResult]]
 
+# The protocol version each client mode must negotiate with op-mcp: "auto"
+# the current era (server/discover, no initialize handshake), "legacy" the
+# initialize handshake of the newest revision before it.
+ERAS = {"auto": "2026-07-28", "legacy": "2025-11-25"}
+
+
+def assert_era(client: Client, era: str) -> None:
+    """``client`` negotiated ``era``. "auto" falls back to the initialize
+    handshake when server/discover fails, so it is checked too: a session in
+    the current era has no InitializeResult."""
+    assert client.protocol_version == ERAS[era], (
+        f"{era} mode negotiated {client.protocol_version}, not {ERAS[era]}"
+    )
+    assert (client.initialize_result is None) == (era == "auto"), (
+        f"{era} mode: initialize_result is {client.initialize_result!r}"
+    )
+
 
 @pytest.fixture
-def mcp_era() -> str:
-    """The protocol era the in-memory client negotiates: "auto" (the current
-    one). #276 parametrises this fixture, so every test that uses
-    ``mcp_session`` or ``call_tool`` runs in each era."""
-    return "auto"
+def mcp_era(request) -> str:
+    """The protocol era the in-memory client negotiates: the run's
+    ``--mcp-era`` (``OP_MCP_TEST_ERA``), "auto" by default. A test that must
+    run in a given era parametrises it: ``@pytest.mark.parametrize("mcp_era",
+    ["legacy"])``."""
+    return str(request.config.getoption("--mcp-era"))
 
 
 @pytest.fixture
@@ -111,7 +139,8 @@ def mcp_session(mcp_era) -> McpSession:
 
     ``fake`` stands in for the OpenProject client (default: the guard, which
     fails the test if a tool uses it). ``mask_error_details`` sets the
-    server's FastMCP option for the session.
+    server's FastMCP option for the session. The session is in ``mcp_era``,
+    checked on connect.
     """
 
     @asynccontextmanager
@@ -124,6 +153,7 @@ def mcp_session(mcp_era) -> McpSession:
                 client=openproject if openproject is not None else _NoNetworkClient()
             )
         async with Client(app, mode=mcp_era) as client:
+            assert_era(client, mcp_era)
             yield client
 
     return session
@@ -155,7 +185,29 @@ LIVE = os.getenv("OPENPROJECT_SMOKE") == "1" and bool(
 )
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--mcp-era",
+        choices=sorted(ERAS),
+        default=os.getenv("OP_MCP_TEST_ERA", "auto"),
+        help="the protocol era of the in-memory MCP client: auto (2026-07-28, "
+        "the default) or legacy (2025-11-25); also OP_MCP_TEST_ERA",
+    )
+
+
+def pytest_report_header(config):
+    era = config.getoption("--mcp-era")
+    return f"MCP client era: {era} ({ERAS.get(era, '?')})"
+
+
 def pytest_configure(config):
+    # argparse checks the choices of a value given on the command line, not
+    # of a default taken from the environment.
+    era = config.getoption("--mcp-era")
+    if era not in ERAS:
+        raise pytest.UsageError(
+            f"OP_MCP_TEST_ERA={era!r}: expected one of {', '.join(sorted(ERAS))}"
+        )
     config.addinivalue_line(
         "markers",
         "integration: needs a real OpenProject (OPENPROJECT_DOCKER=1 or OPENPROJECT_SMOKE=1)",

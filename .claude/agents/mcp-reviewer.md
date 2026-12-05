@@ -136,6 +136,12 @@ breaking change). Read the sections that apply to the change.
      `feat:` commit.
    - A new tool or a new optional parameter is `feat:`. Tools tagged
      `experimental` are outside the contract.
+   - The operator interface (`docs/versioning.md`, "The operator interface")
+     is covered too: removing or renaming an `op-mcp` option, transport,
+     setting, header, endpoint, the entry point or an image property, a new
+     required setting, or refusing what used to be accepted is breaking.
+     Behaviour set upstream (protocol revisions, session limits) is not, but a
+     change to it must be named for the release notes.
 
 7. **Tests**
    - Tool tests fake `get_client` in the tool module and call the tool function directly (`await <module>.<tool>(...)`);

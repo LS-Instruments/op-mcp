@@ -152,6 +152,25 @@ def test_opening_a_closed_object_is_breaking():
     }
 
 
+def test_opening_a_closed_object_to_typed_fields_says_so():
+    old = {**obj(id=INT), "additionalProperties": False}
+    new = {**obj(id=INT), "additionalProperties": {"type": "string"}}
+    assert found(old, new) == {("", "breaking", "object opened to other fields")}
+
+
+def test_closing_an_object_to_typed_fields_is_not_breaking():
+    old = {**obj(id=INT), "additionalProperties": {"type": "string"}}
+    new = {**obj(id=INT), "additionalProperties": False}
+    assert found(old, new) == {("", "not breaking", "object closed to other fields")}
+
+
+def test_items_allowed_in_an_array_that_had_none_is_breaking():
+    old = {"type": "array", "items": False}
+    assert found(old, {"type": "array", "items": STR}) == {
+        ("[]", "breaking", "values valid where none were")
+    }
+
+
 def test_dropping_every_constraint_is_breaking():
     assert found(obj(id=INT), obj(id={"description": "Anything."})) == {
         ("id", "not breaking", "description changed"),

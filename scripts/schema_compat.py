@@ -346,9 +346,15 @@ def _compare_object(
     for name in sorted(new_required - old_required):
         if name in old_props:
             changes.append(Change(_join(path, name), Kind.COMPATIBLE, "now required"))
-    if old_extra is not True and new_extra is True:
+    opened = (old_extra is not True and new_extra is True) or (
+        old_extra is False and new_extra is not False
+    )
+    closed = (old_extra is True and new_extra is not True) or (
+        old_extra is not False and new_extra is False
+    )
+    if opened:
         changes.append(Change(path, Kind.BREAKING, "object opened to other fields"))
-    elif old_extra is True and new_extra is not True:
+    elif closed:
         changes.append(Change(path, Kind.COMPATIBLE, "object closed to other fields"))
     elif old_extra is not True:
         changes.extend(compare(old_extra, new_extra, _join(path, "*")))
@@ -483,6 +489,8 @@ def compare(old: Json, new: Json, path: str = "") -> list[Change]:
             return changes  # only annotations changed here
     if old is True or (isinstance(old, dict) and not _assertions(old)):
         return changes  # the old schema accepted anything
+    if old is False:
+        return [*changes, Change(path, Kind.BREAKING, "values valid where none were")]
     if new is False:
         return changes  # the new one accepts nothing
     if new is True or (isinstance(new, dict) and not _assertions(new)):

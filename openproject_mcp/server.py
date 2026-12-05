@@ -15,6 +15,7 @@ from fastmcp import FastMCP
 from openproject_mcp.auth import server_auth
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.health import HEALTH_PATH, health
+from openproject_mcp.instructions import INSTRUCTIONS
 from openproject_mcp.settings import (
     Settings,
     get_settings,
@@ -96,6 +97,8 @@ async def _lifespan(server: FastMCP) -> AsyncIterator[None]:
 mcp = FastMCP(
     name="op-mcp",  # serverInfo.name (#160)
     version=__version__,  # serverInfo.version, as `op-mcp --version` prints it
+    # OpenProject's behaviour across tools, for every MCP client (#183).
+    instructions=INSTRUCTIONS,
     lifespan=_lifespan,
     # Client keys on the HTTP/SSE endpoints, whoever runs the server (#133).
     auth=server_auth(),

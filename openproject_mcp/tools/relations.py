@@ -168,8 +168,15 @@ async def create_work_package_relation(
     Parent/child hierarchy is not a relation: set it with parent_id on
     create_work_package or update_work_package.
 
-    A precedes/follows relation can make OpenProject reschedule the successor
-    and the work packages after it; the answer lists them.
+    OpenProject stores precedes as follows with the two ends swapped: "A
+    precedes B" is read back as "B follows A".
+
+    A precedes/follows relation makes OpenProject move the successor and the
+    work packages after it; the answer lists them. From OpenProject 15 on, a
+    successor that had dates and was scheduled manually switches to automatic
+    scheduling and moves too (14 leaves it alone). To pin the successor's
+    dates, call update_work_package(schedule_manually=true) after adding its
+    relations.
 
     OpenProject allows one relation per pair of work packages, whatever its
     type or direction. If the two are already related, the error names that

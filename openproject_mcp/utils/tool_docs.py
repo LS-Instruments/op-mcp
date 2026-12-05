@@ -16,6 +16,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from openproject_mcp.instructions import INSTRUCTIONS
+
 OUTPUT = Path(__file__).resolve().parent.parent.parent / "docs" / "tools.md"
 
 # Module -> section title, in display order.
@@ -165,12 +167,26 @@ def render(tools: dict[str, Any] | None = None) -> str:
         "`OpenProject server error:`, `OpenProject error:` or `Internal error:`. "
         "Tools marked *experimental* may change or go away in a minor release.",
         "",
+        "- [Server instructions](#server-instructions)",
     ]
     for module, title in SECTIONS.items():
         if module in grouped:
             anchor = re.sub(r"[^a-z0-9 -]", "", title.lower()).replace(" ", "-")
             lines.append(f"- [{title}](#{anchor}) ({len(grouped[module])})")
-    lines.append("")
+    lines += [
+        "",
+        "## Server instructions",
+        "",
+        "The server sends these instructions to every MCP client when it "
+        "connects, so the model knows OpenProject's behaviour across tools. "
+        "Like the descriptions, they are not part of the semantic-versioning "
+        "contract.",
+        "",
+        "```text",
+        INSTRUCTIONS.rstrip(),
+        "```",
+        "",
+    ]
     for module, title in SECTIONS.items():
         if module not in grouped:
             continue

@@ -108,12 +108,13 @@ The server is **safe by construction**:
    check the server; only a real client shows how a model reads the tool
    descriptions and the answers, and that is where the remaining problems
    show up.
-6. **OpenProject facts go into the server's output and tool descriptions;
-   working method goes into the skill.** Every MCP client sees the tool
-   descriptions and the answers, but not every client loads a skill. How
-   OpenProject behaves (when progress is read-only, what a relation
-   reschedules) belongs with the tool; how to plan and run a project with it
-   belongs in the skill.
+6. **OpenProject facts go into the server's output, tool descriptions and
+   instructions; working method goes into the skill.** Every MCP client sees
+   the tool descriptions, the server instructions and the answers, but not
+   every client loads a skill. How OpenProject behaves (when progress is
+   read-only, what a relation reschedules) belongs with the tool, or in the
+   instructions when it spans several tools; how to plan and run a project
+   with it belongs in the skill.
 7. **Answers say what OpenProject did on its own.** The caller sees only the
    answer. When OpenProject reschedules successors or parents after a date
    change (automatic scheduling), the answer lists the work packages it moved,

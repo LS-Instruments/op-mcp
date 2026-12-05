@@ -1,0 +1,144 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/1",
+       "title": "Task"
+      }
+     },
+     "_type": "Type",
+     "color": "#1A67A3",
+     "createdAt": "2026-12-05T21:08:11.501Z",
+     "description": null,
+     "id": 1,
+     "isDefault": true,
+     "isMilestone": false,
+     "name": "Task",
+     "position": 1,
+     "updatedAt": "2026-12-05T21:08:11.501Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/2",
+       "title": "Milestone"
+      }
+     },
+     "_type": "Type",
+     "color": "#35C53F",
+     "createdAt": "2026-12-05T21:08:11.538Z",
+     "description": null,
+     "id": 2,
+     "isDefault": true,
+     "isMilestone": true,
+     "name": "Milestone",
+     "position": 2,
+     "updatedAt": "2026-12-05T21:08:11.538Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/3",
+       "title": "Summary task"
+      }
+     },
+     "_type": "Type",
+     "color": "#FF922B",
+     "createdAt": "2026-12-05T21:08:11.560Z",
+     "description": null,
+     "id": 3,
+     "isDefault": true,
+     "isMilestone": false,
+     "name": "Summary task",
+     "position": 3,
+     "updatedAt": "2026-12-05T21:08:11.560Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/4",
+       "title": "Feature"
+      }
+     },
+     "_type": "Type",
+     "color": "#5C7CFA",
+     "createdAt": "2026-12-05T21:08:11.583Z",
+     "description": null,
+     "id": 4,
+     "isDefault": false,
+     "isMilestone": false,
+     "name": "Feature",
+     "position": 4,
+     "updatedAt": "2026-12-05T21:08:11.583Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/5",
+       "title": "Epic"
+      }
+     },
+     "_type": "Type",
+     "color": "#845EF7",
+     "createdAt": "2026-12-05T21:08:11.592Z",
+     "description": null,
+     "id": 5,
+     "isDefault": false,
+     "isMilestone": false,
+     "name": "Epic",
+     "position": 5,
+     "updatedAt": "2026-12-05T21:08:11.592Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/6",
+       "title": "User story"
+      }
+     },
+     "_type": "Type",
+     "color": "#00B0F0",
+     "createdAt": "2026-12-05T21:08:11.604Z",
+     "description": null,
+     "id": 6,
+     "isDefault": false,
+     "isMilestone": false,
+     "name": "User story",
+     "position": 6,
+     "updatedAt": "2026-12-05T21:08:11.604Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/7",
+       "title": "Bug"
+      }
+     },
+     "_type": "Type",
+     "color": "#F03E3E",
+     "createdAt": "2026-12-05T21:08:11.614Z",
+     "description": null,
+     "id": 7,
+     "isDefault": false,
+     "isMilestone": false,
+     "name": "Bug",
+     "position": 7,
+     "updatedAt": "2026-12-05T21:08:11.614Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/types"
+   }
+  },
+  "_type": "Collection",
+  "count": 7,
+  "total": 7
+ },
+ "coreVersion": "18.0.1",
+ "status": 200
+}

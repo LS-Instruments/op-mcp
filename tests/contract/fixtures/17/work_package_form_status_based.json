@@ -25,7 +25,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-8a6ca2fb"
+      "title": "contract-7f8ed7d8"
      },
      "projectPhase": {
       "href": null
@@ -678,13 +678,13 @@
         },
         "_type": "Type",
         "color": "#1A67A3",
-        "createdAt": "2026-12-01T22:38:00.583Z",
+        "createdAt": "2026-12-05T21:08:04.344Z",
         "id": 1,
         "isDefault": true,
         "isMilestone": false,
         "name": "Task",
         "position": 1,
-        "updatedAt": "2026-12-01T22:38:00.583Z"
+        "updatedAt": "2026-12-05T21:08:04.344Z"
        },
        {
         "_links": {
@@ -695,13 +695,13 @@
         },
         "_type": "Type",
         "color": "#35C53F",
-        "createdAt": "2026-12-01T22:38:00.606Z",
+        "createdAt": "2026-12-05T21:08:04.370Z",
         "id": 2,
         "isDefault": true,
         "isMilestone": true,
         "name": "Milestone",
         "position": 2,
-        "updatedAt": "2026-12-01T22:38:00.606Z"
+        "updatedAt": "2026-12-05T21:08:04.370Z"
        },
        {
         "_links": {
@@ -712,13 +712,13 @@
         },
         "_type": "Type",
         "color": "#FF922B",
-        "createdAt": "2026-12-01T22:38:00.614Z",
+        "createdAt": "2026-12-05T21:08:04.379Z",
         "id": 3,
         "isDefault": true,
         "isMilestone": false,
         "name": "Summary task",
         "position": 3,
-        "updatedAt": "2026-12-01T22:38:00.614Z"
+        "updatedAt": "2026-12-05T21:08:04.379Z"
        }
       ]
      },
@@ -776,6 +776,6 @@
   },
   "_type": "Form"
  },
- "coreVersion": "17.9.8",
+ "coreVersion": "17.9.10",
  "status": 200
 }

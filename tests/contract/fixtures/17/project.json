@@ -31,7 +31,7 @@
    },
    "self": {
     "href": "/api/v3/projects/3",
-    "title": "contract-cec5c3a2"
+    "title": "contract-7f8ed7d8"
    },
    "status": {
     "href": null
@@ -57,7 +57,7 @@
   },
   "_type": "Project",
   "active": true,
-  "createdAt": "2026-12-01T21:14:46.223Z",
+  "createdAt": "2026-12-05T21:08:52.190Z",
   "description": {
    "format": "markdown",
    "html": "",
@@ -65,16 +65,16 @@
   },
   "favorited": false,
   "id": 3,
-  "identifier": "contract-cec5c3a2",
-  "name": "contract-cec5c3a2",
+  "identifier": "contract-7f8ed7d8",
+  "name": "contract-7f8ed7d8",
   "public": false,
   "statusExplanation": {
    "format": "markdown",
    "html": "",
    "raw": ""
   },
-  "updatedAt": "2026-12-01T21:14:46.427Z"
+  "updatedAt": "2026-12-05T21:08:52.339Z"
  },
- "coreVersion": "17.9.8",
+ "coreVersion": "17.9.10",
  "status": 200
 }

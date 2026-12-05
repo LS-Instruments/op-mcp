@@ -4,6 +4,6 @@
   "errorIdentifier": "urn:openproject-org:api:v3:errors:InvalidQuery",
   "message": "Filters No such filter filter does not exist."
  },
- "coreVersion": "17.9.8",
+ "coreVersion": "17.9.10",
  "status": 400
 }

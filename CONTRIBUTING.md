@@ -391,7 +391,10 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
 - **When a new OpenProject major ships,** it joins the matrices in
   `.github/workflows/integration.yml` and `record-contract-fixtures.yml`, its
   contract fixtures are recorded, and the oldest major drops out (README and
-  `compat.py` included).
+  `compat.py` included). The nightly *Canaries* workflow opens an issue
+  "Canary: OpenProject *N* released" when it does, and "Canary: OpenProject
+  *X.Y.Z* is not the newest *X*.x" when a major in the matrix has a newer
+  release: move the matrices to it once its Docker image is out.
 
 ## Architecture decisions
 

@@ -34,7 +34,10 @@ the merge base with --base, up to HEAD) has "!" before the ":" of its
 Conventional Commit type, as in "feat!:" or "feat(news)!:", or a
 "BREAKING CHANGE:" or "BREAKING-CHANGE:" footer; or with --allow-breaking.
 Only breaking changes this branch introduces need the mark: those already on
-the base, marked when they landed, are listed but don't fail the check.
+the base, marked when they landed, are listed but don't fail the check. A
+change is the branch's when it breaks both the release's schema and the
+base's (the merge base with --base) at the same field, or at one inside the
+other; when the base has no snapshot, every breaking change is the branch's.
 
 Exit status: 0 when the check passes, 1 when an unmarked breaking change is
 found, 2 when it can't run (no release tag, no snapshot, a bad ref).
@@ -663,8 +666,31 @@ def working_tree(root: Path) -> Reader:
 # --- the check ----------------------------------------------------------------
 
 
-def _breaking(found: dict[str, list[Change]]) -> set[tuple[str, Change]]:
-    return {(t, c) for t, cs in found.items() for c in cs if c.kind is Kind.BREAKING}
+def _breaking(found: dict[str, list[Change]]) -> list[tuple[str, Change]]:
+    return [(t, c) for t, cs in found.items() for c in cs if c.kind is Kind.BREAKING]
+
+
+def _related(a: str, b: str) -> bool:
+    """Whether two paths are the same field, or one is inside the other."""
+    short, long = sorted((a, b), key=len)
+    return not short or long == short or long.startswith((f"{short}.", f"{short}["))
+
+
+def introduced(
+    since_release: dict[str, list[Change]], since_base: dict[str, list[Change]]
+) -> list[tuple[str, Change]]:
+    """The breaking changes a branch introduces: those against the base (as
+    compare_tools reports them) at a field that also breaks against the
+    release. One that breaks only the base's schema keeps the release's
+    contract; one that breaks only the release's was on the base already.
+    Decided by field, not by message, as the same message can describe two
+    different breaks of one field."""
+    against_release = _breaking(since_release)
+    return [
+        (tool, change)
+        for tool, change in _breaking(since_base)
+        if any(t == tool and _related(change.path, c.path) for t, c in against_release)
+    ]
 
 
 def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int:
@@ -716,21 +742,25 @@ def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int
         raise GitError(f"base {base_ref} is not a commit: pass --base REF")
     base = git.out("merge-base", base_ref, "HEAD")
     at_base = load_snapshot(git.reader(base))
-    already = (
-        _breaking(compare_tools(old.schemas if old else None, at_base.schemas, exempt))
-        if at_base is not None
-        else set()
+    # Against the base, every tool is under the contract: the exemption is the
+    # release's, and introduced() keeps only what breaks the release too.
+    ours = (
+        breaking
+        if at_base is None
+        else introduced(found, compare_tools(at_base.schemas, new.schemas))
     )
-    introduced = breaking - already
     commits = args.commits or f"{base}..HEAD"
-    marks = marking_commits(git, commits, release)
     say(
-        f"\n{len(breaking)} breaking change(s), {len(introduced)} of them not on "
-        f"the base ({base_ref}, {base[:12]})."
+        f"\n{len(breaking)} breaking change(s) against {release}; this branch "
+        f"introduces {len(ours)} against the base ({base_ref}, {base[:12]})"
+        + (":" if ours else ".")
     )
-    if not introduced:
+    for tool, change in ours:
+        say(f"  {tool}: {change.show()}")
+    if not ours:
         say("Passed: the base already had them; its pull requests were checked.")
         return 0
+    marks = marking_commits(git, commits, release)
     if marks:
         say(f"Passed: marked as breaking in {commits} by:")
         for mark in marks:

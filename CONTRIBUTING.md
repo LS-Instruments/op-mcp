@@ -157,7 +157,8 @@ uv run python scripts/schema_compat.py           # output schemas against the la
   check", and fails a breaking change that no commit of the pull request
   marks: `feat!:` or `feat(<area>)!:`, or a `BREAKING CHANGE:` footer (see
   "Releasing"). A breaking change already on `main` was marked when it
-  landed, so later pull requests don't repeat the mark. Tools tagged
+  landed, so later pull requests don't repeat the mark; breaking the same
+  field again needs a mark of its own. Tools tagged
   `experimental` in the release are outside the contract: their changes are
   listed, never breaking. Locally it needs the tags (`git fetch --tags`) and
   takes the merge base with the `LS-Instruments/op-mcp` remote's `main`

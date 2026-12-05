@@ -369,6 +369,52 @@ def test_a_missing_snapshot_loads_as_none():
     assert schema_compat.load_snapshot(lambda path: None) is None
 
 
+# --- what a branch introduces -------------------------------------------------
+
+
+def _introduced(release, base, head) -> list[tuple[str, str]]:
+    found = schema_compat.compare_tools({"t": release}, {"t": head})
+    since_base = schema_compat.compare_tools({"t": base}, {"t": head})
+    return [(c.path, c.what) for _, c in schema_compat.introduced(found, since_base)]
+
+
+def test_a_bound_relaxed_again_is_introduced_though_the_message_is_the_same():
+    def x(minimum):
+        return obj(x={"type": "integer", "minimum": minimum})
+
+    # release -> base and release -> head both say "lower bound relaxed"
+    assert _introduced(x(5), x(3), x(0)) == [("x", "lower bound relaxed")]
+
+
+def test_a_limit_removed_after_the_base_freed_a_literal_is_introduced():
+    release = obj(x={"type": "string", "enum": ["a"]})
+    base = obj(x={"type": "string", "maxLength": 10})
+    # both against the release: "no longer limited to ["a"]"
+    assert _introduced(release, base, obj(x={"type": "string"})) == [
+        ("x", "maxLength removed")
+    ]
+
+
+def test_a_field_the_base_removed_comes_back_as_an_addition():
+    release = obj(id=INT, y=STR)
+    assert _introduced(release, obj(id=INT), obj(id=INT, y=INT)) == []
+
+
+def test_undoing_a_base_tightening_elsewhere_is_not_introduced():
+    def x(a, b):
+        return obj(x=obj(**a, b={"type": "integer", **b}))
+
+    release = x({"a": INT}, {})
+    base = x({}, {"minimum": 0})  # a removed (marked); b tightened
+    head = x({}, {})  # b as in the release
+    assert _introduced(release, base, head) == []
+
+
+def test_a_break_unrelated_to_the_bases_is_introduced():
+    release = obj(a=INT, b=INT)
+    assert _introduced(release, obj(b=INT), obj()) == [("b", "field removed")]
+
+
 # --- marking a breaking change ------------------------------------------------
 
 
@@ -505,6 +551,26 @@ def test_a_breaking_change_already_on_the_base_doesnt_need_a_new_mark(repo, caps
     _commit(repo, "feat(u): publish u's schema")
     assert _run(repo) == 0
     assert "the base already had them" in capsys.readouterr().out
+
+
+def test_a_new_break_on_a_field_the_base_broke_needs_its_own_mark(repo, capsys):
+    # As GitHub runs it: HEAD is the pull request merged into main.
+    _git(repo, "checkout", "-q", "main")
+    _snapshot(repo, t=obj(id=INT, name={"type": "string", "enum": ["a"]}), u=None)
+    _commit(repo, "feat(t): name is a literal")
+    _git(repo, "tag", "v2.1.0")
+    _snapshot(repo, t=obj(id=INT, name={"type": "string", "maxLength": 10}), u=None)
+    _commit(repo, "feat(t)!: free the name")
+    main = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "pr")
+    _snapshot(repo, t=obj(id=INT, name={"type": "string"}), u=None)
+    _commit(repo, "feat(t): no length limit")
+    _git(repo, "checkout", "-q", "--detach", "main")
+    _git(repo, "merge", "-q", "--no-ff", "-m", "Merge pr into main", "pr")
+    assert schema_compat.main(["--base", main], cwd=repo) == 1
+    out = capsys.readouterr().out
+    assert "t: name: maxLength removed" in out
+    assert "Failed: no commit" in out
 
 
 def test_an_experimental_tool_needs_no_mark(repo, capsys):

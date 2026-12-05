@@ -73,6 +73,7 @@ jobs:
       # without OPENPROJECT_SMOKE=1 and real credentials. Fails below the
       # coverage floor in pyproject.toml ([tool.coverage.report] fail_under).
       - name: Run tests with coverage
+        id: coverage
         run: >
           uv run pytest
           --cov=openproject_mcp
@@ -89,9 +90,10 @@ jobs:
       # The run above is in the current protocol era (the in-memory client's
       # auto mode, 2026-07-28); this one is in the legacy era, the 2025-11-25
       # initialize handshake that older clients use (#276). It runs when the
-      # first one failed too, so one job reports both.
+      # first one failed too, so one job reports both, but not when setup
+      # failed and the first one never ran.
       - name: Run tests in the legacy era (2025-11-25 handshake)
-        if: success() || failure()
+        if: (success() || failure()) && steps.coverage.outcome != 'skipped'
         run: uv run pytest --mcp-era legacy -p no:cacheprovider -q
 
   docker:

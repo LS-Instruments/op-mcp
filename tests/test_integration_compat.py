@@ -4,7 +4,7 @@ Each test exercises one behaviour that was suspected to differ across the
 supported versions (docs/versioning.md: the last four majors). Run on the CI
 matrix (.github/workflows/integration.yml) or locally:
 
-    OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:14.6.3 \\
+    OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:15.5.1 \\
     uv run pytest tests/test_integration_compat.py -v
 """
 

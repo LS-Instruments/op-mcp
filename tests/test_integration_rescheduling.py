@@ -207,12 +207,9 @@ async def test_create_child_reports_the_parent(new_wp, openproject_target):
     schedule, and the create answer says so, as a direct read of the parent
     shows it (#176).
 
-    The parent is left at the scheduling mode OpenProject creates it with.
-    14 creates it scheduled automatically, so it takes the child's dates. 15
-    and later create it scheduled manually and switch it to automatic when it
-    gets its first child, so it takes them too. Forcing it to manual on 14
-    would test nothing: 14 never switches a parent back, and a manual parent
-    keeps its own dates."""
+    The parent is left at the scheduling mode OpenProject creates it with:
+    15-18 create it scheduled manually and switch it to automatic when it gets
+    its first child, so it takes the child's dates."""
     grandparent = await new_wp("grandparent")
     parent = await new_wp("parent", parent_id=grandparent)
     ancestors = [grandparent, parent]
@@ -231,18 +228,15 @@ async def test_create_child_reports_the_parent(new_wp, openproject_target):
     after = await _schedules(ancestors)
     lines = assert_report_matches(answer, before, after, exclude=(child,))
     assert child not in lines, answer
-    # 14: the automatic parent follows its child. 15-17: the manual parent
-    # is switched to automatic and follows it.
+    # The manual parent is switched to automatic and follows its child; the
+    # grandparent takes the child's dates too.
     assert parent in lines, answer
-    if (openproject_target.core_version or "").startswith("17."):
-        # Checked on 17.9.8: the parent and the grandparent take the child's
-        # dates and are scheduled automatically from then on.
-        for wp_id in ancestors:
-            assert after[wp_id].start_date == "2027-05-03", after[wp_id]
-            assert after[wp_id].due_date == "2027-05-07", after[wp_id]
-        assert before[parent].manual is True and after[parent].manual is False
-        assert "scheduling manual → automatic" in lines[parent], answer
-        assert set(lines) == set(ancestors), answer
+    for wp_id in ancestors:
+        assert after[wp_id].start_date == "2027-05-03", after[wp_id]
+        assert after[wp_id].due_date == "2027-05-07", after[wp_id]
+    assert before[parent].manual is True and after[parent].manual is False
+    assert "scheduling manual → automatic" in lines[parent], answer
+    assert set(lines) == set(ancestors), answer
 
 
 async def test_no_report_for_other_fields(new_wp):

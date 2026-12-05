@@ -1375,6 +1375,7 @@ dependencies = [
 [package.optional-dependencies]
 dev = [
     { name = "aioresponses" },
+    { name = "jsonschema" },
     { name = "mypy" },
     { name = "pre-commit" },
     { name = "pytest" },
@@ -1395,6 +1396,7 @@ requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.4,<4" },
     { name = "aioresponses", marker = "extra == 'dev'", specifier = ">=0.7.6" },
     { name = "fastmcp", specifier = ">=4.2.7,<5" },
+    { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.26" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "multidict", specifier = ">=6.7,<8" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },

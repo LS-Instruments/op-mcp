@@ -443,6 +443,13 @@ def test_a_breaking_change_already_on_the_base_doesnt_need_a_new_mark(repo, caps
     assert "the base already had them" in capsys.readouterr().out
 
 
+def test_a_mark_already_released_doesnt_count(repo):
+    # topic starts before v2.0.0's "feat!:" commit, so the range holds it
+    _snapshot(repo, t=obj(id=INT), u=None)
+    _commit(repo, "feat(t): drop name")
+    assert schema_compat.main(["--base", "v1.0.0"], cwd=repo) == 1
+
+
 def test_without_a_release_tag_the_check_cant_run(tmp_path, capsys):
     _git(tmp_path, "init", "-q", "-b", "main")
     _snapshot(tmp_path, t=None)

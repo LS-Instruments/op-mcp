@@ -596,9 +596,10 @@ def is_marked(message: str) -> bool:
     return bool(MARKED_SUBJECT.match(subject) or MARKED_FOOTER.search(body))
 
 
-def marking_commits(git: Git, commits: str) -> list[str]:
-    """The commits in the range that mark a breaking change: "sha subject"."""
-    log = git.out("log", "--format=%h %B%x1e", commits)
+def marking_commits(git: Git, commits: str, release: str) -> list[str]:
+    """The commits in the range, and not in the release, that mark a breaking
+    change: "sha subject". A mark already released doesn't count again."""
+    log = git.out("log", "--format=%h %B%x1e", commits, f"^{release}")
     marked = []
     for entry in log.split("\x1e"):
         sha, _, message = entry.strip().partition(" ")
@@ -673,13 +674,13 @@ def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int
     already = _breaking(compare_tools(old, at_base)) if at_base is not None else set()
     introduced = breaking - already
     commits = args.commits or f"{base}..HEAD"
-    marks = marking_commits(git, commits)
+    marks = marking_commits(git, commits, release)
     say(
         f"\n{len(breaking)} breaking change(s), {len(introduced)} of them not on "
         f"the base ({base_ref}, {base[:12]})."
     )
     if not introduced:
-        say("Passed: the base already had them, marked when they landed.")
+        say("Passed: the base already had them; its pull requests were checked.")
         return 0
     if marks:
         say(f"Passed: marked as breaking in {commits} by:")

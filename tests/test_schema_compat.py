@@ -315,6 +315,25 @@ def test_removing_a_schema_or_a_tool_is_breaking():
     }
 
 
+def test_an_experimental_tools_changes_are_never_breaking():
+    old = {"t": obj(id=INT, name=STR), "u": obj(id=INT), "v": obj(id=INT)}
+    new = {"t": obj(id=INT), "v": obj(id=INT, name=STR)}
+    changes = schema_compat.compare_tools(old, new, experimental={"t", "u", "v"})
+    assert {t: [(c.kind, c.what) for c in cs] for t, cs in changes.items()} == {
+        "u": [(Kind.COMPATIBLE, "tool removed (experimental in the release)")],
+        "t": [(Kind.COMPATIBLE, "field removed (experimental in the release)")],
+        "v": [(Kind.ADDITIVE, "field added")],
+    }
+
+
+def test_a_tool_stable_in_the_release_stays_under_the_contract():
+    # experimental names the release's tags: u is tagged only now
+    old = {"t": obj(id=INT, name=STR), "u": obj(id=INT, name=STR)}
+    new = {"t": obj(id=INT), "u": obj(id=INT)}
+    changes = schema_compat.compare_tools(old, new, experimental={"t"})
+    assert [c.kind for c in changes["u"]] == [Kind.BREAKING]
+
+
 def test_tools_without_a_schema_on_both_sides_are_not_listed():
     assert schema_compat.compare_tools({"t": None}, {"t": None}) == {}
 
@@ -323,14 +342,31 @@ def test_the_snapshot_loads_every_tool_with_its_schema_or_none():
     def read(path):
         return (ROOT / path).read_text(encoding="utf-8")
 
-    schemas = schema_compat.load_schemas(read)
+    snapshot = schema_compat.load_snapshot(read)
     listing = json.loads((ROOT / schema_compat.SNAPSHOT).read_text(encoding="utf-8"))
-    assert list(schemas) == [tool["name"] for tool in listing]
-    assert all(s is None or isinstance(s, dict) for s in schemas.values())
+    assert list(snapshot.schemas) == [tool["name"] for tool in listing]
+    assert all(s is None or isinstance(s, dict) for s in snapshot.schemas.values())
+    tagged = {
+        tool["name"]
+        for tool in listing
+        if "experimental" in tool["_meta"]["fastmcp"]["tags"]
+    }
+    assert snapshot.experimental == tagged
+
+
+def test_the_snapshot_names_the_experimental_tools():
+    listing = [
+        {"name": "t", "_meta": {"fastmcp": {"tags": ["experimental"]}}},
+        {"name": "u", "_meta": {"fastmcp": {"tags": ["other"]}}},
+        {"name": "v"},
+    ]
+    snapshot = schema_compat.load_snapshot(lambda path: json.dumps(listing))
+    assert snapshot.experimental == {"t"}
+    assert snapshot.schemas == {"t": None, "u": None, "v": None}
 
 
 def test_a_missing_snapshot_loads_as_none():
-    assert schema_compat.load_schemas(lambda path: None) is None
+    assert schema_compat.load_snapshot(lambda path: None) is None
 
 
 # --- marking a breaking change ------------------------------------------------
@@ -389,8 +425,17 @@ def _git(repo: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def _snapshot(repo: Path, **schemas) -> None:
-    listing = [{"name": n, "outputSchema": s} for n, s in schemas.items()]
+def _snapshot(repo: Path, experimental=(), **schemas) -> None:
+    listing = [
+        {
+            "name": n,
+            "outputSchema": s,
+            "_meta": {
+                "fastmcp": {"tags": ["experimental"] if n in experimental else []}
+            },
+        }
+        for n, s in schemas.items()
+    ]
     path = repo / schema_compat.SNAPSHOT
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(listing), encoding="utf-8")
@@ -460,6 +505,24 @@ def test_a_breaking_change_already_on_the_base_doesnt_need_a_new_mark(repo, caps
     _commit(repo, "feat(u): publish u's schema")
     assert _run(repo) == 0
     assert "the base already had them" in capsys.readouterr().out
+
+
+def test_an_experimental_tool_needs_no_mark(repo, capsys):
+    _git(repo, "checkout", "-q", "main")
+    _snapshot(repo, experimental={"t"}, t=obj(id=INT, name=STR), u=None)
+    _commit(repo, "feat(t): make t experimental")
+    _git(repo, "tag", "v2.1.0")
+    _git(repo, "checkout", "-q", "-b", "drop-t")
+    _snapshot(repo, u=None)
+    _commit(repo, "feat(t): remove t")
+    assert _run(repo) == 0
+    assert "tool removed (experimental in the release)" in capsys.readouterr().out
+
+
+def test_a_tool_made_experimental_after_the_release_still_needs_a_mark(repo):
+    _snapshot(repo, experimental={"t"}, t=obj(id=INT), u=None)
+    _commit(repo, "feat(t): make t experimental, drop name")
+    assert _run(repo) == 1
 
 
 def test_a_mark_already_released_doesnt_count(repo):

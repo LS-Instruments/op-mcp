@@ -157,12 +157,13 @@ uv run python scripts/schema_compat.py           # output schemas against the la
   check", and fails a breaking change that no commit of the pull request
   marks: `feat!:` or `feat(<area>)!:`, or a `BREAKING CHANGE:` footer (see
   "Releasing"). A breaking change already on `main` was marked when it
-  landed, so later pull requests don't repeat the mark. Locally it needs the
-  tags (`git fetch --tags`) and takes the merge base with the
-  `LS-Instruments/op-mcp` remote's `main` (otherwise `origin/main`; choose with
-  `--base REF`) as the start of the branch's commits. `--against REF`
-  compares with another release, and `--allow-breaking` reports without
-  failing. No release up to 1.1.0 has the snapshot, so until 2.0.0 every
+  landed, so later pull requests don't repeat the mark. Tools tagged
+  `experimental` in the release are outside the contract: their changes are
+  listed, never breaking. Locally it needs the tags (`git fetch --tags`) and
+  takes the merge base with the `LS-Instruments/op-mcp` remote's `main`
+  (otherwise `origin/main`; choose with `--base REF`) as the start of the
+  branch's commits. `--against REF` compares with another release, and
+  `--allow-breaking` reports without failing. No release up to 1.1.0 has the snapshot, so until 2.0.0 every
   published schema is additive.
 - Report a check as passing only if you ran it.
 

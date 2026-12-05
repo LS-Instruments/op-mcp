@@ -24,7 +24,10 @@ field, since objects are open (additive); a nullable field made non-null; a
 value removed; a bound tightened; descriptions and other annotations.
 
 Changes of meaning or unit, and notice codes (values of a string field), are
-not structural: review catches those.
+not structural: review catches those. Tools tagged `experimental` in the
+release are outside the contract (docs/versioning.md): their changes, removal
+included, are listed but never breaking. A tool stable in the release stays
+under the contract when it is tagged experimental later.
 
 A breaking change is marked when a commit in the range (--commits, by default
 the merge base with --base, up to HEAD) has "!" before the ":" of its
@@ -44,7 +47,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -502,9 +505,22 @@ def compare(old: Json, new: Json, path: str = "") -> list[Change]:
     return changes
 
 
-def compare_tools(old: Schemas | None, new: Schemas) -> dict[str, list[Change]]:
+def _exempt(change: Change) -> Change:
+    """A change to a tool that was experimental: listed, never breaking."""
+    if change.kind is not Kind.BREAKING:
+        return change
+    return Change(
+        change.path, Kind.COMPATIBLE, f"{change.what} (experimental in the release)"
+    )
+
+
+def compare_tools(
+    old: Schemas | None, new: Schemas, experimental: Collection[str] = frozenset()
+) -> dict[str, list[Change]]:
     """Every tool's changes, by name. `old` is None when the release had no
-    snapshot: then no tool published a schema, and removals can't be seen."""
+    snapshot: then no tool published a schema, and removals can't be seen.
+    `experimental`: the tools tagged experimental in `old`, outside the
+    contract, so none of their changes is breaking."""
     found: dict[str, list[Change]] = {}
     for name in sorted((old or {}).keys() - new.keys()):
         found[name] = [Change("", Kind.BREAKING, "tool removed")]
@@ -520,7 +536,10 @@ def compare_tools(old: Schemas | None, new: Schemas) -> dict[str, list[Change]]:
             changes = compare(before, schema)
         if changes:
             found[name] = changes
-    return found
+    return {
+        name: [_exempt(c) for c in cs] if name in experimental else cs
+        for name, cs in found.items()
+    }
 
 
 # --- the snapshot -------------------------------------------------------------
@@ -529,13 +548,30 @@ def compare_tools(old: Schemas | None, new: Schemas) -> dict[str, list[Change]]:
 type Reader = Callable[[str], str | None]
 
 
-def load_schemas(read: Reader) -> Schemas | None:
-    """Each tool's output schema in the tools/list snapshot, by tool name; None
-    when there is no snapshot. The one place that knows the snapshot's layout."""
+@dataclass(frozen=True)
+class Snapshot:
+    """What the check needs of a tools/list snapshot."""
+
+    schemas: Schemas  # each tool's output schema, or None, by tool name
+    experimental: frozenset[str] = frozenset()  # the tools tagged experimental
+
+
+def load_snapshot(read: Reader) -> Snapshot | None:
+    """The tools/list snapshot; None when there is none. The one place that
+    knows the snapshot's layout."""
     text = read(SNAPSHOT)
     if text is None:
         return None
-    return {tool["name"]: tool.get("outputSchema") for tool in json.loads(text)}
+    tools = json.loads(text)
+    return Snapshot(
+        schemas={tool["name"]: tool.get("outputSchema") for tool in tools},
+        experimental=frozenset(
+            tool["name"]
+            for tool in tools
+            if "experimental"
+            in (tool.get("_meta") or {}).get("fastmcp", {}).get("tags", [])
+        ),
+    )
 
 
 # --- git ----------------------------------------------------------------------
@@ -641,10 +677,10 @@ def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int
         )
     if git.commit(release) is None:
         raise GitError(f"{release} is not a commit")
-    new = load_schemas(working_tree(root))
+    new = load_snapshot(working_tree(root))
     if new is None:
         raise GitError(f"no {SNAPSHOT} in the working tree")
-    old = load_schemas(git.reader(release))
+    old = load_snapshot(git.reader(release))
 
     say(f"Output schemas: {release} (the last release) against the working tree")
     if old is None:
@@ -652,7 +688,8 @@ def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int
             f"{release} has no {SNAPSHOT}: no tool published an output schema "
             "in that release, so every schema published now is additive."
         )
-    found = compare_tools(old, new)
+    exempt = old.experimental if old else frozenset()
+    found = compare_tools(old.schemas if old else None, new.schemas, exempt)
     for tool, changes in found.items():
         say(f"\n{tool}")
         for change in changes:
@@ -678,8 +715,12 @@ def check(args: argparse.Namespace, git: Git, say: Callable[[str], None]) -> int
     if git.commit(base_ref) is None:
         raise GitError(f"base {base_ref} is not a commit: pass --base REF")
     base = git.out("merge-base", base_ref, "HEAD")
-    at_base = load_schemas(git.reader(base))
-    already = _breaking(compare_tools(old, at_base)) if at_base is not None else set()
+    at_base = load_snapshot(git.reader(base))
+    already = (
+        _breaking(compare_tools(old.schemas if old else None, at_base.schemas, exempt))
+        if at_base is not None
+        else set()
+    )
     introduced = breaking - already
     commits = args.commits or f"{base}..HEAD"
     marks = marking_commits(git, commits, release)

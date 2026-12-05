@@ -49,7 +49,8 @@ in". Never invent them.
 ## Report shapes
 
 **Plan status**: per phase, a table `| ID | Subject | Status | Start | Due |
-Blocked by |`; the milestones with their date and scheduling mode; the next
+Blocked by |`; the milestones with their date and scheduling mode (from
+`get_work_package`); the next
 actionable work (open, not blocked); open tasks without a due date. SKILL.md
 ("Status and reports") gives the calls.
 

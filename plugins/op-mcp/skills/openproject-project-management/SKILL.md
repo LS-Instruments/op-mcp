@@ -35,10 +35,11 @@ to find and awkward to undo.
    moved), propose the fix as a new change set; don't correct it silently.
 
 **Destructive actions** (any delete, and closing work) go in a change set of
-their own, confirmed on its own and never mixed with unrelated creates. That
-change set includes the follow-up edits the delete needs: description
-updates, pins, and the replacement relation when you change a relation's type
-or direction. Before asking, name everything that goes with the delete:
+their own, confirmed on its own. Besides the destructive rows, it holds only
+the edits that repair what they leave behind: description updates, pins, and
+the replacement relation when you change a relation's type or direction. Any
+other create or update, even one from the same request, goes in a separate
+change set. Before asking, name everything that goes with the delete:
 descendants, relations, logged time (see "Delete" below).
 
 **Pre-approval.** When the user approves a batch up front ("go ahead and
@@ -46,7 +47,7 @@ create all of these"), that removes the wait, not the change set: still print
 the change set, and for deletes the full list of what will go, as visible text
 before the first write. A change set that exists only in your reasoning has
 not been shown. The approval covers that batch only; anything new, including
-follow-up fixes, goes back to rule 1.
+fixes for side effects found after writing, goes back to rule 1.
 
 **A call that fails inside an approved batch.** If the corrected call does
 exactly what the approved row says (same item, same fields and values), run
@@ -119,9 +120,9 @@ clearly fits a role, ask the user. Never hard-code IDs.
 2. **Resolve** the project and type IDs, and **check for existing work**
    (see "Re-run" below), so a second run doesn't create duplicates.
 3. **Propose** the change set, including the date pins and the side effects
-   you expect: successors moving, a parent taking its children's dates, and a
-   phase still in manual scheduling switching to automatic when it gets its
-   first child.
+   you expect: successors moving, a parent taking its children's dates, and,
+   from OpenProject 15 on, a phase still in manual scheduling switching to
+   automatic when it gets its first child.
 4. **Apply in this order**, because the order decides the dates:
    1. **Phases**, without dates. You need their IDs as parents.
    2. **Tasks and milestones**, with `parent_id` = the phase (milestones
@@ -204,9 +205,10 @@ How to make common changes:
 - **Move a date in a chain**: moving a predecessor moves its successors. List
   the expected moves in the change set and check them in the answer.
 - **Unpin**: `update_work_package(work_package_id, schedule_manually=false)`
-  lets the item follow its predecessors again; it moves to the date they give
-  it, so put that date in the change set. A work package with neither
-  predecessors nor children can stay manual; the answer says so.
+  lets the item follow its predecessors again. It can move to the date they
+  allow: say so in the change set, and read its dates in the answer. A work
+  package with neither predecessors nor children can stay manual; the answer
+  says so.
 - **Add a task to a phase that has dates**: a child created without dates
   takes the phase's dates. Ask for its dates, or list that in the change
   set.
@@ -226,7 +228,7 @@ everything that will go, item by item:
   it can go back to manual scheduling with the dates it has at that moment.
   Update a description that lists the dependency in the same change set.
 - **A project**: it takes all its work packages and subprojects. Before
-  asking, count them: `list_work_packages(project_id, active_only=false)`,
+  asking, list them (IDs and subjects, with the totals): `list_work_packages(project_id, active_only=false)`,
   `list_projects(parent_id=<project>, active_only=false)` (again for each
   subproject found), and the logged
   time per work package (`list_time_entries` has no project filter). OpenProject
@@ -243,7 +245,8 @@ Reads only, so no approval is needed. For a quick status of a plan:
 `list_work_packages(project_id, active_only=false)`, grouped by phase with
 `list_work_packages(project_id, parent_id=<phase>, active_only=false)`, and
 the open predecessors from `list_work_package_relations` (an open
-predecessor means blocked). Print per phase a table
+predecessor means blocked), and `get_work_package` on each milestone for its
+date and scheduling mode. Print per phase a table
 `| ID | Subject | Status | Start | Due | Blocked by |`, the milestones with
 their date and scheduling mode, the **next actionable** work (open, not
 blocked) and the open tasks **without a due date**.

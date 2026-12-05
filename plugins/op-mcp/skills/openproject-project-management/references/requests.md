@@ -64,16 +64,17 @@ in SKILL.md: propose a change set first, verify after.
   scheduling effect, so use `follows` when the dates must follow.
 - "Which work in `<project>` is blocked?"
   A *Blocked* status, if the instance has one: `list_statuses`,
-  `list_work_packages(status_ids)`. For blocking relations, call
+  `list_work_packages(project_id, status_ids)`. For blocking relations, call
   `list_work_package_relations` on the open items, one call each, so keep the
   scope small.
 - "If #`<id>` is done, close its children, create *Deploy to production* and
   assign it to `<person>`."
   `get_work_package`, `list_work_package_children`, `list_statuses` (which
   statuses are closed), `get_work_package_allowed_values` (which of them each
-  child can move to), `update_work_package`, `create_work_package`. Closing is
-  destructive: the closes go in a change set of their own, confirmed before
-  the create and the assignment. It runs when asked, not as a trigger. To tell someone, use
+  child can move to), `update_work_package`, `create_work_package`. Closing
+  is destructive, so the closes go in a change set of their own (SKILL.md,
+  "Two hard rules"), confirmed before the create and the assignment. This
+  recipe runs when asked, not as a trigger. To tell someone, use
   `add_work_package_comment`.
 - "Keep the launch milestone on `<date>` whatever happens to its tasks."
   `update_work_package(work_package_id, schedule_manually=true,
@@ -88,8 +89,8 @@ in SKILL.md: propose a change set first, verify after.
   `unassigned_only`.
 - "Summarise `<project>`: how many work packages are open, in progress, closed
   and overdue."
-  One `list_work_packages` call per status (`status_ids`, `page_size=1`), plus
-  one with `overdue_only`. The pagination footer gives the total; no footer
+  One `list_work_packages(project_id, status_ids, page_size=1)` call per
+  status, plus one with `overdue_only`. The pagination footer gives the total; no footer
   means 0 or 1.
 - "The 5 highest-priority open work packages in `<project>`."
   `list_work_packages(project_id, sort_by="-priority", page_size=5)`.

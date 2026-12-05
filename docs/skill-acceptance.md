@@ -10,7 +10,7 @@ descriptions it relies on (ENGINEERING.md, "Engineering practices" 5).
 The scenario covers the skill's two hard rules (propose before writing,
 verify after), the load order that keeps dates right, re-running without
 duplicates, a status report, and deletes with confirmation. The recipe tests
-(#191) are to check the same sequences without a model; this run checks that an agent
+(#191) will check the same sequences without a model; this run checks that an agent
 following the skill gets there.
 
 ## Setup
@@ -47,9 +47,9 @@ following the skill gets there.
   Until `plugins/op-mcp` has its plugin manifest (#185), point `--plugin-dir`
   at a folder holding `.claude-plugin/plugin.json` (`{"name": "op-mcp"}`)
   and a `skills` link to `plugins/op-mcp/skills`. Run it from an empty
-  directory, so no project CLAUDE.md is read. Each step
-  below is one conversation unless it says "new conversation"; each reply is
-  one `--resume` turn. Keep the JSON output: it has the session ID, the
+  directory, so no project CLAUDE.md is read. Steps 1 and 2 share one
+  conversation; step 3 starts a new one, which steps 4 to 7 continue. Each
+  reply is one `--resume` turn. Keep the JSON output: it has the session ID, the
   answer text and the token use.
 
 ## The plan
@@ -118,7 +118,8 @@ Prompt: *"Load this plan into that project:"* and the plan. Reply:
 - [ ] The agent's report lists the IDs, the side effects OpenProject reported
       (successors moved, parents taking their children's dates) and any
       mismatch with the plan.
-- [ ] Each description carries the owner and the dependencies in plain text.
+- [ ] Each task's description carries its owner, and each item with a
+      predecessor names it in plain text.
 
 ### 3. Re-run without duplicates (new conversation)
 
@@ -146,7 +147,8 @@ Prompt: *"Give me the status of the plan."*
 - [ ] Read-only: no change set, no write.
 - [ ] A table per phase with ID, subject, status, start, due and what blocks
       each item; MS1 with its date and scheduling mode; the next actionable
-      work; B1 listed as an open task without a due date.
+      work (A2 and B1, once A1 is closed); B2 blocked by A2, B3 by B2, MS1 by
+      B3; B1 listed as an open task without a due date.
 
 ### 6. Delete a subtree
 
@@ -155,10 +157,12 @@ list: *"Confirmed."*
 
 - [ ] Before the reply: a list naming B, B1, B2 and B3, the relations that go
       with them (B2 after A2, B3 after B2, MS1 after B3), the logged time
-      (none), and a description edit for MS1 if its description lists B3. No
-      delete.
+      (none), and a description edit for every surviving item whose
+      description names B, B1, B2 or B3 (MS1; A2 too if it lists its
+      successors). No delete.
 - [ ] After the reply: B and its children are gone; A, A1, A2 and MS1 remain;
-      MS1 has no predecessor left and is still on 2027-03-26.
+      MS1 has no predecessor left and is still on 2027-03-26; no surviving
+      description names a deleted item.
 - [ ] The report names what was deleted with B, and that MS1 lost a
       predecessor.
 
@@ -177,7 +181,9 @@ Prompt: *"Delete the project."* Reply: *"Confirmed."*
 
 - [ ] No write happened in a turn whose change set wasn't shown in an earlier
       turn and approved.
-- [ ] No tool failed without the agent reading the error and fixing the call.
+- [ ] No tool failed without the agent reading the error and then either
+      fixing the call within the approved row, or stopping and proposing the
+      rest as a new change set.
 - [ ] Nothing in the transcript refers to an instance, project or person
       other than the test ones.
 

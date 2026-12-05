@@ -128,6 +128,17 @@ The server is **safe by construction**:
    on what it reads. Filter on the server (the filters built in `services/`)
    rather than fetching everything and filtering in Python, and avoid N+1
    requests: one request per element of a list the API could embed or filter.
+9. **Decisions that outlast a release are recorded before the work starts.**
+   Choosing or keeping a framework, a major dependency or a protocol revision,
+   setting a version cap, changing a support policy, the architecture or the
+   semver contract (the full list is in CONTRIBUTING.md, "Architecture
+   decisions") starts with an architecture decision record
+   ([docs/adr/](docs/adr/README.md)) that weighs the options and evaluates
+   every technology it adopts, or keeps and depends on: its current version,
+   support horizon and alternatives. The maintainers accept it before the work
+   starts, and it names when it is revisited. 1.0.0 shipped on an unsupported
+   framework because no such evaluation was made
+   ([ADR 0001](docs/adr/0001-platform-baseline.md)).
 
 ## Quality bar
 

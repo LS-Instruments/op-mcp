@@ -33,6 +33,11 @@ are accepted under the [MIT License](LICENSE). AI coding agents also follow
   - **Issues for later releases are refined** (scope, details) when their
     release comes up. When a release's scope changes, update its milestone's
     description.
+- **Some changes need a decision record first.** A change such as adopting,
+  keeping or replacing a framework or major dependency, setting a version
+  cap, or changing the architecture, a support policy or the semver contract
+  starts with an ADR. The full list is in
+  [Architecture decisions](#architecture-decisions).
 - **Label it.**
   - `area:*` says which part it touches: `architecture`, `testing`, `api`,
     `distribution`, `docs` or `compat`.
@@ -301,6 +306,79 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   `.github/workflows/integration.yml` and `record-contract-fixtures.yml`, its
   contract fixtures are recorded, and the oldest major drops out (README and
   `compat.py` included).
+
+## Architecture decisions
+
+Some decisions shape op-mcp for years and are expensive to undo. They are
+written down as an architecture decision record (ADR) in
+[docs/adr/](docs/adr/README.md) **before the work starts**, so the options and
+the reasons are reviewed while they can still change the outcome. 1.0.0 shows
+why: its re-engineering kept a framework major that was already unsupported,
+because nobody evaluated the dependencies
+([ADR 0001](docs/adr/0001-platform-baseline.md)).
+
+**A record is needed** for a change that:
+
+- adopts, replaces or drops a framework, a major dependency, an HTTP stack, a
+  protocol revision or a runtime (Python, the Docker base image), or moves one
+  of them to a new major;
+- adds or changes a version cap, or the pin policy;
+- changes the architecture: the layers, or a mechanism every tool relies on
+  (errors, authentication, configuration, the output contract, version
+  gating);
+- changes a support policy: Python, OpenProject versions, MCP clients,
+  maintained releases;
+- changes what the semantic-versioning contract
+  ([docs/versioning.md](docs/versioning.md)) covers, or the release and
+  branching model.
+
+**No record is needed** for:
+
+- a change that carries out a decision of an *Accepted* record (the issue
+  names the record and the decision);
+- a move that a written policy already prescribes: the yearly Python move
+  (ENGINEERING.md, "Python"), Docker base image patch and digest updates,
+  OpenProject patch updates in the matrix, and dropping the oldest OpenProject
+  major under the rolling rule;
+- a new tool or OpenProject resource that follows the existing patterns
+  (`/add-tool`), a bug fix, a dependency update within the caps, or
+  documentation.
+
+When in doubt, ask in the issue.
+
+**How:**
+
+1. **The issue** gets the `needs-adr` label. Nobody starts its work until the
+   record is *Accepted*; the label comes off then.
+2. **Write the record** from [docs/adr/template.md](docs/adr/template.md) as
+   the next number, `docs/adr/NNNN-short-title.md`, with status *Proposed*,
+   and add it to the index in [docs/adr/README.md](docs/adr/README.md).
+   - State the options, including keeping things as they are, and recommend
+     one.
+   - **Evaluate every technology an option adopts, or keeps and depends on:**
+     the version in use, the latest release, the declared range, its support
+     horizon or end of life, and the alternatives, each with a source.
+   - Every upper cap it sets or keeps names the issue that reviews it and the
+     review date.
+   - Mark inferences and estimates, and give each option's semver impact.
+   - Set a **revisit** month, and the event that would reopen the decision
+     earlier.
+3. **Open a pull request** (`docs(adr): ...`). Review checks the facts and the
+   options; the maintainers decide.
+4. **The maintainers decide.** Their decisions are written into the record's
+   *Decision* section, saying where they differ from the recommendation, and
+   the status becomes *Accepted* (or *Rejected*). For an accepted record,
+   open a backlog issue "Revisit ADR NNNN (YYYY-MM)" and link it from the
+   record's Revisit line. Only then is the pull request merged and the
+   implementing work started. The work goes into issues and milestones, which
+   then stay authoritative; the record is not updated to follow the plan.
+5. **An accepted record isn't rewritten.** To change a decision, write a new
+   record that supersedes it. In the old record, only the Status line (to
+   *Superseded by ADR NNNN*), the Revisit line and its index row change.
+
+The six-monthly dependency review (#263) covers every runtime dependency and
+upper cap, whether or not a record covers it, and goes through the revisit
+issues that are due.
 
 ## Releasing
 

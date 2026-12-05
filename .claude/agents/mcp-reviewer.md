@@ -1,6 +1,6 @@
 ---
 name: mcp-reviewer
-description: Contract and consistency reviewer for op-mcp changes to tools, gateways and services. Checks layering, the error contract, tool annotations, version gating, generated docs, tests and semantic versioning against the code on main. Use it to review a branch or pull request that touches openproject_mcp/.
+description: Contract and consistency reviewer for op-mcp changes to tools, gateways and services. Checks layering, the error contract, tool annotations, version gating, generated docs, tests, semantic versioning and the architecture decision records against the code on main. Use it to review a branch or pull request that touches openproject_mcp/, the dependencies, the Dockerfile, .python-version, the release workflow or configuration, or docs/versioning.md.
 tools:
   - Read
   - Grep
@@ -161,6 +161,16 @@ breaking change). Read the sections that apply to the change.
      transport headers.
    - Error text doesn't expose the API key or the request headers.
    - The network transports (HTTP, SSE) stay behind `openproject_mcp/auth.py`.
+
+10. **Architecture decisions** (CONTRIBUTING.md, "Architecture decisions";
+    `docs/adr/`)
+    - Read the list under "A record is needed" there, and its exemptions. A
+      change it covers needs an *Accepted* ADR, or an issue that names the
+      accepted record and decision it carries out. Flag it if there is none.
+      In particular, flag any added or changed upper bound in
+      `pyproject.toml` that names no review issue.
+    - Flag a change that contradicts an accepted ADR's decisions without a
+      record that supersedes it.
 
 ## Review process
 

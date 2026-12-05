@@ -10,7 +10,7 @@ descriptions it relies on (ENGINEERING.md, "Engineering practices" 5).
 The scenario covers the skill's two hard rules (propose before writing,
 verify after), the load order that keeps dates right, re-running without
 duplicates, a status report, and deletes with confirmation. The recipe tests
-(#191) check the same sequences without a model; this run checks that an agent
+(#191) are to check the same sequences without a model; this run checks that an agent
 following the skill gets there.
 
 ## Setup
@@ -54,7 +54,7 @@ following the skill gets there.
 
 ## The plan
 
-Steps 2 and 4 give the agent this plan, word for word:
+Steps 2 and 3 give the agent this plan, word for word:
 
 ```text
 Website relaunch plan. Working days are Monday to Friday.

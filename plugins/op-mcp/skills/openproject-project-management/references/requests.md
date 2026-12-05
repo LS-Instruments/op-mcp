@@ -23,7 +23,8 @@ in SKILL.md: propose a change set first, verify after.
 - "Sprint planning: show unassigned high-priority work in the current sprint
   and in the backlog."
   With the sprint tools (OpenProject 17.3+): `list_sprints(status="active")`,
-  `list_sprint_work_packages`, `list_backlog_work_packages(priority_ids)`.
+  `list_sprint_work_packages(sprint_id, active_only=true)` (it includes closed
+  work by default), `list_backlog_work_packages(priority_ids)`.
   Neither list filters by assignee, so keep the unassigned items from the
   result. Without them: `list_work_packages(version_ids, unassigned_only,
   priority_ids)`.
@@ -70,8 +71,9 @@ in SKILL.md: propose a change set first, verify after.
   assign it to `<person>`."
   `get_work_package`, `list_work_package_children`, `list_statuses` (which
   statuses are closed), `get_work_package_allowed_values` (which of them each
-  child can move to), `update_work_package`, `create_work_package`. It runs
-  when asked, not as a trigger. To tell someone, use
+  child can move to), `update_work_package`, `create_work_package`. Closing is
+  destructive: the closes go in a change set of their own, confirmed before
+  the create and the assignment. It runs when asked, not as a trigger. To tell someone, use
   `add_work_package_comment`.
 - "Keep the launch milestone on `<date>` whatever happens to its tasks."
   `update_work_package(work_package_id, schedule_manually=true,
@@ -97,13 +99,17 @@ in SKILL.md: propose a change set first, verify after.
   `list_work_packages(assignee_id, due_within_days=3, priority_ids,
   sort_by="due_date")` without `project_id`.
 - "Bugs created in `<project>` in the last 7 days."
-  `list_types`, `list_work_packages(type_ids, created_within_days=7)`.
+  `list_types`, `list_work_packages(project_id, type_ids,
+  created_within_days=7, active_only=false)`: bugs already closed count too.
 - "Open work per member of `<project>`: who has the most, who has none?"
   `list_memberships(project_id)`, then `list_work_packages(project_id,
   assignee_id, page_size=1)` per member.
 - "Hours logged on `<project>` this month, and by `<person>`."
-  `list_time_entries(from_date, to_date, user_id)`. It has no project filter,
-  so keep the entries whose work package is in the project.
+  `list_time_entries` has no project filter, and its entries name the work
+  package by subject only. So list the project's work packages
+  (`list_work_packages(project_id, active_only=false)`), then call
+  `list_time_entries(work_package_id, from_date, to_date)` for each, adding
+  `user_id` for one person.
 - "Log my time for today: #`<a>` 3 h development, #`<b>` 2 h testing."
   `list_time_entry_activities(work_package_id)` (activity IDs differ per
   instance), then `create_time_entry`.
@@ -121,7 +127,8 @@ review), see [reporting.md](reporting.md).
   with no progress set never matches.
 - "Extend every overdue work package in `<project>` by one week and comment
   why."
-  `list_work_packages(overdue_only)`, `update_work_package(due_date)`,
+  `list_work_packages(project_id, overdue_only=true)`,
+  `update_work_package(due_date)`,
   `add_work_package_comment`. Moving a due date can move successors; the
   answer lists them.
 - "Before deleting `<project>`, list everything in it."

@@ -8,7 +8,8 @@ is a write, so it does.
 1. The project exists: `list_projects(name_contains)` or `get_project`.
 2. Something changed in the period: `list_work_packages(project_id,
    active_only=false, updated_after=<start>, page_size=1)`.
-3. Time was logged: `list_time_entries(from_date, to_date)`.
+3. Time was logged: `list_time_entries(work_package_id, from_date,
+   to_date)` for the project's work packages (see "Effort" below).
 
 An empty period means nothing was updated in it. Then list without a date
 filter (`sort_by="-updated_at"`) to see when the last update was: the project
@@ -17,8 +18,10 @@ stretch the period silently.
 
 ## Gather the facts
 
+Every `list_work_packages` call below takes the report's `project_id`.
+
 - **Done**: find the closed statuses (`list_statuses` marks them), then
-  `list_work_packages(status_ids=<closed>, updated_after=<start>,
+  `list_work_packages(project_id, status_ids=<closed>, updated_after=<start>,
   sort_by="-updated_at")`. See the caveats below.
 - **In progress**: open work in an in-progress status. Its due date is the
   ETA (to be decided when unset).
@@ -28,10 +31,12 @@ stretch the period silently.
 - **Impediments and dependencies**: a *Blocked* status, and
   `list_work_package_relations` on the open items that matter (an open
   predecessor means blocked).
-- **Effort**: `list_time_entries(from_date, to_date)`, grouped by person and
-  activity.
-- **Quality**: bugs created (`type_ids`, `created_after`) and bugs closed in
-  the period.
+- **Effort**: `list_time_entries(work_package_id, from_date, to_date)` for
+  each of the project's work packages (`list_work_packages(project_id,
+  active_only=false)`): `list_time_entries` has no project filter and names
+  the work package by subject only. Group by person and activity.
+- **Quality**: bugs created (`type_ids`, `created_after`,
+  `active_only=false`) and bugs closed in the period.
 - **Next week**: `due_after` and `due_before` for next week, or the next
   sprint or version.
 - **When something changed**: `list_work_package_activities` shows who
@@ -106,9 +111,10 @@ period, with the trend.
 - `updated_after` has no upper bound: for a past period, work updated after
   the period matches as well. Check the dates with `get_work_package` or the
   activities.
-- `list_time_entries` has no project filter: keep the entries whose work
-  package is in the project.
-- Keep the period to a week or a sprint. Lists come in pages of at most 100.
+- `list_time_entries` has no project filter: query it per work package (see
+  "Effort").
+- Keep the period to a week or a sprint. `list_work_packages` returns at most
+  100 per page: use `offset` for more.
 - Without time entries, leave out the capacity numbers, and suggest the team
   logs time before the next report.
 - The figures are as of the moment they were read: say when.

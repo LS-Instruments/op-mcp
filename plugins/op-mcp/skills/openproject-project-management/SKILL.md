@@ -1,6 +1,6 @@
 ---
 name: openproject-project-management
-description: Project management in OpenProject through the OpenProject MCP server (op-mcp). Use when the user wants to turn a plan into phases, tasks, milestones and dependencies in OpenProject, load or update a plan, create a project, re-parent or restructure work packages, add or remove dependencies, delete work, check status or write a status report. Load it before calling any of the server's write tools, because it sets a propose-before-write and verify-after-write discipline and the order of calls that keeps dates right. Use it even when the user doesn't say "OpenProject" but is planning or tracking project work that belongs in their tracker.
+description: Project management in OpenProject through the OpenProject MCP server (op-mcp). Use when the user wants to turn a plan into phases, tasks, milestones and dependencies in OpenProject, load or update a plan, create a project, re-parent or restructure work packages, add or remove dependencies, delete work, log time, plan sprints or versions, add members, post project news, check status or write a status report. Load it before calling any of the server's write tools, because it sets a propose-before-write and verify-after-write discipline and the order of calls that keeps dates right. Use it even when the user doesn't say "OpenProject" but is planning or tracking project work that belongs in their OpenProject instance.
 ---
 
 # OpenProject project management
@@ -8,9 +8,9 @@ description: Project management in OpenProject through the OpenProject MCP serve
 A working method for managing projects in OpenProject with the tools of the
 OpenProject MCP server (op-mcp). Tools are named here without a prefix, e.g.
 `create_work_package`. Depending on how the server was installed, a client
-lists them as `mcp__openproject__create_work_package`,
-`mcp__plugin_op-mcp_openproject__create_work_package` or similar: they are the
-same tools.
+lists them with a prefix, such as `mcp__<server>__create_work_package` or
+`mcp__plugin_<plugin>_<server>__create_work_package`: they are the same
+tools.
 
 The server's own instructions, which every MCP client receives, describe what
 OpenProject does by itself: how it stores relations, when it reschedules work
@@ -34,9 +34,12 @@ to find and awkward to undo.
    packages it rescheduled. If a side effect breaks the plan (a fixed date
    moved), propose the fix as a new change set; don't correct it silently.
 
-**Destructive actions** (any delete, and closing work) get their own
-confirmation, never bundled with creates. Before asking, name everything that
-goes with them: descendants, relations, logged time (see "Delete" below).
+**Destructive actions** (any delete, and closing work) go in a change set of
+their own, confirmed on its own and never mixed with unrelated creates. That
+change set includes the follow-up edits the delete needs: description
+updates, pins, and the replacement relation when you change a relation's type
+or direction. Before asking, name everything that goes with the delete:
+descendants, relations, logged time (see "Delete" below).
 
 **Pre-approval.** When the user approves a batch up front ("go ahead and
 create all of these"), that removes the wait, not the change set: still print
@@ -44,6 +47,12 @@ the change set, and for deletes the full list of what will go, as visible text
 before the first write. A change set that exists only in your reasoning has
 not been shown. The approval covers that batch only; anything new, including
 follow-up fixes, goes back to rule 1.
+
+**A call that fails inside an approved batch.** If the corrected call does
+exactly what the approved row says (same item, same fields and values), run
+it. If the fix changes anything the user approved, or the call can't be
+fixed, stop before the remaining rows: report what was applied, with IDs, and
+propose the rest as a new change set. A re-run then matches what exists.
 
 ## Core model
 
@@ -74,8 +83,10 @@ clearly fits a role, ask the user. Never hard-code IDs.
 - **Assignees** must be project members (`list_memberships(project_id)`).
   Leave them unset unless the user names owners; record ownership in the
   description instead.
-- **Dates the plan fixes are pinned**, because dependencies move work
-  packages. The change set says how each fixed date is kept.
+- **Fixed dates are pinned**: a deadline or a date the user calls fixed, on
+  an item that has or will get a predecessor, because dependencies move work
+  packages. Dates you derive from durations aren't pinned: check them in the
+  answers instead. The change set says how each fixed date is kept.
 
 ## Start of a session (reads)
 
@@ -83,8 +94,8 @@ clearly fits a role, ask the user. Never hard-code IDs.
 2. `check_permissions`: which user the API key belongs to; its ID is "me" in
    requests like "my work".
 3. `list_projects(name_contains=...)`: the project's numeric ID. Names aren't
-   unique, so check the identifier. Tools take the numeric ID, not the
-   identifier.
+   unique, so check the identifier. Tools take the numeric ID
+   (`get_project` also accepts the identifier).
 4. As needed: `list_types(project_id)`, `list_statuses`, `list_priorities`,
    `list_memberships(project_id)`, `list_users`.
 
@@ -108,7 +119,9 @@ clearly fits a role, ask the user. Never hard-code IDs.
 2. **Resolve** the project and type IDs, and **check for existing work**
    (see "Re-run" below), so a second run doesn't create duplicates.
 3. **Propose** the change set, including the date pins and the side effects
-   you expect (successors moving, a parent taking its children's dates).
+   you expect: successors moving, a parent taking its children's dates, and a
+   phase still in manual scheduling switching to automatic when it gets its
+   first child.
 4. **Apply in this order**, because the order decides the dates:
    1. **Phases**, without dates. You need their IDs as parents.
    2. **Tasks and milestones**, with `parent_id` = the phase (milestones
@@ -124,8 +137,9 @@ clearly fits a role, ask the user. Never hard-code IDs.
    4. **Pins**: for each milestone or task whose date the plan fixes,
       `update_work_package(work_package_id, schedule_manually=true,
       start_date=D1, due_date=D2)` (a milestone: the same day twice). Do this
-      **after** the relations: a predecessor added later switches the work
-      package back to automatic scheduling and moves it.
+      **after** the relations: from OpenProject 15 on, a predecessor added
+      later switches the work package back to automatic scheduling and moves
+      it. Pinning last holds on every version.
 5. **Verify** (below) and report.
 
 Independent calls within a step can run in parallel, except the
@@ -133,8 +147,8 @@ dateless-before-dated order inside a phase. Each step needs the IDs of the
 previous one.
 
 **Durations.** A successor without dates gets a start date from its
-predecessor but no due date, so a chain of undated tasks collapses to one day
-each, and an unpinned milestone at its end lands far too early. Give every
+predecessor but no due date, so a chain of undated tasks carries no durations,
+and an unpinned milestone at its end lands far too early. Give every
 task a start and due date (ask the user for durations), or say in the change
 set that later dates are placeholders.
 
@@ -149,7 +163,9 @@ set that later dates are placeholders.
 - `get_work_package` on every milestone and pinned item: its date and
   scheduling mode show whether the pin held.
 - The write answers: compare every field OpenProject set and every work
-  package it rescheduled with the plan.
+  package it rescheduled with the plan. If an answer says it couldn't check
+  what OpenProject changed, nothing is listed: read the dates yourself
+  (`get_work_package` on the successors and the parent).
 
 Report the IDs created, every side effect, and anything that doesn't match
 the plan.
@@ -187,6 +203,13 @@ How to make common changes:
   `update_work_package_relation` changes only `lag` and `description`.
 - **Move a date in a chain**: moving a predecessor moves its successors. List
   the expected moves in the change set and check them in the answer.
+- **Unpin**: `update_work_package(work_package_id, schedule_manually=false)`
+  lets the item follow its predecessors again; it moves to the date they give
+  it, so put that date in the change set. A work package with neither
+  predecessors nor children can stay manual; the answer says so.
+- **Add a task to a phase that has dates**: a child created without dates
+  takes the phase's dates. Ask for its dates, or list that in the change
+  set.
 
 ## Delete
 
@@ -204,7 +227,8 @@ everything that will go, item by item:
   Update a description that lists the dependency in the same change set.
 - **A project**: it takes all its work packages and subprojects. Before
   asking, count them: `list_work_packages(project_id, active_only=false)`,
-  `list_projects(parent_id=<project>, active_only=false)`, and the logged
+  `list_projects(parent_id=<project>, active_only=false)` (again for each
+  subproject found), and the logged
   time per work package (`list_time_entries` has no project filter). OpenProject
   may finish the deletion in the background: verify with
   `list_projects(name_contains=<identifier>, active_only=false)`, and if the
@@ -248,7 +272,8 @@ Reply to approve, or tell me what to change.
 ```
 
 List the side effects you expect, so the user approves them knowingly.
-Destructive rows come in their own change set, each naming what goes with it.
+Destructive rows come in a change set of their own (with the edits they
+need), each naming what goes with it.
 
 ## Report after writing
 
@@ -269,15 +294,14 @@ Never say "listed above" unless it is.
 
 - **Dependency direction**: `from_id` is the later work package in
   `follows`. Check From and To in the change set and in the read-back.
-- **Fixed dates drifting**: any new predecessor moves its successor. Pin
+- **Fixed dates drifting**: a new predecessor can move its successor. Pin
   after relating, and re-check pinned dates after every relation change.
-- **Stale descriptions**: a dependency list in a description changes with the
-  relation, in the same change set.
-- **Lists that hide things**: closed work is hidden unless
-  `active_only=false`; lists come in pages; `list_work_packages(project_id)`
-  includes the work packages of subprojects.
+- **Lists that hide things**: the server instructions give each list tool's
+  defaults for closed work and paging. When a check must see everything, pass
+  `active_only=false` and page with `offset` where the tool takes it.
+  `list_work_packages(project_id)` also includes the work of subprojects.
 - **Progress filters**: `percentage_done_min` and `percentage_done_max` skip
-  work whose progress was never set, so `percentage_done_max=0` doesn't find
+  work whose progress was never set, so `percentage_done_max=0` may miss
   untouched work. Use statuses for "not started".
 - **Failed calls**: the error starts with a category such as "Not found" or
   "Invalid input". Read it, fix the call, and don't retry blindly.

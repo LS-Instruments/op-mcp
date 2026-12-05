@@ -80,12 +80,12 @@ async def test_due_date_and_created_filters(openproject_target):
     created = []
 
     async def listed(**filters) -> set:
-        text = await list_work_packages.fn(project_id=pid, page_size=100, **filters)
+        text = await list_work_packages(project_id=pid, page_size=100, **filters)
         return _listed(text, marker)
 
     try:
         for label, due_date in due.items():
-            text = await create_work_package.fn(
+            text = await create_work_package(
                 project_id=pid,
                 subject=f"{marker} {label}",
                 type_id=tid,
@@ -131,4 +131,4 @@ async def test_due_date_and_created_filters(openproject_target):
         assert await listed(created_after="2999-01-01") == set()
     finally:
         for wp_id in created:
-            await delete_work_package.fn(work_package_id=wp_id)
+            await delete_work_package(work_package_id=wp_id)

@@ -98,10 +98,10 @@ async def test_require_goes_ahead_when_version_unknown(client):
 async def test_sprint_tools_report_unavailable_on_old_servers(monkeypatch):
     monkeypatch.setattr(sprints, "get_client", lambda: _Root("15.5.1"))
     for call in (
-        lambda: sprints.list_sprints.fn(),
-        lambda: sprints.get_sprint.fn(sprint_id=1),
-        lambda: sprints.list_sprint_work_packages.fn(sprint_id=1),
-        lambda: sprints.list_backlog_work_packages.fn(project_id=1),
+        lambda: sprints.list_sprints(),
+        lambda: sprints.get_sprint(sprint_id=1),
+        lambda: sprints.list_sprint_work_packages(sprint_id=1),
+        lambda: sprints.list_backlog_work_packages(project_id=1),
     ):
         with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
             await call()
@@ -121,7 +121,7 @@ async def test_sprint_tools_report_unavailable_on_old_servers(monkeypatch):
 async def test_connection_reports_version_and_support(monkeypatch, version, expected):
     client = _Root(version)
     monkeypatch.setattr(connection, "get_client", lambda: client)
-    result = await connection.test_connection.fn()
+    result = await connection.test_connection()
     assert result.startswith("✅")
     assert expected in result
     assert await compat.server_version(client) == version  # remembered, no extra call
@@ -193,7 +193,7 @@ async def test_other_errors_not_explained():
 async def test_sprint_tool_with_hidden_version(monkeypatch):
     monkeypatch.setattr(sprints, "get_client", lambda: _Hidden())
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-        await sprints.list_sprints.fn()
+        await sprints.list_sprints()
     assert "need OpenProject 17.3 or later" in str(caught.value)
 
 
@@ -272,6 +272,6 @@ async def test_sprint_tool_stops_before_calling_on_spec_without_sprints(monkeypa
     client = _Spec(SPEC_16)
     monkeypatch.setattr(sprints, "get_client", lambda: client)
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-        await sprints.list_sprints.fn()
+        await sprints.list_sprints()
     assert "its API doesn't offer them" in str(caught.value)
     assert client.sprint_calls == 0

@@ -54,7 +54,7 @@ def _blocks(listing: str) -> dict[int, str]:
 async def three_work_packages(openproject_target):
     created: list[int] = []
     for name in ("A", "B", "C"):
-        text = await create_work_package.fn(
+        text = await create_work_package(
             project_id=openproject_target.project_id,
             subject=f"[relations] {name}",
             type_id=openproject_target.type_id,
@@ -63,17 +63,15 @@ async def three_work_packages(openproject_target):
     yield created
     for wp_id in reversed(created):
         with contextlib.suppress(Exception):  # best-effort cleanup
-            await delete_work_package.fn(work_package_id=wp_id)
+            await delete_work_package(work_package_id=wp_id)
 
 
 async def test_list_shows_both_work_packages_and_the_stored_direction(
     three_work_packages,
 ):
     a, b, c = three_work_packages
-    follows = await create_work_package_relation.fn(from_id=b, to_id=a, type="follows")
-    precedes = await create_work_package_relation.fn(
-        from_id=b, to_id=c, type="precedes"
-    )
+    follows = await create_work_package_relation(from_id=b, to_id=a, type="follows")
+    precedes = await create_work_package_relation(from_id=b, to_id=c, type="precedes")
     follows_id = _id(follows.split("**ID**", 1)[1])
     precedes_id = _id(precedes.split("**ID**", 1)[1])
 
@@ -104,7 +102,7 @@ async def test_list_shows_both_work_packages_and_the_stored_direction(
     # The list shows From and To for both relations, from B's side and from
     # each other end's side.
     for wp_id in (a, b, c):
-        blocks = _blocks(await list_work_package_relations.fn(work_package_id=wp_id))
+        blocks = _blocks(await list_work_package_relations(work_package_id=wp_id))
         for rel_id, (kind, from_id, to_id) in shape.items():
             if wp_id not in (from_id, to_id):
                 assert rel_id not in blocks
@@ -116,7 +114,7 @@ async def test_list_shows_both_work_packages_and_the_stored_direction(
             assert "[relations]" in block  # the subjects, from the links' titles
 
     # get_work_package_relation agrees with the list.
-    got = await get_work_package_relation.fn(relation_id=precedes_id)
+    got = await get_work_package_relation(relation_id=precedes_id)
     assert f"**From**: [relations] C (#{c})" in got
     assert f"**To**: [relations] B (#{b})" in got
 
@@ -124,11 +122,9 @@ async def test_list_shows_both_work_packages_and_the_stored_direction(
 async def test_lag_line_tells_zero_from_not_reported(three_work_packages):
     """A lag of 0 is shown; a relation without a lag has no Lag line (#193)."""
     a, b, c = three_work_packages
-    zero = await create_work_package_relation.fn(
-        from_id=b, to_id=a, type="follows", lag=0
-    )
-    relates = await create_work_package_relation.fn(from_id=c, to_id=a, type="relates")
-    no_lag = await create_work_package_relation.fn(from_id=c, to_id=b, type="follows")
+    zero = await create_work_package_relation(from_id=b, to_id=a, type="follows", lag=0)
+    relates = await create_work_package_relation(from_id=c, to_id=a, type="relates")
+    no_lag = await create_work_package_relation(from_id=c, to_id=b, type="follows")
     ids = {
         name: _id(text.split("**ID**", 1)[1])
         for name, text in (("zero", zero), ("relates", relates), ("no_lag", no_lag))
@@ -151,11 +147,11 @@ async def test_lag_line_tells_zero_from_not_reported(three_work_packages):
 
     created = {"zero": zero, "relates": relates, "no_lag": no_lag}
     listed = {
-        **_blocks(await list_work_package_relations.fn(work_package_id=a)),
-        **_blocks(await list_work_package_relations.fn(work_package_id=c)),
+        **_blocks(await list_work_package_relations(work_package_id=a)),
+        **_blocks(await list_work_package_relations(work_package_id=c)),
     }
     for name, rel_id in ids.items():
-        got = await get_work_package_relation.fn(relation_id=rel_id)
+        got = await get_work_package_relation(relation_id=rel_id)
         for text, label in (
             (created[name], "**Lag**"),
             (got, "**Lag**"),
@@ -167,7 +163,7 @@ async def test_lag_line_tells_zero_from_not_reported(three_work_packages):
             else:
                 assert line in text, (name, text)
 
-    updated = await update_work_package_relation.fn(relation_id=ids["zero"], lag=0)
+    updated = await update_work_package_relation(relation_id=ids["zero"], lag=0)
     assert "**Lag**: 0 days\n" in updated
 
 
@@ -175,13 +171,11 @@ async def test_second_relation_of_a_pair_names_the_first(three_work_packages):
     """OpenProject rejects a second relation between two work packages with a
     422 that doesn't say why; the error names the existing one (#238)."""
     b1, b2, _ = three_work_packages
-    follows = await create_work_package_relation.fn(
-        from_id=b2, to_id=b1, type="follows"
-    )
+    follows = await create_work_package_relation(from_id=b2, to_id=b1, type="follows")
     rel_id = _id(follows.split("**ID**", 1)[1])
 
     with pytest.raises(ToolError) as caught:
-        await create_work_package_relation.fn(from_id=b1, to_id=b2, type="relates")
+        await create_work_package_relation(from_id=b1, to_id=b2, type="relates")
 
     text = str(caught.value)
     assert text.startswith("Invalid input: Failed to create relation: "), text
@@ -198,10 +192,10 @@ async def test_cycle_through_other_work_packages_keeps_the_plain_error(
 ):
     """A → B → C → A: no relation joins A and C directly, so no hint (#238)."""
     a, b, c = three_work_packages
-    await create_work_package_relation.fn(from_id=b, to_id=a, type="follows")
-    await create_work_package_relation.fn(from_id=c, to_id=b, type="follows")
+    await create_work_package_relation(from_id=b, to_id=a, type="follows")
+    await create_work_package_relation(from_id=c, to_id=b, type="follows")
 
     with pytest.raises(ToolError) as caught:
-        await create_work_package_relation.fn(from_id=a, to_id=c, type="follows")
+        await create_work_package_relation(from_id=a, to_id=c, type="follows")
 
     assert "already related" not in str(caught.value), str(caught.value)

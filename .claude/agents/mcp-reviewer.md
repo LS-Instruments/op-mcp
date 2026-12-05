@@ -27,7 +27,10 @@ breaking change). Read the sections that apply to the change.
 - `openproject_mcp/server.py` creates the FastMCP app `mcp` and imports the
   `openproject_mcp/tools/<area>.py` modules named in `TOOL_MODULES`, in that
   order (clients list the tools in registration order). `get_client()`
-  returns the shared `OpenProjectClient`.
+  returns the shared `OpenProjectClient`. `mcp.tool` is wrapped there on
+  purpose, so each tool's description is its whole docstring (fastmcp 4 would
+  cut it at the first section); the tool modules use `@mcp.tool(...)` with
+  keyword arguments only.
 - `openproject_mcp/client.py` is a facade over the per-area gateways in
   `openproject_mcp/api/*.py`. `transport.py` is the HTTP core (`_request`, one
   pooled aiohttp session, error messages, paging, the lockVersion retry) and
@@ -135,7 +138,7 @@ breaking change). Read the sections that apply to the change.
      `experimental` are outside the contract.
 
 7. **Tests**
-   - Tool tests fake `get_client` in the tool module and call `tool.fn(...)`;
+   - Tool tests fake `get_client` in the tool module and call the tool function directly (`await <module>.<tool>(...)`);
      errors are checked with `pytest.raises(ToolError, match=r"^<Category>: ...")`.
      Gateway tests use `aioresponses`; service tests check the filter JSON.
    - New code is tested, since `uv run pytest --cov=openproject_mcp` must stay

@@ -111,7 +111,7 @@ async def test_list_memberships_filters_by_user(monkeypatch):
     fake = _FakeClient(count=2, total=2)
     monkeypatch.setattr(memberships, "get_client", lambda: fake)
 
-    result = await memberships.list_memberships.fn(user_id=3)
+    result = await memberships.list_memberships(user_id=3)
 
     assert fake.membership_kwargs == [{"project_id": None, "user_id": 3}]
     assert result.startswith("✅ **Found 2 membership(s):**")
@@ -123,8 +123,8 @@ async def test_tools_warn_when_capped(monkeypatch):
     monkeypatch.setattr(memberships, "get_client", lambda: fake)
     monkeypatch.setattr(time_entries, "get_client", lambda: fake)
 
-    listed = await memberships.list_memberships.fn()
-    hours = await time_entries.list_time_entries.fn()
+    listed = await memberships.list_memberships()
+    hours = await time_entries.list_time_entries()
 
     assert "Showing 3 of 3455 memberships" in listed
     assert "Showing 3 of 3455 time entries" in hours

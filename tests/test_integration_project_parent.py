@@ -26,7 +26,7 @@ async def test_get_project_shows_parent_or_top_level(openproject_target):
     assert not (parent["_links"].get("parent") or {}).get("href"), parent["_links"]
 
     identifier = f"mcp-sub-{secrets.token_hex(4)}"
-    text = await create_project.fn(
+    text = await create_project(
         name=identifier, identifier=identifier, parent_id=openproject_target.project_id
     )
     match = re.search(r"\*\*ID\*\*: #(\d+)", text)
@@ -37,14 +37,14 @@ async def test_get_project_shows_parent_or_top_level(openproject_target):
         parent_href = (sub["_links"].get("parent") or {}).get("href") or ""
         assert parent_href.rstrip("/").endswith(f"/{openproject_target.project_id}")
 
-        shown = await get_project.fn(project_id=sub_id)
+        shown = await get_project(project_id=sub_id)
         assert (
             f"**Parent**: {parent['name']} (#{openproject_target.project_id})\n"
             in shown
         ), shown
 
-        top = await get_project.fn(project_id=openproject_target.project_id)
+        top = await get_project(project_id=openproject_target.project_id)
         assert "**Parent**: none (top-level project)\n" in top, top
     finally:
         with contextlib.suppress(Exception):
-            await delete_project.fn(project_id=sub_id)
+            await delete_project(project_id=sub_id)

@@ -7,7 +7,7 @@ of the environment op-mcp was installed into, e.g.
     uvx --python 3.14 --from op-mcp==1.0.1 python scripts/mcp_stdio_smoke.py --expect-version 1.0.1
 
 It starts the ``op-mcp`` command next to that Python (as an MCP client would),
-sends ``initialize`` and ``tools/list``, and checks the server's name, version
+connects (``initialize``, or the newer sessionless discovery) and sends ``tools/list``, and checks the server's name, version
 and tools. No OpenProject is needed: the settings are placeholders, and
 listing tools makes no API call. Only the public fastmcp client API is used,
 so the script works with any op-mcp release.
@@ -24,6 +24,7 @@ import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
@@ -89,6 +90,15 @@ def remove_best_effort(path: str) -> bool:
     return False
 
 
+def server_info(client: Client) -> Any:
+    """The server's name and version, from either client API: fastmcp 4 has
+    ``client.server_info`` for both protocol eras (the sessionless one has no
+    initialize result); fastmcp 2 and 3, which released op-mcp versions up to
+    1.1.0 bring along, only have the initialize result."""
+    info = getattr(client, "server_info", None)
+    return info if info is not None else client.initialize_result.serverInfo
+
+
 async def handshake(expect_version: str | None) -> list[str]:
     command, *args = op_mcp_command()
     print(f"starting: {' '.join([command, *args])}")
@@ -103,8 +113,8 @@ async def handshake(expect_version: str | None) -> list[str]:
     with scratch_directory() as cwd:
         transport = StdioTransport(command=command, args=args, env=env, cwd=cwd)
         async with Client(transport, timeout=TIMEOUT_SECONDS) as client:
-            info = client.initialize_result.serverInfo
-            print(f"initialize: {info.name} {info.version}")
+            info = server_info(client)
+            print(f"server: {info.name} {info.version}")
             if info.name != "op-mcp":
                 raise SystemExit(f"unexpected server name {info.name!r}")
             if expect_version and info.version != expect_version:

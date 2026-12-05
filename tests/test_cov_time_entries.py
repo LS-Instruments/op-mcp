@@ -67,7 +67,7 @@ def _use(monkeypatch, fake):
 
 async def test_create_sends_payload_and_reports_details(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    result = await te.create_time_entry.fn(
+    result = await te.create_time_entry(
         work_package_id=101,
         hours=1.5,
         spent_on="2026-11-03",
@@ -98,7 +98,7 @@ async def test_create_sends_payload_and_reports_details(monkeypatch):
 
 async def test_create_minimal_result(monkeypatch):
     _use(monkeypatch, _Client(result={}))
-    result = await te.create_time_entry.fn(
+    result = await te.create_time_entry(
         work_package_id=1, hours=2, spent_on="2026-11-03", activity_id=3
     )
     assert result == (
@@ -110,17 +110,17 @@ async def test_create_minimal_result(monkeypatch):
 async def test_write_tools_show_hours_as_a_number(monkeypatch, tool):
     _use(monkeypatch, _Client())
     if tool == "create":
-        result = await te.create_time_entry.fn(
+        result = await te.create_time_entry(
             work_package_id=101, hours=1.5, spent_on="2026-11-03", activity_id=3
         )
     else:
-        result = await te.update_time_entry.fn(time_entry_id=501, hours=1.5)
+        result = await te.update_time_entry(time_entry_id=501, hours=1.5)
     assert "**Hours**: 1.5\n" in result  # not OpenProject's "PT1H30M" (#94)
 
 
 async def test_update_sends_only_given_fields(monkeypatch):
     fake = _use(monkeypatch, _Client())
-    result = await te.update_time_entry.fn(
+    result = await te.update_time_entry(
         time_entry_id=501, hours=2.25, spent_on="2026-11-04", activity_id=4, comment=""
     )
     assert fake.calls == [
@@ -142,7 +142,7 @@ async def test_update_sends_only_given_fields(monkeypatch):
 
 async def test_update_minimal_result(monkeypatch):
     _use(monkeypatch, _Client(result={}))
-    result = await te.update_time_entry.fn(time_entry_id=7, spent_on="2026-11-04")
+    result = await te.update_time_entry(time_entry_id=7, spent_on="2026-11-04")
     assert (
         result
         == "✅ Time entry #7 updated successfully!\n\n**Hours**: 0.0\n**Date**: N/A\n"
@@ -152,7 +152,7 @@ async def test_update_minimal_result(monkeypatch):
 async def test_update_without_fields(monkeypatch):
     fake = _use(monkeypatch, _Client())
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await te.update_time_entry.fn(time_entry_id=7)
+        await te.update_time_entry(time_entry_id=7)
     assert str(caught.value) == "Invalid input: No fields provided to update"
     assert fake.calls == []
 
@@ -160,7 +160,7 @@ async def test_update_without_fields(monkeypatch):
 async def test_delete(monkeypatch):
     fake = _use(monkeypatch, _Client())
     assert (
-        await te.delete_time_entry.fn(time_entry_id=7)
+        await te.delete_time_entry(time_entry_id=7)
         == "✅ Time entry #7 deleted successfully"
     )
     assert fake.calls == [("delete", 7)]
@@ -174,7 +174,7 @@ async def test_delete(monkeypatch):
 async def test_delete_refused(monkeypatch):
     fake = _use(monkeypatch, _Client(delete_ok=False))
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
-        await te.delete_time_entry.fn(time_entry_id=7)
+        await te.delete_time_entry(time_entry_id=7)
     assert str(caught.value) == "OpenProject error: Failed to delete time entry #7"
     assert fake.calls == [("delete", 7)]
 
@@ -187,23 +187,23 @@ async def test_delete_refused(monkeypatch):
 @pytest.mark.parametrize(
     "call, prefix",
     [
-        (lambda: te.list_time_entries.fn(), "Failed to list time entries"),
+        (lambda: te.list_time_entries(), "Failed to list time entries"),
         (
-            lambda: te.create_time_entry.fn(
+            lambda: te.create_time_entry(
                 work_package_id=1, hours=1, spent_on="2026-11-03", activity_id=3
             ),
             "Failed to create time entry",
         ),
         (
-            lambda: te.update_time_entry.fn(time_entry_id=1, hours=1),
+            lambda: te.update_time_entry(time_entry_id=1, hours=1),
             "Failed to update time entry",
         ),
         (
-            lambda: te.delete_time_entry.fn(time_entry_id=1),
+            lambda: te.delete_time_entry(time_entry_id=1),
             "Failed to delete time entry",
         ),
         (
-            lambda: te.list_time_entry_activities.fn(project_id=3),
+            lambda: te.list_time_entry_activities(project_id=3),
             "Failed to list time entry activities",
         ),
     ],

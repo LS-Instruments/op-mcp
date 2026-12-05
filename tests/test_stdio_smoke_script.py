@@ -41,7 +41,7 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
 def test_completes_the_handshake_with_the_installed_server():
     out = _run("--expect-version", __version__)
     assert out.returncode == 0, out.stdout + out.stderr
-    assert f"initialize: op-mcp {__version__}" in out.stdout
+    assert f"server: op-mcp {__version__}" in out.stdout
     assert "tools/list:" in out.stdout
     assert out.stdout.rstrip().endswith("ok")
 

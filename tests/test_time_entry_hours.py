@@ -70,7 +70,7 @@ def test_hours_to_float(value, expected):
 
 async def test_durations_are_shown_as_hours_and_summed(use_client):
     use_client([_entry(1, "PT4H"), _entry(2, "PT1H30M")])
-    result = await time_entries.list_time_entries.fn()
+    result = await time_entries.list_time_entries()
     assert "Found 2 time entries" in result
     assert "Hours: 4.0" in result
     assert "Hours: 1.5" in result
@@ -80,26 +80,26 @@ async def test_durations_are_shown_as_hours_and_summed(use_client):
 
 async def test_hours_and_total_are_rounded(use_client):
     use_client([_entry(1, "PT20M"), _entry(2, "PT20M")])
-    result = await time_entries.list_time_entries.fn()
+    result = await time_entries.list_time_entries()
     assert result.count("Hours: 0.33") == 2
     assert "**Total Hours**: 0.67" in result
 
 
 async def test_unparseable_hours_count_as_zero(use_client):
     use_client([_entry(1, "PT2H"), _entry(2, None), _entry(3, "bogus")])
-    result = await time_entries.list_time_entries.fn()
+    result = await time_entries.list_time_entries()
     assert "❌" not in result
     assert "**Total Hours**: 2.0" in result
 
 
 async def test_single_entry_wording(use_client):
     use_client([_entry(1, "PT1H")])
-    assert "Found 1 time entry:" in await time_entries.list_time_entries.fn()
+    assert "Found 1 time entry:" in await time_entries.list_time_entries()
 
 
 async def test_no_entries(use_client):
     use_client([])
-    assert await time_entries.list_time_entries.fn() == "No time entries found."
+    assert await time_entries.list_time_entries() == "No time entries found."
 
 
 @pytest.mark.parametrize(
@@ -131,5 +131,5 @@ async def test_no_entries(use_client):
 )
 async def test_user_and_date_filters(use_client, kwargs, expected):
     client = use_client([])
-    await time_entries.list_time_entries.fn(**kwargs)
+    await time_entries.list_time_entries(**kwargs)
     assert client.filters == [expected]

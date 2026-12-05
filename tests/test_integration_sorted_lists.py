@@ -50,7 +50,7 @@ def created(openproject_target):
 
 
 async def _create(target, marker, label, ids, due_date=None, **fields):
-    text = await create_work_package.fn(
+    text = await create_work_package(
         project_id=target.project_id,
         subject=f"{marker} {label}",
         type_id=target.type_id,
@@ -86,7 +86,7 @@ async def _set_due(wp_id: int, due_date: str) -> None:
 
 async def _cleanup(ids):
     for wp_id in ids:
-        await delete_work_package.fn(work_package_id=wp_id)
+        await delete_work_package(work_package_id=wp_id)
 
 
 def _today():
@@ -100,7 +100,7 @@ async def test_overdue_page_holds_the_most_overdue(openproject_target, created):
             due = (_today() - timedelta(days=days)).isoformat()
             await _create(openproject_target, marker, f"d{days}", created, due_date=due)
         # No sort_by: overdue_only sorts by due date, oldest (most overdue) first.
-        text = await list_work_packages.fn(
+        text = await list_work_packages(
             project_id=openproject_target.project_id, overdue_only=True, page_size=2
         )
         assert _listed(text, marker) == ["d30", "d10"], text
@@ -122,7 +122,7 @@ async def test_due_soon_page_holds_the_soonest(openproject_target, created):
             due = (_today() + timedelta(days=days)).isoformat()
             await _create(openproject_target, marker, f"d{days}", created, due_date=due)
         # No sort_by: due_within_days sorts by due date, soonest first.
-        text = await list_work_packages.fn(
+        text = await list_work_packages(
             project_id=openproject_target.project_id, due_within_days=7, page_size=2
         )
         assert _listed(text, marker) == ["d1", "d2"], text
@@ -139,11 +139,11 @@ async def test_nearly_complete_page_holds_the_most_complete(
     try:
         for pct in (90, 85, 95):  # created out of order on purpose
             wp_id = await _create(openproject_target, marker, f"p{pct}", created)
-            updated = await update_work_package.fn(
+            updated = await update_work_package(
                 work_package_id=wp_id, percentage_done=pct
             )
             assert "updated successfully" in updated.lower(), updated
-        text = await list_work_packages.fn(
+        text = await list_work_packages(
             project_id=openproject_target.project_id,
             percentage_done_min=80,
             sort_by="-percentage_done",
@@ -180,9 +180,9 @@ async def test_priority_sort_both_ways(openproject_target, created):
             "due_before": due,
             "page_size": 2,
         }
-        descending = await list_work_packages.fn(sort_by="-priority", **window)
+        descending = await list_work_packages(sort_by="-priority", **window)
         assert _listed(descending, marker) == ["high", "mid"], descending
-        ascending = await list_work_packages.fn(sort_by="priority", **window)
+        ascending = await list_work_packages(sort_by="priority", **window)
         assert _listed(ascending, marker) == ["low", "mid"], ascending
     finally:
         await _cleanup(created)

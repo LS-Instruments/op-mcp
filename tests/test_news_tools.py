@@ -217,7 +217,7 @@ def test_format_news_detail_accepts_plain_string_description():
 async def test_list_news_formats_entries_and_builds_query(use_client):
     client = use_client(_FakeClient([_news(1, "Test News")]))
 
-    result = await news_module.list_news.fn(project_id=1, page_size=10)
+    result = await news_module.list_news(project_id=1, page_size=10)
 
     assert result.startswith("📰 News List (1 item):")
     assert "Test News" in result
@@ -233,7 +233,7 @@ async def test_list_news_formats_entries_and_builds_query(use_client):
 async def test_list_news_without_project_or_sort_sends_no_filters(use_client):
     client = use_client(_FakeClient([_news()]))
 
-    await news_module.list_news.fn(sort_by_created=False)
+    await news_module.list_news(sort_by_created=False)
 
     kwargs = client.calls[0][2]
     assert kwargs["filters"] is None
@@ -242,13 +242,13 @@ async def test_list_news_without_project_or_sort_sends_no_filters(use_client):
 
 async def test_list_news_empty(use_client):
     use_client(_FakeClient([]))
-    assert await news_module.list_news.fn() == "✅ No news entries found."
+    assert await news_module.list_news() == "✅ No news entries found."
 
 
 async def test_list_news_offset_maps_to_page_number(use_client):
     client = use_client(_FakeClient([_news()]))
 
-    await news_module.list_news.fn(offset=20, page_size=20)
+    await news_module.list_news(offset=20, page_size=20)
 
     assert client.calls[0][2]["offset"] == 2
 
@@ -256,7 +256,7 @@ async def test_list_news_offset_maps_to_page_number(use_client):
 async def test_create_news_sends_fields_and_reports_id(use_client):
     client = use_client(_FakeClient())
 
-    result = await news_module.create_news.fn(
+    result = await news_module.create_news(
         project_id=1, title="New News Entry", summary="Summary", description="Content"
     )
 
@@ -282,7 +282,7 @@ async def test_create_news_sends_fields_and_reports_id(use_client):
 async def test_get_news_returns_detail(use_client):
     client = use_client(_FakeClient())
 
-    result = await news_module.get_news.fn(news_id=5)
+    result = await news_module.get_news(news_id=5)
 
     assert result.startswith("📰 News Entry #5")
     assert "# Detailed News" in result
@@ -293,7 +293,7 @@ async def test_get_news_returns_detail(use_client):
 async def test_update_news_sends_only_provided_fields(use_client):
     client = use_client(_FakeClient())
 
-    result = await news_module.update_news.fn(news_id=5, title="Updated Title")
+    result = await news_module.update_news(news_id=5, title="Updated Title")
 
     assert result.startswith("✅ News entry #5 updated successfully!")
     assert "**Title**: Updated Title" in result
@@ -304,7 +304,7 @@ async def test_update_news_sends_only_provided_fields(use_client):
 async def test_update_news_shows_summary_when_updated(use_client):
     use_client(_FakeClient())
 
-    result = await news_module.update_news.fn(news_id=5, summary="New summary")
+    result = await news_module.update_news(news_id=5, summary="New summary")
 
     assert "**Summary**: New summary..." in result
 
@@ -313,7 +313,7 @@ async def test_update_news_without_fields_is_rejected_before_calling_api(use_cli
     client = use_client(_FakeClient())
 
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await news_module.update_news.fn(news_id=5)
+        await news_module.update_news(news_id=5)
 
     assert str(caught.value).startswith("Invalid input: No fields provided to update.")
     assert client.calls == []
@@ -322,7 +322,7 @@ async def test_update_news_without_fields_is_rejected_before_calling_api(use_cli
 async def test_delete_news(use_client):
     client = use_client(_FakeClient())
 
-    result = await news_module.delete_news.fn(news_id=5)
+    result = await news_module.delete_news(news_id=5)
 
     assert result == "✅ News entry #5 has been permanently deleted."
     assert client.calls == [("delete_news", (5,), {})]
@@ -331,26 +331,24 @@ async def test_delete_news(use_client):
 @pytest.mark.parametrize(
     "call, prefix",
     [
+        pytest.param(lambda: news_module.list_news(), "Failed to list news", id="list"),
         pytest.param(
-            lambda: news_module.list_news.fn(), "Failed to list news", id="list"
-        ),
-        pytest.param(
-            lambda: news_module.get_news.fn(news_id=5),
+            lambda: news_module.get_news(news_id=5),
             "Failed to get news entry",
             id="get",
         ),
         pytest.param(
-            lambda: news_module.create_news.fn(**_VALID_CREATE),
+            lambda: news_module.create_news(**_VALID_CREATE),
             "Failed to create news",
             id="create",
         ),
         pytest.param(
-            lambda: news_module.update_news.fn(news_id=5, title="t"),
+            lambda: news_module.update_news(news_id=5, title="t"),
             "Failed to update news",
             id="update",
         ),
         pytest.param(
-            lambda: news_module.delete_news.fn(news_id=5),
+            lambda: news_module.delete_news(news_id=5),
             "Failed to delete news",
             id="delete",
         ),

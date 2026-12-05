@@ -181,7 +181,7 @@ def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
         "spec.loader.exec_module(module)\n"
         "import openproject_mcp.server as package\n"
         "assert module.mcp is package.mcp\n"
-        "print(len(asyncio.run(module.mcp.get_tools())))\n"
+        "print(len(asyncio.run(module.mcp.list_tools())))\n"
     )
     env = {
         "PATH": os.environ.get("PATH", ""),
@@ -197,11 +197,14 @@ def test_server_file_loaded_by_path_serves_every_tool(tmp_path):
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    assert int(result.stdout.strip()) == len(asyncio.run(server.mcp.get_tools()))
+    assert int(result.stdout.strip()) == len(asyncio.run(server.mcp.list_tools()))
 
 
-async def test_stdio_server_lists_its_tools_end_to_end(tmp_path):
-    """`python -m openproject_mcp` (what op-mcp runs) speaks MCP over stdio."""
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+async def test_stdio_server_lists_its_tools_end_to_end(tmp_path, mode):
+    """`python -m openproject_mcp` (what op-mcp runs) speaks MCP over stdio, in
+    both protocol eras: the sessionless one a current client negotiates
+    ("auto") and the initialize handshake older clients use ("legacy")."""
     env = {
         "PATH": os.environ.get("PATH", ""),
         "PYTHONPATH": str(ROOT),
@@ -215,8 +218,9 @@ async def test_stdio_server_lists_its_tools_end_to_end(tmp_path):
         env=env,
         cwd=str(tmp_path),
     )
-    async with Client(transport) as client:
+    async with Client(transport, mode=mode) as client:
         tools = {t.name for t in await client.list_tools()}
-        info = client.initialize_result.serverInfo
-    assert tools == set(await server.mcp.get_tools())
+        info = client.server_info
+    assert info is not None
+    assert tools == {t.name for t in await server.mcp.list_tools()}
     assert (info.name, info.version) == ("op-mcp", __version__)

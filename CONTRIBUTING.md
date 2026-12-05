@@ -184,7 +184,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 
 | Kind | Where | Use it for |
 |---|---|---|
-| Unit | `tests/test_*.py` | Tools, services and formatting. Fake the client by monkeypatching the tool module's `get_client`; a guard in `tests/conftest.py` fails any test that reaches the real client. Call a tool's coroutine as `tool.fn(...)`. |
+| Unit | `tests/test_*.py` | Tools, services and formatting. Fake the client by monkeypatching the tool module's `get_client`; a guard in `tests/conftest.py` fails any test that reaches the real client. Call a tool's function directly, as `await <module>.<tool>(...)`. |
 | HTTP | `tests/test_client_http.py` and others using `aioresponses` | The client: URLs, payloads, retries, error handling. |
 | Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 14–17 instances. |
 | MCP end to end | `tests/test_mcp_e2e.py` | The full path through an in-memory MCP client. |
@@ -201,10 +201,11 @@ example `tests/test_cov_versions.py`) and follow its style.
   `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`, where the
   fake has only the methods the tool calls. The guard client in
   `tests/conftest.py` fails any test that forgets and reaches the real one.
-- **Call the tool's coroutine** as `await <module>.<tool>.fn(...)`. Async
-  tests need no marker (`asyncio_mode = "auto"`). `tool.fn(...)` skips the
-  parameter validation; check limits with `validate_args` from
-  `tests/tool_args.py`.
+- **Call the tool's function** directly, as `await <module>.<tool>(...)`:
+  `@mcp.tool` returns it unchanged. Async tests need no marker
+  (`asyncio_mode = "auto"`). A direct call skips the parameter validation;
+  check limits with `validate_args` from `tests/tool_args.py`, or read the
+  published schema with `await mcp.get_tool("<tool>")`.
 - **Errors:** a failing tool raises a `ToolError` whose message starts with
   its category. Have the fake raise a typed error
   (`OpenProjectAPIError(status, message)` from `openproject_mcp.api.errors`
@@ -214,7 +215,7 @@ example `tests/test_cov_versions.py`) and follow its style.
   from fastmcp.exceptions import ToolError
 
   with pytest.raises(ToolError, match=r"^Not found: Failed to list versions"):
-      await versions.list_versions.fn(project_id=1)
+      await versions.list_versions(project_id=1)
   ```
 
 - **Gateways** (`openproject_mcp/api/`): HTTP-level tests with

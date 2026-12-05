@@ -109,7 +109,7 @@ per pull request.
    `tests/test_news_tools.py`) or a new `tests/test_<area>_tools.py`
    - A fake client class with only the methods the tool calls, installed with
      `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`.
-   - Call `await <module>.<tool>.fn(...)`; cover success, an API error raised
+   - Call `await <module>.<tool>(...)` (the function itself); cover success, an API error raised
      by the fake, and invalid input if the tool takes any. Errors are checked
      as in `tests/test_cov_versions.py`: the fake raises
      `OpenProjectAPIError(422, "...")` (from `openproject_mcp.api.errors`;

@@ -17,22 +17,22 @@ is open and reveals nothing but "up".
 
 Which authentication applies, in this order:
 
-1. MCP_API_KEYS set: the client keys (FastMCP's FASTMCP_SERVER_AUTH, if also
-   set, is not used; a warning says so).
-2. Otherwise FASTMCP_SERVER_AUTH set: FastMCP's own provider from its
-   environment settings (e.g. a JWT/OAuth provider), as FastMCP would build it.
-3. Otherwise MCP_ALLOW_UNAUTHENTICATED=1: none (local testing, or a platform
+1. MCP_API_KEYS set: the client keys.
+2. Otherwise MCP_ALLOW_UNAUTHENTICATED=1: none (local testing, or a platform
    that authenticates users in front of the server and forwards only them).
-4. Otherwise: every HTTP/SSE request is rejected, and a warning says why when
+3. Otherwise: every HTTP/SSE request is rejected, and a warning says why when
    an HTTP/SSE app is built. ``op-mcp`` refuses to start in this case.
+
+FastMCP's own FASTMCP_SERVER_AUTH is no longer read (fastmcp 4 dropped it; op-mcp
+2.0 removes it, #281). So that it can't open a server that relied on it, it
+counts as "nothing configured" even with MCP_ALLOW_UNAUTHENTICATED=1, and a
+warning names it.
 """
 
 import hmac
 import logging
 import os
-from typing import cast
 
-import fastmcp
 from fastmcp.server.auth import AccessToken, AuthProvider, TokenVerifier
 from mcp.server.auth.middleware.auth_context import AuthContextMiddleware
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
@@ -44,11 +44,14 @@ from starlette.authentication import (
 from starlette.middleware import Middleware
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.requests import HTTPConnection
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
 API_KEYS_ENV = "MCP_API_KEYS"
 ALLOW_UNAUTHENTICATED_ENV = "MCP_ALLOW_UNAUTHENTICATED"
+# Read by fastmcp 2 and 3, not by fastmcp 4; refused here so it fails closed.
+REMOVED_FASTMCP_AUTH_ENV = "FASTMCP_SERVER_AUTH"
 
 
 class APIKeyAuth:
@@ -122,6 +125,35 @@ class _KeyBackend(AuthenticationBackend):
         return None
 
 
+def _has_bearer(headers: list[tuple[bytes, bytes]]) -> bool:
+    return any(
+        name.lower() == b"authorization" and value[:7].lower() == b"bearer "
+        for name, value in headers
+    )
+
+
+class _APIKeyAsBearer:
+    """Presents an ``X-API-Key`` as a bearer token when there is none.
+
+    fastmcp 4 answers 401 before any authentication runs when a request has no
+    ``Authorization: Bearer`` header (its RequireAuthMiddleware). A client that
+    sends only ``X-API-Key`` would never reach the key check, so the key is
+    added as a bearer token too, and _KeyBackend decides as before.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            headers = list(scope.get("headers", []))
+            key = next((v for n, v in headers if n.lower() == b"x-api-key"), None)
+            if key and not _has_bearer(headers):
+                headers.append((b"authorization", b"Bearer " + key))
+                scope = {**scope, "headers": headers}
+        await self.app(scope, receive, send)
+
+
 class APIKeyVerifier(TokenVerifier):
     """FastMCP auth provider checking the client keys from MCP_API_KEYS.
 
@@ -142,6 +174,7 @@ class APIKeyVerifier(TokenVerifier):
     def get_middleware(self) -> list[Middleware]:
         # As TokenVerifier's, with a backend that also accepts X-API-Key.
         return [
+            Middleware(_APIKeyAsBearer),
             Middleware(AuthenticationMiddleware, backend=_KeyBackend(self)),
             Middleware(AuthContextMiddleware),
         ]
@@ -156,13 +189,24 @@ class _RejectEverything(APIKeyVerifier):
     def get_middleware(self) -> list[Middleware]:
         # Called when an HTTP/SSE app is built, not for stdio.
         logger.warning(
-            "No %s (and no FASTMCP_SERVER_AUTH): the HTTP/SSE server rejects every "
-            "request. Set %s=key1:Name1,..., or %s=1 to serve without authentication.",
+            "No %s: the HTTP/SSE server rejects every request. Set "
+            "%s=key1:Name1,..., or %s=1 to serve without authentication.%s",
             API_KEYS_ENV,
             API_KEYS_ENV,
             ALLOW_UNAUTHENTICATED_ENV,
+            _removed_auth_note(),
         )
         return super().get_middleware()
+
+
+def _removed_auth_note() -> str:
+    """A sentence for the operator when FASTMCP_SERVER_AUTH is still set."""
+    if not os.getenv(REMOVED_FASTMCP_AUTH_ENV):
+        return ""
+    return (
+        f" {REMOVED_FASTMCP_AUTH_ENV} is set, but op-mcp 2.0 no longer supports it:"
+        f" use {API_KEYS_ENV}."
+    )
 
 
 def server_auth() -> AuthProvider | None:
@@ -170,43 +214,42 @@ def server_auth() -> AuthProvider | None:
     module docstring for the order). Never None by accident: a server run by
     something other than op-mcp is not open unless that was asked for."""
     keys = load_api_keys_from_env()
-    fastmcp_auth = fastmcp.settings.server_auth  # FASTMCP_SERVER_AUTH
     if keys:
-        if fastmcp_auth:
+        if os.getenv(REMOVED_FASTMCP_AUTH_ENV):
             logger.warning(
-                "%s is set, so FASTMCP_SERVER_AUTH (%s) is not used.",
-                API_KEYS_ENV,
-                fastmcp_auth,
+                "%s is set but not used: op-mcp 2.0 no longer supports it.",
+                REMOVED_FASTMCP_AUTH_ENV,
             )
         return APIKeyVerifier(keys)
-    # The property is annotated as an instance but returns the class.
-    provider_class = cast(
-        "type[AuthProvider] | None", fastmcp.settings.server_auth_class
-    )
-    if provider_class is not None:
-        provider: AuthProvider = provider_class()
-        return provider
-    if os.getenv(ALLOW_UNAUTHENTICATED_ENV) == "1":
+    if os.getenv(ALLOW_UNAUTHENTICATED_ENV) == "1" and not os.getenv(
+        REMOVED_FASTMCP_AUTH_ENV
+    ):
         return None
     return _RejectEverything()
 
 
 def require_network_auth() -> str | None:
     """For op-mcp's network transports: which authentication applies, as a
-    label for the startup line ("API keys", or FastMCP's provider), or None
+    label for the startup line ("API keys"), or None
     when unauthenticated access was explicitly allowed (logs a warning).
 
     Raises:
         SystemExit: when nothing is configured and unauthenticated access
             was not explicitly allowed: the server would reject every request.
+            Also when FASTMCP_SERVER_AUTH, which op-mcp no longer supports, is set
+            without client keys.
     """
     keys = load_api_keys_from_env()
     if keys:
         logger.info("API key authentication enabled (%d key(s))", len(keys))
         return "API keys"
-    if fastmcp.settings.server_auth:
-        return f"FastMCP provider {fastmcp.settings.server_auth}"
-
+    if os.getenv(REMOVED_FASTMCP_AUTH_ENV):
+        raise SystemExit(
+            f"Refusing to start: {REMOVED_FASTMCP_AUTH_ENV} is set, but op-mcp 2.0 no "
+            f"longer supports it. Set {API_KEYS_ENV}=key1:Name1,key2:Name2 instead "
+            f"(clients send 'Authorization: Bearer <key>'), and unset "
+            f"{REMOVED_FASTMCP_AUTH_ENV}."
+        )
     if os.getenv(ALLOW_UNAUTHENTICATED_ENV) == "1":
         logger.warning(
             "%s=1: the server accepts requests WITHOUT authentication. Anyone who can "

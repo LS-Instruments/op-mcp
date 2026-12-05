@@ -106,9 +106,9 @@ def use(monkeypatch):
 # --- list_users --------------------------------------------------------------------
 
 
-def test_list_users_status_is_an_enum_of_user_statuses():
+async def test_list_users_status_is_an_enum_of_user_statuses():
     """Only the statuses OpenProject's users filter knows are accepted (#148)."""
-    schema = users.list_users.parameters["properties"]["status"]
+    schema = (await mcp.get_tool("list_users")).parameters["properties"]["status"]
     (option,) = [o for o in schema["anyOf"] if o.get("type") != "null"]
     assert option["enum"] == ["active", "registered", "locked", "invited"]
     assert schema["default"] is None
@@ -132,7 +132,7 @@ def test_list_users_status_is_an_enum_of_user_statuses():
 async def test_list_users_filters(use, kwargs, filters):
     fake = use(response=collection(USERS))
 
-    text = await users.list_users.fn(**kwargs)
+    text = await users.list_users(**kwargs)
 
     ((_, sent),) = fake.calls
     assert (json.loads(sent) if sent else None) == filters
@@ -145,12 +145,12 @@ async def test_list_users_filters(use, kwargs, filters):
 @pytest.mark.parametrize("response", [{}, collection([])])
 async def test_list_users_empty(use, response):
     use(response=response)
-    assert await users.list_users.fn(name="nobody") == "No users found."
+    assert await users.list_users(name="nobody") == "No users found."
 
 
 async def test_list_users_warns_when_truncated(use):
     use(response=collection(USERS, total=39))
-    text = await users.list_users.fn()
+    text = await users.list_users()
     assert "⚠️ Showing 2 of 39 users" in text
     assert "Narrow the list with the status or name filters." in text
 
@@ -163,7 +163,7 @@ async def test_get_user_from_real_response(use, major):
     body = contract_body(major, "users_me")
     fake = use(response=body)
 
-    text = await users.get_user.fn(user_id=body["id"])
+    text = await users.get_user(user_id=body["id"])
 
     assert fake.calls == [("get_user", body["id"])]
     assert text.startswith(f"✅ **User #{body['id']}**")
@@ -176,7 +176,7 @@ async def test_get_user_from_real_response(use, major):
 
 async def test_get_user_minimal(use):
     use(response={"id": 4, "name": "Alan Turing"})
-    text = await users.get_user.fn(user_id=4)
+    text = await users.get_user(user_id=4)
     assert "**Email**: N/A" in text
     assert "**Admin**: No" in text
     assert "**Created**" not in text and "**Updated**" not in text
@@ -190,7 +190,7 @@ async def test_list_roles(use):
         response=collection([{"id": 3, "name": "Project admin"}, {"id": 4}]),
         role_kinds={"project": [3, 4]},
     )
-    text = await users.list_roles.fn()
+    text = await users.list_roles()
     assert fake.calls == [
         ("get_roles",),
         ("get_roles", "project"),
@@ -206,7 +206,7 @@ async def test_list_roles(use):
 async def test_list_roles_lists_project_roles_first_and_marks_the_others(use):
     """Built-in and global roles can't be given in a project; say so (#196)."""
     use(response=SEEDED_ROLES, role_kinds=SEEDED_KINDS)
-    text = await users.list_roles.fn()
+    text = await users.list_roles()
     project, _, others = text.partition("**Other roles**")
     assert "**Project roles** (for role_ids in create_membership" in project
     assert "- **Member** (ID: 3)\n" in project
@@ -226,7 +226,7 @@ async def test_list_roles_lists_project_roles_first_and_marks_the_others(use):
 
 async def test_list_roles_without_visible_project_roles(use):
     use(response=SEEDED_ROLES, role_kinds={"builtin": [1, 2]})
-    text = await users.list_roles.fn()
+    text = await users.list_roles()
     assert "update_membership):\n- none visible to this API key\n" in text
     assert "- **Member** (ID: 3) (not a project role" in text
 
@@ -238,7 +238,7 @@ async def test_list_roles_without_visible_project_roles(use):
 async def test_list_roles_unmarked_when_the_filters_fail(use, error):
     """A server that rejects the roles filters still gets its roles listed."""
     use(response=SEEDED_ROLES, role_error=error)
-    text = await users.list_roles.fn()
+    text = await users.list_roles()
     assert "Couldn't find out which of these are project roles" in text
     assert "**Project roles**" not in text and "**Other roles**" not in text
     assert "- **Non member** (ID: 1)\n" in text
@@ -247,12 +247,12 @@ async def test_list_roles_unmarked_when_the_filters_fail(use, error):
 
 async def test_list_roles_empty(use):
     use(response=collection([]))
-    assert await users.list_roles.fn() == "No roles found."
+    assert await users.list_roles() == "No roles found."
 
 
 async def test_get_role_shows_first_ten_permissions(use):
     fake = use(response=ROLE, role_kinds={"project": [3]})
-    text = await users.get_role.fn(role_id=3)
+    text = await users.get_role(role_id=3)
     assert fake.calls == [
         ("get_role", 3),
         ("get_roles", "project"),
@@ -280,7 +280,7 @@ async def test_get_role_shows_first_ten_permissions(use):
 )
 async def test_get_role_permission_variants(use, role):
     use(response=role)
-    text = await users.get_role.fn(role_id=5)
+    text = await users.get_role(role_id=5)
     assert "**Name**: Reader" in text
     perms = role.get("_embedded", {}).get("permissions")
     assert ("**Permissions** (1):" in text) == bool(perms)
@@ -297,7 +297,7 @@ async def test_get_role_permission_variants(use, role):
 )
 async def test_get_role_says_why_a_project_cant_use_it(use, role_id, kind):
     use(response={"id": role_id, "name": "x"}, role_kinds=SEEDED_KINDS)
-    text = await users.get_role.fn(role_id=role_id)
+    text = await users.get_role(role_id=role_id)
     assert f"**Kind**: {kind}\n" in text
 
 
@@ -306,7 +306,7 @@ async def test_get_role_without_kind_when_the_filters_fail(use):
         response={"id": 1, "name": "Non member"},
         role_error=OpenProjectAPIError(400, "Filter unknown"),
     )
-    text = await users.get_role.fn(role_id=1)
+    text = await users.get_role(role_id=1)
     assert "**Name**: Non member" in text
     assert "**Kind**" not in text
 
@@ -316,7 +316,7 @@ async def test_get_role_without_kind_when_the_filters_fail(use):
 
 async def test_membership_listing_lives_in_list_memberships():
     """list_project_members and list_user_projects were folded into list_memberships."""
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     assert "list_project_members" not in tools
     assert "list_user_projects" not in tools
     assert not hasattr(users, "list_project_members")
@@ -330,10 +330,10 @@ async def test_membership_listing_lives_in_list_memberships():
 @pytest.mark.parametrize(
     "call,message",
     [
-        (lambda: users.list_users.fn(), "Failed to list users"),
-        (lambda: users.get_user.fn(user_id=1), "Failed to get user"),
-        (lambda: users.list_roles.fn(), "Failed to list roles"),
-        (lambda: users.get_role.fn(role_id=1), "Failed to get role"),
+        (lambda: users.list_users(), "Failed to list users"),
+        (lambda: users.get_user(user_id=1), "Failed to get user"),
+        (lambda: users.list_roles(), "Failed to list roles"),
+        (lambda: users.get_role(role_id=1), "Failed to get role"),
     ],
 )
 async def test_client_errors_become_error_messages(use, call, message):

@@ -31,7 +31,7 @@ async def test_create_time_entry_attributes_to_user(openproject_target):
     my_id = (await client._request("GET", "/users/me"))["id"]
 
     wp = _id(
-        await create_work_package.fn(
+        await create_work_package(
             project_id=openproject_target.project_id,
             subject="[te-user] wp",
             type_id=openproject_target.type_id,
@@ -57,7 +57,7 @@ async def test_create_time_entry_attributes_to_user(openproject_target):
             allowed[0]["_links"]["self"]["href"].rstrip("/").rsplit("/", 1)[-1]
         )
 
-        res = await create_time_entry.fn(
+        res = await create_time_entry(
             work_package_id=wp,
             hours=1,
             spent_on="2026-09-01",
@@ -71,4 +71,4 @@ async def test_create_time_entry_attributes_to_user(openproject_target):
         user_href = entry.get("_links", {}).get("user", {}).get("href", "")
         assert str(my_id) in user_href, f"expected user {my_id}, got {user_href!r}"
     finally:
-        await delete_work_package.fn(wp)
+        await delete_work_package(wp)

@@ -15,7 +15,7 @@ from openproject_mcp.utils.tool_docs import EXPERIMENTAL, render
 
 
 async def test_no_tool_publishes_an_output_schema():
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     assert tools, "no tools registered"
     with_schema = sorted(name for name, tool in tools.items() if tool.output_schema)
     assert with_schema == [], (
@@ -27,13 +27,13 @@ async def test_clients_see_no_output_schema():
     async with Client(mcp) as client:
         listed = await client.list_tools()
     assert listed
-    assert [t.name for t in listed if t.outputSchema is not None] == []
+    assert [t.name for t in listed if t.output_schema is not None] == []
 
 
 async def test_experimental_tools_say_so_where_clients_look():
     """Experimental tools are outside semantic versioning (docs/versioning.md, #138):
     the tag marks them in docs/tools.md, the description tells the client."""
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     experimental = {n: t for n, t in tools.items() if EXPERIMENTAL in t.tags}
     for name, tool in experimental.items():
         assert (tool.description or "").startswith("Experimental"), name
@@ -47,7 +47,7 @@ async def test_experimental_tools_say_so_where_clients_look():
 async def test_the_reference_marks_a_tool_tagged_experimental():
     """No tool is experimental since the weekly report went (#224); the marker
     in docs/tools.md must still work for the next one."""
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     tagged = tools["test_connection"].model_copy(update={"tags": {EXPERIMENTAL}})
     rendered = render({**tools, "test_connection": tagged})
     assert "### `test_connection` *(experimental)*" in rendered
@@ -56,7 +56,7 @@ async def test_the_reference_marks_a_tool_tagged_experimental():
 
 async def test_every_parameter_has_a_description():
     """Descriptions are what an agent reads to call a tool right (#148)."""
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     missing = sorted(
         f"{name}.{param}"
         for name, tool in tools.items()
@@ -81,11 +81,13 @@ def _expected_hints(name: str) -> dict:
 
 async def test_tools_say_whether_they_change_anything():
     """readOnlyHint / destructiveHint by kind of tool (#148)."""
-    tools = await mcp.get_tools()
+    tools = {t.name: t for t in await mcp.list_tools()}
     wrong = {}
     for name, tool in tools.items():
         hints = (
-            tool.annotations.model_dump(exclude_none=True) if tool.annotations else {}
+            tool.annotations.model_dump(by_alias=True, exclude_none=True)
+            if tool.annotations
+            else {}
         )
         hints = {
             k: v for k, v in hints.items() if k in ("readOnlyHint", "destructiveHint")

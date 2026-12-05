@@ -13,10 +13,10 @@ from pydantic import create_model
 
 def args_model(tool):
     fields = {}
-    for name, param in inspect.signature(tool.fn).parameters.items():
+    for name, param in inspect.signature(tool).parameters.items():
         default = ... if param.default is inspect.Parameter.empty else param.default
         fields[name] = (param.annotation, default)
-    return create_model(f"{tool.name}_arguments", **fields)
+    return create_model(f"{tool.__name__}_arguments", **fields)
 
 
 def validate_args(tool, **arguments):

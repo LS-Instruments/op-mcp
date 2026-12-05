@@ -33,10 +33,10 @@ def _wp_id(text: str) -> int:
 
 
 async def test_schedule_manually_pins_date_past_relation(openproject_target):
-    create = create_work_package.fn
-    update = update_work_package.fn
-    delete = delete_work_package.fn
-    relate = create_work_package_relation.fn
+    create = create_work_package
+    update = update_work_package
+    delete = delete_work_package
+    relate = create_work_package_relation
 
     pid, tid = openproject_target.project_id, openproject_target.type_id
     a = _wp_id(await create(project_id=pid, subject="[sched] predecessor", type_id=tid))

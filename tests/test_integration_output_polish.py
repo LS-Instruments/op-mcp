@@ -42,7 +42,7 @@ async def family(openproject_target):
     created: list[int] = []
 
     async def create(subject: str, **kwargs: object) -> int:
-        text = await create_work_package.fn(
+        text = await create_work_package(
             project_id=openproject_target.project_id,
             subject=f"[{marker}] {subject}",
             type_id=openproject_target.type_id,
@@ -56,12 +56,12 @@ async def family(openproject_target):
     yield parent, children, marker
     for wp_id in reversed(created):
         with contextlib.suppress(Exception):
-            await delete_work_package.fn(wp_id)
+            await delete_work_package(wp_id)
 
 
 async def test_allowed_values_show_booleans_as_yes_no(family):
     parent, _, _ = family
-    text = await get_work_package_allowed_values.fn(
+    text = await get_work_package_allowed_values(
         work_package_id=parent, fields=["scheduleManually"]
     )
     assert re.search(r"\(`scheduleManually`\): (Yes|No)\b", text), text
@@ -70,7 +70,7 @@ async def test_allowed_values_show_booleans_as_yes_no(family):
 
 async def test_children_list_has_one_header(family):
     parent, children, _ = family
-    text = await list_work_package_children.fn(work_package_id=parent)
+    text = await list_work_package_children(work_package_id=parent)
     assert text.startswith(
         f"✅ **Children of Work Package #{parent}**: 2 work package(s)\n\n### "
     ), text
@@ -81,7 +81,7 @@ async def test_children_list_has_one_header(family):
 
 async def test_search_has_one_header(family):
     _, _, marker = family
-    text = await search_work_packages.fn(query=marker)
+    text = await search_work_packages(query=marker)
     assert text.startswith(
         f"🔍 **Search Results for '{marker}'**: Found 3 work package(s)\n\n### "
     ), text
@@ -90,7 +90,7 @@ async def test_search_has_one_header(family):
 
 async def test_not_found_asks_to_check_the_id(openproject_target):
     with pytest.raises(ToolError) as caught:
-        await get_work_package.fn(work_package_id=99_999_999)
+        await get_work_package(work_package_id=99_999_999)
     text = str(caught.value)
     assert text.startswith("Not found: "), text
     assert "Check the ID" in text, text

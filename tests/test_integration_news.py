@@ -20,7 +20,7 @@ pytestmark = pytest.mark.integration
 
 
 async def test_news_create_read_update_delete(openproject_target):
-    created = await create_news.fn(
+    created = await create_news(
         project_id=openproject_target.project_id,
         title="[news-it] Release 2.0",
         summary="Short summary",
@@ -32,15 +32,15 @@ async def test_news_create_read_update_delete(openproject_target):
     assert match, created
     news_id = int(match.group(1))
     try:
-        detail = await get_news.fn(news_id=news_id)
+        detail = await get_news(news_id=news_id)
         assert "[news-it] Release 2.0" in detail, detail
 
-        listed = await list_news.fn(project_id=openproject_target.project_id)
+        listed = await list_news(project_id=openproject_target.project_id)
         assert "[news-it] Release 2.0" in listed, listed
 
-        updated = await update_news.fn(news_id=news_id, title="[news-it] Release 2.0.1")
+        updated = await update_news(news_id=news_id, title="[news-it] Release 2.0.1")
         assert "❌" not in updated, updated
-        assert "[news-it] Release 2.0.1" in await get_news.fn(news_id=news_id)
+        assert "[news-it] Release 2.0.1" in await get_news(news_id=news_id)
     finally:
-        deleted = await delete_news.fn(news_id=news_id)
+        deleted = await delete_news(news_id=news_id)
         assert "❌" not in deleted, deleted

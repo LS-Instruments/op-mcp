@@ -23,7 +23,7 @@ async def test_tool_passes_user_id(monkeypatch):
     fake = _CaptureClient()
     monkeypatch.setattr(te, "get_client", lambda: fake)
 
-    await te.create_time_entry.fn(
+    await te.create_time_entry(
         work_package_id=1, hours=2, spent_on="2026-09-01", activity_id=3, user_id=58
     )
 
@@ -34,7 +34,7 @@ async def test_tool_omits_user_id_when_not_set(monkeypatch):
     fake = _CaptureClient()
     monkeypatch.setattr(te, "get_client", lambda: fake)
 
-    await te.create_time_entry.fn(
+    await te.create_time_entry(
         work_package_id=1, hours=2, spent_on="2026-09-01", activity_id=3
     )
 

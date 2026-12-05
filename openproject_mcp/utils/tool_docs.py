@@ -133,7 +133,7 @@ def _parameters(schema: dict[str, Any]) -> str:
 async def _tools() -> dict[str, Any]:
     import openproject_mcp.server as server  # imports every tool module
 
-    return await server.mcp.get_tools()
+    return {t.name: t for t in await server.mcp.list_tools()}
 
 
 def render(tools: dict[str, Any] | None = None) -> str:

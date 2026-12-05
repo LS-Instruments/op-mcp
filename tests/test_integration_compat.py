@@ -46,7 +46,7 @@ def _version_tuple(version):
 
 async def _new_wp(target, subject):
     return _id(
-        await create_work_package.fn(
+        await create_work_package(
             project_id=target.project_id, subject=subject, type_id=target.type_id
         )
     )
@@ -81,7 +81,7 @@ async def test_list_time_entries_filtered_by_work_package(openproject_target):
         activities = await _allowed_activities(wp)
         if not activities:
             pytest.skip("no time-entry activities in this project")
-        created = await create_time_entry.fn(
+        created = await create_time_entry(
             work_package_id=wp,
             hours=1.5,
             spent_on="2026-09-01",
@@ -89,11 +89,11 @@ async def test_list_time_entries_filtered_by_work_package(openproject_target):
         )
         assert "created successfully" in created.lower(), created
 
-        listed = await list_time_entries.fn(work_package_id=wp)
+        listed = await list_time_entries(work_package_id=wp)
         assert "❌" not in listed, listed
         assert f"#{_id(created)}" in listed, listed
     finally:
-        await delete_work_package.fn(wp)
+        await delete_work_package(wp)
 
 
 async def test_time_entry_activity_is_stored(openproject_target):
@@ -108,18 +108,18 @@ async def test_time_entry_activity_is_stored(openproject_target):
             activities[-2],
         )  # avoid the default (usually first)
 
-        created = await create_time_entry.fn(
+        created = await create_time_entry(
             work_package_id=wp, hours=1, spent_on="2026-09-01", activity_id=first
         )
         assert "created successfully" in created.lower(), created
         entry_id = _id(created)
         assert await _activity_of(entry_id) == first
 
-        updated = await update_time_entry.fn(time_entry_id=entry_id, activity_id=second)
+        updated = await update_time_entry(time_entry_id=entry_id, activity_id=second)
         assert "❌" not in updated, updated
         assert await _activity_of(entry_id) == second
     finally:
-        await delete_work_package.fn(wp)
+        await delete_work_package(wp)
 
 
 async def test_list_time_entry_activities_reports_real_activities(openproject_target):
@@ -127,12 +127,12 @@ async def test_list_time_entry_activities_reports_real_activities(openproject_ta
     wp = await _new_wp(openproject_target, "[compat] activities")
     try:
         allowed = await _allowed_activities(wp)
-        listed = await list_time_entry_activities.fn(work_package_id=wp)
+        listed = await list_time_entry_activities(work_package_id=wp)
         assert "❌" not in listed, listed
         for activity_id in allowed:
             assert f"(ID: {activity_id})" in listed, listed
 
-        in_project = await list_time_entry_activities.fn(
+        in_project = await list_time_entry_activities(
             project_id=openproject_target.project_id
         )
         assert "Common Time Entry Activities" not in in_project, in_project
@@ -140,27 +140,25 @@ async def test_list_time_entry_activities_reports_real_activities(openproject_ta
         # Without a work package or project there is no real list to show:
         # the tool says what to pass instead of inventing one.
         with pytest.raises(ToolError, match=r"^Invalid input: ") as no_context:
-            await list_time_entry_activities.fn()
+            await list_time_entry_activities()
         assert "Common Time Entry Activities" not in str(no_context.value)
     finally:
-        await delete_work_package.fn(wp)
+        await delete_work_package(wp)
 
 
 async def test_list_relations_of_work_package(openproject_target):
     a = await _new_wp(openproject_target, "[compat] relation a")
     b = await _new_wp(openproject_target, "[compat] relation b")
     try:
-        created = await create_work_package_relation.fn(
-            from_id=b, to_id=a, type="follows"
-        )
+        created = await create_work_package_relation(from_id=b, to_id=a, type="follows")
         assert "❌" not in created, created
 
-        listed = await list_work_package_relations.fn(work_package_id=a)
+        listed = await list_work_package_relations(work_package_id=a)
         assert "❌" not in listed, listed
         assert "(1)" in listed, listed  # exactly one relation reported
     finally:
-        await delete_work_package.fn(b)
-        await delete_work_package.fn(a)
+        await delete_work_package(b)
+        await delete_work_package(a)
 
 
 async def test_sprints_need_17_3(openproject_target):
@@ -170,17 +168,17 @@ async def test_sprints_need_17_3(openproject_target):
         pytest.skip("server version unknown (live instance without a reported version)")
     if version < (17, 3):
         with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-            await list_sprints.fn(project_id=openproject_target.project_id)
+            await list_sprints(project_id=openproject_target.project_id)
         message = str(caught.value)
         assert "need OpenProject 17.3 or later" in message, message
         assert openproject_target.core_version in message, message
     else:
-        result = await list_sprints.fn(project_id=openproject_target.project_id)
+        result = await list_sprints(project_id=openproject_target.project_id)
         assert "❌" not in result, result
 
 
 async def test_connection_reports_supported_version(openproject_target):
-    result = await connection_tool.fn()
+    result = await connection_tool()
     assert result.startswith("✅"), result
     if openproject_target.core_version:
         assert openproject_target.core_version in result, result
@@ -214,13 +212,13 @@ async def test_version_visible_to_non_admin_keys(
     )
 
     monkeypatch.setattr(server, "_client", client)
-    result = await connection_tool.fn()
+    result = await connection_tool()
     assert result.startswith("✅"), result
     if not visible:
         assert "not reported to this API key" in result, result
     # An ordinary person's key is not taken for the System user (#236).
     assert SYSTEM_USER_NOTE not in result, result
-    permissions = await check_permissions.fn()
+    permissions = await check_permissions()
     assert SYSTEM_USER_NOTE not in permissions, permissions
     assert "**Login**: (empty)" not in permissions, permissions
 
@@ -234,7 +232,7 @@ async def test_version_visible_to_non_admin_keys(
     version = _version_tuple(openproject_target.core_version)
     if version is not None and version < (17, 3):
         with pytest.raises(ToolError, match=r"^Unavailable: ") as refused:
-            await list_sprints.fn()
+            await list_sprints()
         assert "its API doesn't offer them" in str(refused.value)
 
 

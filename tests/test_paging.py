@@ -138,7 +138,7 @@ async def test_list_work_packages_second_page(monkeypatch):
     fake = _WpClient()
     monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.list_work_packages.fn(offset=20, page_size=20)
+    result = await wp.list_work_packages(offset=20, page_size=20)
 
     assert fake.offsets == [2]  # page 2, not page 20
     assert "Showing 21-40 of 45 total" in result
@@ -150,12 +150,12 @@ async def test_search_and_children_and_news_and_sprints_use_page_numbers(monkeyp
     for module in (wp, hierarchy, news, sprints):
         monkeypatch.setattr(module, "get_client", lambda: fake)
 
-    await wp.search_work_packages.fn(query="x", offset=40, page_size=20)
-    await hierarchy.list_work_package_children.fn(
+    await wp.search_work_packages(query="x", offset=40, page_size=20)
+    await hierarchy.list_work_package_children(
         work_package_id=1, offset=20, page_size=20
     )
-    await news.list_news.fn(offset=40, page_size=20)
-    await sprints.list_sprints.fn(offset=20, page_size=20)
+    await news.list_news(offset=40, page_size=20)
+    await sprints.list_sprints(offset=20, page_size=20)
 
     assert fake.offsets == [3, 2, 3, 2]
 

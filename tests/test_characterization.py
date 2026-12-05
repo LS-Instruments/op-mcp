@@ -76,15 +76,15 @@ EXPECTED = {
 
 
 CALLS = {
-    "list_work_packages": lambda: wp.list_work_packages.fn(project_id=98),
-    "list_projects": lambda: pj.list_projects.fn(),
-    "get_project": lambda: pj.get_project.fn(project_id=98),
-    "list_statuses": lambda: wp.list_statuses.fn(),
-    "list_types": lambda: wp.list_types.fn(),
-    "list_priorities": lambda: wp.list_priorities.fn(),
-    "list_users": lambda: us.list_users.fn(),
-    "list_time_entries": lambda: te.list_time_entries.fn(),
-    "list_versions": lambda: vs.list_versions.fn(project_id=98),
+    "list_work_packages": lambda: wp.list_work_packages(project_id=98),
+    "list_projects": lambda: pj.list_projects(),
+    "get_project": lambda: pj.get_project(project_id=98),
+    "list_statuses": lambda: wp.list_statuses(),
+    "list_types": lambda: wp.list_types(),
+    "list_priorities": lambda: wp.list_priorities(),
+    "list_users": lambda: us.list_users(),
+    "list_time_entries": lambda: te.list_time_entries(),
+    "list_versions": lambda: vs.list_versions(project_id=98),
 }
 
 

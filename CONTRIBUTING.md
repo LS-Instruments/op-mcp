@@ -169,7 +169,12 @@ uv run python scripts/schema_compat.py           # output schemas against the la
   landed, so later pull requests don't repeat the mark; breaking the same
   field again needs a mark of its own. Tools tagged
   `experimental` in the release are outside the contract: their changes are
-  listed, never breaking. Locally it needs the tags (`git fetch --tags`) and
+  listed, never breaking. A schema correction under
+  [ADR 0003](docs/adr/0003-output-schema-corrections.md) passes without a mark
+  only through a reviewed entry in `.github/schema-corrections.toml` (its
+  header gives the format), and only if it just widens that one field; once
+  the last release contains the correction, the entry is stale and fails the
+  check until it is removed. Locally it needs the tags (`git fetch --tags`) and
   takes the merge base with the `LS-Instruments/op-mcp` remote's `main`
   (otherwise `origin/main`; choose with `--base REF`) as the start of the
   branch's commits. `--against REF` compares with another release, and

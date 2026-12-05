@@ -9,7 +9,6 @@ the server.
 import inspect
 
 import pytest
-from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from pydantic import BaseModel
 
@@ -57,8 +56,8 @@ async def test_flattened_schema_lists_the_fields():
     assert "user_id" in schema["properties"]
 
 
-async def test_invalid_arguments_are_rejected_over_mcp():
-    async with Client(server.mcp) as client:
+async def test_invalid_arguments_are_rejected_over_mcp(mcp_session):
+    async with mcp_session() as client:
         with pytest.raises(ToolError) as exc:
             await client.call_tool(
                 "create_news",
@@ -67,7 +66,7 @@ async def test_invalid_arguments_are_rejected_over_mcp():
     assert "project_id" in str(exc.value)
 
 
-async def test_flat_arguments_work_over_mcp(monkeypatch):
+async def test_flat_arguments_work_over_mcp(mcp_session, monkeypatch):
     class _Client:
         async def create_time_entry(self, data):
             return {"id": 7, "hours": "PT1H", "_embedded": {}}
@@ -78,7 +77,7 @@ async def test_flat_arguments_work_over_mcp(monkeypatch):
     fake = _Client()
     monkeypatch.setattr(te, "get_client", lambda: fake)
     monkeypatch.setattr(news_module, "get_client", lambda: fake)
-    async with Client(server.mcp) as client:
+    async with mcp_session() as client:
         entry = await client.call_tool(
             "create_time_entry",
             {

@@ -6,7 +6,6 @@ Version gating of the sprint tools is covered in tests/test_version_detection.py
 import json
 
 import pytest
-from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.server import mcp
@@ -285,7 +284,7 @@ async def test_sprint_lists_have_one_header(monkeypatch, call, heading):
     assert "  Progress: not set\n" in result
 
 
-async def test_list_sprints_status_schema(use_client):
+async def test_list_sprints_status_schema(mcp_session, use_client):
     """status is an enum in the schema; the old spellings still validate."""
     tool = await mcp.get_tool("list_sprints")
     schema = tool.parameters["properties"]["status"]
@@ -293,7 +292,7 @@ async def test_list_sprints_status_schema(use_client):
     assert sorted(enum) == ["active", "completed", "in_planning"]
 
     use_client(sprint_list=[_sprint(1, "Planned", "In planning")])
-    async with Client(mcp) as client:
+    async with mcp_session() as client:
         result = await client.call_tool("list_sprints", {"status": "In planning"})
         assert "Planned" in result.content[0].text
         with pytest.raises(ToolError):

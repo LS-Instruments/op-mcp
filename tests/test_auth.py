@@ -189,18 +189,25 @@ def test_keys_in_dotenv_apply_when_loaded_like_fastmcp_run(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("headers", "status"),
-    [({"X-API-Key": "alice-key"}, 200), ({"X-API-Key": "wrong"}, 401)],
+    ("headers", "authenticated"),
+    [({"X-API-Key": "alice-key"}, True), ({"X-API-Key": "wrong"}, False)],
 )
-def test_sse_app_checks_x_api_key_alone(configure, headers, status):
-    """The X-API-Key step also runs in front of the SSE endpoint (#262)."""
+def test_sse_app_checks_x_api_key_alone(configure, headers, authenticated):
+    """The X-API-Key step also runs in front of the SSE endpoints (#262).
+
+    A POST to the message endpoint, not a GET of the event stream: the stream
+    never ends, and closing it hangs some starlette versions' test client.
+    Past authentication, the unknown session is refused with 400 or 404.
+    """
     configure("alice-key:Alice")
     with TestClient(mcp.http_app(transport="sse")) as client:
-        if status == 200:
-            with client.stream("GET", "/sse", headers=headers) as response:
-                assert response.status_code == 200
-        else:
-            assert client.get("/sse", headers=headers).status_code == 401
+        response = client.post(
+            "/messages/?session_id=0123456789abcdef0123456789abcdef",
+            json=INITIALIZE,
+            headers=headers,
+        )
+    expected = {400, 404} if authenticated else {401}
+    assert response.status_code in expected, response.text
 
 
 def test_sse_app_is_protected_too(configure):

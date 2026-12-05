@@ -62,7 +62,7 @@ jobs:
             echo "| Package | Version |"
             echo "|---|---|"
             uv pip list --python "$RUNNER_TEMP/newest" --format freeze \
-              | grep -iE '^(aiohttp|aioresponses|fastmcp|mcp|pydantic|pydantic-settings|starlette|uvicorn|pytest|pytest-asyncio)==' \
+              | grep -iE '^(aiohttp|aioresponses|fastmcp|mcp|multidict|pydantic|pydantic-settings|python-dotenv|starlette|pytest|pytest-asyncio)==' \
               | sed -E 's/^([^=]+)==(.*)$/| \1 | \2 |/'
             echo
           } >> "$GITHUB_STEP_SUMMARY"
@@ -71,5 +71,46 @@ jobs:
         run: |
           status=0
           "$RUNNER_TEMP/newest/bin/python" -m pytest -q -p no:cacheprovider | tee pytest.log || status=$?
+          echo "\`$(tail -1 pytest.log)\`" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  floors:
+    name: Unit tests on the lowest dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      # --resolution lowest-direct: each direct runtime dependency at its
+      # floor, theirs at the newest that fits. The test tools come on top,
+      # held to those versions by the constraint file. Wheels only: a floor
+      # that needs building from source isn't one users can install.
+      - name: Install the lowest dependencies
+        run: |
+          python=$(tr -d '[:space:]' < .python-version)
+          floors="$RUNNER_TEMP/floors.txt"
+          uv pip compile --python "$python" --resolution lowest-direct pyproject.toml -o "$floors"
+          uv venv --python "$python" "$RUNNER_TEMP/lowest"
+          uv pip install --python "$RUNNER_TEMP/lowest" --only-binary :all: \
+            -c "$floors" -r "$floors" -e ".[dev]"
+          {
+            echo "### Unit tests on the lowest dependencies (Python $python)"
+            echo
+            echo "| Package | Version |"
+            echo "|---|---|"
+            uv pip list --python "$RUNNER_TEMP/lowest" --format freeze \
+              | grep -iE '^(aiohttp|fastmcp|mcp|multidict|pydantic|pydantic-settings|python-dotenv|starlette)==' \
+              | sed -E 's/^([^=]+)==(.*)$/| \1 | \2 |/'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the unit tests
+        run: |
+          status=0
+          "$RUNNER_TEMP/lowest/bin/python" -m pytest -q -p no:cacheprovider | tee pytest.log || status=$?
           echo "\`$(tail -1 pytest.log)\`" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"

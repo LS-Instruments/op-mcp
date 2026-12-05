@@ -6,7 +6,7 @@ each one exists. tests/test_skill.py runs the same check on the skill (#186).
 
 import pytest
 from fastmcp import Client
-from tool_names import Tools, registered_tools, stale_lines, stale_names
+from tool_names import Tools, registered_tools, stale_lines
 
 import openproject_mcp.server as server
 from openproject_mcp.instructions import INSTRUCTIONS
@@ -39,8 +39,21 @@ async def test_the_check_catches_stale_names(registered):
         "(or mcp__plugin_<plugin>_<server>__), not a client's",
         "t:4: mcp__<server>__get_report: no such tool",
     ]
-    assert stale_names("list_projects(\n  active_only, nope)", registered) == [
-        "list_projects(nope): no such parameter"
+    # Inside a call: each argument against that tool, on its own line, and
+    # the values too; the same for a full MCP name. Wildcards are prefixes.
+    text = (
+        "list_projects(\n  active_only,\n  nope)\n"
+        'list_work_packages(sort_by="-modified_at", status_ids=<closed>)\n'
+        "mcp__<server>__list_projects(identifier=x)\n"
+        "mcp__openproject__*, mcp__<server>__*, "
+        'list_work_packages(sort_by="-updated_at")'
+    )
+    assert stale_lines(text, registered, "t") == [
+        "t:3: list_projects(nope): no such parameter",
+        "t:4: modified_at: not a tool, a parameter or a parameter's value",
+        "t:5: list_projects(identifier): no such parameter",
+        "t:6: mcp__openproject__*: write the prefix as mcp__<server>__ "
+        "(or mcp__plugin_<plugin>_<server>__), not a client's",
     ]
 
 

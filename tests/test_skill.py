@@ -10,6 +10,7 @@
   exists. CI also runs ``claude plugin validate --strict`` (ci.yml).
 """
 
+import asyncio
 import json
 import re
 from pathlib import Path
@@ -55,8 +56,8 @@ def _split(skill: Path) -> tuple[dict[str, object], str]:
 
 
 @pytest.fixture(scope="module")
-async def registered() -> Tools:
-    return await registered_tools()
+def registered() -> Tools:
+    return asyncio.run(registered_tools())
 
 
 def test_there_is_a_skill():
@@ -64,7 +65,7 @@ def test_there_is_a_skill():
 
 
 @pytest.mark.parametrize("text", SKILL_TEXTS, ids=_rel)
-async def test_skill_names_only_registered_tools_and_parameters(text, registered):
+def test_skill_names_only_registered_tools_and_parameters(text, registered):
     assert stale_lines(text.read_text(encoding="utf-8"), registered, _rel(text)) == []
 
 
@@ -84,7 +85,14 @@ def test_skill_frontmatter(skill):
         "description is required"
     )
     assert len(description) <= 1024, len(description)
-    assert not re.search(r"<[^>]*>", description), "no XML tags in the description"
+    # claude.ai's upload, and skill-creator's validator, refuse any < or >.
+    assert "<" not in description and ">" not in description, (
+        "no < or > in the description"
+    )
+
+    compatibility = frontmatter.get("compatibility")
+    if compatibility is not None:
+        assert isinstance(compatibility, str) and len(compatibility) <= 500
 
     metadata = frontmatter.get("metadata", {})
     assert isinstance(metadata, dict)

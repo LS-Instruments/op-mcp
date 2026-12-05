@@ -17,8 +17,11 @@ import openproject_mcp.server as server
 
 # A snake_case name, optionally followed by "(arg, arg=value)".
 _NAME = re.compile(r"\b([a-z]+(?:_[a-z]+)+)\b(?:\(([^)]*)\))?")
-# A full MCP tool name; its prefix is the client's (mcp__<server>__ in Claude).
-_MCP_NAME = re.compile(r"\bmcp__[\w<>-]*__([a-z_]+)")
+# A full MCP tool name, or a wildcard; its prefix is the client's
+# (mcp__<server>__ in Claude).
+_MCP_NAME = re.compile(r"\bmcp__[\w<>-]*__(\*|[a-z_]+)")
+# A snake_case word, for the values in a call's arguments.
+_WORD = re.compile(r"\b[a-z]+(?:_[a-z]+)+\b")
 _PLACEHOLDER = re.compile(r"^mcp__(?:plugin_<plugin>_)?<server>__$")
 
 
@@ -68,8 +71,10 @@ async def registered_tools() -> Tools:
 def _problems(text: str, tools: Tools) -> list[tuple[int, str]]:
     """(offset, problem) for each stale name in ``text``."""
     found = []
+    unknown = "not a tool, a parameter or a parameter's value"
     for match in _MCP_NAME.finditer(text):
-        prefix = match.group(0)[: -len(match.group(1))]
+        tool = match.group(1)
+        prefix = match.group(0)[: -len(tool)]
         if not _PLACEHOLDER.match(prefix):
             found.append(
                 (
@@ -78,27 +83,36 @@ def _problems(text: str, tools: Tools) -> list[tuple[int, str]]:
                     "(or mcp__plugin_<plugin>_<server>__), not a client's",
                 )
             )
-        if match.group(1) not in tools.params:
+        if tool != "*" and tool not in tools.params:
             found.append((match.start(), f"{match.group(0)}: no such tool"))
-    # The MCP names are checked: blank them out, keeping the offsets.
-    text = _MCP_NAME.sub(lambda m: " " * len(m.group(0)), text)
+
+    # The MCP names are checked: blank them out, keeping the offsets, but keep
+    # a registered tool's name, so its arguments are checked as for a short name.
+    def _blank(m: re.Match[str]) -> str:
+        keep = m.group(1) if m.group(1) in tools.params else ""
+        return " " * (len(m.group(0)) - len(keep)) + keep
+
+    text = _MCP_NAME.sub(_blank, text)
     for match in _NAME.finditer(text):
         name, args = match.group(1), match.group(2)
-        if args is not None:
-            if name not in tools.params:
-                found.append((match.start(), f"{name}(...): no such tool"))
-                continue
-            for part in args.split(","):
-                arg = part.split("=", 1)[0].strip()
-                if arg and arg not in tools.params[name]:
-                    found.append((match.start(), f"{name}({arg}): no such parameter"))
-        elif not tools.is_known(name):
-            found.append(
-                (
-                    match.start(),
-                    f"{name}: not a tool, a parameter or a parameter's value",
-                )
-            )
+        if args is None:
+            if not tools.is_known(name):
+                found.append((match.start(), f"{name}: {unknown}"))
+            continue
+        if name not in tools.params:
+            found.append((match.start(), f"{name}(...): no such tool"))
+            continue
+        offset = match.start(2)
+        for part in args.split(","):
+            arg, _, value = part.partition("=")
+            if arg.strip() and arg.strip() not in tools.params[name]:
+                at = offset + len(arg) - len(arg.lstrip())
+                found.append((at, f"{name}({arg.strip()}): no such parameter"))
+            for word in _WORD.finditer(value):
+                if not tools.is_known(word.group(0)):
+                    at = offset + len(arg) + 1 + word.start()
+                    found.append((at, f"{word.group(0)}: {unknown}"))
+            offset += len(part) + 1
     return sorted(found)
 
 

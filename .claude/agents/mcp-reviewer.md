@@ -24,13 +24,16 @@ breaking change). Read the sections that apply to the change.
 
 ## Architecture to review against
 
-- `openproject_mcp/server.py` creates the FastMCP app `mcp` and imports the
-  `openproject_mcp/tools/<area>.py` modules named in `TOOL_MODULES`, in that
-  order (clients list the tools in registration order). `get_client()`
-  returns the shared `OpenProjectClient`. `mcp.tool` is wrapped there on
-  purpose, so each tool's description is its whole docstring (fastmcp 4 would
-  cut it at the first section); the tool modules use `@mcp.tool(...)` with
-  keyword arguments only.
+- `openproject_mcp/server.py`: `create_server()` builds a FastMCP server
+  with one provider per area in `AREAS` (`openproject_mcp/tools/__init__.py`;
+  clients list the tools in that order), the `ErrorCategories` middleware
+  and a lifespan that yields the OpenProject client; `mcp = create_server()`
+  is the entry point. Each `openproject_mcp/tools/<area>.py` defines
+  `AREA = Area(...)` and registers its tools with `@AREA.tool(annotations=...)`
+  (`openproject_mcp/registry.py`), which publishes the whole docstring as
+  the description (fastmcp 4 would cut it at the first section) and wraps
+  the function so what it raises becomes a categorised error. Tools get the
+  client from `get_client()` (`openproject_mcp/deps.py`).
 - `openproject_mcp/client.py` is a facade over the per-area gateways in
   `openproject_mcp/api/*.py`. `transport.py` is the HTTP core (`_request`, one
   pooled aiohttp session, error messages, paging, the lockVersion retry) and
@@ -60,16 +63,18 @@ breaking change). Read the sections that apply to the change.
 ## What to check
 
 1. **Tools**
-   - Registered with `@mcp.tool(output_schema=None, annotations=...)` in the
-     right `openproject_mcp/tools/<area>.py` (`tests/test_tool_contract.py`
-     fails on a published output schema).
+   - Registered with `@AREA.tool(annotations=...)` in the right
+     `openproject_mcp/tools/<area>.py` (`tests/test_registration.py` fails on
+     any other registration, `tests/test_tool_contract.py` on a published
+     output schema); `tests/snapshots/tools_list.json` changes only for the
+     tools the change means to add or change.
    - The annotation matches the name prefix, as `_expected_hints` in
      `tests/test_tool_contract.py` checks: `get_*`, `list_*`, `search_*`,
      `test_connection` and `check_permissions` take `READ_ONLY`; `create_*`,
      `add_*` and `upload_*` take `ADDITIVE`; `delete_*` takes `DESTRUCTIVE`;
      `update_*` and `download_*` take none.
-   - A new area module is added to `TOOL_MODULES` in
-     `openproject_mcp/server.py` and gets a section title in `SECTIONS` in
+   - A new area module's `AREA` is added to `AREAS` in
+     `openproject_mcp/tools/__init__.py` and its name to `DOCS_ORDER` in
      `openproject_mcp/utils/tool_docs.py`.
    - Flat parameters, no input models. Every parameter is
      `Annotated[..., Field(description=..., ...)]` with its limits (`gt=0` for

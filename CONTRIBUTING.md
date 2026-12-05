@@ -159,14 +159,28 @@ uv run pytest --cov=openproject_mcp              # unit tests; fails below the c
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
 | `docs/compatibility.md` | The OpenProject version table, generated from the code and the recorded API specs. Don't edit by hand. |
 
-Tools take flat parameters (`Annotated[..., Field(description=...)]`),
-register with `@mcp.tool(output_schema=None, annotations=...)`, and are
-imported in order through `TOOL_MODULES` in `openproject_mcp/server.py`,
-which is the order clients list them in. A new area module goes into
-`TOOL_MODULES` and gets a section title in `SECTIONS`
-(`openproject_mcp/utils/tool_docs.py`). An experimental tool carries the
-`experimental` tag and a description that starts with "Experimental"
-(`tests/test_tool_contract.py` checks both).
+Tools take flat parameters (`Annotated[..., Field(description=...)]`).
+
+**Registering a tool.** Each tools module defines one area,
+`AREA = Area("<module>", "<section title in docs/tools.md>")`
+(`openproject_mcp/registry.py`), and registers its tools with
+`@AREA.tool(annotations=...)`. `annotations` is required: `READ_ONLY`,
+`ADDITIVE`, `DESTRUCTIVE` from `params.py`, or `None`. The helper publishes
+the whole docstring as the description, the title (the name in title case),
+no output schema for a tool returning `str`, and the `experimental` tag with
+`experimental=True`; an experimental tool's description starts with
+"Experimental" (`tests/test_tool_contract.py` checks both). It returns a
+wrapper that turns whatever the body raises into a categorised error,
+"Failed to <tool name in words>: ..." (`failing=` names it otherwise, e.g.
+`failing="get work package #{work_package_id}"`). A new area module goes into
+`AREAS` in `openproject_mcp/tools/__init__.py`, which is the order clients
+list the tools in, and into `DOCS_ORDER` in
+`openproject_mcp/utils/tool_docs.py`, the order of the sections in
+`docs/tools.md`. `create_server()` (`openproject_mcp/server.py`) builds a
+server with every area; `tests/test_registration.py` fails on a tool
+registered any other way, and `tests/snapshots/tools_list.json` pins what
+clients see in `tools/list` (`UPDATE_SNAPSHOTS=1` rewrites it when a change
+is meant).
 
 Behaviour of OpenProject that spans several tools (relation storage,
 rescheduling, cascading deletes, list defaults) goes in the server
@@ -206,10 +220,14 @@ example `tests/test_cov_versions.py`) and follow its style.
   fake has only the methods the tool calls. The guard client in
   `tests/conftest.py` fails any test that forgets and reaches the real one.
 - **Call the tool's function** directly, as `await <module>.<tool>(...)`:
-  `@mcp.tool` returns it unchanged. Async tests need no marker
+  `@AREA.tool` returns a wrapper that calls it and raises its failures as
+  categorised errors. Async tests need no marker
   (`asyncio_mode = "auto"`). A direct call skips the parameter validation;
   check limits with `validate_args` from `tests/tool_args.py`, or read the
-  published schema with `await mcp.get_tool("<tool>")`.
+  published schema with `await mcp.get_tool("<tool>")`. To go through the
+  MCP protocol, use the `call_tool` or `mcp_session` fixture
+  (`tests/conftest.py`): an in-memory client on a new server with your fake
+  as its OpenProject client.
 - **Errors:** a failing tool raises a `ToolError` whose message starts with
   its category. Have the fake raise a typed error
   (`OpenProjectAPIError(status, message)` from `openproject_mcp.api.errors`

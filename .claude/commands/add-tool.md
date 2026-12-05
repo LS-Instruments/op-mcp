@@ -29,11 +29,13 @@ per pull request.
 2. **Pick the module**
    - Add the tool to the matching `openproject_mcp/tools/<area>.py`
      (server-level tools such as `test_connection` are in `connection.py`).
-   - Only for a new area: create `openproject_mcp/tools/<area>.py`, add
-     `"<area>"` to `TOOL_MODULES` in `openproject_mcp/server.py` (its order is
-     the order clients list the tools in), and add a section title to
-     `SECTIONS` in `openproject_mcp/utils/tool_docs.py` (docs generation fails
-     for a module without one).
+   - Only for a new area: create `openproject_mcp/tools/<area>.py` with
+     `AREA = Area("<area>", "<section title>")` (`openproject_mcp/registry.py`),
+     add its `AREA` to `AREAS` in `openproject_mcp/tools/__init__.py` (its
+     order is the order clients list the tools in) and `"<area>"` to
+     `DOCS_ORDER` in `openproject_mcp/utils/tool_docs.py` (docs generation
+     fails for an area missing there; `tests/test_registration.py` for a
+     module missing from `AREAS`).
 
 3. **Add or reuse a client method** in the area's gateway
    `openproject_mcp/api/<area>.py`
@@ -57,12 +59,16 @@ per pull request.
      filter JSON.
 
 5. **Write the tool** (`async`, returns `str`)
-   - Register it with `@mcp.tool(output_schema=None, annotations=...)`, with
-     the annotation from `openproject_mcp/params.py` for its name prefix
-     (`tests/test_tool_contract.py` checks both): `get_*`, `list_*`,
+   - Register it with `@AREA.tool(annotations=...)`, with the annotation
+     from `openproject_mcp/params.py` for its name prefix
+     (`tests/test_tool_contract.py` checks it): `get_*`, `list_*`,
      `search_*` take `READ_ONLY`; `create_*`, `add_*`, `upload_*` take
      `ADDITIVE`; `delete_*` takes `DESTRUCTIVE`; `update_*` and `download_*`
-     take none (leave `annotations` out).
+     take none (`annotations=None`; the argument is required). The helper
+     publishes the whole docstring, the title and no output schema; the
+     tool's entry in `tests/snapshots/tools_list.json` is new, so regenerate
+     it with `UPDATE_SNAPSHOTS=1 uv run pytest tests/test_tools_list_snapshot.py`
+     and check the diff is only the new tool.
    - Flat parameters, no input models. Every parameter is
      `Annotated[..., Field(description=..., ...)]` with its limits, e.g.
      `project_id: Annotated[int, Field(gt=0, description="Project ID (see list_projects)")]`,

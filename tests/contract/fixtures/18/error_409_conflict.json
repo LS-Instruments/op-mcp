@@ -4,6 +4,6 @@
   "errorIdentifier": "urn:openproject-org:api:v3:errors:UpdateConflict",
   "message": "Could not update the resource because of conflicting modifications."
  },
- "coreVersion": "14.6.3",
+ "coreVersion": "18.0.1",
  "status": 409
 }

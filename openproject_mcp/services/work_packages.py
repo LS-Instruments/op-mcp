@@ -210,11 +210,11 @@ def is_top_level(work_package: Mapping[str, Any]) -> bool:
 
     list_work_packages(no_parent_only=True) keeps only these rows itself,
     because OpenProject can't filter for them (#173): its ``parent`` filter
-    accepts only ``=`` and ``!`` on every supported version (14-17, checked
+    accepts only ``=`` and ``!`` on every supported version (15-18, checked
     in the server's filter schema and source), not ``!*`` ("none"), and
     ``!`` means "parent is not one of these", which also keeps children of
     any other parent. OpenProject renders a parent the caller can't see as a
-    link without href (14-17), so its children count as top-level here.
+    link without href (15-18), so its children count as top-level here.
     """
     parent = (work_package.get("_links") or {}).get("parent") or {}
     return not parent.get("href")

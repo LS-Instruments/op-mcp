@@ -57,12 +57,12 @@ COMPAT_CALLS = {
 NOTES = {
     "test_connection": "The OpenProject version is shown only to admin API keys.",
     "list_time_entries": (
-        "The work package filter differs (OpenProject 14–15 vs. 16+); "
+        "The work package filter differs (OpenProject 15 vs. 16+); "
         "openproject_mcp/compat.py picks the right one."
     ),
     "update_work_package": (
-        "`percentage_done` is read-only in status-based progress mode, and in "
-        "OpenProject 14.0–14.5; it is then skipped (see the README)."
+        "`percentage_done` is read-only in status-based progress mode; it is "
+        "then skipped (see the README)."
     ),
     "get_work_package_allowed_values": (
         "Also follows the allowed-values links in the form (e.g. "

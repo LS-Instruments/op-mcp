@@ -14,7 +14,7 @@ V = "/api/v3/versions/5"
     [
         ({"href": V}, {"targetVersions": []}, {"targetVersions": [{"href": V}]}),
         ({"href": None}, {"targetVersions": [{"href": V}]}, {"targetVersions": []}),
-        ({"href": V}, {"version": {}}, {"version": {"href": V}}),  # 14-17.8
+        ({"href": V}, {"version": {}}, {"version": {"href": V}}),  # 15-17.8
         ({"href": V}, {}, {"version": {"href": V}}),  # unknown: as before
     ],
 )

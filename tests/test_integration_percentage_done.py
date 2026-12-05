@@ -10,10 +10,8 @@ each at 0%, 50% and 90%, then checks which of them each percentage_done range
 returns. OpenProject's percentageDone filter (>=, <=) leaves out work packages
 whose progress is null, even for 0-100, so the answer must say so. It keeps
 only the last of two percentageDone filters, so a range with both bounds
-(20-80, 50-50) must still return only what lies inside it (#228). Whether
-"not set" is null depends on the version (15+ keeps it null until someone sets
-it; 14.x may store 0), so the expectations follow what the server reports for
-the untouched work package rather than its version. Cleans up what it creates.
+(20-80, 50-50) must still return only what lies inside it (#228). "Not set"
+is null: 15-18 keep it null until someone sets it. Cleans up what it creates.
 """
 
 import re
@@ -92,9 +90,9 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
         }
         assert stored["zero"] == 0 and stored["half"] == 50, stored
         assert stored["most"] == 90, stored
-        # 15+ keeps untouched progress null; 14.x may store 0 (then it is 0%).
-        assert stored["unset"] in (None, 0), stored
-        at_zero = {"zero"} | ({"unset"} if stored["unset"] == 0 else set())
+        # 15-18 keep untouched progress null.
+        assert stored["unset"] is None, stored
+        at_zero = {"zero"}
 
         everything, text = await listed()
         assert everything == {"unset", "zero", "half", "most"}, text

@@ -1,9 +1,10 @@
-"""The nightly canaries (#290): .github/workflows/canaries.yml.
+"""The nightly canaries (#290, #269): .github/workflows/canaries.yml.
 
 ADR 0001, section 6 (items 3 and 4) and decision 7: a canary one step past
 each cap in pyproject.toml, so moving a cap is a decision made on evidence,
-and a watch on the MCP specification's revisions. Each finding opens an issue,
-or updates the open one. Standard library only.
+and a watch on the MCP specification's revisions and on OpenProject's
+releases. Each finding opens an issue, or updates the open one. Standard
+library only.
 
     python scripts/canaries.py caps
         Prints the capped runtime dependencies, one per line:
@@ -16,6 +17,11 @@ or updates the open one. Standard library only.
         release per line) and prints a finding (one JSON line) for each
         released revision newer than every revision in SERVED: the ones the
         MCP SDK in uv.lock serves.
+    python scripts/canaries.py openproject < releases
+        Reads OpenProject's GitHub releases (JSON, one release per line) and
+        prints a finding (one JSON line) for each major newer than the
+        integration matrix (.github/workflows/integration.yml), and for each
+        major in it with a release newer than the one the matrix runs.
     python scripts/canaries.py report < findings
         Reads findings (JSON, one per line) and, with gh, opens an issue for
         each, or comments on the open one, when what it reports has changed.
@@ -47,6 +53,11 @@ OUTCOMES = ("passes", "fails", "does not install")
 MARKER = re.compile(r"<!-- canary-state: (.*?) -->")
 REVISION = re.compile(r"\d{4}-\d{2}-\d{2}")
 SPEC = "https://github.com/modelcontextprotocol/modelcontextprotocol"
+OPENPROJECT = "https://github.com/opf/openproject"
+INTEGRATION = ROOT / ".github" / "workflows" / "integration.yml"
+RELEASE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+
+Version = tuple[int, int, int]
 
 Finding = dict[str, Any]  # {"title", "state", "body", "labels"}
 
@@ -167,6 +178,85 @@ def revisions(
     return sorted(found, key=lambda f: f["title"])
 
 
+def matrix(workflow: str | None = None) -> list[Version]:
+    """The OpenProject versions the integration matrix runs, or ValueError.
+
+    The list under `openproject:` in integration.yml, one quoted version per
+    line (tests/test_canaries.py checks it reads the matrix GitHub runs).
+    """
+    text = workflow if workflow is not None else INTEGRATION.read_text("utf-8")
+    block = re.search(r"^(\s*)openproject:\n((?:\1  - .*\n)+)", text, re.M)
+    if not block:
+        raise ValueError("no `openproject:` list in the integration matrix")
+    versions = []
+    for line in block.group(2).splitlines():
+        match = RELEASE.fullmatch(line.strip().removeprefix("- ").strip("\"'"))
+        if not match:
+            raise ValueError(f"not a version in the integration matrix: {line!r}")
+        major, minor, patch = (int(n) for n in match.groups())
+        versions.append((major, minor, patch))
+    if len({v[0] for v in versions}) != len(versions):
+        raise ValueError(f"one version per major in the integration matrix: {versions}")
+    return versions
+
+
+def _dotted(version: Version) -> str:
+    return ".".join(str(n) for n in version)
+
+
+def openproject(
+    releases: Iterable[dict[str, Any]], tested: list[Version], run: str
+) -> list[Finding]:
+    """A finding for each OpenProject major newer than the matrix, and for
+    each major in it whose newest release is newer than the one it runs.
+
+    Only published releases tagged `vX.Y.Z` count: no drafts or pre-releases.
+    """
+    published: list[Version] = []
+    for release in releases:
+        match = RELEASE.fullmatch(release.get("tag_name", ""))
+        if match and not release.get("draft") and not release.get("prerelease"):
+            major, minor, patch = (int(n) for n in match.groups())
+            published.append((major, minor, patch))
+    newest_tested = max(v[0] for v in tested)
+    found = []
+    for major in sorted({v[0] for v in published if v[0] > newest_tested}):
+        newest = max(v for v in published if v[0] == major)
+        body = (
+            f"OpenProject {_dotted(newest)} is out ({OPENPROJECT}/releases/tag/"
+            f"v{_dotted(newest)}): a major newer than the integration matrix, "
+            f"which runs {', '.join(_dotted(v) for v in tested)}. Under the "
+            f"rolling rule (docs/versioning.md) it joins the supported range "
+            f'and the oldest major drops out: CONTRIBUTING.md, "When a new '
+            f'OpenProject major ships". Its Docker image can follow the '
+            f"release by some hours.\n\nRun: {run}"
+        )
+        found.append(
+            _finding(f"OpenProject {major} released", "released", body, ["area:compat"])
+        )
+    for version in tested:
+        newer = [v for v in published if v[0] == version[0] and v > version]
+        if not newer:
+            continue
+        newest = max(newer)
+        body = (
+            f"OpenProject {_dotted(newest)} is out ({OPENPROJECT}/releases/tag/"
+            f"v{_dotted(newest)}), newer than the {_dotted(version)} the "
+            f"integration matrix runs for {version[0]}. Move the matrix in "
+            f".github/workflows/integration.yml and record-contract-fixtures.yml "
+            f"to it once its Docker image is published.\n\nRun: {run}"
+        )
+        found.append(
+            _finding(
+                f"OpenProject {_dotted(version)} is not the newest {version[0]}.x",
+                f"newest: {_dotted(newest)}",
+                body,
+                ["area:compat"],
+            )
+        )
+    return found
+
+
 # --- issues -------------------------------------------------------------------
 
 Gh = Callable[[list[str], str | None], str]
@@ -238,6 +328,9 @@ def main(argv: list[str]) -> int:
         )
     elif command == "revisions" and args:
         for finding in revisions(_json_lines(sys.stdin), args, run):
+            print(json.dumps(finding))
+    elif command == "openproject" and not args:
+        for finding in openproject(_json_lines(sys.stdin), matrix(), run):
             print(json.dumps(finding))
     elif command == "report" and not args:
         repo = os.environ["GITHUB_REPOSITORY"]

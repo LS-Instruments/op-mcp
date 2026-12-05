@@ -190,7 +190,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 |---|---|---|
 | Unit | `tests/test_*.py` | Tools, services and formatting. Fake the client by monkeypatching the tool module's `get_client`; a guard in `tests/conftest.py` fails any test that reaches the real client. Call a tool's function directly, as `await <module>.<tool>(...)`. |
 | HTTP | `tests/test_client_http.py` and others using `aioresponses` | The client: URLs, payloads, retries, error handling. |
-| Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 14–17 instances. |
+| Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 15–18 instances. |
 | MCP end to end | `tests/test_mcp_e2e.py` | The full path through an in-memory MCP client. |
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |
 | Docker image | `tests/test_docker_image.py` (skipped unless `OP_MCP_IMAGE` is set) | The built image: non-root, HTTP with a healthcheck, authentication. `docker build -t op-mcp:dev . && OP_MCP_IMAGE=op-mcp:dev uv run pytest tests/test_docker_image.py`; CI builds and checks the image on every PR. |
@@ -238,7 +238,7 @@ options):
 
 ```bash
 OPENPROJECT_DOCKER=1 uv run pytest -m integration -v
-OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:14.6.3 uv run pytest -m integration -v
+OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:15.5.1 uv run pytest -m integration -v
 ```
 
 **Recorded responses.** `tests/contract/record_fixtures.py` records the
@@ -351,7 +351,7 @@ checked; this section is how to work with it.
 
 The full policy is [docs/versioning.md](docs/versioning.md). In short:
 
-- **Supported OpenProject versions:** the last four majors, today 14–17. Every
+- **Supported OpenProject versions:** the last four majors, today 15–18. Every
   change must work on all of them; the integration tests run against each.
 - **State the minimum version** of anything new you use from the API, in the
   pull request and, if it's newer than the oldest supported major, in the code.
@@ -391,7 +391,10 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
 - **When a new OpenProject major ships,** it joins the matrices in
   `.github/workflows/integration.yml` and `record-contract-fixtures.yml`, its
   contract fixtures are recorded, and the oldest major drops out (README and
-  `compat.py` included).
+  `compat.py` included). The nightly *Canaries* workflow opens an issue
+  "Canary: OpenProject *N* released" when it does, and "Canary: OpenProject
+  *X.Y.Z* is not the newest *X*.x" when a major in the matrix has a newer
+  release: move the matrices to it once its Docker image is out.
 
 ## Architecture decisions
 

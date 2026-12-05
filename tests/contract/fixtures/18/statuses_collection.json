@@ -10,6 +10,7 @@
       }
      },
      "_type": "Status",
+     "category": "to_do",
      "color": "#1098AD",
      "defaultDoneRatio": 0,
      "excludedFromTotals": false,
@@ -28,6 +29,7 @@
       }
      },
      "_type": "Status",
+     "category": "in_progress",
      "color": "#A5D8FF",
      "defaultDoneRatio": 10,
      "excludedFromTotals": false,
@@ -46,6 +48,7 @@
       }
      },
      "_type": "Status",
+     "category": "to_do",
      "color": "#A5D8FF",
      "defaultDoneRatio": 20,
      "excludedFromTotals": false,
@@ -64,6 +67,7 @@
       }
      },
      "_type": "Status",
+     "category": "to_do",
      "color": "#D0BFFF",
      "defaultDoneRatio": 20,
      "excludedFromTotals": false,
@@ -82,6 +86,7 @@
       }
      },
      "_type": "Status",
+     "category": "to_do",
      "color": "#FFEC99",
      "defaultDoneRatio": 20,
      "excludedFromTotals": false,
@@ -100,6 +105,7 @@
       }
      },
      "_type": "Status",
+     "category": "to_do",
      "color": "#D8F5A2",
      "defaultDoneRatio": 20,
      "excludedFromTotals": false,
@@ -118,6 +124,7 @@
       }
      },
      "_type": "Status",
+     "category": "in_progress",
      "color": "#CC5DE8",
      "defaultDoneRatio": 40,
      "excludedFromTotals": false,
@@ -136,6 +143,7 @@
       }
      },
      "_type": "Status",
+     "category": "in_progress",
      "color": "#8CE99A",
      "defaultDoneRatio": 70,
      "excludedFromTotals": false,
@@ -154,6 +162,7 @@
       }
      },
      "_type": "Status",
+     "category": "in_progress",
      "color": "#22B8CF",
      "defaultDoneRatio": 80,
      "excludedFromTotals": false,
@@ -172,6 +181,7 @@
       }
      },
      "_type": "Status",
+     "category": "to_do",
      "color": "#12B886",
      "defaultDoneRatio": 90,
      "excludedFromTotals": false,
@@ -190,6 +200,7 @@
       }
      },
      "_type": "Status",
+     "category": "to_do",
      "color": "#FF6B6B",
      "defaultDoneRatio": 70,
      "excludedFromTotals": false,
@@ -208,6 +219,7 @@
       }
      },
      "_type": "Status",
+     "category": "closed",
      "color": "#DEE2E6",
      "defaultDoneRatio": 100,
      "excludedFromTotals": false,
@@ -226,6 +238,7 @@
       }
      },
      "_type": "Status",
+     "category": "to_do",
      "color": "#FFC078",
      "defaultDoneRatio": 0,
      "excludedFromTotals": false,
@@ -244,6 +257,7 @@
       }
      },
      "_type": "Status",
+     "category": "closed",
      "color": "#FFA8A8",
      "defaultDoneRatio": 0,
      "excludedFromTotals": false,
@@ -265,6 +279,6 @@
   "count": 14,
   "total": 14
  },
- "coreVersion": "14.6.3",
+ "coreVersion": "18.0.1",
  "status": 200
 }

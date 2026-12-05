@@ -33,9 +33,9 @@
    }
   },
   "_type": "Root",
-  "coreVersion": "14.6.3",
+  "coreVersion": "18.0.1",
   "instanceName": "OpenProject"
  },
- "coreVersion": "14.6.3",
+ "coreVersion": "18.0.1",
  "status": 200
 }

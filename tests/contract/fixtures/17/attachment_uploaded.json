@@ -29,7 +29,7 @@
     "_type": "User",
     "admin": true,
     "avatar": null,
-    "createdAt": "2026-12-01T22:55:16.307Z",
+    "createdAt": "2026-12-05T21:08:03.636Z",
     "firstName": "",
     "id": 1,
     "identityUrl": null,
@@ -38,7 +38,7 @@
     "login": "",
     "name": "System",
     "status": "active",
-    "updatedAt": "2026-12-01T22:55:16.307Z"
+    "updatedAt": "2026-12-05T21:08:03.636Z"
    },
    "container": {
     "_links": {
@@ -50,7 +50,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/workspaces/contract-7d6acb54/work_packages",
+      "href": "/api/v3/workspaces/contract-7f8ed7d8/work_packages",
       "method": "post",
       "title": "Add child of Contract fixture (edited)"
      },
@@ -127,7 +127,7 @@
      },
      "customActions": [],
      "customFields": {
-      "href": "/projects/contract-7d6acb54/settings/custom_fields",
+      "href": "/projects/contract-7f8ed7d8/settings/custom_fields",
       "title": "Custom fields",
       "type": "text/html"
      },
@@ -187,7 +187,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-7d6acb54"
+      "title": "contract-7f8ed7d8"
      },
      "projectPhaseDefinition": {
       "href": null
@@ -248,7 +248,7 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-01T22:56:21.371Z",
+    "createdAt": "2026-12-05T21:08:52.760Z",
     "derivedDueDate": null,
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
@@ -275,7 +275,7 @@
     "startDate": null,
     "storyPoints": null,
     "subject": "Contract fixture (edited)",
-    "updatedAt": "2026-12-01T22:56:48.036Z"
+    "updatedAt": "2026-12-05T21:09:13.893Z"
    }
   },
   "_links": {
@@ -304,7 +304,7 @@
   },
   "_type": "Attachment",
   "contentType": "text/plain",
-  "createdAt": "2026-12-01T22:56:48.024Z",
+  "createdAt": "2026-12-05T21:09:13.883Z",
   "description": {
    "format": "plain",
    "html": "",
@@ -319,6 +319,6 @@
   "id": 3,
   "status": "uploaded"
  },
- "coreVersion": "17.9.8",
+ "coreVersion": "17.9.10",
  "status": 201
 }

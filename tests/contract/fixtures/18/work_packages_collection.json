@@ -5,33 +5,33 @@
     {
      "_links": {
       "activities": {
-       "href": "/api/v3/work_packages/37/activities"
+       "href": "/api/v3/work_packages/38/activities"
       },
       "addAttachment": {
-       "href": "/api/v3/work_packages/37/attachments",
+       "href": "/api/v3/work_packages/38/attachments",
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/projects/contract-af7ae6f7/work_packages",
+       "href": "/api/v3/workspaces/contract-c4ad7886/work_packages",
        "method": "post",
        "title": "Add child of Contract fixture"
       },
       "addComment": {
-       "href": "/api/v3/work_packages/37/activities",
+       "href": "/api/v3/work_packages/38/activities",
        "method": "post",
        "title": "Add comment"
       },
       "addFileLink": {
-       "href": "/api/v3/work_packages/37/file_links",
+       "href": "/api/v3/work_packages/38/file_links",
        "method": "post"
       },
       "addRelation": {
-       "href": "/api/v3/work_packages/37/relations",
+       "href": "/api/v3/work_packages/38/relations",
        "method": "post",
        "title": "Add relation"
       },
       "addWatcher": {
-       "href": "/api/v3/work_packages/37/watchers",
+       "href": "/api/v3/work_packages/38/watchers",
        "method": "post",
        "payload": {
         "user": {
@@ -45,99 +45,100 @@
        "href": null
       },
       "atom": {
-       "href": "/work_packages/37.atom",
+       "href": "/work_packages/38.atom",
        "title": "Atom feed",
        "type": "application/rss+xml"
       },
       "attachments": {
-       "href": "/api/v3/work_packages/37/attachments"
+       "href": "/api/v3/work_packages/38/attachments"
       },
       "author": {
        "href": "/api/v3/users/1",
        "title": "System"
       },
       "availableRelationCandidates": {
-       "href": "/api/v3/work_packages/37/available_relation_candidates",
+       "href": "/api/v3/work_packages/38/available_relation_candidates",
        "title": "Potential work packages to relate to"
       },
       "availableWatchers": {
-       "href": "/api/v3/work_packages/37/available_watchers"
+       "href": "/api/v3/work_packages/38/available_watchers"
+      },
+      "backlogBucket": {
+       "href": null
+      },
+      "budget": {
+       "href": null
       },
       "category": {
        "href": null
       },
       "changeParent": {
-       "href": "/api/v3/work_packages/37",
+       "href": "/api/v3/work_packages/38",
        "method": "patch",
        "title": "Change parent of Contract fixture"
       },
       "configureForm": {
-       "href": "/types/1/edit?tab=form_configuration",
+       "href": "/types/1/form_configuration/edit",
        "title": "Configure form",
        "type": "text/html"
       },
       "copy": {
-       "href": "/work_packages/37/copy",
+       "href": "/work_packages/38/copy",
        "title": "Copy work package 'Contract fixture'",
        "type": "text/html"
       },
-      "costsByType": {
-       "href": "/api/v3/work_packages/37/summarized_costs_by_type"
-      },
       "customActions": [],
-      "customFields": {
-       "href": "/projects/contract-af7ae6f7/settings/custom_fields",
-       "title": "Custom fields",
-       "type": "text/html"
-      },
       "delete": {
-       "href": "/api/v3/work_packages/37",
+       "href": "/api/v3/work_packages/38",
        "method": "delete"
       },
+      "exportPdf": {
+       "href": "/api/v3/work_packages/38/pdf",
+       "title": "Export as PDF",
+       "type": "application/pdf"
+      },
       "fileLinks": {
-       "href": "/api/v3/work_packages/37/file_links"
+       "href": "/api/v3/work_packages/38/file_links"
+      },
+      "generate_pdf": {
+       "href": "/work_packages/38/generate_pdf_dialog",
+       "title": "Generate PDF",
+       "type": "text/vnd.turbo-stream.html"
       },
       "github_pull_requests": {
-       "href": "/api/v3/work_packages/37/github_pull_requests",
+       "href": "/api/v3/work_packages/38/github_pull_requests",
        "title": "GitHub pull requests"
       },
-      "gitlab_issues": {
-       "href": "/api/v3/work_packages/37/gitlab_issues",
-       "title": "Gitlab Issues"
-      },
-      "gitlab_merge_requests": {
-       "href": "/api/v3/work_packages/37/gitlab_merge_requests",
-       "title": "Gitlab merge requests"
-      },
-      "logCosts": {
-       "href": "/work_packages/37/cost_entries/new",
-       "title": "Log costs on Contract fixture",
-       "type": "text/html"
-      },
+      "labels": [],
       "logTime": {
        "href": "/api/v3/time_entries",
        "title": "Log time on work package 'Contract fixture'"
       },
+      "markdown": {
+       "href": "/work_packages/38.md",
+       "title": "Markdown version",
+       "type": "text/markdown"
+      },
       "meetings": {
-       "href": "/work_packages/37/tabs/meetings",
+       "href": "/work_packages/38/tabs/meetings",
        "title": "meetings"
       },
       "move": {
-       "href": "/work_packages/37/move/new",
+       "href": "/work_packages/38/move/new",
        "title": "Move work package 'Contract fixture'",
        "type": "text/html"
       },
+      "observedInVersions": [],
       "parent": {
-       "href": null,
-       "title": null
+       "href": null
       },
       "pdf": {
-       "href": "/work_packages/37.pdf",
+       "href": "/work_packages/38.pdf",
        "title": "Export as PDF",
        "type": "application/pdf"
       },
       "previewMarkup": {
-       "href": "/api/v3/render/markdown?context=/api/v3/work_packages/37",
+       "href": "/api/v3/render/markdown?context=/api/v3/work_packages/38",
        "method": "post"
       },
       "priority": {
@@ -146,13 +147,16 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-af7ae6f7"
+       "title": "contract-c4ad7886"
+      },
+      "projectPhaseDefinition": {
+       "href": null
       },
       "relations": {
-       "href": "/api/v3/work_packages/37/relations"
+       "href": "/api/v3/work_packages/38/relations"
       },
       "removeWatcher": {
-       "href": "/api/v3/work_packages/37/watchers/{user_id}",
+       "href": "/api/v3/work_packages/38/watchers/{user_id}",
        "method": "delete",
        "templated": true
       },
@@ -163,20 +167,24 @@
        "href": "/api/v3/work_packages/schemas/3-1"
       },
       "self": {
-       "href": "/api/v3/work_packages/37",
+       "href": "/api/v3/work_packages/38",
        "title": "Contract fixture"
       },
       "showCosts": {
-       "href": "/projects/3/cost_reports?fields%5B%5D=WorkPackageId&operators%5BWorkPackageId%5D=%3D&set_filter=1&values%5BWorkPackageId%5D=37",
+       "href": "/projects/3/reporting/cost_reports?filters=work_package_id+%3D+%2238%22",
        "title": "Show cost entries",
        "type": "text/html"
+      },
+      "sprint": {
+       "href": null
       },
       "status": {
        "href": "/api/v3/statuses/1",
        "title": "New"
       },
+      "targetVersions": [],
       "timeEntries": {
-       "href": "/api/v3/time_entries?filters=%5B%7B%22work_package_id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2237%22%5D%7D%7D%5D",
+       "href": "/api/v3/time_entries?filters=%5B%7B%22entity_type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity_id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2238%22%5D%7D%7D%5D",
        "title": "Time entries"
       },
       "type": {
@@ -184,26 +192,23 @@
        "title": "Task"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/37/watchers/1",
+       "href": "/api/v3/work_packages/38/watchers/1",
        "method": "delete"
       },
       "update": {
-       "href": "/api/v3/work_packages/37/form",
+       "href": "/api/v3/work_packages/38/form",
        "method": "post"
       },
       "updateImmediately": {
-       "href": "/api/v3/work_packages/37",
+       "href": "/api/v3/work_packages/38",
        "method": "patch"
       },
-      "version": {
-       "href": null
-      },
       "watchers": {
-       "href": "/api/v3/work_packages/37/watchers"
+       "href": "/api/v3/work_packages/38/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-01T21:15:27.681Z",
+     "createdAt": "2026-12-05T21:09:06.279Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -214,21 +219,23 @@
       "html": "",
       "raw": ""
      },
+     "displayId": "38",
      "dueDate": null,
      "duration": null,
      "estimatedTime": null,
-     "id": 37,
+     "hasProjectAttributes": false,
+     "id": 38,
      "ignoreNonWorkingDays": false,
-     "laborCosts": "0.00 EUR",
+     "laborCosts": "0.00 €",
      "lockVersion": 0,
-     "materialCosts": "0.00 EUR",
-     "overallCosts": "0.00 EUR",
      "percentageDone": null,
-     "scheduleManually": false,
+     "position": 1,
+     "scheduleManually": true,
      "spentTime": "PT0S",
      "startDate": null,
+     "storyPoints": null,
      "subject": "Contract fixture",
-     "updatedAt": "2026-12-01T21:15:27.790Z"
+     "updatedAt": "2026-12-05T21:09:06.279Z"
     }
    ],
    "schemas": {
@@ -250,7 +257,8 @@
           "estimatedTime",
           "remainingTime",
           "percentageDone",
-          "spentTime"
+          "spentTime",
+          "storyPoints"
          ],
          "name": "Estimates and progress"
         },
@@ -258,19 +266,27 @@
          "_type": "WorkPackageFormAttributeGroup",
          "attributes": [
           "priority",
-          "date",
+          "labels",
+          "sprint",
+          "backlogBucket",
+          "targetVersions",
           "category",
-          "version"
+          "projectPhase",
+          "date"
          ],
          "name": "Details"
         },
         {
          "_type": "WorkPackageFormAttributeGroup",
          "attributes": [
-          "costsByType",
-          "laborCosts",
-          "materialCosts",
-          "overallCosts"
+          "position"
+         ],
+         "name": "Other"
+        },
+        {
+         "_type": "WorkPackageFormAttributeGroup",
+         "attributes": [
+          "laborCosts"
          ],
          "name": "Costs"
         }
@@ -304,6 +320,16 @@
         "type": "User",
         "writable": false
        },
+       "backlogBucket": {
+        "_links": {},
+        "attributeGroup": "Details",
+        "hasDefault": false,
+        "location": "_links",
+        "name": "Backlog bucket",
+        "required": false,
+        "type": "BacklogBucket",
+        "writable": true
+       },
        "category": {
         "_links": {},
         "attributeGroup": "Details",
@@ -313,15 +339,6 @@
         "required": false,
         "type": "Category",
         "writable": true
-       },
-       "costsByType": {
-        "attributeGroup": "Costs",
-        "hasDefault": false,
-        "name": "Spent units",
-        "options": {},
-        "required": false,
-        "type": "Collection",
-        "writable": false
        },
        "createdAt": {
         "hasDefault": false,
@@ -420,6 +437,16 @@
         "type": "Boolean",
         "writable": true
        },
+       "labels": {
+        "_links": {},
+        "attributeGroup": "Details",
+        "hasDefault": false,
+        "location": "_links",
+        "name": "Labels",
+        "required": false,
+        "type": "[]Label",
+        "writable": true
+       },
        "laborCosts": {
         "attributeGroup": "Costs",
         "hasDefault": false,
@@ -431,29 +458,20 @@
        },
        "lockVersion": {
         "hasDefault": false,
-        "name": "Lock Version",
+        "name": "Lock version",
         "options": {},
         "required": true,
         "type": "Integer",
         "writable": false
        },
-       "materialCosts": {
-        "attributeGroup": "Costs",
+       "observedInVersions": {
+        "_links": {},
         "hasDefault": false,
-        "name": "Unit costs",
-        "options": {},
+        "location": "_links",
+        "name": "Observed in versions",
         "required": false,
-        "type": "String",
-        "writable": false
-       },
-       "overallCosts": {
-        "attributeGroup": "Costs",
-        "hasDefault": false,
-        "name": "Overall costs",
-        "options": {},
-        "required": false,
-        "type": "String",
-        "writable": false
+        "type": "[]Version",
+        "writable": true
        },
        "parent": {
         "_links": {},
@@ -472,6 +490,15 @@
         "required": false,
         "type": "Integer",
         "writable": true
+       },
+       "position": {
+        "attributeGroup": "Other",
+        "hasDefault": false,
+        "name": "Position",
+        "options": {},
+        "required": false,
+        "type": "Integer",
+        "writable": false
        },
        "priority": {
         "_links": {},
@@ -528,6 +555,16 @@
         "type": "Duration",
         "writable": false
        },
+       "sprint": {
+        "_links": {},
+        "attributeGroup": "Details",
+        "hasDefault": false,
+        "location": "_links",
+        "name": "Sprint",
+        "required": false,
+        "type": "Sprint",
+        "writable": true
+       },
        "startDate": {
         "hasDefault": false,
         "name": "Start date",
@@ -545,6 +582,15 @@
         "type": "Status",
         "writable": true
        },
+       "storyPoints": {
+        "attributeGroup": "Estimates and progress",
+        "hasDefault": false,
+        "name": "Story Points",
+        "options": {},
+        "required": false,
+        "type": "Integer",
+        "writable": true
+       },
        "subject": {
         "hasDefault": false,
         "maxLength": 255,
@@ -553,6 +599,19 @@
         "options": {},
         "required": true,
         "type": "String",
+        "writable": true
+       },
+       "targetVersions": {
+        "_links": {},
+        "attributeGroup": "Details",
+        "hasDefault": false,
+        "location": "_links",
+        "name": "Target versions",
+        "options": {
+         "multiple": true
+        },
+        "required": false,
+        "type": "[]Version",
         "writable": true
        },
        "type": {
@@ -571,23 +630,13 @@
         "required": true,
         "type": "DateTime",
         "writable": false
-       },
-       "version": {
-        "_links": {},
-        "attributeGroup": "Details",
-        "hasDefault": false,
-        "location": "_links",
-        "name": "Version",
-        "required": false,
-        "type": "Version",
-        "writable": true
        }
       }
      ]
     },
     "_links": {
      "self": {
-      "href": "/api/v3/work_packages/schemas?filters=%5B%7B%3Aid%3D%3E%7B%3Aoperator%3D%3E%22%3D%22%2C+%3Avalues%3D%3E%5B%223-1%22%5D%7D%7D%5D"
+      "href": "/api/v3/work_packages/schemas?filters=%5B%7Bid%3A+%7Boperator%3A+%22%3D%22%2C+values%3A+%5B%223-1%22%5D%7D%7D%5D"
      }
     },
     "_type": "Collection",
@@ -597,7 +646,7 @@
   },
   "_links": {
    "changeSize": {
-    "href": "/api/v3/projects/3/work_packages?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=%7Bsize%7D&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+    "href": "/api/v3/workspaces/3/work_packages?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=%7Bsize%7D&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
     "templated": true
    },
    "createWorkPackage": {
@@ -608,75 +657,70 @@
     "href": "/api/v3/work_packages",
     "method": "post"
    },
-   "customFields": {
-    "href": "/projects/contract-af7ae6f7/settings/custom_fields",
-    "title": "Custom fields",
-    "type": "text/html"
-   },
    "editWorkPackage": {
     "href": "/api/v3/work_packages/{work_package_id}/form",
     "method": "post",
     "templated": true
    },
    "jumpTo": {
-    "href": "/api/v3/projects/3/work_packages?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=%7Boffset%7D&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+    "href": "/api/v3/workspaces/3/work_packages?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=%7Boffset%7D&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
     "templated": true
    },
    "representations": [
     {
-     "href": "/projects/contract-af7ae6f7/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=table",
+     "href": "/projects/contract-c4ad7886/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=table",
      "identifier": "pdf",
      "title": "PDF Table",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-af7ae6f7/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report&show_images=true",
+     "href": "/projects/contract-c4ad7886/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report&show_images=true",
      "identifier": "pdf-with-descriptions",
      "title": "PDF Report with images",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-af7ae6f7/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report",
+     "href": "/projects/contract-c4ad7886/work_packages.pdf?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&pdf_export_type=report",
      "identifier": "pdf-descr",
      "title": "PDF Report",
      "type": "application/pdf"
     },
     {
-     "href": "/projects/contract-af7ae6f7/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-c4ad7886/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "xls",
      "title": "XLS",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-af7ae6f7/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_descriptions=true",
+     "href": "/projects/contract-c4ad7886/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_descriptions=true",
      "identifier": "xls-with-descriptions",
      "title": "XLS with descriptions",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-af7ae6f7/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_relations=true",
+     "href": "/projects/contract-c4ad7886/work_packages.xls?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D&show_relations=true",
      "identifier": "xls-with-relations",
      "title": "XLS with relations",
      "type": "application/vnd.ms-excel"
     },
     {
-     "href": "/projects/contract-af7ae6f7/work_packages.csv?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-c4ad7886/work_packages.csv?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "csv",
      "title": "CSV",
      "type": "text/csv"
     },
     {
-     "href": "/projects/contract-af7ae6f7/work_packages.atom?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
+     "href": "/projects/contract-c4ad7886/work_packages.atom?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D",
      "identifier": "atom",
      "title": "Atom",
      "type": "application/atom+xml"
     }
    ],
    "schemas": {
-    "href": "/api/v3/work_packages/schemas?filters=%5B%7B%3Aid%3D%3E%7B%3Aoperator%3D%3E%22%3D%22%2C+%3Avalues%3D%3E%5B%223-1%22%5D%7D%7D%5D"
+    "href": "/api/v3/work_packages/schemas?filters=%5B%7Bid%3A+%7Boperator%3A+%22%3D%22%2C+values%3A+%5B%223-1%22%5D%7D%7D%5D"
    },
    "self": {
-    "href": "/api/v3/projects/3/work_packages?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D"
+    "href": "/api/v3/workspaces/3/work_packages?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22o%22%2C%22values%22%3A%5B%22%22%5D%7D%7D%5D&includeSubprojects=true&offset=1&pageSize=5&showHierarchies=true&showSums=false&sortBy=%5B%5B%22id%22%2C%22asc%22%5D%5D"
    }
   },
   "_type": "WorkPackageCollection",
@@ -685,6 +729,6 @@
   "pageSize": 5,
   "total": 1
  },
- "coreVersion": "14.6.3",
+ "coreVersion": "18.0.1",
  "status": 200
 }

@@ -23,7 +23,7 @@ from openproject_mcp.utils.paging import truncation_warning
 
 logger = logging.getLogger(__name__)
 
-# The relation types of the OpenProject API v3 (the same on 14-17). Each pair
+# The relation types of the OpenProject API v3 (the same on 15-18). Each pair
 # names one relation from both ends: "A blocks B" is "B blocked A".
 RelationType = Literal[
     "relates",

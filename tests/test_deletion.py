@@ -11,7 +11,7 @@ from openproject_mcp.tools import work_packages as wp_tools
 
 class WithTime(FakeOpenProject):
     """Also time entries, filtered like OpenProject 16+ (entity_type/entity_id),
-    or like 14-15 (work_package) when ``old``."""
+    or like 15 (work_package) when ``old``."""
 
     def __init__(self, *args, entries=(), old=False, **kwargs):
         super().__init__(*args, **kwargs)

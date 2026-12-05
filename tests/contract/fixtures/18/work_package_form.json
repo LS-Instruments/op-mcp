@@ -6,12 +6,19 @@
      "assignee": {
       "href": null
      },
+     "backlogBucket": {
+      "href": null
+     },
+     "budget": {
+      "href": null
+     },
      "category": {
       "href": null
      },
+     "labels": [],
+     "observedInVersions": [],
      "parent": {
-      "href": null,
-      "title": null
+      "href": null
      },
      "priority": {
       "href": "/api/v3/priorities/8",
@@ -19,23 +26,31 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-af7ae6f7"
+      "title": "contract-c4ad7886"
+     },
+     "projectPhase": {
+      "href": null
+     },
+     "projectPhaseDefinition": {
+      "href": null
      },
      "responsible": {
+      "href": null
+     },
+     "sprint": {
       "href": null
      },
      "status": {
       "href": "/api/v3/statuses/1",
       "title": "New"
      },
+     "targetVersions": [],
      "type": {
       "href": "/api/v3/types/1",
       "title": "Task"
-     },
-     "version": {
-      "href": null
      }
     },
+    "_meta": {},
     "description": {
      "format": "markdown",
      "html": "",
@@ -47,8 +62,9 @@
     "ignoreNonWorkingDays": false,
     "lockVersion": 0,
     "percentageDone": null,
-    "scheduleManually": false,
+    "scheduleManually": true,
     "startDate": null,
+    "storyPoints": null,
     "subject": "Contract fixture"
    },
    "schema": {
@@ -67,7 +83,8 @@
        "estimatedTime",
        "remainingTime",
        "percentageDone",
-       "spentTime"
+       "spentTime",
+       "storyPoints"
       ],
       "name": "Estimates and progress"
      },
@@ -75,19 +92,27 @@
       "_type": "WorkPackageFormAttributeGroup",
       "attributes": [
        "priority",
-       "date",
+       "labels",
+       "sprint",
+       "backlogBucket",
+       "targetVersions",
        "category",
-       "version"
+       "projectPhase",
+       "date"
       ],
       "name": "Details"
      },
      {
       "_type": "WorkPackageFormAttributeGroup",
       "attributes": [
-       "costsByType",
-       "laborCosts",
-       "materialCosts",
-       "overallCosts"
+       "position"
+      ],
+      "name": "Other"
+     },
+     {
+      "_type": "WorkPackageFormAttributeGroup",
+      "attributes": [
+       "laborCosts"
       ],
       "name": "Costs"
      }
@@ -105,7 +130,7 @@
     "assignee": {
      "_links": {
       "allowedValues": {
-       "href": "/api/v3/work_packages/37/available_assignees"
+       "href": "/api/v3/work_packages/38/available_assignees"
       }
      },
      "attributeGroup": "People",
@@ -125,6 +150,20 @@
      "type": "User",
      "writable": false
     },
+    "backlogBucket": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/projects/3/backlog_buckets?filters=%5B%5D&pageSize=-1"
+      }
+     },
+     "attributeGroup": "Details",
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Backlog bucket",
+     "required": false,
+     "type": "BacklogBucket",
+     "writable": true
+    },
     "category": {
      "_embedded": {
       "allowedValues": []
@@ -139,15 +178,6 @@
      "required": false,
      "type": "Category",
      "writable": true
-    },
-    "costsByType": {
-     "attributeGroup": "Costs",
-     "hasDefault": false,
-     "name": "Spent units",
-     "options": {},
-     "required": false,
-     "type": "Collection",
-     "writable": false
     },
     "createdAt": {
      "hasDefault": false,
@@ -246,6 +276,20 @@
      "type": "Boolean",
      "writable": true
     },
+    "labels": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/workspaces/3/labels"
+      }
+     },
+     "attributeGroup": "Details",
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Labels",
+     "required": false,
+     "type": "[]Label",
+     "writable": true
+    },
     "laborCosts": {
      "attributeGroup": "Costs",
      "hasDefault": false,
@@ -257,34 +301,30 @@
     },
     "lockVersion": {
      "hasDefault": false,
-     "name": "Lock Version",
+     "name": "Lock version",
      "options": {},
      "required": true,
      "type": "Integer",
      "writable": true
     },
-    "materialCosts": {
-     "attributeGroup": "Costs",
+    "observedInVersions": {
+     "_embedded": {
+      "allowedValues": []
+     },
+     "_links": {
+      "allowedValues": []
+     },
      "hasDefault": false,
-     "name": "Unit costs",
-     "options": {},
+     "location": "_links",
+     "name": "Observed in versions",
      "required": false,
-     "type": "String",
-     "writable": false
-    },
-    "overallCosts": {
-     "attributeGroup": "Costs",
-     "hasDefault": false,
-     "name": "Overall costs",
-     "options": {},
-     "required": false,
-     "type": "String",
-     "writable": false
+     "type": "[]Version",
+     "writable": true
     },
     "parent": {
      "_links": {
       "allowedValues": {
-       "href": "/api/v3/work_packages/37/available_relation_candidates?type=parent"
+       "href": "/api/v3/work_packages/38/available_relation_candidates?type=parent"
       }
      },
      "hasDefault": false,
@@ -302,6 +342,15 @@
      "required": false,
      "type": "Integer",
      "writable": true
+    },
+    "position": {
+     "attributeGroup": "Other",
+     "hasDefault": false,
+     "name": "Position",
+     "options": {},
+     "required": false,
+     "type": "Integer",
+     "writable": false
     },
     "priority": {
      "_embedded": {
@@ -399,7 +448,7 @@
     "project": {
      "_links": {
       "allowedValues": {
-       "href": "/api/v3/work_packages/37/available_projects"
+       "href": "/api/v3/work_packages/38/available_projects"
       }
      },
      "hasDefault": false,
@@ -421,7 +470,7 @@
     "responsible": {
      "_links": {
       "allowedValues": {
-       "href": "/api/v3/work_packages/37/available_assignees"
+       "href": "/api/v3/work_packages/38/available_assignees"
       }
      },
      "attributeGroup": "People",
@@ -449,6 +498,20 @@
      "type": "Duration",
      "writable": false
     },
+    "sprint": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/projects/3/sprints?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%21%22%2C%22values%22%3A%5B%22completed%22%5D%7D%7D%5D&pageSize=-1"
+      }
+     },
+     "attributeGroup": "Details",
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Sprint",
+     "required": false,
+     "type": "Sprint",
+     "writable": true
+    },
     "startDate": {
      "hasDefault": false,
      "name": "Start date",
@@ -468,6 +531,7 @@
          }
         },
         "_type": "Status",
+        "category": "to_do",
         "color": "#1098AD",
         "defaultDoneRatio": 0,
         "excludedFromTotals": false,
@@ -486,6 +550,7 @@
          }
         },
         "_type": "Status",
+        "category": "in_progress",
         "color": "#CC5DE8",
         "defaultDoneRatio": 40,
         "excludedFromTotals": false,
@@ -504,6 +569,7 @@
          }
         },
         "_type": "Status",
+        "category": "closed",
         "color": "#DEE2E6",
         "defaultDoneRatio": 100,
         "excludedFromTotals": false,
@@ -522,6 +588,7 @@
          }
         },
         "_type": "Status",
+        "category": "to_do",
         "color": "#FFC078",
         "defaultDoneRatio": 0,
         "excludedFromTotals": false,
@@ -540,6 +607,7 @@
          }
         },
         "_type": "Status",
+        "category": "closed",
         "color": "#FFA8A8",
         "defaultDoneRatio": 0,
         "excludedFromTotals": false,
@@ -583,6 +651,15 @@
      "type": "Status",
      "writable": true
     },
+    "storyPoints": {
+     "attributeGroup": "Estimates and progress",
+     "hasDefault": false,
+     "name": "Story Points",
+     "options": {},
+     "required": false,
+     "type": "Integer",
+     "writable": true
+    },
     "subject": {
      "hasDefault": false,
      "maxLength": 255,
@@ -591,6 +668,24 @@
      "options": {},
      "required": true,
      "type": "String",
+     "writable": true
+    },
+    "targetVersions": {
+     "_embedded": {
+      "allowedValues": []
+     },
+     "_links": {
+      "allowedValues": []
+     },
+     "attributeGroup": "Details",
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Target versions",
+     "options": {
+      "multiple": true
+     },
+     "required": false,
+     "type": "[]Version",
      "writable": true
     },
     "type": {
@@ -605,13 +700,14 @@
         },
         "_type": "Type",
         "color": "#1A67A3",
-        "createdAt": "2026-12-01T21:13:59.866Z",
+        "createdAt": "2026-12-05T21:08:11.501Z",
+        "description": null,
         "id": 1,
         "isDefault": true,
         "isMilestone": false,
         "name": "Task",
         "position": 1,
-        "updatedAt": "2026-12-01T21:13:59.866Z"
+        "updatedAt": "2026-12-05T21:08:11.501Z"
        },
        {
         "_links": {
@@ -622,30 +718,32 @@
         },
         "_type": "Type",
         "color": "#35C53F",
-        "createdAt": "2026-12-01T21:13:59.872Z",
+        "createdAt": "2026-12-05T21:08:11.538Z",
+        "description": null,
         "id": 2,
         "isDefault": true,
         "isMilestone": true,
         "name": "Milestone",
         "position": 2,
-        "updatedAt": "2026-12-01T21:13:59.872Z"
+        "updatedAt": "2026-12-05T21:08:11.538Z"
        },
        {
         "_links": {
          "self": {
           "href": "/api/v3/types/3",
-          "title": "Phase"
+          "title": "Summary task"
          }
         },
         "_type": "Type",
         "color": "#FF922B",
-        "createdAt": "2026-12-01T21:13:59.876Z",
+        "createdAt": "2026-12-05T21:08:11.560Z",
+        "description": null,
         "id": 3,
         "isDefault": true,
         "isMilestone": false,
-        "name": "Phase",
+        "name": "Summary task",
         "position": 3,
-        "updatedAt": "2026-12-01T21:13:59.876Z"
+        "updatedAt": "2026-12-05T21:08:11.560Z"
        }
       ]
      },
@@ -661,7 +759,7 @@
        },
        {
         "href": "/api/v3/types/3",
-        "title": "Phase"
+        "title": "Summary task"
        }
       ]
      },
@@ -679,45 +777,30 @@
      "required": true,
      "type": "DateTime",
      "writable": false
-    },
-    "version": {
-     "_embedded": {
-      "allowedValues": []
-     },
-     "_links": {
-      "allowedValues": []
-     },
-     "attributeGroup": "Details",
-     "hasDefault": false,
-     "location": "_links",
-     "name": "Version",
-     "required": false,
-     "type": "Version",
-     "writable": true
     }
    },
    "validationErrors": {}
   },
   "_links": {
    "commit": {
-    "href": "/api/v3/work_packages/37",
+    "href": "/api/v3/work_packages/38",
     "method": "patch"
    },
    "previewMarkup": {
-    "href": "/api/v3/render/markdown?context=/api/v3/work_packages/37",
+    "href": "/api/v3/render/markdown?context=/api/v3/work_packages/38",
     "method": "post"
    },
    "self": {
-    "href": "/api/v3/work_packages/37/form",
+    "href": "/api/v3/work_packages/38/form",
     "method": "post"
    },
    "validate": {
-    "href": "/api/v3/work_packages/37/form",
+    "href": "/api/v3/work_packages/38/form",
     "method": "post"
    }
   },
   "_type": "Form"
  },
- "coreVersion": "14.6.3",
+ "coreVersion": "18.0.1",
  "status": 200
 }

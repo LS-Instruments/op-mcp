@@ -30,7 +30,7 @@ def is_milestone(wp: Mapping[str, Any]) -> bool:
     """Whether a work package is a milestone.
 
     A milestone has a single ``date`` instead of ``startDate``/``dueDate``
-    (OpenProject 14-17 render one or the other); the embedded type says so
+    (OpenProject 15-18 render one or the other); the embedded type says so
     too, when it is embedded.
     """
     if "date" in wp and "startDate" not in wp and "dueDate" not in wp:
@@ -244,7 +244,7 @@ def format_work_package_list(
         text += f"  Assignee: {assignee_label(links)}\n"
         # Every entry, so a list filtered or sorted by progress shows the
         # values that matched (#237). The collection elements carry
-        # percentageDone (null when unset) on 14-17: no extra request.
+        # percentageDone (null when unset) on 15-18: no extra request.
         text += f"  Progress: {progress_label(wp.get('percentageDone'))}\n"
 
         # Date fields with enhanced display for overdue/due soon. A milestone

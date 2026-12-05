@@ -235,3 +235,60 @@ def test_pull_requests_run_the_canaries_but_open_no_issues():
     assert "always()" in condition
     on = WORKFLOW[True]  # YAML 1.1 reads the key `on` as True
     assert set(on) == {"schedule", "workflow_dispatch", "pull_request"}
+
+
+# --- OpenProject releases (#269) ----------------------------------------------
+
+
+def test_the_matrix_read_is_the_one_github_runs():
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "integration.yml").read_text(encoding="utf-8")
+    )
+    runs = workflow["jobs"]["integration"]["strategy"]["matrix"]["openproject"]
+    assert [canaries._dotted(v) for v in canaries.matrix()] == runs
+
+
+def test_a_matrix_the_canary_cant_read_is_refused():
+    with pytest.raises(ValueError, match="no `openproject:` list"):
+        canaries.matrix("jobs:\n  x:\n    runs-on: ubuntu-latest\n")
+    with pytest.raises(ValueError, match="not a version"):
+        canaries.matrix('        openproject:\n          - "18.0"\n')
+    with pytest.raises(ValueError, match="one version per major"):
+        canaries.matrix(
+            '        openproject:\n          - "18.0.0"\n          - "18.0.1"\n'
+        )
+
+
+TESTED = [(15, 5, 1), (16, 6, 10), (17, 9, 10), (18, 0, 1)]
+
+
+def _op(tag, prerelease=False, draft=False):
+    return {"tag_name": tag, "prerelease": prerelease, "draft": draft}
+
+
+def test_an_up_to_date_matrix_finds_nothing():
+    releases = [_op("v18.0.1"), _op("v18.0.0"), _op("v17.9.10"), _op("v14.6.3")]
+    # A backport to an older minor isn't newer than the matrix's 17.9.10.
+    releases += [_op("v17.8.4"), _op("v15.5.0")]
+    assert canaries.openproject(releases, TESTED, RUN) == []
+
+
+def test_a_new_major_is_found_once_per_major():
+    releases = [_op("v19.0.0"), _op("v19.0.1"), _op("v20.0.0-rc1", prerelease=True)]
+    (found,) = canaries.openproject(releases, TESTED, RUN)
+    assert found["title"] == "Canary: OpenProject 19 released"
+    assert found["state"] == "released" and found["labels"] == ["area:compat"]
+    assert "19.0.1" in found["body"] and "When a new" in found["body"]
+
+
+def test_a_newer_release_of_a_tested_major_names_the_newest():
+    releases = [
+        _op("v17.9.11"),
+        _op("v17.10.0"),
+        _op("v17.10.1", draft=True),
+        _op("v16.6.11-rc", prerelease=True),
+        _op("not-a-version"),
+    ]
+    (found,) = canaries.openproject(releases, TESTED, RUN)
+    assert found["title"] == "Canary: OpenProject 17.9.10 is not the newest 17.x"
+    assert found["state"] == "newest: 17.10.0"

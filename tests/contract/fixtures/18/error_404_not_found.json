@@ -4,6 +4,6 @@
   "errorIdentifier": "urn:openproject-org:api:v3:errors:NotFound",
   "message": "The work package you are looking for cannot be found or has been deleted."
  },
- "coreVersion": "14.6.3",
+ "coreVersion": "18.0.1",
  "status": 404
 }

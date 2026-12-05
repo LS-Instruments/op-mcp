@@ -1,6 +1,6 @@
 """Differences between the supported OpenProject versions (docs/versioning.md).
 
-Supported: the last four major versions (14-17 as of 2026-12). Differences are
+Supported: the last four major versions (15-18 as of 2026-12). Differences are
 handled here, by feature detection with fallback rather than version-number
 checks: try the current API form first and fall back when the server rejects
 it. Which variant a server accepts is remembered per client, so the fallback
@@ -13,8 +13,8 @@ clear message when the server is known not to offer them: from the version
 
 Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
 - Time entries per work package: 16+ filter through the polymorphic
-  ``entity_type``/``entity_id`` filters; 14 and 15 only know ``work_package``
-  (they answer 422 "Entity filter does not exist").
+  ``entity_type``/``entity_id`` filters; 15 only knows ``work_package``
+  (it answers 422 "Entity filter does not exist").
 """
 
 import contextlib
@@ -30,8 +30,8 @@ from openproject_mcp.client import NotFound, OpenProjectAPIError, ValidationErro
 
 # Supported range (docs/versioning.md): the last four majors, rolling. Keep in step
 # with the matrix in .github/workflows/integration.yml (a unit test checks).
-OLDEST_SUPPORTED_MAJOR = 14
-NEWEST_TESTED_MAJOR = 17
+OLDEST_SUPPORTED_MAJOR = 15
+NEWEST_TESTED_MAJOR = 18
 
 # Features newer than the oldest supported version:
 # feature -> (minimum version, label, endpoint that proves the server offers it).
@@ -161,7 +161,7 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> str 
     """A clear message for a 404 that likely means ``feature`` is missing, else None.
 
     Fallback for when the version is unknown: OpenProject hides ``coreVersion``
-    from non-admin API keys (checked on 14-17, #30), so ``require`` can't
+    from non-admin API keys (checked on 15-18, #30), so ``require`` can't
     decide early for most users. A 404 from a feature endpoint is then
     explained instead of surfacing raw.
     """
@@ -197,7 +197,7 @@ def _time_entry_wp_filters(
             {"entity_type": {"operator": "=", "values": ["WorkPackage"]}},
             {"entity_id": {"operator": "=", "values": values}},
         ]
-    return [{"work_package": {"operator": "=", "values": values}}]  # 14-15
+    return [{"work_package": {"operator": "=", "values": values}}]  # 15
 
 
 async def get_time_entries_for_work_package(

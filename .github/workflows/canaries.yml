@@ -1,6 +1,6 @@
 name: Canaries
 
-# Two canaries that look past what op-mcp supports today (#290; ADR 0001,
+# Canaries that look past what op-mcp supports today (#290, #269; ADR 0001,
 # section 6, items 3 and 4, and decision 7):
 #
 # - past the caps: every runtime dependency in pyproject.toml has a cap on
@@ -11,7 +11,9 @@ name: Canaries
 #   newest-dependencies workflow tests inside the caps; this one is the signal
 #   for moving them;
 # - MCP specification revisions: a released revision of the specification
-#   newer than every revision the MCP SDK in uv.lock serves.
+#   newer than every revision the MCP SDK in uv.lock serves;
+# - OpenProject releases: a major newer than the integration matrix, or a
+#   release of a major in it newer than the version the matrix runs.
 #
 # Each finding opens an issue ("Canary: ..."), or comments on the open one,
 # when what it reports changes (scripts/canaries.py, report). A release past
@@ -188,10 +190,44 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "findings=$(jq -cs . "$RUNNER_TEMP/findings.jsonl")" >> "$GITHUB_OUTPUT"
 
+  openproject:
+    name: OpenProject releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      findings: ${{ steps.releases.outputs.findings }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: Releases newer than the integration matrix
+        id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api --paginate 'repos/opf/openproject/releases?per_page=100' --jq '.[]' \
+            > "$RUNNER_TEMP/releases.jsonl"
+          uv run --no-project scripts/canaries.py openproject \
+            < "$RUNNER_TEMP/releases.jsonl" > "$RUNNER_TEMP/findings.jsonl"
+          {
+            echo "### OpenProject releases"
+            echo
+            echo "Releases read: $(wc -l < "$RUNNER_TEMP/releases.jsonl")"
+            echo
+            jq -r '"- " + .title + " (" + .state + ")"' "$RUNNER_TEMP/findings.jsonl"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "findings=$(jq -cs . "$RUNNER_TEMP/findings.jsonl")" >> "$GITHUB_OUTPUT"
+
   report:
     name: Open or update the issues
-    needs: [caps, spec]
-    # Also when one canary failed: the other's findings still count.
+    needs: [caps, spec, openproject]
+    # Also when a canary failed: the others' findings still count.
     if: >-
       always() && github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/main'
@@ -214,6 +250,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CAPS: ${{ needs.caps.outputs.findings }}
           SPEC: ${{ needs.spec.outputs.findings }}
+          OPENPROJECT: ${{ needs.openproject.outputs.findings }}
         run: |
-          { jq -c '.[]' <<<"${CAPS:-[]}"; jq -c '.[]' <<<"${SPEC:-[]}"; } \
+          for findings in "${CAPS:-[]}" "${SPEC:-[]}" "${OPENPROJECT:-[]}"; do
+            jq -c '.[]' <<<"$findings"
+          done \
             | uv run --no-project scripts/canaries.py report

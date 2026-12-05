@@ -8,7 +8,7 @@ the reasons behind it.
 
 ## OpenProject servers
 
-**The last four major versions, rolling.** Today that is **14–17**. When a new
+**The last four major versions, rolling.** Today that is **15–18**. When a new
 major ships, the oldest drops out of the CI matrix and the supported range in
 the README.
 
@@ -19,7 +19,7 @@ fixes problems that only it has.
 
 - The client reads `coreVersion` from the API root once and reports it; an
   unknown version is not an error. OpenProject shows `coreVersion` only to
-  **admin** API keys (checked on 14–17). Which endpoints a server offers is
+  **admin** API keys (checked on 15–18). Which endpoints a server offers is
   therefore read from its OpenAPI spec (`/api/v3/spec.json`), which any key can
   read; filter/field differences use try-and-fall-back. The version only adds
   detail ("this server runs 16.6.10") for admin keys.

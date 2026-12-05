@@ -58,7 +58,7 @@ Modifications by LS Instruments AG
 
 Modifications and additions made by LS Instruments AG (2026 onward) are
 licensed under the MIT License and are Copyright (c) 2026 LS Instruments AG.
-Among them: support for OpenProject 14 to 17 with version and endpoint
+Among them: support for the last four OpenProject majors with version and endpoint
 detection, integration and contract tests against real OpenProject instances,
 API-key authentication enforced on the network transports, typed settings,
 errors and responses, a client split into a transport core and per-area

@@ -47,10 +47,10 @@ def test_parse_version(text, expected):
 @pytest.mark.parametrize(
     "version,fragment",
     [
-        ("13.4.1", "older than the supported"),
-        ("14.0.0", None),
-        ("17.9.8", None),
-        ("18.0.0", "newer than the tested"),
+        ("14.6.3", "older than the supported"),
+        ("15.0.0", None),
+        ("18.0.1", None),
+        ("19.0.0", "newer than the tested"),
         (None, None),
     ],
 )

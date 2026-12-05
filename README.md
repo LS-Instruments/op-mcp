@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml) ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
-**Supported:** OpenProject 14–17 (the last four major versions), tested against each on every change. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
+**Supported:** OpenProject 15–18 (the last four major versions), tested against each on every change. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
 
 This repository was called `openproject-mcp-server` until December 2026 ([#130](https://github.com/LS-Instruments/op-mcp/issues/130)); old links and clones redirect here.
 
@@ -320,7 +320,7 @@ uv run pytest --cov   # with coverage; fails below the floor in pyproject.toml
 Tests marked `integration` need a real OpenProject. They never touch your instance unless you point them at it on purpose:
 
 ```bash
-# Disposable container (needs Docker): starts openproject/openproject:17.9.8 on
+# Disposable container (needs Docker): starts openproject/openproject:18.0.1 on
 # 127.0.0.1, creates an admin API token and a scratch project, removes it afterwards.
 OPENPROJECT_DOCKER=1 uv run pytest -m integration -v
 
@@ -334,7 +334,7 @@ OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:16.6.10 uv
 OPENPROJECT_SMOKE=1 OPENPROJECT_TEST_PROJECT_ID=<id> uv run pytest -m integration -v
 ```
 
-Remove a kept container with `docker rm -f op-mcp-test-17.9.8`. The harness lives in `tests/openproject_container.py` and the fixtures in `tests/conftest.py`.
+Remove a kept container with `docker rm -f op-mcp-test-18.0.1`. The harness lives in `tests/openproject_container.py` and the fixtures in `tests/conftest.py`.
 
 ### Linting and Type Checks
 
@@ -364,16 +364,15 @@ uv sync
 
 ## Compatibility
 
-- **OpenProject versions:** the last four major versions are supported (currently **14–17**). [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) lists each tool's minimum version and the API endpoints it uses, generated from the code and the API specs recorded from each version. Every pull request that touches the client or the tools runs the integration tests against each of them in disposable containers (`.github/workflows/integration.yml`). See [docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md) for the policy.
+- **OpenProject versions:** the last four major versions are supported (currently **15–18**). [docs/compatibility.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/compatibility.md) lists each tool's minimum version and the API endpoints it uses, generated from the code and the API specs recorded from each version. Every pull request that touches the client or the tools runs the integration tests against each of them in disposable containers (`.github/workflows/integration.yml`). See [docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md) for the policy.
 - **The tool interface** (tool names, parameters, how failures are reported) follows [semantic versioning](https://semver.org) from 1.0.0: a breaking change comes only with a new major version, announced in the release notes. The wording and layout of the text the tools return may change in any release. Tools marked *experimental* are outside this promise; none is left since the weekly report was removed in 1.1.0. [docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md#the-mcp-tool-interface) has the exact rules.
 - **Version-specific features:** sprints and backlogs need OpenProject 17.3 or later; on older servers the sprint tools say so instead of failing with a raw error.
 - **Version detection:** `test_connection` shows the OpenProject version and whether it is supported. OpenProject reports its version only to admin API keys; for other keys, the server checks which endpoints the instance offers (from its API description) instead.
-- **Instance settings matter too.** Whether `update_work_package` can set `percentage_done` (% Complete) depends on the instance's progress calculation mode, set by an administrator under **Administration › Work packages › Progress tracking › Progress calculation mode** (OpenProject 14.6 and later; before 14.6 it was **Progress calculation** under *Work packages › Settings*):
+- **Instance settings matter too.** Whether `update_work_package` can set `percentage_done` (% Complete) depends on the instance's progress calculation mode, set by an administrator under **Administration › Work packages › Progress tracking › Progress calculation mode**:
   - **Work-based** (the default): % Complete can be written. If *Work* is set, OpenProject keeps *Work*, *Remaining work* and % Complete consistent, so writing % Complete changes *Remaining work*.
   - **Status-based**: each status sets a fixed % Complete, so it changes only with the status, and writing it fails with HTTP 422 `PropertyIsReadOnly`.
-  - In OpenProject 14.0–14.5, % Complete is read-only in both modes (in 14.5, unless a feature flag is on).
 
-  `update_work_package` handles all of these: if the server rejects `percentage_done` as read-only, it skips that field, applies the rest and says so. To check beforehand, `get_work_package_allowed_values(work_package_id, fields="percentageDone")` shows "(read-only)" when % Complete can't be written; it reads OpenProject's own `writable` flag from the work package form. See OpenProject's guides on [progress tracking](https://www.openproject.org/docs/user-guide/time-and-costs/progress-tracking/) and [its settings](https://www.openproject.org/docs/system-admin-guide/manage-work-packages/work-package-progress-tracking/).
+  `update_work_package` handles both: if the server rejects `percentage_done` as read-only, it skips that field, applies the rest and says so. To check beforehand, `get_work_package_allowed_values(work_package_id, fields="percentageDone")` shows "(read-only)" when % Complete can't be written; it reads OpenProject's own `writable` flag from the work package form. See OpenProject's guides on [progress tracking](https://www.openproject.org/docs/user-guide/time-and-costs/progress-tracking/) and [its settings](https://www.openproject.org/docs/system-admin-guide/manage-work-packages/work-package-progress-tracking/).
 - **Time entry activities** differ per instance and project: list the allowed ones with `list_time_entry_activities(work_package_id=...)` before logging time.
 
 ### Permission Requirements

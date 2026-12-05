@@ -44,7 +44,7 @@ async def test_openproject_16_plus_uses_entity_filter():
     assert server.queries == [["entity_type", "entity_id"]]
 
 
-async def test_openproject_14_15_falls_back_once_then_remembers():
+async def test_openproject_15_falls_back_once_then_remembers():
     server = _Server(supports_entity=False)
     await compat.get_time_entries_for_work_package(server, 5, [{"user_id": {}}])
     await compat.get_time_entries_for_work_package(server, 6, [])

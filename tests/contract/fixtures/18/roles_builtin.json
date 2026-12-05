@@ -5,23 +5,23 @@
     {
      "_links": {
       "self": {
-       "href": "/api/v3/roles/7",
+       "href": "/api/v3/roles/2",
        "title": "Anonymous"
       }
      },
      "_type": "Role",
-     "id": 7,
+     "id": 2,
      "name": "Anonymous"
     },
     {
      "_links": {
       "self": {
-       "href": "/api/v3/roles/6",
+       "href": "/api/v3/roles/1",
        "title": "Non member"
       }
      },
      "_type": "Role",
-     "id": 6,
+     "id": 1,
      "name": "Non member"
     }
    ]
@@ -35,6 +35,6 @@
   "count": 2,
   "total": 2
  },
- "coreVersion": "14.6.3",
+ "coreVersion": "18.0.1",
  "status": 200
 }

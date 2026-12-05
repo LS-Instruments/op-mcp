@@ -15,7 +15,7 @@ def list_filters(name: str | None = None, status: str | None = None) -> list[Fil
 
 
 # Which roles can be given in a project membership (#196). A role resource
-# carries only its name and ID on 14-17, so these come from the roles
+# carries only its name and ID on 15-18, so these come from the roles
 # collection's own filters: "grantable" (false: the built-in "Non member" and
 # "Anonymous") and "unit" ("project": project roles, "system": global roles).
 
@@ -36,7 +36,7 @@ def builtin_role_filters() -> list[Filter]:
 
 
 # OpenProject's built-in System user (#236): the account OpenProject itself acts
-# as. On 14-17 its resource is a "User" like any other (_type "User", admin), so
+# as. On 15-18 its resource is a "User" like any other (_type "User", admin), so
 # it is told apart by its empty login: every person's account has one. The
 # other built-in principals with no login (Anonymous, Deleted user) can't hold
 # an API key. A login the caller isn't allowed to see is absent, not empty.

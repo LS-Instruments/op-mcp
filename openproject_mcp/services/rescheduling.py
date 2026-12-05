@@ -29,7 +29,7 @@ stops at ``MAX_WORK_PACKAGES`` work packages or ``MAX_ROUNDS`` rounds. The
 answer then says that the list may be incomplete. Work packages the API key
 can't see are not inspected either.
 
-Only filters that exist on every supported version (14-17) are used: ``id``,
+Only filters that exist on every supported version (15-18) are used: ``id``,
 ``parent`` and ``status`` on work packages, ``involved`` on relations.
 """
 

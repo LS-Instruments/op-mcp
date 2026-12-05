@@ -17,7 +17,7 @@ one filter, and the work packages of the dataset in the answer must be exactly
 those whose state, read back from the server, meets the filter. Sort cases
 check the order of the dataset's work packages against their stored values.
 
-Runs only against a disposable container (CI: OpenProject 14-17):
+Runs only against a disposable container (CI: OpenProject 15-18):
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_list_sweep.py -m integration -v
 """
@@ -401,7 +401,7 @@ CASES: dict[str, Case] = {
         {"overdue_only": True},
         lambda ds, wp: ds.is_open(wp) and (_due(wp) or date.max) < ds.today,
     ),
-    # A null % complete (17.x without work) meets neither bound; 14.x stores 0.
+    # A null % complete (without work) meets neither bound.
     "percentage_done_min": lambda ds: (
         {"percentage_done_min": 50},
         lambda ds, wp: ds.is_open(wp) and _pct(wp) is not None and _pct(wp) >= 50,
@@ -418,8 +418,8 @@ CASES: dict[str, Case] = {
         {"parent_id": ds.ids["top"]},
         lambda ds, wp: ds.is_open(wp) and _link(wp, "parent") == ds.ids["top"],
     ),
-    # Fails with HTTP 400 on every supported version (14-17) until #173 is
-    # fixed: kept as a normal case.
+    # The server's own filter answers HTTP 400 (#173), so the tool picks the
+    # top-level rows itself; checked here on every supported version.
     "no_parent_only": lambda ds: (
         {"no_parent_only": True},
         lambda ds, wp: ds.is_open(wp) and _link(wp, "parent") is None,

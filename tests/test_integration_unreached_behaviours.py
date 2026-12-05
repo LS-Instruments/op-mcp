@@ -14,12 +14,11 @@ of reading the tool's answer, whose wording 1.0.1 changes. Covered:
 - A child created without dates under a parent with dates.
 - A work package without dates that gets a predecessor switches to automatic
   scheduling and starts after it.
-- From 15 on, so does a dated, manually scheduled one, which moves after it;
-  14 leaves it manual with its dates (#183).
+- So does a dated, manually scheduled one, which moves after it (#183).
 
 Where OpenProject versions may differ, the test asserts what holds on every
 version, and asserts the scheduling details on the majors where they were
-confirmed: 14.6.3, 15.5.1, 16.6.10 (CI) and 17.9.8 all give the same values.
+confirmed: 15.5.1, 16.6.10, 17.9.10 and 18.0.1 (CI) all give the same values.
 On a major outside that set, or a server whose version is unknown (non-admin
 key), it records what it saw as a warning instead of guessing. A major that
 turns out to differ is documented in openproject_mcp/compat.py and asserted
@@ -58,10 +57,7 @@ integration = pytest.mark.integration
 
 # Majors whose scheduling details CI has confirmed (all give the same values);
 # others record what they do (see _confirmed_or_record).
-CONFIRMED_MAJORS = frozenset({14, 15, 16, 17})
-# New work packages are manually scheduled from this major on (only checked
-# on 17).
-MANUAL_BY_DEFAULT_MAJOR = 17
+CONFIRMED_MAJORS = frozenset({15, 16, 17, 18})
 
 # A Monday-to-Friday week far from today, so non-working days and "today"
 # don't move anything: the predecessor finishes on Friday 2026-09-04.
@@ -351,9 +347,9 @@ async def test_dateless_work_package_switches_to_automatic_with_predecessor(
     # finishes.
     if after.get("startDate"):
         assert after["startDate"] > PRED_DUE, after["startDate"]
-    if _major(openproject_target) == MANUAL_BY_DEFAULT_MAJOR:
-        # 17 creates work packages manually scheduled: the switch is real.
-        assert before.get("scheduleManually") is True, before.get("scheduleManually")
+    # 15-18 create work packages manually scheduled (the contract fixtures'
+    # work_package_created): the switch is real.
+    assert before.get("scheduleManually") is True, before.get("scheduleManually")
     _confirmed_or_record(
         openproject_target,
         "the dateless successor's (scheduleManually, start, due) after the relation",
@@ -366,9 +362,8 @@ async def test_dateless_work_package_switches_to_automatic_with_predecessor(
 async def test_manual_dated_work_package_switches_to_automatic_with_predecessor(
     openproject_target, new_wp
 ):
-    """The server instructions (#183): from OpenProject 15 on, a new
-    predecessor switches even a dated, manually scheduled successor to
-    automatic and moves it; 14 leaves it manual with its dates."""
+    """The server instructions (#183): a new predecessor switches even a
+    dated, manually scheduled successor to automatic and moves it."""
     a = await new_wp("predecessor of a manual one")
     await _set_dates(a, PRED_START, PRED_DUE)
     b = await new_wp("manual successor")
@@ -381,12 +376,9 @@ async def test_manual_dated_work_package_switches_to_automatic_with_predecessor(
     await create_work_package_relation(from_id=b, to_id=a, type="follows")
     after = await _read(b)
 
-    if _major(openproject_target) == 14:
-        confirmed = (True, PRED_START, "2026-09-02")  # manual, dates kept
-    else:
-        # Automatic, moved after Friday. _set_dates ignores non-working days,
-        # so B keeps a 3-calendar-day span starting on Saturday.
-        confirmed = (False, "2026-09-05", "2026-09-07")
+    # Automatic, moved after Friday. _set_dates ignores non-working days, so B
+    # keeps a 3-calendar-day span starting on Saturday.
+    confirmed = (False, "2026-09-05", "2026-09-07")
     _confirmed_or_record(
         openproject_target,
         "the manual successor's (scheduleManually, start, due) after the relation",
@@ -410,7 +402,7 @@ async def test_child_created_without_dates_under_a_parent_with_dates(
     stored_parent = await _read(parent)
     stored_child = await _read(child)
     assert _link(stored_child, "parent") == parent
-    # 14-17: the child takes the parent's dates and the parent keeps them.
+    # 15-18: the child takes the parent's dates and the parent keeps them.
     _confirmed_or_record(
         openproject_target,
         "(parent start, parent due, child start, child due) after creating the child",
@@ -512,7 +504,7 @@ class _Target:
         self.core_version = core_version
 
 
-@pytest.mark.parametrize("version", ["14.6.3", "15.5.1", "16.6.10", "17.9.8"])
+@pytest.mark.parametrize("version", ["15.5.1", "16.6.10", "17.9.10", "18.0.1"])
 def test_confirmed_or_record_asserts_on_every_confirmed_major(version):
     target = _Target(version)
     _confirmed_or_record(target, "x", 1, 1)  # a match passes
@@ -520,7 +512,7 @@ def test_confirmed_or_record_asserts_on_every_confirmed_major(version):
         _confirmed_or_record(target, "x", 2, 1)
 
 
-@pytest.mark.parametrize("version", ["13.4.0", "18.0.0", None, "nightly"])
+@pytest.mark.parametrize("version", ["14.6.3", "19.0.0", None, "nightly"])
 def test_confirmed_or_record_warns_on_other_or_unknown_versions(version):
     target = _Target(version)
     _confirmed_or_record(target, "x", 1, 1)

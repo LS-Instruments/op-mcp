@@ -2,6 +2,9 @@
 
 import asyncio
 
+import result_area as ra
+from output_contract import schema_of
+
 import openproject_mcp.server as server
 from openproject_mcp.utils import tool_docs
 
@@ -77,3 +80,46 @@ def test_array_rules_are_shown():
     assert tool_docs._rules(schema) == "at least 1 item(s), each > 0"
     enum_items = {"type": "array", "items": {"enum": ["parent", "assignee"]}}
     assert tool_docs._rules(enum_items) == "each one of `parent`, `assignee`"
+
+
+def _with_output(name: str, schema: dict):
+    tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
+    tools[name] = tools[name].model_copy(update={"output_schema": schema})
+    return tool_docs.render(tools)
+
+
+def test_a_tool_with_an_output_schema_gets_an_output_table():
+    """No tool publishes one yet (#277); the table must work for the first."""
+    schema = asyncio.run(schema_of(ra.SampleList))
+    text = _with_output("list_news", schema)
+    section = text.split("### `list_news`", 1)[1].split("\n### ", 1)[0]
+    assert "**Output** (`structuredContent`; every field is always present):" in section
+    for row in (
+        "| `items` | array of object | The samples on this page. |",
+        "| `items[].id` | integer | Sample ID. |",
+        "| `items[].owner` | object or null | Who owns it; null for nobody. |",
+        "| `items[].owner.id` | integer or null | The resource's ID; null when the "
+        "API key can't see the resource. |",
+        "| `items[].tags` | array of string | Its tags; [] for none. |",
+        "| `items[].due_date` | string (date) or null | When it is due; null when "
+        "not set. |",
+        "| `items[].updated_at` | string (date-time) or null | When it last changed. |",
+        "| `page` | object | Where this page sits in the whole list. |",
+        "| `page.next_offset` | integer or null | The offset to pass for the next "
+        "page; null when there is no next page. |",
+        "| `notices[].code` | string | What the notice is about, as a stable "
+        "snake_case code. New codes may be added. |",
+    ):
+        assert row in section, row
+    # Only that tool's section changes.
+    assert text.count("**Output** (`structuredContent`") == 1
+
+
+def test_closed_sets_and_tools_without_a_schema():
+    assert tool_docs._output(None) == ""
+    assert tool_docs._output_type(
+        {"type": "string", "enum": ["created", "updated"]}
+    ) == ("string (one of `created`, `updated`)")
+    assert tool_docs._output_type({"const": "x", "type": "string"}) == "string (`x`)"
+    assert tool_docs._output_type({}) == "any"
+    assert "**Output** (" not in tool_docs.OUTPUT.read_text()

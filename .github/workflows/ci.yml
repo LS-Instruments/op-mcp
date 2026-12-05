@@ -17,6 +17,7 @@ jobs:
   lint:
     name: Lint and type check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -46,6 +47,15 @@ jobs:
   test:
     name: Unit tests
     runs-on: ubuntu-latest
+    # A hung MCP session or subprocess fails the job instead of holding the
+    # runner for GitHub's six-hour default.
+    timeout-minutes: 15
+    env:
+      # fastmcp's deprecated camelCase aliases on the mcp types (inputSchema
+      # beside input_schema) off, so code that reads them fails now rather
+      # than when fastmcp removes them (#276). tests/conftest.py sets the same
+      # for local runs.
+      FASTMCP_MCP_CAMELCASE_COMPAT: "false"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -63,6 +73,7 @@ jobs:
       # without OPENPROJECT_SMOKE=1 and real credentials. Fails below the
       # coverage floor in pyproject.toml ([tool.coverage.report] fail_under).
       - name: Run tests with coverage
+        id: coverage
         run: >
           uv run pytest
           --cov=openproject_mcp
@@ -76,9 +87,19 @@ jobs:
           path: coverage.xml
           retention-days: 14
 
+      # The run above is in the current protocol era (the in-memory client's
+      # auto mode, 2026-07-28); this one is in the legacy era, the 2025-11-25
+      # initialize handshake that older clients use (#276). It runs when the
+      # first one failed too, so one job reports both, but not when setup
+      # failed and the first one never ran.
+      - name: Run tests in the legacy era (2025-11-25 handshake)
+        if: (success() || failure()) && steps.coverage.outcome != 'skipped'
+        run: uv run pytest --mcp-era legacy -p no:cacheprovider -q
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -119,6 +140,7 @@ jobs:
   plugin:
     name: Claude plugin
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       DISABLE_AUTOUPDATER: "1"
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"

@@ -126,6 +126,11 @@ async def test_a_timeout_is_a_connection_failure(call_tool, fastmcp_records):
 async def test_an_unknown_tool_is_an_error_result(
     call_tool, fastmcp_records, mask_error_details
 ):
+    """Pinned as fastmcp answers it: an error result (``isError``), not a
+    JSON-RPC error. The MCP specification lists an unknown tool among the
+    protocol errors (JSON-RPC -32602), not the tool execution errors; the
+    maintainers chose to keep fastmcp's answer (#276). Turning it into a
+    protocol error would change what clients receive (docs/versioning.md)."""
     result = await call_tool("no_such_tool", mask_error_details=mask_error_details)
     assert result.is_error
     assert result.content[0].text == "Unknown tool: 'no_such_tool'"

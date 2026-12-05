@@ -47,6 +47,8 @@ jobs:
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      FASTMCP_MCP_CAMELCASE_COMPAT: "false"  # as in ci.yml's unit tests (#276)
     strategy:
       fail-fast: false
       matrix:

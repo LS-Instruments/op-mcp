@@ -65,6 +65,85 @@ def normalize_collection(result: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+# Hints for 401 and 403 (#285). With op-mcp's Basic ``apikey:`` login,
+# OpenProject 15-18 answer every rejected key the same way (401,
+# Unauthenticated, "You did not provide the correct credentials."): a wrong,
+# revoked or deleted key, an expired one (API tokens expire from OpenProject
+# 18.0), a locked user, API tokens switched off. So the hint names them all.
+AUTHENTICATION_FAILED_HINT = (
+    "Authentication failed: OpenProject did not accept the API key. It may be "
+    "wrong, revoked or expired (API tokens can expire from OpenProject 18), its "
+    "user may be locked, or API tokens may be disabled on this instance; "
+    "OpenProject answers all of these the same way. A new API token can be "
+    "created in OpenProject under My account > Access tokens, and set as "
+    "op-mcp's API key (OPENPROJECT_API_KEY)."
+)
+MISSING_PERMISSION_HINT = "Access denied. The user lacks required permissions."
+
+_AUTH_PARAM = re.compile(r'([A-Za-z_][\w-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,"]+))')
+_MAX_SERVER_TEXT = 200  # characters of a server-supplied description to quote
+
+
+def _challenge_params(headers: Mapping[str, str] | None) -> dict[str, str]:
+    """The auth-params of a response's WWW-Authenticate header(s).
+
+    OpenProject's OAuth/OIDC answers carry RFC 6750 parameters there, e.g.
+    ``Bearer realm="OpenProject API", scope="api_v3", error="insufficient_scope"``.
+    The first value of each parameter wins; values are cut to a sane length.
+    """
+    if not headers:
+        return {}
+    getall = getattr(headers, "getall", None)
+    values = getall("WWW-Authenticate", []) if getall else []
+    if not values and headers.get("WWW-Authenticate"):
+        values = [headers["WWW-Authenticate"]]
+    params: dict[str, str] = {}
+    for value in values:
+        for name, quoted, token in _AUTH_PARAM.findall(value):
+            text = quoted.replace('\\"', '"') if quoted else token
+            params.setdefault(name.lower(), text.strip()[:_MAX_SERVER_TEXT])
+    return params
+
+
+def _auth_hint(
+    status: int, error: Any, headers: Mapping[str, str] | None
+) -> str | None:
+    """The hint for a 401 or 403 when OpenProject said more than the status.
+
+    - 403 ``insufficient_scope`` (an OAuth or OIDC token without the scope the
+      API needs; OpenProject answers 403 with errorIdentifier Unauthenticated,
+      not MissingPermission): names the scope OpenProject asks for.
+    - 401 with an ``error_description`` (e.g. "The user account is locked",
+      sent to Bearer logins): OpenProject's own reason, which is more specific
+      than the generic hint.
+
+    OpenProject's ``error_description``, when it sends one, is quoted in both.
+
+    None means: use the generic hint for the status.
+    """
+    if status not in (401, 403):
+        return None
+    params = _challenge_params(headers)
+    identifier = ""
+    if isinstance(error, dict):
+        identifier = str(error.get("errorIdentifier") or "").rsplit(":", 1)[-1]
+    description = params.get("error_description")
+    reason = f" OpenProject's reason: {description}" if description else ""
+    if status == 403 and (
+        params.get("error") == "insufficient_scope" or identifier == "Unauthenticated"
+    ):
+        scope = params.get("scope")
+        lacks = f'the scope "{scope}"' if scope else "a scope"
+        return (
+            f"Access denied: the token lacks {lacks} that OpenProject requires "
+            "for this request. This is a token scope error, not a missing "
+            f"permission of the user.{reason}"
+        )
+    if status == 401 and description:
+        return f"Authentication failed.{reason}"
+    return None
+
+
 @dataclass
 class _HTTPResponse:
     """A fully read HTTP response (status, headers, body)."""
@@ -157,15 +236,20 @@ class Transport:
             logger.error(f"Invalid JSON response: {text[:200]}...")
             response_json = {}
         if response.status >= 400:
-            raise self._api_error(response.status, text)
+            raise self._api_error(response.status, text, response.headers)
         return response_json
 
-    def _api_error(self, status: int, response_text: str) -> OpenProjectAPIError:
+    def _api_error(
+        self,
+        status: int,
+        response_text: str,
+        headers: Mapping[str, str] | None = None,
+    ) -> OpenProjectAPIError:
         """The typed error for an error response: readable message plus the
         error objects (identifier, attribute) OpenProject sent."""
         return OpenProjectAPIError(
             status,
-            self._format_error_message(status, response_text),
+            self._format_error_message(status, response_text, headers),
             error_details(response_text),
         )
 
@@ -276,7 +360,12 @@ class Transport:
             extras.append(f"attribute: {details['attribute']}")
         return f"{message} [{', '.join(extras)}]" if extras else message
 
-    def _format_error_message(self, status: int, response_text: str) -> str:
+    def _format_error_message(
+        self,
+        status: int,
+        response_text: str,
+        headers: Mapping[str, str] | None = None,
+    ) -> str:
         """Format error message based on HTTP status code.
 
         OpenProject returns errors as JSON (``message``, ``errorIdentifier``,
@@ -286,6 +375,9 @@ class Transport:
         together with the error identifier and attribute, so callers can still
         match on them (e.g. ``PropertyIsReadOnly`` / ``percentageDone``).
         Non-JSON bodies are passed through as-is.
+
+        A hint for the status follows. For 401 and 403 it depends on what
+        OpenProject said: see _auth_hint.
         """
         try:
             error = json.loads(response_text) if response_text else None
@@ -306,9 +398,13 @@ class Transport:
         else:
             base_msg = f"API Error {status}: {response_text}"
 
+        auth_hint = _auth_hint(status, error, headers)
+        if auth_hint:
+            return f"{base_msg}\n\n{auth_hint}"
+
         error_hints = {
-            401: "Authentication failed. Please check your API key.",
-            403: "Access denied. The user lacks required permissions.",
+            401: AUTHENTICATION_FAILED_HINT,
+            403: MISSING_PERMISSION_HINT,
             404: "Resource not found. Check the ID, and that this account can see it.",
             407: "Proxy authentication required.",
             409: "Conflict: the resource was changed by someone else in the "

@@ -245,3 +245,63 @@ async def test_spec_lists_sprints_only_from_17_3(openproject_target):
         pytest.skip("server version unknown")
     offered = await compat.has_endpoint(get_client(), "/api/v3/sprints")
     assert offered is (version >= (17, 3)), (openproject_target.core_version, offered)
+
+
+async def test_rejected_keys_get_the_expiry_hint(
+    openproject_instance, openproject_target, monkeypatch
+):
+    """Every key OpenProject rejects gets the hint that names expiry (#285).
+
+    A wrong key, an expired one (API tokens expire from OpenProject 18; older
+    versions ignore an expiry date), a locked user's key and a revoked key all
+    get the same 401; the category stays "Access denied". The user is left
+    locked and without tokens.
+    """
+    if openproject_instance is None:
+        pytest.skip("needs the disposable container (creates a user and tokens)")
+    import openproject_container as oc
+
+    import openproject_mcp.server as server
+    from openproject_mcp.api.transport import AUTHENTICATION_FAILED_HINT
+    from openproject_mcp.client import OpenProjectClient
+
+    async def connect(api_key: str) -> str:
+        client = OpenProjectClient(openproject_instance.url, api_key)
+        monkeypatch.setattr(server, "_client", client)
+        try:
+            return await connection_tool()
+        finally:
+            await client.aclose()
+
+    async def assert_rejected(api_key: str, case: str) -> None:
+        with pytest.raises(ToolError) as rejected:
+            await connect(api_key)
+        text = str(rejected.value)
+        assert text.startswith("Access denied: "), (case, text)
+        assert "API Error 401" in text, (case, text)
+        assert text.endswith(AUTHENTICATION_FAILED_HINT), (case, text)
+        assert api_key not in text, case
+
+    user = openproject_instance.create_user_with_token()
+    user_id, api_key = user["id"], user["api_key"]
+    try:
+        assert (await connect(api_key)).startswith("✅")
+        await assert_rejected("op-mcp-not-a-key", "wrong key")
+
+        version = _version_tuple(openproject_target.core_version)
+        if version is not None and openproject_instance.expire_api_tokens(user_id):
+            if version >= (18, 0):
+                await assert_rejected(api_key, "expired key")
+            else:
+                accepted = await connect(api_key)
+                assert accepted.startswith("✅"), "an expiry date was not ignored"
+
+        openproject_instance.delete_api_tokens(user_id)
+        await assert_rejected(api_key, "revoked key")
+
+        api_key = oc.mint_api_token(openproject_instance.container, user["login"])
+        assert (await connect(api_key)).startswith("✅")
+        openproject_instance.request("POST", f"/users/{user_id}/lock")
+        await assert_rejected(api_key, "locked user")
+    finally:
+        openproject_instance.delete_api_tokens(user_id)

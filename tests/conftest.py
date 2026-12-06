@@ -4,6 +4,9 @@ Unit tests never use the real OpenProject client: a guard client is installed
 for the whole run (see _NoNetworkClient), so a test that forgets to fake the
 client fails loudly instead of possibly reaching a server configured in .env.
 No credentials or environment variables are needed to import the server.
+Unit tests never read a developer's ./.env either: each runs in its own empty
+directory (_no_dot_env), the ``mcp`` entry point is built in one, and the
+servers ``mcp_session`` builds read their settings from the environment only.
 
 Integration tests (marked ``integration``) use the ``openproject_target``
 fixture, which needs one of:
@@ -26,9 +29,11 @@ OpenProject client. The client negotiates the protocol era the run selects,
 the fixtures check it got that era. CI runs the unit tests in both (#276).
 """
 
+import contextlib
 import inspect
 import logging
 import os
+import tempfile
 import types
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -46,6 +51,7 @@ from mcp.types import TextContent
 
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.settings import ServerSettings, load_settings
 
 
 @pytest.fixture(autouse=True)
@@ -107,6 +113,24 @@ class _NoNetworkClient:
 
 server.set_client(_NoNetworkClient())
 
+# The entry point `server.mcp`, which test modules import at collection, built
+# now in an empty directory: built on first use, it reads ./.env, and a
+# developer's .env must not configure it, or stop the run with a value op-mcp
+# refuses (#279).
+with tempfile.TemporaryDirectory() as _empty, contextlib.chdir(_empty):
+    server.mcp  # noqa: B018
+
+
+@pytest.fixture(autouse=True)
+def _no_dot_env(request, monkeypatch):
+    """Each unit test runs in its own empty directory (its tmp_path), so op-mcp
+    never reads a developer's ./.env there; a test of .env writes one in it
+    (#279). Integration tests keep the directory: a live run may take its
+    credentials from ./.env."""
+    if request.node.get_closest_marker("integration") is None:
+        monkeypatch.chdir(request.getfixturevalue("tmp_path"))
+
+
 # The camelCase aliases fastmcp still adds to the mcp types (``inputSchema``
 # beside ``input_schema``) are off for the whole run, as in CI
 # (FASTMCP_MCP_CAMELCASE_COMPAT=false): code that reads them fails here, not
@@ -167,8 +191,11 @@ def mcp_session(mcp_era) -> McpSession:
     ) -> AsyncIterator[Client]:
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(fastmcp.settings, "mask_error_details", mask_error_details)
+            # Settings from the environment only: monkeypatch.setenv/delenv
+            # decide, never a developer's ./.env (#279).
             app = server.create_server(
-                client=openproject if openproject is not None else _NoNetworkClient()
+                load_settings(ServerSettings, env_file=None),
+                client=openproject if openproject is not None else _NoNetworkClient(),
             )
         async with Client(app, mode=mcp_era) as client:
             assert_era(client, mcp_era)

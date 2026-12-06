@@ -88,6 +88,29 @@ async def test_the_files_dir_of_its_settings_confines_a_given_clients_calls(
     assert "is outside OP_MCP_FILES_DIR" in result.content[0].text
 
 
+async def test_the_files_dir_of_its_settings_confines_the_process_wide_clients_calls(
+    monkeypatch, tmp_path
+):
+    """The same when the server serves the process-wide client (set_client,
+    or an earlier start), the lifespan's other client path (#274, #279)."""
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    outside = tmp_path / "secret.txt"
+    outside.write_text("do-not-read")
+    monkeypatch.delenv("OP_MCP_FILES_DIR", raising=False)
+    monkeypatch.setattr(server, "_client", _Client())
+    settings = ServerSettings(_env_file=None, op_mcp_files_dir=str(allowed))
+    async with Client(server.create_server(settings)) as session:
+        result = await session.call_tool(
+            "upload_attachment",
+            {"work_package_id": 1, "file_path": str(outside)},
+            raise_on_error=False,
+        )
+    assert result.is_error
+    assert result.content[0].text.startswith("Access denied: ")
+    assert "is outside OP_MCP_FILES_DIR" in result.content[0].text
+
+
 def test_a_call_whose_server_has_no_files_dir_entry_fails_closed(monkeypatch):
     """Inside an MCP request the files directory is the server's; a context
     without it is refused rather than left unconfined."""

@@ -3,7 +3,8 @@
 Each test pins what one configuration variable or option does today, on the
 paths that read it: ``op-mcp`` over stdio, ``op-mcp --transport http``, and
 the entry point ``openproject_mcp.server:mcp`` (built by ``create_server()``
-at import, set up by its lifespan). They record behaviour as it is, odd
+on first use, which also applies LOG_LEVEL; its lifespan creates the
+OpenProject client when it starts serving). They record behaviour as it is, odd
 cases included (a traceback, a value silently treated as "off", a flag that
 is ignored), not as it should be.
 
@@ -109,8 +110,9 @@ def runs(monkeypatch):
 @pytest.fixture
 def started(env):
     """Run the lifespan of a server main() built for real: it creates the
-    OpenProject client and sets the root log level from the settings, as
-    serving does. The process-wide client and the root level are restored."""
+    OpenProject client, as serving does (main() has already set the root log
+    level from the settings, configure_logging). The process-wide client and
+    the root level are restored."""
     env.setattr(server, "_client", None)
     root = logging.getLogger()
     level = root.level

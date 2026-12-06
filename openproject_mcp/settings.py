@@ -418,15 +418,17 @@ def load_settings[S: BaseSettings](
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """The process-wide settings (the environment and ./.env), read once: for
-    the entry point's start-up and the process-wide client stand-in
-    (server.get_client), until #274 removes the stand-in."""
+    the entry point's start-up and the process-wide client (server.get_client),
+    which servers created without a client serve, and which deps.get_client()
+    falls back to outside an MCP request or in a server whose lifespan yields
+    no client factory."""
     return load_settings(Settings)
 
 
 def files_dir_outside_a_request() -> Path | None:
     """OP_MCP_FILES_DIR for a file tool called outside an MCP request (a tool
-    function called directly), read now, like the process-wide client
-    stand-in. Inside a request it is the server's (local_files.py)."""
+    function called directly), read now, like the process-wide client.
+    Inside a request it is the server's (local_files.py)."""
     return load_settings(_FilesDirSetting).op_mcp_files_dir
 
 

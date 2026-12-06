@@ -4,7 +4,9 @@ OpenProject links an activity's user by its href alone; list_work_package_activi
 and add_work_package_comment read each distinct user's name with GET /users/{id}.
 
 - The API user's own changes carry its name (on the container, its token
-  belongs to OpenProject's System user, named "System").
+  belongs to OpenProject's System user, named "System"). OpenProject may merge
+  the API user's comment into its creation journal (same user, within the
+  aggregation window), so the test doesn't count on two activities.
 - On the container, a second, real user comments too: the admin key sees that
   user's name. The second user sees its own name, and the System user's as
   OpenProject shows it to a key that can't see every user: "System" before
@@ -41,7 +43,7 @@ def _by_lines(text: str) -> list[str]:
 
 @pytest.fixture
 async def work_package(openproject_target, op_tool):
-    """A work package the API user created and commented on; deleted afterwards."""
+    """A work package the API user created; deleted afterwards."""
     wp_id = _id(
         await op_tool(
             "create_work_package",
@@ -70,8 +72,17 @@ async def test_the_api_users_changes_carry_its_name(
 
     text = await op_tool("list_work_package_activities", work_package_id=work_package)
     lines = _by_lines(text)
-    assert len(lines) >= 2, text  # the creation and the comment
+    # OpenProject merges a comment made by the same user within its aggregation
+    # window into the creation journal, so there may be only one activity.
+    assert lines, text
     assert set(lines) == {f"  By: {me['name']}"}, text
+    commented = [
+        block
+        for block in text.split("**Activity #")
+        if "[activity-users] by me" in block
+    ]
+    assert len(commented) == 1, text
+    assert f"  By: {me['name']}\n" in commented[0], text
 
 
 async def test_each_user_is_named_as_the_key_may_see_them(

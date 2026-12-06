@@ -27,12 +27,16 @@ from openproject_mcp.results.news import (
     UpdatedNews,
 )
 
+# Values are distinctive (IDs such as 7301), so the parity check
+# (tests/parity.py, ADR 0006) finds each one in the text by value and not by
+# chance.
+
 # What the news models hide (Field(exclude=True)): the links and createdAt as
 # OpenProject sent them, which only the Markdown reads.
 NEWS_SENT = {
-    "self_link": SentLink(href="/api/v3/news/5", title="Release 2.0 shipped"),
-    "project_link": SentLink(href="/api/v3/projects/3", title="Platform"),
-    "author_link": SentLink(href="/api/v3/users/2", title="Jane Smith"),
+    "self_link": SentLink(href="/api/v3/news/7301", title="Release 2.0 shipped"),
+    "project_link": SentLink(href="/api/v3/projects/7302", title="Platform"),
+    "author_link": SentLink(href="/api/v3/users/7303", title="Jane Smith"),
     "created_at_text": "2026-12-04T09:30:15.123Z",
 }
 NO_NEWS_SENT = {
@@ -42,17 +46,17 @@ NO_NEWS_SENT = {
     "created_at_text": None,
 }
 NEWS_ITEM = NewsItem(
-    id=5,
+    id=7301,
     title="Release 2.0 shipped",
     summary="Version 2.0 is available",
-    project=Ref(id=3, name="Platform"),
-    author=Ref(id=2, name="Jane Smith"),
+    project=Ref(id=7302, name="Platform"),
+    author=Ref(id=7303, name="Jane Smith"),
     created_at=datetime(2026, 12, 4, 9, 30, 15, 123000, tzinfo=UTC),
     **NEWS_SENT,
 )
 # An entry with what can be null left so.
 BARE_NEWS = NewsEntry(
-    id=6,
+    id=7304,
     title="Bare",
     summary=None,
     project=None,
@@ -66,6 +70,25 @@ NEWS_ENTRY = NewsEntry(
     **NEWS_SENT,
     description="## Highlights\n\n- Faster search",
 )
+# A summary longer than a list shows (presentation/news.py, SUMMARY_PREVIEW):
+# the list shortens it and says so. Its project, author and time are its own,
+# so a value a list prints for its first item only is caught.
+LONG_SUMMARY = "Every team moves to the new release train this quarter. " * 4
+LONG_NEWS_ITEM = NewsItem(
+    **{
+        **NEWS_ITEM.model_dump(),
+        "id": 7306,
+        "title": "Release train",
+        "summary": LONG_SUMMARY,
+        "project": Ref(id=7308, name="Operations"),
+        "author": Ref(id=7309, name="Ann Lee"),
+        "created_at": datetime(2026, 11, 27, 8, 0, 0, tzinfo=UTC),
+    },
+    self_link=SentLink(href="/api/v3/news/7306", title="Release train"),
+    project_link=SentLink(href="/api/v3/projects/7308", title="Operations"),
+    author_link=SentLink(href="/api/v3/users/7309", title="Ann Lee"),
+    created_at_text="2026-11-27T08:00:00Z",
+)
 
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
@@ -73,8 +96,10 @@ SAMPLES: list[ResultModel] = [
     Page(
         offset=20, count=20, total=45, total_exact=True, next_offset=40, truncated=False
     ),
+    # A list read whole and cut at the safety limit, as page_of_fetch_all
+    # builds it: count read of the total OpenProject reports.
     Page(
-        offset=0, count=6, total=6, total_exact=False, next_offset=None, truncated=True
+        offset=0, count=6, total=9, total_exact=True, next_offset=None, truncated=True
     ),
     Notice(code="scan_capped", field=None, message="Only the first 2000 were checked."),
     Notice(code="deprecated", field="status", message="Use status_ids instead."),
@@ -88,16 +113,23 @@ SAMPLES: list[ResultModel] = [
         items=[
             NEWS_ITEM,
             NewsItem(**BARE_NEWS.model_dump(exclude={"description"}), **NO_NEWS_SENT),
+            LONG_NEWS_ITEM,
         ],
         page=Page(
             offset=20,
-            count=2,
+            count=3,
             total=45,
             total_exact=True,
-            next_offset=22,
+            next_offset=23,
             truncated=False,
         ),
-        notices=[],
+        notices=[
+            Notice(
+                code="parity_sample",
+                field="project_id",
+                message="Notice 7307: only the news of this project are listed.",
+            )
+        ],
     ),
     NewsList(
         items=[],
@@ -114,9 +146,17 @@ SAMPLES: list[ResultModel] = [
     CreatedNews(
         **NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_given="Version 2.0 is available"
     ),
+    # OpenProject stored another summary than the call gave.
+    CreatedNews(
+        **{**NEWS_ENTRY.model_dump(), "summary": "Version 2.0 is out (stored)"},
+        **NEWS_SENT,
+        summary_given="Version 2.0 is out (given)",
+    ),
     UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_changed=True),
+    # A summary the call didn't change.
+    UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_changed=False),
     UpdatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT, summary_changed=False),
-    DeletedNews(id=5),
+    DeletedNews(id=7305),
 ]
 
 

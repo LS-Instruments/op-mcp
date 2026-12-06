@@ -10,11 +10,12 @@ shows up here rather than in production.
 import json
 import re
 from datetime import datetime
-from pathlib import Path
 
 import pytest
+import result_cases
 from fastmcp import Client
 from jsonschema import Draft202012Validator
+from result_cases import FIXTURES, RESULT_CASES, VERSIONS, tools_by_name
 
 import openproject_mcp.server as server
 from openproject_mcp import compat
@@ -34,9 +35,6 @@ from openproject_mcp.utils.formatting import (
     format_work_package_list,
 )
 from openproject_mcp.utils.paging import pagination_footer
-
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
-VERSIONS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
 
 
 def load(version: str, name: str):
@@ -524,32 +522,22 @@ async def _output_schemas() -> dict:
         return {tool.name: tool.output_schema for tool in await client.list_tools()}
 
 
-NEWS_RESULTS = {
-    "news_created": (
-        "create_news",
-        lambda news: news_mapping.created_news(news, summary_given=news["summary"]),
-    ),
-    "news": ("get_news", news_mapping.news_entry),
-    "news_updated": (
-        "update_news",
-        lambda news: news_mapping.updated_news(news, summary_changed=True),
-    ),
-    "news_collection": (
-        "list_news",
-        lambda body: news_mapping.news_list(normalize_collection(body), 0),
-    ),
-}
-
-
-@pytest.mark.parametrize("fixture", NEWS_RESULTS)
-async def test_news_maps_into_the_published_schema(version, fixture):
-    """Every supported major must map into the frozen schema (#319)."""
-    recorded = load(version, fixture)
-    assert recorded["status"] in (200, 201), recorded
-    tool, mapper = NEWS_RESULTS[fixture]
-    result = mapper(recorded["body"])
-    schema = (await _output_schemas())[tool]
-    Draft202012Validator(schema).validate(result.model_dump(mode="json"))
+@pytest.mark.parametrize("case", RESULT_CASES, ids=lambda case: case.name)
+async def test_recorded_responses_fit_the_published_schema(version, case):
+    """Every supported major must map into the frozen schema (#319): each tool
+    with structured output, run on recorded responses through its case in
+    the result table (tests/result_cases.py), returns a payload its listed
+    output schema accepts."""
+    bodies = {}
+    for method, fixture in case.responses.items():
+        bodies[method] = result_cases.load(version, fixture)
+        if bodies[method] is None:
+            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
+    _, payload = await result_cases.run_tool(
+        tools_by_name()[case.tool], bodies, case.arguments(bodies), fixed=case.fixed
+    )
+    schema = (await _output_schemas())[case.tool]
+    Draft202012Validator(schema).validate(payload)
 
 
 def test_a_real_news_entry_maps_every_field(version):

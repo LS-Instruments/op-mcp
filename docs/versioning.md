@@ -81,9 +81,16 @@ possible, deprecation first):*
 - everything about the **text** of an output or of an error message after its
   category: wording, layout, labels, emoji, field order, added fields,
   truncation. Markdown output is meant to be read by people and agents, not
-  parsed; from 2.0.0 on, what an agent acts on is in the structured content.
-  Claude Code's agent reads that JSON in place of the Markdown it read before:
-  for it, the switch is a change of text, so it is not breaking.
+  parsed. From 2.0.0 on, an agent acts on the form its client gives it.
+  Claude Code's agent reads the structured content in place of the Markdown
+  it read before: for it, the switch is a change of text, so it is not
+  breaking. A client that gives its model only the text, such as Claude
+  Desktop, has its agent act on the text, which carries the same facts as
+  the structured content ([ADR 0006](adr/0006-text-and-structured-content-parity.md);
+  *What a result holds*, below). That parity is an engineering rule, kept by
+  tests, not a promise of this contract: a change that adds a missing fact to
+  the text is a fix, and one that loses a fact from it is a bug, not a
+  breaking change.
 
 *Error categories:* the text of a failed call starts with one of nine
 categories, listed in `openproject_mcp/tool_errors.py` and in
@@ -144,8 +151,19 @@ model's hidden fields, which the output schema and the structured content
 leave out, hold only presentation flags, and values OpenProject sent or the
 call gave, in the form the text prints them, whose facts the structured
 content or the call's own arguments carry, save the one exception ADR 0004
-names (a program's or portfolio's kind, which `get_project` gives). This
-departs on purpose from the MCP specification, under which a tool that
+names (a program's or portfolio's kind, which `get_project` gives). The rule
+holds the other way round too
+([ADR 0006](adr/0006-text-and-structured-content-parity.md)): every fact the
+structured content carries is readable in the text, IDs of references
+included, a timestamp to its date in a list and to the precision the payload
+carries in a detail. A fact may stay in one form only under an exemption of
+four kinds, each listed with its reason: ADR 0004's forms; a value a list
+abridges, saying so, and its detail tool gives whole; a notice's code and
+field, which its message says in words; and ADR 0004's workspace kind. A value the call gave, which the text echoes,
+is no exemption: the text states the published value. No tool or parameter
+description, server instruction or skill reference points at a part of one
+form only, such as a JSON field path or "the footer". This departs on
+purpose from the MCP specification, under which a tool that
 returns structured content SHOULD also return it serialized as JSON in a
 `TextContent` block: the Markdown is what op-mcp's answers, skill and tests
 are built on, and a second block with the JSON would roughly double the

@@ -48,7 +48,10 @@ breaking change). Read the sections that apply to the change.
   model) and returns the Markdown as the text block and the model's JSON
   dump as `structuredContent`. fastmcp infers the output schema from the
   return annotation (the one schema source). Tools still returning `str`
-  are listed in `PENDING` in `tests/test_tool_contract.py` (#277).
+  are listed in `PENDING` in `tests/test_tool_contract.py` (#277). The
+  text and the JSON carry the same facts (ADR 0006): Claude Code gives its
+  model only the JSON, Claude Desktop only the text. `tests/test_parity.py`
+  checks it, with the reviewed lists in `tests/parity_lists.py`.
 - `openproject_mcp/client.py` is a facade over the per-area gateways in
   `openproject_mcp/api/*.py`. `transport.py` is the HTTP core (`_request`, one
   pooled aiohttp session, error messages, paging, the lockVersion retry) and
@@ -103,6 +106,16 @@ breaking change). Read the sections that apply to the change.
    - The docstring is written for the client: MCP clients see all of it;
      `docs/tools.md` drops only its Args/Arguments/Returns/Raises/Examples/
      Yields sections.
+   - Descriptions are form-neutral (ADR 0006, Q9): no tool or parameter
+     description, server instruction (`openproject_mcp/instructions.py`) or
+     skill reference (`plugins/op-mcp/skills/`) points at a part of one form
+     only: a JSON field path (`page.next_offset`), a result field name, "the
+     footer", "structuredContent", "JSON". A tool still returning `str` may
+     name its footer until its area moves. `tests/test_parity.py` scans for
+     these; flag a new `DESCRIPTIONS_ALLOWED` entry in
+     `tests/parity_lists.py` that isn't an input value, a pending tool or a
+     known issue, and prose that names one form in other words (the server
+     instructions' "From and To lines" once the relations area moves).
    - Experimental tools carry the `experimental` tag and a description that
      starts with "Experimental".
    - `docs/tools.md` (`uv run python -m openproject_mcp.utils.tool_docs`) and
@@ -200,6 +213,28 @@ breaking change). Read the sections that apply to the change.
      the published fields lack, except as ADR 0004 allows. A tool moved to a
      model keeps its Markdown byte-identical (its existing text assertions
      pass unchanged); wording changes come in their own change.
+   - The text and the JSON carry the same facts (ADR 0006,
+     `docs/adr/0006-text-and-structured-content-parity.md`): every published
+     fact is readable in the text (references' IDs included; a timestamp's
+     date in a list, its full precision in a detail), and reads as what it
+     is: an ID labelled as one, not a position; "..." only after a value
+     that was shortened. A value the call gave is printed from the published
+     field, never echoed: ADR 0004's echoed kind is a gap, not an exemption.
+     Each tool with an output schema has a case in `tests/result_cases.py`
+     (one per value of an argument that changes the text), giving every
+     parameter that shapes the call or the result: the check changes only
+     the arguments a case gives. Every `tests/parity_lists.py` entry is
+     checked: an `EXEMPT` entry only of ADR 0006's four kinds (ADR 0004's
+     forms, text -> JSON only; a value a list abridges, saying so, and its
+     detail tool gives whole; a notice's code and field; the workspace
+     kind), or Q6's listing of a leaf whose every valid change makes the
+     mapper raise (kind `raises`, not a kind of fact), with a reason that
+     holds; a `GAPS` entry only from an area's
+     byte-identical migration, naming what closes it, and gone in the area's
+     parity text pull request, before the next area starts (Q7). Flag a gap
+     added by a new tool, and an exemption that hides a fact the text should
+     state. The check can't see whether a fact reads right: that is
+     review's.
    - Answers say what OpenProject did on its own (ENGINEERING.md, practice
      7), in the model (`notices`, typed side effects), not only in the text.
    - A mapper that fails to build a model from an unexpected OpenProject
@@ -239,7 +274,10 @@ breaking change). Read the sections that apply to the change.
      Gateway tests use `aioresponses`; service tests check the filter JSON.
    - Mappers are checked on the recorded responses of every supported major
      (`tests/contract/fixtures/<major>/`), their dumps validated against the
-     tool's schema.
+     tool's schema: through the tool's case in `tests/result_cases.py`,
+     which the parity check (`tests/test_parity.py`) runs too. Samples in
+     `tests/result_samples.py` use distinctive values (IDs such as 7301), so
+     the parity check finds them by value and not by chance.
    - Tests that go through the MCP protocol use the `mcp_session` or
      `call_tool` fixture (`tests/conftest.py`), not a `fastmcp.Client` of
      their own, so they run in both protocol eras (`--mcp-era auto|legacy`;

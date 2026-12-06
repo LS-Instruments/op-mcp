@@ -1,30 +1,29 @@
 """Connection and permission checking tools."""
 
+from typing import Any
+
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.params import READ_ONLY
 from openproject_mcp.registry import Area
-from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
 from openproject_mcp.tool_errors import OPENPROJECT_ERROR, failure
-from openproject_mcp.utils.formatting import yes_no
+from openproject_mcp.utils.formatting import format_connection, format_current_user
 
 AREA = Area("connection", "Connection and permissions")
 
 
-async def _system_user_line(client: OpenProjectClient) -> str:
-    """test_connection's warning when the key is the System user, or "" (#236).
+async def _me(client: OpenProjectClient) -> Any:
+    """The API key's own user (/users/me), for test_connection's warning when
+    it is the System user (#236); None when the read fails.
 
     Best effort: one extra GET /users/me. The connection test has already
     succeeded by then, so nothing that goes wrong here may fail it.
     """
     try:
-        me = await client.check_permissions()
+        return await client.check_permissions()
     except Exception:
-        return ""
-    if isinstance(me, dict) and is_system_user(me):
-        return f"\n⚠️ {SYSTEM_USER_NOTE}\n"
-    return ""
+        return None
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -41,20 +40,7 @@ async def test_connection(client: OpenProjectClient = CLIENT) -> str:
     version = result.get("coreVersion") or None
     compat.remember_version(client, version)
 
-    text = "✅ API connection successful!\n\n"
-    if result.get("instanceName"):
-        text += f"**Instance**: {result['instanceName']}\n"
-    if version:
-        text += f"**OpenProject version**: {version}\n"
-        warning = compat.support_warning(version)
-        text += f"\n⚠️ {warning}\n" if warning else "**Supported**: yes\n"
-    else:
-        text += (
-            "**OpenProject version**: not reported to this API key; "
-            "version-specific checks are skipped.\n"
-        )
-    text += await _system_user_line(client)
-    return text
+    return format_connection(result, await _me(client))
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -76,15 +62,4 @@ async def check_permissions(client: OpenProjectClient = CLIENT) -> str:
             "OpenProject returned no information about this API key",
         )
 
-    text = "✅ User Permissions Retrieved\n\n"
-    text += f"**ID**: {result.get('id', 'Unknown')}\n"
-    text += f"**Name**: {result.get('name', 'Unknown')}\n"
-    text += f"**Email**: {result.get('email', 'N/A')}\n"
-    login = (result.get("login") or "(empty)") if "login" in result else "N/A"
-    text += f"**Login**: {login}\n"
-    text += f"**Status**: {result.get('status', 'Unknown')}\n"
-    text += f"**Admin**: {yes_no(result.get('admin'))}\n"
-    if is_system_user(result):
-        text += f"\n⚠️ {SYSTEM_USER_NOTE}\n"
-
-    return text
+    return format_current_user(result)

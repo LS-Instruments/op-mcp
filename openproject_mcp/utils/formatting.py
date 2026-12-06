@@ -3,10 +3,13 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from openproject_mcp import compat
+
 # Shared with the renderers; defined in presentation, where they stay when this
 # module goes (ADR 0002, part 2).
 from openproject_mcp.presentation.common import display_value as display_value
 from openproject_mcp.presentation.common import yes_no as yes_no
+from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
 
 
 def assignee_label(links: Mapping[str, Any]) -> str:
@@ -500,4 +503,40 @@ def format_created_version(version: Mapping[str, Any]) -> str:
 
     text += f"**Status**: {version.get('status', 'Unknown')}\n"
 
+    return text
+
+
+def format_connection(root: Mapping[str, Any], me: Any) -> str:
+    """test_connection's text: the API root ``root`` and, read after it, the
+    API key's own user ``me`` (/users/me), None when that read failed."""
+    version = root.get("coreVersion") or None
+    text = "✅ API connection successful!\n\n"
+    if root.get("instanceName"):
+        text += f"**Instance**: {root['instanceName']}\n"
+    if version:
+        text += f"**OpenProject version**: {version}\n"
+        warning = compat.support_warning(version)
+        text += f"\n⚠️ {warning}\n" if warning else "**Supported**: yes\n"
+    else:
+        text += (
+            "**OpenProject version**: not reported to this API key; "
+            "version-specific checks are skipped.\n"
+        )
+    if isinstance(me, dict) and is_system_user(me):
+        text += f"\n⚠️ {SYSTEM_USER_NOTE}\n"
+    return text
+
+
+def format_current_user(user: Mapping[str, Any]) -> str:
+    """check_permissions' text: the API key's own user (/users/me)."""
+    text = "✅ User Permissions Retrieved\n\n"
+    text += f"**ID**: {user.get('id', 'Unknown')}\n"
+    text += f"**Name**: {user.get('name', 'Unknown')}\n"
+    text += f"**Email**: {user.get('email', 'N/A')}\n"
+    login = (user.get("login") or "(empty)") if "login" in user else "N/A"
+    text += f"**Login**: {login}\n"
+    text += f"**Status**: {user.get('status', 'Unknown')}\n"
+    text += f"**Admin**: {yes_no(user.get('admin'))}\n"
+    if is_system_user(user):
+        text += f"\n⚠️ {SYSTEM_USER_NOTE}\n"
     return text

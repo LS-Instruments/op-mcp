@@ -59,6 +59,27 @@ def test_support_warning(version, fragment):
     assert (warning is None) if fragment is None else (fragment in warning)
 
 
+@pytest.mark.parametrize(
+    "version,supported,code",
+    [
+        ("14.6.3", False, "version_unsupported"),
+        ("15.0.0", True, None),
+        ("18.0.1", True, None),
+        ("19.0.0", False, "version_untested"),
+        ("dev", None, "version_unreadable"),
+        ("", None, None),
+        (None, None, None),
+    ],
+)
+def test_version_support(version, supported, code):
+    """Whether a version is supported, and why not: the code says why it
+    isn't, with the warning; a version that isn't reported needs neither."""
+    support = compat.version_support(version)
+    assert (support.supported, support.code) == (supported, code)
+    assert support.warning == compat.support_warning(version)
+    assert (support.warning is None) is (code is None)
+
+
 async def test_version_is_read_once_per_client():
     client = _Root("16.6.10")
     assert await compat.server_version(client) == "16.6.10"

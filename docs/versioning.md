@@ -22,7 +22,10 @@ fixes problems that only it has.
   **admin** API keys (checked on 15–18). Which endpoints a server offers is
   therefore read from its OpenAPI spec (`/api/v3/spec.json`), which any key can
   read; filter/field differences use try-and-fall-back. The version only adds
-  detail ("this server runs 16.6.10") for admin keys.
+  detail ("this server runs 16.6.10") for admin keys. A `coreVersion` that
+  doesn't start with MAJOR.MINOR ("dev", "18.x") is unknown too:
+  `test_connection` says so instead of calling it supported, and the
+  version-gated features fall back as for a hidden one.
 - Version differences live in **one compat module**
   (`openproject_mcp/compat.py`), preferring feature detection with fallback
   over version-number checks.
@@ -183,8 +186,9 @@ on (ADR 0001, decision 4). The interface is:
 - **Over HTTP:** clients send their key as `Authorization: Bearer <key>` or
   `X-API-Key: <key>`; a missing or wrong key gets 401. `GET` and `HEAD
   /health` answer 200 with `{"status": "ok"}`, without a key.
-- **The Docker image** `ghcr.io/ls-instruments/op-mcp`: tags `X.Y.Z` for every
-  release and `X.Y`, `X` and `latest` for final ones; `linux/amd64` and
+- **The Docker image** `ghcr.io/ls-instruments/op-mcp`: tags `X.Y.Z`, `X.Y`,
+  `X` and `latest` for final releases, and only `X.Y.ZrcN` for a release
+  candidate (see *Pre-releases* below); `linux/amd64` and
   `linux/arm64`; it runs as UID and GID 10001, serves `--transport http` on
   port 8000 (`MCP_HTTP_PORT`), and its healthcheck calls `/health`.
 - **The embedding entry point:** the server object `openproject_mcp.server:mcp`,
@@ -222,7 +226,7 @@ The Claude Code plugin (`plugins/op-mcp/`) and the project-management skill
 in it share op-mcp's version (#185): each release pins the server to its own
 version and ships the skill written for that version's tools, so the three
 always match. Users get them from the `release` branch, which moves only to
-released tags.
+the tags of final releases.
 
 - *Breaking:* renaming the plugin, its marketplace, its MCP server
   (`openproject`, part of every tool's name: `mcp__plugin_op-mcp_openproject__…`)
@@ -254,3 +258,21 @@ resolve the newest versions the ranges allow.
   judged by the rules above, and what it changes upstream is named in the
   release notes. Moving to the next Python is a minor release
   ([ENGINEERING.md](../ENGINEERING.md#python)).
+
+## Pre-releases
+
+Every release is first published as a release candidate, `X.Y.ZrcN` (#286;
+PEP 440, the same string on PyPI, in the git tag `vX.Y.ZrcN` and in the image
+tag; no alpha, beta or dev releases), for testing in real MCP clients.
+
+- **No compatibility promise:** a release candidate may change in any way
+  before its final release, and the rules above apply from the final release
+  on.
+- **Only when asked for:** the image gets only its own tag, `X.Y.ZrcN`, never
+  `X.Y`, `X` or `latest`; a release candidate is never GitHub's latest
+  release; the plugin's `release` branch doesn't move, so the plugin gets one
+  only from its own marketplace ref (`LS-Instruments/op-mcp@vX.Y.ZrcN`); and
+  uv installs one only when the requirement names it (`op-mcp==X.Y.ZrcN`).
+- **What it is:** the `main` commit it was made from, plus its version. A
+  final release ships only when `main` has no releasable change since its
+  last release candidate's base; otherwise a new candidate comes first.

@@ -1402,6 +1402,28 @@ def _describe_error(error: dict[str, Any]) -> list[str]:
     return [f"{message} (attribute: {attribute})" if attribute else message]
 
 
+# Where an allowed value carries its name when not in "name", by its _type,
+# on OpenProject 15-18 (#356).
+_ALLOWED_VALUE_NAME_KEYS = {
+    "CustomOption": "value",  # list custom fields
+    "WorkPackage": "subject",  # parent candidates
+    "Budget": "subject",
+    "HierarchyItem": "label",  # hierarchy and weighted item list custom fields
+}
+
+
+def _allowed_value_name(value: Mapping[str, Any]) -> str | None:
+    """The name of an allowed value, or None if it has none.
+
+    A resource carries it in the property its _type names (``name`` for every
+    other kind: users, groups, placeholder users, projects, versions, statuses,
+    types, priorities, categories, sprints...); a link carries it as its title.
+    """
+    key = _ALLOWED_VALUE_NAME_KEYS.get(str(value.get("_type")), "name")
+    name = value.get(key) or value.get("title")
+    return str(name) if name else None
+
+
 async def _allowed_values(
     client: Any, field_schema: dict[str, Any]
 ) -> tuple[list[tuple[str, str]], int] | None:
@@ -1409,23 +1431,21 @@ async def _allowed_values(
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
         return [
-            (str(v.get("id", "")), v.get("name") or v.get("title") or "?")
-            for v in embedded
+            (str(v.get("id", "")), _allowed_value_name(v) or "?") for v in embedded
         ], len(embedded)
 
     linked = (field_schema.get("_links") or {}).get("allowedValues")
     if isinstance(linked, list):
-        return [(_href_id(v.get("href")), v.get("title") or "?") for v in linked], len(
-            linked
-        )
+        return [
+            (_href_id(v.get("href")), _allowed_value_name(v) or "?") for v in linked
+        ], len(linked)
     if isinstance(linked, dict) and linked.get("href"):
         href = linked["href"]
         href += ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
         collection = await client.get_by_href(href)
         elements = (collection.get("_embedded") or {}).get("elements") or []
         values = [
-            (str(v.get("id", "")), v.get("name") or v.get("title") or "?")
-            for v in elements
+            (str(v.get("id", "")), _allowed_value_name(v) or "?") for v in elements
         ]
         return values, collection.get("total", len(values))
 

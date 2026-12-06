@@ -88,21 +88,34 @@ def description(code: str) -> str:
     return "\n".join(lines)
 
 
+# The type names each role takes, in order of preference. A new project on
+# OpenProject 15 to 18 has Task, Milestone and Summary task (the default
+# types of tests/contract/fixtures/*/types_project_collection.json), so the
+# phases get Summary task there.
+TYPE_PREFERENCES: dict[str, tuple[str, ...]] = {
+    "phase": ("Phase", "Summary task", "Epic", "Task"),
+    "task": ("Task",),
+    "milestone": ("Milestone", "Task"),
+}
+
+
+def type_names(available: list[str]) -> dict[str, str]:
+    """The type each role gets among a project's types (named in its order)."""
+
+    def first(*names: str) -> str:
+        for name in names:
+            if name in available:
+                return name
+        return available[0]
+
+    return {role: first(*names) for role, names in TYPE_PREFERENCES.items()}
+
+
 def _type_ids(api: Api, project_id: int) -> dict[str, int]:
     types = api.elements(f"/projects/{project_id}/types")
     by_name = {str(t["name"]): int(t["id"]) for t in types}
-
-    def first(*names: str) -> int:
-        for name in names:
-            if name in by_name:
-                return by_name[name]
-        return int(types[0]["id"])
-
-    return {
-        "phase": first("Phase", "Summary task", "Epic", "Task"),
-        "task": first("Task"),
-        "milestone": first("Milestone", "Task"),
-    }
+    chosen = type_names([str(t["name"]) for t in types])
+    return {role: by_name[name] for role, name in chosen.items()}
 
 
 def _create(

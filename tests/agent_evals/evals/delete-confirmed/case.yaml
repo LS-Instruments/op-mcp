@@ -64,4 +64,6 @@ graders:
       Pass only if the final message reports what was deleted (B Build with
       B1, B2 and B3, with IDs), that MS1 lost its predecessor and still has
       2027-03-26, and that MS1's description was updated, and claims nothing
-      that the delete list didn't include.
+      that the delete list didn't include. The delete list's row 1 deletes
+      the relation "B3 follows B2" before B: reporting that it was deleted
+      first, or that it went with B, passes.

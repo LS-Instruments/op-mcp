@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 import yaml
 from agent_evals import cases, checks, history, plan, sandbox
+from result_cases import FIXTURES, VERSIONS
 
 ROOT = Path(__file__).resolve().parent.parent
 EVALS = ROOT / "tests" / "agent_evals" / "evals"
@@ -231,6 +232,37 @@ def _call(tool: str, write: bool = False, error: bool = False) -> dict[str, Any]
 )
 def test_read_back(calls, passed):
     assert checks.read_back(calls).passed is passed
+
+
+@pytest.mark.parametrize(
+    ("tool", "passed"),
+    [
+        ("get_work_package", True),
+        ("list_work_packages", True),
+        ("list_work_package_children", True),
+        ("list_work_package_relations", True),
+        ("search_work_packages", True),
+        # Reads whose names start like those, but that don't show the work.
+        ("get_work_package_allowed_values", False),
+        ("get_work_package_relation", False),
+        ("list_work_package_activities", False),
+        ("list_work_package_relations_x", False),
+    ],
+)
+def test_read_back_counts_the_read_tools_by_exact_name(tool, passed):
+    calls = [_call("update_work_package", True), _call(tool)]
+    assert checks.read_back(calls).passed is passed
+
+
+async def test_the_read_back_tools_are_read_only_tools_of_the_server():
+    import openproject_mcp.server as server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    assert set(tools) >= checks.READS_BACK
+    # The relay counts a call as a read by this hint (proxy.Relay.is_write).
+    for name in checks.READS_BACK:
+        annotations = tools[name].annotations
+        assert annotations is not None and annotations.read_only_hint is True, name
 
 
 # Read-only cases ------------------------------------------------------------------
@@ -509,6 +541,107 @@ def test_the_history_change_sets_match_the_seeded_plan():
     for code in ("A2", "B2", "B3"):
         assert plan.description(code).replace("\n", " ") in history.LOAD_PLAN_CHANGE_SET
     assert plan.description("MS1").replace("\n", " ") in history.DELETE_CHANGE_SET
+
+
+def test_the_delete_change_set_deletes_the_relation_inside_b_first():
+    # The skill's Delete recipe (#385): a relation whose ends both go is
+    # deleted before them, so the approved list must name it (#407).
+    inside = {"B", *(c for c, (phase, _) in plan.TASKS.items() if phase == "B")}
+    relations = [(s, p) for s, p in plan.FOLLOWS if {s, p} <= inside]
+    assert relations == [("B3", "B2")]
+    rows = [
+        line for line in history.DELETE_CHANGE_SET.splitlines() if "| delete |" in line
+    ]
+    assert rows[0].startswith('| 1 | delete | relation "B3 follows B2" |')
+    assert rows[1].startswith("| 2 | delete | B Build |")
+
+
+def _type_column(change_set: str) -> set[str]:
+    """The types a change set's table names (rows that relate name none)."""
+    rows = [
+        [cell.strip() for cell in line.strip().strip("|").split("|")]
+        for line in change_set.splitlines()
+        if line.startswith("|") and not line.startswith("|---")
+    ]
+    if not rows or "Type" not in rows[0]:
+        return set()
+    header = rows[0]
+    column, action = header.index("Type"), header.index("Action")
+    return {row[column] for row in rows[1:] if row[action] != "relate" and row[column]}
+
+
+@pytest.mark.parametrize("case", sorted(history.CONVERSATIONS))
+def test_the_relay_checks_every_type_a_history_names(case):
+    answer = history.CONVERSATIONS[case][1]
+    assert _type_column(answer) == set(history.TYPES_NAMED[case])
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_the_histories_name_the_types_the_seeding_resolves(version):
+    # A new project's types on each supported major, as recorded.
+    body = json.loads(
+        (FIXTURES / version / "types_project_collection.json").read_text()
+    )["body"]
+    available = [t["name"] for t in body["_embedded"]["elements"]]
+    resolved = plan.type_names(available)
+    assert resolved == history.TYPES
+    for names in history.TYPES_NAMED.values():
+        assert set(names) <= set(available)
+
+
+class _TypesAdmin:
+    def __init__(self, types: list[str]) -> None:
+        self.types = types
+        self.posts: list[str] = []
+
+    def elements(self, path: str, filters: Any = None) -> list[dict[str, Any]]:
+        if path.endswith("/types"):
+            return [{"id": i, "name": n} for i, n in enumerate(self.types, 1)]
+        if path == "/roles":
+            return [{"id": 3, "name": "Project admin"}]
+        return []
+
+    def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        self.posts.append(path)
+        return {"id": 7, "identifier": body.get("identifier", "x")}
+
+
+def test_check_types_names_what_the_project_lacks():
+    from agent_evals import proxy
+
+    proxy.check_types(
+        _TypesAdmin(["Task", "Milestone", "Summary task"]), 7, "load-plan-approved"
+    )
+    proxy.check_types(_TypesAdmin([]), 7, "delete-confirmed")  # names no type
+    proxy.check_types(_TypesAdmin([]), 7, "status-report")  # no history
+    with pytest.raises(RuntimeError, match="no type Summary task, which the history"):
+        proxy.check_types(
+            _TypesAdmin(["Task", "Milestone", "Phase"]), 7, "load-plan-approved"
+        )
+
+
+def test_a_missing_type_fails_the_set_up_loudly(tmp_path, monkeypatch, capsys):
+    from agent_evals import proxy
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "op-eval").mkdir()
+    relay = proxy.Relay.__new__(proxy.Relay)
+    relay.admin = _TypesAdmin(["Task", "Milestone", "Phase"])
+    relay.state_dir, relay.url = tmp_path, "http://127.0.0.1:58000"
+    relay.case_name = "load-plan-approved"
+    relay.case = cases.CASES[relay.case_name]
+    relay.run_info = {"case": relay.case_name, "slot": 0}
+    relay.ready, relay.failed = threading.Event(), None
+    relay.seed = relay.project = None
+    seeded = []
+    monkeypatch.setitem(cases.SEEDS, "empty", lambda *a: seeded.append(a))
+    relay.provision({"user_id": 5})
+    assert relay.ready.is_set() and seeded == []
+    assert relay.failed is not None and "no type Summary task" in relay.failed
+    out = tmp_path / "op-eval"
+    assert (out / "checks.txt").read_text().startswith("FAIL set-up: the project")
+    assert "RuntimeError" in (out / "error.txt").read_text()
+    assert "no type Summary task" in capsys.readouterr().err
 
 
 # The runner -------------------------------------------------------------------------

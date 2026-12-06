@@ -189,16 +189,18 @@ def test_http_refuses_malformed_allowed_hosts_even_on_loopback(
     with pytest.raises(SystemExit) as caught:
         cli.main(["--transport", "http"])
     assert str(caught.value).startswith(
-        "Refusing to start: MCP_ALLOWED_HOSTS, entry 1: a URL"
+        "op-mcp: invalid settings: MCP_ALLOWED_HOSTS (entry 1: list the host name only"
     )
     assert runs == []
 
 
-def test_stdio_ignores_allowed_hosts(runs, clean_env, monkeypatch):
-    """Read for --transport http only, until #279 validates every setting on
-    every transport."""
+def test_stdio_refuses_malformed_allowed_hosts_too(runs, clean_env, monkeypatch):
+    """Checked with every other setting, on every transport (#279)."""
     monkeypatch.setenv("MCP_ALLOWED_HOSTS", "https://mcp.example.com")
-    assert cli.main([]) == 0
+    with pytest.raises(SystemExit) as caught:
+        cli.main([])
+    assert "MCP_ALLOWED_HOSTS (entry 1:" in str(caught.value)
+    assert runs == []
 
 
 def test_sse_is_refused_with_what_replaced_it(runs, clean_env, capsys):

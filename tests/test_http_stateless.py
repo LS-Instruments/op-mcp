@@ -26,6 +26,7 @@ from starlette.testclient import TestClient
 
 import openproject_mcp.server as server
 from openproject_mcp import cli
+from openproject_mcp.settings import ServerSettings, load_settings
 
 ROOT = Path(__file__).resolve().parent.parent
 KEY = {"Authorization": "Bearer k1"}
@@ -108,6 +109,12 @@ def _keys(monkeypatch, *, unauthenticated: bool = False) -> None:
         monkeypatch.setenv("MCP_API_KEYS", "k1:Tester")
 
 
+def _settings() -> ServerSettings:
+    """The server settings from the environment only, never a developer's
+    ./.env (as tests/conftest.py's mcp_session reads them, #279)."""
+    return load_settings(ServerSettings, env_file=None)
+
+
 def _allow(headers: Mapping[str, str]) -> set[str]:
     """The Allow header as a set: its order is not part of HTTP."""
     return {m.strip() for m in headers.get("allow", "").split(",") if m.strip()}
@@ -121,7 +128,7 @@ def served(monkeypatch):
 
     def _served(*, unauthenticated: bool = False, **options) -> TestClient:
         _keys(monkeypatch, unauthenticated=unauthenticated)
-        app = server.create_server(client=_Client()).http_app(
+        app = server.create_server(_settings(), client=_Client()).http_app(
             **{**cli.http_app_options(), **options}
         )
         client = TestClient(app)
@@ -193,7 +200,7 @@ def test_tool_calls_share_one_lifespan(monkeypatch, era):
     _keys(monkeypatch)
     openproject = _OpenProject()
     monkeypatch.setattr(server, "_client", openproject)
-    app = server.create_server().http_app(**cli.http_app_options())
+    app = server.create_server(_settings()).http_app(**cli.http_app_options())
     with TestClient(app) as client:  # runs the lifespan
         _call_twice(client, era)
         assert (openproject.calls, openproject.closed) == (2, 0)
@@ -207,7 +214,9 @@ def test_tool_calls_get_the_client_from_the_lifespan(monkeypatch, era):
     _keys(monkeypatch)
     lent, fallback = _OpenProject(), _OpenProject()
     monkeypatch.setattr(server, "_client", fallback)
-    app = server.create_server(client=lent).http_app(**cli.http_app_options())
+    app = server.create_server(_settings(), client=lent).http_app(
+        **cli.http_app_options()
+    )
     with TestClient(app) as client:
         _call_twice(client, era)
     assert (lent.calls, fallback.calls) == (2, 0)

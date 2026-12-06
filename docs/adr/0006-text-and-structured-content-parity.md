@@ -1,6 +1,6 @@
 # ADR 0006: The text and the structured content carry the same facts
 
-- **Status:** Proposed, 2026-12-06.
+- **Status:** Accepted, 2026-12-06. The decisions are in [Decision](#decision).
 - **Issue:** [#373](https://github.com/LS-Instruments/op-mcp/issues/373)
 - **Revisit:** 2027-07, with ADR 0002 ([#317](https://github.com/LS-Instruments/op-mcp/issues/317)). Revisit earlier if any of these happens:
   - a client op-mcp targets changes which part of a result it gives the model: Claude Code starts reading the text, Claude Desktop starts reading `structuredContent`, or either reads both;
@@ -322,16 +322,30 @@ The record's open choices. The Decision section records what the maintainers dec
 
 ## Decision
 
-Empty while the status is Proposed. The maintainers write what they decided,
-and say where it differs from the recommendation.
+Taken by the maintainers on 2026-12-06 ([#381 comment](https://github.com/LS-Instruments/op-mcp/pull/381#issuecomment-7457903988)): **every answer the Recommendation proposes, as recommended**, and, on the six points it left without a proposal, the answers below, which the maintainers accepted as put to them. Nothing differs from the Recommendation. Option G was added to the options at the maintainers' request before the decision ([PR #381 comment](https://github.com/LS-Instruments/op-mcp/pull/381#issuecomment-7457665828)).
+
+- **Q1:** B, a parity rule with automated checks, without G. The Desktop comparison of answers from the Markdown and from the JSON text may be taken at any time; it is part of #374.
+- **Q2:** every published leaf value is a fact, reference IDs included. In a list, a timestamp's date is enough; a detail view gives it to the precision the payload carries. A notice's `code` and `field` are exempt: its message says them in words. **The download's metadata** (`attachment`, `saved_to`, `text_included`, `truncated`; ADR 0002 D4) **is a fact the text states**, from the attachments area's migration on.
+- **Q3:** both directions, JSON → text and text → JSON.
+- **Q4:** the exemption kinds are ADR 0004's forms; values abridged in a list and whole in its detail tool, where the text says that it abridged them; a notice's `code` and `field`; and ADR 0004's workspace kind (Q5). Each entry has a reason that review approves, like `HIDDEN`. **ADR 0004's echoed kind is not an exemption: a value the call gave and the text echoes is a gap**, closed by rendering the text from the published field (for news, the confirmations' published summary). A value cut short, such as the confirmations' 100-character summary, counts as abridged only where the text says that it cut it.
+- **Q5:** ADR 0004's workspace-kind exception (a program's or portfolio's kind only in its href) **stays, as the one exemption of its kind**: ADR 0004 chose it, publishing the kind would change the frozen shared `Ref` (ADR 0002 D3), and `get_project` gives the kind.
+- **Q6:** (iv), the differential check at the source, with the tests of the shared `pagination_footer`, `truncation_warning` and `notices_block`; (v), the check that every list renderer prints them; and the targeted test that `...` follows only a shortened value. **Run time:** on a pull request the check changes one leaf per path pattern; a nightly contract job changes every leaf. **A change that makes the mapper raise:** changes are kept valid for the leaf's type; a change that still makes the mapper raise fails the check unless the leaf is listed in the exemption table, with its reason, so nothing is skipped silently.
+- **Q7:** (b1). Each #277 area keeps its migration byte-identical, records its gaps in a shrinking list, and closes them in a text pull request before the next area starts. The list is empty before the 2.0.0 release pull request.
+- **Q8:** an area's parity text pull request **moves that area's byte-identity tests off utils/formatting.py**, since its text no longer matches the old renderer. It **keeps the area's hidden values of kinds 2 and 3**, dropping one only where it rewrites that line of text anyway, as ADR 0004 D3 (c) ("there is no campaign") intends.
+- **Q9:** the description check covers tool and parameter descriptions, the server instructions (instructions.py) and the skill's references (requests.md:94-95). The form-word rule applies to tools with an output schema; a `str` tool's description changes when its area migrates.
+- **Q10:** an engineering rule enforced by tests, outside the contract. docs/versioning.md:78-83 is corrected to say that text-only clients' agents act on the text, which carries the same facts.
+- **Q11:** #367 and #368 fold into this work as news's first application. #367's web links and headings are text quality outside the rule.
+- **Q12:** D (a second, JSON text block) is the fallback if the exemptions or text changes grow. E (audience annotations) gets a client check under #374. F is dropped. G is kept open, not added now, with `structured` as its first mode if a client op-mcp targets that passes both blocks is identified. G2 is dropped. **Whether G would be set per deployment or per client key is not decided**: it is decided if G is added.
+
+This amends ADR 0002, part 1 and D1. ADR 0002 otherwise stands, and is not rewritten (docs/adr/README.md). ADR 0004 stands; under Q8 each area's byte-identity tests move in its parity text pull request rather than in #277's closing one (0004:245).
 
 ## Consequences
 
-If the recommendation is accepted:
-
-- **What is amended:** ADR 0002 part 1 gains the JSON → text direction, and D1's reason holds for text-only clients too. ADR 0002 is not rewritten; on acceptance its Status line gains "Amended by ADR 0006 (part 1, D1)" and docs/adr/README.md's note says so, as for ADRs 0003–0005.
+- **What is amended:** ADR 0002 part 1 gains the JSON → text direction, and D1's reason holds for text-only clients too. ADR 0002 is not rewritten; its Status line gains "Amended by ADR 0006 (part 1, D1)" and docs/adr/README.md's note says so, as for ADRs 0003–0005.
 - **Work** (as issues in the 2.0.0 milestone):
-  - #373: the differential check over the contract fixtures' result tables, with call arguments changed on their own, its exemption table and the gaps list; the tests of the shared `pagination_footer`, `truncation_warning` and `notices_block`; the per-model check (v); the targeted `...` test; samples with distinctive values, a notice, a page cut as `page_of_fetch_all` cuts it, a `CreatedNews` whose `summary_given` differs from its summary, and an `UpdatedNews` with a summary and `summary_changed=False`; the description check with its allow-list, over the server instructions too.
+  - #373: the differential check over the contract fixtures' result tables, with call arguments changed on their own, its exemption table and the gaps list; the tests of the shared `pagination_footer`, `truncation_warning` and `notices_block`; the per-model check (v); the targeted `...` test; samples with distinctive values, a notice, a page cut as `page_of_fetch_all` cuts it, a `CreatedNews` whose `summary_given` differs from its summary, and an `UpdatedNews` with a summary and `summary_changed=False`; the description check with its allow-list, over the server instructions and the skill's references (`plugins/op-mcp/skills/`) too (Q9). On a pull request the check changes one leaf per path pattern, in a nightly contract job, added with it, every leaf; a change that makes the mapper raise fails unless its leaf is listed in the exemption table (Q6).
+  - Each #277 area: its gaps in the list after its byte-identical migration, closed by a text pull request before the next area starts, which also moves the area's byte-identity tests off utils/formatting.py (Q7, Q8). The attachments area's text states the download's metadata (Q2).
+  - Done with this record, in #373: ADR 0002's Status line gains "ADR 0006 (part 1, D1)", and the note under the index in docs/adr/README.md names ADR 0006.
   - #368, #367's `...` and the confirmations' published summary: news's gaps closed, and list_news's `offset` description made form-neutral; list_work_package_children's, and the instructions' "From and To lines", when their areas migrate (Q9).
   - The skill's references made form-neutral (requests.md:94-95).
   - docs/versioning.md ("Not breaking", "What a result holds"), ENGINEERING.md ("Architecture"), CONTRIBUTING.md, `/add-tool` step 5 and the `mcp-reviewer` checklist state the rule, the exemption kinds and the description rule.

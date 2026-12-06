@@ -34,6 +34,8 @@ SETTINGS = [
     "OPENPROJECT_URL=https://op.invalid",
     "-e",
     "OPENPROJECT_API_KEY=placeholder",
+    "-e",
+    "MCP_ALLOWED_HOSTS=localhost",  # published on loopback only (#280)
 ]
 INITIALIZE = {
     "jsonrpc": "2.0",
@@ -59,8 +61,12 @@ def _config() -> dict:
     return json.loads(out.stdout)
 
 
-def _request(url: str, *, key: str | None = None, body: dict | None = None):
+def _request(
+    url: str, *, key: str | None = None, body: dict | None = None, host: str = ""
+):
     headers = {"Accept": "application/json, text/event-stream"}
+    if host:
+        headers["Host"] = host
     if body is not None:
         headers["Content-Type"] = "application/json"
     if key:
@@ -152,6 +158,23 @@ def test_refuses_to_start_without_client_keys():
     assert "Refusing to start without authentication" in out.stderr
 
 
+def test_refuses_to_start_without_allowed_hosts():
+    """It listens on 0.0.0.0, so it needs the names clients use (#280)."""
+    out = _docker(
+        "run",
+        "--rm",
+        *SETTINGS[:4],
+        "-e",
+        "MCP_API_KEYS=image-test-key:Tester",
+        IMAGE,
+        timeout=90,
+    )
+    assert out.returncode != 0
+    assert "Refusing to start: listening on 0.0.0.0 needs MCP_ALLOWED_HOSTS" in (
+        out.stderr
+    )
+
+
 def test_healthy_behind_a_proxy():
     """The probe is local: proxy variables set in the container don't break it."""
     run = _docker(
@@ -195,3 +218,15 @@ def test_healthy_and_authenticated(server):
     status, body = _request(f"{url}/mcp", key="image-test-key", body=INITIALIZE)
     assert status == 200
     assert f'"version":"{__version__}"' in body.replace(" ", "")
+
+
+def test_checks_the_host(server):
+    """A name not in MCP_ALLOWED_HOSTS gets 421, before the key; the
+    healthcheck, on 127.0.0.1, still passes (the fixture waits for it)."""
+    _, url = server
+    assert _request(f"{url}/health", host="evil.example")[0] == 421
+    status, _ = _request(
+        f"{url}/mcp", key="image-test-key", body=INITIALIZE, host="evil.example"
+    )
+    assert status == 421
+    assert _request(f"{url}/health", host="localhost")[0] == 200

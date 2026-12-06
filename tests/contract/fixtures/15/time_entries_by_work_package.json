@@ -14,7 +14,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1b8c7e03"
+       "title": "contract-32a20c6c"
       },
       "schema": {
        "href": "/api/v3/time_entries/schema"
@@ -31,8 +31,8 @@
        "method": "patch"
       },
       "user": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "workPackage": {
        "href": "/api/v3/work_packages/37",
@@ -45,12 +45,12 @@
       "html": "<p>Contract fixture (edited)</p>",
       "raw": "Contract fixture (edited)"
      },
-     "createdAt": "2026-12-06T09:41:07.979Z",
+     "createdAt": "2026-12-06T13:47:18.837Z",
      "hours": "PT2H",
      "id": 1,
      "ongoing": false,
      "spentOn": "2026-11-03",
-     "updatedAt": "2026-12-06T09:41:08.042Z"
+     "updatedAt": "2026-12-06T13:47:18.938Z"
     }
    ]
   },

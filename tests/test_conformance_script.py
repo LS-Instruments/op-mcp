@@ -77,12 +77,11 @@ def test_the_baseline_is_what_the_suite_reads(revision: str):
 
 
 @pytest.mark.parametrize("revision", conformance.REVISIONS)
-def test_host_and_origin_checks_are_expected_to_fail_until_280(revision: str):
-    """op-mcp doesn't check Host and Origin yet: #280 adds it, makes this
-    entry stale, and the run then says to remove it."""
+def test_host_and_origin_checks_are_not_expected_to_fail(revision: str):
+    """op-mcp checks Host and Origin (#280), so the suite's DNS-rebinding
+    scenario passes and must not come back as an expected failure."""
     entries = conformance.load_baseline(revision)
-    reason = entries["dns-rebinding-protection:localhost-host-rebinding-rejected"]
-    assert "#280" in reason
+    assert not [check for check in entries if check.startswith("dns-rebinding")]
 
 
 # --- reading and writing the expected failures --------------------------------------

@@ -168,19 +168,10 @@ async def _role_id(name: str = "Member") -> int:
     return role
 
 
-async def _admin_user_id() -> int:
-    """A real user: the API user, or the seeded 'admin' when the container's
-    token belongs to OpenProject's System user (no login)."""
-    client = get_client()
-    me = await client._request("GET", "/users/me")
-    if me.get("login"):
-        return int(me["id"])
-    login = json.dumps([{"login": {"operator": "=", "values": ["admin"]}}])
-    users = await client._request("GET", f"/users?filters={quote(login)}")
-    elements = (users.get("_embedded") or {}).get("elements") or []
-    if not elements:
-        pytest.skip("the API user is not a real user and there is no 'admin' user")
-    return int(elements[0]["id"])
+async def _my_user_id() -> int:
+    """The API user's ID: the harness mints its token for the seeded admin,
+    a real user who can be a project member and an assignee (#249)."""
+    return int((await get_client()._request("GET", "/users/me"))["id"])
 
 
 def _allowed_ids(field_schema: dict[str, Any]) -> list[int]:
@@ -428,7 +419,7 @@ async def test_assignee_and_version_set_on_create_and_cleared(
 ):
     client = get_client()
     pid = openproject_target.project_id
-    user = await _admin_user_id()
+    user = await _my_user_id()
     # Assignable only as a project member with an assignable role.
     membership = None
     memberships = await client._request(

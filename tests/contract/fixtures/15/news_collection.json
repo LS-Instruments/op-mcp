@@ -5,8 +5,8 @@
     {
      "_links": {
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "delete": {
        "href": "/api/v3/news/3",
@@ -14,7 +14,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1b8c7e03"
+       "title": "contract-32a20c6c"
       },
       "self": {
        "href": "/api/v3/news/3",
@@ -26,7 +26,7 @@
       }
      },
      "_type": "News",
-     "createdAt": "2026-12-06T09:40:30.947Z",
+     "createdAt": "2026-12-06T13:45:55.676Z",
      "description": {
       "format": "markdown",
       "html": "<p class=\"op-uc-p\">Contract <strong>body</strong></p>",
@@ -35,7 +35,7 @@
      "id": 3,
      "summary": "Contract summary",
      "title": "Contract fixture (edited)",
-     "updatedAt": "2026-12-06T09:40:31.021Z"
+     "updatedAt": "2026-12-06T13:45:55.917Z"
     }
    ]
   },

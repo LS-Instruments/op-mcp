@@ -9,7 +9,7 @@
       },
       "definingProject": {
        "href": "/api/v3/projects/4",
-       "title": "contract-hidden-1eede279"
+       "title": "contract-hidden-2d2d0a66"
       },
       "schema": {
        "href": "/api/v3/versions/schema"
@@ -20,7 +20,7 @@
       }
      },
      "_type": "Version",
-     "createdAt": "2026-12-06T09:40:31.479Z",
+     "createdAt": "2026-12-06T13:46:19.422Z",
      "description": {
       "format": "plain",
       "html": "",
@@ -32,7 +32,7 @@
      "sharing": "system",
      "startDate": null,
      "status": "open",
-     "updatedAt": "2026-12-06T09:40:31.479Z"
+     "updatedAt": "2026-12-06T13:46:19.422Z"
     },
     {
      "_links": {
@@ -41,7 +41,7 @@
       },
       "definingProject": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1b8c7e03"
+       "title": "contract-32a20c6c"
       },
       "schema": {
        "href": "/api/v3/versions/schema"
@@ -52,7 +52,7 @@
       }
      },
      "_type": "Version",
-     "createdAt": "2026-12-06T09:40:31.358Z",
+     "createdAt": "2026-12-06T13:46:19.240Z",
      "description": {
       "format": "plain",
       "html": "",
@@ -64,7 +64,7 @@
      "sharing": "none",
      "startDate": null,
      "status": "open",
-     "updatedAt": "2026-12-06T09:40:31.358Z"
+     "updatedAt": "2026-12-06T13:46:19.240Z"
     },
     {
      "_links": {
@@ -73,7 +73,7 @@
       },
       "definingProject": {
        "href": "/api/v3/projects/3",
-       "title": "contract-1b8c7e03"
+       "title": "contract-32a20c6c"
       },
       "schema": {
        "href": "/api/v3/versions/schema"
@@ -84,7 +84,7 @@
       }
      },
      "_type": "Version",
-     "createdAt": "2026-12-06T09:40:31.328Z",
+     "createdAt": "2026-12-06T13:46:19.203Z",
      "description": {
       "format": "plain",
       "html": "<p>Contract description</p>",
@@ -96,7 +96,7 @@
      "sharing": "none",
      "startDate": "2026-01-01",
      "status": "locked",
-     "updatedAt": "2026-12-06T09:40:31.328Z"
+     "updatedAt": "2026-12-06T13:46:19.203Z"
     }
    ]
   },

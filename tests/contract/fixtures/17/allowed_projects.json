@@ -20,6 +20,10 @@
        "href": "/api/v3/projects/4",
        "method": "delete"
       },
+      "favor": {
+       "href": "/api/v3/workspaces/4/favorite",
+       "method": "post"
+      },
       "memberships": {
        "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D"
       },
@@ -34,7 +38,7 @@
       },
       "self": {
        "href": "/api/v3/projects/4",
-       "title": "contract-hidden-a1aea418"
+       "title": "contract-hidden-06110be7"
       },
       "status": {
        "href": null
@@ -60,7 +64,7 @@
      },
      "_type": "Project",
      "active": true,
-     "createdAt": "2026-12-06T09:41:21.795Z",
+     "createdAt": "2026-12-06T13:46:25.929Z",
      "description": {
       "format": "markdown",
       "html": "",
@@ -68,15 +72,15 @@
      },
      "favorited": false,
      "id": 4,
-     "identifier": "contract-hidden-a1aea418",
-     "name": "contract-hidden-a1aea418",
+     "identifier": "contract-hidden-06110be7",
+     "name": "contract-hidden-06110be7",
      "public": false,
      "statusExplanation": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
-     "updatedAt": "2026-12-06T09:41:21.872Z"
+     "updatedAt": "2026-12-06T13:46:25.994Z"
     },
     {
      "_links": {
@@ -96,6 +100,10 @@
        "href": "/api/v3/projects/3",
        "method": "delete"
       },
+      "favor": {
+       "href": "/api/v3/workspaces/3/favorite",
+       "method": "post"
+      },
       "memberships": {
        "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
       },
@@ -110,7 +118,7 @@
       },
       "self": {
        "href": "/api/v3/projects/3",
-       "title": "contract-7b468068"
+       "title": "contract-1003ff3a"
       },
       "status": {
        "href": null
@@ -136,7 +144,7 @@
      },
      "_type": "Project",
      "active": true,
-     "createdAt": "2026-12-06T09:41:18.382Z",
+     "createdAt": "2026-12-06T13:45:58.030Z",
      "description": {
       "format": "markdown",
       "html": "",
@@ -144,15 +152,15 @@
      },
      "favorited": false,
      "id": 3,
-     "identifier": "contract-7b468068",
-     "name": "contract-7b468068",
+     "identifier": "contract-1003ff3a",
+     "name": "contract-1003ff3a",
      "public": false,
      "statusExplanation": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
-     "updatedAt": "2026-12-06T09:41:18.637Z"
+     "updatedAt": "2026-12-06T13:45:58.232Z"
     },
     {
      "_links": {
@@ -171,6 +179,10 @@
       "delete": {
        "href": "/api/v3/projects/2",
        "method": "delete"
+      },
+      "favor": {
+       "href": "/api/v3/workspaces/2/favorite",
+       "method": "post"
       },
       "memberships": {
        "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%5D"
@@ -213,7 +225,7 @@
      },
      "_type": "Project",
      "active": true,
-     "createdAt": "2026-12-06T09:40:13.066Z",
+     "createdAt": "2026-12-06T13:45:00.876Z",
      "description": {
       "format": "markdown",
       "html": "<p class=\"op-uc-p\">This is a short summary of the goals of this demo Scrum project.</p>",
@@ -229,7 +241,7 @@
       "html": "<p class=\"op-uc-p\">All tasks are on schedule. The people involved know their tasks. The system is completely set up.</p>",
       "raw": "All tasks are on schedule. The people involved know their tasks. The system is completely set up."
      },
-     "updatedAt": "2026-12-06T09:41:21.872Z"
+     "updatedAt": "2026-12-06T13:46:25.994Z"
     },
     {
      "_links": {
@@ -248,6 +260,10 @@
       "delete": {
        "href": "/api/v3/projects/1",
        "method": "delete"
+      },
+      "favor": {
+       "href": "/api/v3/workspaces/1/favorite",
+       "method": "post"
       },
       "memberships": {
        "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D"
@@ -290,7 +306,7 @@
      },
      "_type": "Project",
      "active": true,
-     "createdAt": "2026-12-06T09:40:10.255Z",
+     "createdAt": "2026-12-06T13:44:58.302Z",
      "description": {
       "format": "markdown",
       "html": "<p class=\"op-uc-p\">This is a short summary of the goals of this demo project.</p>",
@@ -306,7 +322,7 @@
       "html": "<p class=\"op-uc-p\">All tasks are on schedule. The people involved know their tasks. The system is completely set up.</p>",
       "raw": "All tasks are on schedule. The people involved know their tasks. The system is completely set up."
      },
-     "updatedAt": "2026-12-06T09:41:21.872Z"
+     "updatedAt": "2026-12-06T13:46:25.994Z"
     }
    ]
   },

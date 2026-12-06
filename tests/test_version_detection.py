@@ -8,7 +8,7 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError
-from openproject_mcp.tools import connection, sprints
+from openproject_mcp.tools import sprints
 
 
 class _Root:
@@ -118,10 +118,9 @@ async def test_sprint_tools_report_unavailable_on_old_servers(monkeypatch):
         (None, "not reported to this API key"),
     ],
 )
-async def test_connection_reports_version_and_support(monkeypatch, version, expected):
+async def test_connection_reports_version_and_support(tool_text, version, expected):
     client = _Root(version)
-    monkeypatch.setattr(connection, "get_client", lambda: client)
-    result = await connection.test_connection()
+    result = await tool_text("test_connection", client)
     assert result.startswith("✅")
     assert expected in result
     assert await compat.server_version(client) == version  # remembered, no extra call

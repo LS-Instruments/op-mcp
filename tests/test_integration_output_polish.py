@@ -17,7 +17,6 @@ import uuid
 import pytest
 from fastmcp.exceptions import ToolError
 
-from openproject_mcp.tools.hierarchy import list_work_package_children
 from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
@@ -68,9 +67,9 @@ async def test_allowed_values_show_booleans_as_yes_no(family):
     assert "True" not in text and "False" not in text, text
 
 
-async def test_children_list_has_one_header(family):
+async def test_children_list_has_one_header(family, op_tool):
     parent, children, _ = family
-    text = await list_work_package_children(work_package_id=parent)
+    text = await op_tool("list_work_package_children", work_package_id=parent)
     assert text.startswith(
         f"✅ **Children of Work Package #{parent}**: 2 work package(s)\n\n### "
     ), text

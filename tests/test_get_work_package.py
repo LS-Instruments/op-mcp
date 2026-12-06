@@ -4,7 +4,6 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
-from openproject_mcp.tools import hierarchy
 from openproject_mcp.tools import work_packages as wp
 from openproject_mcp.utils.formatting import format_work_package_list, is_milestone
 
@@ -248,20 +247,18 @@ class _Lists:
 
 
 @pytest.mark.parametrize(
-    "call",
+    "tool,arguments",
     [
-        lambda: wp.list_work_packages(),
-        lambda: wp.list_work_packages(percentage_done_min=0),
-        lambda: wp.list_work_packages(sort_by="-percentage_done"),
-        lambda: wp.search_work_packages(query="laser"),
-        lambda: hierarchy.list_work_package_children(work_package_id=4700),
+        ("list_work_packages", {}),
+        ("list_work_packages", {"percentage_done_min": 0}),
+        ("list_work_packages", {"sort_by": "-percentage_done"}),
+        ("search_work_packages", {"query": "laser"}),
+        ("list_work_package_children", {"work_package_id": 4700}),
     ],
 )
-async def test_list_tools_show_progress_per_entry(monkeypatch, call):
+async def test_list_tools_show_progress_per_entry(tool_text, tool, arguments):
     """All work-package lists share the list format, and so the line (#237)."""
-    for module in (wp, hierarchy):
-        monkeypatch.setattr(module, "get_client", lambda: _Lists())
-    text = await call()
+    text = await tool_text(tool, _Lists(), **arguments)
     for wp_id, progress in ((1, "60%"), (2, "0%"), (3, "not set")):
         entry = text.split(f"#{wp_id}: ", 1)[1].split("\n### ", 1)[0]
         assert f"  Progress: {progress}\n" in entry, text

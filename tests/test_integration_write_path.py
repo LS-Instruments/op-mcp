@@ -18,7 +18,6 @@ from urllib.parse import quote
 import pytest
 
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.versions import create_version
 from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
@@ -160,11 +159,15 @@ async def test_clear_assignee_unassigns(openproject_target, new_wp):
             await get_client().delete_membership(membership)
 
 
-async def test_version_set_on_create_and_update_and_cleared(openproject_target, new_wp):
+async def test_version_set_on_create_and_update_and_cleared(
+    openproject_target, new_wp, op_tool
+):
     """On every supported version, including 17.9+ where the work package has
     targetVersions instead of a version link (#161)."""
-    text = await create_version(
-        project_id=openproject_target.project_id, name="[write-path] v1"
+    text = await op_tool(
+        "create_version",
+        project_id=openproject_target.project_id,
+        name="[write-path] v1",
     )
     match = re.search(r"\*\*ID\*\*: #(\d+)", text)
     assert match, text

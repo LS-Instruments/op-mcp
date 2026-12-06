@@ -8,10 +8,8 @@ paths of test_connection's extra request.
 import pytest
 from aioresponses import aioresponses
 
-from openproject_mcp import server
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
-from openproject_mcp.tools import connection
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"
@@ -35,13 +33,12 @@ def test_is_system_user(user, expected):
     assert is_system_user(user) is expected
 
 
-async def test_check_permissions_without_a_login(monkeypatch):
+async def test_check_permissions_without_a_login(tool_text):
     class _Client:
         async def check_permissions(self):
             return {"id": 5, "name": "Jane Doe"}
 
-    monkeypatch.setattr(connection, "get_client", lambda: _Client())
-    text = await connection.check_permissions()
+    text = await tool_text("check_permissions", _Client())
     assert "**Login**: N/A\n" in text
     assert SYSTEM_USER_NOTE not in text
 
@@ -68,9 +65,8 @@ class _Root:
     ],
     ids=["empty", "raises", "none"],
 )
-async def test_connection_never_fails_on_the_extra_request(monkeypatch, client):
-    monkeypatch.setattr(connection, "get_client", lambda: client)
-    text = await connection.test_connection()
+async def test_connection_never_fails_on_the_extra_request(tool_text, client):
+    text = await tool_text("test_connection", client)
     assert text.startswith("✅ API connection successful!"), text
     assert "**Supported**: yes" in text
     assert SYSTEM_USER_NOTE not in text
@@ -87,12 +83,11 @@ async def client():
     [({"status": 200, "payload": SYSTEM}, True), ({"status": 401}, False)],
     ids=["system-user", "users-me-fails"],
 )
-async def test_connection_over_http(monkeypatch, client, me, warned):
+async def test_connection_over_http(tool_text, client, me, warned):
     """One extra GET /users/me; a failed one leaves the answer as it was."""
-    monkeypatch.setattr(server, "_client", client)
     with aioresponses() as http:
         http.get(API, payload=ROOT)
         http.get(f"{API}/users/me", **me)
-        text = await connection.test_connection()
+        text = await tool_text("test_connection", client)
     assert text.startswith("✅ API connection successful!"), text
     assert (SYSTEM_USER_NOTE in text) is warned

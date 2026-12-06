@@ -18,7 +18,7 @@ from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.tools import connection, users, work_packages
+from openproject_mcp.tools import users, work_packages
 from openproject_mcp.utils.formatting import (
     format_project_list,
     format_work_package_detail,
@@ -142,15 +142,14 @@ def synthetic_real_user():
     return json.loads(path.read_text())["body"]
 
 
-async def test_check_permissions_on_the_system_user(version, monkeypatch):
+async def test_check_permissions_on_the_system_user(version, tool_text):
     """The recorded harness key is OpenProject's built-in System user (#236, #249)."""
     me = load(version, "users_me")["body"]
     # Not told apart by type: the System user is a plain "User" on 15-18.
     assert me["_type"] == "User"
     assert me["login"] == ""
 
-    monkeypatch.setattr(connection, "get_client", lambda: _Connected(me))
-    text = await connection.check_permissions()
+    text = await tool_text("check_permissions", _Connected(me))
     assert f"**ID**: {me['id']}\n" in text  # for user_id / assignee_id = "me" (#118)
     assert me["name"] in text
     assert "**Login**: (empty)\n" in text
@@ -158,10 +157,9 @@ async def test_check_permissions_on_the_system_user(version, monkeypatch):
     assert f"\n⚠️ {SYSTEM_USER_NOTE}\n" in text
 
 
-async def test_check_permissions_on_a_real_user(monkeypatch):
+async def test_check_permissions_on_a_real_user(tool_text):
     me = synthetic_real_user()
-    monkeypatch.setattr(connection, "get_client", lambda: _Connected(me))
-    text = await connection.check_permissions()
+    text = await tool_text("check_permissions", _Connected(me))
     assert f"**ID**: {me['id']}\n" in text
     assert f"**Login**: {me['login']}\n" in text
     assert "**Admin**: No" in text
@@ -169,20 +167,18 @@ async def test_check_permissions_on_a_real_user(monkeypatch):
     assert "⚠️" not in text
 
 
-async def test_connection_warns_about_the_system_user(version, monkeypatch):
+async def test_connection_warns_about_the_system_user(version, tool_text):
     me = load(version, "users_me")["body"]
     root = load(version, "root")["body"]
-    monkeypatch.setattr(connection, "get_client", lambda: _Connected(me, root))
-    text = await connection.test_connection()
+    text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
     assert text.endswith(f"\n⚠️ {SYSTEM_USER_NOTE}\n"), text
 
 
-async def test_connection_says_nothing_about_a_real_user(version, monkeypatch):
+async def test_connection_says_nothing_about_a_real_user(version, tool_text):
     root = load(version, "root")["body"]
     client = _Connected(synthetic_real_user(), root)
-    monkeypatch.setattr(connection, "get_client", lambda: client)
-    text = await connection.test_connection()
+    text = await tool_text("test_connection", client)
     assert text.startswith("✅ API connection successful!"), text
     assert "System user" not in text
 

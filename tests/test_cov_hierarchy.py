@@ -63,10 +63,10 @@ async def test_removed_parent_tools_are_gone(name):
 # --- list children ------------------------------------------------------------------
 
 
-async def test_list_children_single_page(use):
-    fake = use(children=WORK_PACKAGES)
+async def test_list_children_single_page(tool_text):
+    fake = FakeClient(children=WORK_PACKAGES)
 
-    text = await hierarchy.list_work_package_children(work_package_id=100)
+    text = await tool_text("list_work_package_children", fake, work_package_id=100)
 
     assert fake.calls == [("children", 100, 1, 20)]
     assert text.startswith(
@@ -78,11 +78,15 @@ async def test_list_children_single_page(use):
     assert "Pagination" not in text
 
 
-async def test_list_children_window_spans_pages(use):
-    fake = use(children=[child(i) for i in range(1, 26)])
+async def test_list_children_window_spans_pages(tool_text):
+    fake = FakeClient(children=[child(i) for i in range(1, 26)])
 
-    text = await hierarchy.list_work_package_children(
-        work_package_id=100, offset=5, page_size=10
+    text = await tool_text(
+        "list_work_package_children",
+        fake,
+        work_package_id=100,
+        offset=5,
+        page_size=10,
     )
 
     assert fake.calls == [("children", 100, 1, 10), ("children", 100, 2, 10)]
@@ -92,9 +96,9 @@ async def test_list_children_window_spans_pages(use):
     assert "offset=15" in text
 
 
-async def test_list_children_empty(use):
-    use(children=[])
-    text = await hierarchy.list_work_package_children(work_package_id=100)
+async def test_list_children_empty(tool_text):
+    fake = FakeClient(children=[])
+    text = await tool_text("list_work_package_children", fake, work_package_id=100)
     assert text == "Work package #100 has no children."
 
 
@@ -110,10 +114,10 @@ async def test_list_children_invalid_window_is_an_error(use, kwargs):
 # --- errors ------------------------------------------------------------------------
 
 
-async def test_client_errors_become_tool_errors(use):
-    use(error=OpenProjectAPIError(422, "parent would create a loop"))
+async def test_client_errors_become_tool_errors(tool_text):
+    fake = FakeClient(error=OpenProjectAPIError(422, "parent would create a loop"))
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await hierarchy.list_work_package_children(work_package_id=1)
+        await tool_text("list_work_package_children", fake, work_package_id=1)
     text = str(caught.value)
     assert "Failed to list children" in text
     assert "parent would create a loop" in text

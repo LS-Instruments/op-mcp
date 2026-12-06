@@ -1,5 +1,7 @@
 """Typed settings and client creation without import-time globals (issue #34)."""
 
+import ast
+import logging
 import os
 import subprocess
 import sys
@@ -10,9 +12,25 @@ from fastmcp import Client
 
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.settings import ConfigurationError, Settings, load_settings
+from openproject_mcp.settings import (
+    ConfigurationError,
+    ServerSettings,
+    Settings,
+    load_settings,
+)
 
-ENV_VARS = ("OPENPROJECT_URL", "OPENPROJECT_API_KEY", "OPENPROJECT_PROXY", "LOG_LEVEL")
+ENV_VARS = (
+    "OPENPROJECT_URL",
+    "OPENPROJECT_API_KEY",
+    "OPENPROJECT_PROXY",
+    "LOG_LEVEL",
+    "MCP_API_KEYS",
+    "MCP_HTTP_HOST",
+    "MCP_HTTP_PORT",
+    "MCP_ALLOWED_HOSTS",
+    "MCP_ALLOW_UNAUTHENTICATED",
+    "OP_MCP_FILES_DIR",
+)
 
 
 @pytest.fixture
@@ -27,7 +45,7 @@ def test_reads_environment(clean_env):
     clean_env.setenv("OPENPROJECT_API_KEY", "s3cret")
     clean_env.setenv("OPENPROJECT_PROXY", "")
     clean_env.setenv("LOG_LEVEL", "debug")
-    settings = load_settings(_env_file=None)
+    settings = load_settings(Settings, env_file=None)
     assert settings.openproject_url == "https://op.example"
     assert settings.openproject_api_key.get_secret_value() == "s3cret"
     assert settings.openproject_proxy is None  # "OPENPROJECT_PROXY=" means no proxy
@@ -41,17 +59,19 @@ def test_reads_dotenv_file_and_environment_wins(clean_env, tmp_path):
         "OPENPROJECT_URL=https://from-file.example\nOPENPROJECT_API_KEY=file-key\n"
     )
     assert (
-        load_settings(_env_file=env_file).openproject_url == "https://from-file.example"
+        load_settings(Settings, env_file=env_file).openproject_url
+        == "https://from-file.example"
     )
     clean_env.setenv("OPENPROJECT_URL", "https://from-env.example")
     assert (
-        load_settings(_env_file=env_file).openproject_url == "https://from-env.example"
+        load_settings(Settings, env_file=env_file).openproject_url
+        == "https://from-env.example"
     )
 
 
 def test_missing_settings_name_the_variables(clean_env):
     with pytest.raises(ConfigurationError) as exc:
-        load_settings(_env_file=None)
+        load_settings(Settings, env_file=None)
     message = str(exc.value)
     assert "OPENPROJECT_URL (missing)" in message
     assert "OPENPROJECT_API_KEY (missing)" in message
@@ -66,7 +86,7 @@ def test_invalid_values_are_rejected_without_leaking_the_key(clean_env, url, key
     clean_env.setenv("OPENPROJECT_URL", url)
     clean_env.setenv("OPENPROJECT_API_KEY", key)
     with pytest.raises(ConfigurationError) as exc:
-        load_settings(_env_file=None)
+        load_settings(Settings, env_file=None)
     assert "OPENPROJECT_" in str(exc.value)
 
 
@@ -110,9 +130,7 @@ def test_set_client_injects(monkeypatch):
 
 async def test_startup_fails_fast_on_missing_configuration(monkeypatch):
     def missing():
-        raise ConfigurationError(
-            "OpenProject MCP server is not configured: OPENPROJECT_URL (missing)"
-        )
+        raise ConfigurationError("invalid settings: OPENPROJECT_URL (missing)")
 
     monkeypatch.setattr(server, "_client", None)
     monkeypatch.setattr(server, "get_settings", missing)
@@ -149,3 +167,352 @@ async def test_every_in_process_session_runs_the_startup(monkeypatch):
         async with Client(server.mcp) as mcp_client:
             await mcp_client.list_tools()
             assert isinstance(server._client, OpenProjectClient)
+
+
+def test_importing_the_server_builds_no_server(tmp_path):
+    """The entry point is built on first use: importing the module reads no
+    settings and builds nothing (op-mcp builds a server of its own)."""
+    root = Path(__file__).resolve().parent.parent
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import openproject_mcp.server as s; print('mcp' in vars(s))",
+        ],
+        cwd=tmp_path,
+        env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(root)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().endswith("False")
+
+
+def test_the_entry_point_is_built_once():
+    assert server.mcp is server.mcp
+    with pytest.raises(AttributeError):
+        server.no_such_attribute  # noqa: B018
+
+
+def _environment_reads(tree: ast.AST) -> list[int]:
+    """Lines that read the environment: os.getenv(...), os.environ."""
+    lines = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr in ("getenv", "environ")
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "os"
+        ):
+            lines.append(node.lineno)
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module == "os"
+            and {a.name for a in node.names} & {"getenv", "environ"}
+        ):
+            lines.append(node.lineno)
+    return lines
+
+
+def test_only_the_settings_module_reads_the_environment():
+    """One model, read once (#279): every setting is a field of the settings
+    model, and nothing else in openproject_mcp reads os.environ."""
+    package = Path(__file__).resolve().parent.parent / "openproject_mcp"
+    found = {
+        str(path.relative_to(package)): lines
+        for path in package.rglob("*.py")
+        if path.name != "settings.py"
+        and (lines := _environment_reads(ast.parse(path.read_text(encoding="utf-8"))))
+    }
+    assert found == {}
+
+
+def test_the_settings_are_read_once_per_run(monkeypatch, tmp_path):
+    from openproject_mcp import cli
+    from openproject_mcp import settings as settings_module
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPENPROJECT_URL", "https://op.example")
+    monkeypatch.setenv("OPENPROJECT_API_KEY", "k")
+    reads = []
+    load = settings_module.load_settings
+
+    def counting(*args, **kwargs):
+        reads.append(args)
+        return load(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "load_settings", counting)
+    monkeypatch.setattr(settings_module, "load_settings", counting)
+    monkeypatch.setattr(server, "load_settings", counting)
+    built = server.create_server
+
+    def create_server(*args, **kwargs):
+        app = built(*args, **kwargs)
+        monkeypatch.setattr(app, "run", lambda **options: None)
+        return app
+
+    monkeypatch.setattr(server, "create_server", create_server)
+    assert cli.main([]) == 0
+    assert reads == [(Settings,)]
+
+
+def test_a_server_part_alone_needs_no_openproject_settings(clean_env):
+    assert load_settings(ServerSettings, env_file=None).log_level == "INFO"
+
+
+def test_keys_never_show_in_the_settings_repr(clean_env, monkeypatch):
+    monkeypatch.setenv("MCP_API_KEYS", "very-secret-key:Alice")
+    loaded = load_settings(ServerSettings, env_file=None)
+    assert loaded.api_keys == {"very-secret-key": "Alice"}
+    assert "very-secret-key" not in repr(loaded) and "very-secret-key" not in str(
+        loaded
+    )
+
+
+@pytest.mark.parametrize(
+    "value,level",
+    [
+        ("debug", "DEBUG"),
+        (" Info ", "INFO"),
+        ("warn", "WARN"),
+        ("critical", "CRITICAL"),
+        ("", "INFO"),
+    ],
+)
+def test_log_level_in_any_case(clean_env, value, level):
+    clean_env.setenv("LOG_LEVEL", value)
+    assert load_settings(ServerSettings, env_file=None).log_level == level
+
+
+@pytest.mark.parametrize("value", ["verbose", "10", "warning!"])
+def test_an_unknown_log_level_is_one_line_without_the_value(clean_env, value):
+    clean_env.setenv("LOG_LEVEL", value)
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(ServerSettings, env_file=None)
+    message = str(caught.value)
+    assert message.startswith("invalid settings: LOG_LEVEL (must be one of DEBUG,")
+    assert value not in message
+
+
+def test_a_settings_file_that_is_not_utf8_is_one_line(clean_env, tmp_path):
+    env_file = tmp_path / "latin1.env"
+    env_file.write_bytes("OPENPROJECT_API_KEY=cl\xe9-secr\xe8te\n".encode("latin-1"))
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(Settings, env_file=env_file)
+    assert str(caught.value) == f"the settings file {env_file} is not UTF-8 text"
+
+
+def test_a_settings_file_that_is_not_utf8_stops_op_mcp_in_one_line(
+    clean_env, tmp_path, monkeypatch
+):
+    from openproject_mcp import cli
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "latin1.env").write_bytes(b"LOG_LEVEL=d\xe9bug\n")
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--env-file", "latin1.env"])
+    assert str(caught.value) == "op-mcp: the settings file latin1.env is not UTF-8 text"
+
+
+@pytest.mark.parametrize(
+    "variables,host,port,expected",
+    [
+        ({}, None, None, ("0.0.0.0", 8000)),
+        ({"MCP_HTTP_HOST": "", "MCP_HTTP_PORT": ""}, None, None, ("", 8000)),
+        ({"MCP_HTTP_HOST": "::", "MCP_HTTP_PORT": " 9000 "}, None, None, ("::", 9000)),
+        ({"MCP_HTTP_PORT": "0"}, None, None, ("0.0.0.0", 0)),
+        ({"MCP_HTTP_HOST": "10.0.0.5", "MCP_HTTP_PORT": "9000"}, "", 0, ("", 0)),
+        ({}, "127.0.0.1", 65535, ("127.0.0.1", 65535)),
+    ],
+)
+def test_the_http_address(clean_env, variables, host, port, expected):
+    """The flags win when given (None: not given), "" and 0 included."""
+    for name, value in variables.items():
+        clean_env.setenv(name, value)
+    loaded = load_settings(
+        ServerSettings, env_file=None, mcp_http_host=host, mcp_http_port=port
+    )
+    assert (loaded.mcp_http_host, loaded.mcp_http_port) == expected
+
+
+def test_a_flag_is_named_in_the_error(clean_env):
+    clean_env.setenv("MCP_HTTP_PORT", "abc")
+    labels = {"mcp_http_port": "--port", "mcp_http_host": "--host"}
+    with pytest.raises(ConfigurationError, match=r"^invalid settings: --port \("):
+        load_settings(ServerSettings, env_file=None, labels=labels, mcp_http_port=-1)
+    with pytest.raises(
+        ConfigurationError, match=r"^invalid settings: MCP_HTTP_PORT \("
+    ):
+        load_settings(ServerSettings, env_file=None, labels=labels)
+
+
+@pytest.mark.parametrize(
+    "value,hosts",
+    [
+        ("", ()),
+        (" , ", ()),
+        (
+            "mcp.example.com, *.corp.lan,10.0.0.5,[fd00::5],fd00::6,*,",
+            ("mcp.example.com", "*.corp.lan", "10.0.0.5", "[fd00::5]", "fd00::6", "*"),
+        ),
+    ],
+)
+def test_allowed_hosts_are_a_comma_list(clean_env, value, hosts):
+    clean_env.setenv("MCP_ALLOWED_HOSTS", value)
+    assert load_settings(ServerSettings, env_file=None).mcp_allowed_hosts == hosts
+
+
+@pytest.mark.parametrize(
+    "value,reason",
+    [
+        ("https://x", "entry 1: list the host name only"),
+        ("ok.example,x/y", "entry 2: list the host name only"),
+        ("x:8443", "entry 1: list the name only, without a port"),
+        ("[::1]:8000", "entry 1: list the name only, without a port"),
+        ("x y", "entry 1 is not a host name"),
+        ("mcp*", "entry 1 is not a host name"),
+        ("*example.com", "entry 1 is not a host name"),
+        ("mcp.example.com*", "entry 1 is not a host name"),
+        ("*.", "entry 1 is not a host name"),
+        ("a.*.example.com", "entry 1 is not a host name"),
+        ("*.*.example.com", "entry 1 is not a host name"),
+        ("ok.example,foo.*.example", "entry 2 is not a host name"),
+    ],
+)
+def test_allowed_hosts_refused(clean_env, value, reason):
+    """'*' only alone or as a leading '*.': fastmcp matches with fnmatch, so
+    'mcp*' would match mcp.example.com.attacker.net."""
+    clean_env.setenv("MCP_ALLOWED_HOSTS", value)
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(ServerSettings, env_file=None)
+    assert str(caught.value).startswith(
+        f"invalid settings: MCP_ALLOWED_HOSTS ({reason}"
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "openproject_url",
+        "Openproject_Url",
+        "log_level",
+        "mcp_api_keys",
+        "mcp_http_port",
+        "op_mcp_files_dir",
+    ],
+)
+@pytest.mark.skipif(sys.platform == "win32", reason="case-insensitive environment")
+def test_names_are_matched_exactly(clean_env, tmp_path, name):
+    """Lower- or mixed-case spellings are not op-mcp's settings, in the
+    environment or the file (#279)."""
+    clean_env.setenv(name, "junk value")
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"{name.lower()}=junk value\n")
+    loaded = load_settings(ServerSettings, env_file=env_file)
+    assert loaded == ServerSettings(_env_file=None)
+
+
+@pytest.mark.parametrize("value,expected", [("1", True), ("0", False), ("", False)])
+def test_allow_unauthenticated_is_1_or_0(clean_env, value, expected):
+    clean_env.setenv("MCP_ALLOW_UNAUTHENTICATED", value)
+    loaded = load_settings(ServerSettings, env_file=None)
+    assert loaded.mcp_allow_unauthenticated is expected
+
+
+def test_no_secret_reaches_an_error(clean_env):
+    """Neither a client key nor the OpenProject key is ever in the message."""
+    clean_env.setenv("MCP_API_KEYS", "k1-secret:Alice,stray-secret-key")
+    clean_env.setenv("OPENPROJECT_URL", "op-secret-url")
+    clean_env.setenv("OPENPROJECT_API_KEY", "  ")
+    clean_env.setenv("OPENPROJECT_PROXY", "http://user:proxy-secret@:x")
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(Settings, env_file=None)
+    message = str(caught.value)
+    for secret in ("k1-secret", "stray-secret-key", "op-secret-url", "proxy-secret"):
+        assert secret not in message
+    assert "MCP_API_KEYS (entry 2 is not key:Name)" in message
+    assert "OPENPROJECT_API_KEY (must not be empty)" in message
+    assert "OPENPROJECT_PROXY (must be" in message
+
+
+def test_a_proxy_password_is_neither_logged_nor_shown(clean_env, caplog):
+    """OPENPROJECT_PROXY may carry credentials: the logs and repr show the
+    proxy without them."""
+    from openproject_mcp.server import create_client
+
+    clean_env.setenv("OPENPROJECT_URL", "https://op.example.com")
+    clean_env.setenv("OPENPROJECT_API_KEY", "op-key")
+    clean_env.setenv("OPENPROJECT_PROXY", "http://alice:pr0xy-pass@192.0.2.5:3128")
+    loaded = load_settings(Settings, env_file=None)
+    assert "pr0xy-pass" not in repr(loaded)
+    with caplog.at_level(logging.INFO):
+        client = create_client(loaded)
+    assert client.proxy == "http://alice:pr0xy-pass@192.0.2.5:3128"
+    assert "(proxy: http://192.0.2.5:3128)" in caplog.text
+    assert "Using proxy: http://192.0.2.5:3128" in caplog.text
+    assert "pr0xy-pass" not in caplog.text and "alice" not in caplog.text
+
+
+def test_the_files_dir_is_resolved_at_start_up(clean_env, tmp_path, monkeypatch):
+    (tmp_path / "files").mkdir()
+    monkeypatch.chdir(tmp_path)
+    clean_env.setenv("OP_MCP_FILES_DIR", " files ")
+    loaded = load_settings(ServerSettings, env_file=None)
+    assert loaded.op_mcp_files_dir == (tmp_path / "files").resolve()
+    clean_env.setenv("OP_MCP_FILES_DIR", "")
+    assert load_settings(ServerSettings, env_file=None).op_mcp_files_dir is None
+
+
+def test_the_warning_names_other_variables_never_values(tmp_path, caplog):
+    """The settings file sets op-mcp's settings only (#279): what else it
+    holds is named, any other line only counted. A key pasted on a line of
+    its own would otherwise be logged as a name: a hex key reads as a name
+    without a value, a padded base64 key as a name with the value "="."""
+    from openproject_mcp.settings import warn_about_other_variables
+
+    pasted = (
+        "9f8e7d6c5b4a-pasted-api-token",
+        "abcdef0123456789abcdef0123456789",
+        "abcDEFghi==",
+        "QmFzZTY0VG9rZW4=",
+        "ABCDEF0123==",
+        "FEDCBA9876543210",
+    )
+    env_file = tmp_path / "op-mcp.env"
+    env_file.write_text(
+        "OPENPROJECT_URL=https://op.example\n"
+        + "".join(f"{line}\n" for line in pasted)
+        + 'export SSL_CERT_FILE="/etc/ssl/corp-ca.pem"\n'
+        "openproject_api_key=lower-case-secret\n"
+        "FASTMCP_CHECK_FOR_UPDATES=off\n"
+        "EMPTY_ONE=\n"
+    )
+    with caplog.at_level(logging.WARNING, logger="openproject_mcp.settings"):
+        warn_about_other_variables(env_file)
+    assert (
+        "op-mcp doesn't read EMPTY_ONE, FASTMCP_CHECK_FOR_UPDATES, SSL_CERT_FILE, "
+        f"openproject_api_key in {env_file}" in caplog.text
+    )
+    assert (
+        f"{len(pasted)} line(s) in {env_file} are not NAME=value with an "
+        "upper-case NAME" in caplog.text
+    )
+    for secret in ("corp-ca.pem", "lower-case-secret", "off\n"):
+        assert secret not in caplog.text
+    for line in pasted:
+        assert line.rstrip("=")[:10] not in caplog.text
+
+
+def test_the_warning_leaves_fastmcp_names_to_fastmcp_in_its_env_file(
+    tmp_path, monkeypatch, caplog
+):
+    """FastMCP reads FASTMCP_* from .env in the current directory itself."""
+    from openproject_mcp.settings import warn_about_other_variables
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("FASTMCP_CHECK_FOR_UPDATES=off\nLOG_LEVEL=INFO\n")
+    with caplog.at_level(logging.WARNING, logger="openproject_mcp.settings"):
+        warn_about_other_variables(Path(".env"))
+        warn_about_other_variables(None)
+    assert caplog.text == ""

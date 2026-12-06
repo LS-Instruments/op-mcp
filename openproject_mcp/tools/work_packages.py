@@ -1355,6 +1355,28 @@ def _describe_error(error: dict[str, Any]) -> list[str]:
     return [f"{message} (attribute: {attribute})" if attribute else message]
 
 
+# Where an allowed value carries its name when not in "name", by its _type,
+# on OpenProject 15-18 (#356).
+_ALLOWED_VALUE_NAME_KEYS = {
+    "CustomOption": "value",  # list custom fields
+    "WorkPackage": "subject",  # parent candidates
+    "Budget": "subject",
+    "HierarchyItem": "label",  # hierarchy and weighted item list custom fields
+}
+
+
+def _allowed_value_name(value: Mapping[str, Any]) -> str | None:
+    """The name of an allowed value, or None if it has none.
+
+    A resource carries it in the property its _type names (``name`` for every
+    other kind: users, groups, placeholder users, projects, versions, statuses,
+    types, priorities, categories, sprints...); a link carries it as its title.
+    """
+    key = _ALLOWED_VALUE_NAME_KEYS.get(str(value.get("_type")), "name")
+    name = value.get(key) or value.get("title")
+    return str(name) if name else None
+
+
 async def _allowed_values(
     client: Any, field_schema: dict[str, Any]
 ) -> tuple[list[tuple[str, str]], int] | None:
@@ -1362,23 +1384,21 @@ async def _allowed_values(
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
         return [
-            (str(v.get("id", "")), v.get("name") or v.get("title") or "?")
-            for v in embedded
+            (str(v.get("id", "")), _allowed_value_name(v) or "?") for v in embedded
         ], len(embedded)
 
     linked = (field_schema.get("_links") or {}).get("allowedValues")
     if isinstance(linked, list):
-        return [(_href_id(v.get("href")), v.get("title") or "?") for v in linked], len(
-            linked
-        )
+        return [
+            (_href_id(v.get("href")), _allowed_value_name(v) or "?") for v in linked
+        ], len(linked)
     if isinstance(linked, dict) and linked.get("href"):
         href = linked["href"]
         href += ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
         collection = await client.get_by_href(href)
         elements = (collection.get("_embedded") or {}).get("elements") or []
         values = [
-            (str(v.get("id", "")), v.get("name") or v.get("title") or "?")
-            for v in elements
+            (str(v.get("id", "")), _allowed_value_name(v) or "?") for v in elements
         ]
         return values, collection.get("total", len(values))
 
@@ -1708,8 +1728,14 @@ async def add_work_package_comment(
         Field(
             description="Post it as an internal comment, visible only to users "
             "allowed to see internal comments (default false: visible to "
-            "everyone who can see the work package). OpenProject may reject "
-            "it where internal comments are not enabled",
+            "everyone who can see the work package). The call fails, and "
+            "nothing is posted, where op-mcp can tell OpenProject is older "
+            "than 16.1, which would store it publicly (from its version or API "
+            "spec; if neither can be read, the comment is posted and the "
+            "answer says if it was stored publicly), and where OpenProject "
+            "refuses it (it needs its Enterprise plan, the permission to add "
+            "internal comments in the project and, from 17.1, internal "
+            "comments enabled in the project)",
         ),
     ] = False,
     client: OpenProjectClient = CLIENT,
@@ -1720,7 +1746,9 @@ async def add_work_package_comment(
     Args:
         work_package_id: ID of the work package to comment on
         comment: Comment text (markdown)
-        internal: Post it as an internal comment (default: False)
+        internal: Post it as an internal comment (default: False); fails
+            where OpenProject can't store one, or reports that it was posted
+            publicly
 
     Returns:
         Success message with the created comment details
@@ -1732,6 +1760,10 @@ async def add_work_package_comment(
             "comment": "## Progress\\n\\n- Migration done\\n- API integration started"
         }
     """
+    if internal:
+        # Before 16.1 OpenProject ignores "internal" and posts the comment
+        # for everyone to see (#349): refuse first where that is known.
+        await compat.require_internal_comments(client)
     wp_id = await work_package_refs.resolve(client, work_package_id)
     result = await client.add_work_package_comment(
         work_package_id=wp_id, comment=comment, internal=internal
@@ -1740,10 +1772,20 @@ async def add_work_package_comment(
     activity_id = result.get("id", "N/A")
     comment_data = result.get("comment", {})
     comment_raw = comment_data.get("raw", comment)
+    # What OpenProject stored, never the argument: an older server whose
+    # version and spec couldn't be read answers without "internal".
+    stored_internal = result.get("internal") is True
 
     text = format_success(f"Comment added to work package #{wp_id} successfully!\n\n")
+    if internal and not stored_internal:
+        text += (
+            "⚠️ The comment was posted publicly: OpenProject didn't store it "
+            "as internal (internal comments need OpenProject "
+            f"{'.'.join(map(str, compat.INTERNAL_COMMENTS))} or later), so "
+            "everyone who can see the work package can read it.\n\n"
+        )
     text += f"**Activity ID**: {activity_id}\n"
-    text += f"**Internal**: {'Yes' if internal else 'No'}\n"
+    text += f"**Internal**: {'Yes' if stored_internal else 'No'}\n"
     text += (
         f"**Comment**: {comment_raw[:200]}{'...' if len(comment_raw) > 200 else ''}\n"
     )

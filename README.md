@@ -119,7 +119,7 @@ OPENPROJECT_API_KEY=your-api-key-here
 
 | Variable | Required | Description | Example |
 |----------|----------|-------------|---------|
-| `OPENPROJECT_URL` | Yes | Your OpenProject instance URL | `https://mycompany.openproject.com` |
+| `OPENPROJECT_URL` | Yes | Your OpenProject address. An address copied from the browser works: `https://` is added when it has no scheme, and it is cut before an OpenProject page (see [the address](#the-openproject-address)) | `https://mycompany.openproject.com` |
 | `OPENPROJECT_API_KEY` | Yes | API key from your OpenProject user profile | `8169846b42461e6e...` |
 | `OPENPROJECT_PROXY` | No | HTTP proxy, as `http://host[:port]` or `https://host[:port]` (credentials allowed: `http://user:password@host:port`); empty: none | `http://proxy.company.com:8080` |
 | `LOG_LEVEL` | No | Logging level: DEBUG, INFO, WARNING, ERROR or CRITICAL, in any case (empty: INFO) | `INFO` |
@@ -130,6 +130,16 @@ OPENPROJECT_API_KEY=your-api-key-here
 | `OP_MCP_FILES_DIR` | No | The one directory the attachment tools may read from and write to when the server is reached over HTTP (see below); also confines them over stdio when set. It must exist when the server starts; a relative path is relative to the directory it starts in | `/srv/op-mcp/files` |
 
 Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. The file sets op-mcp's settings only: it is not copied into the process environment, so variables for other programs (`SSL_CERT_FILE` for a company CA, `FORWARDED_ALLOW_IPS` for uvicorn) go in the environment; op-mcp logs a warning naming any such variable it finds in the file, never its value (a line that isn't an upper-case `NAME=value` is only counted: it may be a pasted key). (FastMCP reads its own `FASTMCP_*` settings from `.env` in the current directory itself, not from `--env-file`.) Names are matched exactly, in upper case (`openproject_url` is not `OPENPROJECT_URL`). Every setting is checked when the server starts, whatever the transport: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing, or a setting is invalid, the server stops right away with one line naming each variable (`op-mcp: invalid settings: …`), never its value. The API key is never written to logs or error messages.
+
+### The OpenProject address
+
+op-mcp reads `OPENPROJECT_URL` as users paste it, whichever way it is set (the environment, a settings file, the extension's or the plugin's address field):
+
+- without a scheme, it adds `https://` (`openproject.example.com` → `https://openproject.example.com`);
+- it cuts the address at the first OpenProject page in its path, `projects`, `work_packages`, `my`, `admin` or `api` (`https://openproject.example.com/projects/demo/work_packages/42` → `https://openproject.example.com`), and drops a query, a fragment and trailing slashes;
+- it keeps any other path, for an OpenProject installed under a sub-path (`https://example.com/openproject`).
+
+An OpenProject installed under a sub-path named like one of those pages (`https://example.com/projects`) is therefore cut too, and can't be used. At start-up op-mcp logs the address it uses, and why it differs from the one set (a cut is logged as a warning); it never logs the token. An address with another scheme (`ftp://`), without a host, or with an invalid port stops the server, like any invalid setting.
 
 ### Getting an API Key
 
@@ -217,9 +227,38 @@ The settings file (`--env-file`, or `.env`) now sets op-mcp's settings only (#27
 
 The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](https://github.com/LS-Instruments/op-mcp/blob/main/CONTRIBUTING.md#code-layout) describes its layout.
 
+### Claude Desktop and Cowork
+
+From op-mcp 2.0.0, each release comes with a **Claude Desktop extension**, `op-mcp.mcpb`: Desktop installs and starts the server itself, asks for the address and the token in a dialog, and keeps the token in the system's credential store. Cowork sessions use it too. It needs no config file, and no Python or uv of your own.
+
+1. Download [`op-mcp.mcpb`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/op-mcp.mcpb) from the latest release.
+2. Open it with Claude Desktop: double-click it, or drag it into the window of Desktop's Extensions settings.
+3. Fill in the two fields:
+   - **OpenProject address**: copy it from your browser's address bar while OpenProject is open. Only its start is used (see [the address](#the-openproject-address)).
+   - **OpenProject API token**: your personal [API token](#getting-an-api-key), created at `<your OpenProject address>/my/access_tokens`.
+4. Check that the extension is switched on. Its tools are named `mcp__op-mcp__<tool>`.
+
+The first start downloads Python and op-mcp's packages, so it takes a while and needs access to PyPI and GitHub. The packages are the versions the release was built and tested with, the same as in the Docker image and the Claude Code plugin.
+
+- **Remove a manual `openproject` entry** from `claude_desktop_config.json` (see [below](#connecting-an-mcp-client-claude-code-claude-desktop)) if you added one before, or every tool appears twice.
+- **Installing uv is recommended**, not required ([Installation](#installation)). Desktop uses a uv it finds on your computer; without one, it downloads its own, older uv, which installs Python 3.14.0 rather than the latest 3.14 release with its security fixes.
+- **Intel Macs** aren't supported: the first start fails building cryptography (see [Troubleshooting](#starting-the-server-from-an-mcp-client)).
+- **A wrong token or address** shows at the first tool call: a wrong token as `Access denied`, with a hint that names the extension's "OpenProject API token" setting, a wrong address as a connection error (`test_connection` checks both). Change them in the extension's settings, where Desktop lists it.
+- **To update**, download the new `op-mcp.mcpb` and open it the same way; Desktop doesn't update an extension installed from a file. Then check its settings. Only the latest release gets fixes ([docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md#the-claude-desktop-extension)).
+- **Organisations** (Team and Enterprise): an Owner can upload a bundle with the organisation's OpenProject address filled in, so members enter only their token, under Organization settings → Connectors. [docs/skill-overlays.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/skill-overlays.md#a-desktop-extension-with-your-address) says how to build it. Where the organisation turned on the extension allowlist, members can't install a file themselves: they use the organisation's extension, or the manual configuration.
+- **To check the file** was built by this repository's release workflow, from `main`: `gh attestation verify op-mcp.mcpb -R LS-Instruments/op-mcp --signer-workflow LS-Instruments/op-mcp/.github/workflows/release.yml --source-ref refs/heads/main` (for a release candidate, `--source-ref refs/tags/v<version>`). The extension isn't signed: Desktop's signature check doesn't work yet, so it shows as unsigned.
+- **The skill** isn't part of the extension: see [Claude plugin and skill](#claude-plugin-and-skill).
+
+**Configure op-mcp by hand instead** (the `claude_desktop_config.json` entry [below](#connecting-an-mcp-client-claude-code-claude-desktop)):
+
+- on **Linux**, where Desktop is a beta and the extension isn't offered yet;
+- in **third-party deployments** of Desktop (Amazon Bedrock, Google Vertex AI, Microsoft Foundry), which can't install extension files;
+- in organisations with the **extension allowlist** that don't provide the extension;
+- as the **fallback** when the extension won't install or start. On Windows, if it fails only with a Desktop installed as an MSIX package (for example from the Microsoft Store), the cause may be in Desktop: use the manual configuration and look for an [open issue](https://github.com/LS-Instruments/op-mcp/issues) about it.
+
 ### Connecting an MCP client (Claude Code, Claude Desktop)
 
-Both run the server from PyPI with pinned Python and op-mcp versions (see [Run it from PyPI](#run-it-from-pypi-recommended)). Each user needs their own [API key](#getting-an-api-key).
+Both run the server from PyPI with pinned Python and op-mcp versions (see [Run it from PyPI](#run-it-from-pypi-recommended)). Each user needs their own [API key](#getting-an-api-key). For Claude Desktop, [the extension](#claude-desktop-and-cowork) is simpler; the manual configuration below is for the cases listed there.
 
 **Claude Code** (CLI or VS Code extension):
 
@@ -243,7 +282,7 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
 
 `your-server` must be one of the server's `MCP_ALLOWED_HOSTS` (or `localhost`); otherwise every request gets 421.
 
-**Claude Desktop** (its Cowork sessions use the same servers): open Settings → Developer → Edit Config. This opens `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json`; macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`; Linux: `~/.config/Claude/claude_desktop_config.json`). Add the `openproject` entry, next to any servers already under `mcpServers`:
+**Claude Desktop, configured by hand** (its Cowork sessions use the same servers; with [the extension](#claude-desktop-and-cowork) installed, don't add this too): open Settings → Developer → Edit Config. This opens `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json`; macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`; Linux: `~/.config/Claude/claude_desktop_config.json`). Add the `openproject` entry, next to any servers already under `mcpServers`:
 
 <!-- x-release-please-start-version -->
 ```json
@@ -459,7 +498,7 @@ Use the `check_permissions` tool to diagnose permission-related issues.
 
 ### Connection Issues
 
-1. **401 Unauthorized**: Check your API key is correct and active
+1. **401 Unauthorized**: Check your API key is correct and active (`OPENPROJECT_API_KEY`, or the extension's "OpenProject API token" setting)
 2. **421 Misdirected Request** from op-mcp's HTTP server: the name in the client's URL is not in the server's `MCP_ALLOWED_HOSTS`; add it, or use one that is. Behind a reverse proxy, it is the `Host` the proxy sends.
 3. **403 Forbidden Origin** from op-mcp's HTTP server: a browser request from a page on another site, or, under `MCP_ALLOWED_HOSTS=*`, on a name that only `*` admits.
 4. **403 Forbidden**: Ensure your user has the necessary permissions
@@ -484,6 +523,7 @@ LOG_LEVEL=DEBUG
 - **`Failed to build cryptography` on an Intel Mac** (asking for Rust or `cargo`): cryptography publishes no ready-made package for Intel Macs, so uv tries to compile it. Intel Macs aren't supported ([#230](https://github.com/LS-Instruments/op-mcp/issues/230)); install a Rust toolchain if you want to try anyway, or run op-mcp from the Docker image.
 - **`Failed to build lupa` (or another package), often with a `UnicodeDecodeError`**: uv picked a Python newer than the supported one (3.14), found no ready-made package for it, and tried to compile one. Add `--python 3.14` before `op-mcp==…`, as in the examples above, and restart the client. Further information: [#207](https://github.com/LS-Instruments/op-mcp/issues/207).
 - **The Claude Code plugin's server doesn't start, and uv says "No solution found" or can't find a version of a dependency**: the plugin pins every dependency at the version its release was tested with, and PyPI no longer serves that version. Update the plugin (see [Claude plugin and skill](#claude-plugin-and-skill)); if the newest release is still affected, [open an issue](https://github.com/LS-Instruments/op-mcp/issues). Until it is fixed, `uvx --python 3.14 op-mcp==…` as in [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) resolves the dependencies afresh.
+- **The Claude Desktop extension's first start fails or times out**: it downloads Python and op-mcp's packages from GitHub and PyPI, which a firewall or proxy may block. Desktop's logs (Settings → Developer → Open Logs Folder) show uv's error. The manual configuration is the fallback (see [Claude Desktop and Cowork](#claude-desktop-and-cowork)).
 - **The client only says "Server disconnected"**: its log shows the server's own error. Claude Desktop: Settings → Developer → Open Logs Folder, file `mcp-server-openproject.log`. Or run the same command and arguments in a terminal.
 
 ### Common Issues

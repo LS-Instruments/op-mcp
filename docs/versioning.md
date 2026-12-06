@@ -200,7 +200,12 @@ on (ADR 0001, decision 4). The interface is:
   `OPENPROJECT_PROXY`, `LOG_LEVEL`, `MCP_API_KEYS`,
   `MCP_ALLOW_UNAUTHENTICATED`, `MCP_ALLOWED_HOSTS`, `MCP_HTTP_HOST`,
   `MCP_HTTP_PORT` and `OP_MCP_FILES_DIR`, with the meanings, defaults and
-  accepted values the README gives. The settings file sets op-mcp's
+  accepted values the README gives. `OPENPROJECT_URL` is read as users
+  paste it (#203): `https://` is added when it has no scheme; it is cut
+  before the first path segment named like an OpenProject page (`projects`,
+  `work_packages`, `my`, `admin`, `api`), and any other path is kept; a
+  query, a fragment and trailing slashes are dropped. op-mcp logs the address
+  it uses at start-up, never the token. The settings file sets op-mcp's
   settings only: it is not copied into the process environment, and a
   warning names any other variable it holds. Every setting is checked when `op-mcp`
   starts, on every transport (`--host` and `--port` too), and when the entry
@@ -283,13 +288,41 @@ the tags of final releases.
 - *Not breaking:* the skill's text, like a tool description; new optional
   settings; a newer server, which arrives with the plugin's version.
 
+## The Claude Desktop extension
+
+From 2.0.0, each release, candidates included, has the Claude Desktop
+extension `op-mcp.mcpb` among its files (ADR 0007): an MCP Bundle that
+Desktop installs and starts with its own uv, pinned to the release's op-mcp
+version and dependencies. The bundle is unsigned and has a GitHub artifact
+attestation.
+
+- *Breaking:* renaming its `name` (`op-mcp`, the key Desktop and an
+  organisation's upload identify it by), its `display_name` (`op-mcp`, part
+  of every tool's name: `mcp__op-mcp__…`), or its settings
+  (`openproject_url`, `openproject_api_key`, the plugin's names); making a
+  new setting required.
+- *Not breaking:* the settings' titles and descriptions; new optional
+  settings; a newer server, which arrives with the extension's version.
+- *The version:* the manifest's `version` is op-mcp's in semver form, `X.Y.Z`,
+  and `X.Y.Z-rc.N` for a release candidate `X.Y.ZrcN`, so that an organisation's
+  "Upload new version" accepts each later release.
+- *Python:* the bundle pins its own: `.python-version` and `requires-python`
+  `>=3.14,<3.15`, op-mcp's one supported Python
+  ([ENGINEERING.md](../ENGINEERING.md#python)). It moves with
+  `.python-version`, in a minor release.
+- *Updates:* Desktop doesn't update an extension installed from a file; users
+  install the newer release's file. As for every channel, only the latest
+  release gets fixes.
+
 ## Dependencies
 
 op-mcp is an application: `uvx`, the Docker image and the plugin each install
 it with its own Python and its own copy of its dependencies, so nobody else's
-code has to agree with its version ranges. The Docker image and the plugin
-install the versions in the release's `uv.lock`; `uvx op-mcp` and `pip`
-resolve the newest versions the ranges allow.
+code has to agree with its version ranges. The Docker image, the plugin and
+the Claude Desktop extension install the versions in the release's `uv.lock`
+(the extension through `constraint-dependencies` written from the plugin's
+pins, and a `uv.lock` of its own checked against the release's); `uvx op-mcp`
+and `pip` resolve the newest versions the ranges allow.
 
 - **Ranges:** `pyproject.toml` declares the packages op-mcp imports, each with
   a floor and a cap on the next major (ADR 0001, decision 7); every cap names
@@ -321,6 +354,9 @@ tag; no alpha, beta or dev releases), for testing in real MCP clients.
   release; the plugin's `release` branch doesn't move, so the plugin gets one
   only from its own marketplace ref (`LS-Instruments/op-mcp@vX.Y.ZrcN`); and
   uv installs one only when the requirement names it (`op-mcp==X.Y.ZrcN`).
+  Its Claude Desktop extension, `op-mcp.mcpb` with the version
+  `X.Y.Z-rc.N`, is attached to its GitHub pre-release only, so
+  `releases/latest/download/op-mcp.mcpb` stays the latest final release's.
 - **What it is:** the `main` commit it was made from, plus its version. A
   final release ships only when `main` has no releasable change since its
   last release candidate's base; otherwise a new candidate comes first.

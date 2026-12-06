@@ -848,9 +848,17 @@ on their own.
    (the plugin's pins against its `uv.lock` too), publishes to PyPI (with
    attestations) and GHCR (linux/amd64 and linux/arm64, with a provenance
    attestation; the amd64 image is checked again right before the push, from
-   the same build), attaches the wheel, the sdist and the skill zip (`openproject-project-management.zip`, for
-   claude.ai) to the release, fast-forwards the `release` branch to the tag,
-   and only then makes the release public. Merge it only after its release
+   the same build), builds the Claude Desktop extension once the version is
+   on PyPI (`scripts/build_bundle.py`, packed by the pinned mcpb CLI in
+   `.github/mcpb/`, checked, started once and attested), attaches the wheel,
+   the sdist, the skill zip (`openproject-project-management.zip`, for
+   claude.ai) and the extension (`op-mcp.mcpb`, the same name for every
+   release) to the release, fast-forwards the `release` branch to the tag,
+   and only then makes the release public. A failure in the extension's
+   jobs leaves the release a draft with the version already on PyPI and
+   GHCR: fix it and re-run them (step 6). The release pull request's dry run
+   builds the extension from the run's own wheel, so it shows a broken one
+   first. Merge it only after its release
    candidate was tested, and only while `main` has no releasable change since
    that candidate's base ("Release candidates", below). Its "Release result"
    checks both, but only as of its last run: nothing re-runs it when a
@@ -948,7 +956,8 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
 - **What it publishes:** the wheel and sdist on PyPI, and the image on GHCR
   under its own version only (`2.1.0rc1`; never `2.1`, `2` or `latest`).
   Its GitHub release is a prerelease, never "Latest", with the wheel, the
-  sdist and the skill zip. The `release` branch doesn't move. So users of
+  sdist, the skill zip and the Claude Desktop extension (`op-mcp.mcpb`,
+  version `2.1.0-rc.1` in its manifest). The `release` branch doesn't move. So users of
   `uvx op-mcp` without a pin, of the `latest` image and of the plugin don't
   get it: uv installs a pre-release only when the requirement names one
   (`op-mcp==2.1.0rc1`) or every version of the package is one; pip also
@@ -1056,12 +1065,22 @@ go to another remote):
      (`/plugin marketplace remove op-mcp`; one marketplace per name), then
      `/plugin marketplace add LS-Instruments/op-mcp@v2.1.0rc1`; add the
      `@release` one back afterwards.
-   - **Claude Desktop:** `"args": ["--python", "3.14", "op-mcp==2.1.0rc1"]`.
+   - **Claude Desktop and Cowork, the extension** (#374), on Windows 11 and
+     macOS: install
+     `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/op-mcp.mcpb`
+     as the README says, with and without a uv of your own, in Chat and in
+     Cowork; check the Python and its patch release it runs (Desktop's log),
+     an update over the last release's extension, a manual entry next to it,
+     the settings' dialog and where they are changed
+     ([docs/manual-testing.md](docs/manual-testing.md)). Remove the
+     extension again before testing the manual configuration.
+   - **Claude Desktop, configured by hand:**
+     `"args": ["--python", "3.14", "op-mcp==2.1.0rc1"]`.
    - **claude.ai:** the image `ghcr.io/ls-instruments/op-mcp:2.1.0rc1`,
      served where claude.ai can reach it, and the skill zip from
      `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/openproject-project-management.zip`.
-   - **The attestation:** as in the README, with
-     `--source-ref refs/tags/v2.1.0rc1`.
+   - **The attestations,** of the image and of the extension: as in the
+     README, with `--source-ref refs/tags/v2.1.0rc1`.
    - **The skill checks,** if the release changes the skill: the agent evals
      and the skill acceptance test, from a checkout of `v2.1.0rc1` ("The
      skill checks", above).

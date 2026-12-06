@@ -223,10 +223,16 @@ How to make common changes:
   unchanged; it never empties a field.
 - **Change a relation's type or direction**: delete it and create a new one.
   `update_work_package_relation` changes only `lag` and `description`.
-- **Move a date in a chain**: moving a predecessor moves its successors and
-  the parents scheduled automatically above them. List every item that
-  moves, parents included, with its dates before → after, and check them in
-  the answer.
+- **Move a date in a chain**: a predecessor's new dates (a later due date
+  included) move its successors and the parents scheduled automatically
+  above them; a successor scheduled manually keeps its dates. Before
+  proposing, walk the chain with `list_work_package_relations`, from the
+  item you change to its successors and on to theirs, and read with
+  `get_work_package` each successor and each parent above the items that
+  move, for its Scheduling mode line: the list tools don't show it. Don't
+  guess the mode or leave it to check after the write. List every item that
+  moves, parents included, with its dates before → after, and each that
+  stays because it is scheduled manually; check them in the answer.
 - **Unpin**: `update_work_package(work_package_id, schedule_manually=false)`
   lets the item follow its predecessors again. It can move to the date they
   allow: say so in the change set, and read its dates in the answer. A work
@@ -248,7 +254,10 @@ everything that will go, item by item:
   name them all, with "no time logged" for each item without time, the
   deleted parent included. Then read with `get_work_package` each surviving
   item at the other end of those relations, and any other whose description
-  may name an item that goes: the list tools show no descriptions. Put an
+  may name an item that goes: the list tools show no descriptions. That
+  read also shows each survivor's scheduling mode: say which survivors keep
+  their dates (one scheduled manually, or one that loses its last
+  predecessor and can switch back to manual) and which may move. Put an
   edit of each description that names an item that goes, and any pins the
   survivors need, in the same change set. When one item that goes follows
   another that goes, delete that relation first with

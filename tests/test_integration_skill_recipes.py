@@ -941,7 +941,8 @@ async def test_change_work(agent, project):
     nothing), emptying fields with clear,
     replacing a relation (as "Load a plan" relates, and with the description
     that lists it, as "Conventions" asks), and moving a date in a chain,
-    whose successors and their phases move while the pinned milestone holds.
+    whose successors and their phases, each read first for its scheduling
+    mode, move while the pinned milestone holds.
     Statuses are resolved as at the "Start of a session (reads)", relations
     read as in "Verify (reads)".
 
@@ -1050,9 +1051,47 @@ async def test_change_work(agent, project):
     assert (await stored_raw(ids["B1"]))["description"]["raw"] == "After: A1."
 
     # Move a date in a chain: A1 a week later moves its successors and their
-    # phases; the pinned milestone stays. A1 is read first (step 1).
+    # phases; the pinned milestone stays. A1 is read first (step 1), then,
+    # before the change set, the chain is walked and each successor and each
+    # parent above the items that move is read: their scheduling mode
+    # decides which move. The list tools don't show it.
+    since = len(agent.calls)
     shown = detail(await agent("get_work_package", work_package_id=ids["A1"]))
     assert (shown.start, shown.due) == ("2027-03-01", "2027-03-03"), shown
+    code_of = {wp_id: code for code, wp_id in ids.items()}
+    successors: list[int] = []
+    queue = [ids["A1"]]
+    while queue:
+        wp_id = queue.pop(0)
+        for rel in relations(
+            await agent("list_work_package_relations", work_package_id=wp_id)
+        ):
+            later = rel.from_id
+            if rel.type == "follows" and rel.to_id == wp_id and later not in successors:
+                successors.append(later)
+                queue.append(later)
+    assert {code_of[s] for s in successors} == {"A2", "B1", "B2", "B3", "MS1"}
+    parents = {shown.parent}
+    manual: dict[str, bool | None] = {}
+    for wp_id in successors:
+        read = detail(await agent("get_work_package", work_package_id=wp_id))
+        manual[code_of[wp_id]] = read.manual
+        if not read.manual and read.parent:
+            parents.add(read.parent)
+    for parent in parents:
+        assert parent is not None
+        read = detail(await agent("get_work_package", work_package_id=parent))
+        manual[code_of[parent]] = read.manual
+    assert manual == {
+        "A2": False,
+        "B1": False,
+        "B2": False,
+        "B3": False,
+        "MS1": True,
+        "A": False,
+        "B": False,
+    }
+    assert agent.writes(since) == []
     answer = await agent(
         "update_work_package",
         work_package_id=ids["A1"],

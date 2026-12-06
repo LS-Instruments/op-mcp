@@ -18,7 +18,10 @@ from openproject_mcp.registry import Area
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import invalid_input
-from openproject_mcp.utils.formatting import format_work_package_list
+from openproject_mcp.utils.formatting import (
+    format_work_package_list,
+    found_work_packages,
+)
 from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
 AREA = Area("sprints", "Sprints and backlog (OpenProject 17.3+)")
@@ -331,7 +334,8 @@ async def list_sprint_work_packages(
 
     text = format_work_package_list(
         work_packages,
-        heading=f"📋 **Sprint #{sprint_id} Work Packages**: {total} work package(s)",
+        heading=f"📋 **Sprint #{sprint_id} Work Packages**: "
+        f"{found_work_packages(total)}",
     )
     if total > len(work_packages):
         text += f"\n📄 Showing first {len(work_packages)} of {total}.\n"
@@ -410,7 +414,7 @@ async def list_backlog_work_packages(
     text = format_work_package_list(
         work_packages,
         heading=f"📥 **Product Backlog — Project #{project_id}**: "
-        f"{total} work package(s)",
+        f"{found_work_packages(total)}",
     )
     if total > len(work_packages):
         text += f"\n📄 Showing first {len(work_packages)} of {total}.\n"

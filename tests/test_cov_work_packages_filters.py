@@ -479,7 +479,9 @@ async def test_offset_is_translated_to_page_number_and_footer(tool_text):
     fake = _Client([_wp(i, f"Task {i}") for i in range(1, 46)])
     result = await tool_text("list_work_packages", fake, offset=20, page_size=10)
     assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(3, 10)]
-    assert "### 📋 #21: Task 21" in result and "#31:" not in result
+    # The header counts the whole result, not the page of 10 (#233).
+    assert result.startswith("✅ Found 45 work package(s):\n\n### 📋 #21: Task 21")
+    assert "#31:" not in result
     assert "Showing 21-30 of 45 total" in result
     assert "Use `offset=30` to see the next page" in result
 

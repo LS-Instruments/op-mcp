@@ -184,11 +184,24 @@ def format_project_list(
     return text
 
 
+def found_work_packages(total: int, at_least: bool = False) -> str:
+    """The count every work package list's header gives: "Found N work
+    package(s)", N the size of the whole result, not of the page shown (#233).
+
+    Args:
+        total: Work packages that match, as OpenProject reports them
+        at_least: ``total`` is a lower bound (not every row was checked)
+    """
+    return f"Found {'at least ' if at_least else ''}{total} work package(s)"
+
+
 def format_work_package_list(
     work_packages: Sequence[Mapping[str, Any]],
     show_days_overdue: bool = False,
     show_days_until: bool = False,
     heading: str | None = None,
+    total: int | None = None,
+    at_least: bool = False,
 ) -> str:
     """Format work package list with embedded data and prominent status display.
 
@@ -199,6 +212,10 @@ def format_work_package_list(
         heading: First line of the list, replacing the default
             "✅ Found N work package(s):", for a tool with a title of its own
             (one header, not two: #194)
+        total: N in the default heading: the size of the whole result, of
+            which work_packages may be one page (#233); default
+            len(work_packages)
+        at_least: ``total`` is a lower bound: "Found at least N"
 
     Returns:
         Formatted markdown string with enhanced status visibility
@@ -207,7 +224,8 @@ def format_work_package_list(
         return "No work packages found."
 
     if heading is None:
-        heading = f"✅ Found {len(work_packages)} work package(s):"
+        count = len(work_packages) if total is None else total
+        heading = f"✅ {found_work_packages(count, at_least)}:"
     text = f"{heading}\n\n"
     for wp in work_packages:
         wp_id = wp.get("id", "N/A")

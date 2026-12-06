@@ -11,6 +11,7 @@ from openproject_mcp.registry import Area
 from openproject_mcp.services import work_package_refs
 from openproject_mcp.utils.formatting import (
     format_work_package_list,
+    found_work_packages,
 )
 from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
@@ -63,7 +64,8 @@ async def list_work_package_children(
 
     text = format_work_package_list(
         children,
-        heading=f"✅ **Children of Work Package #{wp_id}**: {total} work package(s)",
+        heading=f"✅ **Children of Work Package #{wp_id}**: "
+        f"{found_work_packages(total)}",
     )
 
     text += pagination_footer(offset, len(children), total)

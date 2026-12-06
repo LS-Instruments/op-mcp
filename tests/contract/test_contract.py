@@ -123,6 +123,105 @@ def test_work_package_list(version):
     assert "  Progress: not set\n" in text
 
 
+class _WorkPackagesClient:
+    """Answers every work package query with one recorded collection as its
+    first page (and nothing after it), its total raised to ``total``: the
+    server has more than the page."""
+
+    def __init__(self, version, fixture, total=None):
+        self.core_version = load(version, "work_package")["coreVersion"]
+        self.body = json.loads(json.dumps(load(version, fixture)["body"]))
+        self.returned = len(self.body["_embedded"]["elements"])
+        if total is not None:
+            self.body["total"] = total
+
+    async def test_connection(self):
+        return {"coreVersion": self.core_version}
+
+    async def _page(self, offset=1, **kwargs):
+        body = json.loads(json.dumps(self.body))
+        if offset != 1:
+            body["_embedded"]["elements"] = []
+        return normalize_collection(body)
+
+    async def get_work_packages(self, **kwargs):
+        return await self._page(**kwargs)
+
+    async def list_work_package_children(self, **kwargs):
+        return await self._page(**kwargs)
+
+
+WORK_PACKAGE_LISTS = [
+    ("list_work_packages", "work_packages_collection", {}, "✅ "),
+    (
+        "list_work_packages",
+        "work_packages_overdue_collection",
+        {"overdue_only": True},
+        "✅ ",
+    ),
+    (
+        "search_work_packages",
+        "work_packages_search_collection",
+        {"query": "Contract"},
+        "🔍 **Search Results for 'Contract'**: ",
+    ),
+    (
+        "list_work_package_children",
+        "work_package_children_collection",
+        {"work_package_id": 1},
+        "✅ **Children of Work Package #1**: ",
+    ),
+    (
+        "list_sprint_work_packages",
+        "sprint_work_packages_collection",
+        {"sprint_id": 1},
+        "📋 **Sprint #1 Work Packages**: ",
+    ),
+    (
+        "list_backlog_work_packages",
+        "backlog_work_packages_collection",
+        {"project_id": 1},
+        "📥 **Product Backlog — Project #1**: ",
+    ),
+]
+
+
+@pytest.mark.parametrize("total", [None, 60], ids=["one page", "more pages"])
+@pytest.mark.parametrize(
+    "tool, fixture, arguments, title",
+    WORK_PACKAGE_LISTS,
+    ids=[f"{case[0]} {case[1]}" for case in WORK_PACKAGE_LISTS],
+)
+async def test_work_package_list_header_counts_the_whole_result(
+    version, tool_text, tool, fixture, arguments, title, total
+):
+    """Every work package list's header says "Found N work package(s)", N
+    the total OpenProject reports, not the size of the page (#233): a
+    recorded page, with more on the server than the page holds."""
+    client = _WorkPackagesClient(version, fixture, total)
+    shown = client.returned
+    text = await tool_text(tool, client, page_size=shown, **arguments)
+    expected = total or shown
+    assert text.startswith(f"{title}Found {expected} work package(s)"), text
+    assert text.count("Found") == 1, text
+    assert text.count("\n### ") == shown, text
+    if total:
+        assert f"of {total}" in text, text  # the footer: the page is a part
+
+
+async def test_list_work_packages_header_says_at_least_when_not_all_were_checked(
+    version, tool_text
+):
+    """no_parent_only checks the rows itself; when it stops before the end the
+    total is a lower bound, and the header says so (#233)."""
+    client = _WorkPackagesClient(version, "work_packages_collection", total=60)
+    assert client.returned == 1  # a top-level work package
+    text = await tool_text(
+        "list_work_packages", client, no_parent_only=True, page_size=1
+    )
+    assert text.startswith("✅ Found at least 1 work package(s):\n\n### "), text
+
+
 def test_project_list_shows_identifiers(version):
     collection = load(version, "projects_collection")["body"]
     elements = normalize_collection(collection)["_embedded"]["elements"]

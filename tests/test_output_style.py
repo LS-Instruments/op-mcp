@@ -35,6 +35,19 @@ def test_work_package_list_default_heading():
     )
 
 
+@pytest.mark.parametrize(
+    "at_least, heading",
+    [
+        (False, "✅ Found 45 work package(s):"),
+        (True, "✅ Found at least 45 work package(s):"),
+    ],
+)
+def test_work_package_list_default_heading_counts_the_total(at_least, heading):
+    """A page of one from a result of 45: the header gives the 45 (#233)."""
+    text = format_work_package_list(WORK_PACKAGES, total=45, at_least=at_least)
+    assert text.startswith(f"{heading}\n\n### 📋 #7: Seven\n")
+
+
 def test_work_package_list_heading_replaces_the_default():
     text = format_work_package_list(WORK_PACKAGES, heading="**My title**: 1")
     assert text.startswith("**My title**: 1\n\n### 📋 #7: Seven\n")

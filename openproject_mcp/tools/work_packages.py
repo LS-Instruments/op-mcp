@@ -42,6 +42,7 @@ from openproject_mcp.utils.formatting import (
     format_success,
     format_work_package_detail,
     format_work_package_list,
+    found_work_packages,
     is_milestone,
     scheduling_mode,
     version_links,
@@ -434,18 +435,23 @@ async def list_work_packages(
         work_packages = result.get("_embedded", {}).get("elements", [])
         total = result.get("total", len(work_packages))
 
+    # The header counts the whole result, not this page (#233).
     if overdue_only:
         text = format_work_package_list(
             _with_days(work_packages, "_days_overdue", lambda due: (today - due).days),
             show_days_overdue=True,
+            total=total,
+            at_least=at_least,
         )
     elif due_within_days is not None:
         text = format_work_package_list(
             _with_days(work_packages, "_days_until", lambda due: (due - today).days),
             show_days_until=True,
+            total=total,
+            at_least=at_least,
         )
     else:
-        text = format_work_package_list(work_packages)
+        text = format_work_package_list(work_packages, total=total, at_least=at_least)
 
     text += pagination_footer(offset, len(work_packages), total, at_least=at_least)
     if percentage_done_min is not None or percentage_done_max is not None:
@@ -551,7 +557,7 @@ async def search_work_packages(
 
     text = format_work_package_list(
         work_packages,
-        heading=f"🔍 **Search Results for '{query}'**: Found {total} work package(s)",
+        heading=f"🔍 **Search Results for '{query}'**: {found_work_packages(total)}",
     )
 
     text += pagination_footer(offset, len(work_packages), total)

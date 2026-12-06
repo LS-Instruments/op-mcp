@@ -60,9 +60,9 @@ async def test_list_children_single_page(tool_text):
 
     assert fake.calls == [("children", 100, 1, 20)]
     assert text.startswith(
-        "✅ **Children of Work Package #100**: 2 work package(s)\n\n### "
+        "✅ **Children of Work Package #100**: Found 2 work package(s)\n\n### "
     )
-    assert "Found" not in text  # one header, not two (#194)
+    assert text.count("Found") == 1  # one header, not two (#194)
     assert "#101: Calibrate laser module" in text
     assert "#102: Write release notes" in text
     assert "Pagination" not in text

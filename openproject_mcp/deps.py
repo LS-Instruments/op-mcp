@@ -6,13 +6,11 @@ call's credentials (``request_credentials``) from the client factory of the
 server handling it, which its lifespan created (server.py, client_factory.py).
 The parameter stays out of the tool's input schema.
 
-``get_client()`` is the same lookup for code that calls it: inside an MCP
-request it returns that client; outside one (a tool function called directly,
-as most unit tests do), or in a server whose lifespan yields no factory, it
-returns the process-wide client that ``server.set_client`` sets, or creates
-it from the settings. That fallback is the bridge while the tool modules
-still call ``get_client()``; the tests that fake the client by replacing
-``<tool module>.get_client`` keep working.
+``get_client()`` is that lookup, which ``CLIENT`` lends: inside an MCP
+request it returns that client. Outside one, or in a server whose lifespan
+yields no factory (a test's own FastMCP app), it returns the process-wide
+client that ``server.set_client`` sets, or creates it from the settings. No
+tool calls it: a tool takes ``CLIENT``.
 """
 
 from collections.abc import AsyncIterator

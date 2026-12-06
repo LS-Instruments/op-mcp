@@ -20,12 +20,6 @@ import secrets
 import pytest
 
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    list_work_packages,
-    update_work_package,
-)
 from openproject_mcp.utils.formatting import progress_label
 
 pytestmark = pytest.mark.integration
@@ -55,13 +49,15 @@ def _progress(text: str, marker: str) -> dict:
     return shown
 
 
-async def test_percentage_filters_and_unset_progress(openproject_target):
+async def test_percentage_filters_and_unset_progress(openproject_target, op_tool):
     marker = f"pct-filter-{secrets.token_hex(3)}"
     pid, tid = openproject_target.project_id, openproject_target.type_id
     created = []
 
     async def listed(**filters) -> tuple[set, str]:
-        text = await list_work_packages(project_id=pid, page_size=100, **filters)
+        text = await op_tool(
+            "list_work_packages", project_id=pid, page_size=100, **filters
+        )
         return _listed(text, marker), text
 
     try:
@@ -71,14 +67,19 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
             ("half", 50),
             ("most", 90),
         ):
-            text = await create_work_package(
-                project_id=pid, subject=f"{marker} {label}", type_id=tid
+            text = await op_tool(
+                "create_work_package",
+                project_id=pid,
+                subject=f"{marker} {label}",
+                type_id=tid,
             )
             assert "created successfully" in text.lower(), text
             created.append(_wp_id(text))
             if pct is not None:
-                text = await update_work_package(
-                    work_package_id=created[-1], percentage_done=pct
+                text = await op_tool(
+                    "update_work_package",
+                    work_package_id=created[-1],
+                    percentage_done=pct,
                 )
                 assert "updated successfully" in text.lower(), text
 
@@ -123,4 +124,4 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
             assert UNSET_NOTE in text, (filters, text)
     finally:
         for wp_id in created:
-            await delete_work_package(work_package_id=wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)

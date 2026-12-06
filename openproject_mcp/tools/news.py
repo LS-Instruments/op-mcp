@@ -5,7 +5,8 @@ from typing import Annotated, cast
 from pydantic import Field
 
 from openproject_mcp.api.types import Collection, News
-from openproject_mcp.deps import get_client
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.registry import Area
@@ -18,10 +19,7 @@ from openproject_mcp.results.news import (
 )
 from openproject_mcp.services import news as news_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.tool_errors import (
-    invalid_input,
-    tool_error,
-)
+from openproject_mcp.tool_errors import invalid_input
 from openproject_mcp.utils.paging import fetch_window
 
 AREA = Area("news", "News")
@@ -56,28 +54,23 @@ async def list_news(
     page_size: Annotated[
         int, Field(ge=1, description="Number of entries to show")
     ] = 20,
+    client: OpenProjectClient = CLIENT,
 ) -> NewsList:
     """List news entries (project announcements), a page at a time."""
-    try:
-        client = get_client()
+    filters = encode(news_queries.list_filters(project_id))
+    sort_by = news_queries.NEWEST_FIRST if sort_by_created else None
 
-        filters = encode(news_queries.list_filters(project_id))
-        sort_by = news_queries.NEWEST_FIRST if sort_by_created else None
+    # Fetch news
+    result = await fetch_window(
+        lambda page, size: client.get_news(
+            filters=filters, sort_by=sort_by, offset=page, page_size=size
+        ),
+        offset,
+        page_size,
+    )
 
-        # Fetch news
-        result = await fetch_window(
-            lambda page, size: client.get_news(
-                filters=filters, sort_by=sort_by, offset=page, page_size=size
-            ),
-            offset,
-            page_size,
-        )
-
-        # fetch_window keeps the collection's shape: a window of news entries.
-        return news_mapping.news_list(cast(Collection[News], result), offset)
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list news: {str(e)}") from e
+    # fetch_window keeps the collection's shape: a window of news entries.
+    return news_mapping.news_list(cast(Collection[News], result), offset)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -93,6 +86,7 @@ async def create_news(
         Field(description="Short summary shown in news lists", min_length=1),
     ],
     description: Annotated[str, Field(description="Main content (Markdown)")],
+    client: OpenProjectClient = CLIENT,
 ) -> CreatedNews:
     """Publish a news entry (an announcement) in a project.
 
@@ -108,41 +102,30 @@ async def create_news(
             "description": "## Highlights\\n\\n- Faster search\\n- New reports"
         }
     """
-    try:
-        client = get_client()
+    # Prepare data for API
+    data = {
+        "project": project_id,
+        "title": title,
+        "summary": summary,
+        "description": description,
+    }
 
-        # Prepare data for API
-        data = {
-            "project": project_id,
-            "title": title,
-            "summary": summary,
-            "description": description,
-        }
+    # Create news
+    news = await client.create_news(data)
 
-        # Create news
-        news = await client.create_news(data)
-
-        return news_mapping.created_news(news, summary_given=summary)
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to create news: {str(e)}") from e
+    return news_mapping.created_news(news, summary_given=summary)
 
 
-@AREA.tool(annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, failing="get news entry")
 async def get_news(
     news_id: Annotated[int, Field(gt=0, description="News ID (see list_news)")],
+    client: OpenProjectClient = CLIENT,
 ) -> NewsEntry:
     """Get a news entry with its full content."""
-    try:
-        client = get_client()
+    # Fetch news entry
+    news = await client.get_news_item(news_id)
 
-        # Fetch news entry
-        news = await client.get_news_item(news_id)
-
-        return news_mapping.news_entry(news)
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to get news entry: {str(e)}") from e
+    return news_mapping.news_entry(news)
 
 
 @AREA.tool(annotations=None)
@@ -160,36 +143,31 @@ async def update_news(
         str | None,
         Field(description="New content (Markdown); replaces the current one"),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> UpdatedNews:
     """Update a news entry. Omitted parameters stay unchanged; at least one
     is needed.
 
     Needs the "Manage news" permission in the project.
     """
-    try:
-        client = get_client()
+    # Build update data (only include provided fields)
+    data = {}
+    if title is not None:
+        data["title"] = title
+    if summary is not None:
+        data["summary"] = summary
+    if description is not None:
+        data["description"] = description
 
-        # Build update data (only include provided fields)
-        data = {}
-        if title is not None:
-            data["title"] = title
-        if summary is not None:
-            data["summary"] = summary
-        if description is not None:
-            data["description"] = description
+    if not data:
+        raise invalid_input(
+            "No fields provided to update. Please provide at least one field (title, summary, or description)."
+        )
 
-        if not data:
-            raise invalid_input(
-                "No fields provided to update. Please provide at least one field (title, summary, or description)."
-            )
+    # Update news
+    news = await client.update_news(news_id, data)
 
-        # Update news
-        news = await client.update_news(news_id, data)
-
-        return news_mapping.updated_news(news, summary_changed=summary is not None)
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to update news: {str(e)}") from e
+    return news_mapping.updated_news(news, summary_changed=summary is not None)
 
 
 @AREA.tool(annotations=DESTRUCTIVE)
@@ -197,18 +175,13 @@ async def delete_news(
     news_id: Annotated[
         int, Field(gt=0, description="ID of the news entry to delete (see list_news)")
     ],
+    client: OpenProjectClient = CLIENT,
 ) -> DeletedNews:
     """Delete a news entry permanently. This cannot be undone.
 
     Needs the "Manage news" permission in the project.
     """
-    try:
-        client = get_client()
+    # Delete news
+    await client.delete_news(news_id)
 
-        # Delete news
-        await client.delete_news(news_id)
-
-        return DeletedNews(id=news_id)
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to delete news: {str(e)}") from e
+    return DeletedNews(id=news_id)

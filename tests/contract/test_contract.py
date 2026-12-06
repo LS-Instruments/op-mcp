@@ -25,7 +25,6 @@ from openproject_mcp.presentation import render
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.tools import connection, users, work_packages
 from openproject_mcp.utils.formatting import (
     format_news_detail,
     format_news_list,
@@ -122,12 +121,12 @@ def test_membership_principal_kind(version, fixture, kind):
 @pytest.mark.parametrize(
     "tool,client_method,fixture",
     [
-        (work_packages.list_statuses, "get_statuses", "statuses_collection"),
-        (work_packages.list_types, "get_types", "types_collection"),
-        (work_packages.list_priorities, "get_priorities", "priorities_collection"),
+        ("list_statuses", "get_statuses", "statuses_collection"),
+        ("list_types", "get_types", "types_collection"),
+        ("list_priorities", "get_priorities", "priorities_collection"),
     ],
 )
-async def test_reference_data_tools(version, monkeypatch, tool, client_method, fixture):
+async def test_reference_data_tools(version, tool_text, tool, client_method, fixture):
     body = load(version, fixture)["body"]
 
     class _Client:
@@ -138,8 +137,7 @@ async def test_reference_data_tools(version, monkeypatch, tool, client_method, f
 
     fake = _Client()
     setattr(fake, client_method, respond)
-    monkeypatch.setattr(work_packages, "get_client", lambda: fake)
-    text = await tool()
+    text = await tool_text(tool, fake)
     assert not text.startswith("❌"), text
     for element in body["_embedded"]["elements"]:
         assert element["name"] in text
@@ -164,15 +162,14 @@ def synthetic_real_user():
     return json.loads(path.read_text())["body"]
 
 
-async def test_check_permissions_on_the_system_user(version, monkeypatch):
+async def test_check_permissions_on_the_system_user(version, tool_text):
     """The recorded harness key is OpenProject's built-in System user (#236, #249)."""
     me = load(version, "users_me")["body"]
     # Not told apart by type: the System user is a plain "User" on 15-18.
     assert me["_type"] == "User"
     assert me["login"] == ""
 
-    monkeypatch.setattr(connection, "get_client", lambda: _Connected(me))
-    text = await connection.check_permissions()
+    text = await tool_text("check_permissions", _Connected(me))
     assert f"**ID**: {me['id']}\n" in text  # for user_id / assignee_id = "me" (#118)
     assert me["name"] in text
     assert "**Login**: (empty)\n" in text
@@ -180,10 +177,9 @@ async def test_check_permissions_on_the_system_user(version, monkeypatch):
     assert f"\n⚠️ {SYSTEM_USER_NOTE}\n" in text
 
 
-async def test_check_permissions_on_a_real_user(monkeypatch):
+async def test_check_permissions_on_a_real_user(tool_text):
     me = synthetic_real_user()
-    monkeypatch.setattr(connection, "get_client", lambda: _Connected(me))
-    text = await connection.check_permissions()
+    text = await tool_text("check_permissions", _Connected(me))
     assert f"**ID**: {me['id']}\n" in text
     assert f"**Login**: {me['login']}\n" in text
     assert "**Admin**: No" in text
@@ -191,20 +187,18 @@ async def test_check_permissions_on_a_real_user(monkeypatch):
     assert "⚠️" not in text
 
 
-async def test_connection_warns_about_the_system_user(version, monkeypatch):
+async def test_connection_warns_about_the_system_user(version, tool_text):
     me = load(version, "users_me")["body"]
     root = load(version, "root")["body"]
-    monkeypatch.setattr(connection, "get_client", lambda: _Connected(me, root))
-    text = await connection.test_connection()
+    text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
     assert text.endswith(f"\n⚠️ {SYSTEM_USER_NOTE}\n"), text
 
 
-async def test_connection_says_nothing_about_a_real_user(version, monkeypatch):
+async def test_connection_says_nothing_about_a_real_user(version, tool_text):
     root = load(version, "root")["body"]
     client = _Connected(synthetic_real_user(), root)
-    monkeypatch.setattr(connection, "get_client", lambda: client)
-    text = await connection.test_connection()
+    text = await tool_text("test_connection", client)
     assert text.startswith("✅ API connection successful!"), text
     assert "System user" not in text
 
@@ -236,7 +230,7 @@ def test_error_messages_keep_message_identifier_and_attribute(
         assert f"attribute: {attribute}" in message
 
 
-async def test_read_only_percentage_retry_on_the_real_error(version, monkeypatch):
+async def test_read_only_percentage_retry_on_the_real_error(version, tool_text):
     """update_work_package recognises the real 422 and retries without percentage_done."""
     recorded = load(version, "percentage_done_update_status_based")
     wp = load(version, "work_package")["body"]
@@ -255,9 +249,12 @@ async def test_read_only_percentage_retry_on_the_real_error(version, monkeypatch
                 raise error
             return wp
 
-    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.update_work_package(
-        work_package_id=wp["id"], subject="x", percentage_done=50
+    text = await tool_text(
+        "update_work_package",
+        _Client(),
+        work_package_id=wp["id"],
+        subject="x",
+        percentage_done=50,
     )
     assert "updated successfully" in text.lower(), text
     assert "read-only" in text
@@ -272,7 +269,7 @@ def test_work_based_mode_accepts_percentage(version):
 # --- forms, version detection, capabilities --------------------------------------
 
 
-async def test_allowed_values_from_a_real_form(version, monkeypatch):
+async def test_allowed_values_from_a_real_form(version, tool_text):
     wp = load(version, "work_package")["body"]
     form = load(version, "work_package_form")["body"]
 
@@ -286,8 +283,9 @@ async def test_allowed_values_from_a_real_form(version, monkeypatch):
         async def get_by_href(self, href):
             return {"total": 0, "_embedded": {"elements": []}}
 
-    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.get_work_package_allowed_values(work_package_id=wp["id"])
+    text = await tool_text(
+        "get_work_package_allowed_values", _Client(), work_package_id=wp["id"]
+    )
     assert not text.startswith("❌"), text
     assert f"**Status** (`status`): {wp['_embedded']['status']['name']}" in text
     assert "Allowed (" in text
@@ -299,7 +297,7 @@ async def test_allowed_values_from_a_real_form(version, monkeypatch):
     ids=["work-based", "status-based"],
 )
 async def test_allowed_values_shows_whether_percentage_done_is_writable(
-    version, monkeypatch, form_fixture, read_only
+    version, tool_text, form_fixture, read_only
 ):
     """The form tells before writing whether % Complete is writable (#6).
 
@@ -318,9 +316,11 @@ async def test_allowed_values_shows_whether_percentage_done_is_writable(
         async def get_work_package_form(self, wp_id, changes, current=None):
             return form
 
-    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.get_work_package_allowed_values(
-        work_package_id=wp["id"], fields="percentageDone"
+    text = await tool_text(
+        "get_work_package_allowed_values",
+        _Client(),
+        work_package_id=wp["id"],
+        fields="percentageDone",
     )
     line = next(row for row in text.splitlines() if "(`percentageDone`)" in row)
     assert line.startswith("**% Complete** (`percentageDone`)"), text
@@ -363,7 +363,7 @@ async def test_capabilities_from_the_real_spec(version):
 # --- roles (#196) ------------------------------------------------------------------
 
 
-async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
+async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
     """The roles filters tell project roles from built-in and global ones."""
     responses = {None: load(version, "roles_collection")}
     for name, filters in (
@@ -378,8 +378,7 @@ async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
         async def get_roles(self, filters=None):
             return normalize_collection(responses[filters]["body"])
 
-    monkeypatch.setattr(users, "get_client", lambda: _Client())
-    text = await users.list_roles()
+    text = await tool_text("list_roles", _Client())
     project, _, others = text.partition("**Other roles**")
 
     assert "- **Member** (ID: " in project

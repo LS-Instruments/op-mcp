@@ -6,9 +6,11 @@ name: Audit
 # - Accepted advisories: .github/accepted-advisories.toml is well formed and
 #   none of its entries has expired;
 # - Python dependencies: pip-audit on the locked runtime dependencies
-#   (uv.lock, as the image and `uv sync` install them) and on a fresh
+#   (uv.lock, as the image and `uv sync` install them), on a fresh
 #   resolution of pyproject.toml's ranges (what `uvx op-mcp` installs today),
-#   failing on any known vulnerability;
+#   and on the plugin's pins (plugins/op-mcp/constraints.txt, the release's
+#   uv.lock, which plugin installs get until the next release, #284), failing
+#   on any known vulnerability;
 # - Image scan: Grype on the image as built here, failing on a High or
 #   Critical vulnerability that has a fix (OS packages and the venv's Python
 #   packages);
@@ -71,6 +73,7 @@ jobs:
         ^\.pre-commit-config\.yaml$
         ^\.github/accepted-advisories\.toml$
         ^scripts/accepted_advisories\.py$
+        ^plugins/op-mcp/constraints\.txt$
 
   accepted:
     name: Accepted advisories
@@ -110,15 +113,35 @@ jobs:
       # pip-audit evaluates their environment markers on this runner, so it
       # audits what Linux (and the image) installs. --strict: a package it
       # can't audit is a failure too.
-      - name: The locked and the fresh dependencies
+      #
+      # The plugin's pins (#284) are what plugin users run until the next
+      # release, which neither of those is once uv.lock moves on. They have
+      # no markers and no hashes, so pip-audit checks each pin as written
+      # (--no-deps), every platform's included: the Windows-only ones too.
+      # op-mcp's own pin is left out: in the release build it isn't on PyPI
+      # yet, and --strict would fail on it. Skipped while they are 1.x's:
+      # 1.1.0's set has fastmcp and diskcache advisories, which 2.0.0 drops
+      # (fastmcp 4), and nobody gets these pins before 2.0.0 (the release
+      # branch is at v1.1.0, whose file pins only op-mcp).
+      - name: The locked and the fresh dependencies, and the plugin's
+        id: sets
         run: |
           python=$(tr -d '[:space:]' < .python-version)
           uv export --frozen --no-dev --no-emit-project --format requirements.txt \
             -o "$RUNNER_TEMP/locked.txt"
           uv pip compile --python "$python" --universal --resolution highest \
             --generate-hashes pyproject.toml -o "$RUNNER_TEMP/fresh.txt"
+          if grep -q '^# Dependencies pinned for op-mcp 1\.' plugins/op-mcp/constraints.txt; then
+            echo "::notice::The plugin's pins are 1.1.0's: audited from 2.0.0 on."
+            echo "plugin=false" >> "$GITHUB_OUTPUT"
+          else
+            grep -v '^op-mcp==' plugins/op-mcp/constraints.txt > "$RUNNER_TEMP/plugin.txt"
+            echo "plugin=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: pip-audit
+        env:
+          PLUGIN: ${{ steps.sets.outputs.plugin }}
         run: |
           mapfile -t accepted < <(uv run --no-project scripts/accepted_advisories.py pip-audit-args)
           status=0
@@ -129,6 +152,13 @@ jobs:
               --desc on --aliases on "${accepted[@]}" || status=1
             echo "::endgroup::"
           done
+          if [ "$PLUGIN" = true ]; then
+            echo "::group::pip-audit: plugin"
+            uv run --frozen --only-group audit pip-audit -r "$RUNNER_TEMP/plugin.txt" \
+              --no-deps --disable-pip --strict --progress-spinner off \
+              --desc on --aliases on "${accepted[@]}" || status=1
+            echo "::endgroup::"
+          fi
           exit "$status"
 
   image:

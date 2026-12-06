@@ -1146,7 +1146,14 @@ this list (and, for the rulesets, the files) should say what they are.
   lists the rulesets and their IDs; then
   `gh api -X PUT repos/LS-Instruments/op-mcp/rulesets/<id> --input .github/rulesets/<file>`
   (or `-X POST repos/LS-Instruments/op-mcp/rulesets --input <file>` for a new
-  one).
+  one). Apply a `main.json` that adds a required check only after the pull
+  request that adds the job reporting it has merged: until then no pull
+  request's CI reports it, and every one of them waits for it. The ruleset
+  doesn't require branches to be up to date, so each open pull request then
+  needs a new CI run (*Update branch*, or merging `main` into it) to report
+  the new check; re-running an old run uses its old workflow file. That
+  includes the release pull request: release-please pushes it with the
+  workflow token, which starts no run.
 - **Actions** (Settings → Actions → General): every action must be pinned by
   a full commit SHA, and the workflow token is read-only by default (each
   workflow and job asks for what it needs in `permissions:`).

@@ -1,6 +1,8 @@
 """The shared mappers: references from HAL links, and the Page of each way
 op-mcp pages a list (ADR 0002, part 4). Network-free."""
 
+from datetime import UTC, datetime, timedelta, timezone
+
 import pytest
 
 from openproject_mcp.mapping import (
@@ -13,6 +15,7 @@ from openproject_mcp.mapping import (
     principal_kind_of_href,
     ref_of_link,
     ref_of_resource,
+    timestamp_of,
 )
 from openproject_mcp.results import Page, Ref
 from openproject_mcp.utils.paging import (
@@ -105,6 +108,34 @@ def test_ref_of_resource():
         id=3, name="New"
     )
     assert ref_of_resource({"id": 3}) == Ref(id=3, name=None)
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        # OpenProject's own form, on every supported major.
+        (
+            "2026-11-30T21:08:11.501Z",
+            datetime(2026, 11, 30, 21, 8, 11, 501000, tzinfo=UTC),
+        ),
+        ("2025-01-01T00:00:00Z", datetime(2025, 1, 1, tzinfo=UTC)),
+        (
+            "2025-12-11T23:59:59.999+01:00",
+            datetime(
+                2025, 12, 11, 23, 59, 59, 999000, tzinfo=timezone(timedelta(hours=1))
+            ),
+        ),
+        # No offset: naive, as datetime.fromisoformat reads it.
+        ("2025-12-11T10:30:45", datetime(2025, 12, 11, 10, 30, 45)),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_timestamp_of(value, expected):
+    result = timestamp_of(value)
+    assert result == expected
+    if result is not None:
+        assert result.utcoffset() == expected.utcoffset()
 
 
 ITEMS = [{"id": i} for i in range(1, 46)]  # 45 items

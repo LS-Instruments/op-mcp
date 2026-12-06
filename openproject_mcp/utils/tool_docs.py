@@ -247,7 +247,10 @@ def render(tools: dict[str, Any] | None = None) -> str:
         "`OpenProject server error:`, `OpenProject error:` or `Internal error:`. "
         "`Invalid input` means the request itself is wrong, so changing the call "
         "can fix it; `Internal error` is a fault of op-mcp, or a response from "
-        "OpenProject that it can't handle. "
+        "OpenProject that it can't handle. After an `Internal error` from a "
+        "tool that writes, check whether the change was made before retrying: "
+        "OpenProject may have applied it, and the message says so when op-mcp "
+        "knows. "
         "Tools marked *experimental* may change or go away in a minor release.",
         "",
         "- [Server instructions](#server-instructions)",

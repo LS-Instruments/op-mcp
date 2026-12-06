@@ -14,7 +14,8 @@ checked (``invalid_input``, ``InvalidArgument``), or a request OpenProject
 refused as invalid (400/422). A fault of op-mcp, or a response from
 OpenProject it can't handle, is "Internal error", whatever exception class it
 is (#275): a stray ``ValueError`` or a result model that can't hold what
-OpenProject sent doesn't blame the caller.
+OpenProject sent doesn't blame the caller. When that happens after
+OpenProject applied a write, the message says so (``after_write``).
 
 Each tool's registration (registry.py) turns whatever its body raises into an
 ``OpError``, before fastmcp logs it; ``ErrorCategories`` does the same for the
@@ -127,6 +128,42 @@ def failure(category: str, message: str) -> OpError:
 def invalid_input(message: str) -> OpError:
     """The request itself is wrong (a bad value, a missing argument)."""
     return failure(INVALID_INPUT, message)
+
+
+def after_write(exc: BaseException, done: str, check: str) -> OpError:
+    """The error for a failure after OpenProject applied a write (#277, Q6).
+
+    OpenProject did what the call asked, but op-mcp couldn't read its answer:
+    a result model that can't hold what came back, a key that is missing.
+    That is op-mcp's fault, "Internal error" like any other (#275); the
+    message says that the write happened and how to see it, so that the
+    caller checks before retrying instead of creating a duplicate or failing
+    on an item it already deleted. A failure of the request itself is not
+    one of these: leave it to the tool's registration (``Area.tool`` in
+    registry.py), which reports it as "Failed to <what the tool does>: ..."
+    with its category (see ``failing=``).
+
+    ``done`` is what OpenProject did ("created news entry #12"); ``check`` is
+    how to see it ("Check it with get_news"), finished by "before retrying.":
+
+        Internal error: OpenProject created news entry #12, but op-mcp
+        couldn't read its answer (title: Field required). Check it with
+        get_news before retrying.
+    """
+    return failure(
+        INTERNAL_ERROR,
+        f"OpenProject {done}, but op-mcp couldn't read its answer "
+        f"({_reason(exc)}). {check} before retrying.",
+    )
+
+
+def _reason(exc: BaseException) -> str:
+    """Why an answer couldn't be read, on one line: each field a result model
+    refused, or the exception's type and text."""
+    if isinstance(exc, PydanticValidationError):
+        return _schema_problems(exc)
+    text = str(exc)
+    return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 
 
 def tool_error(exc: BaseException, message: str | None = None) -> ToolError:

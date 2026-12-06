@@ -273,13 +273,17 @@ async def test_unknown_version_and_spec_post_and_report_what_was_stored(
 @pytest.mark.parametrize("major", [15, 16, 17, 18])
 async def test_a_public_comment_needs_no_check(post_comment, http, major):
     recorded = _recorded(major, "activity_comment_created")
+    poster = f"{BASE}{recorded['body']['_links']['user']['href']}"
     http.post(POST_URL, payload=recorded["body"], status=201)
+    http.get(poster, payload=_recorded(major, "users_me")["body"])
     text = await post_comment(internal=False)
-    assert _requests(http) == [("POST", POST_URL)]
+    # No version or spec check: the post, then the poster's name (#355).
+    assert _requests(http) == [("POST", POST_URL), ("GET", poster)]
     assert _posted(http) == [
         {"comment": {"format": "markdown", "raw": "Contract internal comment"}}
     ]
     assert "**Internal**: No\n" in text
+    assert "**Posted by**: System\n" in text
     assert "posted publicly" not in text
 
 

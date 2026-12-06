@@ -243,6 +243,22 @@ async def test_list_sprints_cut_scan_counts_what_was_scanned(use_client, monkeyp
     assert none.endswith("No sprints found for all projects with status 'in_planning'.")
 
 
+async def test_list_sprints_scan_stopped_early_is_not_the_safety_limit(use_client):
+    """A scan cut short by the server, not the cap, doesn't blame the limit."""
+    use_client(
+        sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 6)],
+        total=8,
+        paged=True,
+    )  # 8 reported, page 2 comes back empty
+    result = await sprints.list_sprints(status="active", page_size=2)
+    assert result.startswith(
+        "⚠️ Only the first 5 of 8 sprints were checked for status 'active' "
+        "(the server returned no more); 5 of them have it.\n\n"
+    )
+    assert "safety limit" not in result
+    assert "Showing 1-2 of at least 5\n" in result
+
+
 async def test_list_sprints_no_match(use_client):
     use_client(sprint_list=[_sprint(1, "Planning one", "in_planning")])
     result = await sprints.list_sprints(project_id=5, status="completed")

@@ -55,6 +55,13 @@ def test_a_wheel_step_needs_nothing_from_pypi(step: str):
     assert not [other for other in PYPI_STEPS if f"steps.{other}." in text]
 
 
+@pytest.mark.parametrize("step", WHEEL_STEPS)
+def test_a_wheel_step_runs_only_on_a_known_python(step: str):
+    """After a failed checkout or setup the "Which Python" step doesn't run,
+    and neither do the wheel steps: no second, noisier error."""
+    assert "steps.python.outcome == 'success'" in _condition(BY_ID[step])
+
+
 @pytest.mark.parametrize("step", ["pr", "pr-plugin"])
 def test_a_wheel_step_runs_only_on_what_it_needs(step: str):
     """After a failure it runs only on a built wheel and a known Python, so a

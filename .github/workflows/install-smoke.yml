@@ -168,7 +168,9 @@ jobs:
       # The failure is still reported: a failed PyPI lookup fails the job, and
       # "Report a failure" below warns about it, or about a failed install.
       - name: Build the wheel
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        if: >-
+          ${{ !cancelled() && github.event_name == 'pull_request'
+          && steps.python.outcome == 'success' }}
         id: wheel
         run: |
           uv build --wheel --out-dir "$RUNNER_TEMP/dist"

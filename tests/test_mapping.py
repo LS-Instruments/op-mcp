@@ -1,12 +1,13 @@
 """The shared mappers: references from HAL links, and the Page of each way
 op-mcp pages a list (ADR 0002, part 4). Network-free."""
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
 from openproject_mcp.mapping import (
     UNDISCLOSED,
+    date_of,
     id_of_href,
     page_of_fetch_all,
     page_of_list,
@@ -15,9 +16,10 @@ from openproject_mcp.mapping import (
     principal_kind_of_href,
     ref_of_link,
     ref_of_resource,
+    sent_link,
     timestamp_of,
 )
-from openproject_mcp.results import Page, Ref
+from openproject_mcp.results import Page, Ref, SentLink
 from openproject_mcp.utils.paging import (
     MatchingWindow,
     fetch_matching_window,
@@ -108,6 +110,32 @@ def test_ref_of_resource():
         id=3, name="New"
     )
     assert ref_of_resource({"id": 3}) == Ref(id=3, name=None)
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [("2026-12-31", date(2026, 12, 31)), ("", None), (None, None)],
+)
+def test_date_of(value, expected):
+    assert date_of(value) == expected
+
+
+def test_sent_link():
+    """A link as sent, for a hidden field (ADR 0004): its title and href as
+    they are, the undisclosed URN and a null href included."""
+    links = {
+        "project": {"href": "/api/v3/projects/3", "title": "Platform"},
+        "hidden": {"href": UNDISCLOSED, "title": "Undisclosed - invisible"},
+        "none": {"href": None},
+    }
+    assert sent_link(links, "project") == SentLink(
+        href="/api/v3/projects/3", title="Platform"
+    )
+    assert sent_link(links, "hidden") == SentLink(
+        href=UNDISCLOSED, title="Undisclosed - invisible"
+    )
+    assert sent_link(links, "none") == SentLink(href=None, title=None)
+    assert sent_link(links, "author") is None
 
 
 @pytest.mark.parametrize(

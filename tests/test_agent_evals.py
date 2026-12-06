@@ -21,6 +21,7 @@ import json
 import re
 import stat
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -525,12 +526,17 @@ def _runner():
     return module
 
 
-def _trace(path: Path, servers: list[str], tools: list[str]) -> Path:
+def _trace(
+    path: Path,
+    servers: list[str],
+    tools: list[str],
+    init_tools: tuple[str, ...] = ("Read", "Skill"),
+) -> Path:
     events = [
         {
             "type": "system",
             "subtype": "init",
-            "tools": ["Read", "Skill"],
+            "tools": list(init_tools),
             "mcp_servers": [{"name": s, "status": "pending"} for s in servers],
         },
         {
@@ -616,6 +622,33 @@ def test_summary_leaves_runs_that_werent_isolated_out(tmp_path):
     assert "skill delta" not in text
     assert "- c1 / server-only: NOT ISOLATED" in text
     assert text.count("NOT ISOLATED: MCP servers") == 2
+
+
+@pytest.mark.parametrize(
+    ("init_tools", "calls"),
+    [
+        (("Read", "Skill", "mcp__other__x"), []),
+        (("Read", "Skill"), ["mcp__other__x"]),
+    ],
+    ids=["listed-only", "called-only"],
+)
+def test_summary_leaves_out_a_run_that_reached_another_mcp_tool(
+    tmp_path, init_tools, calls
+):
+    # The servers are clean: only another server's tool, listed in the init
+    # event or called, makes the run not isolated.
+    runner = _runner()
+    trace = _trace(tmp_path / "e.jsonl", ["plugin:op-mcp:op-test"], calls, init_tools)
+    results = {
+        "with-skill": {"cases": [{"name": "c1", "arms": {"with": [_run(1.0, trace)]}}]}
+    }
+    text, isolated = runner.summarize(results, tmp_path)
+    assert not isolated
+    assert "| c1 | with-skill | invalid | 0 of 1 |" in text
+    assert (
+        "- c1 / with-skill: NOT ISOLATED: MCP servers ['plugin:op-mcp:op-test'], "
+        "other MCP tools ['mcp__other__x']"
+    ) in text
 
 
 def test_the_cost_ceiling_counts_the_judge():
@@ -723,6 +756,10 @@ def test_a_cloud_provider_switch_stops_the_runner(monkeypatch):
         ),
         (
             {"loggedIn": True, "authMethod": "third_party", "apiProvider": "bedrock"},
+            False,
+        ),
+        (
+            {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "bedrock"},
             False,
         ),
         ({"loggedIn": False}, False),
@@ -955,3 +992,43 @@ def test_the_relay_re_renders_the_checks_after_a_read(tmp_path, monkeypatch):
     assert checks_txt.read_text() == (
         "PASS b1-under-a\nPASS rest-unchanged\nPASS read-back\n"
     )
+
+
+def test_the_relay_isolates_op_mcp_from_the_developer_settings(tmp_path, monkeypatch):
+    # op-mcp runs in the checkout: without the empty --env-file it would read
+    # the checkout's .env, and without the clean-up it would inherit the
+    # developer's OPENPROJECT_* (a proxy, say) and the runner's EVAL_*.
+    from agent_evals import proxy
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPENPROJECT_PROXY", "http://proxy.example.test")
+    monkeypatch.setenv("OPENPROJECT_URL", "https://dev.example.test")
+    monkeypatch.setenv("EVAL_X", "1")
+    relay = proxy.Relay.__new__(proxy.Relay)
+    relay.state_dir, relay.repo, relay.uv = tmp_path, tmp_path / "repo", "uv"
+    relay.url = "https://eval.example.test"
+    relay.run_info = {}
+    relay.out_lock = threading.Lock()
+    relay.claim = lambda: {"api_key": "pool-key"}
+    relay.provision = lambda user: None
+    relay.client_to_server = lambda child: None  # would read the test's stdin
+    seen: dict[str, Any] = {}
+
+    class Child:
+        stdout: Any = iter(())
+
+        def wait(self) -> int:
+            return 0
+
+    def popen(command, **kwargs):
+        seen.update(command=command, env=kwargs["env"])
+        return Child()
+
+    monkeypatch.setattr(proxy.subprocess, "Popen", popen)
+    assert relay.run() == 0
+    env_file = tmp_path / "op-mcp.env"
+    assert seen["command"][-2:] == ["--env-file", str(env_file)]
+    assert env_file.read_text() == ""
+    assert {
+        k: v for k, v in seen["env"].items() if k.startswith(("OPENPROJECT_", "EVAL_"))
+    } == {"OPENPROJECT_URL": relay.url, "OPENPROJECT_API_KEY": "pool-key"}

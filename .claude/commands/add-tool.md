@@ -124,12 +124,19 @@ per pull request.
      date in a list and its full precision in a detail, and a value the
      call gave printed from the published field, not echoed. "..." follows
      only a value that was shortened. A list renderer prints all three
-     shared pieces: `pagination_footer(page, noun)`,
+     shared pieces: `pagination_footer(page, noun, say_complete=True)`,
      `truncation_warning(page, noun, hint)`, `notices_block(notices)`; also
-     `yes_no`, `display_value`. Presentation imports only `results`. When
-     an existing tool moves to a model, its Markdown stays byte-identical,
-     so its tests keep passing unchanged, and what it lacks goes in `GAPS`
-     (below).
+     `yes_no`, `display_value`. The footer says when a first page holds the
+     whole list (#368; its wording awaits agreement there) and gives an
+     empty page past the end its total, so a renderer prints "none found"
+     only where the footer is empty (an empty list read from offset 0) and
+     the footer on any other empty page; `list_piece_findings`
+     (`tests/parity.py`) checks both. Presentation imports only `results`.
+     When an existing tool moves to a model, its Markdown stays
+     byte-identical, so its tests keep passing unchanged, and what it lacks
+     goes in `GAPS` (below): it keeps `say_complete`'s default, and its
+     parity text pull request opts in, as news did (#395). A new tool always
+     opts in.
    - **Sample**: add one of each new model to `tests/result_samples.py`
      (`tests/test_result_samples.py` validates it against the tool's listed
      schema and fails for a model without one), with distinctive values

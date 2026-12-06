@@ -1,0 +1,226 @@
+name: Pages
+
+# The landing page, https://ls-instruments.github.io/op-mcp/ (#346).
+#
+# scripts/build_site.py builds it from landing/ and fills in the facts that
+# change per release (version, tools, OpenProject majors, Python). The
+# deployed page takes them from the latest published release, not from main,
+# so it describes what `uvx op-mcp==<version>` installs; the template comes
+# from main. It is deployed:
+#   - on a push to main that changes the page;
+#   - nightly, when the latest release differs from the version on the live
+#     page. The Release workflow publishes a release with the workflow token,
+#     and GitHub starts no workflow for events that token causes, so
+#     `release: published` fires only for a release published by hand;
+#   - by hand (workflow_dispatch).
+# Pages must be set to deploy from GitHub Actions (Settings -> Pages ->
+# Source), a repository setting a maintainer changes.
+#
+# On pull requests that change the page, it is built both ways and checked
+# with Lighthouse (pinned in .github/lighthouse/) against the thresholds in
+# scripts/lighthouse_check.py; the reports are the run's `lighthouse`
+# artifact. Informational: not a required check (.github/rulesets/main.json).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "landing/**"
+      - "scripts/build_site.py"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "landing/**"
+      - "scripts/build_site.py"
+      - "scripts/lighthouse_check.py"
+      - ".github/workflows/pages.yml"
+      - ".github/lighthouse/**"
+  release:
+    types: [published]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time, never cancelled half-way; pull requests on their own.
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SITE_URL: https://ls-instruments.github.io/op-mcp/
+
+jobs:
+  build:
+    name: Build the page
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      deploy: ${{ steps.plan.outputs.deploy }}
+    steps:
+      # The template from main, also for a release (its tag holds an older
+      # template, or none); the whole history and the tags, for the
+      # release's facts.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: ${{ github.event_name == 'release' && 'main' || '' }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # No python-version: uv reads .python-version. No cache in a workflow
+      # that deploys (zizmor: cache-poisoning).
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # A draft release (one whose checks failed) is not "latest".
+      - name: The latest published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected latest release tag: '$tag'"
+            exit 1
+          fi
+          echo "Latest release: $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy?
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          deploy=true
+          if [ "$EVENT" = "pull_request" ]; then
+            deploy=false
+          elif [ "$EVENT" = "schedule" ]; then
+            live=$(curl -fsSL --max-time 30 "$SITE_URL" \
+              | grep -o '"softwareVersion": "[^"]*"' | cut -d'"' -f4 || true)
+            if [ "v$live" = "$TAG" ]; then
+              echo "The live page already shows $TAG."
+              deploy=false
+            else
+              echo "The live page shows '${live:-nothing}', the latest release is $TAG."
+            fi
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+
+      # The page as it is deployed: the facts of the latest release.
+      - name: Build with the latest release's facts
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: uv run --locked python scripts/build_site.py --facts-from "$TAG" --out "$RUNNER_TEMP/site"
+
+      # On a pull request, also with the facts of the tree it would merge
+      # (what the next release would show). The Lighthouse job checks that one.
+      - name: Build with this tree's facts
+        if: github.event_name == 'pull_request'
+        run: uv run --locked python scripts/build_site.py --out "$RUNNER_TEMP/site-tree"
+
+      - name: Upload the page
+        if: steps.plan.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write     # deploy the artifact
+      id-token: write  # prove the deployment comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # Fails early, with a clear message, while Pages isn't set to deploy
+      # from GitHub Actions.
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
+
+  lighthouse:
+    name: Lighthouse
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      # No python-version: uv reads .python-version. No cache in a workflow
+      # that deploys (zizmor: cache-poisoning).
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      # zizmor's cache-poisoning finding is wrong here: setup-node v4 caches
+      # only when `cache:` is set, and it isn't.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:  # zizmor: ignore[cache-poisoning]
+          node-version: 22
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # --ignore-scripts: Lighthouse and its dependencies need no install
+      # script. It runs the runner's Google Chrome.
+      - name: Install the pinned Lighthouse
+        timeout-minutes: 3
+        run: npm ci --prefix .github/lighthouse --ignore-scripts --no-audit --no-fund
+
+      - name: Build the page
+        run: uv run --locked python scripts/build_site.py --out "$RUNNER_TEMP/site"
+
+      # Served from the root of a local server: Lighthouse counts 127.0.0.1
+      # as a secure origin, and reads the page's robots.txt there. The second
+      # run checks accessibility (colour contrast) in the dark colour scheme.
+      - name: Run Lighthouse
+        run: |
+          uv run --locked python -m http.server 8000 --bind 127.0.0.1 \
+            --directory "$RUNNER_TEMP/site" > "$RUNNER_TEMP/http.log" 2>&1 &
+          for _ in $(seq 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:8000/ && break
+            sleep 1
+          done
+          lighthouse=.github/lighthouse/node_modules/.bin/lighthouse
+          "$lighthouse" --version
+          mkdir -p "$RUNNER_TEMP/lighthouse"
+          "$lighthouse" http://127.0.0.1:8000/ --quiet \
+            --chrome-flags="--headless=new --no-sandbox" \
+            --only-categories=performance,accessibility,best-practices,seo \
+            --output=json --output=html --output-path="$RUNNER_TEMP/lighthouse/light"
+          "$lighthouse" http://127.0.0.1:8000/ --quiet \
+            --chrome-flags="--headless=new --no-sandbox --blink-settings=preferredColorScheme=0" \
+            --only-categories=accessibility \
+            --output=json --output=html --output-path="$RUNNER_TEMP/lighthouse/dark"
+
+      - name: Check the scores
+        run: >
+          uv run --locked python scripts/lighthouse_check.py
+          "$RUNNER_TEMP/lighthouse/light.report.json"
+          "$RUNNER_TEMP/lighthouse/dark.report.json"
+          | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: lighthouse
+          path: ${{ runner.temp }}/lighthouse
+          retention-days: 14
+          if-no-files-found: ignore

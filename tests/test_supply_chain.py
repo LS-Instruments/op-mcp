@@ -80,13 +80,18 @@ def test_dependabot_has_one_entry_per_ecosystem():
 
 def test_dependabot_updates_every_pinned_ecosystem():
     """uv.lock, the base images, the actions, the npm packages CI runs (the
-    Claude Code that validates the plugin, .github/plugin-validator, and the
-    MCP conformance suite, .github/conformance) and the pre-commit hooks."""
+    Claude Code that validates the plugin, .github/plugin-validator, the MCP
+    conformance suite, .github/conformance, and the Lighthouse that checks
+    the landing page, .github/lighthouse) and the pre-commit hooks."""
     updates = _dependabot()
     assert set(updates) == {"uv", "docker", "github-actions", "npm", "pre-commit"}
     npm = updates["npm"]
     assert "directory" not in npm
-    assert npm["directories"] == ["/.github/plugin-validator", "/.github/conformance"]
+    assert npm["directories"] == [
+        "/.github/plugin-validator",
+        "/.github/conformance",
+        "/.github/lighthouse",
+    ]
     lockfiles = {path.parent for path in (ROOT / ".github").glob("*/package-lock.json")}
     assert lockfiles == {
         ROOT / directory.lstrip("/") for directory in npm["directories"]

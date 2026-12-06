@@ -4,6 +4,8 @@ scripts/build_site.py fills landing/ with the facts that change per release;
 these tests build it into a temporary directory (no network) and check what
 a reader and a crawler get: the facts against their sources, the head tags
 and the JSON-LD, the links, and the install commands' Python pin.
+scripts/lighthouse_check.py, which the Pages workflow runs on Lighthouse's
+reports, is checked at the end.
 """
 
 import importlib.util
@@ -18,6 +20,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
+import yaml
 
 from openproject_mcp import compat, tool_errors
 
@@ -34,6 +37,7 @@ def _load(name: str):
 
 
 site = _load("build_site")
+lighthouse = _load("lighthouse_check")
 og_image = _load("render_og_image")
 
 PYTHON = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
@@ -413,3 +417,86 @@ def test_main_builds_into_the_given_directory(tmp_path, capsys):
     assert site.main(["--out", str(tmp_path / "out")]) == 0
     assert (tmp_path / "out" / "index.html").is_file()
     assert "facts from the working tree" in capsys.readouterr().out
+
+
+# --- the workflow ---------------------------------------------------------------
+
+
+def test_the_workflow_deploys_the_latest_releases_facts():
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    )
+    triggers = workflow.pop(True, workflow.get("on"))
+    for path in ("landing/**", "scripts/build_site.py"):
+        assert path in triggers["push"]["paths"], path
+        assert path in triggers["pull_request"]["paths"], path
+    build = "\n".join(
+        step.get("run", "") for step in workflow["jobs"]["build"]["steps"]
+    )
+    assert 'build_site.py --facts-from "$TAG"' in build
+    assert workflow["permissions"] == {"contents": "read"}
+    deploy = workflow["jobs"]["deploy"]
+    assert deploy["permissions"] == {"pages": "write", "id-token": "write"}
+    assert deploy["environment"]["name"] == "github-pages"
+
+
+# --- the Lighthouse check -------------------------------------------------------
+
+
+def _report(only=None, **scores):
+    names = {"best_practices": "best-practices"}
+    return {
+        "finalDisplayedUrl": "http://127.0.0.1:8000/",
+        "configSettings": {"onlyCategories": only},
+        "categories": {
+            names.get(key, key): {"score": value} for key, value in scores.items()
+        },
+    }
+
+
+def test_lighthouse_scores_at_the_thresholds_pass():
+    found = lighthouse.scores(
+        _report(performance=0.9, accessibility=0.95, best_practices=0.95, seo=1)
+    )
+    assert found == {
+        "performance": 90,
+        "accessibility": 95,
+        "best-practices": 95,
+        "seo": 100,
+    }
+    assert lighthouse.failures(found) == []
+
+
+def test_lighthouse_scores_below_or_missing_fail():
+    found = lighthouse.scores(
+        _report(performance=0.89, accessibility=None, best_practices=1, seo=0.92)
+    )
+    assert lighthouse.failures(found) == [
+        "performance: 89 < 90",
+        "accessibility: no score < 95",
+        "seo: 92 < 100",
+    ]
+    assert lighthouse.failures(lighthouse.scores(_report())) != []
+
+
+def test_lighthouse_checks_only_the_categories_a_run_asked_for():
+    found = lighthouse.scores(_report(only=["accessibility"], accessibility=1))
+    assert found == {"accessibility": 100}
+    with pytest.raises(ValueError, match="no threshold"):
+        lighthouse.scores(_report(only=["pwa"]))
+
+
+def test_lighthouse_main_reports_and_fails(tmp_path, capsys):
+    good = tmp_path / "good.json"
+    good.write_text(
+        json.dumps(_report(performance=1, accessibility=1, best_practices=1, seo=1))
+    )
+    dark = tmp_path / "dark.json"
+    dark.write_text(json.dumps(_report(only=["accessibility"], accessibility=0.9)))
+    assert lighthouse.main([str(good)]) == 0
+    assert "| seo | 100 | 100 |" in capsys.readouterr().out
+    assert lighthouse.main([str(good), str(dark)]) == 1
+    assert "::error::Lighthouse dark.json: accessibility: 90 < 95" in (
+        capsys.readouterr().out
+    )
+    assert lighthouse.main([]) == 2

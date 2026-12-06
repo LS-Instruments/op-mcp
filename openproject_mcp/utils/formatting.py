@@ -357,7 +357,9 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
         )
     else:
         text += "**Parent**: none (top-level, or one you can't see)\n"
-    # OpenProject 17.9+ has targetVersions (a list) instead of version (#161).
+    # OpenProject 17.7+ also has targetVersions (a list); from 17.8 it replaces
+    # version while the work_package_multiple_versions setting is on, its
+    # default (#161).
     version_links = [links["version"]] if links.get("version") else []
     version_links += list(links.get("targetVersions") or [])
     for version_link in version_links:

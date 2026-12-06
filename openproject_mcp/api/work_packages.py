@@ -134,8 +134,8 @@ class WorkPackagesGateway(Transport):
             payload["_links"]["version"] = {
                 "href": f"/api/v3/versions/{data['version_id']}"
             }
-            # OpenProject 17.9+ has targetVersions instead (#161): the form's
-            # schema says which one this server has.
+            # OpenProject 17.8+ has targetVersions instead, by default (#161):
+            # the form's schema says which one this server has.
             schema = form.get("_embedded", {}).get("schema", {})
             _use_target_versions(payload, schema)
         if "parent_id" in data:
@@ -470,12 +470,14 @@ class WorkPackagesGateway(Transport):
 
 def _use_target_versions(payload: dict[str, Any], fields: Mapping[str, Any]) -> None:
     """Rewrite a ``version`` link in ``payload`` for servers whose work
-    packages have ``targetVersions`` instead (OpenProject 17.9+, #161).
+    packages have ``targetVersions`` instead (#161): OpenProject 17.8+ while
+    the work_package_multiple_versions setting is on, its default.
 
     ``fields`` is a work package's ``_links`` or a form's schema: whichever of
-    the two names it holds is the one the server knows. 17.9 accepts and
-    ignores a ``version`` link, so sending the wrong one would silently do
-    nothing.
+    the two names it holds is the one the server knows. With the setting on,
+    17.9 accepts and ignores a ``version`` link, so sending the wrong one
+    would silently do nothing. When it holds both (17.7, or 17.8+ with the
+    setting off), ``version`` is writable and stays.
     """
     links = payload.get("_links", {})
     if "version" not in links or "targetVersions" not in fields or "version" in fields:

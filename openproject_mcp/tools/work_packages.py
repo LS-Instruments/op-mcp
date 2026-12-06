@@ -998,7 +998,8 @@ def _description(wp: Mapping[str, Any]) -> str:
 
 
 def _version_value(wp: Mapping[str, Any]) -> str | None:
-    """The version(s), from ``version`` or, on 17.9+, ``targetVersions`` (#161)."""
+    """The version(s), from ``version`` and ``targetVersions`` (a list,
+    OpenProject 17.7+), whichever the work package has (#161)."""
     links = wp.get("_links") or {}
     version_links = [links["version"]] if links.get("version") else []
     version_links += list(links.get("targetVersions") or [])
@@ -1245,7 +1246,9 @@ _TRACKED_LINK_FIELDS = {
     "assignee": "assignee_id",
     "responsible": None,
     "version": "version_id",
-    # OpenProject 17.9+ has a list of target versions instead (#161, #350).
+    # OpenProject 17.7+ also has a list of target versions; from 17.8 it
+    # replaces `version` while the work_package_multiple_versions setting is
+    # on, its default (#161, #350).
     "targetVersions": "version_id",
     "project": "project_id",
     "parent": "parent_id",
@@ -1355,14 +1358,15 @@ def _links_value(links: Iterable[Any]) -> str | None:
 def _link_value(resource: Mapping[str, Any], field: str) -> str | None:
     """Display value of a field on a work package or form payload, or None if unset.
 
-    A link prints as "title (ID: n)"; a list of links (``targetVersions`` on
-    OpenProject 17.9+, a multi-value custom field) as its items. Text, plain
+    A link prints as "title (ID: n)"; a list of links (``targetVersions``,
+    OpenProject 17.7+, or a multi-value custom field) as its items. Text, plain
     or formatted ({"raw": ...}), prints on one line, cut by ``_excerpt``: the
     rule depends on the value only, not on the field's kind (#350).
 
     A multi-value custom field (list, user, version, hierarchy) is a list of
-    links under ``_links``, and a long-text one is formattable ({"raw": ...}),
-    as seen on 17.9.8 (15, 16 and 18 not checked).
+    links under ``_links``, and a long-text one is formattable ({"raw": ...}):
+    seen on 17.9.8, and the same in the 15.5.1, 16.6.10, 17.9.10 and 18.0.1
+    source (API::V3::Utilities::CustomFieldInjector).
     """
     link = (resource.get("_links") or {}).get(field)
     if isinstance(link, dict):
@@ -1523,7 +1527,7 @@ async def get_work_package_allowed_values(
         unknown = []
         for field in requested:
             if field == "version" and "version" not in schema:
-                field = "targetVersions"  # OpenProject 17.9+ (#161)
+                field = "targetVersions"  # OpenProject 17.8+, by default (#161)
             field_schema = schema.get(field)
             if not isinstance(field_schema, dict):
                 unknown.append(field)

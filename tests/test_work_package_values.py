@@ -2,11 +2,13 @@
 
 Built on the responses recorded from OpenProject 15-18
 (tests/contract/fixtures): a work package's version is a ``version`` link on
-15-17.8 and a list of ``targetVersions`` on 17.9+ (the 17 and 18 recordings).
-No recording has a custom field set, so those are added to the recorded
-bodies in the shapes seen on 17.9.8: a multi-value field is a list of links,
-a long-text one is formattable ({"format", "raw", "html"}), a plain text one
-is a string. Network-free.
+15-17.6. 17.7 adds a list of ``targetVersions`` next to it, and from 17.8 the
+list replaces the link while the work_package_multiple_versions setting is
+on, its default (the 17 and 18 recordings, 17.9.10 and 18.0.1). No recording
+has a custom field set, so those are added to the recorded bodies in the
+shapes seen on 17.9.8, the same in the 15-18 source: a multi-value field is a
+list of links, a long-text one is formattable ({"format", "raw", "html"}), a
+plain text one is a string. Network-free.
 """
 
 import copy
@@ -91,8 +93,9 @@ async def _allowed(monkeypatch, major, current, form=None, **kwargs):
 
 @pytest.mark.parametrize("major", MAJORS)
 async def test_allowed_values_print_the_current_version(monkeypatch, major):
-    # The default fields include the version: on 17.9+ every default call
-    # printed "none" for it, whatever the work package's target versions.
+    # The default fields include the version: on 17.8+, with the default
+    # setting, every default call printed "none" for it, whatever the work
+    # package's target versions.
     field = _version_field(major)
     label = "Version" if field == "version" else "Target versions"
 

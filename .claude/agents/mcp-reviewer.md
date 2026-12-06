@@ -202,10 +202,14 @@ breaking change). Read the sections that apply to the change.
      change to it must be named for the release notes.
 
 7. **Tests**
-   - Tool tests fake `get_client` in the tool module and call the tool function directly (`await <module>.<tool>(...)`;
-     a tool returning a result model then returns a `ToolResult`, checked on
-     `structured_content` and the text);
-     errors are checked with `pytest.raises(ToolError, match=r"^<Category>: ...")`.
+   - Tool tests call the tool over MCP with the `tool_text` fixture and a
+     fake client (`await tool_text("<tool>", fake, project_id=1)`), integration
+     tests with `op_tool`; a tool that takes `client = CLIENT` can't be called
+     directly. Until its area moves (#274), a tool that calls `get_client()`
+     may still be called directly with `get_client` faked in its module (a
+     tool returning a result model then returns a `ToolResult`, checked on
+     `structured_content` and the text). Errors are checked with
+     `pytest.raises(ToolError, match=r"^<Category>: ...")`.
      Gateway tests use `aioresponses`; service tests check the filter JSON.
    - Mappers are checked on the recorded responses of every supported major
      (`tests/contract/fixtures/<major>/`), their dumps validated against the

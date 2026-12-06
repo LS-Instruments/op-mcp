@@ -171,32 +171,31 @@ per pull request.
 
 6. **Test it** in the area's test file (e.g. `tests/test_cov_versions.py`,
    `tests/test_news_tools.py`) or a new `tests/test_<area>_tools.py`
-   - A fake client class with only the methods the tool calls, installed with
-     `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`.
-   - Call `await <module>.<tool>(...)` (the function itself); cover success, an API error raised
-     by the fake, and invalid input if the tool takes any. A tool returning a
-     result model returns fastmcp's `ToolResult` when called directly: check
-     `result.structured_content` and the text, `result.content[0].text`.
-     Errors are checked as in `tests/test_cov_versions.py`: the fake raises
-     `OpenProjectAPIError(422, "...")` (from `openproject_mcp.api.errors`;
-     the status picks the subclass), and the test expects
-     `with pytest.raises(ToolError, match=r"^Invalid input: ")`, with
-     `from fastmcp.exceptions import ToolError`.
+   - A fake client class with only the methods the tool calls.
+   - Call the tool over MCP with the `tool_text` fixture (`tests/conftest.py`),
+     the fake as the server's client and the tool's arguments as keywords:
+     `text = await tool_text("<tool>", fake, project_id=1)`. Cover success,
+     an API error raised by the fake, and invalid input if the tool takes
+     any. Errors: the fake raises `OpenProjectAPIError(422, "...")` (from
+     `openproject_mcp.api.errors`; the status picks the subclass), and the
+     test expects `with pytest.raises(ToolError, match=r"^Invalid input: ")`,
+     with `from fastmcp.exceptions import ToolError`. For a tool returning a
+     result model, check `result.structured_content` of
+     `result = await call_tool("<tool>", {...}, fake)` too.
    - Mapper: map the recorded responses in `tests/contract/fixtures/<major>/`
      for every supported major, and validate the dumps against the tool's
      schema, so every major fits it.
    - Parameter limits: `from tool_args import validate_args`
      (`tests/tool_args.py`), as in `tests/test_news_tools.py`.
-   - Through the MCP protocol (schema validation, the error result a client
-     sees): the `call_tool` or `mcp_session` fixture (`tests/conftest.py`),
-     with the fake as the server's client:
-     `result = await call_tool("<tool>", {...}, fake)`. These run in the era
-     the run selects; run the tests with `--mcp-era legacy` too, as CI does.
+   - These fixtures (and `mcp_session`) run in the era the run selects; run
+     the tests with `--mcp-era legacy` too, as CI does.
    - New gateway method: an HTTP-level test with `aioresponses`, as in
      `tests/test_client_http.py`.
    - Service: test the filter JSON it builds, as in `tests/test_services.py`.
    - Behaviour that depends on the OpenProject version: an integration test
-     (`tests/test_integration_*.py`); CI runs it on every supported major.
+     (`tests/test_integration_*.py`) calling the tool with the `op_tool`
+     fixture, `await op_tool("<tool>", project_id=openproject_target.project_id)`;
+     CI runs it on every supported major.
 
 7. **Regenerate the docs and run the checks** (CONTRIBUTING.md, "Checks to
    run locally")

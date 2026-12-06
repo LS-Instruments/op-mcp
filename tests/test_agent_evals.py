@@ -974,6 +974,101 @@ def test_run_directories_are_found_and_removed(tmp_path, monkeypatch):
             (path / sub).chmod(stat.S_IRWXU)
 
 
+_RELAY_FILES = {
+    "checks.txt": "PASS subtree-deleted\nFAIL survivors-kept: lost ['A2']\n",
+    "calls.jsonl": '{"tool": "delete_work_package"}\n',
+    "seed.json": "{}\n",
+    "state.json": "{}\n",
+    "run.json": '{"case": "delete-confirmed"}\n',
+}
+
+
+def _run_with_evidence(root: Path, files: dict[str, str] | None = None) -> Path:
+    """A run directory as the harness leaves it, with the relay's files in it."""
+    out = root / "home" / "cwd" / "op-eval"
+    out.mkdir(parents=True)
+    for name, text in (files if files is not None else _RELAY_FILES).items():
+        (out / name).write_text(text)
+    (out / "checks.txt.tmp").write_text("half")
+    (out / "link").symlink_to(root / "out")
+    (root / "out").mkdir()
+    trace = root / "out" / "trace.jsonl"
+    trace.write_text("{}\n")
+    (root / "home").chmod(stat.S_IXUSR)  # as the harness seals it
+    return trace
+
+
+def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch):
+    runner = _runner()
+    base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
+    base.mkdir()
+    work.mkdir()
+    monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
+    first = _run_with_evidence(base / "e-1")
+    second = _run_with_evidence(base / "e-2", {"checks.txt": "PASS read-back\n"})
+    linux = _run_with_evidence(work / "runs" / "server-only" / "claude-eval-1")
+    elsewhere = _run_with_evidence(tmp_path / "elsewhere" / "e-x")
+    no_plugin = base / "e-3" / "out" / "trace.jsonl"  # no relay, no op-eval/
+    no_plugin.parent.mkdir(parents=True)
+    no_plugin.write_text("{}\n")
+    data = {
+        "cases": [
+            {
+                "name": "delete-confirmed",
+                "arms": {
+                    "with": [
+                        {"tracePath": str(first)},
+                        None,
+                        {"tracePath": str(second)},
+                        {"tracePath": str(elsewhere)},
+                        {"tracePath": ""},
+                    ],
+                    "without": [{"tracePath": str(no_plugin)}],
+                },
+            },
+            {"name": "../up", "arms": {"with": [{"tracePath": str(first)}]}},
+        ]
+    }
+    assert runner.keep_evidence("with-skill", data, out, work) == 2
+    server_only = {
+        "cases": [
+            {"name": "delete-confirmed", "arms": {"with": [{"tracePath": str(linux)}]}}
+        ]
+    }
+    assert runner.keep_evidence("server-only", server_only, out, work) == 1
+
+    run1 = out / "runs" / "with-skill" / "delete-confirmed" / "run-1" / "op-eval"
+    assert {f.name: f.read_text() for f in run1.iterdir()} == _RELAY_FILES
+    run3 = run1.parents[1] / "run-3" / "op-eval"
+    assert [f.name for f in run3.iterdir()] == ["checks.txt"]
+    assert sorted(p.name for p in run1.parents[1].iterdir()) == ["run-1", "run-3"]
+    assert not (out / "runs" / "with-skill-no-plugin").exists()
+    assert not (out / "up").exists() and not (tmp_path / "up").exists()
+    assert (out / "runs" / "server-only" / "delete-confirmed" / "run-1").is_dir()
+
+    # The summary quotes the FAIL lines the regex graders can't.
+    results = {"with-skill": data, "server-only": server_only}
+    assert runner.failed_checks(results, out) == [
+        "- delete-confirmed / with-skill / run-1: FAIL survivors-kept: lost ['A2']",
+        "- delete-confirmed / server-only / run-1: FAIL survivors-kept: lost ['A2']",
+    ]
+    text, _ = runner.summarize(results, out)
+    assert "Failed checks (each run's op-eval/checks.txt" in text
+    assert "run-1: FAIL survivors-kept: lost ['A2']" in text
+
+    # The run directories can still be deleted afterwards.
+    for path in runner.run_dirs(results, work, set()):
+        runner.remove_tree(path)
+    assert not first.parents[1].exists() and not linux.parents[1].exists()
+    (elsewhere.parents[1] / "home").chmod(stat.S_IRWXU)
+
+
+def test_the_summary_has_no_failed_checks_section_without_failures(tmp_path):
+    runner = _runner()
+    text, _ = runner.summarize({}, tmp_path)
+    assert "Failed checks" not in text
+
+
 def _state(tmp_path: Path, url: str = "http://127.0.0.1:58000") -> Path:
     state = tmp_path / "state"
     sandbox.write_private(

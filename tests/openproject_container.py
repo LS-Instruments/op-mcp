@@ -27,7 +27,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -198,6 +198,11 @@ class OpenProjectInstance:
           set. The job (app/workers/projects/delete_project_job.rb) logs the
           error and gives up, leaving the project archived and the nested
           set wrong.
+
+        This orders the deletions of one test session only. Sessions that
+        share a kept container (``OPENPROJECT_DOCKER_KEEP=1``) can still
+        overlap each other's: there, a 403 ``MissingPermission`` in a
+        session's scratch project can come from another session's cleanup.
         """
         deadline = time.monotonic() + timeout
         while True:
@@ -216,11 +221,30 @@ class OpenProjectInstance:
         self.request("DELETE", f"/projects/{project_id}")
         self.wait_until_deleted(project_id, timeout)
 
+    def delete_projects(
+        self, project_ids: Iterable[int], timeout: float = DELETE_TIMEOUT
+    ) -> None:
+        """Delete projects in this order, one at a time (see wait_until_deleted).
+
+        A failed deletion doesn't stop the others, which would otherwise stay
+        behind in the instance; once each was tried, the failures are raised
+        together.
+        """
+        failures: list[OpenProjectHarnessError] = []
+        for project_id in project_ids:
+            try:
+                self.delete_project(project_id, timeout)
+            except OpenProjectHarnessError as exc:
+                failures.append(exc)
+        if failures:
+            raise OpenProjectHarnessError(
+                "; ".join(str(exc) for exc in failures)
+            ) from failures[0]
+
     def cleanup(self) -> None:
         """Delete the projects this harness created, one at a time."""
-        for project_id in reversed(self._created_projects):
-            with contextlib.suppress(OpenProjectHarnessError):
-                self.delete_project(project_id)
+        with contextlib.suppress(OpenProjectHarnessError):
+            self.delete_projects(list(reversed(self._created_projects)))
         self._created_projects.clear()
 
 

@@ -111,3 +111,36 @@ def test_wait_until_deleted_gives_up_after_the_timeout(monkeypatch):
     _fake_api(monkeypatch, instance)
     with pytest.raises(oc.OpenProjectHarnessError, match="7 still exists"):
         instance.wait_until_deleted(7, timeout=0)
+
+
+def test_delete_projects_tries_each_and_raises_the_failures(monkeypatch):
+    # A failed deletion must not leave the next projects behind (#334).
+    instance = oc.OpenProjectInstance("http://x", "k")
+    tried: list[int] = []
+
+    def delete_project(project_id, timeout):
+        tried.append(project_id)
+        if project_id != 5:
+            raise oc.OpenProjectHarnessError(f"project {project_id} still exists")
+
+    monkeypatch.setattr(instance, "delete_project", delete_project)
+    with pytest.raises(
+        oc.OpenProjectHarnessError,
+        match="project 7 still exists; project 3 still exists",
+    ):
+        instance.delete_projects([7, 5, 3])
+    assert tried == [7, 5, 3]
+
+
+def test_cleanup_keeps_going_after_a_failed_deletion(monkeypatch):
+    instance = oc.OpenProjectInstance("http://x", "k", _created_projects=[3, 5])
+    tried: list[int] = []
+
+    def delete_project(project_id, timeout):
+        tried.append(project_id)
+        raise oc.OpenProjectHarnessError("HTTP 500")
+
+    monkeypatch.setattr(instance, "delete_project", delete_project)
+    instance.cleanup()
+    assert tried == [5, 3]
+    assert instance._created_projects == []

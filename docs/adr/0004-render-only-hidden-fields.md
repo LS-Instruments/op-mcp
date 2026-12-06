@@ -227,20 +227,20 @@ Taken by the maintainers on 2026-12-06 ([#338 comment](https://github.com/LS-Ins
 - **D3 (c):** frozen, then shrinking. Only #277's area migrations add sent or echoed hidden values; after #277's closing pull request that list may only shrink, each area dropping them when its text is next reworked. Flags can still be added; new tools use only the payload and flags.
 - **D4 (a1):** ADR 0004 amends ADR 0002 as ADR 0003 did. ADR 0002's Status line gets "Amended by ADR 0003 (D2) and ADR 0004 (parts 1, 2 and 5)", the index gets a note, and CONTRIBUTING.md step 5 and docs/adr/README.md allow that pointer.
 
-Where the options give more detail than these lines, the option's own text is what was accepted: the kinds and the condition of D1 (c), the guarantees G1-G6 and the four tests of D2, the freeze of D3 (c), and the amendment D4 (a) words for D1 (c).
-
-This amends ADR 0002 as D4 (a) lists: parts 1, 2 and 5, and the recommendations of its D1 and D9 that repeat parts 1 and 2. ADR 0002 otherwise stands, and is not rewritten (docs/adr/README.md); only its Status line gains the pointer.
+The Recommendation and the options it names give the detail.
 
 ## Consequences
 
 All recommendations were accepted (Decision):
 
+- **What is amended:** D4 (a)'s option text words the amendment for D1 (c): ADR 0002's parts 1, 2 and 5, which the Status pointer names, and with them the recommendations of its D1 and D9 that repeat parts 1 and 2 (Context). ADR 0002 otherwise stands and is not rewritten (docs/adr/README.md); only its Status line gains the pointer.
 - **Work:**
   - #319: `HIDDEN` and the four tests of D2 (names as proposed there) land with the news pilot, or in a follow-up before the next area's migration. #319 merges after this record is accepted.
   - Done with this record, in #338, so the rules and the record agree:
     - ADR 0002's Status line points to ADR 0003 and ADR 0004, and docs/adr/README.md has a note under the index saying which records amend which.
     - CONTRIBUTING.md ("Architecture decisions", step 5) and docs/adr/README.md allow a record to amend part of an accepted one, and the amending record to add "Amended by ADR NNNN" to the accepted record's Status line; tests/test_adr.py checks that such a pointer is on an accepted record and names records that exist.
-    - docs/versioning.md ("What a result holds") and ENGINEERING.md ("Architecture"): the text holds no fact the structured content lacks "except as ADR 0004 allows"; ENGINEERING.md's "a diff in them is a change to the contract" holds unless the diff touches only hidden fields.
+    - docs/versioning.md ("What a result holds") and ENGINEERING.md ("Architecture"): the text holds no fact the structured content lacks "except as ADR 0004 allows", and the hidden fields hold only D1 (c)'s kinds, save the workspace-kind exception; ENGINEERING.md's "a diff in them is a change to the contract" holds unless the diff touches only hidden fields.
+    - The docstrings that restate parts 1 and 2: openproject_mcp/results/__init__.py and tests/test_layers.py (a diff in `results/` is a schema diff unless it touches only hidden fields), and openproject_mcp/presentation/base.py (the text holds no fact the published fields lack, except as ADR 0004 allows).
     - `/add-tool` step 5 (.claude/commands/add-tool.md), the `mcp-reviewer` checklist (.claude/agents/mcp-reviewer.md, "Results" and "Architecture decisions") and CONTRIBUTING.md's "Code layout" row for `results/` state the kinds, G1-G6 and that hidden values other than flags are for #277's migrations only.
   - #277's closing pull request freezes `HIDDEN`'s entries of kinds 2 and 3 and moves the byte-identity tests (tests/test_news_tools.py, tests/contract/test_contract.py, and each later area's) off utils/formatting.py.
 - **Rules out:** hidden values of any other kind; hiding by `PrivateAttr` or `exclude_if`; a tool or service reading a hidden value; new hidden values, other than flags, after #277's closing pull request.

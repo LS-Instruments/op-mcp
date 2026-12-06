@@ -57,7 +57,8 @@ clients give the model only the JSON. ADR 0004's hidden fields
 (`Field(exclude=True)`), which the schema and `structuredContent` leave out
 and only presentation reads, hold only presentation flags, and values
 OpenProject sent or the call gave in the form the text prints them, when the
-JSON or the call's own arguments carry the same fact.
+JSON or the call's own arguments carry the same fact, save the one exception
+ADR 0004 names (a program's or portfolio's kind, which `get_project` gives).
 
 Who calls whom:
 

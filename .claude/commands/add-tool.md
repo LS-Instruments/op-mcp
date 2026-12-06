@@ -97,11 +97,11 @@ per pull request.
        own form (a `Ref`, `created_at`, the call's arguments). A hidden field
        is never in the schema or `structuredContent` (G1, G2), only
        presentation reads it (G3), the mapper fills it and it has no default
-       (G4), it is typed as loosely as OpenProject may send it, `str | None`
-       (G5), and its description ends "Not sent." (G6). Never `PrivateAttr`
-       or `exclude_if`. Sent or given values are added only by an area's
-       #277 migration, to keep its Markdown byte-identical; a new tool uses
-       the payload and flags only.
+       (G4), it is typed as loosely as OpenProject may send it (`str | None`,
+       `SentLink | None` for a link) (G5), and its description ends "Not
+       sent." (G6). Never `PrivateAttr` or `exclude_if`. Sent or given
+       values are added only by an area's #277 migration, to keep its
+       Markdown byte-identical; a new tool uses the payload and flags only.
    - **Mapper** in `openproject_mcp/mapping/<area>.py`: a pure function from
      the gateway's TypedDict (`api/types.py`) to the model. Use the shared
      ones in `openproject_mcp.mapping`: `ref_of_link` (null link → `None`,

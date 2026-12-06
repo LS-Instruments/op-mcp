@@ -179,6 +179,24 @@ def call_tool(mcp_session) -> CallTool:
     return call
 
 
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A failed test with an op-mcp process (tests/mcp_servers.py) among its
+    fixture values, or a value with ``server_log()``, gets that server's log
+    in its report. A server that isn't one (a local variable, or a fixture
+    whose setup failed) is covered by ``mcp_servers.session`` instead."""
+    report = yield
+    if report.failed:
+        logs = {}
+        for value in getattr(item, "funcargs", {}).values():
+            server_log = getattr(value, "server_log", None)
+            if callable(server_log):
+                logs.setdefault(server_log(), None)
+        for log in logs:
+            report.sections.append(("op-mcp server log", log))
+    return report
+
+
 DOCKER = os.getenv("OPENPROJECT_DOCKER") == "1"
 LIVE = os.getenv("OPENPROJECT_SMOKE") == "1" and bool(
     os.getenv("OPENPROJECT_TEST_PROJECT_ID")

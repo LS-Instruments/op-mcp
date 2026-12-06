@@ -165,7 +165,8 @@ uv run pytest --mcp-era legacy                   # again, in the legacy MCP prot
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
 | `openproject_mcp/registry.py` | `Area.tool`, the one way to register a tool (below). |
-| `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. |
+| `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. Only the caller's mistakes are "Invalid input"; any other exception, a plain `ValueError` included, is "Internal error". |
+| `openproject_mcp/arguments.py` | `InvalidArgument`, raised by code below the tools (services, paging) for a value the caller got wrong: the tool reports it as "Invalid input". |
 | `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
 | `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |

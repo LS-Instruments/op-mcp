@@ -207,6 +207,7 @@ uv run python scripts/schema_compat.py           # output schemas against the la
 | `openproject_mcp/presentation/` | The Markdown text: one renderer per result model, registered with `@render.register`, and the shared pieces (the paging footer, the notices, `yes_no`). Imports only `results`. |
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
+| `openproject_mcp/client_factory.py` | Where the tools' clients come from: `Credentials` (the OpenProject URL, key and proxy; never shown) and `ClientFactory`, one client per credentials, each with its own HTTP session and compat cache. The server's lifespan yields the factory; `deps.request_credentials` decides whose credentials a call uses (today always the server's own). |
 | `openproject_mcp/registry.py` | `Area.tool`, the one way to register a tool (below). |
 | `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. |
 | `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |

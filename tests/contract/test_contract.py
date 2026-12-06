@@ -20,10 +20,12 @@ import openproject_mcp.server as server
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import news as news_mapping
-from openproject_mcp.presentation import render
+from openproject_mcp.mapping import timestamp_of
+from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
+from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
     format_news_detail,
     format_news_list,
@@ -61,6 +63,32 @@ def test_fixtures_exist_for_every_supported_major():
 def test_recorded_version_matches_directory(version):
     root = load(version, "root")
     assert compat.parse_version(root["body"]["coreVersion"])[0] == int(version)
+
+
+def _timestamps(value):
+    """Every ``…At`` string in a recorded response (createdAt, updatedAt...)."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key.endswith("At") and isinstance(item, str):
+                yield item
+            else:
+                yield from _timestamps(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _timestamps(item)
+
+
+def test_every_recorded_time_is_printed_as_sent(version):
+    """OpenProject sends every timestamp as ``utc.iso8601(3)``, which
+    ``sent_time`` writes back: the text needs no hidden copy (#277, Q2)."""
+    sent = [
+        value
+        for path in sorted((FIXTURES / version).glob("*.json"))
+        for value in _timestamps(json.loads(path.read_text()))
+    ]
+    assert sent
+    for value in sent:
+        assert sent_time(timestamp_of(value)) == value
 
 
 # --- formatting real resources -------------------------------------------------
@@ -478,3 +506,113 @@ def test_the_news_text_of_real_responses_is_todays(version):
         0, len(elements), collection["total"], "news entries"
     )
     assert render(news_mapping.news_list(collection, 0)) == today
+
+
+# --- Sprints (17.3+; 15 and 16 have no recordings and skip) ----------------
+
+SPRINT_STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
+# OpenProject's German titles (modules/backlogs/config/locales/crowdin/de.yml).
+GERMAN_SPRINT_STATUS = {
+    "in_planning": "In Planung",
+    "active": "Aktiv",
+    "completed": "Abgeschlossen",
+}
+
+
+def _in_german(sprint):
+    """The sprint as a German API user gets it: only the status title differs."""
+    sprint = json.loads(json.dumps(sprint))
+    status = sprint["_links"]["status"]
+    status["title"] = GERMAN_SPRINT_STATUS[
+        status["href"].removeprefix(SPRINT_STATUS_URN)
+    ]
+    return sprint
+
+
+def _recorded_sprints(version):
+    collection = load(version, "sprints_all_collection")["body"]
+    return [
+        load(version, "sprint")["body"],
+        load(version, "sprint_planned")["body"],
+        *collection["_embedded"]["elements"],
+    ]
+
+
+class _SprintsClient:
+    def __init__(self, version, sprint_list=(), work_packages=None):
+        self.core_version = load(version, "sprint")["coreVersion"]
+        self.sprint_list = list(sprint_list)
+        self.work_packages = work_packages
+
+    async def test_connection(self):
+        return {"coreVersion": self.core_version}
+
+    async def get_sprints(self, project_id=None, offset=1, page_size=25):
+        elements = self.sprint_list if offset == 1 else []
+        return normalize_collection(
+            {"_embedded": {"elements": elements}, "total": len(self.sprint_list)}
+        )
+
+    async def get_sprint(self, sprint_id):
+        return next(s for s in self.sprint_list if s["id"] == sprint_id)
+
+    async def get_work_packages(self, **kwargs):
+        return normalize_collection(json.loads(json.dumps(self.work_packages)))
+
+
+def test_sprint_status_is_read_from_the_urn(version):
+    """The recorded status links are the URN, in English and in German (#351)."""
+    for sprint in _recorded_sprints(version):
+        href = sprint["_links"]["status"]["href"]
+        assert href.startswith(SPRINT_STATUS_URN), href
+        value = href.removeprefix(SPRINT_STATUS_URN)
+        assert value in ("in_planning", "active", "completed")
+        assert sprints._sprint_status(sprint) == value
+        assert sprints._sprint_status(_in_german(sprint)) == value
+
+
+@pytest.mark.parametrize(
+    "status,shown",
+    [
+        ("active", "**Contract sprint** "),
+        ("in_planning", "**Contract sprint (planned)** "),
+    ],
+)
+async def test_list_sprints_filters_real_responses_in_german(
+    version, tool_text, status, shown
+):
+    """For a German API user the filter matched nothing (#351)."""
+    body = load(version, "sprints_all_collection")["body"]
+    german = [_in_german(s) for s in body["_embedded"]["elements"]]
+    client = _SprintsClient(version, german)
+    text = await tool_text("list_sprints", client, status=status)
+    assert "(1 shown)" in text, text
+    assert shown in text
+    assert f"  Status: {status}\n" in text
+    assert "❓" not in text
+
+    none = await tool_text("list_sprints", client, status="completed")
+    assert none == "No sprints found for all projects with status 'completed'."
+
+
+async def test_get_sprint_of_a_real_response_in_german(version, tool_text):
+    sprint = _in_german(load(version, "sprint")["body"])
+    client = _SprintsClient(version, [sprint])
+    text = await tool_text("get_sprint", client, sprint_id=sprint["id"])
+    assert f"🟢 **{sprint['name']}** (ID: {sprint['id']})\n  Status: active\n" in text
+
+
+async def test_sprint_work_packages_count_what_came_back(version, tool_text):
+    """A recorded page of one work package, with more on the server than the
+    requested page size, says "Showing first 1", not the page size (#351)."""
+    body = json.loads(
+        json.dumps(load(version, "sprint_work_packages_collection")["body"])
+    )
+    returned = len(body["_embedded"]["elements"])
+    assert returned == body["count"] >= 1
+    body["total"] = 60
+    client = _SprintsClient(version, work_packages=body)
+    text = await tool_text(
+        "list_sprint_work_packages", client, sprint_id=1, page_size=50
+    )
+    assert text.endswith(f"\n📄 Showing first {returned} of 60.\n"), text

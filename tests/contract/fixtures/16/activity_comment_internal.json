@@ -1,0 +1,14 @@
+{
+ "body": {
+  "_embedded": {
+   "details": {
+    "attribute": "journalInternal"
+   }
+  },
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+  "message": "Internal Journal requires at least the Professional enterprise plan."
+ },
+ "coreVersion": "16.6.10",
+ "status": 422
+}

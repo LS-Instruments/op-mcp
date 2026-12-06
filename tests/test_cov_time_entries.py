@@ -8,7 +8,6 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
-from openproject_mcp.tools import time_entries as te
 
 ENTRY = {
     "id": 501,
@@ -60,14 +59,11 @@ class _Client:
         return []
 
 
-def _use(monkeypatch, fake):
-    monkeypatch.setattr(te, "get_client", lambda: fake)
-    return fake
-
-
-async def test_create_sends_payload_and_reports_details(monkeypatch):
-    fake = _use(monkeypatch, _Client())
-    result = await te.create_time_entry(
+async def test_create_sends_payload_and_reports_details(tool_text):
+    fake = _Client()
+    result = await tool_text(
+        "create_time_entry",
+        fake,
         work_package_id=101,
         hours=1.5,
         spent_on="2026-11-03",
@@ -96,10 +92,14 @@ async def test_create_sends_payload_and_reports_details(monkeypatch):
     )
 
 
-async def test_create_minimal_result(monkeypatch):
-    _use(monkeypatch, _Client(result={}))
-    result = await te.create_time_entry(
-        work_package_id=1, hours=2, spent_on="2026-11-03", activity_id=3
+async def test_create_minimal_result(tool_text):
+    result = await tool_text(
+        "create_time_entry",
+        _Client(result={}),
+        work_package_id=1,
+        hours=2,
+        spent_on="2026-11-03",
+        activity_id=3,
     )
     assert result == (
         "✅ Time entry created successfully!\n\n**ID**: #N/A\n**Hours**: 0.0\n**Date**: N/A\n"
@@ -107,21 +107,33 @@ async def test_create_minimal_result(monkeypatch):
 
 
 @pytest.mark.parametrize("tool", ["create", "update"])
-async def test_write_tools_show_hours_as_a_number(monkeypatch, tool):
-    _use(monkeypatch, _Client())
+async def test_write_tools_show_hours_as_a_number(tool_text, tool):
     if tool == "create":
-        result = await te.create_time_entry(
-            work_package_id=101, hours=1.5, spent_on="2026-11-03", activity_id=3
+        result = await tool_text(
+            "create_time_entry",
+            _Client(),
+            work_package_id=101,
+            hours=1.5,
+            spent_on="2026-11-03",
+            activity_id=3,
         )
     else:
-        result = await te.update_time_entry(time_entry_id=501, hours=1.5)
+        result = await tool_text(
+            "update_time_entry", _Client(), time_entry_id=501, hours=1.5
+        )
     assert "**Hours**: 1.5\n" in result  # not OpenProject's "PT1H30M" (#94)
 
 
-async def test_update_sends_only_given_fields(monkeypatch):
-    fake = _use(monkeypatch, _Client())
-    result = await te.update_time_entry(
-        time_entry_id=501, hours=2.25, spent_on="2026-11-04", activity_id=4, comment=""
+async def test_update_sends_only_given_fields(tool_text):
+    fake = _Client()
+    result = await tool_text(
+        "update_time_entry",
+        fake,
+        time_entry_id=501,
+        hours=2.25,
+        spent_on="2026-11-04",
+        activity_id=4,
+        comment="",
     )
     assert fake.calls == [
         (
@@ -140,76 +152,71 @@ async def test_update_sends_only_given_fields(monkeypatch):
     assert result.endswith("**Activity**: Development\n**Comment**: Alignment\n")
 
 
-async def test_update_minimal_result(monkeypatch):
-    _use(monkeypatch, _Client(result={}))
-    result = await te.update_time_entry(time_entry_id=7, spent_on="2026-11-04")
+async def test_update_minimal_result(tool_text):
+    result = await tool_text(
+        "update_time_entry", _Client(result={}), time_entry_id=7, spent_on="2026-11-04"
+    )
     assert (
         result
         == "✅ Time entry #7 updated successfully!\n\n**Hours**: 0.0\n**Date**: N/A\n"
     )
 
 
-async def test_update_without_fields(monkeypatch):
-    fake = _use(monkeypatch, _Client())
+async def test_update_without_fields(tool_text):
+    fake = _Client()
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await te.update_time_entry(time_entry_id=7)
+        await tool_text("update_time_entry", fake, time_entry_id=7)
     assert str(caught.value) == "Invalid input: No fields provided to update"
     assert fake.calls == []
 
 
-async def test_delete(monkeypatch):
-    fake = _use(monkeypatch, _Client())
+async def test_delete(tool_text):
+    fake = _Client()
     assert (
-        await te.delete_time_entry(time_entry_id=7)
+        await tool_text("delete_time_entry", fake, time_entry_id=7)
         == "✅ Time entry #7 deleted successfully"
     )
     assert fake.calls == [("delete", 7)]
 
 
-# NOTE: fails against the #139 production change. delete_time_entry raises the
-# "Failed to delete time entry #7" ToolError inside its try block, and its
-# `except Exception` wraps it a second time, so the client gets
-# "OpenProject error: Failed to delete time entry: OpenProject error: Failed to
-# delete time entry #7". Left failing on purpose; production must not double-wrap.
-async def test_delete_refused(monkeypatch):
-    fake = _use(monkeypatch, _Client(delete_ok=False))
+# The refused delete is reported once, not wrapped a second time.
+async def test_delete_refused(tool_text):
+    fake = _Client(delete_ok=False)
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
-        await te.delete_time_entry(time_entry_id=7)
+        await tool_text("delete_time_entry", fake, time_entry_id=7)
     assert str(caught.value) == "OpenProject error: Failed to delete time entry #7"
     assert fake.calls == [("delete", 7)]
 
 
-# NOTE: the delete_time_entry case fails against the #139 production change:
-# its `except` always uses the "OpenProject error" category instead of
-# tool_error(), so a 422 (or a 404/403) from OpenProject is not reported as
-# "Invalid input" ("Not found", "Access denied") like every other tool does.
-# Left failing on purpose.
 @pytest.mark.parametrize(
-    "call, prefix",
+    "tool, arguments, prefix",
     [
-        (lambda: te.list_time_entries(), "Failed to list time entries"),
+        ("list_time_entries", {}, "Failed to list time entries"),
         (
-            lambda: te.create_time_entry(
-                work_package_id=1, hours=1, spent_on="2026-11-03", activity_id=3
-            ),
+            "create_time_entry",
+            {
+                "work_package_id": 1,
+                "hours": 1,
+                "spent_on": "2026-11-03",
+                "activity_id": 3,
+            },
             "Failed to create time entry",
         ),
         (
-            lambda: te.update_time_entry(time_entry_id=1, hours=1),
+            "update_time_entry",
+            {"time_entry_id": 1, "hours": 1},
             "Failed to update time entry",
         ),
+        ("delete_time_entry", {"time_entry_id": 1}, "Failed to delete time entry"),
         (
-            lambda: te.delete_time_entry(time_entry_id=1),
-            "Failed to delete time entry",
-        ),
-        (
-            lambda: te.list_time_entry_activities(project_id=3),
+            "list_time_entry_activities",
+            {"project_id": 3},
             "Failed to list time entry activities",
         ),
     ],
 )
-async def test_api_failure_is_reported(monkeypatch, call, prefix):
-    _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(422, "422 Unprocessable")))
+async def test_api_failure_is_reported(tool_text, tool, arguments, prefix):
+    fake = _Client(fail_with=OpenProjectAPIError(422, "422 Unprocessable"))
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await call()
+        await tool_text(tool, fake, **arguments)
     assert str(caught.value) == f"Invalid input: {prefix}: 422 Unprocessable"

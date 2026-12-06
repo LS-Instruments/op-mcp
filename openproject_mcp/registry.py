@@ -20,6 +20,11 @@ wrapper renders it (``openproject_mcp.presentation``) and returns a
 dump as ``structuredContent``, described by the output schema fastmcp infers
 from the function's return annotation. Until every tool has moved (#277), a
 tool may still return ``str``: its text alone, with no output schema.
+
+A tool that needs a feature newer than the oldest supported OpenProject
+(``compat.FEATURES``) says so with ``requires=``: the wrapper checks the
+server before the body runs and explains a 404 that means the feature is
+missing, so the body handles neither.
 """
 
 import functools
@@ -35,9 +40,15 @@ from fastmcp.tools import tool as fastmcp_tool
 from fastmcp.utilities.types import NotSet
 from mcp.types import TextContent, ToolAnnotations
 
+from openproject_mcp import compat
 from openproject_mcp.presentation import has_renderer, render
 from openproject_mcp.results import ResultModel
-from openproject_mcp.tool_errors import raised_by_tool, to_tool_error
+from openproject_mcp.tool_errors import (
+    UNAVAILABLE,
+    failure,
+    raised_by_tool,
+    to_tool_error,
+)
 
 # FastMCP tag marking a tool outside semantic versioning (docs/versioning.md, #138).
 EXPERIMENTAL = "experimental"
@@ -83,6 +94,49 @@ def _failing(fn: ToolFunction, template: str | None) -> Callable[..., str]:
             return default
 
     return failing
+
+
+def _client_of(fn: ToolFunction, feature: str | None) -> Callable[..., Any]:
+    """The OpenProject client a call of ``fn`` was given, for the ``requires=``
+    gate: over MCP fastmcp passes it as the keyword ``client``, a direct call
+    as an argument. Raises TypeError at registration for a gated tool that
+    doesn't take one, or a feature compat doesn't know."""
+    name = fn.__name__
+    if feature is None:
+        return lambda *args, **kwargs: None
+    if feature not in compat.FEATURES:
+        raise TypeError(f"{name}: requires= names no feature of compat.FEATURES")
+    signature = inspect.signature(fn)
+    if "client" not in signature.parameters:
+        raise TypeError(
+            f"{name}: requires= needs the client parameter "
+            "(client: OpenProjectClient = CLIENT)"
+        )
+
+    def client(*args: Any, **kwargs: Any) -> Any:
+        return signature.bind_partial(*args, **kwargs).arguments.get("client")
+
+    return client
+
+
+async def _require(running: Awaitable[Any], client: Any, feature: str) -> None:
+    """Refuse the call, before the tool's body runs, on a server known not to
+    offer ``feature`` (compat.require): "Unavailable: <why>"."""
+    try:
+        await compat.require(client, feature)
+    except BaseException as exc:
+        if inspect.iscoroutine(running):
+            running.close()  # never started: don't leave it un-awaited
+        if isinstance(exc, compat.FeatureUnavailable):
+            raise to_tool_error(exc) from exc
+        raise
+
+
+async def _explain_unavailable(client: Any, feature: str, exc: Exception) -> None:
+    """Report a 404 that likely means ``feature`` is missing as such, when the
+    server's version couldn't be checked first (compat.explain_unavailable)."""
+    if explained := await compat.explain_unavailable(client, feature, exc):
+        raise failure(UNAVAILABLE, explained) from exc
 
 
 def _result_model(fn: ToolFunction) -> type[ResultModel] | None:
@@ -141,6 +195,7 @@ class Area:
         title: str | None = None,
         experimental: bool = False,
         failing: str | None = None,
+        requires: str | None = None,
     ) -> Callable[[ToolFunction], ToolFunction]:
         """Register the decorated async function as a tool of this area.
 
@@ -162,6 +217,13 @@ class Area:
           doesn't map itself: "get work package #{work_package_id}" gives
           "Not found: Failed to get work package #42: ...". It may name the
           tool's parameters; the default is the tool's name in words.
+        - ``requires`` names a feature of ``compat.FEATURES`` the tool needs
+          ("sprints"); the tool must take ``client``. Before the body runs,
+          a server known not to offer it refuses the call ("Unavailable:
+          Sprints and backlogs need OpenProject 17.3 or later; ..."), and a
+          404 from a server whose version this API key can't see is
+          explained as the feature missing (compat.explain_unavailable).
+          docs/compatibility.md reads it for the tool's minimum version.
         """
 
         def register(fn: ToolFunction) -> ToolFunction:
@@ -169,6 +231,7 @@ class Area:
                 raise TypeError(f"{fn.__name__}: a tool must be an async function")
             model = _result_model(fn)
             failing_text = _failing(fn, failing)
+            client_of = _client_of(fn, requires)
 
             # fastmcp reads the signature through functools.wraps'
             # __wrapped__: the parameters, and the return annotation it infers
@@ -180,11 +243,16 @@ class Area:
                 # caller's mistake, a TypeError, not a failure of the tool.
                 running = fn(*args, **kwargs)
                 try:
+                    if requires is not None:
+                        await _require(running, client_of(*args, **kwargs), requires)
                     result = await running
                     if model is None:
                         return result
                     return _respond(fn, model, result)
                 except Exception as exc:
+                    if requires is not None:
+                        client = client_of(*args, **kwargs)
+                        await _explain_unavailable(client, requires, exc)
                     _reraise(exc, f"Failed to {failing_text(*args, **kwargs)}")
 
             fastmcp_tool(

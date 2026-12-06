@@ -78,9 +78,10 @@ updates:
         update-types: ["minor", "patch"]
         patterns: ["*"]
 
-  # The npm packages CI runs (ci.yml): the Claude Code whose validator
-  # checks the plugin, and the MCP conformance suite (#276). One entry for
-  # both: Dependabot takes one entry per ecosystem and directory set. The
+  # The npm packages CI runs: the Claude Code whose validator checks the
+  # plugin and the MCP conformance suite (#276), in ci.yml, and the
+  # Lighthouse that checks the landing page (#346), in pages.yml. One entry
+  # for all: Dependabot takes one entry per ecosystem and directory set. The
   # suite is a prerelease (0.2.0-alpha.N); Dependabot proposes the next ones
   # on that line and a final release. A conformance bump regenerates its
   # expected failures in the same pull request (CONTRIBUTING.md, Tests).
@@ -88,6 +89,7 @@ updates:
     directories:
       - "/.github/plugin-validator"
       - "/.github/conformance"
+      - "/.github/lighthouse"
     schedule:
       interval: "weekly"
     cooldown:

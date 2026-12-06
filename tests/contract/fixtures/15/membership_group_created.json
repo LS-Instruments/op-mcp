@@ -1,0 +1,157 @@
+{
+ "body": {
+  "_embedded": {
+   "principal": {
+    "_links": {
+     "delete": {
+      "href": "/api/v3/groups/7",
+      "method": "delete"
+     },
+     "members": [],
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%227%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/groups/7",
+      "title": "Contract group 21bf0451"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/groups/7",
+      "method": "patch"
+     }
+    },
+    "_type": "Group",
+    "createdAt": "2026-12-06T09:40:47.058Z",
+    "id": 7,
+    "name": "Contract group 21bf0451",
+    "updatedAt": "2026-12-06T09:40:47.058Z"
+   },
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/projects/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/projects/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/projects/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/projects/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-1b8c7e03"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/projects/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/projects/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/projects/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T09:40:29.784Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "id": 3,
+    "identifier": "contract-1b8c7e03",
+    "name": "contract-1b8c7e03",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T09:40:29.860Z"
+   },
+   "roles": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/roles/4",
+       "title": "Reader"
+      }
+     },
+     "_type": "Role",
+     "id": 4,
+     "name": "Reader"
+    }
+   ]
+  },
+  "_links": {
+   "principal": {
+    "href": "/api/v3/groups/7",
+    "title": "Contract group 21bf0451"
+   },
+   "project": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-1b8c7e03"
+   },
+   "roles": [
+    {
+     "href": "/api/v3/roles/4",
+     "title": "Reader"
+    }
+   ],
+   "schema": {
+    "href": "/api/v3/memberships/schema"
+   },
+   "self": {
+    "href": "/api/v3/memberships/5",
+    "title": "Contract group 21bf0451"
+   },
+   "update": {
+    "href": "/api/v3/memberships/5/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/memberships/5",
+    "method": "patch"
+   }
+  },
+  "_type": "Membership",
+  "createdAt": "2026-12-06T09:40:47.156Z",
+  "id": 5,
+  "updatedAt": "2026-12-06T09:40:47.156Z"
+ },
+ "coreVersion": "15.5.1",
+ "status": 201
+}

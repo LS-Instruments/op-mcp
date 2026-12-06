@@ -1,16 +1,16 @@
 """What tools are given rather than look up (#274).
 
 ``CLIENT`` is the OpenProject client as a FastMCP dependency: a tool declares
-``client: OpenProjectClient = CLIENT`` and FastMCP passes the client of the
-server handling the call, which its lifespan created (server.py). The
-parameter stays out of the tool's input schema.
+``client: OpenProjectClient = CLIENT`` and FastMCP passes the client for the
+call's credentials (``request_credentials``) from the client factory of the
+server handling it, which its lifespan created (server.py, client_factory.py).
+The parameter stays out of the tool's input schema.
 
-``get_client()`` is the same lookup for code that calls it: inside an MCP
-request it returns the server's client; outside one (a tool function called
-directly, as most unit tests do) it returns the process-wide client that
-``server.set_client`` sets, or creates it from the settings. That fallback is
-the bridge while the tool modules still call ``get_client()``; the tests that
-fake the client by replacing ``<tool module>.get_client`` keep working.
+``get_client()`` is that lookup, which ``CLIENT`` lends: inside an MCP
+request it returns that client. Outside one, or in a server whose lifespan
+yields no factory (a test's own FastMCP app), it returns the process-wide
+client that ``server.set_client`` sets, or creates it from the settings. No
+tool calls it: a tool takes ``CLIENT``.
 """
 
 from collections.abc import AsyncIterator
@@ -20,6 +20,20 @@ from fastmcp.dependencies import Depends
 from fastmcp.server.dependencies import get_context
 
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.client_factory import ClientFactory, Credentials
+
+
+def request_credentials(clients: ClientFactory) -> Credentials:
+    """Whose OpenProject credentials serve the current request.
+
+    Always the server's own (``OPENPROJECT_URL``, ``OPENPROJECT_API_KEY``,
+    ``OPENPROJECT_PROXY``): a client key (``MCP_API_KEYS``) decides who gets
+    in, not whom op-mcp acts as (ADR 0001, decision 1). Per-user access would
+    resolve them here, from the request's own authentication (FastMCP's
+    ``get_access_token()``, which reads the current HTTP request, so it holds
+    without sessions too), and nowhere else.
+    """
+    return clients.default
 
 
 def get_client() -> OpenProjectClient:
@@ -30,8 +44,9 @@ def get_client() -> OpenProjectClient:
         context = None
     # What the server's lifespan yielded: None for a lifespan that yields nothing.
     lifespan = context.lifespan_context if context is not None else None
-    if isinstance(lifespan, dict) and lifespan.get("client") is not None:
-        return lifespan["client"]  # type: ignore[no-any-return]
+    clients = lifespan.get("clients") if isinstance(lifespan, dict) else None
+    if clients is not None:
+        return clients.get(request_credentials(clients))  # type: ignore[no-any-return]
     from openproject_mcp import server  # imports the tools, which import this
 
     return server.get_client()
@@ -44,7 +59,7 @@ async def _lend_client() -> AsyncIterator[OpenProjectClient]:
     Not ``Depends(get_client)``: the client is an async context manager, and
     FastMCP enters a dependency that is one and exits it after the call,
     which would close the server's pooled HTTP session after every tool call.
-    The server's lifespan closes it, once.
+    The server's lifespan closes it, once (``ClientFactory.aclose``).
     """
     yield get_client()
 

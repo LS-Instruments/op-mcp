@@ -1,0 +1,15 @@
+{
+ "body": {
+  "_links": {
+   "self": {
+    "href": "/api/v3/roles/3",
+    "title": "Member"
+   }
+  },
+  "_type": "Role",
+  "id": 3,
+  "name": "Member"
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

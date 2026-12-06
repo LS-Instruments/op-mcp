@@ -324,7 +324,11 @@ with the file and line: renaming or removing a tool means updating both. Write
 full tool names with a placeholder prefix (`mcp__<server>__create_project`),
 never a client's own (`mcp__openproject__...`). `tests/test_skill.py` also
 checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
-`claude plugin validate --strict` on them.
+`claude plugin validate --strict` on them. The example overlay in
+`docs/examples/skills/` (an organisation's conventions on top of the skill,
+[docs/skill-overlays.md](docs/skill-overlays.md)) gets the same tool-name and
+frontmatter checks; it stays out of the plugin, which would install it for
+every user.
 
 ## Tests
 

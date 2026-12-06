@@ -8,6 +8,10 @@
   only the keys a skill zip may carry.
 - The marketplace and plugin manifests are valid JSON and every path in them
   exists. CI also runs ``claude plugin validate --strict`` (ci.yml).
+- The example overlay skills in docs/examples/skills/ (#187) pass the same
+  checks, defer to the general skill by its current name, and use only
+  example.com URLs. They stay out of the plugin, which would install them for
+  every user (docs/skill-overlays.md).
 """
 
 import asyncio
@@ -24,6 +28,12 @@ MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 PLUGINS = ROOT / "plugins"
 SKILLS = sorted(PLUGINS.glob("*/skills/*/SKILL.md"))
 SKILL_TEXTS = sorted(PLUGINS.glob("*/skills/**/*.md"))
+# Example overlays: an organisation's conventions on top of the general skill.
+EXAMPLES = ROOT / "docs" / "examples" / "skills"
+EXAMPLE_SKILLS = sorted(EXAMPLES.glob("*/SKILL.md"))
+EXAMPLE_TEXTS = sorted(EXAMPLES.glob("**/*.md"))
+GENERAL_SKILL = PLUGINS / "op-mcp" / "skills" / "openproject-project-management"
+URL = re.compile(r"https?://([A-Za-z0-9.-]*[A-Za-z0-9])")
 
 # The keys a skill uploaded to claude.ai may have in its frontmatter.
 ALLOWED_KEYS = {
@@ -64,12 +74,12 @@ def test_there_is_a_skill():
     assert SKILLS, "no plugins/*/skills/*/SKILL.md"
 
 
-@pytest.mark.parametrize("text", SKILL_TEXTS, ids=_rel)
+@pytest.mark.parametrize("text", SKILL_TEXTS + EXAMPLE_TEXTS, ids=_rel)
 def test_skill_names_only_registered_tools_and_parameters(text, registered):
     assert stale_lines(text.read_text(encoding="utf-8"), registered, _rel(text)) == []
 
 
-@pytest.mark.parametrize("skill", SKILLS, ids=_rel)
+@pytest.mark.parametrize("skill", SKILLS + EXAMPLE_SKILLS, ids=_rel)
 def test_skill_frontmatter(skill):
     frontmatter, body = _split(skill)
     assert set(frontmatter) <= ALLOWED_KEYS, set(frontmatter) - ALLOWED_KEYS
@@ -101,6 +111,34 @@ def test_skill_frontmatter(skill):
     )
 
     assert len(body.splitlines()) < MAX_BODY_LINES
+
+
+def test_there_is_an_example_overlay():
+    assert EXAMPLE_SKILLS, "no docs/examples/skills/*/SKILL.md"
+
+
+@pytest.mark.parametrize("skill", EXAMPLE_SKILLS, ids=_rel)
+def test_example_overlay_defers_to_the_general_skill(skill):
+    general, _ = _split(GENERAL_SKILL / "SKILL.md")
+    plugin = json.loads(
+        (GENERAL_SKILL.parent.parent / ".claude-plugin" / "plugin.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    frontmatter, body = _split(skill)
+    assert frontmatter["name"] not in {s.parent.name for s in SKILLS}, (
+        "an overlay needs a name of its own"
+    )
+    # It loads alongside the general skill and points to it, under the name
+    # claude.ai uses and the one the plugin gives it in Claude Code.
+    assert general["name"] in str(frontmatter["description"])
+    assert f"{plugin['name']}:{general['name']}" in body
+
+
+@pytest.mark.parametrize("text", EXAMPLE_TEXTS, ids=_rel)
+def test_example_overlay_uses_only_example_urls(text):
+    hosts = URL.findall(text.read_text(encoding="utf-8"))
+    assert all(h == "example.com" or h.endswith(".example.com") for h in hosts), hosts
 
 
 def test_the_marketplace_lists_existing_plugins():

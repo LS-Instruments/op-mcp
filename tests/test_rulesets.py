@@ -8,6 +8,7 @@ that starts on every pull request, and that job must always report.
 CONTRIBUTING.md, "Repository settings", says how the files are applied.
 """
 
+import fnmatch
 import json
 import re
 from pathlib import Path
@@ -102,15 +103,27 @@ def test_release_tags_can_be_created_but_not_moved_or_deleted():
     assert set(_rules(ruleset)) == {"deletion", "non_fast_forward", "update"}
 
 
+@pytest.mark.parametrize("tag", ["v2.1.0", "v2.0.0rc1", "v2.0.0rc12"])
+def test_release_candidate_tags_are_release_tags(tag: str):
+    """A maintainer pushes vX.Y.ZrcN (#286); like a release's tag, it can
+    never be moved or deleted, so a broken candidate gets the next number."""
+    (include,) = _ruleset("release-tags")["conditions"]["ref_name"]["include"]
+    assert fnmatch.fnmatchcase(f"refs/tags/{tag}", include)
+
+
 def test_the_release_branch_only_moves_forward():
-    """The Release workflow fast-forwards it (release.yml, force=false)."""
+    """The Release workflow fast-forwards it (release.yml, force=false), and
+    only to a final release: a release candidate's commit is not on main, so
+    a later final could never fast-forward it (#286)."""
     ruleset = _ruleset("release-branch")
     assert ruleset["conditions"]["ref_name"]["include"] == ["refs/heads/release"]
     assert set(_rules(ruleset)) == {"deletion", "non_fast_forward"}
-    release = (ROOT / ".github" / "workflows" / "release.yml").read_text(
-        encoding="utf-8"
-    )
-    assert "-F force=false" in release
+    steps = {step.get("name"): step for step in RELEASE["jobs"]["make-public"]["steps"]}
+    move = steps["Move the release branch to the tag"]["run"]
+    assert "-F force=false" in move
+    final, candidate = move.index("final)"), move.index("rc)")
+    assert final < move.index("git/refs/heads/release") < candidate
+    assert final < move.index("-X POST") < candidate
 
 
 @pytest.mark.parametrize("name", ["main", "release-tags", "release-branch"])

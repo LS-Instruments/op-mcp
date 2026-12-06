@@ -121,6 +121,8 @@ Settings are read from the environment and from one file: the one `--env-file` n
 4. Click **+ Add** to create a new token
 5. Give it a name and copy the generated token
 
+From OpenProject 18, API tokens can expire: you choose when (or never) as you create one. An expired token is rejected like a wrong one, so every call then fails with `Access denied` and a hint that the key may have expired. Create a new token the same way and set it as `OPENPROJECT_API_KEY`.
+
 ## Usage
 
 ### Running the server

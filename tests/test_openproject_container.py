@@ -11,6 +11,12 @@ import openproject_container as oc
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _private_cache(monkeypatch, tmp_path):
+    """Keep the harness's lock and token files out of the user's own cache."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
+
+
 def _fake_logs(monkeypatch, text):
     def fake_docker(*args, check=True, timeout=600):
         return subprocess.CompletedProcess(["docker", *args], 0, stdout=text, stderr="")
@@ -136,7 +142,7 @@ def test_only_a_container_the_session_removes_is_owned(monkeypatch, keep, owned)
     monkeypatch.setattr(oc, "_published_port", lambda name: 1234)
     monkeypatch.setattr(oc, "_free_port", lambda: 1234)
     monkeypatch.setattr(oc, "wait_until_ready", lambda *a, **k: None)
-    monkeypatch.setattr(oc, "mint_api_token", lambda name: "token")
+    monkeypatch.setattr(oc, "mint_api_token", lambda name, login=None: "token")
     monkeypatch.setattr(oc, "kept_api_token", lambda name, url, progress: "token")
     monkeypatch.setattr(oc, "_api", lambda *a, **k: {"coreVersion": "18.0.1"})
     instance = oc.start(
@@ -272,22 +278,24 @@ CONTAINER_B = "b" * 64
 class FakeContainer:
     """The docker CLI and the API of one kept container, for kept_api_token.
 
-    ``mint`` counts the token runners (and how many run at once); the API
-    accepts the tokens minted since the container was (re)created.
+    ``mint`` counts the token runners (and how many run at once) and the
+    logins they were for; the API accepts the tokens minted since the
+    container was (re)created.
     """
 
     def __init__(self, monkeypatch, tmp_path, container_id=CONTAINER_A):
         self.container_id = container_id
         self.valid: set[str] = set()
         self.minted: list[str] = []
+        self.logins: list[str | None] = []
         self.running = 0
         self.most_at_once = 0
         self.checks: list[str] = []
         self.mint_seconds = 0.0
         self.counter = threading.Lock()
-        self.cache = tmp_path / "tokens"
+        self.cache = tmp_path / "op-mcp-test"
         self.cache.mkdir(mode=0o700)
-        monkeypatch.setattr(oc, "_token_cache_dir", lambda: self.cache)
+        monkeypatch.setattr(oc, "_cache_dir", lambda: self.cache)
         monkeypatch.setattr(oc, "_docker", self.docker)
         monkeypatch.setattr(oc, "mint_api_token", self.mint)
         monkeypatch.setattr(oc, "_token_status", self.status)
@@ -296,7 +304,8 @@ class FakeContainer:
         assert args[:3] == ("inspect", "-f", "{{.Id}}"), args
         return subprocess.CompletedProcess(args, 0, self.container_id + "\n", "")
 
-    def mint(self, name):
+    def mint(self, name, login=None):
+        self.logins.append(login)
         with self.counter:
             self.running += 1
             self.most_at_once = max(self.most_at_once, self.running)
@@ -318,7 +327,10 @@ class FakeContainer:
         self.valid.clear()
 
 
-def _kept_token(name="op-mcp-test-18.0.1"):
+NAME = "op-mcp-test-18.0.1"
+
+
+def _kept_token(name=NAME):
     return oc.kept_api_token(name, "http://x", progress=lambda m: None)
 
 
@@ -335,10 +347,12 @@ def test_cached_token_file_is_private_and_named_after_the_container(
 ):
     fake = FakeContainer(monkeypatch, tmp_path)
     _kept_token()
-    token_file = fake.cache / f"{CONTAINER_A}.{oc.KEPT_TOKEN_USER}.token"
-    assert token_file.read_text() == "token-1"
+    token_file = fake.cache / f"{NAME}.first-admin.token"
+    assert token_file.read_text() == f"{CONTAINER_A}\ntoken-1\n"
     assert stat.S_IMODE(token_file.stat().st_mode) == 0o600
-    assert stat.S_IMODE((fake.cache / f"{CONTAINER_A}.lock").stat().st_mode) == 0o600
+    lock = fake.cache / f"{NAME}.token.lock"
+    assert stat.S_IMODE(lock.stat().st_mode) == 0o600
+    assert fake.logins == [None]  # the first admin, as the file name says
 
 
 def test_revoked_cached_token_is_replaced(monkeypatch, tmp_path):
@@ -356,14 +370,32 @@ def test_recreated_container_does_not_reuse_the_old_token(monkeypatch, tmp_path)
     fake.recreate(CONTAINER_B)
     assert _kept_token() == "token-2"
     assert fake.checks == []  # the old container's token isn't even tried
+    # The new token replaces the old one: the cache doesn't grow per container.
+    assert sorted(path.name for path in fake.cache.iterdir()) == [
+        f"{NAME}.first-admin.token",
+        f"{NAME}.token.lock",
+    ]
+    token_file = fake.cache / f"{NAME}.first-admin.token"
+    assert token_file.read_text() == f"{CONTAINER_B}\ntoken-2\n"
+    assert _kept_token() == "token-2"
+    assert fake.checks == ["token-2"]
+
+
+def test_unreadable_cache_entry_is_replaced(monkeypatch, tmp_path):
+    fake = FakeContainer(monkeypatch, tmp_path)
+    (fake.cache / f"{NAME}.first-admin.token").write_text("garbage")
+    assert _kept_token() == "token-1"
+    assert fake.checks == []
 
 
 def test_token_cached_for_another_user_is_not_reused(monkeypatch, tmp_path):
     fake = FakeContainer(monkeypatch, tmp_path)
     assert _kept_token() == "token-1"
-    monkeypatch.setattr(oc, "KEPT_TOKEN_USER", "admin")
+    monkeypatch.setattr(oc, "HARNESS_TOKEN_LOGIN", "admin")  # as #249 will
     assert _kept_token() == "token-2"
-    assert fake.checks == []
+    assert fake.checks == []  # the first admin's token isn't even tried
+    assert fake.logins == [None, "admin"]  # minted for the user it's filed under
+    assert (fake.cache / f"{NAME}.admin.token").exists()
 
 
 def test_parallel_sessions_start_one_runner_between_them(monkeypatch, tmp_path):
@@ -394,7 +426,7 @@ def test_parallel_sessions_start_one_runner_between_them(monkeypatch, tmp_path):
 
 def test_waiting_session_reports_progress(monkeypatch, tmp_path):
     fake = FakeContainer(monkeypatch, tmp_path)
-    holder = os.open(fake.cache / f"{CONTAINER_A}.lock", os.O_RDWR | os.O_CREAT)
+    holder = os.open(fake.cache / "c.token.lock", os.O_RDWR | os.O_CREAT)
     oc.fcntl.flock(holder, oc.fcntl.LOCK_EX)
     messages: list[str] = []
     waiter = threading.Thread(
@@ -477,21 +509,29 @@ def _start(monkeypatch, keep):
 
 
 def test_container_that_is_not_kept_mints_its_own_token(monkeypatch, tmp_path):
-    minted: list[str] = []
-    monkeypatch.setattr(oc, "mint_api_token", lambda name: minted.append(name) or "t")
+    minted: list[tuple[str, str | None]] = []
+    monkeypatch.setattr(
+        oc,
+        "mint_api_token",
+        lambda name, login=None: minted.append((name, login)) or "t",
+    )
     monkeypatch.setattr(
         oc, "kept_api_token", lambda *a, **k: pytest.fail("cached a token")
     )
-    monkeypatch.setattr(oc, "_token_cache_dir", lambda: pytest.fail("cache used"))
+    monkeypatch.setattr(oc, "_cache_dir", lambda: pytest.fail("cache used"))
     assert _start(monkeypatch, keep=False).api_key == "t"
+    monkeypatch.setattr(oc, "HARNESS_TOKEN_LOGIN", "admin")
     assert _start(monkeypatch, keep=False).api_key == "t"
-    assert minted == ["op-mcp-test-18.0.1"] * 2
+    # The same user as a kept container's token (see kept_api_token).
+    assert minted == [(NAME, None), (NAME, "admin")]
 
 
 def test_kept_container_takes_the_cached_token(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        oc, "mint_api_token", lambda name: pytest.fail("minted without the cache")
+        oc,
+        "mint_api_token",
+        lambda name, login=None: pytest.fail("minted without the cache"),
     )
     monkeypatch.setattr(
         oc,
@@ -502,11 +542,28 @@ def test_kept_container_takes_the_cached_token(monkeypatch):
     assert calls == [("op-mcp-test-18.0.1", "http://127.0.0.1:1234")]
 
 
-def test_token_cache_dir_is_private_and_under_the_user_cache(monkeypatch, tmp_path):
+def test_cache_dir_is_private_and_under_the_user_cache(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
-    path = oc._token_cache_dir()
-    assert path == tmp_path / "op-mcp-test" / "tokens"
+    path = oc._cache_dir()
+    assert path == tmp_path / "op-mcp-test"
     assert stat.S_IMODE(path.stat().st_mode) == 0o700
+
+
+def test_cache_dir_that_already_existed_is_made_private(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    existing = tmp_path / "op-mcp-test"
+    existing.mkdir()
+    existing.chmod(0o755)  # e.g. made by hand with mkdir -p
+    assert stat.S_IMODE(oc._cache_dir().stat().st_mode) == 0o700
+
+
+def test_cache_dir_must_not_be_a_link(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir(mode=0o700)
+    (tmp_path / "op-mcp-test").symlink_to(elsewhere)
+    with pytest.raises(oc.OpenProjectHarnessError, match="owned by this user"):
+        oc._cache_dir()
 
 
 def test_rails_runner_is_stopped_inside_the_container(monkeypatch):
@@ -544,3 +601,117 @@ def test_docker_timeout_is_a_harness_error(monkeypatch):
     monkeypatch.setattr(oc.subprocess, "run", run)
     with pytest.raises(oc.OpenProjectHarnessError, match="docker exec c timed out"):
         oc._docker("exec", "c", "true", timeout=5)
+
+
+# The rails runners of one container take turns (#366).
+
+
+class FakeRunners:
+    """``docker exec`` of rails runners: counts how many run at once."""
+
+    def __init__(self, monkeypatch, seconds=0.0):
+        self.seconds = seconds
+        self.running = 0
+        self.most_at_once = 0
+        self.runs = 0
+        self.counter = threading.Lock()
+        monkeypatch.setattr(oc, "_docker", self.docker)
+
+    def docker(self, *args, check=True, timeout=600):
+        if args[:3] == ("inspect", "-f", "{{.Id}}"):
+            return subprocess.CompletedProcess(args, 0, CONTAINER_A + "\n", "")
+        assert args[0] == "exec", args
+        with self.counter:
+            self.running += 1
+            self.runs += 1
+            self.most_at_once = max(self.most_at_once, self.running)
+        time.sleep(self.seconds)
+        with self.counter:
+            self.running -= 1
+        ruby = args[-1]
+        out = "TOKEN=t\n" if "Token::API.create!" in ruby else "BACKDATED=1\n"
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+
+def _in_threads(*targets, timeout=30):
+    errors: list[BaseException] = []
+    barrier = threading.Barrier(len(targets))
+
+    def run(target):
+        barrier.wait()
+        try:
+            target()
+        except BaseException as exc:  # pragma: no cover - reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(t,), daemon=True) for t in targets]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=timeout)
+    assert not any(thread.is_alive() for thread in threads), "a runner never ran"
+    assert errors == []
+
+
+def test_rails_runners_in_one_container_take_turns(monkeypatch):
+    runners = FakeRunners(monkeypatch, seconds=0.1)
+    instance = oc.OpenProjectInstance("http://x", "k", container="c")
+    monkeypatch.setattr(
+        instance, "request", lambda method, path, body=None: {"login": "u"}
+    )
+    _in_threads(
+        lambda: instance.backdate_work_package(7, 10),
+        lambda: instance.backdate_work_package(8, 10),
+        instance.create_user_with_token,
+        instance.create_user_with_token,
+        lambda: oc.rails_runner("c", "puts 1"),
+    )
+    assert runners.runs == 5
+    assert runners.most_at_once == 1
+
+
+def test_rails_runners_of_other_containers_do_not_wait(monkeypatch, tmp_path):
+    runners = FakeRunners(monkeypatch)
+    holder = os.open(oc._cache_dir() / "c.runner.lock", os.O_RDWR | os.O_CREAT)
+    oc.fcntl.flock(holder, oc.fcntl.LOCK_EX)
+    try:
+        oc.rails_runner("d", "puts 1", progress=pytest.fail)
+    finally:
+        os.close(holder)
+    assert runners.runs == 1
+
+
+def test_waiting_rails_runner_reports_progress(monkeypatch):
+    runners = FakeRunners(monkeypatch)
+    holder = os.open(oc._cache_dir() / "c.runner.lock", os.O_RDWR | os.O_CREAT)
+    oc.fcntl.flock(holder, oc.fcntl.LOCK_EX)
+    messages: list[str] = []
+    waiter = threading.Thread(
+        target=lambda: oc.rails_runner("c", "puts 1", progress=messages.append),
+        daemon=True,
+    )
+    waiter.start()
+    deadline = time.monotonic() + 10
+    while not messages and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert runners.runs == 0  # still waiting for the lock
+    os.close(holder)
+    waiter.join(timeout=10)
+    assert messages == ["waiting for another session's rails runner in c"]
+    assert runners.runs == 1
+
+
+def test_minting_the_kept_token_takes_the_runner_lock_too(monkeypatch):
+    """The token lock and the runner lock are separate files: minting under
+    the one takes the other without waiting for itself."""
+    runners = FakeRunners(monkeypatch)
+    monkeypatch.setattr(oc, "_token_status", lambda url, api_key: 200)
+    tokens: list[str] = []
+    _in_threads(lambda: tokens.append(_kept_token()), timeout=10)
+    assert tokens == ["t"]
+    assert runners.runs == 1
+    assert sorted(path.name for path in oc._cache_dir().iterdir()) == [
+        f"{NAME}.first-admin.token",
+        f"{NAME}.runner.lock",
+        f"{NAME}.token.lock",
+    ]

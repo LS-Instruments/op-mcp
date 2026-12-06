@@ -27,13 +27,14 @@ import os
 import re
 import secrets
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -52,10 +53,11 @@ RUNNER_TIMEOUT = 600  # seconds
 # The exit statuses of a runner coreutils' ``timeout`` stopped: after SIGTERM,
 # and after SIGKILL (--kill-after; the kernel's out-of-memory killer too).
 TIMED_OUT_STATUSES = (124, 137)
-# Whom ``mint_api_token(name)`` creates its token for, as part of the token
-# cache's file names (see ``kept_api_token``): when that user changes, a kept
-# container's token for the old one is no longer reused.
-KEPT_TOKEN_USER = "first-admin"
+# The login ``start`` mints its admin API token for; None is the first admin
+# by ID (the System user on a fresh container; #249 makes it "admin"). A kept
+# container's cached token is filed under it too (see ``kept_api_token``), so
+# changing it here also stops the reuse of a token minted for the old user.
+HARNESS_TOKEN_LOGIN: str | None = None
 
 
 def _stderr_progress(message: str) -> None:
@@ -500,33 +502,44 @@ def wait_until_ready(
 
 
 def rails_runner(
-    name: str, ruby: str, timeout: int = RUNNER_TIMEOUT
+    name: str,
+    ruby: str,
+    timeout: int = RUNNER_TIMEOUT,
+    progress: Callable[[str], None] = _stderr_progress,
 ) -> subprocess.CompletedProcess:
     """Run Ruby with ``rails runner`` inside the container, for ``timeout``
     seconds at most.
 
-    Each runner boots Rails (about 450 MB), so one that hangs is stopped
-    inside the container by coreutils' ``timeout``: stopping ``docker exec``
-    on the host would leave it running there (#366).
+    Each runner boots Rails (about 450 MB), and test sessions sharing a kept
+    container that each started some at once have run it out of memory. So
+    the runners of one container take turns, across processes: a host-side
+    lock per container name (``<name>.runner.lock``) lets one run at a time.
+    One that hangs is stopped inside the container by coreutils' ``timeout``:
+    stopping ``docker exec`` on the host would leave it running there (#366).
     """
-    result = _docker(
-        "exec",
-        "-u",
-        "app",
-        "-w",
-        "/app",
-        name,
-        "timeout",
-        "--kill-after=10",
-        str(timeout),
-        "bundle",
-        "exec",
-        "rails",
-        "runner",
-        ruby,
-        check=False,
-        timeout=timeout + 30,
-    )
+    with _exclusive(
+        _cache_dir() / f"{name}.runner.lock",
+        f"waiting for another session's rails runner in {name}",
+        progress,
+    ):
+        result = _docker(
+            "exec",
+            "-u",
+            "app",
+            "-w",
+            "/app",
+            name,
+            "timeout",
+            "--kill-after=10",
+            str(timeout),
+            "bundle",
+            "exec",
+            "rails",
+            "runner",
+            ruby,
+            check=False,
+            timeout=timeout + 30,
+        )
     if result.returncode in TIMED_OUT_STATUSES:
         raise OpenProjectHarnessError(
             f"rails runner in container {name} was stopped: it timed out after "
@@ -561,12 +574,46 @@ def mint_api_token(name: str, login: str | None = None) -> str:
     return match.group(1)
 
 
-def _token_cache_dir() -> Path:
-    """The host directory of kept containers' API tokens (mode 0700)."""
+def _cache_dir() -> Path:
+    """The harness's host directory, ``$XDG_CACHE_HOME/op-mcp-test``: kept
+    containers' API tokens and the locks that make test sessions take turns
+    (#366). It must be this user's own directory, and is made private (0700)
+    on each call: ``mkdir`` sets the mode of a directory it creates only."""
     base = os.getenv("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    path = Path(base) / "op-mcp-test" / "tokens"
+    path = Path(base) / "op-mcp-test"
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise OpenProjectHarnessError(
+            f"{path} must be a directory owned by this user, "
+            "not a link or another user's"
+        )
+    if stat.S_IMODE(info.st_mode) & 0o077:
+        path.chmod(0o700)  # made by someone else, e.g. with mkdir -p
     return path
+
+
+@contextlib.contextmanager
+def _exclusive(
+    lock: Path, waiting: str, progress: Callable[[str], None]
+) -> Iterator[None]:
+    """Hold an exclusive ``flock`` on the file ``lock`` (created 0600), which
+    other processes and threads wait for; reports ``waiting`` when one does.
+
+    Each lock needs a file of its own: the lock belongs to the open file, so
+    a process that took it and opens the same file again would wait for
+    itself.
+    """
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            progress(waiting)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)  # releases the lock
 
 
 def _container_id(name: str) -> str:
@@ -619,29 +666,31 @@ def kept_api_token(
     Each ``mint_api_token`` boots Rails inside the container (about 450 MB),
     and parallel test sessions that each did so have run a shared container
     out of memory. So the token is cached on the host, in a 0600 file named
-    after the container's full ID (a recreated container never gets an old
-    container's token) and KEPT_TOKEN_USER, and reused while
-    ``GET /users/me`` accepts it. A token it rejects with 401 (revoked or
+    after the container and the user it is for (HARNESS_TOKEN_LOGIN), with
+    the full ID of the container it was minted in: a recreated container
+    has a new ID, so it never gets the old one's token, and its own token
+    replaces that one in the same file. The token is reused while
+    ``GET /users/me`` accepts it; one it rejects with 401 (revoked or
     expired) is replaced. Any other answer is an error: a struggling
     instance gets no extra runner. A host-side lock (``flock``) lets one
     session at a time check or create the token, so sessions that start
     together run at most one ``rails runner`` between them.
     """
+    login = HARNESS_TOKEN_LOGIN
     container_id = _container_id(name)
-    cache = _token_cache_dir()
-    token_file = cache / f"{container_id}.{KEPT_TOKEN_USER}.token"
-    lock_fd = os.open(cache / f"{container_id}.lock", os.O_RDWR | os.O_CREAT, 0o600)
-    try:
+    cache = _cache_dir()
+    token_file = cache / f"{name}.{login or 'first-admin'}.token"
+    with _exclusive(
+        cache / f"{name}.token.lock",
+        "waiting for another session's API token",
+        progress,
+    ):
         try:
-            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            progress("waiting for another session's API token")
-            fcntl.flock(lock_fd, fcntl.LOCK_EX)
-        try:
-            cached = token_file.read_text().strip()
+            stored = token_file.read_text().split()
         except FileNotFoundError:
-            cached = ""
-        if cached:
+            stored = []
+        if len(stored) == 2 and stored[0] == container_id:
+            cached = stored[1]
             status = _token_status(url, cached)
             if status == 200:
                 progress("reusing the container's API token")
@@ -652,13 +701,13 @@ def kept_api_token(
                     f"GET /users/me -> HTTP {status}"
                 )
             progress("the cached API token was rejected; minting a new one")
+        elif stored:
+            progress("the cached API token is an earlier container's; minting one")
         else:
             progress("minting the container's API token")
-        api_key = mint_api_token(name)
-        _write_private(token_file, api_key)
+        api_key = mint_api_token(name, login)
+        _write_private(token_file, f"{container_id}\n{api_key}\n")
         return api_key
-    finally:
-        os.close(lock_fd)  # releases the lock
 
 
 def start(
@@ -718,7 +767,7 @@ def start(
             api_key = kept_api_token(name, url, progress)
         else:
             progress("minting an admin API token")
-            api_key = mint_api_token(name)
+            api_key = mint_api_token(name, HARNESS_TOKEN_LOGIN)
         root = _api(url, api_key, "GET", "")
         progress(f"ready: OpenProject {root.get('coreVersion', '?')} at {url}")
     except Exception:

@@ -6,6 +6,7 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp.deps import get_client
+from openproject_mcp.mapping import id_of_href
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.registry import Area
 from openproject_mcp.services import projects as project_queries
@@ -87,20 +88,8 @@ async def list_projects(
 
 
 def _parent_id(project: Mapping[str, Any]) -> int | None:
-    """Return the parent project ID from a project's _links, or None.
-
-    Only the ASCII digits 0-9 make an ID (#358): ``int()`` also reads "١٢",
-    "+12" and " 12". This is ``mapping.id_of_href``'s rule; the projects
-    area moves to the mappers with #277.
-    """
-    href = (project.get("_links", {}).get("parent") or {}).get("href")
-    tail = str(href or "").rstrip("/").rsplit("/", 1)[-1]
-    if not (tail.isascii() and tail.isdigit()):
-        return None
-    try:
-        return int(tail)
-    except ValueError:  # more digits than int() converts
-        return None
+    """Return the parent project ID from a project's _links, or None."""
+    return id_of_href((project.get("_links", {}).get("parent") or {}).get("href"))
 
 
 def _parent_label(project: Mapping[str, Any]) -> str:

@@ -147,8 +147,11 @@ per pull request.
      wrap the body in `try` and end with
      `except Exception as e: raise tool_error(e, f"Failed to ...: {e}") from e`;
      the category (`Not found:`, `Invalid input:`, ...) follows from the
-     exception. Reject bad input with `raise invalid_input("...")`. Never
-     return an error as text.
+     exception. Reject bad input with `raise invalid_input("...")`; code
+     below the tools (services, paging) raises `InvalidArgument`
+     (`openproject_mcp/arguments.py`) for a value the caller got wrong. Any
+     other exception, a plain `ValueError` included, reads "Internal error"
+     (#275). Never return an error as text.
    - Lists: `offset`/`page_size` with `fetch_window`
      (`openproject_mcp/utils/paging.py`) and `page_of_window(result, offset)`,
      whose `next_offset` is the paging advice the caller gets; or a fetch-all

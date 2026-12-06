@@ -1,6 +1,7 @@
 """Attachment management tools (list, get, download, upload, delete)."""
 
 import mimetypes
+import re
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -16,6 +17,10 @@ from openproject_mcp.tool_errors import (
 from openproject_mcp.utils.formatting import format_success
 
 AREA = Area("attachments", "Attachments")
+
+# Characters an HTTP header can't hold; aiohttp refuses them in the file name
+# of an upload with a ValueError (#275).
+_HEADER_UNSAFE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
 
 # Content types that are safe to render inline as text.
 _TEXT_CONTENT_TYPES = {
@@ -233,6 +238,7 @@ async def upload_attachment(
         content = local_files.read(path)
 
         file_name = file_name or path.name
+        _check_file_name(file_name)
         content_type, _ = mimetypes.guess_type(file_name)
 
         result = await client.upload_attachment(
@@ -269,3 +275,16 @@ async def delete_attachment(
 
     except Exception as e:
         raise tool_error(e, f"Failed to delete attachment: {str(e)}") from e
+
+
+def _check_file_name(name: str) -> None:
+    """Refuse a file name an upload can't send: one with control characters
+    (a newline, a NUL) or that isn't valid Unicode (a lone surrogate). The
+    caller can fix it ("Invalid input"); left to aiohttp, it would fail as an
+    internal error."""
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError:
+        raise invalid_input(f"file name {name!r} is not valid Unicode") from None
+    if _HEADER_UNSAFE.search(name):
+        raise invalid_input(f"file name {name!r} contains a control character")

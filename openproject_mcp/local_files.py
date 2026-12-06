@@ -33,6 +33,7 @@ from openproject_mcp.tool_errors import (
     NOT_FOUND,
     UNAVAILABLE,
     failure,
+    invalid_input,
 )
 
 FILES_DIR_ENV = "OP_MCP_FILES_DIR"
@@ -63,6 +64,10 @@ def _files_dir() -> Path | None:
 
 def _candidate(user_path: str) -> tuple[Path, Path | None, bool]:
     """(absolute path as given, the allowed directory or None, over network)."""
+    if "\0" in user_path:
+        # The OS refuses it with a ValueError, which would read "Internal
+        # error" (#275): the path is the caller's.
+        raise invalid_input(f"{user_path!r}: a path can't contain a NUL character")
     network = over_network()
     base = _files_dir()
     if base is None and network:

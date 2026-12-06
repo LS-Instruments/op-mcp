@@ -119,7 +119,10 @@ _HTML_START_LOOKED_AT = 2048  # characters
 def _error_text(text: str, headers: Mapping[str, str] | None) -> str:
     """What an error answer that isn't JSON says, as the error quotes it (#422,
     decided on the issue): a web page only as its content type, never quoted;
-    any other text up to _MAX_SERVER_TEXT characters."""
+    any other text up to _MAX_SERVER_TEXT characters; nothing, or only
+    whitespace, as "an empty answer"."""
+    if not text.strip():
+        return "an empty answer"
     content_type = (headers or {}).get("Content-Type", "")
     media_type = content_type.split(";")[0].strip().lower()
     if media_type in _HTML_TYPES or _HTML_START.match(text[:_HTML_START_LOOKED_AT]):
@@ -480,7 +483,7 @@ class Transport:
         Other JSON is passed through as-is. A body that isn't JSON, such as a
         proxy's error page, is never quoted whole (#422): a web page gives
         only its content type, other text at most _MAX_SERVER_TEXT
-        characters (see _error_text).
+        characters, and no body "an empty answer" (see _error_text).
 
         A hint for the status follows. For 401 and 403 it depends on what
         OpenProject said: see _auth_hint.
@@ -501,8 +504,10 @@ class Transport:
                         base_msg += f"\n  - {self._describe_api_error(sub)}"
             else:
                 base_msg = f"API Error {status}: {self._describe_api_error(error)}"
-        elif error is None and response_text:
-            base_msg = f"API Error {status}: {_error_text(response_text, headers)}"
+        elif error is None:
+            base_msg = (
+                f"API Error {status}: {_error_text(response_text or '', headers)}"
+            )
         else:
             base_msg = f"API Error {status}: {response_text}"
 

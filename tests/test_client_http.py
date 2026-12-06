@@ -460,6 +460,33 @@ async def test_other_error_text_is_quoted_up_to_the_limit(client, http, body, qu
     assert hint == "Service unavailable. The server might be under maintenance."
 
 
+@pytest.mark.parametrize(
+    "status,body,content_type,hint",
+    [
+        (502, "", "text/plain", "Bad gateway."),
+        (502, "  \n", "text/plain", "Bad gateway."),
+        (404, "", "text/html", NOT_FOUND_HINT),  # empty, whatever its type
+    ],
+    ids=["empty", "whitespace", "empty-page"],
+)
+async def test_an_empty_error_answer_says_so(
+    client, http, status, body, content_type, hint
+):
+    """An error answer without a body used to read "API Error 502: " with
+    nothing after the colon."""
+    http.get(
+        f"{API}/work_packages/1",
+        status=status,
+        body=body,
+        headers={"Content-Type": content_type},
+    )
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client._request("GET", "/work_packages/1")
+    first, rest = str(exc.value).split("\n\n", 1)
+    assert first == f"API Error {status}: an empty answer"
+    assert rest.startswith(hint)
+
+
 async def test_other_json_is_quoted_as_before(client, http):
     """Only an answer that isn't JSON is bounded: JSON that isn't an
     OpenProject error passes as it did."""

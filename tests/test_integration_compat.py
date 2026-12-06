@@ -16,8 +16,6 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp.server import get_client
 from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
-from openproject_mcp.tools.connection import check_permissions
-from openproject_mcp.tools.connection import test_connection as connection_tool
 from openproject_mcp.tools.relations import (
     create_work_package_relation,
     list_work_package_relations,
@@ -177,8 +175,8 @@ async def test_sprints_need_17_3(openproject_target):
         assert "❌" not in result, result
 
 
-async def test_connection_reports_supported_version(openproject_target):
-    result = await connection_tool()
+async def test_connection_reports_supported_version(openproject_target, op_tool):
+    result = await op_tool("test_connection")
     assert result.startswith("✅"), result
     if openproject_target.core_version:
         assert openproject_target.core_version in result, result
@@ -189,7 +187,7 @@ async def test_connection_reports_supported_version(openproject_target):
 
 
 async def test_version_visible_to_non_admin_keys(
-    openproject_instance, openproject_target, monkeypatch
+    openproject_instance, openproject_target, monkeypatch, op_tool
 ):
     """Records whether OpenProject reports its version to an ordinary API key.
 
@@ -212,13 +210,13 @@ async def test_version_visible_to_non_admin_keys(
     )
 
     monkeypatch.setattr(server, "_client", client)
-    result = await connection_tool()
+    result = await op_tool("test_connection", client)
     assert result.startswith("✅"), result
     if not visible:
         assert "not reported to this API key" in result, result
     # An ordinary person's key is not taken for the System user (#236).
     assert SYSTEM_USER_NOTE not in result, result
-    permissions = await check_permissions()
+    permissions = await op_tool("check_permissions", client)
     assert SYSTEM_USER_NOTE not in permissions, permissions
     assert "**Login**: (empty)" not in permissions, permissions
 

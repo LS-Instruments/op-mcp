@@ -25,7 +25,6 @@ from openproject_mcp.tools.projects import (
     get_project,
     list_projects,
 )
-from openproject_mcp.tools.versions import list_versions
 from openproject_mcp.tools.work_packages import (
     get_work_package_allowed_values,
     list_types,
@@ -59,7 +58,7 @@ def requests_made(monkeypatch):
 
 
 async def test_project_scoped_calls_use_the_prefix_of_the_version(
-    openproject_target, requests_made
+    openproject_target, requests_made, op_tool
 ):
     major = _major(openproject_target)
     project_id = openproject_target.project_id
@@ -68,7 +67,7 @@ async def test_project_scoped_calls_use_the_prefix_of_the_version(
     await list_work_packages(project_id=project_id)
     await search_work_packages(query="nothing-matches-this", project_id=project_id)
     types = await list_types(project_id=project_id)
-    await list_versions(project_id=project_id)
+    await op_tool("list_versions", project_id=project_id)
     form = await get_work_package_allowed_values(project_id=project_id)
 
     assert "Task" in types, types

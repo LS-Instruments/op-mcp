@@ -7,8 +7,9 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
+from openproject_mcp.api.errors import TransportError
 from openproject_mcp.client import OpenProjectAPIError
-from openproject_mcp.tools import connection, sprints
+from openproject_mcp.tools import sprints
 
 
 class _Root:
@@ -118,14 +119,24 @@ async def test_sprint_tools_report_unavailable_on_old_servers(monkeypatch):
         (None, "not reported to this API key"),
     ],
 )
-async def test_connection_reports_version_and_support(monkeypatch, version, expected):
+async def test_connection_reports_version_and_support(tool_text, version, expected):
     client = _Root(version)
-    monkeypatch.setattr(connection, "get_client", lambda: client)
-    result = await connection.test_connection()
+    result = await tool_text("test_connection", client)
     assert result.startswith("✅")
     assert expected in result
     assert await compat.server_version(client) == version  # remembered, no extra call
     assert client.calls == 1
+
+
+async def test_connection_failure_keeps_its_category(tool_text):
+    """The registration maps a failed connection test (#274): the category
+    of the client's error, and what the tool was doing."""
+    client = _Root(error=TransportError("Cannot connect to host op.test:443"))
+    with pytest.raises(
+        ToolError,
+        match=r"^Connection failed: Failed to test connection: Cannot connect",
+    ):
+        await tool_text("test_connection", client)
 
 
 def test_supported_range_matches_ci_matrix():

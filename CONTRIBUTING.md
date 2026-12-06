@@ -674,7 +674,8 @@ review (#263). It updates nothing itself: a move it finds becomes an issue.
 
 The *Horizon check* workflow (`.github/workflows/horizon-check.yml`) opens
 the issue "Horizon check *YYYY-MM*" on 1 January and 1 July, labelled
-`backlog`; *Run workflow* in the Actions tab opens this month's by hand, once.
+`backlog`, `area:distribution` and `P1`; *Run workflow* in the Actions tab
+opens this month's by hand, once.
 The day it opens, a maintainer (or the agent working on the repository) adds
 it to the op-mcp roadmap project with Status Todo, moves it to the next
 release milestone and removes `backlog`: the workflow's token can do none of
@@ -706,9 +707,8 @@ the repository: enable it again in the Actions tab and run it by hand.
    - **The alerts dismissed** in `.github/mcpb/README.md`: do the reasons
      still hold?
    - **From 2.0.0 on, the vulnerability deadlines:** were the fixes since the
-     last check released within [SECURITY.md](SECURITY.md#deadlines)'s
-     deadlines, 7 days for a reachable High or Critical vulnerability and
-     30 days for any other?
+     last check released within the deadlines in
+     [SECURITY.md](SECURITY.md#deadlines)?
 2. **Record it in the issue:** for each line of its table, the date support
    ends, the source and the move (now, next release, later, no); for the
    other items, what changed since the last check, or "nothing".

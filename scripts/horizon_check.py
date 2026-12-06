@@ -230,8 +230,7 @@ def body(month: str, root: Path = ROOT) -> str:
         "- [ ] **Dismissed alerts:** the reasons in `.github/mcpb/README.md` "
         "still hold.",
         "- [ ] **Vulnerability deadlines,** from 2.0.0 on: the fixes since the "
-        "last check were released within SECURITY.md's deadlines (7 days for "
-        "a reachable High or Critical vulnerability, 30 days for any other).",
+        'last check were released within the deadlines in SECURITY.md ("Deadlines").',
         "",
         "## What op-mcp uses today",
         "",

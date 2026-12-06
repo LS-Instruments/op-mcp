@@ -204,7 +204,11 @@ The server is **safe by construction**:
     - the MCP specification's revisions and extensions;
     - op-mcp's positioning next to OpenProject's native MCP server;
     - the support window;
-    - the architecture decision records whose revisit month has come.
+    - the architecture decision records whose revisit month has come;
+    - the alerts dismissed in `.github/mcpb/README.md`: do the reasons still
+      hold;
+    - from 2.0.0 on, whether the vulnerability fixes were released within
+      SECURITY.md's deadlines.
 
     Each move it finds becomes an issue, and a decision to reopen gets a
     record (9). How: [CONTRIBUTING.md](CONTRIBUTING.md#horizon-check).

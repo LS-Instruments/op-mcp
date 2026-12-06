@@ -7,6 +7,7 @@ upper caps and the decision records due. No network.
 """
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -64,12 +65,69 @@ def test_the_checklist_covers_what_decision_10_names():
         "**Positioning:**",
         "**Support window:**",
         "**Decision records due:**",
+        "**Dismissed alerts:**",
         "**Vulnerability deadlines,** from 2.0.0 on",
     ):
         assert f"- [ ] {item}" in body, item
     for line in ("Python", "Debian", "Node", "fastmcp", "mcp", "OpenProject"):
         assert f"\n| {line}" in body, line
-    assert "7 days" in body and "30 days" in body
+
+
+# Each checklist item, and words that name it in ENGINEERING.md, "Engineering
+# practices" 10, and in CONTRIBUTING.md, "Horizon check".
+CHECKLIST = {
+    "End of life": ("end of life", "debian"),
+    "Capped majors": ("capped major",),
+    "MCP specification": ("mcp specification",),
+    "Positioning": ("positioning", "native mcp server"),
+    "Support window": ("support window",),
+    "Decision records due": ("revisit month",),
+    "Dismissed alerts": ("dismissed", ".github/mcpb/readme.md"),
+    "Vulnerability deadlines": ("from 2.0.0 on", "security.md"),
+}
+
+
+def _section(doc: str, start: str, end: str) -> str:
+    text = (ROOT / doc).read_text(encoding="utf-8")
+    section = text[text.index(start) : text.index(end, text.index(start))]
+    return " ".join(section.replace("-", " ").lower().split())
+
+
+def test_the_docs_list_the_same_checklist():
+    """Engineering practice 3: the checklist is written in three places, the
+    script, ENGINEERING.md and CONTRIBUTING.md, and none may drop an item."""
+    body = horizon.body("2027-01")
+    checklist = body[body.index("## Checklist") : body.index("## What op-mcp")]
+    assert checklist.count("- [ ] **") == len(CHECKLIST)
+    for item in CHECKLIST:
+        assert f"- [ ] **{item}" in checklist, item
+    docs = {
+        "ENGINEERING.md": _section(
+            "ENGINEERING.md", "10. **Every six months", "## Quality bar"
+        ),
+        "CONTRIBUTING.md": _section(
+            "CONTRIBUTING.md", "## Horizon check", "\n## Compatibility rules"
+        ),
+    }
+    for doc, text in docs.items():
+        for item, words in CHECKLIST.items():
+            for word in words:
+                assert word.replace("-", " ") in text, (doc, item, word)
+
+
+def test_the_deadlines_are_read_in_security_md():
+    """SECURITY.md, "Deadlines", is the one place that gives them: the
+    checklist and CONTRIBUTING.md point to it rather than copy the figures."""
+    body = horizon.body("2027-01")
+    (line,) = [
+        line for line in body.splitlines() if "**Vulnerability deadlines," in line
+    ]
+    contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    start = contributing.index("**From 2.0.0 on, the vulnerability deadlines:**")
+    item = contributing[start : contributing.index("\n2. ", start)]
+    for text in (line, item):
+        assert "SECURITY.md" in text, text
+        assert not re.search(r"\d+\s+days", text), text
 
 
 def test_every_lookup_reads_this_repository():

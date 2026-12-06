@@ -8,6 +8,8 @@ scripts/lighthouse_check.py, which the Pages workflow runs on Lighthouse's
 reports, is checked at the end.
 """
 
+import dataclasses
+import html
 import importlib.util
 import json
 import re
@@ -59,6 +61,7 @@ class Page(HTMLParser):
         self.images: list[dict[str, str | None]] = []
         self.scripts: list[tuple[str | None, str]] = []
         self.code_blocks: list[str] = []
+        self.pre_attrs: list[dict[str, str | None]] = []
         self._in: list[str] = []
         self._script_type: str | None = None
         self._text: list[str] = []
@@ -84,6 +87,8 @@ class Page(HTMLParser):
             self.headings.append(int(tag[1]))
         elif tag == "script":
             self._script_type = attributes.get("type")
+        elif tag == "pre":
+            self.pre_attrs.append(attributes)
         if tag in {"title", "script", "pre"}:
             self._in.append(tag)
             self._text = []
@@ -143,8 +148,9 @@ def test_the_facts_match_their_sources(facts):
     assert facts.error_categories == len(tool_errors.CATEGORIES)
 
 
-def test_the_facts_can_come_from_a_git_ref():
-    """The Pages workflow reads them from the latest release's tag."""
+def test_the_facts_can_come_from_a_git_ref(facts):
+    """The Pages workflow reads them from the latest release's tag: read at
+    HEAD, they are the working tree's when their sources are unchanged."""
     try:
         subprocess.run(
             ["git", "rev-parse", "--verify", "HEAD"],
@@ -154,9 +160,34 @@ def test_the_facts_can_come_from_a_git_ref():
         )
     except OSError, subprocess.CalledProcessError:
         pytest.skip("not a git checkout")
+    sources: list[str] = []
+    tree = site.tree_reader()
+
+    def recording(path: str) -> str:
+        sources.append(path)
+        return tree(path)
+
+    site.read_facts(recording)
     from_head = site.read_facts(site.git_reader("HEAD"))
-    assert from_head.tool_count > 0
-    assert from_head.version.count(".") == 2
+    unchanged = (
+        subprocess.run(
+            ["git", "diff", "--quiet", "HEAD", "--", *sources], cwd=ROOT
+        ).returncode
+        == 0
+    )
+    if unchanged:
+        assert from_head == facts
+    else:
+        manifest = site.git_reader("HEAD")(".release-please-manifest.json")
+        assert from_head.version == json.loads(manifest)["."]
+    with pytest.raises(subprocess.CalledProcessError):
+        site.git_reader("no-such-ref")(".python-version")
+
+
+def test_an_unreadable_ref_fails_with_a_message(tmp_path):
+    with pytest.raises(SystemExit, match="no-such-ref.*fatal"):
+        site.main(["--facts-from", "no-such-ref", "--out", str(tmp_path / "out")])
+    assert not (tmp_path / "out").exists()
 
 
 def _fake(files: dict[str, str]):
@@ -190,6 +221,39 @@ def test_areas_that_dont_add_up_fail_the_build():
 def test_an_unknown_placeholder_fails_the_build():
     with pytest.raises(ValueError, match="unknown placeholders"):
         site.fill("{{version}} {{nonsense}}", {"version": "1.0.0"}, "x.html")
+
+
+def test_values_escape_html_and_the_json_ld_cant_end_its_script(facts, monkeypatch):
+    """No real title or description has a character to escape yet."""
+    odd = 'Say "hi" & <b>bye</b></script><script>alert(1)</script>'
+    monkeypatch.setattr(site, "description", lambda _facts: odd)
+    (_, count), *rest = facts.areas
+    tricky = dataclasses.replace(facts, areas=(("Users & <roles>", count), *rest))
+    table = site.values(tricky)
+    assert '<li>Users &amp; &lt;roles&gt; <span class="count">' in table["areas"]
+    assert table["description"] == html.escape(odd)
+    assert '"' not in table["description"] and "<" not in table["description"]
+    assert "</" not in table["json_ld"]
+    graph = json.loads(table["json_ld"])["@graph"]
+    assert graph[0]["description"] == odd
+    page = Page()
+    page.feed(f"<ul>{table['areas']}</ul>")
+    page.feed(f'<meta name="description" content="{table["description"]}">')
+    page.feed(f'<script type="application/ld+json">{table["json_ld"]}</script>')
+    page.close()
+    assert page.meta["description"] == odd
+    assert [kind for kind, _ in page.scripts] == ["application/ld+json"]
+    assert json.loads(page.scripts[0][1])["@graph"][0]["description"] == odd
+
+
+def test_every_value_is_used_by_the_template(facts):
+    used = {
+        match[1]
+        for path in site.TEMPLATE.rglob("*")
+        if path.is_file() and path.suffix in site.FILLED
+        for match in site.PLACEHOLDER.finditer(path.read_text(encoding="utf-8"))
+    }
+    assert set(site.values(facts)) == used
 
 
 def test_the_build_fails_once_every_major_has_a_native_server(facts):
@@ -226,7 +290,7 @@ def test_the_page_states_the_facts(page, built, facts):
     assert f"Release <strong>{facts.version}</strong>" in text
     assert f"/blob/v{facts.version}/docs/tools.md" in text
     for title, count in facts.areas:
-        assert f'{title} <span class="count">({count})</span>' in text
+        assert f'{html.escape(title)} <span class="count">({count})</span>' in text
 
 
 def test_the_head_has_the_seo_tags(page, built):
@@ -252,6 +316,8 @@ def test_the_head_has_the_seo_tags(page, built):
     ):
         assert page.meta.get(key), key
     assert page.meta["og:url"] == site.SITE_URL
+    # language_TERRITORY (Open Graph); the page is in British English
+    assert page.meta["og:locale"] == "en_GB"
     assert page.meta["og:description"] == description
     assert page.meta["twitter:card"] == "summary_large_image"
     for key in ("og:image", "twitter:image"):
@@ -276,7 +342,7 @@ def test_the_json_ld_describes_the_software(page, facts):
     assert app["name"] == "op-mcp"
     assert app["description"] == site.description(facts)
     assert app["applicationCategory"] == "DeveloperApplication"
-    assert app["operatingSystem"]
+    assert "macOS (Apple Silicon)" in app["operatingSystem"]  # no Intel Macs (#230)
     assert app["softwareVersion"] == facts.version
     assert app["offers"]["price"] == "0"
     assert app["license"].endswith(f"/blob/v{facts.version}/LICENSE")
@@ -296,6 +362,16 @@ def test_the_headings_are_in_order(page):
         assert after <= before + 1, page.headings
 
 
+def test_code_blocks_are_named_and_reachable_by_keyboard(page):
+    """They scroll sideways; Safari only scrolls them by keyboard when they
+    take the focus."""
+    assert page.pre_attrs
+    for attributes in page.pre_attrs:
+        assert attributes.get("tabindex") == "0", attributes
+        assert attributes.get("role") == "region", attributes
+        assert attributes.get("aria-label"), attributes
+
+
 def test_ids_are_unique_and_images_have_alt_text(page):
     assert len(page.ids) == len(set(page.ids))
     assert page.images
@@ -305,8 +381,9 @@ def test_ids_are_unique_and_images_have_alt_text(page):
 
 def test_the_links_resolve(page, built):
     """In-page anchors exist, relative files were built, and links into the
-    repository at the release tag name files that exist (the build from the
-    working tree links its own version, whose files are these)."""
+    repository name files that exist. The build from the working tree links
+    the manifest's release tag; the paths are checked in the working tree,
+    which between releases is main, not the tagged files."""
     blob = re.compile(
         re.escape(site.REPO_URL) + r"/blob/(?P<ref>[^/]+)/(?P<path>[^#]+)"
     )
@@ -365,12 +442,46 @@ def test_examples_use_placeholder_instances_only(built):
     assert instances <= allowed, instances - allowed
 
 
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
 def test_the_comparison_quotes_docs_native_mcp(built):
     """The page's facts about OpenProject's server come from docs/native-mcp.md."""
     native = (ROOT / "docs" / "native-mcp.md").read_text(encoding="utf-8")
     page_text = (built / "index.html").read_text(encoding="utf-8")
     for fact in ("25 tools", "18.0.1", "17.2", "December 2026"):
         assert fact in page_text and fact in native, fact
+    major = site.NATIVE_COMMUNITY_MAJOR
+    assert f"Since {major}.0 it is part of the Community edition" in _flat(native)
+    assert f"part of the Community edition since {major}.0" in _flat(page_text)
+    for text in (native, page_text):
+        assert f"on OpenProject {major} or later" in text
+
+
+def _native_table() -> list[tuple[str, str]]:
+    native = (ROOT / "docs" / "native-mcp.md").read_text(encoding="utf-8")
+    section = native.split("## Which one to use", 1)[1].split("\n## ", 1)[0]
+    rows = []
+    for line in section.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if cells != ["You need", "Use"] and not set("".join(cells)) <= {"-"}:
+            rows.append((cells[0], cells[1]))
+    return rows
+
+
+def test_the_comparison_table_is_docs_native_mcps(built):
+    """Row for row, but for the last, whose majors the build fills in."""
+    text = html.unescape((built / "index.html").read_text(encoding="utf-8"))
+    page_rows = re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td></tr>", text)
+    doc_rows = _native_table()
+    assert len(page_rows) == len(doc_rows) > 1
+    assert page_rows[:-1] == doc_rows[:-1]
+    (page_need, page_use), (doc_need, doc_use) = page_rows[-1], doc_rows[-1]
+    assert page_use == doc_use == "op-mcp"
+    assert page_need.startswith("OpenProject ") and doc_need.startswith("OpenProject ")
 
 
 def test_sitemap_and_robots(built):
@@ -417,6 +528,30 @@ def test_main_builds_into_the_given_directory(tmp_path, capsys):
     assert site.main(["--out", str(tmp_path / "out")]) == 0
     assert (tmp_path / "out" / "index.html").is_file()
     assert "facts from the working tree" in capsys.readouterr().out
+    assert site.main(["--out", str(tmp_path / "out")]) == 0  # over an earlier build
+
+
+@pytest.mark.parametrize(
+    "out",
+    [ROOT, ROOT.parent, site.TEMPLATE, site.TEMPLATE / "x"],
+    ids=["checkout", "above-checkout", "template", "in-template"],
+)
+def test_the_build_refuses_to_empty_the_checkout_or_the_template(out, facts):
+    with pytest.raises(ValueError, match="--out"):
+        site.build(out, facts)
+    assert (site.TEMPLATE / "index.html").is_file()
+    assert (ROOT / "pyproject.toml").is_file()
+
+
+def test_the_build_refuses_a_directory_it_didnt_write(tmp_path, facts):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "notes.txt").write_text("mine", encoding="utf-8")
+    with pytest.raises(SystemExit, match="doesn't write"):
+        site.main(["--out", str(out)])
+    assert (out / "notes.txt").read_text(encoding="utf-8") == "mine"
+    (out / "notes.txt").unlink()
+    site.build(out, facts)  # empty: fine
 
 
 # --- the workflow ---------------------------------------------------------------
@@ -430,11 +565,19 @@ def test_the_workflow_deploys_the_latest_releases_facts():
     for path in ("landing/**", "scripts/build_site.py"):
         assert path in triggers["push"]["paths"], path
         assert path in triggers["pull_request"]["paths"], path
-    build = "\n".join(
-        step.get("run", "") for step in workflow["jobs"]["build"]["steps"]
-    )
+    steps = workflow["jobs"]["build"]["steps"]
+    build = "\n".join(step.get("run", "") for step in steps)
     assert 'build_site.py --facts-from "$TAG"' in build
+    # Standard library only: nothing locked is installed where the page is built.
+    assert "uv sync" not in build and "--locked" not in build
+    # A scheduled run compares the live site with the release's build.
+    names = [step.get("name") for step in steps]
+    assert names.index("Build with the latest release's facts") < names.index("Deploy?")
     assert workflow["permissions"] == {"contents": "read"}
+    assert workflow["jobs"]["build"]["permissions"] == {
+        "contents": "read",
+        "pages": "read",
+    }
     deploy = workflow["jobs"]["deploy"]
     assert deploy["permissions"] == {"pages": "write", "id-token": "write"}
     assert deploy["environment"]["name"] == "github-pages"

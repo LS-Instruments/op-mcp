@@ -19,13 +19,18 @@ so the page can't drift from it (ENGINEERING.md, principle 2):
 The facts are read from the working tree, or with `--facts-from REF` from a
 git ref. The Pages workflow passes the latest published release's tag, so
 the page describes what `uvx op-mcp==<version>` installs, not `main` between
-releases. The script reads files and parses Python with `ast`; it imports
+releases. Between releases the working tree has the last release's version
+with main's other facts, a pairing no release has: build from it to check the
+template, and with `--facts-from` to see the page as deployed. The script reads files and parses Python with `ast`; it imports
 nothing from op-mcp, so it works on any release's files.
 
     uv run python scripts/build_site.py                       # facts from the working tree
     uv run python scripts/build_site.py --facts-from vX.Y.Z   # facts from a release
     uv run python -m http.server -d build/landing             # look at it
 
+`--out` is emptied first. The build refuses a directory that holds the
+checkout or the template, and one outside `build/` that holds anything an
+earlier build didn't write.
 `tests/test_build_site.py` builds the page and checks it.
 """
 
@@ -65,8 +70,21 @@ NATIVE_COMMUNITY_MAJOR = 18
 # another number of majors fails rather than say something false.
 SUPPORTED_MAJORS = 4
 
-NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven")
-NUMBER_WORDS += ("eight", "nine", "ten", "eleven", "twelve")
+NUMBER_WORDS: tuple[str, ...] = (
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+)
 
 Reader = Callable[[str], str]
 
@@ -227,7 +245,7 @@ def json_ld(facts: Facts) -> str:
                 "url": SITE_URL,
                 "applicationCategory": "DeveloperApplication",
                 "applicationSubCategory": "MCP server",
-                "operatingSystem": "Windows, macOS, Linux",
+                "operatingSystem": "Windows, macOS (Apple Silicon), Linux",
                 "softwareVersion": facts.version,
                 "softwareRequirements": (
                     f"Python {facts.python}; OpenProject "
@@ -258,7 +276,7 @@ def json_ld(facts: Facts) -> str:
 
 
 def values(facts: Facts) -> dict[str, str]:
-    """Every placeholder the template may use, with its text."""
+    """Every placeholder the template uses, with its text."""
     before_native = [str(m) for m in facts.majors if m < NATIVE_COMMUNITY_MAJOR]
     if not before_native:
         raise ValueError(
@@ -276,15 +294,11 @@ def values(facts: Facts) -> dict[str, str]:
         "image": IMAGE,
         "image_url": IMAGE_URL,
         "docs_url": f"{REPO_URL}/blob/{facts.tag}",
-        "tag": facts.tag,
         "version": facts.version,
         "python": facts.python,
         "tool_count": str(facts.tool_count),
-        "area_count": str(len(facts.areas)),
         "area_count_words": _words(len(facts.areas)),
         "areas": areas.strip(),
-        "op_oldest": str(facts.oldest_major),
-        "op_newest": str(facts.newest_major),
         "op_range": f"{facts.oldest_major}–{facts.newest_major}",
         "op_majors": _series([str(major) for major in facts.majors]),
         "before_native": _series(before_native),
@@ -301,8 +315,38 @@ def fill(text: str, table: dict[str, str], name: str) -> str:
     return PLACEHOLDER.sub(lambda m: table[m[1]], text)
 
 
+def check_out(out: Path, template: Path = TEMPLATE) -> None:
+    """Refuse an output directory whose emptying would lose anything: the
+    checkout or a directory holding it, the template or anything inside it,
+    and an existing directory that isn't an earlier build (one holding only
+    paths the template has). Anything below `build/`, which git ignores, may
+    be emptied."""
+    resolved, source = out.resolve(), template.resolve()
+    for protected in (ROOT, source):
+        if protected.is_relative_to(resolved):
+            raise ValueError(f"--out {out} holds {protected}: refusing to empty it")
+    if resolved.is_relative_to(source):
+        raise ValueError(f"--out {out} is inside the template {source}")
+    if not out.exists():
+        return
+    if not out.is_dir():
+        raise ValueError(f"--out {out} is not a directory")
+    scratch = DEFAULT_OUT.parent.resolve()
+    if resolved != scratch and resolved.is_relative_to(scratch):
+        return
+    ours = {path.relative_to(source) for path in source.rglob("*")}
+    theirs = {path.relative_to(out) for path in out.rglob("*")}
+    if not theirs <= ours:
+        raise ValueError(
+            f"--out {out} holds files the build doesn't write: empty it or "
+            f"choose another directory"
+        )
+
+
 def build(out: Path, facts: Facts, template: Path = TEMPLATE) -> list[Path]:
-    """Write the page into `out` (emptied first); returns the files written."""
+    """Write the page into `out` (emptied first, if `check_out` allows it);
+    returns the files written."""
+    check_out(out, template)
     if out.exists():
         shutil.rmtree(out)
     table = values(facts)
@@ -348,8 +392,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     read = git_reader(args.facts_from) if args.facts_from else tree_reader()
-    facts = read_facts(read)
-    written = build(args.out, facts)
+    source = args.facts_from or "the working tree"
+    try:
+        facts = read_facts(read)
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(
+            f"Can't read the facts from {source}: {error.stderr.strip()}"
+        ) from None
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"Can't read the facts from {source}: {error}") from None
+    try:
+        written = build(args.out, facts)
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
     missing = missing_docs(args.out, facts, read)
     if missing:
         raise SystemExit(f"The page links files {facts.tag} doesn't have: {missing}")
@@ -357,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
         f"Built {len(written)} files into {args.out}: op-mcp {facts.version}, "
         f"{facts.tool_count} tools, OpenProject {facts.oldest_major}-"
         f"{facts.newest_major}, Python {facts.python} "
-        f"(facts from {args.facts_from or 'the working tree'})."
+        f"(facts from {source})."
     )
     return 0
 

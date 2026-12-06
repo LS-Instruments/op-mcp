@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 # The lowest score accepted per category, on Lighthouse's 0-100 scale.
 THRESHOLDS = {
@@ -24,7 +25,7 @@ THRESHOLDS = {
 }
 
 
-def scores(report: dict) -> dict[str, int | None]:
+def scores(report: dict[str, Any]) -> dict[str, int | None]:
     """The score, 0-100, of each category the run was asked for (all of
     THRESHOLDS unless it ran with --only-categories), or None when Lighthouse
     gave none (a category that failed to run)."""

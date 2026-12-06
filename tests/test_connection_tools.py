@@ -82,8 +82,8 @@ class _Client:
         return self.me
 
 
-# Every me test_connection may read: a user, what the gateway returns when
-# /users/me fails ({}), nothing, or an error.
+# Every me test_connection may read: a user, an empty JSON object ({}),
+# nothing, or an error (a failed /users/me raises, #203).
 MES = {**USERS, "empty": {}, "none": None, "raises": RuntimeError("boom")}
 
 

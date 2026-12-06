@@ -11,7 +11,10 @@ on another Python only through an override, and the checks at the end find
 every form of one in the workflows, the composite actions, the Dockerfile and
 the scripts CI runs.
 
-TODO(#203): when the .mcpb bundle lands, check its manifest's Python too.
+The Claude Desktop extension (bundle/, #203) pins the same Python its own
+way (ADR 0007, Q2): its .python-version, a `requires-python` capped at the
+next minor version, and the manifest's `compatibility.runtimes.python`, with
+no --python in the command Desktop runs.
 """
 
 import ast
@@ -207,6 +210,35 @@ def test_requires_python_is_a_floor_at_the_supported_python():
     """`>=X.Y` and nothing more (#209): with an upper bound, pip on a newer
     Python would quietly install the last op-mcp that allowed it."""
     assert _pyproject()["project"]["requires-python"] == f">={PYTHON}"
+
+
+def _next_minor() -> str:
+    major, minor = PYTHON.split(".")
+    return f"{major}.{int(minor) + 1}"
+
+
+def test_the_bundle_pins_the_supported_python():
+    """The bundle's project picks the Python Claude Desktop's uv installs:
+    its .python-version, and a cap in its private requires-python, so that no
+    uv picks a newer one (ADR 0007, Q2). The cap is only there: the published
+    package's requires-python stays a floor (above)."""
+    bundle = ROOT / "bundle"
+    assert _read(bundle / ".python-version").strip() == PYTHON
+    project = tomllib.loads(_read(bundle / "pyproject.toml"))["project"]
+    assert project["requires-python"] == f">={PYTHON},<{_next_minor()}"
+
+
+def test_the_bundle_manifest_names_the_supported_python():
+    """`compatibility.runtimes.python`, the same range (ADR 0007, Q2;
+    Desktop reads it only for `python` bundles today), and no --python in
+    the command: it would stop Desktop's frozen start."""
+    manifest = json.loads(_read(ROOT / "bundle" / "manifest.json"))
+    runtimes = manifest["compatibility"]["runtimes"]
+    assert runtimes == {"python": f">={PYTHON} <{_next_minor()}"}
+    config = manifest["server"]["mcp_config"]
+    words = [*config["args"], *config.get("env", {}).values()]
+    assert not any(re.match(r"-p$|--python", word) for word in words), words
+    assert not any(_UV_PYTHON.search(name) for name in config.get("env", {}))
 
 
 def test_ruff_targets_the_supported_python():

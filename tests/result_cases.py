@@ -191,6 +191,39 @@ def _updated_news(*, summary: bool) -> Callable[[Bodies], dict[str, Any]]:
     return arguments
 
 
+def _listed_versions(method: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The versions of the recorded collection's project, whose ID is in
+    its self href (".../projects/3/versions", ".../workspaces/3/versions")."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        href = bodies[method]["_links"]["self"]["href"]
+        return {"project_id": int(href.rstrip("/").split("/")[-2])}
+
+    return arguments
+
+
+def _created_version(*, minimal: bool) -> Callable[[Bodies], dict[str, Any]]:
+    """The arguments that created the recorded version: its project and
+    name, and unless ``minimal`` its description, dates and status."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        version = bodies["create_version"]
+        given = {
+            "project_id": id_of_href(version["_links"]["definingProject"]["href"]),
+            "name": version["name"],
+        }
+        if minimal:
+            return given
+        return given | {
+            "description": version["description"]["raw"],
+            "start_date": version["startDate"],
+            "due_date": version["endDate"],
+            "status": version["status"],
+        }
+
+    return arguments
+
+
 RESULT_CASES: tuple[ResultCase, ...] = (
     # news
     ResultCase("list_news", {"get_news": "news_collection"}, _listed_news),
@@ -212,5 +245,31 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "delete_news",
         arguments=lambda bodies: {"news_id": 7},
         fixed={"delete_news": True},
+    ),
+    # versions: an admin's list, and a member's, which holds a version shared
+    # by a project the member can't see
+    ResultCase(
+        "list_versions",
+        {"get_versions": "versions_collection"},
+        _listed_versions("get_versions"),
+        label="admin key",
+    ),
+    ResultCase(
+        "list_versions",
+        {"get_versions": "versions_collection_member"},
+        _listed_versions("get_versions"),
+        label="member key",
+    ),
+    ResultCase(
+        "create_version",
+        {"create_version": "version_created"},
+        _created_version(minimal=False),
+        label="every field",
+    ),
+    ResultCase(
+        "create_version",
+        {"create_version": "version_created_minimal"},
+        _created_version(minimal=True),
+        label="name only",
     ),
 )

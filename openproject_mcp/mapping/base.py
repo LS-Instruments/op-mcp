@@ -2,7 +2,7 @@
 the ``Page`` of each way op-mcp pages a list (utils/paging.py)."""
 
 from collections.abc import Mapping, Sequence, Sized
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Protocol
 
 from openproject_mcp.api.types import Collection
@@ -99,6 +99,11 @@ def timestamp_of(value: str | None) -> datetime | None:
     without an offset gives a naive ``datetime``.
     """
     return datetime.fromisoformat(value) if value else None
+
+
+def date_of(value: str | None) -> date | None:
+    """A date as OpenProject sends it ("2026-12-31"); None for none or ""."""
+    return date.fromisoformat(value) if value else None
 
 
 def ref_of_resource(resource: Mapping[str, Any] | None) -> Ref | None:

@@ -654,6 +654,20 @@ Create a version (milestone, release) in a project.
 | `due_date` | string | no | `None` |  | Due date, i.e. the version's end date (YYYY-MM-DD). Omit to leave it unset. |
 | `status` | string | no | `None` | one of `open`, `locked`, `closed` | open: work packages can be assigned to it; locked: no new assignments; closed: done, no new assignments. Omit for OpenProject's default (open). |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Version ID: what the work-package tools take as version_id. |
+| `name` | string | Version name, unique within its project. |
+| `description` | string or null | Its description, as plain text; null when it has none. |
+| `start_date` | string (date) or null | Start date; null when not set. |
+| `due_date` | string (date) or null | Due date, the version's end date; null when not set. |
+| `status` | string | open (work packages can be assigned to it), locked (no new assignments) or closed (done, no new assignments). |
+| `project` | object or null | The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, OpenProject 17 and later give it with a null id and name; 15 and 16 leave it out, and it is null. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+
 ### `list_versions`
 
 List the versions (milestones, releases) available in a project.
@@ -666,6 +680,33 @@ work-package tools take as version_id.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `project_id` | integer | yes |  | > 0 | Project ID (see list_projects) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `project_id` | integer | The project whose versions these are. |
+| `items` | array of object | The versions. |
+| `items[].id` | integer | Version ID: what the work-package tools take as version_id. |
+| `items[].name` | string | Version name, unique within its project. |
+| `items[].description` | string or null | Its description, as plain text; null when it has none. |
+| `items[].start_date` | string (date) or null | Start date; null when not set. |
+| `items[].due_date` | string (date) or null | Due date, the version's end date; null when not set. |
+| `items[].status` | string | open (work packages can be assigned to it), locked (no new assignments) or closed (done, no new assignments). |
+| `items[].project` | object or null | The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, OpenProject 17 and later give it with a null id and name; 15 and 16 leave it out, and it is null. |
+| `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `page` | object | Where these versions sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ## News
 

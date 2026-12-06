@@ -10,6 +10,7 @@ change: the contract is ``results/``.
 
 from openproject_mcp.mapping.base import (
     UNDISCLOSED,
+    date_of,
     id_of_href,
     page_of_fetch_all,
     page_of_list,
@@ -24,6 +25,7 @@ from openproject_mcp.mapping.base import (
 
 __all__ = [
     "UNDISCLOSED",
+    "date_of",
     "id_of_href",
     "page_of_fetch_all",
     "page_of_list",

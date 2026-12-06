@@ -1,12 +1,13 @@
 """The shared mappers: references from HAL links, and the Page of each way
 op-mcp pages a list (ADR 0002, part 4). Network-free."""
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
 from openproject_mcp.mapping import (
     UNDISCLOSED,
+    date_of,
     id_of_href,
     page_of_fetch_all,
     page_of_list,
@@ -109,6 +110,14 @@ def test_ref_of_resource():
         id=3, name="New"
     )
     assert ref_of_resource({"id": 3}) == Ref(id=3, name=None)
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [("2026-12-31", date(2026, 12, 31)), ("", None), (None, None)],
+)
+def test_date_of(value, expected):
+    assert date_of(value) == expected
 
 
 def test_sent_link():

@@ -1,5 +1,6 @@
 """Version/milestone management tools."""
 
+from collections.abc import Mapping
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -7,12 +8,11 @@ from pydantic import Field
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.params import ADDITIVE, READ_ONLY
 from openproject_mcp.registry import Area
-from openproject_mcp.utils.formatting import (
-    format_created_version,
-    format_version_list,
-)
+from openproject_mcp.results.versions import CreatedVersion, VersionList
+from openproject_mcp.tool_errors import after_write
 
 AREA = Area("versions", "Versions")
 
@@ -23,7 +23,7 @@ async def list_versions(
         int, Field(gt=0, description="Project ID (see list_projects)")
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> VersionList:
     """List the versions (milestones, releases) available in a project.
 
     Includes versions shared with the project by other projects; each entry
@@ -34,8 +34,7 @@ async def list_versions(
     result = await client.get_versions(
         project_id, scope=await compat.project_scope(client)
     )
-    versions = result.get("_embedded", {}).get("elements", [])
-    return format_version_list(project_id, versions)
+    return versions_mapping.version_list(result, project_id)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -75,7 +74,7 @@ async def create_version(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> CreatedVersion:
     """Create a version (milestone, release) in a project.
 
     Example:
@@ -96,4 +95,16 @@ async def create_version(
 
     result = await client.create_version(project_id, data)
 
-    return format_created_version(result)
+    # A failure of the request is the registry's to report; one reading its
+    # answer is not: OpenProject has created the version by then.
+    try:
+        return versions_mapping.created_version(result)
+    except Exception as e:
+        # Say that it was created, so that a retry doesn't create it twice.
+        # The answer may not even be a JSON object, and its ID may not be a
+        # number (bool is an int in Python).
+        version_id = result.get("id") if isinstance(result, Mapping) else None
+        look = f"Look for it with list_versions (project_id={project_id})"
+        if isinstance(version_id, int) and not isinstance(version_id, bool):
+            raise after_write(e, f"created version #{version_id}", look) from e
+        raise after_write(e, f"created a version in project #{project_id}", look) from e

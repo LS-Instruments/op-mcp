@@ -22,13 +22,16 @@ from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
+from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
+    format_created_version,
     format_project_list,
+    format_version_list,
     format_work_package_detail,
     format_work_package_list,
 )
@@ -659,6 +662,69 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
     )
     schema = (await _output_schemas())[case.tool]
     Draft202012Validator(schema).validate(payload)
+
+
+# What each migrated tool wrote before it returned a result model (#277): an
+# area's migration keeps its Markdown byte-identical (ADR 0002, part 6), and
+# its parity text pull request moves its tools off this table (ADR 0006, Q8).
+TEXT_BEFORE = {
+    "list_versions": lambda bodies, arguments: format_version_list(
+        arguments["project_id"],
+        normalize_collection(bodies["get_versions"])["_embedded"]["elements"],
+    ),
+    "create_version": lambda bodies, arguments: format_created_version(
+        bodies["create_version"]
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [case for case in RESULT_CASES if case.tool in TEXT_BEFORE],
+    ids=lambda case: case.name,
+)
+async def test_the_text_of_a_recorded_response_is_todays(version, case):
+    """The renderer writes, byte for byte, what the tool wrote before it
+    returned a result model, for every recorded response of its cases."""
+    bodies = {}
+    for method, fixture in case.responses.items():
+        bodies[method] = result_cases.load(version, fixture)
+        if bodies[method] is None:
+            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
+    arguments = case.arguments(bodies)
+    text, _ = await result_cases.run_tool(
+        tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
+    )
+    assert text == TEXT_BEFORE[case.tool](json.loads(json.dumps(bodies)), arguments)
+
+
+def test_real_versions_map_every_field(version):
+    """Every recorded version maps its fields; a version shared by a project
+    the member can't see keeps that project as a reference without an ID
+    (17+: the undisclosed URN). 15 and 16 still name it to that member,
+    although their source leaves the link out for a project the key can't
+    see, which is why the reference is nullable."""
+    body = normalize_collection(load(version, "versions_collection_member")["body"])
+    for raw in body["_embedded"]["elements"]:
+        mapped = versions_mapping.version_item(raw)
+        assert mapped.id == raw["id"]
+        assert mapped.name == raw["name"]
+        assert mapped.status == raw["status"]
+        assert mapped.description == (raw["description"]["raw"] or None)
+        assert str(mapped.start_date or "") == (raw["startDate"] or "")
+        assert str(mapped.due_date or "") == (raw["endDate"] or "")
+        link = raw["_links"]["definingProject"]
+        assert mapped.project is not None
+        if link["href"] == "urn:openproject-org:api:v3:undisclosed":
+            assert int(version) >= 17
+            assert (mapped.project.id, mapped.project.name) == (None, None)
+            assert mapped.project_link is not None
+            assert mapped.project_link.title == link["title"]
+        else:
+            assert mapped.project.id == int(link["href"].rsplit("/", 1)[-1])
+            assert mapped.project.name == link["title"]
+    created = load(version, "version_created")["body"]
+    assert versions_mapping.created_version(created).due_date is not None
 
 
 def test_a_real_news_entry_maps_every_field(version):

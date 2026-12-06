@@ -23,10 +23,17 @@ from dataclasses import dataclass
 
 from parity import (
     ABRIDGED,
+    NOT_IN_JSON,
     NOT_IN_TEXT,
     Exempt,
     Gap,
     Key,
+)
+
+# Where a gap is closed.
+VERSIONS_TEXT = (
+    "the versions and connection area's parity text pull request (ADR 0006, "
+    "Q7 (b1)), before the next area starts"
 )
 
 EXEMPT: dict[Key, Exempt] = {
@@ -60,6 +67,75 @@ GAPS: dict[Key, Gap] = {
     ),
     # news: none. Its parity text pull request closed its gaps (#395, with
     # #367's ellipsis and #368's complete list, IDs and descriptions).
+    #
+    # versions (#277: migrated byte-identical, ADR 0006 Q7 (b1)). The samples'
+    # findings name the field; the differential check's start with the case's
+    # label (tests/result_cases.py).
+    **{
+        ("list_versions", f"{label}items[].project.id", NOT_IN_TEXT): Gap(
+            VERSIONS_TEXT,
+            "a reference's ID is a fact (ADR 0006, Q2): the list names the "
+            "defining project ('Project: Platform') without its ID",
+        )
+        for label in ("", "admin key: ", "member key: ")
+    },
+    ("list_versions", "member key: items[].project.name", NOT_IN_TEXT): Gap(
+        VERSIONS_TEXT,
+        "the list prints the title of the definingProject link as sent (ADR "
+        "0004's hidden project_link), not the reference: for a project the key "
+        "can't see (17+: the undisclosed URN, so project is {id: null, name: "
+        "null}) a change of the href that gives the reference a name leaves the "
+        "text as it was. Closed by printing the project from the published "
+        "reference, which also closes the title's finding below",
+    ),
+    (
+        "list_versions",
+        "member key: get_versions _embedded.elements[]._links.definingProject.title",
+        NOT_IN_JSON,
+    ): Gap(
+        VERSIONS_TEXT,
+        "the same line from the other side: the list prints the undisclosed "
+        "link's title ('Undisclosed - The project is invisible because of "
+        "lacking permissions.'), which the reference {id: null, name: null} "
+        "says as null values only",
+    ),
+    ("list_versions", "notices[].message", NOT_IN_TEXT): Gap(
+        VERSIONS_TEXT,
+        "the list renderer doesn't print notices_block (ADR 0006, (v)); "
+        "list_versions sends no notice today, so no answer is wrong",
+    ),
+    ("list_versions", "page.truncated", NOT_IN_TEXT): Gap(
+        VERSIONS_TEXT,
+        "the list renderer doesn't print truncation_warning (ADR 0006, (v)); "
+        "OpenProject doesn't page versions and the page is page_of_list's, "
+        "which never cuts, so no answer is wrong today",
+    ),
+    ("list_versions", "page.next_offset", NOT_IN_TEXT): Gap(
+        VERSIONS_TEXT,
+        "the list renderer doesn't print pagination_footer (ADR 0006, (v)); "
+        "list_versions takes no offset and its page never has a next one, so "
+        "no answer is wrong today",
+    ),
+    ("list_versions", "past the end", NOT_IN_TEXT): Gap(
+        VERSIONS_TEXT,
+        "the same: without the footer an empty page past the end wouldn't "
+        "give the total; list_versions takes no offset, so it never reads one",
+    ),
+    ("list_versions", "complete list", NOT_IN_TEXT): Gap(
+        "#368",
+        "the list doesn't say that it holds every version; the area's text "
+        "pull request turns it on with say_complete=True, as the maintainers "
+        "decided on 2026-12-06 (#368)",
+    ),
+    **{
+        ("create_version", f"{label}project.{leaf}", NOT_IN_TEXT): Gap(
+            VERSIONS_TEXT,
+            "the confirmation doesn't name the project that defines the new "
+            "version, which the result publishes (its name and its ID)",
+        )
+        for label in ("", "every field: ", "name only: ")
+        for leaf in ("id", "name")
+    },
 }
 
 

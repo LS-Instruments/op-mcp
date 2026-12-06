@@ -23,7 +23,9 @@ class _Client:
         self.closed = True
 
     async def check_permissions(self):
-        return {"id": 5, "name": "Ada Lovelace", "login": "ada", "admin": False}
+        # /users/me as a non-admin key gets it: no "admin" (sent to admins
+        # only), and always the login and the status.
+        return {"id": 5, "name": "Ada Lovelace", "login": "ada", "status": "active"}
 
 
 async def test_servers_share_no_registrations():

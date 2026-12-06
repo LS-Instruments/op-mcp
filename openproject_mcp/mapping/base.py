@@ -2,11 +2,11 @@
 the ``Page`` of each way op-mcp pages a list (utils/paging.py)."""
 
 from collections.abc import Mapping, Sequence, Sized
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Protocol
 
 from openproject_mcp.api.types import Collection
-from openproject_mcp.results import Page, Ref
+from openproject_mcp.results import Page, Ref, SentLink
 
 # The href OpenProject sends for a linked resource the API key can't see, such
 # as a parent project (checked on 15-17).
@@ -80,6 +80,15 @@ def ref_of_link(link: Mapping[str, Any] | None) -> Ref | None:
     return Ref(id=id_of_href(href), name=link.get("title") or None)
 
 
+def sent_link(links: Mapping[str, Any], name: str) -> SentLink | None:
+    """Link ``name`` of ``_links`` as OpenProject sent it, for a hidden field
+    whose Markdown prints its title or href (ADR 0004); None without it."""
+    link = links.get(name)
+    if link is None:
+        return None
+    return SentLink(href=link.get("href"), title=link.get("title"))
+
+
 def timestamp_of(value: str | None) -> datetime | None:
     """A timestamp as OpenProject sends it ("2025-12-11T10:30:45.123Z"); None
     for none or "".
@@ -90,6 +99,11 @@ def timestamp_of(value: str | None) -> datetime | None:
     without an offset gives a naive ``datetime``.
     """
     return datetime.fromisoformat(value) if value else None
+
+
+def date_of(value: str | None) -> date | None:
+    """A date as OpenProject sends it ("2026-12-31"); None for none or ""."""
+    return date.fromisoformat(value) if value else None
 
 
 def ref_of_resource(resource: Mapping[str, Any] | None) -> Ref | None:

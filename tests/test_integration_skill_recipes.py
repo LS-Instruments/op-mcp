@@ -1061,9 +1061,10 @@ async def test_change_work(agent, project):
     async def walk(origin: int, shown: Detail) -> dict[int, bool | None]:
         """ "Move a date in a chain": from the item you change and each item
         that moves, its successors, the parents above it and, for a
-        successor, its children; each read with get_work_package, and the
-        walk stops at one scheduled manually. Each item reached -> whether
-        it is scheduled manually (the others move)."""
+        successor, its own relations and its children; each read with
+        get_work_package, and the walk stops at one scheduled manually. Each
+        item reached -> whether it is scheduled manually (the others
+        move)."""
         reached: dict[int, bool | None] = {}
         # (work package, how it was reached, its read)
         queue: list[tuple[int, str, Detail]] = [(origin, "origin", shown)]
@@ -1075,6 +1076,11 @@ async def test_change_work(agent, project):
             reached[wp_id] = read.manual
             if not read.manual:  # nothing moves through a manual one
                 queue.append((wp_id, how, read))
+            elif how == "successor":
+                # A successor's own relations, whether or not it moves:
+                # another item's answer shows only that item's (#427). Those
+                # of one that moves are read when the walk goes on from it.
+                await agent("list_work_package_relations", work_package_id=wp_id)
 
         while queue:
             wp_id, how, read = queue.pop(0)

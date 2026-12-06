@@ -65,10 +65,15 @@ BARE_NEWS = NewsEntry(
     description=None,
     **NO_NEWS_SENT,
 )
+# Its description has two heading levels and a fenced block, so a text that
+# rewrites it (moving its headings, #367) can't pass the check by holding it
+# as a substring.
 NEWS_ENTRY = NewsEntry(
     **NEWS_ITEM.model_dump(),
     **NEWS_SENT,
-    description="## Highlights\n\n- Faster search",
+    description=(
+        "## Highlights\n\n- Faster search\n\n### Details\n\n```\n# not a heading\n```"
+    ),
 )
 # A summary longer than a list shows (presentation/news.py, SUMMARY_PREVIEW):
 # the list shortens it and says so. Its project, author and time are its own,

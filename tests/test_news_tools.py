@@ -24,7 +24,6 @@ from tool_args import validate_args
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.presentation import render, sent_time
-from openproject_mcp.presentation.news import nested_headings
 from openproject_mcp.results import Notice, Page, Ref, SentLink
 from openproject_mcp.results.news import (
     CreatedNews,
@@ -360,7 +359,7 @@ def _assert_entry_facts(entry, text):
     else:
         assert "## Summary" not in text
     if entry.description:
-        assert f"## Description\n\n{nested_headings(entry.description)}\n" in text
+        assert f"## Description\n\n{entry.description}\n" in text
     else:
         assert "## Description" not in text
     assert "..." not in text
@@ -385,7 +384,7 @@ def test_the_detail_shows_every_part():
         "**Author**: Jane Smith (ID: 2)\n"
         "**Created**: 2025-12-11T10:30:45.123Z\n\n"
         "## Summary\n\nShort summary here\n\n"
-        "## Description\n\n### Main Content\n\nThis is the full content\n\n"
+        "## Description\n\n# Main Content\n\nThis is the full content\n\n"
         "---\n**Links**:\n"
         "- [View in OpenProject](/api/v3/news/5)\n"
         "- [Project](/api/v3/projects/1)\n"
@@ -504,38 +503,22 @@ def test_json_openproject_doesnt_send(hal, line):
     assert line in render(news_mapping.news_entry(hal))
 
 
-# --- #367: the entry's headings, the ellipsis --------------------------------
+# --- #367: the description, the ellipsis --------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("markdown", "nested"),
-    [
-        ("Plain text", "Plain text"),
-        ("# Top\n\n## Sub\n\n### Deep", "### Top\n\n#### Sub\n\n##### Deep"),
-        ("## H\n\ntext", "### H\n\ntext"),
-        ("### Already\n\n#### below", "### Already\n\n#### below"),
-        ("# A\n\n###### Six", "### A\n\n###### Six"),
-        ("   # Indented\n    # code", "   ### Indented\n    # code"),
-        ("#hashtag\n\n# H", "#hashtag\n\n### H"),
-        ("# Empty heading:\n#", "### Empty heading:\n###"),
-        (
-            "## H\n\n```sh\n# a comment\n```\n\n~~~~\n# x\n~~~\n# still code\n~~~~",
-            "### H\n\n```sh\n# a comment\n```\n\n~~~~\n# x\n~~~\n# still code\n~~~~",
-        ),
-        ("```\n# open fence to the end", "```\n# open fence to the end"),
-    ],
-)
-def test_the_entry_s_headings_go_below_the_tool_s(markdown, nested):
-    """An entry's headings start at level 3, below the tool's "## Summary"
-    and "## Description", in order; code and non-headings stay (#367)."""
-    assert nested_headings(markdown) == nested
-
-
-def test_a_description_s_heading_is_no_section_of_the_tool():
-    entry = news_mapping.news_entry(_news(description={"raw": "## Details\n\nMore"}))
-    text = render(entry)
-    assert "## Description\n\n### Details\n\nMore\n" in text
-    assert "\n## Details" not in text
+def test_a_description_is_printed_as_openproject_sent_it():
+    """Its headings, code and all, byte for byte, so a client that reads only
+    the text can send it back unchanged with update_news. Whether its
+    headings move below the tool's "## Description" is open on #367."""
+    description = "# Release\n\nIntro\n\n## Details\n\n```\n# not a heading\n```"
+    entry = news_mapping.news_entry(_news(description={"raw": description}))
+    for result in (
+        entry,
+        news_mapping.created_news(_news(description={"raw": description})),
+        news_mapping.updated_news(_news(description={"raw": description})),
+    ):
+        assert f"## Description\n\n{description}\n\n" in render(result)
+    assert entry.model_dump()["description"] == description
 
 
 def test_only_a_list_shortens_a_summary_and_says_so():

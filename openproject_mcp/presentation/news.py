@@ -4,8 +4,10 @@ The text carries every fact the structured content carries (ADR 0006, #395):
 the IDs of the entry, its project and its author, each labelled as an ID;
 the summary OpenProject published, shortened only in a list, which says so;
 the creation time to the millisecond in a detail and to the day in a list;
-and, in a list, whether it holds the whole list. The create and update
-confirmations show the entry as get_news does, without its links.
+and, in a list, whether it holds the whole list. A detail prints the
+description as OpenProject sent it: whether its headings move below the
+tool's sections is open on #367. The create and update confirmations show
+the entry as get_news does, without its links.
 
 Some lines still print ADR 0004's hidden fields (``results/news.py``): the
 project's and author's names are the links' titles, an undisclosed
@@ -13,8 +15,6 @@ project's included; a list's date is createdAt's as sent; and the detail's
 links are the hrefs OpenProject sent. ADR 0006, Q8 keeps them until their
 line is rewritten.
 """
-
-import re
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
@@ -36,12 +36,6 @@ from openproject_mcp.results.news import (
 SUMMARY_PREVIEW = 150
 NOUN = "news entries"
 
-# The level an entry's own headings start at: below the tool's "## Summary"
-# and "## Description" (#367).
-ENTRY_HEADING_LEVEL = 3
-_ATX_HEADING = re.compile(r"^( {0,3})(#{1,6})(?=[ \t]|$)")
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-
 
 def _name(link: SentLink | None, unknown: str) -> str:
     """The link's title, as the text named the project or author."""
@@ -61,42 +55,6 @@ def _date(text: str | None) -> str:
     return "Unknown" if text is None else text.split("T")[0]
 
 
-def nested_headings(markdown: str, level: int = ENTRY_HEADING_LEVEL) -> str:
-    """``markdown`` with its ATX headings ("# Title") moved down, so that the
-    highest is at ``level`` and none reads as a section of the tool's own
-    text (#367). Their order and the rest of the Markdown are kept; none
-    goes past level 6. Markdown whose highest heading is at ``level`` or
-    below is returned as it is. Lines in a fenced code block are not
-    headings. Setext headings (a line underlined with "===") are left as
-    they are: OpenProject's editor writes ATX headings."""
-    lines = markdown.split("\n")
-    fence = ""
-    headings: list[tuple[int, re.Match[str]]] = []
-    for index, line in enumerate(lines):
-        if fence:
-            closing = _FENCE.match(line)
-            if (
-                closing
-                and closing[1][0] == fence[0]
-                and len(closing[1]) >= len(fence)
-                and not line.strip().strip(fence[0])
-            ):
-                fence = ""
-        elif opening := _FENCE.match(line):
-            fence = opening[1]
-        elif heading := _ATX_HEADING.match(line):
-            headings.append((index, heading))
-    if not headings:
-        return markdown
-    shift = level - min(len(heading[2]) for _, heading in headings)
-    if shift <= 0:
-        return markdown
-    for index, heading in headings:
-        hashes = "#" * min(len(heading[2]) + shift, 6)
-        lines[index] = heading[1] + hashes + lines[index][heading.end() :]
-    return "\n".join(lines)
-
-
 def _entry(result: NewsEntry, *, links: bool) -> str:
     """A news entry with its content, as get_news shows it; the create and
     update confirmations show it without its links."""
@@ -110,7 +68,7 @@ def _entry(result: NewsEntry, *, links: bool) -> str:
     if result.summary:
         text += f"## Summary\n\n{result.summary}\n\n"
     if result.description:
-        text += f"## Description\n\n{nested_headings(result.description)}\n\n"
+        text += f"## Description\n\n{result.description}\n\n"
     if not links:
         return text
     text += "---\n**Links**:\n"

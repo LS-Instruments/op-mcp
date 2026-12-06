@@ -319,6 +319,16 @@ def test_main_writes_the_files_without_a_lock(tmp_path, capsys):
     assert f"op-mcp {VERSION}" in capsys.readouterr().out
 
 
+def test_main_prints_the_address_it_fills_in(tmp_path, capsys):
+    out = tmp_path / "bundle"
+    pasted = "openproject.example.com/projects/demo/work_packages"
+    assert build_bundle.main(["--out", str(out), "--no-lock", "--url", pasted]) == 0
+    assert (
+        "The address filled in: https://openproject.example.com\n"
+        in capsys.readouterr().out
+    )
+
+
 def test_main_refuses_a_bad_address(tmp_path, capsys):
     out = tmp_path / "bundle"
     assert build_bundle.main(["--out", str(out), "--url", "ftp://x.example"]) == 2

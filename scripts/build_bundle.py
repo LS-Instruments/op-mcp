@@ -456,6 +456,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         constraints = (root / CONSTRAINTS.relative_to(ROOT)).read_text(encoding="utf-8")
         write(args.out, version=version, constraints=constraints, url=url, root=root)
         print(f"{args.out}: op-mcp {version} ({manifest_version(version)})")
+        if url is not None:
+            print(f"The address filled in: {url}")
         if args.no_lock:
             return 0
         lock(args.out, args.find_links)

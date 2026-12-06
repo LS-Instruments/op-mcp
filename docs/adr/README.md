@@ -41,6 +41,7 @@ plan. The plan is the GitHub issues and milestones (CONTRIBUTING.md,
 | [0003](0003-output-schema-corrections.md) | Output-schema corrections | Accepted |
 | [0004](0004-render-only-hidden-fields.md) | Render-only hidden fields | Accepted |
 | [0005](0005-durations-outside-the-units-row.md) | Durations outside the Units row | Accepted |
+| [0006](0006-text-and-structured-content-parity.md) | The text and the structured content carry the same facts | Proposed |
 
 Amendments: [ADR 0002](0002-output-contract.md) is amended by
 [ADR 0003](0003-output-schema-corrections.md) (D2),

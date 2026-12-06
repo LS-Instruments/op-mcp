@@ -2,7 +2,7 @@
 comment on them, and list the types, statuses and priorities they use."""
 
 import contextlib
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
@@ -1002,12 +1002,7 @@ def _version_value(wp: Mapping[str, Any]) -> str | None:
     links = wp.get("_links") or {}
     version_links = [links["version"]] if links.get("version") else []
     version_links += list(links.get("targetVersions") or [])
-    values = [
-        f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
-        for v in version_links
-        if isinstance(v, dict) and v.get("href")
-    ]
-    return ", ".join(values) or None
+    return _links_value(version_links)
 
 
 def _parent_value(wp: Mapping[str, Any]) -> str | None:
@@ -1087,22 +1082,12 @@ def _is_empty(value: Any) -> bool:
 def _custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
     """Display value of a custom field on a work package, or None if empty.
 
-    Besides the plain values and single links ``_link_value`` reads, a
-    multi-value field (list, user, version, hierarchy) is a list of links
+    A multi-value field (list, user, version, hierarchy) is a list of links
     under ``_links``, and a long-text field is formattable ({"raw": ...}),
-    as seen on 17.9.8 (15, 16 and 18 not checked).
+    as seen on 17.9.8 (15, 16 and 18 not checked). ``_link_value`` reads
+    every kind, and prints any text through ``_excerpt``, long text or not
+    (#350).
     """
-    link = (wp.get("_links") or {}).get(key)
-    if isinstance(link, list):
-        values = [
-            f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
-            for v in link
-            if isinstance(v, dict) and v.get("href")
-        ]
-        return ", ".join(values) or None
-    value = wp.get(key)
-    if isinstance(value, dict) and "raw" in value:
-        return _excerpt(str(value.get("raw") or "")) or None
     return _link_value(wp, key)
 
 
@@ -1272,6 +1257,8 @@ _TRACKED_LINK_FIELDS = {
     "assignee": "assignee_id",
     "responsible": None,
     "version": "version_id",
+    # OpenProject 17.9+ has a list of target versions instead (#161, #350).
+    "targetVersions": "version_id",
     "project": "project_id",
     "parent": "parent_id",
 }
@@ -1283,6 +1270,14 @@ _TRACKED_PLAIN_FIELDS: dict[str, tuple[str, ...]] = {
     "percentageDone": ("percentage_done",),
     "scheduleManually": ("schedule_manually",),
 }
+
+
+def _hrefs(link: Any) -> list[str]:
+    """The targets of a link or a list of links, sorted: a list's order is no change."""
+    links = link if isinstance(link, list) else [link]
+    return sorted(
+        str(v["href"]) for v in links if isinstance(v, dict) and v.get("href")
+    )
 
 
 def _unrequested_changes(
@@ -1302,9 +1297,7 @@ def _unrequested_changes(
     for field, key in _TRACKED_LINK_FIELDS.items():
         if key in requested or field not in after_links:
             continue
-        old_href = (before_links.get(field) or {}).get("href")
-        new_href = (after_links.get(field) or {}).get("href")
-        if old_href != new_href:
+        if _hrefs(before_links.get(field)) != _hrefs(after_links.get(field)):
             old = _link_value(before, field) or "none"
             new = _link_value(after, field) or "none"
             changes.append(f"{field}: {old} → {new}")
@@ -1361,17 +1354,40 @@ def _href_id(href: str | None) -> str:
     return str(href).rstrip("/").split("/")[-1] if href else ""
 
 
+def _links_value(links: Iterable[Any]) -> str | None:
+    """A list of links as "title (ID: n), ...", or None if it has none."""
+    values = [
+        f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
+        for v in links
+        if isinstance(v, dict) and v.get("href")
+    ]
+    return ", ".join(values) or None
+
+
 def _link_value(resource: Mapping[str, Any], field: str) -> str | None:
-    """Display value of a field on a work package or form payload, or None if unset."""
+    """Display value of a field on a work package or form payload, or None if unset.
+
+    A link prints as "title (ID: n)"; a list of links (``targetVersions`` on
+    OpenProject 17.9+, a multi-value custom field) as its items. Text, plain
+    or formatted ({"raw": ...}), prints on one line, cut by ``_excerpt``: the
+    rule depends on the value only, not on the field's kind (#350).
+    """
     link = (resource.get("_links") or {}).get(field)
     if isinstance(link, dict):
         if not link.get("href"):
             return None
         return f"{link.get('title') or '?'} (ID: {_href_id(link['href'])})"
-    if field in resource and not isinstance(resource[field], dict):
-        value = resource[field]
-        return None if value is None else display_value(value)
-    return None
+    if isinstance(link, list):
+        return _links_value(link)
+    value = resource.get(field)
+    if isinstance(value, dict):
+        # Formatted text; any other object has no display value.
+        value = value.get("raw")
+        if not isinstance(value, str):
+            return None
+    if isinstance(value, str):
+        return _excerpt(value) or None
+    return None if value is None else display_value(value)
 
 
 def _describe_error(error: dict[str, Any]) -> list[str]:

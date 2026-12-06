@@ -1,0 +1,320 @@
+"""The values get_work_package_allowed_values and the write answers print (#350).
+
+Built on the responses recorded from OpenProject 15-18
+(tests/contract/fixtures): a work package's version is a ``version`` link on
+15-17.8 and a list of ``targetVersions`` on 17.9+ (the 17 and 18 recordings).
+No recording has a custom field set, so those are added to the recorded
+bodies in the shapes seen on 17.9.8: a multi-value field is a list of links,
+a long-text one is formattable ({"format", "raw", "html"}), a plain text one
+is a string. Network-free.
+"""
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from openproject_mcp.tools import work_packages as wp
+
+FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures"
+MAJORS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
+
+LONG_TEXT = "Calibration " * 20 + "steps."  # 246 characters on one line
+MULTILINE = "First line\nsecond  line\n\n- a list item"
+
+
+def _body(major, name):
+    return json.loads((FIXTURES / major / f"{name}.json").read_text())["body"]
+
+
+def _version_field(major):
+    """The name this major's work packages give their version(s)."""
+    form = _body(major, "work_package_form_with_version")
+    return "version" if "version" in form["_embedded"]["schema"] else "targetVersions"
+
+
+def _version_text(major):
+    """The recorded version as the tools print it, "title (ID: n)"."""
+    links = _body(major, "work_package_full")["_links"]
+    link = links.get("version") or links["targetVersions"][0]
+    return f"{link['title']} (ID: {link['href'].rsplit('/', 1)[-1]})"
+
+
+def _without_version(work_package):
+    """``work_package`` with no version set, as OpenProject sends it."""
+    work_package = copy.deepcopy(work_package)
+    links = work_package["_links"]
+    if "version" in links:
+        links["version"] = {"href": None}
+    if "targetVersions" in links:
+        links["targetVersions"] = []
+    return work_package
+
+
+def _excerpt(text):
+    # Spelled out rather than calling wp._excerpt, so the tests pin the text.
+    flat = " ".join(text.split())
+    return flat if len(flat) <= 200 else flat[:199].rstrip() + "…"
+
+
+# --- get_work_package_allowed_values -----------------------------------------
+
+
+class _FormClient:
+    """The recorded work package, its edit form and its assignees."""
+
+    def __init__(self, major, current, form):
+        self.major = major
+        self.current = current
+        self.form = form
+
+    async def get_work_package(self, wp_id):
+        return self.current
+
+    async def get_work_package_form(self, wp_id, changes, current=None):
+        assert current is self.current
+        return self.form
+
+    async def get_by_href(self, href):
+        assert "/available_assignees" in href
+        return _body(self.major, "allowed_assignees")
+
+
+async def _allowed(monkeypatch, major, current, form=None, **kwargs):
+    form = form or _body(major, "work_package_form_with_version")
+    monkeypatch.setattr(wp, "get_client", lambda: _FormClient(major, current, form))
+    return await wp.get_work_package_allowed_values(
+        work_package_id=current["id"], **kwargs
+    )
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_allowed_values_print_the_current_version(monkeypatch, major):
+    # The default fields include the version: on 17.9+ every default call
+    # printed "none" for it, whatever the work package's target versions.
+    field = _version_field(major)
+    label = "Version" if field == "version" else "Target versions"
+
+    result = await _allowed(monkeypatch, major, _body(major, "work_package_full"))
+
+    assert f"**{label}** (`{field}`): {_version_text(major)}\n" in result
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_allowed_values_print_a_proposed_version(monkeypatch, major):
+    # The same work package before its version was set: the form proposes it.
+    current = _without_version(_body(major, "work_package_full"))
+    field = _version_field(major)
+
+    result = await _allowed(monkeypatch, major, current, fields=[field])
+
+    assert (
+        f"(`{field}`): none → **{_version_text(major)}** after the change\n" in result
+    )
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_allowed_values_print_a_long_text_field(monkeypatch, major):
+    # The description is formattable on every major, current and proposed.
+    result = await _allowed(
+        monkeypatch, major, _body(major, "work_package_full"), fields=["description"]
+    )
+
+    assert "**Description** (`description`): Contract **description**\n" in result
+
+
+def _with_custom_fields(major):
+    """The recorded work package and form, with four custom fields set: the
+    form proposes a third option and edits both text fields."""
+    current = copy.deepcopy(_body(major, "work_package_full"))
+    form = copy.deepcopy(_body(major, "work_package_form_with_version"))
+    options = [
+        {"href": f"/api/v3/custom_options/{n}", "title": title}
+        for n, title in ((11, "Optics"), (12, "Firmware"), (13, "Housing"))
+    ]
+    schema = form["_embedded"]["schema"]
+    schema["customField4"] = {
+        "type": "[]CustomOption",
+        "name": "Components",
+        "writable": True,
+        "location": "_links",
+        "_links": {"allowedValues": options},
+    }
+    schema["customField5"] = {"type": "Formattable", "name": "Notes", "writable": True}
+    schema["customField6"] = {"type": "String", "name": "Summary", "writable": True}
+    schema["customField7"] = {"type": "String", "name": "Steps", "writable": True}
+    current["_links"]["customField4"] = options[:2]
+    current["customField5"] = {
+        "format": "markdown",
+        "raw": MULTILINE,
+        "html": "<p>First line</p>",
+    }
+    current["customField6"] = "Short"
+    current["customField7"] = "One"
+    payload = form["_embedded"]["payload"]
+    payload["_links"]["customField4"] = options
+    payload["customField5"] = {"format": "markdown", "raw": LONG_TEXT, "html": ""}
+    payload["customField6"] = LONG_TEXT
+    payload["customField7"] = MULTILINE
+    return current, form
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_allowed_values_print_custom_fields_of_every_kind(monkeypatch, major):
+    current, form = _with_custom_fields(major)
+
+    result = await _allowed(
+        monkeypatch,
+        major,
+        current,
+        form,
+        fields=["customField4", "customField5", "customField6", "customField7"],
+    )
+
+    assert (
+        "**Components** (`customField4`): Optics (ID: 11), Firmware (ID: 12) → "
+        "**Optics (ID: 11), Firmware (ID: 12), Housing (ID: 13)** after the change\n"
+        "  Allowed (3): 11: Optics, 12: Firmware, 13: Housing\n"
+    ) in result
+    # Every string through the one-line excerpt, formatted or plain.
+    assert (
+        f"**Notes** (`customField5`): {_excerpt(MULTILINE)} → "
+        f"**{_excerpt(LONG_TEXT)}** after the change\n"
+    ) in result
+    assert (
+        f"**Summary** (`customField6`): Short → **{_excerpt(LONG_TEXT)}** after the change\n"
+    ) in result
+    assert (
+        f"**Steps** (`customField7`): One → **{_excerpt(MULTILINE)}** after the change\n"
+    ) in result
+    assert len(_excerpt(LONG_TEXT)) == 200
+    assert "\nsecond" not in result
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_allowed_values_compare_the_printed_text(monkeypatch, major):
+    # A text field the form leaves as it is gets no "after the change", even
+    # when it is longer than the excerpt.
+    current, form = _with_custom_fields(major)
+    current["customField6"] = LONG_TEXT
+
+    result = await _allowed(monkeypatch, major, current, form, fields=["customField6"])
+
+    assert f"**Summary** (`customField6`): {_excerpt(LONG_TEXT)}\n" in result
+
+
+# --- the write answers: custom fields ----------------------------------------
+
+
+class _UpdateClient:
+    def __init__(self, current, result):
+        self.current = current
+        self.result = result
+        self.updates = []
+
+    async def get_work_package(self, wp_id):
+        return self.current
+
+    async def update_work_package(self, wp_id, data, current=None):
+        self.updates.append(dict(data))
+        return self.result
+
+
+def _text_fields_set(work_package):
+    work_package = copy.deepcopy(work_package)
+    work_package["customField6"] = LONG_TEXT
+    work_package["customField7"] = MULTILINE
+    work_package["customField5"] = {"format": "markdown", "raw": MULTILINE, "html": ""}
+    return work_package
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_update_excerpts_every_custom_field_string(monkeypatch, major):
+    before = _body(major, "work_package_updated_links")
+    after = _text_fields_set(before)
+    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+
+    result = await wp.update_work_package(
+        work_package_id=before["id"],
+        custom_fields={
+            "customField5": {"raw": MULTILINE},
+            "customField6": LONG_TEXT,
+            "customField7": MULTILINE,
+        },
+    )
+
+    # The same rule for a long-text (formatted) field and a plain text one.
+    assert (
+        f"**customField5**: {_excerpt(MULTILINE)}\n"
+        f"**customField6**: {_excerpt(LONG_TEXT)}\n"
+        f"**customField7**: {_excerpt(MULTILINE)}\n"
+    ) in result
+    assert "not requested" not in result
+
+
+@pytest.mark.parametrize("major", MAJORS)
+def test_create_excerpts_every_custom_field_string(major):
+    created = _text_fields_set(_body(major, "work_package_created"))
+
+    text = wp._create_answer(
+        created, {"customField6": LONG_TEXT, "customField7": MULTILINE}
+    )
+
+    assert (
+        f"**customField6**: {_excerpt(LONG_TEXT)}\n"
+        f"**customField7**: {_excerpt(MULTILINE)}\n"
+    ) in text
+
+
+# --- update_work_package: an unrequested change of the version(s) ------------
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_update_reports_a_version_it_did_not_ask_for(monkeypatch, major):
+    # OpenProject clears a version on its own, e.g. when a work package moves
+    # to a project the version isn't shared with. Here it is the only change.
+    before = _body(major, "work_package_updated_links")
+    after = _without_version(before)
+    after["lockVersion"] += 1
+    field = _version_field(major)
+    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+
+    result = await wp.update_work_package(
+        work_package_id=before["id"], subject=before["subject"]
+    )
+
+    changes = result.split("Also changed by OpenProject (not requested):\n")[1]
+    assert changes.startswith(f"  - {field}: {_version_text(major)} → none\nCheck ")
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_update_reports_no_version_change_it_asked_for(monkeypatch, major):
+    before = _body(major, "work_package_updated_links")
+    after = _without_version(before)
+    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+
+    result = await wp.update_work_package(
+        work_package_id=before["id"], clear=["version"]
+    )
+
+    assert "not requested" not in result
+
+
+def test_target_versions_in_another_order_are_no_change():
+    first = {"href": "/api/v3/versions/6", "title": "R1"}
+    second = {"href": "/api/v3/versions/7", "title": "R2"}
+    before = {"_links": {"targetVersions": [first, second]}}
+    after = {"_links": {"targetVersions": [second, first]}}
+
+    assert wp._unrequested_changes(before, after, set()) == []
+    assert wp._unrequested_changes(
+        after, {"_links": {"targetVersions": []}}, set()
+    ) == ["targetVersions: R2 (ID: 7), R1 (ID: 6) → none"]
+
+
+def test_an_object_that_is_not_text_has_no_display_value():
+    work_package = {"customField9": {"format": "markdown", "raw": None}, "x": {}}
+
+    assert wp._link_value(work_package, "customField9") is None
+    assert wp._link_value(work_package, "x") is None

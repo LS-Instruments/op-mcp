@@ -9,13 +9,12 @@ from pydantic import ValidationError
 from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
-from openproject_mcp.client import OpenProjectClient, normalize_collection
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.presentation import render
+from openproject_mcp.results import Notice, Page
+from openproject_mcp.results.versions import Version, VersionList
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import versions
-from openproject_mcp.utils.formatting import (
-    format_created_version,
-    format_version_list,
-)
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"
@@ -77,8 +76,11 @@ async def test_list_versions(tool_text):
     assert "Start: 2026-01-01" in text and "End: 2026-12-31" in text
     assert "**Version 2** (ID: 182)" in text
     assert "Status: locked" in text
-    assert "Project: CS Tasks" in text
+    assert text.count("  Project: CS Tasks (ID: 98)\n") == 2
     assert text.count("Description:") == 1  # empty description is skipped
+    assert text.endswith(
+        "\n📄 **Pagination**: Showing 1-2 of 2 versions total: the whole list\n"
+    )
 
 
 @pytest.mark.parametrize("response", [{}, collection([])])
@@ -127,6 +129,7 @@ async def test_create_version_all_fields(tool_text):
     assert "**Start Date**: 2026-01-01" in text
     assert "**End Date**: 2026-12-31" in text
     assert "**Status**: open" in text
+    assert "**Project**: CS Tasks (ID: 98)\n" in text
 
 
 async def test_create_version_minimal(tool_text):
@@ -140,12 +143,11 @@ async def test_create_version_minimal(tool_text):
     assert "**Start Date**" not in text and "**End Date**" not in text
 
 
-# --- the result models (ADR 0002, #277) ---------------------------------------------
+# --- the result models (ADR 0002, #277) and their text (ADR 0006) -------------------
 #
-# Before they returned result models, the tools wrote their text with
-# utils.formatting's format_version_list and format_created_version. The
-# renderers write the same text, byte for byte, for every answer these tests
-# give (and for every recorded one: tests/contract/test_contract.py).
+# The text states every fact the structured content gives (#277 area 1's
+# parity text pull request): the defining project's ID, a project the API key
+# can't see as hidden, and the list's footer, notices and warning.
 
 UNDISCLOSED_VERSION = {
     "id": 184,
@@ -199,23 +201,124 @@ LISTS = {
 }
 
 
-@pytest.mark.parametrize("response", LISTS.values(), ids=LISTS)
-async def test_the_list_text_is_todays(tool_text, response):
+async def test_the_list_text_states_every_fact(tool_text):
     text = await tool_text(
-        "list_versions", FakeClient(response=response), project_id=98
+        "list_versions", FakeClient(response=LISTS["the shapes"]), project_id=98
     )
-    elements = normalize_collection(response).get("_embedded", {}).get("elements", [])
-    assert text == format_version_list(98, elements)
+    assert text == (
+        "✅ **Versions for Project #98 (2):**\n\n"
+        "**Version 1** (ID: 181)\n"
+        "  Description: First release\n"
+        "  Start: 2026-01-01\n"
+        "  End: 2026-12-31\n"
+        "  Status: open\n"
+        "  Project: CS Tasks (ID: 98)\n\n"
+        "**Version 2** (ID: 182)\n"
+        "  Status: locked\n"
+        "  Project: CS Tasks (ID: 98)\n\n"
+        "\n📄 **Pagination**: Showing 1-2 of 2 versions total: the whole list\n"
+    )
+
+
+async def test_a_list_of_one_says_version(tool_text):
+    """A list of one names its total in the singular (#418)."""
+    text = await tool_text(
+        "list_versions", FakeClient(response=collection([HOTFIX])), project_id=98
+    )
+    assert text.endswith(
+        "\n📄 **Pagination**: Showing 1-1 of 1 version total: the whole list\n"
+    )
 
 
 @pytest.mark.parametrize(
-    "response", [VERSIONS[0], HOTFIX, UNDISCLOSED_VERSION, UNLINKED_VERSION]
+    "response", [VERSIONS[0], HOTFIX], ids=["every field", "name only"]
 )
-async def test_the_create_text_is_todays(tool_text, response):
+async def test_the_create_text_names_the_project(tool_text, response):
     text = await tool_text(
         "create_version", FakeClient(response=response), project_id=98, name="V"
     )
-    assert text == format_created_version(response)
+    expected = {
+        181: (
+            "✅ Version created successfully!\n\n"
+            "**Name**: Version 1\n"
+            "**ID**: #181\n"
+            "**Project**: CS Tasks (ID: 98)\n"
+            "**Description**: First release\n"
+            "**Start Date**: 2026-01-01\n"
+            "**End Date**: 2026-12-31\n"
+            "**Status**: open\n"
+        ),
+        183: (
+            "✅ Version created successfully!\n\n"
+            "**Name**: Hotfix\n"
+            "**ID**: #183\n"
+            "**Project**: CS Tasks (ID: 98)\n"
+            "**Status**: open\n"
+        ),
+    }
+    assert text == expected[response["id"]]
+
+
+# The list's shared pieces, which list_versions' answers don't reach today:
+# OpenProject doesn't page versions, and the tool sends no notice.
+LISTED = [
+    Version(
+        id=181,
+        name="Version 1",
+        description=None,
+        start_date=None,
+        due_date=None,
+        status="open",
+        project=None,
+    )
+]
+
+
+def _page(**fields):
+    page = {
+        "offset": 0,
+        "count": 1,
+        "total": 1,
+        "total_exact": True,
+        "next_offset": None,
+        "truncated": False,
+    }
+    return Page(**{**page, **fields})
+
+
+def test_a_list_prints_its_notices_and_its_warning():
+    notice = Notice(code="x", field=None, message="Only some versions are listed.")
+    text = render(
+        VersionList(
+            project_id=98,
+            items=LISTED,
+            page=_page(total=3, truncated=True),
+            notices=[notice],
+        )
+    )
+    assert text.startswith(
+        "✅ **Versions for Project #98 (1):**\n\n"
+        "⚠️ Showing 1 of 3 versions: the list was cut at the safety limit.\n\n"
+        "**Version 1** (ID: 181)\n  Status: open\n\n"
+    ), text
+    assert text.endswith("\n⚠️ Only some versions are listed.\n"), text
+    # No project, which OpenProject doesn't send: no line for it.
+    assert "Project:" not in text
+
+
+def test_a_page_past_the_end_gives_the_total():
+    text = render(
+        VersionList(
+            project_id=98,
+            items=[],
+            page=_page(offset=40, count=0, total=3),
+            notices=[],
+        )
+    )
+    assert text == (
+        "✅ No versions for project #98 on this page.\n"
+        "\n📄 **Pagination**: offset 40 is past the end (3 versions total)\n"
+    )
 
 
 async def test_a_list_publishes_its_project_and_its_versions(call_tool):
@@ -258,16 +361,16 @@ async def test_a_list_publishes_its_project_and_its_versions(call_tool):
 async def test_a_project_the_key_cant_see(call_tool):
     """17+ send the undisclosed URN, 15 and 16 may leave the link out: both
     are a reference without ID or name, so every major reports a hidden
-    project the same way (#277, decision 1). The text prints the link's
-    title, and nothing without a link."""
+    project the same way (#277, decision 1), and the text says it is hidden,
+    not the undisclosed link's title."""
     fake = FakeClient(response=LISTS["undisclosed"])
     result = await call_tool("list_versions", {"project_id": 98}, fake)
     undisclosed, unlinked = result.structured_content["items"]
     assert undisclosed["project"] == {"id": None, "name": None}
     assert unlinked["project"] == {"id": None, "name": None}
     text = result.content[0].text
-    assert "  Project: Undisclosed - The project is invisible" in text
-    assert text.count("  Project: ") == 1
+    assert text.count("  Project: hidden (a project you can't see)\n") == 2
+    assert "Undisclosed" not in text
     assert "_links" not in str(result.structured_content)
 
 
@@ -279,7 +382,9 @@ async def test_a_link_without_a_title_takes_the_embedded_name(call_tool):
         {"id": 98, "name": "CS Tasks"},
         {"id": 98, "name": None},
     ]
-    assert result.content[0].text.count("  Project: CS Tasks\n") == 2
+    text = result.content[0].text
+    assert text.count("  Project: CS Tasks (ID: 98)\n") == 2
+    assert "  Project: Unknown Project (ID: 98)\n" in text
 
 
 async def test_create_publishes_the_version_openproject_returned(call_tool):
@@ -306,7 +411,7 @@ async def test_create_publishes_the_version_openproject_returned(call_tool):
 async def test_a_version_without_a_project_link_has_a_hidden_one(call_tool, links):
     """Without a link or an embedded project, the version's project is one
     the API key can't see, as 17+ report it with the undisclosed URN (#277,
-    decision 1); the text, as before, names none."""
+    decision 1), which the text says is hidden."""
     response = {**HOTFIX, "_links": links}
     result = await call_tool(
         "create_version",
@@ -314,7 +419,7 @@ async def test_a_version_without_a_project_link_has_a_hidden_one(call_tool, link
         FakeClient(response=response),
     )
     assert result.structured_content["project"] == {"id": None, "name": None}
-    assert result.content[0].text == format_created_version(response)
+    assert "**Project**: hidden (a project you can't see)\n" in (result.content[0].text)
 
 
 @pytest.mark.parametrize(

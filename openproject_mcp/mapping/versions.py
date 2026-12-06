@@ -1,10 +1,4 @@
-"""Versions (``api.types.Version``) as the versions tools' results.
-
-Besides the payload's fields, each result gets a hidden one
-(``results/versions.py``) that only the Markdown reads: the defining
-project's link as OpenProject sent it, an undisclosed project's included,
-whose title the text prints.
-"""
+"""Versions (``api.types.Version``) as the versions tools' results."""
 
 from collections.abc import Mapping
 from typing import Any
@@ -15,7 +9,6 @@ from openproject_mcp.mapping.base import (
     page_of_list,
     ref_of_link,
     ref_of_resource,
-    sent_link,
 )
 from openproject_mcp.results.base import Ref
 from openproject_mcp.results.versions import CreatedVersion, VersionList
@@ -57,7 +50,6 @@ def _fields(version: Version) -> dict[str, Any]:
         "due_date": date_of(version.get("endDate")),
         "status": version["status"],
         "project": project,
-        "project_link": sent_link(links, "definingProject"),
     }
 
 

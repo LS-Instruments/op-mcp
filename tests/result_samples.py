@@ -145,8 +145,7 @@ BLANK_SUMMARY_NEWS = NewsItem(
     created_at_text=LONG_SPACED_NEWS.created_at_text,
 )
 
-# versions. What the models hide: the definingProject link as sent, whose
-# title the list prints.
+# versions
 VERSION = Version(
     id=7401,
     name="Release 2.0",
@@ -155,7 +154,6 @@ VERSION = Version(
     due_date=date(2027, 3, 31),
     status="locked",
     project=Ref(id=7402, name="Platform"),
-    project_link=SentLink(href="/api/v3/projects/7402", title="Platform"),
 )
 # A version with what can be null left so: no description, no dates, and a
 # defining project the API key can't see, whose link 15 and 16 can leave out:
@@ -168,10 +166,9 @@ BARE_VERSION = Version(
     due_date=None,
     status="open",
     project=Ref(id=None, name=None),
-    project_link=None,
 )
 # A version shared by a project the API key can't see, as 17 and later send
-# it: the reference has no ID or name, and the list prints the link's title.
+# it (the undisclosed URN): the same reference, with a due date alone.
 UNDISCLOSED_VERSION = Version(
     id=7404,
     name="Shared baseline",
@@ -180,10 +177,6 @@ UNDISCLOSED_VERSION = Version(
     due_date=date(2027, 6, 30),
     status="closed",
     project=Ref(id=None, name=None),
-    project_link=SentLink(
-        href="urn:openproject-org:api:v3:undisclosed",
-        title="Undisclosed - The project is invisible because of lacking permissions.",
-    ),
 )
 
 # connection
@@ -316,8 +309,8 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
-    CreatedVersion(**VERSION.model_dump(), project_link=VERSION.project_link),
-    CreatedVersion(**BARE_VERSION.model_dump(), project_link=None),
+    CreatedVersion(**VERSION.model_dump()),
+    CreatedVersion(**BARE_VERSION.model_dump()),
     # connection: a supported version; a newer one, with the System user's
     # key; and a key OpenProject doesn't tell its version
     Connection(

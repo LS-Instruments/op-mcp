@@ -30,10 +30,8 @@ from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
     format_connection,
-    format_created_version,
     format_current_user,
     format_project_list,
-    format_version_list,
     format_work_package_detail,
     format_work_package_list,
 )
@@ -670,13 +668,6 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6), and
 # its parity text pull request moves its tools off this table (ADR 0006, Q8).
 TEXT_BEFORE = {
-    "list_versions": lambda bodies, arguments: format_version_list(
-        arguments["project_id"],
-        normalize_collection(bodies["get_versions"])["_embedded"]["elements"],
-    ),
-    "create_version": lambda bodies, arguments: format_created_version(
-        bodies["create_version"]
-    ),
     "test_connection": lambda bodies, arguments: format_connection(
         bodies["test_connection"], bodies["check_permissions"]
     ),
@@ -730,13 +721,48 @@ def test_real_versions_map_every_field(version):
         if link["href"] == "urn:openproject-org:api:v3:undisclosed":
             assert int(version) >= 17
             assert (mapped.project.id, mapped.project.name) == (None, None)
-            assert mapped.project_link is not None
-            assert mapped.project_link.title == link["title"]
         else:
             assert mapped.project.id == int(link["href"].rsplit("/", 1)[-1])
             assert mapped.project.name == link["title"]
     created = load(version, "version_created")["body"]
     assert versions_mapping.created_version(created).due_date is not None
+
+
+def test_the_versions_text_of_real_responses_states_every_fact(version):
+    """The text of a recorded list and creation gives what the JSON gives
+    (ADR 0006, #277 area 1): each version's defining project by its name and
+    ID, a project the member can't see as hidden rather than by the
+    undisclosed link's title (17+), and that the list is whole."""
+    for fixture in ("versions_collection", "versions_collection_member"):
+        collection = normalize_collection(load(version, fixture)["body"])
+        elements = collection["_embedded"]["elements"]
+        assert elements, f"{fixture}: the recorded project has a version"
+        listed = versions_mapping.version_list(collection, 7)
+        text = render(listed)
+        for item in listed.items:
+            assert item.project is not None
+            if item.project.id is None:
+                project = "hidden (a project you can't see)"
+            else:
+                project = f"{item.project.name} (ID: {item.project.id})"
+            entry = f"**{item.name}** (ID: {item.id})\n"
+            assert entry in text, (entry, text)
+            assert f"  Project: {project}\n" in text, (project, text)
+        assert "Undisclosed" not in text, text
+        assert text.endswith(
+            f"Showing 1-{len(elements)} of {len(elements)} "
+            f"{'version' if len(elements) == 1 else 'versions'} total: "
+            "the whole list\n"
+        ), text
+    created = load(version, "version_created")["body"]
+    mapped = versions_mapping.created_version(created)
+    assert mapped.project is not None and mapped.project.id is not None
+    text = render(mapped)
+    assert f"**ID**: #{created['id']}\n" in text, text
+    assert (
+        f"**Project**: {created['_links']['definingProject']['title']} "
+        f"(ID: {mapped.project.id})\n"
+    ) in text, text
 
 
 def test_a_real_news_entry_maps_every_field(version):

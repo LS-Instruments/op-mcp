@@ -1,5 +1,87 @@
 # Changelog
 
+## [2.0.0](https://github.com/LS-Instruments/op-mcp/compare/v1.1.0...v2.0.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* **work-packages:** add_work_package_comment(internal=True) now fails with "Unavailable:" on OpenProject 15.x and 16.0.x, and posts nothing, instead of posting a public comment and reporting it as internal.
+* **settings:** `op-mcp --transport http --host ""` now listens on every interface, IPv4 and IPv6, even when MCP_HTTP_HOST is set (1.x fell back to MCP_HTTP_HOST, or 0.0.0.0, IPv4 only). `op-mcp --transport http --port 0` now picks a free port (1.x fell back to MCP_HTTP_PORT, or 8000). Importing openproject_mcp.server no longer configures logging or builds the server: `mcp` is built, and its settings checked, on first access.
+* **settings:** the settings file (--env-file, or .env in the current directory) sets op-mcp's own settings only; op-mcp no longer copies it into the process environment, for the op-mcp command or the openproject_mcp.server:mcp entry point. Variables for other programs in it stop applying: SSL_CERT_FILE or SSL_CERT_DIR (a company CA bundle for TLS to OpenProject), FORWARDED_ALLOW_IPS (uvicorn), and FASTMCP_* in an --env-file. Set them in the environment; op-mcp logs a warning naming any it finds in the file. FastMCP still reads FASTMCP_* from .env in the current directory itself.
+* **settings:** invalid settings stop op-mcp at start-up, on every transport (stdio included), and make the entry point openproject_mcp.server:mcp raise ConfigurationError when first used, with one line naming each variable: an MCP_API_KEYS entry that is not key:Name (it used to be skipped); an MCP_ALLOW_UNAUTHENTICATED other than exactly 1, 0 or empty (true or yes used to mean "off"); an OPENPROJECT_PROXY that is not http(s)://host[:port] (//host:port used to reach the proxy); an MCP_HTTP_HOST or --host with a scheme, path or port, or an MCP_HTTP_PORT or --port outside 0-65535 (over stdio and for the entry point these used to be ignored); an OP_MCP_FILES_DIR that is not an existing directory (each file call used to fail; a relative one is now resolved against the directory op-mcp starts in, not at each call). Setting names are matched exactly, in upper case: lower- or mixed-case OPENPROJECT_URL, OPENPROJECT_API_KEY, OPENPROJECT_PROXY and LOG_LEVEL used to work and are now ignored.
+* **http:** `op-mcp --transport http` listens on 127.0.0.1 by default (was 0.0.0.0); to serve other machines set MCP_HTTP_HOST=0.0.0.0 or --host. Listening on any address other than loopback (127.0.0.0/8, ::1, localhost), the Docker image included, it refuses to start unless the new setting MCP_ALLOWED_HOSTS lists the host names clients use (e.g. MCP_ALLOWED_HOSTS=mcp.example.com; names, IP addresses, *.example.com, or * for any Host), and a malformed MCP_ALLOWED_HOSTS stops it on any address. Every request, /health included, is checked before the client key: a Host that is not localhost, 127.0.0.1, ::1, the address the request arrived on or a listed name gets 421 Misdirected Request, and an Origin that is neither the request's own nor loopback to loopback gets 403 Forbidden Origin (under *, any Origin on a name only * admits). FASTMCP_HTTP_HOST_ORIGIN_PROTECTION, FASTMCP_HTTP_ALLOWED_HOSTS and FASTMCP_HTTP_ALLOWED_ORIGINS have no effect on op-mcp.
+* **http:** the HTTP transport is stateless. op-mcp --transport http and the Docker image no longer assign an Mcp-Session-Id; GET /mcp (the server-to-client event stream) answers 405 even without a client key, and DELETE /mcp answers 405; the MCP SDK's 30-minute idle-session lifetime and 10,000-session cap no longer apply. MCP clients need no change: sessions are optional in 2025-11-25 and gone in 2026-07-28. FASTMCP_STATELESS_HTTP no longer has any effect on op-mcp.
+* **errors:** failures that are not the caller's fault now start with "Internal error:" instead of "Invalid input:". That covers a result that can't be built from OpenProject's response (a result model that can't hold a value, ADR 0003), a link in OpenProject's response op-mcp can't follow (get_work_package_allowed_values), a malformed value OpenProject sent (an ID or a duration op-mcp can't parse), and any other ValueError raised inside op-mcp. Errors for arguments the schema rejects, for values op-mcp checks (such as percentage_done_min greater than percentage_done_max), and for OpenProject's 400 and 422 answers still start with "Invalid input:".
+* **versioning:** from 2.0.0 the operator interface (command-line options, transports, settings, HTTP headers and endpoints, the Docker image and the entry point openproject_mcp.server:mcp) follows semantic versioning, as docs/versioning.md lists it. The 2.0.0 removals of the SSE transport, of FASTMCP_SERVER_AUTH and of FastMCP's runners are breaking changes under it.
+* **cli:** the SSE transport is removed: `op-mcp --transport sse` now exits with an error. Use `--transport http` and connect clients to http://<host>:<port>/mcp. Running op-mcp through `fastmcp run`, on FastMCP Cloud or through `mcp.http_app()` is no longer documented or supported; use `op-mcp --transport http`, the Docker image, or the entry point
+* **deps:** FASTMCP_SERVER_AUTH is no longer supported (fastmcp 4 does not read it; #281 removes the rest). If it is set without MCP_API_KEYS, op-mcp refuses to start over HTTP or SSE, and a server run another way rejects every request, even with MCP_ALLOW_UNAUTHENTICATED=1. Set MCP_API_KEYS instead.
+
+### Features
+
+* **cli:** remove the SSE transport; document one embedding entry point ([#281](https://github.com/LS-Instruments/op-mcp/issues/281)) ([b79f698](https://github.com/LS-Instruments/op-mcp/commit/b79f698d893ab8f30521b7c4ba570a2d8176faaa))
+* **compat:** support OpenProject 15-18; 14 drops out ([#269](https://github.com/LS-Instruments/op-mcp/issues/269)) ([7001937](https://github.com/LS-Instruments/op-mcp/commit/7001937d6461e59db4ffeba407b95cfb36664fa4))
+* **compat:** use the /workspaces endpoints on OpenProject 17+ ([#270](https://github.com/LS-Instruments/op-mcp/issues/270)) ([7e3015d](https://github.com/LS-Instruments/op-mcp/commit/7e3015df8ef7ce2f548d07a71bd2487824815a32))
+* **errors:** report internal faults as "Internal error", not "Invalid input" ([#275](https://github.com/LS-Instruments/op-mcp/issues/275)) ([31e625c](https://github.com/LS-Instruments/op-mcp/commit/31e625c17d9a775c14c59721e9be3d83dfe985d8))
+* **http:** check Host and Origin, and listen on 127.0.0.1 by default ([#280](https://github.com/LS-Instruments/op-mcp/issues/280)) ([5d2c75f](https://github.com/LS-Instruments/op-mcp/commit/5d2c75f9aabc9c1b5fc723dbbafc168965e41355))
+* **http:** serve HTTP statelessly ([#280](https://github.com/LS-Instruments/op-mcp/issues/280)) ([8803b1c](https://github.com/LS-Instruments/op-mcp/commit/8803b1cf10ef204a91e6ea010bb839e288d03d04))
+* **news:** structured output for the news tools ([#319](https://github.com/LS-Instruments/op-mcp/issues/319)) ([66d43f4](https://github.com/LS-Instruments/op-mcp/commit/66d43f47a09c7f081179b6bcf2143544a9737c48))
+* **projects:** report portfolios and programs as such ([#270](https://github.com/LS-Instruments/op-mcp/issues/270)) ([2c5223f](https://github.com/LS-Instruments/op-mcp/commit/2c5223f90ac2a337d438f170248e078e4c326ad1))
+* **settings:** refuse invalid settings at start-up, on every transport ([#279](https://github.com/LS-Instruments/op-mcp/issues/279)) ([9ab84ce](https://github.com/LS-Instruments/op-mcp/commit/9ab84ce2a82f26484e0e82cbd809a5011d0de7b8))
+* **settings:** the settings file sets op-mcp's settings only ([#279](https://github.com/LS-Instruments/op-mcp/issues/279)) ([c4d4812](https://github.com/LS-Instruments/op-mcp/commit/c4d48120df8ab26a48ae52ae5eec31f51daf6782))
+* **work-packages:** accept project-based work package IDs such as PROJ-42 ([#283](https://github.com/LS-Instruments/op-mcp/issues/283)) ([b2224d3](https://github.com/LS-Instruments/op-mcp/commit/b2224d31bfa133c0d043f7425f6321ef484dfaf6))
+
+
+### Bug Fixes
+
+* **compat:** an unparseable OpenProject version is unknown, not supported ([#359](https://github.com/LS-Instruments/op-mcp/issues/359)) ([854b449](https://github.com/LS-Instruments/op-mcp/commit/854b4495c4fc69f559ccaea8c36fb1db6436ba5b))
+* **conformance:** catch dead expected failures, keep the suite's errors, fit the time limits ([#276](https://github.com/LS-Instruments/op-mcp/issues/276)) ([913d5aa](https://github.com/LS-Instruments/op-mcp/commit/913d5aa4769d31d6bc7113de8556ebcdc2470fae))
+* **errors:** a path the file system can't encode is "Invalid input" ([#275](https://github.com/LS-Instruments/op-mcp/issues/275)) ([f891cb4](https://github.com/LS-Instruments/op-mcp/commit/f891cb4bb342faeff3ac645550127fe7a8250acc))
+* **errors:** a project_id int() refuses is not "Internal error" ([#275](https://github.com/LS-Instruments/op-mcp/issues/275)) ([2a1959f](https://github.com/LS-Instruments/op-mcp/commit/2a1959fbc34e03af1d6734bb3a54dd3e14d25e92))
+* **errors:** say that a rejected API key may have expired; name scope errors ([#285](https://github.com/LS-Instruments/op-mcp/issues/285)) ([e7cc397](https://github.com/LS-Instruments/op-mcp/commit/e7cc3975a5dd8be6725ad80333a212f7cdec00fe))
+* **http:** a trailing dot names the same host; pin the loopback-Origin rule ([#280](https://github.com/LS-Instruments/op-mcp/issues/280)) ([17bf83e](https://github.com/LS-Instruments/op-mcp/commit/17bf83ea104e260cec9ecdb13698ea2e67a3daca))
+* **http:** name the hosts listed with * on the startup line ([#280](https://github.com/LS-Instruments/op-mcp/issues/280)) ([d02846e](https://github.com/LS-Instruments/op-mcp/commit/d02846e6d708cca99229f2be331c87b82941d1ee))
+* **memberships:** read a member's kind from the link's resource segment ([#353](https://github.com/LS-Instruments/op-mcp/issues/353)) ([19624e4](https://github.com/LS-Instruments/op-mcp/commit/19624e49a1d8db37d0161c62aee228e606ac24a2))
+* **news:** say that a news write happened when its answer can't be read ([015cf9b](https://github.com/LS-Instruments/op-mcp/commit/015cf9ba691c9b78427b69de327a4703bffe849c)), closes [#347](https://github.com/LS-Instruments/op-mcp/issues/347)
+* only ASCII digits count as an ID in a link ([#358](https://github.com/LS-Instruments/op-mcp/issues/358)) ([d6a2529](https://github.com/LS-Instruments/op-mcp/commit/d6a2529ae0af6684ae9f3e2181cd7de84a41c954))
+* **projects:** only the API path names a portfolio or program ([#270](https://github.com/LS-Instruments/op-mcp/issues/270)) ([9ff0066](https://github.com/LS-Instruments/op-mcp/commit/9ff006605b31ca7d6e5cbaa1f678e4c51470f4dd))
+* **settings:** never log a pasted key or a proxy password; one line for an unknown ~user ([#279](https://github.com/LS-Instruments/op-mcp/issues/279)) ([261826f](https://github.com/LS-Instruments/op-mcp/commit/261826f3d97a6255ae7bc8ac8b8f2aa8d2a6f664))
+* **settings:** one line naming the variable instead of a traceback; --port 0 honoured ([#279](https://github.com/LS-Instruments/op-mcp/issues/279)) ([01887a0](https://github.com/LS-Instruments/op-mcp/commit/01887a08f40935661d165fde8476f89724f956fa))
+* **skill:** delete the follows relations inside a subtree before deleting it ([#385](https://github.com/LS-Instruments/op-mcp/issues/385)) ([49f36f1](https://github.com/LS-Instruments/op-mcp/commit/49f36f148976eca76b2afb37504f2bf2279379af))
+* **skill:** the Delete and Change-work recipes read what they propose to change ([18202b6](https://github.com/LS-Instruments/op-mcp/commit/18202b6e5a3aae357a4d9eef7665013be0aa1c04))
+* **sprints:** read a sprint's status from its URN, and count the work packages that came back ([#351](https://github.com/LS-Instruments/op-mcp/issues/351)) ([9665631](https://github.com/LS-Instruments/op-mcp/commit/96656319b60c6ae3f31a160551435751f564b72e))
+* **sprints:** say when a sprint has no dates, and how many were scanned when a scan stops early ([#357](https://github.com/LS-Instruments/op-mcp/issues/357)) ([3a165e7](https://github.com/LS-Instruments/op-mcp/commit/3a165e7d74e8ecd1086a77b64d7cbe39415bae10))
+* **time_entries:** print each entry's work package, user and activity from its links ([#354](https://github.com/LS-Instruments/op-mcp/issues/354)) ([2ec062a](https://github.com/LS-Instruments/op-mcp/commit/2ec062a87285298c3acaca8b017c232b65cc67ae))
+* **users:** drop get_role's permissions block, which OpenProject never sends ([#352](https://github.com/LS-Instruments/op-mcp/issues/352)) ([da288fc](https://github.com/LS-Instruments/op-mcp/commit/da288fc96254d73e9e9f747fb1729c4c8047b3a9))
+* **work-packages:** a blank status_ids means every status over MCP too ([#314](https://github.com/LS-Instruments/op-mcp/issues/314)) ([f55d516](https://github.com/LS-Instruments/op-mcp/commit/f55d516394d4254b962b76d829c01803cebfc17f))
+* **work-packages:** a page past the end keeps the total in its header ([#233](https://github.com/LS-Instruments/op-mcp/issues/233)) ([a55f04b](https://github.com/LS-Instruments/op-mcp/commit/a55f04b867167585385d2e4712ed95e738a5fc51))
+* **work-packages:** activities name the user who made each change ([#355](https://github.com/LS-Instruments/op-mcp/issues/355)) ([3cb7d8e](https://github.com/LS-Instruments/op-mcp/commit/3cb7d8e6fb8cf5c71e93a27fac2c4b751be633d9))
+* **work-packages:** allowed values and write results print the real values; track target versions ([#350](https://github.com/LS-Instruments/op-mcp/issues/350)) ([9ae18ba](https://github.com/LS-Instruments/op-mcp/commit/9ae18bad0df32f8cfc4cb9a322c047d8062f2127))
+* **work-packages:** allowed values name list custom-field options and parent candidates ([#356](https://github.com/LS-Instruments/op-mcp/issues/356)) ([792a7b3](https://github.com/LS-Instruments/op-mcp/commit/792a7b32a022faf26aa973b611afe8b156b63714))
+* **work-packages:** list headers count the whole result, not the page ([#233](https://github.com/LS-Instruments/op-mcp/issues/233)) ([ebe8f09](https://github.com/LS-Instruments/op-mcp/commit/ebe8f090a92c73dded283aeeed9425c3ea663a63))
+* **work-packages:** refuse internal comments where OpenProject can't store them ([#349](https://github.com/LS-Instruments/op-mcp/issues/349)) ([f2af198](https://github.com/LS-Instruments/op-mcp/commit/f2af198234dc5aa74885dff55a5e28f8e2e8c7c8))
+* **work-packages:** report observed-in versions a project move drops ([#350](https://github.com/LS-Instruments/op-mcp/issues/350)) ([2eac5de](https://github.com/LS-Instruments/op-mcp/commit/2eac5de899c10f88eb66f8d27bfde92e8932acea))
+* **work-packages:** show a version once when OpenProject sends both version links ([#350](https://github.com/LS-Instruments/op-mcp/issues/350)) ([7e4da4a](https://github.com/LS-Instruments/op-mcp/commit/7e4da4a9e8cddb14710a7c08e18b05f29b10994c))
+
+
+### Security
+
+* **transport:** never log or show a password in the OpenProject or proxy URL ([#282](https://github.com/LS-Instruments/op-mcp/issues/282)) ([d1e8486](https://github.com/LS-Instruments/op-mcp/commit/d1e8486c22723170fcacf1e99d02dfc7c414c7ee))
+
+
+### Packaging
+
+* **deps:** add jsonschema to the dev extra ([#318](https://github.com/LS-Instruments/op-mcp/issues/318)) ([e3575b7](https://github.com/LS-Instruments/op-mcp/commit/e3575b76531885648557ddf4a182fcddeb0c0d54))
+* **deps:** declare what op-mcp imports, drop what it doesn't, set floors and caps ([#289](https://github.com/LS-Instruments/op-mcp/issues/289)) ([07d4087](https://github.com/LS-Instruments/op-mcp/commit/07d4087a2dcd86c592e1889ddf9a88bebdb24432))
+* **deps:** move to fastmcp 4 on mcp 2 ([#262](https://github.com/LS-Instruments/op-mcp/issues/262)) ([4f290b2](https://github.com/LS-Instruments/op-mcp/commit/4f290b242230666069081c3af3842ee22d20302f))
+* **docker:** pin the base images by digest ([#271](https://github.com/LS-Instruments/op-mcp/issues/271)) ([3731393](https://github.com/LS-Instruments/op-mcp/commit/37313930a15e431550f1d82b3b24ea0808e56084))
+* **plugin:** pin the plugin's dependencies to the release's uv.lock ([#284](https://github.com/LS-Instruments/op-mcp/issues/284)) ([2a090f9](https://github.com/LS-Instruments/op-mcp/commit/2a090f97571c5a9292f437380c32525706947dcb))
+
+
+### Documentation
+
+* **settings:** name the --host "" and --port 0 changes; MCP_ALLOWED_HOSTS not applied before [#280](https://github.com/LS-Instruments/op-mcp/issues/280) ([#279](https://github.com/LS-Instruments/op-mcp/issues/279)) ([8d22a6d](https://github.com/LS-Instruments/op-mcp/commit/8d22a6d3837c51d7a72e5bd152187687d0f66c2d))
+* **versioning:** the operator interface in the semver contract ([#273](https://github.com/LS-Instruments/op-mcp/issues/273)) ([41ef14b](https://github.com/LS-Instruments/op-mcp/commit/41ef14b92e42c0cb1ffdea4fe495d8ef3a6d661e))
+
 ## [1.1.0](https://github.com/LS-Instruments/op-mcp/compare/v1.0.2...v1.1.0) (2026-12-05)
 
 

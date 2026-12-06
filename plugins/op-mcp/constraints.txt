@@ -3,7 +3,7 @@
 # The op-mcp version this plugin runs: the release it ships with, so the
 # skill always matches the tools it describes. Release-please updates it
 # with the version.
-op-mcp==1.1.0  # x-release-please-version
+op-mcp==2.0.0  # x-release-please-version
 
 # Its dependencies, at the versions in that release's uv.lock: the same
 # versions as the Docker image (ADR 0001, decision 7). Written by

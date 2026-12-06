@@ -12,7 +12,6 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.tools import projects as pj
 
 
 def _project(pid, name, identifier, parent=None, active=True):
@@ -130,36 +129,33 @@ class _FakeClient:
         return _project(98, "CS Tasks", "tasks")
 
 
-async def test_list_projects_shows_identifier_and_complete_count(monkeypatch):
+async def test_list_projects_shows_identifier_and_complete_count(tool_text):
     fake = _FakeClient(
         [_project(450, "Tasks", "tasks-2"), _project(98, "CS Tasks", "tasks")]
     )
-    monkeypatch.setattr(pj, "get_client", lambda: fake)
 
-    result = await pj.list_projects()
+    result = await tool_text("list_projects", fake)
 
     assert result.startswith("✅ Found 2 project(s)")
     assert "**Tasks** (ID: 450, identifier: tasks-2)" in result
     assert "**CS Tasks** (ID: 98, identifier: tasks)" in result
 
 
-async def test_list_projects_warns_when_truncated(monkeypatch):
+async def test_list_projects_warns_when_truncated(tool_text):
     fake = _FakeClient([_project(1, "A", "a")], total=1500)
-    monkeypatch.setattr(pj, "get_client", lambda: fake)
 
-    result = await pj.list_projects()
+    result = await tool_text("list_projects", fake)
 
     assert "Showing 1 of 1500 project(s)" in result
     assert "truncated" in result
     assert "Found" not in result
 
 
-async def test_list_projects_name_filter(monkeypatch):
+async def test_list_projects_name_filter(tool_text):
     fake = _FakeClient([])
-    monkeypatch.setattr(pj, "get_client", lambda: fake)
 
-    await pj.list_projects(name_contains="  tasks ")
-    await pj.list_projects(active_only=False)
+    await tool_text("list_projects", fake, name_contains="  tasks ")
+    await tool_text("list_projects", fake, active_only=False)
 
     assert fake.filters[0] == [
         {"active": {"operator": "=", "values": ["t"]}},
@@ -168,7 +164,7 @@ async def test_list_projects_name_filter(monkeypatch):
     assert fake.filters[1] is None
 
 
-async def test_hierarchy_shows_every_project_once(monkeypatch):
+async def test_hierarchy_shows_every_project_once(tool_text):
     projects = [
         _project(1, "Root", "root"),
         _project(2, "Child", "child", parent=1),
@@ -178,9 +174,9 @@ async def test_hierarchy_shows_every_project_once(monkeypatch):
         _project(5, "Orphan B", "orphan-b", parent=88),
         _project(6, "Orphan child", "orphan-child", parent=5),
     ]
-    monkeypatch.setattr(pj, "get_client", lambda: _FakeClient(projects))
+    fake = _FakeClient(projects)
 
-    result = await pj.list_projects(show_hierarchy=True)
+    result = await tool_text("list_projects", fake, show_hierarchy=True)
 
     assert "Found 6 project(s) in hierarchical view" in result
     for p in projects:
@@ -191,15 +187,14 @@ async def test_hierarchy_shows_every_project_once(monkeypatch):
     assert "  - **Orphan child**" in result
 
 
-async def test_get_project_tool_accepts_identifier_and_numeric_string(monkeypatch):
+async def test_get_project_tool_accepts_identifier_and_numeric_string(tool_text):
     fake = _FakeClient([])
-    monkeypatch.setattr(pj, "get_client", lambda: fake)
 
-    by_identifier = await pj.get_project(project_id="tasks")
-    await pj.get_project(project_id="98")
-    await pj.get_project(project_id=98)
+    by_identifier = await tool_text("get_project", fake, project_id="tasks")
+    await tool_text("get_project", fake, project_id="98")
+    await tool_text("get_project", fake, project_id=98)
     with pytest.raises(ToolError, match=r"^Invalid input: "):
-        await pj.get_project(project_id="../users")
+        await tool_text("get_project", fake, project_id="../users")
 
     assert "CS Tasks" in by_identifier
     assert fake.get_project_args == ["tasks", 98, 98]

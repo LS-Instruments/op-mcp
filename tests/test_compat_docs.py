@@ -4,7 +4,8 @@ The minimums are derived from the code (openproject_mcp/utils/compat_docs.py). T
 keep the page current, check that the analysis sees every tool and only real
 endpoints, and guard the compatibility rule: a tool may only use endpoints that
 every supported version from its minimum on offers. New API work that needs a
-newer OpenProject must declare it in compat.FEATURES (and call compat.require).
+newer OpenProject must declare it in compat.FEATURES (and the tool name it
+with ``@AREA.tool(requires=...)``).
 """
 
 import ast
@@ -62,6 +63,24 @@ def test_recordings_cover_the_supported_range():
     assert sorted(cd.recorded_specs()) == list(
         range(compat.OLDEST_SUPPORTED_MAJOR, compat.NEWEST_TESTED_MAJOR + 1)
     )
+
+
+def test_requires_names_the_feature_a_tool_needs():
+    def first(source: str) -> ast.AST:
+        return ast.parse(source).body[0]
+
+    gated = first(
+        '@AREA.tool(annotations=None, requires="sprints")\n'
+        "async def t(client=CLIENT): ..."
+    )
+    plain = first("@AREA.tool(annotations=None)\nasync def t(): ...")
+    assert cd._required_feature(gated) == "sprints"
+    assert cd._required_feature(plain) is None
+    assert cd._required_feature(first("async def helper(): ...")) is None
+    # A body that calls compat.require itself still counts.
+    body = first('async def t(client):\n    await compat.require(client, "sprints")')
+    _, features, _ = cd._direct_uses(body, {})
+    assert features == {"sprints"}
 
 
 def test_version_gated_tools_get_the_feature_minimum(tools):

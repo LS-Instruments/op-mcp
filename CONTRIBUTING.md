@@ -121,8 +121,8 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.
-- The tests that go through the MCP protocol (the `mcp_session` and
-  `call_tool` fixtures, below) run in one protocol era per run:
+- The tests that go through the MCP protocol (the `tool_text`, `op_tool`,
+  `call_tool` and `mcp_session` fixtures, below) run in one protocol era per run:
   `--mcp-era auto` (the default; also `OP_MCP_TEST_ERA`) negotiates the
   current one, 2026-07-28, and `--mcp-era legacy` the 2025-11-25 initialize
   handshake. CI's *Unit tests* job runs the suite in both.
@@ -203,13 +203,45 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   `--check` compares it with that lock: the tag's (`git show vX.Y.Z:uv.lock`)
   when the version in `pyproject.toml` is released, which is the case on
   `main` between releases, so the file keeps the released set while
-  `uv.lock` moves on; the working tree's on the release pull request (see
-  "Releasing"). Without `--check` it writes the file; anywhere but on a
+  `uv.lock` moves on; the working tree's on the release pull request and on
+  a release candidate's version commit (see "Releasing"). Without `--check` it writes the file; anywhere but on a
   release pull request that writes the released pins back. CI runs it in
   "Lint and type check", on every pull request and push. Locally it needs
   the tags (`git fetch --tags`): a released version whose tag is missing
   reads as unreleased, and the check then compares with the working
   `uv.lock`.
+- **The landing page** (#346), <https://ls-instruments.github.io/op-mcp/>, is
+  built from `landing/` by `scripts/build_site.py`, which fills in the facts
+  that change per release (the version, the tools and their areas, the
+  supported OpenProject majors, the Python version, the error categories)
+  from their sources in the repository. Don't write those numbers into
+  `landing/` by hand. `tests/test_build_site.py` builds it and checks the
+  facts, the head tags and JSON-LD, the links and the `--python` pins. The
+  deployed page takes its facts from the latest published release, so write
+  only what that release does. To look at it, or to redraw the social
+  preview after changing `landing/og-image.svg` (needs Chrome or Chromium;
+  commit both files):
+
+  ```bash
+  uv run python scripts/build_site.py                      # into build/landing
+  uv run python scripts/build_site.py --facts-from vX.Y.Z  # as deployed: the latest release
+  uv run python -m http.server -d build/landing            # http://localhost:8000/
+  uv run python scripts/render_og_image.py                 # landing/og-image.png
+  ```
+
+  The *Pages* workflow (`.github/workflows/pages.yml`) deploys it on a push
+  to `main` that changes it, by hand, and nightly when the live site differs
+  from a build of the latest release. The Release workflow publishes with
+  the workflow token, which starts no other workflow, so a new release shows
+  on the page after the next nightly run, up to about a day later; run the
+  workflow by hand to show it sooner. A build without `--facts-from` pairs
+  the last release's version with the working tree's other facts, which no
+  release has between releases: it checks the template, it isn't deployed.
+  On pull requests that change it, its *Lighthouse* job runs Lighthouse,
+  pinned in `.github/lighthouse/`, and fails below the thresholds in
+  `scripts/lighthouse_check.py` (SEO 100, accessibility and best practices
+  95, performance 90); the reports are the run's `lighthouse` artifact. It is
+  informational, not a required check.
 - Report a check as passing only if you ran it.
 
 ## Code layout
@@ -231,6 +263,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 | `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
 | `docs/compatibility.md` | The OpenProject version table, generated from the code and the recorded API specs. Don't edit by hand. |
+| `landing/` | The landing page's template and assets; `scripts/build_site.py` builds the page (see "Checks to run locally"). |
 
 Tools take flat parameters (`Annotated[..., Field(description=...)]`).
 
@@ -269,6 +302,14 @@ registered any other way, and `tests/snapshots/tools_list.json` pins what
 clients see in `tools/list` (`UPDATE_SNAPSHOTS=1` rewrites it when a change
 is meant).
 
+A new setting is a field of the settings model,
+`openproject_mcp/settings.py`, read once at start-up and passed down through
+`create_server(settings)`: nothing else reads the environment
+(`tests/test_settings.py` fails if something does). It is part of the
+operator interface, so `docs/versioning.md` lists it
+(`tests/test_operator_interface.py`), and the README and `env_example.txt`
+describe it.
+
 Behaviour of OpenProject that spans several tools (relation storage,
 rescheduling, cascading deletes, list defaults) goes in the server
 instructions, `openproject_mcp/instructions.py`, which every MCP client
@@ -289,7 +330,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 
 | Kind | Where | Use it for |
 |---|---|---|
-| Unit | `tests/test_*.py` | Tools, services and formatting. Fake the client by monkeypatching the tool module's `get_client`; a guard in `tests/conftest.py` fails any test that reaches the real client. Call a tool's function directly, as `await <module>.<tool>(...)`. |
+| Unit | `tests/test_*.py` | Tools, services and formatting. Call a tool with the `tool_text` fixture and a fake client; a guard in `tests/conftest.py` fails any test that reaches the real client. |
 | HTTP | `tests/test_client_http.py` and others using `aioresponses` | The client: URLs, payloads, retries, error handling. |
 | Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 15–18 instances. |
 | MCP end to end | `tests/test_mcp_e2e.py`, `tests/test_error_matrix.py`, `tests/test_mcp_eras.py` and other tests using the `mcp_session` or `call_tool` fixture | The full path through an in-memory MCP client, in the run's protocol era (`--mcp-era`). |
@@ -304,22 +345,35 @@ example `tests/test_cov_versions.py`) and follow its style.
 - **Files:** `tests/test_<area>.py` or `tests/test_cov_<area>.py` per tool
   area or module. `tests/test_characterization.py` pins the output of the
   main tools: change it only on purpose, when the output is meant to change.
-- **Fake the client** in the tool module:
-  `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`, where the
-  fake has only the methods the tool calls. The guard client in
-  `tests/conftest.py` fails any test that forgets and reaches the real one.
-- **Call the tool's function** directly, as `await <module>.<tool>(...)`:
-  `@AREA.tool` returns a wrapper that calls it and raises its failures as
-  categorised errors. For a tool that returns a result model, the wrapper
-  returns fastmcp's `ToolResult`: the text is `result.content[0].text`, the
-  JSON `result.structured_content`. Async tests need no marker
+- **Call the tool over MCP** with the `tool_text` fixture
+  (`tests/conftest.py`) and a fake OpenProject client that has only the
+  methods the tool calls:
+
+  ```python
+  text = await tool_text("list_versions", fake, project_id=1)
+  ```
+
+  The keyword arguments are the tool's; they go through its input schema, as
+  a client's do. It returns the text a client sees, and an error result
+  raises a `ToolError` with the message a direct call raises. Without `fake`
+  the tools get the guard client, which fails the test. Every tool takes
+  `client: OpenProjectClient = CLIENT` (#274), so this is the way to call
+  one: called directly, it gets no client.
+- Call a tool directly only to reach what its input schema refuses first,
+  passing the fake yourself:
+  `await <module>.<tool>(..., client=fake)`. `@AREA.tool` returns a wrapper
+  that calls it and raises its failures as categorised errors. For a tool
+  that returns a result model, the wrapper returns fastmcp's `ToolResult`:
+  the text is `result.content[0].text`, the JSON
+  `result.structured_content`. Async tests need no marker
   (`asyncio_mode = "auto"`). A direct call skips the parameter validation;
   check limits with `validate_args` from `tests/tool_args.py`, or read the
-  published schema with `await mcp.get_tool("<tool>")`. To go through the
-  MCP protocol, use the `call_tool` or `mcp_session` fixture
+  published schema with `await mcp.get_tool("<tool>")`. For the structured
+  content or the whole session, use the `call_tool` or `mcp_session` fixture
   (`tests/conftest.py`): an in-memory client on a new server with your fake
-  as its OpenProject client (`await call_tool("<tool>", {...}, fake)`), in
-  the era the run selects; the fixtures check the client negotiated it.
+  as its OpenProject client (`await call_tool("<tool>", {...}, fake)`). All
+  these fixtures run in the era the run selects, and check the client
+  negotiated it.
   A `fastmcp.Client` of your own runs in one era only: open one only to test
   the server's startup, or a given era.
 - **Errors:** a failing tool raises a `ToolError` whose message starts with
@@ -331,7 +385,7 @@ example `tests/test_cov_versions.py`) and follow its style.
   from fastmcp.exceptions import ToolError
 
   with pytest.raises(ToolError, match=r"^Not found: Failed to list versions"):
-      await versions.list_versions(project_id=1)
+      await tool_text("list_versions", fake, project_id=1)
   ```
 
 - **Gateways** (`openproject_mcp/api/`): HTTP-level tests with
@@ -343,6 +397,13 @@ example `tests/test_cov_versions.py`) and follow its style.
 has prompts to try in Claude Desktop or Claude Code against a real instance,
 with the expected answers and the edge cases (ENGINEERING.md, "Engineering
 practices" 5).
+
+**Writing integration tests.** Call a tool with the `op_tool` fixture: as
+`tool_text`, with the real client of the `openproject_target` fixture,
+`await op_tool("list_versions", project_id=openproject_target.project_id)`.
+Give another client as the second argument (a client with another user's
+key). `openproject_target.client` is the real client, for setting up and
+checking what a test needs; the fixture closes it after the test.
 
 Run the integration tests locally with Docker (see the
 [README](README.md#integration-tests-against-a-disposable-openproject) for more
@@ -461,7 +522,8 @@ checked; this section is how to work with it.
   Python on the supported minor version; the actions, minor and patch updates
   together and each new major on its own; the Claude Code that validates the
   plugin in CI (`.github/plugin-validator/`); the MCP conformance suite
-  (`.github/conformance/`); and the ruff pre-commit hook.
+  (`.github/conformance/`); the Lighthouse that checks the landing page
+  (`.github/lighthouse/`); and the ruff pre-commit hook.
   The lock refresh also updates the audit's own tools, pip-audit and zizmor
   (the `audit` dependency group). Version updates wait 7 days after a
   release; security updates don't. Dependabot alerts and security updates
@@ -533,8 +595,9 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   server offers (its API spec, or try and fall back) over comparing version
   numbers: OpenProject only shows its version to admin API keys.
 - **Features newer than the oldest supported major** (sprints need 17.3) must
-  fail with a clear message on older servers (`compat.require`), not with a
-  raw 400 or 404.
+  fail with a clear message on older servers, not with a raw 400 or 404: the
+  tool names the feature with `@AREA.tool(requires="<feature>")`, which
+  checks the server (`compat.require`) before the tool runs.
 - **Verify on a real server before promising.** Some things that look possible
   aren't in the API; check them against the version matrix first.
 - **What op-mcp doesn't cover**, because the API doesn't offer it, is listed
@@ -657,7 +720,9 @@ Releases are automated with [release-please](https://github.com/googleapis/relea
 (#51) and published by `.github/workflows/release.yml` (#50): the package to
 PyPI as `op-mcp`, the Docker image to GHCR as `ghcr.io/ls-instruments/op-mcp`,
 the project-management skill as a zip on the GitHub release, and the Claude
-Code plugin on the `release` branch (#185).
+Code plugin on the `release` branch (#185). **Every release is tested as a
+release candidate first** (ENGINEERING.md, "Engineering practices" 5; #286):
+see "Release candidates" below.
 
 **Commit messages decide the version** (Conventional Commits): `feat:` bumps
 the minor version, and `feat!:` or a `BREAKING CHANGE:` footer the major one
@@ -709,7 +774,11 @@ on their own.
    `CHANGELOG.md` and the description, whenever something releasable lands on
    `main`, and discards hand edits. To change the notes, edit both
    `CHANGELOG.md` (on the release pull request's branch) and the
-   description, right before merging.
+   description, right before merging. Give every commit you add to the
+   release pull request a `docs:` or `chore:` message: any other, the web
+   editor's "Update CHANGELOG.md" included, counts as a releasable change
+   (below), and the release pull request then needs a new release
+   candidate.
 5. **Merging it is the release, and only a maintainer does it, by hand.**
    Automation and AI agents may prepare and check the release pull request but
    never merge it: a version published to PyPI can't be withdrawn or
@@ -720,7 +789,20 @@ on their own.
    attestation; the amd64 image is checked again right before the push, from
    the same build), attaches the wheel, the sdist and the skill zip (`openproject-project-management.zip`, for
    claude.ai) to the release, fast-forwards the `release` branch to the tag,
-   and only then makes the release public.
+   and only then makes the release public. Merge it only after its release
+   candidate was tested, and only while `main` has no releasable change since
+   that candidate's base ("Release candidates", below). Its "Release result"
+   checks both, but only as of its last run: nothing re-runs it when a
+   candidate is tagged or published, or when a commit lands on `main` that
+   leaves the release pull request as it was. So, right before merging, after
+   the last candidate is published, re-run its Release workflow (Checks →
+   Release → *Re-run all jobs*); the re-run reads the tags, the releases and
+   `main` as they are then. Never merge while a newer candidate is tagged but
+   not published. Once the release is merged, its tag exists for good and no
+   candidate can follow it, so the run that publishes it only warns about a
+   missing candidate or a change since it, and publishes. A failure to read
+   the tags or releases still fails that run, since it decides nothing: re-run
+   its failed jobs (step 6).
 6. **If a check or a publish job fails**, the release stays a draft and
    nothing is public that shouldn't be. Fix the cause, then either re-run the
    failed jobs, or run the Release workflow on the tag (Actions → Release →
@@ -729,10 +811,11 @@ on their own.
    can't be pushed again. PyPI never accepts a file twice (the upload skips
    files already there); a broken version that reached PyPI is fixed with a
    new patch release.
-7. **Image tags:** a version `2.1.0` gets `2.1.0`, `2.1`, `2` and `latest`.
+7. **Image tags:** a version `2.1.0` gets `2.1.0`, `2.1`, `2` and `latest`;
+   a release candidate `2.1.0rc1` only `2.1.0rc1`.
    **The `release` branch** is the plugin marketplace users add
-   (`LS-Instruments/op-mcp@release`): it only moves forward, to each released
-   tag, so users get the plugin and skill of the server version the plugin
+   (`LS-Instruments/op-mcp@release`): it only moves forward, to each final
+   release's tag (never a release candidate's), so users get the plugin and skill of the server version the plugin
    pins, and only after that version is on PyPI. Only the Release workflow
    moves it. To try the plugin as it is on `main`, add the marketplace without
    the `@release`, or load a checkout with
@@ -740,13 +823,14 @@ on their own.
    name the last released server and its dependencies.
 8. **To choose the version** (the first release, say), put
    `Release-As: 2.1.0` in the body of a commit on `main`; the release pull
-   request then proposes that version. Pre-releases are not supported by this
-   setup: release-please would turn `2.1.0rc1` into a final `2.1.0`.
+   request then proposes that version. release-please makes final releases
+   only (it would turn `Release-As: 2.1.0rc1` into a final `2.1.0`); release
+   candidates are made by hand, below.
 
 Pushing a tag by hand publishes nothing. Pull requests that change the
 release setup (`release.yml`, `release-please-config.json`,
 `.release-please-manifest.json`), and manual runs of the Release workflow on
-a branch, are dry runs: the build and checks, plus the release pull request
+a branch, are dry runs (a release candidate's included): the build and checks, plus the release pull request
 release-please would open from that branch; nothing is published. The
 workflow starts on every pull request, and skips the dry run on one that
 changes none of those files (nor `changes.yml` or `audit.yml`, which it
@@ -770,8 +854,8 @@ their merge commits carried the pull request title.
   no API token is ever stored.
 - **GitHub environment `pypi`** (Settings → Environments): deploys only from
   `main`, where releases run, and from `v*` tags, for a recovery run on a tag
-  (see "Repository settings"). Add yourself as a required reviewer if each
-  PyPI upload should be approved by hand.
+  and for release candidates (see "Repository settings"). Add yourself as a
+  required reviewer if each PyPI upload should be approved by hand.
 - **Actions may create pull requests** (Settings → Actions → General →
   "Allow GitHub Actions to create and approve pull requests"): release-please
   needs it for the release pull request. It is on for this repository.
@@ -779,6 +863,137 @@ their merge commits carried the pull request title.
   public in the organization's Packages → `op-mcp` → Package settings. The
   image's `org.opencontainers.image.source` label links it to this
   repository.
+
+### Release candidates
+
+Every release gets a release candidate `X.Y.ZrcN` (PEP 440: `rc`, N from 1;
+no alpha, beta, dev or post releases), tested end to end before the release
+pull request is merged (ENGINEERING.md, "Engineering practices" 5;
+[docs/manual-testing.md](docs/manual-testing.md); for a release that changes
+the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
+
+- **What it publishes:** the wheel and sdist on PyPI, and the image on GHCR
+  under its own version only (`2.1.0rc1`; never `2.1`, `2` or `latest`).
+  Its GitHub release is a prerelease, never "Latest", with the wheel, the
+  sdist and the skill zip. The `release` branch doesn't move. So users of
+  `uvx op-mcp` without a pin, of the `latest` image and of the plugin don't
+  get it: uv installs a pre-release only when the requirement names one
+  (`op-mcp==2.1.0rc1`) or every version of the package is one; pip also
+  takes one when no final release satisfies the requirement (`op-mcp>=3`
+  while only `3.0.0rcN` exists).
+- **What it is:** one commit, a commit of `main` plus its version
+  (`scripts/set_version.py`), reachable only from its tag. Like the release
+  pull request after step 2, it pins the plugin's dependencies from its own
+  `uv.lock`, and the release build checks them. It is never
+  merged: `main`, `CHANGELOG.md`, `.release-please-manifest.json` and the
+  release pull request stay as they are, and its notes live only on its
+  GitHub release.
+- **What the Release workflow refuses** (`scripts/release_checks.py`, in the
+  build job of every run, dry runs included):
+  - a candidate that is not exactly `scripts/set_version.py X.Y.ZrcN` applied
+    to a commit of `main` (by the parent's own script; trees compared, so a
+    changed, added or removed file fails), whose final `vX.Y.Z` exists
+    already (release-please reads `vX.Y.ZrcN` as `X.Y.Z`; a candidate after
+    its final would corrupt the next changelog), or that a run on `main` or
+    a pull request builds;
+  - a final release that is not a commit of `main`;
+  - in the release pull request's dry run, a final release that has no
+    candidate, whose last candidate (the highest N) has no published
+    prerelease, or when `main` (the pull request's merge commit, and `main`
+    as it is at the run) has a releasable change since that candidate's
+    base. Every commit counts but merge commits and those whose type is
+    `docs`, `test`, `ci`, `refactor`, `style` or `chore` (not breaking: no
+    `!`, no `BREAKING CHANGE:` footer). The run that publishes the final only
+    warns about these: its tag exists by then, and refusing would lose the
+    version. So re-run the release pull request's check right before merging
+    (step 5 above).
+
+  These checks catch mistakes; they don't limit who can publish: a run on a
+  tag uses the tag's own copy of the workflow and of the script. Write
+  access bounds who can publish (see "Repository settings").
+- **The base** must be a `main` commit that has release candidates (#286):
+  a run on the tag uses the tag's workflow, and an older one would move
+  `release` and mark the candidate latest; `scripts/set_version.py` refuses
+  such a base. A 2.0.0 candidate fails its tests while a tool is still
+  pending (#277, `test_no_tool_is_pending_from_2_0_0`).
+- **Only a maintainer publishes one, by hand.** Automation and AI agents may
+  prepare the version commit and run its checks, but never push the tag,
+  create the release or run the workflow on the tag. A `v*` tag can never be
+  moved or deleted, and a published release never changes, so a broken
+  candidate is followed by the next number, never re-tagged.
+
+The steps, for `2.1.0rc1` (pushes name the repository's URL, so they never
+go to another remote):
+
+1. **The version commit,** from the `main` commit to test:
+
+   ```bash
+   git switch --detach <main commit>
+   uv run --no-project scripts/set_version.py 2.1.0rc1
+   uv run --locked pytest
+   git commit -m "chore: 2.1.0rc1" -- pyproject.toml uv.lock README.md \
+     plugins/op-mcp/.claude-plugin/plugin.json plugins/op-mcp/constraints.txt \
+     plugins/op-mcp/skills/openproject-project-management/SKILL.md
+   ```
+
+2. **Dry run it** on a branch (recommended: a mistake there costs a branch,
+   not a candidate number):
+
+   ```bash
+   git push https://github.com/LS-Instruments/op-mcp.git HEAD:refs/heads/rc/2.1.0rc1
+   gh workflow run release.yml --ref rc/2.1.0rc1 -R LS-Instruments/op-mcp
+   ```
+
+   Wait for the run to finish: its jobs read the branch, so deleting it
+   earlier fails the run.
+
+   ```bash
+   gh run list --workflow release.yml --branch rc/2.1.0rc1 -R LS-Instruments/op-mcp
+   gh run watch <run id> --exit-status -R LS-Instruments/op-mcp
+   ```
+
+   When it has passed, delete the branch:
+
+   ```bash
+   git push https://github.com/LS-Instruments/op-mcp.git --delete rc/2.1.0rc1
+   ```
+
+3. **Tag it, draft its release, publish it.** The notes say what changed
+   since the last release and what to test, and that Claude Code needs
+   `MCP_PROTOCOL_NEGOTIATION=auto` (below):
+
+   ```bash
+   git tag v2.1.0rc1
+   git push https://github.com/LS-Instruments/op-mcp.git v2.1.0rc1
+   gh release create v2.1.0rc1 --verify-tag --draft --prerelease \
+     --title v2.1.0rc1 --notes-file notes.md -R LS-Instruments/op-mcp
+   gh workflow run release.yml --ref v2.1.0rc1 -R LS-Instruments/op-mcp
+   ```
+
+   This is the recovery path of step 6 above: a run on a tag publishes only
+   a draft. If the run refuses the candidate, delete its draft (release-please
+   reads the releases) and make the next number.
+
+4. **Test it** in Claude Desktop, Claude Code and claude.ai:
+   - **Claude Code:** start it as `MCP_PROTOCOL_NEGOTIATION=auto claude`;
+     without it, Claude Code can skip asking a stdio server about a newer
+     protocol revision for up to seven days (ADR 0001). The server:
+     `claude mcp add openproject-rc -e OPENPROJECT_URL=… -e OPENPROJECT_API_KEY=… -- uvx --python 3.14 op-mcp==2.1.0rc1`.
+     The plugin: remove the `LS-Instruments/op-mcp@release` marketplace
+     (`/plugin marketplace remove op-mcp`; one marketplace per name), then
+     `/plugin marketplace add LS-Instruments/op-mcp@v2.1.0rc1`; add the
+     `@release` one back afterwards.
+   - **Claude Desktop:** `"args": ["--python", "3.14", "op-mcp==2.1.0rc1"]`.
+   - **claude.ai:** the image `ghcr.io/ls-instruments/op-mcp:2.1.0rc1`,
+     served where claude.ai can reach it, and the skill zip from
+     `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/openproject-project-management.zip`.
+   - **The attestation:** as in the README, with
+     `--source-ref refs/tags/v2.1.0rc1`.
+
+5. **Then the final release:** re-run the release pull request's Release
+   workflow, then merge it (step 5 above). If `main` gained a releasable
+   change since the candidate's base, make `rc2` from the new `main` and test
+   again.
 
 ## Repository settings
 
@@ -799,7 +1014,8 @@ this list (and, for the rulesets, the files) should say what they are.
     Renaming a required job means changing the ruleset in the same pull
     request. Its bypass list is empty.
   - `release-tags.json`: a `v*` tag can be created (release-please does it
-    with the workflow token) but never moved or deleted.
+    with the workflow token, and maintainers push release-candidate tags)
+    but never moved or deleted.
   - `release-branch.json`: the `release` branch can't be deleted and only
     moves forward (the Release workflow fast-forwards it).
 
@@ -818,7 +1034,29 @@ this list (and, for the rulesets, the files) should say what they are.
   published, a release's files and tag can't change, so a fix is always a
   new version. Drafts stay editable, which the Release workflow relies on:
   it attaches the files to the draft before publishing it.
-- **The `pypi` environment** deploys only from `main` and `v*` tags.
+- **The `pypi` environment** deploys only from `main` and `v*` tags (release
+  candidates included), with no required reviewers. So write access bounds
+  who can publish: whoever can push a `v*` tag can run the Release workflow
+  on it, with that tag's own workflow file, and the workflow's checks catch
+  mistakes only. Today only admins have write access. Revisit this (required
+  reviewers on `pypi`, or `v*` tag creation limited to admins) before anyone
+  else gets write access.
+- **GitHub Pages** (Settings → Pages) builds from GitHub Actions: the *Pages*
+  workflow deploys the landing page through the `github-pages` environment,
+  which deploys only from `main` and `v*` tags (Settings → Environments; a
+  release published by hand deploys from its tag). Until Pages builds from
+  GitHub Actions the workflow doesn't deploy: scheduled runs skip with a
+  warning, other runs fail. The About box links the page.
+- **Search engines** (optional, outside the repository): the page lives
+  under a path of `ls-instruments.github.io`, so crawlers never read its
+  `robots.txt` and nothing announces `sitemap.xml`. Verify a Google Search
+  Console URL-prefix property for <https://ls-instruments.github.io/op-mcp/>
+  and submit `sitemap.xml` there; Google's HTML verification file can go in
+  `landing/` (the build copies every file there, and it holds no secret).
+  Google shows one favicon per host, taken from the host's home page, so
+  results show a generic icon rather than `favicon.svg` unless an
+  organisation site (`LS-Instruments/ls-instruments.github.io`) or a custom
+  domain serves one; #346 decided against a custom domain.
 
 ## Code from others
 

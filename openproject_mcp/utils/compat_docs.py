@@ -9,8 +9,8 @@ Each tool's minimum OpenProject version is derived, not hand-kept:
    the base-URL paths given to _send).
 3. The OpenAPI specs recorded from each supported major
    (tests/contract/fixtures/<major>/api_spec_paths.json) say which of those
-   endpoints each version offers. A feature gated with compat.require adds
-   its finer minimum (e.g. sprints: 17.3).
+   endpoints each version offers. A feature a tool requires
+   (``@AREA.tool(requires="sprints")``) adds its finer minimum (sprints: 17.3).
 
 tests/test_compat_docs.py checks that the committed page is current and that
 every endpoint a tool uses exists in every supported version from the tool's
@@ -65,7 +65,12 @@ COMPAT_CALLS = {
     "has_endpoint": {"get_api_spec"},
     "require": {"test_connection", "get_api_spec"},
     "explain_unavailable": {"test_connection"},
+    "require_internal_comments": {"test_connection", "get_api_spec"},
 }
+
+# What Area.tool(requires=...) calls before and after the tool's body
+# (registry.py): compat.require and compat.explain_unavailable.
+REQUIRES_CALLS = COMPAT_CALLS["require"] | COMPAT_CALLS["explain_unavailable"]
 
 # Service modules (as the tools import them) -> their functions -> the client
 # methods those call. work_package_refs reads the work package for a
@@ -78,9 +83,21 @@ SERVICE_CALLS = {
     },
 }
 
+_INTERNAL_COMMENTS = ".".join(map(str, compat.INTERNAL_COMMENTS))
+
 # Behaviour that differs between supported versions or instances, per tool.
 NOTES = {
     "test_connection": "The OpenProject version is shown only to admin API keys.",
+    "add_work_package_comment": (
+        f"`internal=true` needs OpenProject {_INTERNAL_COMMENTS}+: older "
+        "versions would post the comment publicly, so it fails as unavailable "
+        "there when op-mcp can read the server's version (admin keys) or API "
+        "spec; otherwise the comment is posted and the answer warns that it "
+        "is public. From then on OpenProject refuses it without its "
+        "Enterprise plan or the permission to add internal comments in the "
+        "project, and from 17.1 on where the project has internal comments "
+        "switched off."
+    ),
     "list_time_entries": (
         "The work package filter differs (OpenProject 15 vs. 16+); "
         "openproject_mcp/compat.py picks the right one."
@@ -237,13 +254,28 @@ class ToolUse:
     features: set[str] = field(default_factory=set)
 
 
-def _is_mcp_tool(fn: ast.AST) -> bool:
-    """Decorated with @AREA.tool(...) (or any other ``.tool`` decorator)."""
+def _tool_decorator(fn: ast.AST) -> ast.expr | None:
+    """The @AREA.tool(...) (or any other ``.tool``) decorator of ``fn``, if any."""
     for decorator in getattr(fn, "decorator_list", []):
         target = decorator.func if isinstance(decorator, ast.Call) else decorator
         if isinstance(target, ast.Attribute) and target.attr == "tool":
-            return True
-    return False
+            return decorator  # type: ignore[no-any-return]
+    return None
+
+
+def _is_mcp_tool(fn: ast.AST) -> bool:
+    """Decorated with @AREA.tool(...) (or any other ``.tool`` decorator)."""
+    return _tool_decorator(fn) is not None
+
+
+def _required_feature(fn: ast.AST) -> str | None:
+    """The compat feature the tool's decorator names with ``requires=``."""
+    decorator = _tool_decorator(fn)
+    if isinstance(decorator, ast.Call):
+        for keyword in decorator.keywords:
+            if keyword.arg == "requires" and isinstance(keyword.value, ast.Constant):
+                return str(keyword.value.value)
+    return None
 
 
 def _direct_uses(
@@ -289,6 +321,9 @@ def tool_uses() -> dict[str, ToolUse]:
             if not _is_mcp_tool(fn):
                 continue
             use = ToolUse(module)
+            if (feature := _required_feature(fn)) is not None:
+                use.features.add(feature)
+                use.client_methods |= REQUIRES_CALLS
             todo, seen = [name], set()
             while todo:  # the tool and the module helpers it calls, transitively
                 current = todo.pop()

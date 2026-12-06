@@ -11,12 +11,6 @@ the same PR, so the change is visible in review.
 import pytest
 from fixtures import hal
 
-from openproject_mcp.tools import projects as pj
-from openproject_mcp.tools import time_entries as te
-from openproject_mcp.tools import users as us
-from openproject_mcp.tools import versions as vs
-from openproject_mcp.tools import work_packages as wp
-
 
 class _FakeClient:
     async def get_work_packages(self, **kwargs):
@@ -55,13 +49,6 @@ class _FakeClient:
         return hal.collection(hal.VERSIONS)
 
 
-@pytest.fixture(autouse=True)
-def fake_client(monkeypatch):
-    client = _FakeClient()
-    for module in (wp, pj, us, te, vs):
-        monkeypatch.setattr(module, "get_client", lambda: client)
-
-
 EXPECTED = {
     "list_work_packages": "✅ Found 2 work package(s):\n\n### 🔄 #101: Calibrate laser module\n**Status**: In progress\n  Type: Task\n  Priority: 🟠 High\n  Assignee: Ada Lovelace\n  Progress: 40%\n  Start: 2026-11-02\n  Due: 2026-11-20\n\n### 📋 #102: Write release notes\n**Status**: New\n  Type: Feature\n  Priority: Normal\n  Assignee: Unassigned\n  Progress: 0%\n\n",
     "list_projects": "✅ Found 2 project(s):\n\n- **CS Tasks** (ID: 98, identifier: tasks)\n  Status: Active\n  Description: Customer service tasks...\n\n- **Tasks** (ID: 465, identifier: tasks-2)\n  Status: Active\n\n",
@@ -75,19 +62,21 @@ EXPECTED = {
 }
 
 
-CALLS = {
-    "list_work_packages": lambda: wp.list_work_packages(project_id=98),
-    "list_projects": lambda: pj.list_projects(),
-    "get_project": lambda: pj.get_project(project_id=98),
-    "list_statuses": lambda: wp.list_statuses(),
-    "list_types": lambda: wp.list_types(),
-    "list_priorities": lambda: wp.list_priorities(),
-    "list_users": lambda: us.list_users(),
-    "list_time_entries": lambda: te.list_time_entries(),
-    "list_versions": lambda: vs.list_versions(project_id=98),
+# The arguments of each call; the tool gets _FakeClient as its OpenProject
+# client and is called over MCP, so the text is the one a client sees.
+ARGUMENTS = {
+    "list_work_packages": {"project_id": 98},
+    "list_projects": {},
+    "get_project": {"project_id": 98},
+    "list_statuses": {},
+    "list_types": {},
+    "list_priorities": {},
+    "list_users": {},
+    "list_time_entries": {},
+    "list_versions": {"project_id": 98},
 }
 
 
 @pytest.mark.parametrize("tool", sorted(EXPECTED))
-async def test_tool_output_is_unchanged(tool):
-    assert await CALLS[tool]() == EXPECTED[tool]
+async def test_tool_output_is_unchanged(tool_text, tool):
+    assert await tool_text(tool, _FakeClient(), **ARGUMENTS[tool]) == EXPECTED[tool]

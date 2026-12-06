@@ -29,6 +29,7 @@ from typing import Any
 from openproject_mcp import compat
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling
+from openproject_mcp.services.links import id_of_href
 from openproject_mcp.utils.durations import hours_to_float
 
 logger = logging.getLogger(__name__)
@@ -108,13 +109,8 @@ class Subtree:
         return sum(hours for wp_id, hours in self.entries if wp_id not in kept)
 
 
-def _href_id(href: Any) -> int | None:
-    tail = str(href or "").rstrip("/").rsplit("/", 1)[-1]
-    return int(tail) if tail.isdigit() else None
-
-
 def _parent_of(wp: Mapping[str, Any]) -> int | None:
-    return _href_id(((wp.get("_links") or {}).get("parent") or {}).get("href"))
+    return id_of_href(((wp.get("_links") or {}).get("parent") or {}).get("href"))
 
 
 def _project(wp: Mapping[str, Any]) -> str | None:
@@ -127,7 +123,7 @@ def _entry_work_package(entry: Mapping[str, Any]) -> int | None:
     for name in ("workPackage", "entity"):  # 15-17, entity on 16+; 18 not checked
         href = (links.get(name) or {}).get("href")
         if "/work_packages/" in str(href or ""):
-            return _href_id(href)
+            return id_of_href(href)
     return None
 
 

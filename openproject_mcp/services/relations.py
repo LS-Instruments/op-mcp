@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal
 
 from openproject_mcp.services.filters import Filter, where
+from openproject_mcp.services.links import ascii_id, id_of_href
 
 Side = Literal["from", "to"]
 
@@ -18,11 +19,6 @@ def involving_any(work_package_ids: Sequence[int]) -> list[Filter]:
     return [where("involved", "=", work_package_ids)]
 
 
-def _id_from_href(href: Any) -> int | None:
-    tail = str(href or "").rstrip("/").rsplit("/", 1)[-1]
-    return int(tail) if tail.isdigit() else None
-
-
 def end(relation: Mapping[str, Any], side: Side) -> tuple[int | None, str | None]:
     """(ID, subject) of the work package at one end of a relation.
 
@@ -32,11 +28,13 @@ def end(relation: Mapping[str, Any], side: Side) -> tuple[int | None, str | None
     href holds the ID and its title the subject, so fall back to it.
     """
     embedded = (relation.get("_embedded") or {}).get(side)
-    if isinstance(embedded, Mapping) and str(embedded.get("id")).isdigit():
-        return int(str(embedded["id"])), embedded.get("subject")
+    if isinstance(embedded, Mapping):
+        embedded_id = ascii_id(str(embedded.get("id")))
+        if embedded_id is not None:
+            return embedded_id, embedded.get("subject")
     link = (relation.get("_links") or {}).get(side)
     if isinstance(link, Mapping):
-        return _id_from_href(link.get("href")), link.get("title")
+        return id_of_href(link.get("href")), link.get("title")
     return None, None
 
 

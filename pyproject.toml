@@ -30,12 +30,11 @@ dependencies = [
     "multidict>=6.7,<8",  # imported by api/transport.py; 6.7: first cp314 wheels; cap: #278
     "pydantic>=2.14,<3",  # also brings pydantic_core, pinned exactly by it; cap: #278
     "pydantic-settings>=2.16,<3",  # cap: #278
-    "python-dotenv>=1.2.2,<2",  # cap: #278
     "starlette>=1.3.1,<2",  # imported by auth.py and health.py; cap: #278
 ]
 
 [project.urls]
-Homepage = "https://github.com/LS-Instruments/op-mcp"
+Homepage = "https://ls-instruments.github.io/op-mcp/"
 Repository = "https://github.com/LS-Instruments/op-mcp"
 Issues = "https://github.com/LS-Instruments/op-mcp/issues"
 Roadmap = "https://github.com/orgs/LS-Instruments/projects/1"

@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 import pytest
 from aioresponses import aioresponses
+from aioresponses.core import normalize_url
 from multidict import CIMultiDict
 
 from openproject_mcp.api.transport import (
@@ -27,9 +28,10 @@ from openproject_mcp.client import (
     OpenProjectAPIError,
     OpenProjectClient,
     OpenProjectError,
+    TransportError,
     UnreadableAnswer,
 )
-from openproject_mcp.tool_errors import INTERNAL_ERROR, category_of
+from openproject_mcp.tool_errors import CONNECTION_FAILED, INTERNAL_ERROR, category_of
 from openproject_mcp.version import __version__
 
 BASE = "https://op.test"
@@ -725,6 +727,196 @@ async def test_download_follows_redirect_without_credentials(client, http):
     assert content_call[2]["allow_redirects"] is False
     assert "Authorization" in content_call[2]["headers"]
     assert "headers" not in storage_call[2]  # no API credentials sent to storage
+
+
+# The content redirect (#421, decided on the issue): a relative Location is
+# resolved against the URL that answered with it, and the API key goes only
+# to OpenProject's origin (scheme, host and port of OPENPROJECT_URL).
+STORAGE = "https://storage.example"
+PRESIGNED = f"{STORAGE}/bucket/report.pdf?X-Amz-Signature=s3cr3t&X-Amz-Expires=60"
+
+
+def _sent_key(http, url):
+    """Whether the request to ``url`` carried the API key."""
+    (kwargs,) = [c[2] for c in _calls(http) if c[1] == str(normalize_url(url))]
+    assert kwargs["allow_redirects"] is False  # every hop is followed by hand
+    return "Authorization" in (kwargs.get("headers") or {})
+
+
+@pytest.mark.parametrize(
+    "location,target",
+    [
+        ("/attachments/files/5", f"{BASE}/attachments/files/5"),
+        ("files/5?v=2", f"{API}/attachments/5/files/5?v=2"),
+        ("../5/file", f"{API}/attachments/5/file"),
+        ("//op.test/storage/5", f"{BASE}/storage/5"),
+    ],
+)
+async def test_download_resolves_a_relative_redirect(client, http, location, target):
+    """A Location without a scheme or host used to fail; it is resolved
+    against the request's URL, which is OpenProject's: the key goes along."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": location})
+    http.get(target, body=b"bytes")
+    result = await client.download_attachment(5)
+    assert result["content"] == b"bytes"
+    assert _sent_key(http, target)
+
+
+@pytest.mark.parametrize(
+    "target,same_origin",
+    [
+        (f"{BASE}/files/5", True),
+        ("https://OP.test:443/files/5", True),  # the default port, any case
+        ("http://op.test/files/5", False),  # another scheme
+        ("https://op.test:8443/files/5", False),  # another port
+        ("https://files.op.test/5", False),  # another host, even a subdomain
+        (PRESIGNED, False),
+    ],
+)
+async def test_download_sends_the_key_only_to_openprojects_origin(
+    client, http, target, same_origin
+):
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=307, headers={"Location": target})
+    http.get(target, body=b"bytes")
+    assert (await client.download_attachment(5))["content"] == b"bytes"
+    assert _sent_key(http, f"{API}/attachments/5/content")
+    assert _sent_key(http, target) is same_origin
+
+
+async def test_download_follows_a_chain_and_drops_the_key_off_origin(client, http):
+    """Same origin, then a storage, then a relative hop on the storage: the
+    key goes to the first hop only, and the relative one resolves against
+    the storage's URL."""
+    hop = f"{BASE}/attachments/files/5"
+    moved = f"{STORAGE}/bucket/moved.pdf?X-Amz-Signature=other"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": hop})
+    http.get(hop, status=303, headers={"Location": PRESIGNED})
+    http.get(
+        PRESIGNED, status=301, headers={"Location": "moved.pdf?X-Amz-Signature=other"}
+    )
+    http.get(moved, body=b"bytes")
+    assert (await client.download_attachment(5))["content"] == b"bytes"
+    assert _sent_key(http, hop)
+    assert not _sent_key(http, PRESIGNED)
+    assert not _sent_key(http, moved)
+
+
+async def test_download_stops_after_ten_redirects(client, http):
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(PRESIGNED, status=302, headers={"Location": PRESIGNED}, repeat=True)
+    with pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        "Too many redirects downloading attachment #5: more than 10, the last "
+        f"from {STORAGE}."
+    )
+    assert category_of(exc.value) == CONNECTION_FAILED
+
+
+async def test_download_without_a_location_on_a_later_hop(client, http):
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(PRESIGNED, status=302)
+    with pytest.raises(OpenProjectAPIError, match="missing a Location header"):
+        await client.download_attachment(5)
+
+
+SIGN_IN = "<!DOCTYPE html><html><title>Sign in to storage</title></html>"
+
+
+@pytest.mark.parametrize(
+    "content_type", ["text/html; charset=utf-8", "application/xhtml+xml"]
+)
+async def test_download_redirected_to_a_page_is_an_error(client, http, content_type):
+    """A storage's sign-in page used to come back as the file. The error names
+    the storage's scheme and host only: not the page, the path, the presigned
+    query or OPENPROJECT_URL, which is right here."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(PRESIGNED, body=SIGN_IN, headers={"Content-Type": content_type})
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client.download_attachment(5)
+    text = str(exc.value)
+    kind = content_type.split(";")[0]
+    assert text == (
+        f"The download of attachment #5 was redirected to {STORAGE}, which "
+        f"answered with a web page (HTTP 200, {kind}), such as a sign-in or "
+        "error page, instead of the file. OpenProject's address isn't the "
+        "cause: OpenProject answered and sent the download there, to where it "
+        f"stores the file. Check that {STORAGE} can be reached from the "
+        "machine op-mcp runs on without signing in."
+    )
+    for hidden in (
+        "Sign in to storage",
+        "bucket",
+        "X-Amz",
+        "s3cr3t",
+        "OPENPROJECT_URL",
+    ):
+        assert hidden not in text
+    assert category_of(exc.value) == INTERNAL_ERROR
+
+
+async def test_download_names_the_storage_without_its_credentials(client, http):
+    target = "https://user:pw@storage.example:9000/b/f.pdf?sig=x"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": target})
+    http.get(target, body=SIGN_IN, headers={"Content-Type": "text/html"})
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client.download_attachment(5)
+    assert "redirected to https://storage.example:9000, which" in str(exc.value)
+    assert "pw" not in str(exc.value)
+
+
+async def test_download_of_an_html_attachment_is_not_an_error(client, http):
+    """The check is for a page where a file was expected: an HTML attachment
+    is HTML."""
+    http.get(f"{API}/attachments/5", payload={**META, "contentType": "text/html"})
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(PRESIGNED, body=SIGN_IN, headers={"Content-Type": "text/html"})
+    result = await client.download_attachment(5)
+    assert result["content"] == SIGN_IN.encode()
+
+
+async def test_download_answered_directly_is_not_checked(client, http):
+    """Without a redirect OpenProject itself sends the file, as it does for
+    attachments on its own disk: its answer is the file whatever its type."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content",
+        body=SIGN_IN,
+        headers={"Content-Type": "text/html"},
+    )
+    assert (await client.download_attachment(5))["content"] == SIGN_IN.encode()
+
+
+async def test_download_redirected_to_a_page_is_an_internal_error(
+    client, http, tool_text
+):
+    from fastmcp.exceptions import ToolError
+
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(PRESIGNED, body=SIGN_IN, headers={"Content-Type": "text/html"})
+    with pytest.raises(ToolError) as exc:
+        await tool_text("download_attachment", client, attachment_id=5)
+    assert str(exc.value).startswith(
+        "Internal error: Failed to download attachment: The download of attachment #5"
+    )
 
 
 async def test_download_errors(client, http):

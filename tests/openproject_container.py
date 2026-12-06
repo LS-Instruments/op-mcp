@@ -53,11 +53,19 @@ RUNNER_TIMEOUT = 600  # seconds
 # The exit statuses of a runner coreutils' ``timeout`` stopped: after SIGTERM,
 # and after SIGKILL (--kill-after; the kernel's out-of-memory killer too).
 TIMED_OUT_STATUSES = (124, 137)
-# The login ``start`` mints its admin API token for; None is the first admin
-# by ID (the System user on a fresh container; #249 makes it "admin"). A kept
-# container's cached token is filed under it too (see ``kept_api_token``), so
-# changing it here also stops the reuse of a token minted for the old user.
-HARNESS_TOKEN_LOGIN: str | None = None
+# The administrator OpenProject seeds on first boot (AdminUserSeeder, the same
+# on 15-18): login "admin", active, and with the password-reset flag the
+# harness turns off (OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET=false).
+# The harness's API token is this person's, as a real deployment's key is a
+# person's: not OpenProject's built-in System user (#249), which is an admin
+# too but can't be a project member, an assignee or an author filter value.
+ADMIN_LOGIN = "admin"
+# The login the harness's API token is for, and ``mint_api_token``'s default:
+# ``start`` mints its token for this user. A kept container's cached token is
+# filed under it too (see ``kept_api_token``), so a token cached for another
+# user is never reused: neither the System user's, which sessions before #249
+# minted and filed under "first-admin", nor the old user's after a change here.
+HARNESS_TOKEN_LOGIN: str = ADMIN_LOGIN
 
 
 def _stderr_progress(message: str) -> None:
@@ -140,13 +148,15 @@ class OpenProjectInstance:
                 return t["id"]
         return types[0]["id"]
 
-    def create_user_with_token(self) -> dict[str, Any]:
-        """Create a non-admin, active user and an API token for it.
+    def create_user_with_token(self, *, token: bool = True) -> dict[str, Any]:
+        """Create a non-admin, active user and, unless ``token`` is False, an
+        API token for it.
 
-        Returns the user resource with an added ``api_key``. Needs the container
-        (the token is minted inside it).
+        Returns the user resource, with an added ``api_key`` when a token was
+        minted. Minting needs the container (the token is minted inside it),
+        and boots Rails there, so skip it for a user whose key is never used.
         """
-        if not self.container:
+        if token and not self.container:
             raise OpenProjectHarnessError("creating user tokens needs the container")
         login = f"mcp-user-{secrets.token_hex(4)}"
         user = self.request(
@@ -161,7 +171,8 @@ class OpenProjectInstance:
                 "password": secrets.token_urlsafe(24) + "aA1!",
             },
         )
-        user["api_key"] = mint_api_token(self.container, login)
+        if token:
+            user["api_key"] = mint_api_token(self.container, login)
         return user
 
     def backdate_work_package(self, wp_id: int, days: int) -> None:
@@ -222,6 +233,21 @@ class OpenProjectInstance:
         if "DELETED=" not in result.stdout:
             raise OpenProjectHarnessError(
                 f"could not delete the API tokens of user {user_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+
+    def delete_api_token(self, token_id: int) -> None:
+        """Delete one API token by its ID (from ``mint_system_token``)."""
+        if not self.container:
+            raise OpenProjectHarnessError("deleting tokens needs the container")
+        ruby = (
+            f"n = Token::API.where(id: {int(token_id)}).delete_all; "
+            'puts "DELETED=#{n}"'
+        )
+        result = rails_runner(self.container, ruby)
+        if "DELETED=1" not in result.stdout:
+            raise OpenProjectHarnessError(
+                f"could not delete API token {token_id}: "
                 f"{result.stdout[-300:]} {result.stderr[-300:]}"
             )
 
@@ -554,24 +580,44 @@ def rails_runner(
 
 
 def mint_api_token(name: str, login: str | None = None) -> str:
-    """Create an API token inside the container, for ``login`` or else the seeded admin."""
-    find = (
-        f"User.find_by!(login: {json.dumps(login)})"
-        if login
-        else ("User.where(admin: true).order(:id).first")
-    )
+    """Create an API token inside the container for the user ``login`` (by
+    default HARNESS_TOKEN_LOGIN, the seeded administrator).
+
+    OpenProject 15-18 keep any number of API tokens per user, so on a kept
+    container this adds a token and leaves the other sessions' tokens alone.
+    """
+    if login is None:
+        login = HARNESS_TOKEN_LOGIN
+    key, _ = _mint(name, f"User.find_by!(login: {json.dumps(login)})", repr(login))
+    return key
+
+
+def mint_system_token(name: str) -> tuple[str, int]:
+    """Create an API token inside the container for OpenProject's built-in
+    System user (login empty), for tests of what a System-user key gets (#236).
+
+    Returns the key and the token's ID, so a test on a kept container can
+    revoke this one token (``OpenProjectInstance.delete_api_token``): never all
+    of the System user's, which sessions on older code still authenticate with.
+    The token is not cached: ``kept_api_token`` keeps the harness's own only.
+    """
+    return _mint(name, "User.system", "the System user")
+
+
+def _mint(name: str, find: str, who: str) -> tuple[str, int]:
     ruby = (
         f"user = {find}; "
         "token = Token::API.create!(user: user); "
-        'puts "TOKEN=#{token.plain_value}"'
+        'puts "TOKEN=#{token.plain_value} ID=#{token.id}"'
     )
     result = rails_runner(name, ruby)
-    match = re.search(r"TOKEN=(\S+)", result.stdout)
+    match = re.search(r"TOKEN=(\S+) ID=(\d+)", result.stdout)
     if not match:
         raise OpenProjectHarnessError(
-            f"could not mint an API token: {result.stdout[-300:]} {result.stderr[-300:]}"
+            f"could not mint an API token for {who}: "
+            f"{result.stdout[-300:]} {result.stderr[-300:]}"
         )
-    return match.group(1)
+    return match.group(1), int(match.group(2))
 
 
 def _cache_dir() -> Path:
@@ -679,7 +725,7 @@ def kept_api_token(
     login = HARNESS_TOKEN_LOGIN
     container_id = _container_id(name)
     cache = _cache_dir()
-    token_file = cache / f"{name}.{login or 'first-admin'}.token"
+    token_file = cache / f"{name}.{login}.token"
     with _exclusive(
         cache / f"{name}.token.lock",
         "waiting for another session's API token",

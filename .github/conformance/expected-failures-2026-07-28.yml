@@ -8,7 +8,6 @@
 
 server:
   - completion-complete:completion-complete  # not applicable: op-mcp declares no completions capability, so -32601 is the right answer
-  - dns-rebinding-protection:localhost-host-rebinding-rejected  # op-mcp: no Host/Origin check yet; #280 adds it and must remove this entry
   - http-custom-header-server-validation:sep-2243-server-decode-base64  # not applicable: no op-mcp tool has x-mcp-header parameters (SEP-2243), which the suite scores as a failure
   - http-custom-header-server-validation:sep-2243-server-no-xmcp-tool  # not applicable: no op-mcp tool has x-mcp-header parameters (SEP-2243), which the suite scores as a failure
   - http-custom-header-server-validation:sep-2243-server-reject-invalid-param-chars  # not applicable: no op-mcp tool has x-mcp-header parameters (SEP-2243), which the suite scores as a failure

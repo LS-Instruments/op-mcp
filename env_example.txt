@@ -26,16 +26,17 @@ LOG_LEVEL=INFO
 # empty: off; nothing else is accepted)
 # MCP_ALLOW_UNAUTHENTICATED=1
 
-# Optional, checked at start-up but not applied yet: from #280, the host
-# names the HTTP transport answers to (comma-separated; * alone, or *.
-# before a name)
-# MCP_ALLOWED_HOSTS=mcp.example.com
-
-# Optional: default address for --transport http (--host/--port override it);
-# the host without scheme, path or port (empty: every interface, IPv4 and
-# IPv6); the port is 0-65535, 0 picks a free port
+# Optional: default address for --transport http (--host/--port override it;
+# default 127.0.0.1:8000); the host without scheme, path or port (empty: every
+# interface, IPv4 and IPv6); the port is 0-65535, 0 picks a free port. Any
+# address other than loopback also needs MCP_ALLOWED_HOSTS
 # MCP_HTTP_HOST=0.0.0.0
 # MCP_HTTP_PORT=8000
+
+# HTTP off loopback: the host names clients use to reach the server
+# (comma-separated; names, IP addresses, * alone, or *. before a name, without
+# scheme, path or port); other names get 421
+# MCP_ALLOWED_HOSTS=mcp.example.com
 
 # Optional: the one directory the attachment tools may read from and write to
 # over HTTP; also confines them over stdio when set. It must exist at start-up

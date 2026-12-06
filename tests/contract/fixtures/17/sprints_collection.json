@@ -6,7 +6,7 @@
      "_links": {
       "definingWorkspace": {
        "href": "/api/v3/projects/3",
-       "title": "contract-7b468068"
+       "title": "contract-1003ff3a"
       },
       "self": {
        "href": "/api/v3/sprints/2",
@@ -19,19 +19,19 @@
      },
      "_type": "Sprint",
      "completedAt": null,
-     "createdAt": "2026-12-06T09:42:25.558Z",
+     "createdAt": "2026-12-06T13:47:23.414Z",
      "finishDate": "2026-02-13",
      "id": 2,
      "name": "Contract sprint",
      "startDate": "2026-02-02",
      "startedAt": null,
-     "updatedAt": "2026-12-06T09:42:25.558Z"
+     "updatedAt": "2026-12-06T13:47:23.414Z"
     },
     {
      "_links": {
       "definingWorkspace": {
        "href": "/api/v3/projects/3",
-       "title": "contract-7b468068"
+       "title": "contract-1003ff3a"
       },
       "self": {
        "href": "/api/v3/sprints/1",
@@ -44,13 +44,13 @@
      },
      "_type": "Sprint",
      "completedAt": null,
-     "createdAt": "2026-12-06T09:42:25.541Z",
+     "createdAt": "2026-12-06T13:47:23.399Z",
      "finishDate": null,
      "id": 1,
      "name": "Contract sprint (planned)",
      "startDate": null,
      "startedAt": null,
-     "updatedAt": "2026-12-06T09:42:25.541Z"
+     "updatedAt": "2026-12-06T13:47:23.399Z"
     }
    ]
   },

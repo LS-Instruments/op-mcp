@@ -39,7 +39,7 @@ USERS = {
     ALAN: _user(ALAN, "Alan Turing"),
     HIDDEN: OpenProjectAPIError(403, "You are not authorized to access this resource."),
     GONE: OpenProjectAPIError(404, "The requested resource could not be found."),
-    SYSTEM: _recorded("18", "users_me"),
+    SYSTEM: _recorded("18", "users_me_system"),
 }
 
 

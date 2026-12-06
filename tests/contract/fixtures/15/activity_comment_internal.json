@@ -9,7 +9,7 @@
     "method": "patch"
    },
    "user": {
-    "href": "/api/v3/users/1"
+    "href": "/api/v3/users/4"
    },
    "workPackage": {
     "href": "/api/v3/work_packages/37",
@@ -22,10 +22,10 @@
    "html": "<p class=\"op-uc-p\">Contract internal comment</p>",
    "raw": "Contract internal comment"
   },
-  "createdAt": "2026-12-06T09:41:07.822Z",
+  "createdAt": "2026-12-06T13:47:18.580Z",
   "details": [],
   "id": 71,
-  "updatedAt": "2026-12-06T09:41:07.822Z",
+  "updatedAt": "2026-12-06T13:47:18.580Z",
   "version": 2
  },
  "coreVersion": "15.5.1",

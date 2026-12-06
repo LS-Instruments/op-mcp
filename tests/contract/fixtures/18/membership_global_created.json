@@ -6,7 +6,7 @@
      "lock": {
       "href": "/api/v3/users/6/lock",
       "method": "post",
-      "title": "Set lock on contract-6e48a09c"
+      "title": "Set lock on contract-5f8c72ba"
      },
      "memberships": {
       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D",
@@ -23,23 +23,23 @@
      "updateImmediately": {
       "href": "/api/v3/users/6",
       "method": "patch",
-      "title": "Update contract-6e48a09c"
+      "title": "Update contract-5f8c72ba"
      }
     },
     "_type": "User",
     "admin": false,
-    "avatar": "http://gravatar.com/avatar/d77795187ad22091732af79080256006?default=404&secure=false",
-    "createdAt": "2026-12-06T09:41:38.939Z",
-    "email": "contract-6e48a09c@example.test",
+    "avatar": "http://gravatar.com/avatar/1ecb7f6fcbed7e590ef79644f6bed0a8?default=404&secure=false",
+    "createdAt": "2026-12-06T13:47:28.621Z",
+    "email": "contract-5f8c72ba@example.test",
     "firstName": "Contract",
     "id": 6,
     "identityUrl": null,
     "language": "en",
     "lastName": "Fixture",
-    "login": "contract-6e48a09c",
+    "login": "contract-5f8c72ba",
     "name": "Contract Fixture",
     "status": "active",
-    "updatedAt": "2026-12-06T09:41:38.939Z"
+    "updatedAt": "2026-12-06T13:47:28.621Z"
    },
    "roles": [
     {
@@ -78,9 +78,9 @@
    }
   },
   "_type": "Membership",
-  "createdAt": "2026-12-06T09:41:39.493Z",
+  "createdAt": "2026-12-06T13:47:29.271Z",
   "id": 6,
-  "updatedAt": "2026-12-06T09:41:39.494Z"
+  "updatedAt": "2026-12-06T13:47:29.272Z"
  },
  "coreVersion": "18.0.1",
  "status": 201

@@ -318,10 +318,10 @@ def test_a_settings_file_that_is_not_utf8_stops_op_mcp_in_one_line(
 @pytest.mark.parametrize(
     "variables,host,port,expected",
     [
-        ({}, None, None, ("0.0.0.0", 8000)),
+        ({}, None, None, ("127.0.0.1", 8000)),  # loopback from 2.0 (#280)
         ({"MCP_HTTP_HOST": "", "MCP_HTTP_PORT": ""}, None, None, ("", 8000)),
         ({"MCP_HTTP_HOST": "::", "MCP_HTTP_PORT": " 9000 "}, None, None, ("::", 9000)),
-        ({"MCP_HTTP_PORT": "0"}, None, None, ("0.0.0.0", 0)),
+        ({"MCP_HTTP_PORT": "0"}, None, None, ("127.0.0.1", 0)),
         ({"MCP_HTTP_HOST": "10.0.0.5", "MCP_HTTP_PORT": "9000"}, "", 0, ("", 0)),
         ({}, "127.0.0.1", 65535, ("127.0.0.1", 65535)),
     ],
@@ -354,11 +354,33 @@ def test_a_flag_is_named_in_the_error(clean_env):
         (" , ", ()),
         (
             "mcp.example.com, *.corp.lan,10.0.0.5,[fd00::5],fd00::6,*,",
-            ("mcp.example.com", "*.corp.lan", "10.0.0.5", "[fd00::5]", "fd00::6", "*"),
+            ("mcp.example.com", "*.corp.lan", "10.0.0.5", "fd00::5", "fd00::6", "*"),
+        ),
+        (
+            " MCP.example.test , *.corp.example ,, 192.0.2.5,[FD00::5], fd00::6,*",
+            (
+                "mcp.example.test",
+                "*.corp.example",
+                "192.0.2.5",
+                "fd00::5",
+                "fd00::6",
+                "*",
+            ),
+        ),
+        ("op-mcp,op_mcp", ("op-mcp", "op_mcp")),
+        # IP addresses in their standard form, whatever the notation.
+        ("fd00:0:0::5,[0:0:0:0:0:0:0:1]", ("fd00::5", "::1")),
+        # Without a trailing dot, which names the same host (#280).
+        (
+            "MCP.example.test.,*.corp.example.,192.0.2.5.",
+            ("mcp.example.test", "*.corp.example", "192.0.2.5"),
         ),
     ],
 )
 def test_allowed_hosts_are_a_comma_list(clean_env, value, hosts):
+    """In the form the HTTP guard compares (http_guard.py, #280): names in
+    lower case without a trailing dot, IP addresses in their standard form,
+    IPv6 without brackets."""
     clean_env.setenv("MCP_ALLOWED_HOSTS", value)
     assert load_settings(ServerSettings, env_file=None).mcp_allowed_hosts == hosts
 
@@ -378,17 +400,31 @@ def test_allowed_hosts_are_a_comma_list(clean_env, value, hosts):
         ("a.*.example.com", "entry 1 is not a host name"),
         ("*.*.example.com", "entry 1 is not a host name"),
         ("ok.example,foo.*.example", "entry 2 is not a host name"),
+        # #280's cases, each after a valid entry.
+        ("ok.example,https://mcp.example.test", "entry 2: list the host name only"),
+        ("ok.example,mcp.example.test/mcp", "entry 2: list the host name only"),
+        ("ok.example,mcp.example.test:8443", "entry 2: list the name only, without"),
+        ("ok.example,192.0.2.5:8000", "entry 2: list the name only, without a port"),
+        ("ok.example,[mcp.example.test]", "entry 2 is not an IPv6 address"),
+        ("ok.example,**", "entry 2 is not a host name"),
+        ("ok.example,mcp example.test", "entry 2 is not a host name"),
+        ("ok.example,mcp..example.test", "entry 2 is not a host name"),
+        ("ok.example,mcp.example.test..", "entry 2 is not a host name"),
+        ("ok.example,.", "entry 2 is not a host name"),
     ],
 )
 def test_allowed_hosts_refused(clean_env, value, reason):
     """'*' only alone or as a leading '*.': fastmcp matches with fnmatch, so
-    'mcp*' would match mcp.example.com.attacker.net."""
+    'mcp*' would match mcp.example.com.attacker.net. The reason names the
+    entry's position, never its value."""
     clean_env.setenv("MCP_ALLOWED_HOSTS", value)
     with pytest.raises(ConfigurationError) as caught:
         load_settings(ServerSettings, env_file=None)
-    assert str(caught.value).startswith(
-        f"invalid settings: MCP_ALLOWED_HOSTS ({reason}"
-    )
+    message = str(caught.value)
+    assert message.startswith(f"invalid settings: MCP_ALLOWED_HOSTS ({reason}")
+    problem = message.removeprefix("invalid settings: ").partition(". Set them")[0]
+    entry = value.rpartition(",")[2]
+    assert entry not in problem.replace("'*.'", "")  # the hint names '*.'
 
 
 @pytest.mark.parametrize(

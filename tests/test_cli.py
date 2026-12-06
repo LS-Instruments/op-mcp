@@ -18,6 +18,7 @@ from mcp_servers import StdioServer, server_env, session
 import openproject_mcp.server as server
 from openproject_mcp import cli, settings
 from openproject_mcp.auth import APIKeyVerifier
+from openproject_mcp.http_guard import HostOriginGuard
 from openproject_mcp.version import __version__
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -111,7 +112,17 @@ def test_http_with_keys_checks_them_and_uses_the_defaults(runs, clean_env, monke
     monkeypatch.setenv("MCP_API_KEYS", "k1:Alice")
     assert cli.main(["--transport", "http"]) == 0
     (call,) = runs
-    assert call == {"transport": "http", "host": "0.0.0.0", "port": 8000}
+    (guard,) = call.pop("middleware")
+    assert call == {
+        "transport": "http",
+        "host": "127.0.0.1",  # #280, decision B1
+        "port": 8000,
+        "stateless_http": True,  # #280; tests/test_http_stateless.py
+        "host_origin_protection": False,  # fastmcp's guard: op-mcp has its own
+    }
+    # op-mcp's Host/Origin guard (tests/test_http_security.py), loopback only.
+    assert guard.cls is HostOriginGuard
+    assert guard.kwargs == {"allowed_hosts": ()}
     # The server it serves carries the key check (#133), from the current keys.
     (served,) = runs.servers
     assert isinstance(served.auth, APIKeyVerifier)
@@ -122,14 +133,74 @@ def test_http_host_and_port_from_the_environment_and_arguments(
     runs, clean_env, monkeypatch
 ):
     monkeypatch.setenv("MCP_API_KEYS", "k1:Alice")
-    monkeypatch.setenv("MCP_HTTP_HOST", "127.0.0.1")
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "mcp.example.com")
+    monkeypatch.setenv("MCP_HTTP_HOST", "192.0.2.5")
     monkeypatch.setenv("MCP_HTTP_PORT", "9000")
     cli.main(["--transport", "http"])
     cli.main(["--transport", "http", "--host", "10.0.0.5", "--port", "9100"])
     assert [(c["host"], c["port"]) for c in runs] == [
-        ("127.0.0.1", 9000),
+        ("192.0.2.5", 9000),
         ("10.0.0.5", 9100),
     ]
+
+
+@pytest.mark.parametrize("bind", ["0.0.0.0", "::", "", "192.0.2.5", "server.example"])
+@pytest.mark.parametrize("source", ["--host", "MCP_HTTP_HOST"])
+def test_http_off_loopback_refuses_to_run_without_allowed_hosts(
+    runs, clean_env, monkeypatch, bind, source
+):
+    """#280, decision A1: one line naming the setting and an example, not
+    the wildcard; nothing served."""
+    monkeypatch.setenv("MCP_API_KEYS", "k1:Alice")
+    argv = ["--transport", "http"]
+    if source == "--host" and bind:
+        argv += ["--host", bind]
+    else:
+        monkeypatch.setenv("MCP_HTTP_HOST", bind)
+    with pytest.raises(SystemExit) as caught:
+        cli.main(argv)
+    message = str(caught.value)
+    assert message.startswith(f"Refusing to start: listening on {bind or 'every'}")
+    assert "MCP_ALLOWED_HOSTS=mcp.example.com" in message
+    assert "*" not in message and "\n" not in message
+    assert runs == []
+
+
+@pytest.mark.parametrize("bind", ["127.0.0.1", "127.0.0.2", "::1", "localhost"])
+def test_http_on_loopback_needs_no_allowed_hosts(runs, clean_env, monkeypatch, bind):
+    monkeypatch.setenv("MCP_API_KEYS", "k1:Alice")
+    cli.main(["--transport", "http", "--host", bind])
+    assert runs[0]["host"] == bind
+
+
+def test_http_passes_the_allowed_hosts_to_its_guard(runs, clean_env, monkeypatch):
+    monkeypatch.setenv("MCP_API_KEYS", "k1:Alice")
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "MCP.example.com, *.corp.example")
+    cli.main(["--transport", "http", "--host", "0.0.0.0"])
+    (guard,) = runs[0]["middleware"]
+    assert guard.kwargs == {"allowed_hosts": ("mcp.example.com", "*.corp.example")}
+
+
+def test_http_refuses_malformed_allowed_hosts_even_on_loopback(
+    runs, clean_env, monkeypatch
+):
+    monkeypatch.setenv("MCP_API_KEYS", "k1:Alice")
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "https://mcp.example.com")
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--transport", "http"])
+    assert str(caught.value).startswith(
+        "op-mcp: invalid settings: MCP_ALLOWED_HOSTS (entry 1: list the host name only"
+    )
+    assert runs == []
+
+
+def test_stdio_refuses_malformed_allowed_hosts_too(runs, clean_env, monkeypatch):
+    """Checked with every other setting, on every transport (#279)."""
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "https://mcp.example.com")
+    with pytest.raises(SystemExit) as caught:
+        cli.main([])
+    assert "MCP_ALLOWED_HOSTS (entry 1:" in str(caught.value)
+    assert runs == []
 
 
 def test_sse_is_refused_with_what_replaced_it(runs, clean_env, capsys):
@@ -146,7 +217,31 @@ def test_sse_is_refused_with_what_replaced_it(runs, clean_env, capsys):
 def test_http_startup_line_names_the_address(runs, clean_env, monkeypatch, capsys):
     monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
     cli.main(["--transport", "http", "--host", "127.0.0.1", "--port", "9200"])
-    assert "(http) on 127.0.0.1:9200;" in capsys.readouterr().err
+    line = capsys.readouterr().err
+    assert "(http, stateless) on 127.0.0.1:9200;" in line
+    assert line.rstrip().endswith("allowed hosts: localhost, 127.0.0.1, ::1")
+
+
+@pytest.mark.parametrize(
+    "hosts,described",
+    [
+        ("mcp.example.com", "mcp.example.com, localhost, 127.0.0.1, ::1"),
+        ("*", "any (Host not checked; Origin checked)"),
+        (
+            # The names listed with * still decide which Origins pass.
+            "*,mcp.example.com",
+            "any (Host not checked; Origin checked: browser requests only to "
+            "mcp.example.com, localhost, 127.0.0.1, ::1)",
+        ),
+    ],
+)
+def test_http_startup_line_names_the_allowed_hosts(
+    runs, clean_env, monkeypatch, capsys, hosts, described
+):
+    monkeypatch.setenv("MCP_API_KEYS", "k1:Alice")
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", hosts)
+    cli.main(["--transport", "http", "--host", "0.0.0.0"])
+    assert capsys.readouterr().err.rstrip().endswith(f"allowed hosts: {described}")
 
 
 def test_env_file_in_the_current_directory_is_read(runs, clean_env):

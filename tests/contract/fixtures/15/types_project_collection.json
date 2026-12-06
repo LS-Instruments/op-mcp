@@ -11,13 +11,13 @@
      },
      "_type": "Type",
      "color": "#1A67A3",
-     "createdAt": "2026-12-06T09:39:52.595Z",
+     "createdAt": "2026-12-06T13:44:53.215Z",
      "id": 1,
      "isDefault": true,
      "isMilestone": false,
      "name": "Task",
      "position": 1,
-     "updatedAt": "2026-12-06T09:39:52.595Z"
+     "updatedAt": "2026-12-06T13:44:53.215Z"
     },
     {
      "_links": {
@@ -28,13 +28,13 @@
      },
      "_type": "Type",
      "color": "#35C53F",
-     "createdAt": "2026-12-06T09:39:52.600Z",
+     "createdAt": "2026-12-06T13:44:53.224Z",
      "id": 2,
      "isDefault": true,
      "isMilestone": true,
      "name": "Milestone",
      "position": 2,
-     "updatedAt": "2026-12-06T09:39:52.600Z"
+     "updatedAt": "2026-12-06T13:44:53.224Z"
     },
     {
      "_links": {
@@ -45,13 +45,13 @@
      },
      "_type": "Type",
      "color": "#FF922B",
-     "createdAt": "2026-12-06T09:39:52.605Z",
+     "createdAt": "2026-12-06T13:44:53.231Z",
      "id": 3,
      "isDefault": true,
      "isMilestone": false,
      "name": "Summary task",
      "position": 3,
-     "updatedAt": "2026-12-06T09:39:52.605Z"
+     "updatedAt": "2026-12-06T13:44:53.231Z"
     }
    ]
   },

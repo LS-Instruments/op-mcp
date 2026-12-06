@@ -10,8 +10,8 @@
       "href": null
      },
      "user": {
-      "href": "/api/v3/users/1",
-      "title": "System"
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
      },
      "workPackage": {
       "href": null

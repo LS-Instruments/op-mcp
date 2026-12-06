@@ -19,6 +19,7 @@ across calls: from 17.6 on, an administrator can release a project's old
 identifier, and another project may then take it.
 """
 
+import re
 from typing import Any
 
 from openproject_mcp import compat
@@ -37,12 +38,20 @@ def parse(ref: Any) -> int | str:
     return parsed
 
 
+# A work package ID with a semantic project identifier: an uppercase letter,
+# then up to 9 uppercase letters, digits or "_" (OpenProject's
+# Projects::Identifier), "-" and a number. Only such an ID is worth
+# suggesting in upper case: a classic identifier is lowercase, and an
+# uppercased one with a hyphen in it can't exist.
+_SEMANTIC_REF = re.compile(r"[A-Z][A-Z0-9_]{0,9}-[0-9]+")
+
+
 def _not_found(ref: str, exc: NotFound) -> OpenProjectAPIError:
     message = (
         f"No work package '{ref}' was found: it doesn't exist, or this API key "
         "can't see it."
     )
-    if ref != ref.upper():
+    if ref != ref.upper() and _SEMANTIC_REF.fullmatch(ref.upper()):
         message += (
             f" Project-based IDs are case-sensitive: if you meant one, try "
             f"'{ref.upper()}'."

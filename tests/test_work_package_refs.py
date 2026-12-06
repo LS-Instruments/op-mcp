@@ -464,6 +464,30 @@ async def test_not_found_without_lowercase_has_no_case_hint():
     assert "case-sensitive" not in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    "ref",
+    [
+        "my-project-7",  # a classic alias: "MY-PROJECT-7" can't exist
+        "abcdefghijk-7",  # 11 letters: longer than a semantic identifier
+        "1abc-7",  # a semantic identifier starts with a letter
+    ],
+)
+async def test_no_case_hint_where_the_upper_case_id_cannot_exist(ref):
+    fake = FakeClient(missing=OpenProjectAPIError(404, "gone"))
+    with pytest.raises(OpenProjectAPIError) as caught:
+        await work_package_refs.resolve(fake, ref)
+    assert f"No work package '{ref}' was found" in str(caught.value)
+    assert "case-sensitive" not in str(caught.value)
+
+
+@pytest.mark.parametrize("ref", ["proj_1-7", "abcdefghij-7", "Proj-7"])
+async def test_a_case_hint_where_the_upper_case_id_can_exist(ref):
+    fake = FakeClient(missing=OpenProjectAPIError(404, "gone"))
+    with pytest.raises(OpenProjectAPIError) as caught:
+        await work_package_refs.resolve(fake, ref)
+    assert f"try '{ref.upper()}'" in str(caught.value)
+
+
 async def test_a_tool_reports_not_found(monkeypatch):
     _use(monkeypatch, FakeClient(missing=OpenProjectAPIError(404, "gone")))
     with pytest.raises(ToolError, match=r"^Not found: Failed to list relations: No "):

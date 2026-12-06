@@ -91,11 +91,6 @@ IMPLIED_TOOLS = {
         'SKILL.md, "Change work": change a relation\'s type or direction by '
         '"delete it and create a new one"',
     ),
-    "get_work_package": (
-        ("Delete",),
-        'SKILL.md, "Delete": "A work package": the description edits of '
-        "surviving items that mention those dependencies",
-    ),
 }
 
 # The skill's phase type may have another name; the seeded one is "Summary task".
@@ -940,12 +935,14 @@ async def test_rerun_completes_a_partial_load(agent, project, op_tool):
     "Verify (reads)",
 )
 async def test_change_work(agent, project):
-    """SKILL.md, "Change work": a status change previewed first, re-parenting
-    and making top-level, emptying fields with clear, replacing a relation
-    (as "Load a plan" relates, and with the description that lists it, as
-    "Conventions" asks), and moving a date in a chain, whose successors move
-    while the pinned milestone holds. Statuses are resolved as at the "Start
-    of a session (reads)", relations read as in "Verify (reads)".
+    """SKILL.md, "Change work": an item read before it changes, a status
+    change previewed first, re-parenting a child without dates and making it
+    top-level (neither phase's dates move), emptying fields with clear,
+    replacing a relation (as "Load a plan" relates, and with the description
+    that lists it, as "Conventions" asks), and moving a date in a chain,
+    whose successors and their phases move while the pinned milestone holds.
+    Statuses are resolved as at the "Start of a session (reads)", relations
+    read as in "Verify (reads)".
 
     Clearing a work package's dates keeps its duration, so when it gets a
     predecessor afterwards it gets a due date too, unlike one that never had
@@ -970,13 +967,24 @@ async def test_change_work(agent, project):
     )
     assert (await stored_raw(ids["A2"]))["_links"]["status"]["title"] == "In progress"
 
-    # Re-parent B1 under A, then make it top-level.
+    # Re-parent B1 under A, then make it top-level. First read B1 (step 1:
+    # the "before" of the change set) and both parents' dates (the side
+    # effects).
+    shown = detail(await agent("get_work_package", work_package_id=ids["B1"]))
+    assert (shown.parent, shown.start, shown.due) == (ids["B"], None, None), shown
+    for code in ("A", "B"):
+        shown = detail(await agent("get_work_package", work_package_id=ids[code]))
+        assert (shown.start, shown.due) == EXPECTED[code][1:3], code
     await agent("update_work_package", work_package_id=ids["B1"], parent_id=ids["A"])
     assert (await stored(ids["B1"])).parent == ids["A"]
     await agent("update_work_package", work_package_id=ids["B1"], clear=["parent"])
     assert (await stored(ids["B1"])).parent is None
-    # A dateless child leaving or joining changes no phase's dates.
+    # A dateless child leaving or joining stays without dates and changes
+    # neither phase's dates.
+    assert (await stored(ids["B1"])).start is None
+    assert (await stored(ids["B1"])).due is None
     assert await stored(ids["A"]) == State(None, "2027-03-01", "2027-03-08", False)
+    assert await stored(ids["B"]) == State(None, "2027-03-09", "2027-03-18", False)
 
     # Empty fields: only clear does; a parameter left out changes nothing.
     await agent(
@@ -1033,8 +1041,10 @@ async def test_change_work(agent, project):
     assert await stored(ids["B1"]) == State(None, "2027-03-04", "2027-03-05", False)
     assert (await stored_raw(ids["B1"]))["description"]["raw"] == "After: A1."
 
-    # Move a date in a chain: A1 a week later moves its successors; the pinned
-    # milestone stays.
+    # Move a date in a chain: A1 a week later moves its successors and their
+    # phases; the pinned milestone stays. A1 is read first (step 1).
+    shown = detail(await agent("get_work_package", work_package_id=ids["A1"]))
+    assert (shown.start, shown.due) == ("2027-03-01", "2027-03-03"), shown
     answer = await agent(
         "update_work_package",
         work_package_id=ids["A1"],
@@ -1042,7 +1052,8 @@ async def test_change_work(agent, project):
         due_date="2027-03-10",
     )
     moved = rescheduled(answer)
-    assert {ids["A2"], ids["B2"], ids["B3"], ids["B1"]} <= moved, answer
+    # Every item that moves, parents included.
+    assert {ids[c] for c in ("A2", "B2", "B3", "B1", "A", "B")} <= moved, answer
     assert ids["MS1"] not in moved, answer
     expected = {
         "A2": ("2027-03-11", "2027-03-15"),
@@ -1437,12 +1448,13 @@ async def test_delete_a_subtree_then_the_project(
 ):
     """SKILL.md, "Delete": before deleting phase B, walk its tree, list the
     relations and the logged time of everything that goes, and read the
-    surviving descriptions for the dependencies that go; delete B3's relation
-    to B2, both inside B, then B, with the description edit of MS1, which
-    named B3; then delete the project after listing its work packages (closed
-    ones included), subprojects and logged time, and check it is gone with
-    active_only=false, checking again while OpenProject finishes in the
-    background. The description edit empties the field as in "Change work"."""
+    surviving items at the other end of those relations for descriptions
+    that name what goes; delete B3's relation to B2, both inside B, then B,
+    with the description edit of MS1, which named B3; then delete the project
+    after listing its work packages (closed ones included), subprojects and
+    logged time, and check it is gone with active_only=false, checking again
+    while OpenProject finishes in the background. The description edit
+    empties the field as in "Change work"."""
     ids = (await load_plan(agent, project)).ids
     code_of = {wp_id: code for code, wp_id in ids.items()}
     # The user logged time on B2: not part of the recipe.
@@ -1495,10 +1507,19 @@ async def test_delete_a_subtree_then_the_project(
         ("follows", "MS1", "B3"),
     }
     assert logged == [entry]
-    # Surviving descriptions that name what goes: MS1's ("After: B3.").
-    survivors = [c for c in ids if c not in going]
+    # The surviving ends of those relations, read for descriptions that name
+    # what goes: MS1's ("After: B3."). The list tools show no descriptions.
+    ends = sorted(
+        {
+            code_of[end]
+            for r in going_relations.values()
+            for end in (r.from_id, r.to_id)
+            if end not in subtree
+        }
+    )
+    assert ends == ["A2", "MS1"]
     to_edit = []
-    for code in survivors:
+    for code in ends:
         shown = detail(await agent("get_work_package", work_package_id=ids[code]))
         if re.search(r"\bB\d?\b", shown.description):
             to_edit.append(code)

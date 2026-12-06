@@ -108,11 +108,11 @@ OPENPROJECT_API_KEY=your-api-key-here
 | `LOG_LEVEL` | No | Logging level: DEBUG, INFO, WARNING, ERROR or CRITICAL, in any case (empty: INFO) | `INFO` |
 | `MCP_API_KEYS` | HTTP only | Client keys for the HTTP transport, comma-separated `key:Name` pairs (see "Authentication on the network transport"); an entry that isn't `key:Name` stops the server | `key1:Alice,key2:Bob` |
 | `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the HTTP transport without client keys, on purpose; `0` or empty: off. Any other value (`true`, `yes`) stops the server | `1` |
-| `MCP_ALLOWED_HOSTS` | No | The host names the HTTP transport answers to, comma-separated: names, IP addresses (IPv6 in brackets or bare), `*` alone, or `*.` before a name; no scheme, path or port | `mcp.example.com` |
+| `MCP_ALLOWED_HOSTS` | No | Checked when the server starts, but not applied yet: from #280, the host names the HTTP transport answers to. Comma-separated: names, IP addresses (IPv6 in brackets or bare), `*` alone, or `*.` before a name; no scheme, path or port | `mcp.example.com` |
 | `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | No | Default address for `--transport http` (`--host`, `--port` override them). The host is an IP address or a name, without a scheme, path or port; empty listens on every interface, IPv4 and IPv6. The port is 0 to 65535; 0 picks a free port, empty means 8000 | `0.0.0.0`, `8000` |
 | `OP_MCP_FILES_DIR` | No | The one directory the attachment tools may read from and write to when the server is reached over HTTP (see below); also confines them over stdio when set. It must exist when the server starts; a relative path is relative to the directory it starts in | `/srv/op-mcp/files` |
 
-Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. The file sets op-mcp's settings only: it is not copied into the process environment, so variables for other programs (`SSL_CERT_FILE` for a company CA, `FORWARDED_ALLOW_IPS` for uvicorn) go in the environment; op-mcp logs a warning naming any such variable it finds in the file, never its value. (FastMCP reads its own `FASTMCP_*` settings from `.env` in the current directory itself, not from `--env-file`.) Names are matched exactly, in upper case (`openproject_url` is not `OPENPROJECT_URL`). Every setting is checked when the server starts, whatever the transport: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing, or a setting is invalid, the server stops right away with one line naming each variable (`op-mcp: invalid settings: …`), never its value. The API key is never written to logs or error messages.
+Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. The file sets op-mcp's settings only: it is not copied into the process environment, so variables for other programs (`SSL_CERT_FILE` for a company CA, `FORWARDED_ALLOW_IPS` for uvicorn) go in the environment; op-mcp logs a warning naming any such variable it finds in the file, never its value (a line that isn't an upper-case `NAME=value` is only counted: it may be a pasted key). (FastMCP reads its own `FASTMCP_*` settings from `.env` in the current directory itself, not from `--env-file`.) Names are matched exactly, in upper case (`openproject_url` is not `OPENPROJECT_URL`). Every setting is checked when the server starts, whatever the transport: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing, or a setting is invalid, the server stops right away with one line naming each variable (`op-mcp: invalid settings: …`), never its value. The API key is never written to logs or error messages.
 
 ### Getting an API Key
 
@@ -168,6 +168,11 @@ It also checks every setting when it starts, on every transport (#279). Settings
 - an `MCP_HTTP_HOST` or `--host` with a scheme, a path or a port, and an `MCP_HTTP_PORT` or `--port` outside 0-65535, also over stdio, where they used to be ignored;
 - an `OP_MCP_FILES_DIR` that doesn't exist when the server starts (each file call used to fail);
 - names in lower or mixed case: `openproject_url` or `log_level` used to work and are now ignored.
+
+Two command-line values are now taken as given (#279):
+
+- `--host ""` listens on every interface, IPv4 and IPv6, even when `MCP_HTTP_HOST` is set; 1.x fell back to `MCP_HTTP_HOST`, or `0.0.0.0` (IPv4 only);
+- `--port 0` picks a free port; 1.x fell back to `MCP_HTTP_PORT`, or 8000.
 
 The settings file (`--env-file`, or `.env`) now sets op-mcp's settings only (#279). 1.x copied the whole file into the process environment, so a `SSL_CERT_FILE`, `SSL_CERT_DIR`, `FORWARDED_ALLOW_IPS` or (with `--env-file`) `FASTMCP_*` in it reached OpenSSL, uvicorn or FastMCP. Set those in the environment instead (`docker run -e`, or Docker's own `--env-file`); op-mcp's warning names the ones it finds in the file.
 

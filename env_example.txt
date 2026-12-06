@@ -26,8 +26,9 @@ LOG_LEVEL=INFO
 # empty: off; nothing else is accepted)
 # MCP_ALLOW_UNAUTHENTICATED=1
 
-# Optional: the host names the HTTP transport answers to (comma-separated;
-# * alone, or *. before a name)
+# Optional, checked at start-up but not applied yet: from #280, the host
+# names the HTTP transport answers to (comma-separated; * alone, or *.
+# before a name)
 # MCP_ALLOWED_HOSTS=mcp.example.com
 
 # Optional: default address for --transport http (--host/--port override it);

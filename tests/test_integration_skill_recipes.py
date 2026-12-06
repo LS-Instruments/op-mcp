@@ -778,7 +778,11 @@ async def test_change_work(agent, project):
     (as "Load a plan" relates, and with the description that lists it, as
     "Conventions" asks), and moving a date in a chain, whose successors move
     while the pinned milestone holds. Statuses are resolved as at the "Start
-    of a session (reads)", relations read as in "Verify (reads)"."""
+    of a session (reads)", relations read as in "Verify (reads)".
+
+    Clearing a work package's dates keeps its duration, so when it gets a
+    predecessor afterwards it gets a due date too, unlike one that never had
+    dates."""
     ids = (await load_plan(agent, project)).ids
     statuses = named_ids(await agent("list_statuses"))
 
@@ -822,6 +826,11 @@ async def test_change_work(agent, project):
     b1 = await stored_raw(ids["B1"])
     assert (b1.get("startDate"), b1.get("dueDate")) == (None, None), b1
     assert not (b1.get("description") or {}).get("raw"), b1["description"]
+    # Clearing both dates keeps the duration: with neither date, OpenProject
+    # can't derive it (WorkPackages::SetAttributesService
+    # #derivable_by_others_absence?, the same in 15.5.1, 16.6.10, 17.9.10 and
+    # 18.0.1). It shows when the work package is scheduled again, below.
+    assert b1.get("duration") == "P2D", b1.get("duration")
     assert b1["subject"] == BY_CODE["B1"].subject
 
     # Change a relation's type: delete it and create a new one, and keep the
@@ -851,9 +860,10 @@ async def test_change_work(agent, project):
         ("follows", ids["B1"], ids["A1"])
     ]
     assert await gone(f"/relations/{relates}")
-    # A dateless successor gets a start date, no due date ("Load a plan",
-    # "Durations"), and automatic scheduling.
-    assert await stored(ids["B1"]) == State(None, "2027-03-04", None, False)
+    # A successor without dates gets a start date ("Load a plan",
+    # "Durations") and automatic scheduling; this one also a due date, from
+    # the 2 working days it kept when its dates were cleared.
+    assert await stored(ids["B1"]) == State(None, "2027-03-04", "2027-03-05", False)
     assert (await stored_raw(ids["B1"]))["description"]["raw"] == "After: A1."
 
     # Move a date in a chain: A1 a week later moves its successors; the pinned
@@ -871,7 +881,7 @@ async def test_change_work(agent, project):
         "A2": ("2027-03-11", "2027-03-15"),
         "B2": ("2027-03-16", "2027-03-22"),
         "B3": ("2027-03-23", "2027-03-25"),
-        "B1": ("2027-03-11", None),
+        "B1": ("2027-03-11", "2027-03-12"),
         "A": ("2027-03-08", "2027-03-15"),
         "B": ("2027-03-16", "2027-03-25"),
         "MS1": ("2027-03-26", "2027-03-26"),

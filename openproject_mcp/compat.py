@@ -18,6 +18,9 @@ Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
 - Project-scoped endpoints: 17+ offer them under ``/workspaces/{id}/...``
   and deprecate the ``/projects/{id}/...`` ones (#270); 15-16 have only the
   latter (project_scope).
+
+Work package IDs like "PROJ-42" (#283) are a feature of an argument, not of
+an endpoint: ``require_semantic_ids`` and ``explain_semantic_id_rejection``.
 """
 
 import contextlib
@@ -41,6 +44,16 @@ NEWEST_TESTED_MAJOR = 18
 FEATURES: dict[str, tuple[tuple[int, int], str, str]] = {
     "sprints": ((17, 3), "Sprints and backlogs", "/api/v3/sprints"),
 }
+
+# Work package IDs like "PROJ-42" (#283): from OpenProject 17.4 on,
+# /work_packages/{id} and the endpoints under it resolve them (numeric IDs,
+# project-based ones and the aliases a project's old identifiers leave), and
+# work packages carry ``displayId``. An administrator can switch an instance
+# to project-based IDs from 17.5 on (17.4 still needed a feature flag);
+# finding a work package by one doesn't depend on that setting. Before 17.4
+# the path's ID is an integer, and a string gets 400 Bad Request.
+SEMANTIC_IDS = (17, 4)
+SEMANTIC_IDS_LABEL = "Work package IDs like 'PROJ-42'"
 
 Version = tuple[int, ...]
 
@@ -95,13 +108,48 @@ async def api_paths(client: Any) -> frozenset[str] | None:
     except OpenProjectAPIError as exc:
         if 400 <= exc.status < 500:
             cache["api_paths"] = None
+            cache["work_package_display_id"] = None
         return None
     except Exception:
         return None
     paths = spec.get("paths") if isinstance(spec, dict) else None
     result = frozenset(paths) if isinstance(paths, dict) else None
     cache["api_paths"] = result
+    # The one other fact read from the spec, from the same request.
+    cache["work_package_display_id"] = _lists_display_id(spec)
     return result
+
+
+def _lists_display_id(spec: Any) -> bool | None:
+    """Whether the spec's work package model has ``displayId`` (17.4+, #283);
+    None when the model isn't there in a shape this knows.
+
+    The model's properties are its own or those of an ``allOf`` part (17.9.8
+    has them in the second part, after a $ref to the custom fields).
+    """
+    components = spec.get("components") if isinstance(spec, dict) else None
+    schemas = components.get("schemas") if isinstance(components, dict) else None
+    model = schemas.get("WorkPackageModel") if isinstance(schemas, dict) else None
+    if not isinstance(model, dict):
+        return None
+    parts = [model, *(model.get("allOf") or [])]
+    properties: set[str] = set()
+    for part in parts:
+        if isinstance(part, dict) and isinstance(part.get("properties"), dict):
+            properties.update(part["properties"])
+    if "subject" not in properties:
+        return None
+    return "displayId" in properties
+
+
+async def lists_display_id(client: Any) -> bool | None:
+    """Whether the server's work packages have ``displayId``, from its API
+    spec (any key, read once per client with ``api_paths``); None if unknown."""
+    cache = _cache(client)
+    if "work_package_display_id" not in cache:
+        await api_paths(client)
+    offered: bool | None = cache.get("work_package_display_id")
+    return offered
 
 
 async def has_endpoint(client: Any, path: str) -> bool | None:
@@ -207,6 +255,66 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> str 
         f"{label} are not available here: they need OpenProject {needed} or later "
         "(with the Backlogs module enabled), and this server didn't provide them. "
         "Its version isn't reported to this API key, so it couldn't be checked first."
+    )
+
+
+async def _known_version(client: Any) -> tuple[str | None, Version | None]:
+    try:
+        version = await server_version(client)
+    except Exception:
+        version = None
+    return version, parse_version(version)
+
+
+def _semantic_ids_needed() -> str:
+    return ".".join(map(str, SEMANTIC_IDS))
+
+
+async def require_semantic_ids(client: Any) -> None:
+    """Raise FeatureUnavailable if the server is known not to resolve work
+    package IDs like "PROJ-42" (#283).
+
+    1. Version (admin keys only): a precise message naming it.
+    2. API spec (any key): its work package model has no ``displayId``,
+       which came with them in 17.4.
+    Otherwise the request goes ahead: explain_semantic_id_rejection explains
+    the 400 an older server answers.
+    """
+    needed = _semantic_ids_needed()
+    version, parsed = await _known_version(client)
+    if parsed is not None and parsed[:2] < SEMANTIC_IDS:
+        raise FeatureUnavailable(
+            f"{SEMANTIC_IDS_LABEL} need OpenProject {needed} or later; this "
+            f"server runs {version}. Use the numeric work package ID."
+        )
+    if await lists_display_id(client) is False:
+        raise FeatureUnavailable(
+            f"{SEMANTIC_IDS_LABEL} are not available on this server: its API "
+            f"doesn't offer them (they need OpenProject {needed} or later). Use "
+            "the numeric work package ID."
+        )
+
+
+async def explain_semantic_id_rejection(
+    client: Any, ref: str, exc: Exception
+) -> str | None:
+    """A clear message when the server refused the work package ID ``ref``
+    because it is older than 17.4, else None.
+
+    Before 17.4, /work_packages/{id} takes integers only, and answers 400
+    Bad Request for a string; from 17.4 on it never does (it answers 404 for
+    an ID it can't find). So a 400 for a string means an older server, unless
+    its version says otherwise.
+    """
+    if not isinstance(exc, ValidationError) or exc.status != 400:
+        return None
+    _, parsed = await _known_version(client)
+    if parsed is not None and parsed[:2] >= SEMANTIC_IDS:
+        return None  # new enough: the 400 is about something else
+    return (
+        f"{SEMANTIC_IDS_LABEL} are not available on this server: it refused "
+        f"'{ref}' ({exc}), as OpenProject before {_semantic_ids_needed()} does. "
+        "Use the numeric work package ID."
     )
 
 

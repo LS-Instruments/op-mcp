@@ -116,6 +116,7 @@ uv run mypy                          # strict type check of openproject_mcp/
 uv run pytest --cov=openproject_mcp              # unit tests; fails below the coverage floor
 uv run pytest --mcp-era legacy                   # again, in the legacy MCP protocol era
 uv run python scripts/schema_compat.py           # output schemas against the last release
+uv run python scripts/plugin_constraints.py --check  # the plugin's pins against their release's uv.lock
 ```
 
 - Integration tests are skipped unless you ask for them (see below), so the
@@ -195,6 +196,20 @@ uv run python scripts/schema_compat.py           # output schemas against the la
   `--allow-breaking` reports breaking changes without failing on them. No
   release up to 1.1.0 has the snapshot, so until 2.0.0 every published
   schema is additive.
+- **The plugin's pins** (`scripts/plugin_constraints.py`, #284):
+  `plugins/op-mcp/constraints.txt` pins op-mcp and its runtime dependencies,
+  at the versions in the `uv.lock` of the version it pins, so that a plugin
+  install gets the same versions as the Docker image (ADR 0001, decision 7).
+  `--check` compares it with that lock: the tag's (`git show vX.Y.Z:uv.lock`)
+  when the version in `pyproject.toml` is released, which is the case on
+  `main` between releases, so the file keeps the released set while
+  `uv.lock` moves on; the working tree's on the release pull request (see
+  "Releasing"). Without `--check` it writes the file; anywhere but on a
+  release pull request that writes the released pins back. CI runs it in
+  "Lint and type check", on every pull request and push. Locally it needs
+  the tags (`git fetch --tags`): a released version whose tag is missing
+  reads as unreleased, and the check then compares with the working
+  `uv.lock`.
 - Report a check as passing only if you ran it.
 
 ## Code layout
@@ -277,6 +292,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 | HTTP | `tests/test_client_http.py` and others using `aioresponses` | The client: URLs, payloads, retries, error handling. |
 | Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 15–18 instances. |
 | MCP end to end | `tests/test_mcp_e2e.py`, `tests/test_error_matrix.py`, `tests/test_mcp_eras.py` and other tests using the `mcp_session` or `call_tool` fixture | The full path through an in-memory MCP client, in the run's protocol era (`--mcp-era`). |
+| Wire | `tests/test_wire_errors.py`, with `tests/mcp_servers.py` and `tests/fake_openproject.py` | op-mcp as a real process over stdio and over HTTP, in the run's era, with a fake OpenProject: every error category as a client receives it, client keys over HTTP, the OpenProject key the server sends. Everything stays on 127.0.0.1, so these run with the unit tests. |
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |
 | Docker image | `tests/test_docker_image.py` (skipped unless `OP_MCP_IMAGE` is set) | The built image: non-root, HTTP with a healthcheck, authentication. `docker build -t op-mcp:dev . && OP_MCP_IMAGE=op-mcp:dev uv run pytest tests/test_docker_image.py`; CI builds and checks the image on every PR. |
 | MCP conformance | `scripts/conformance.py`, `.github/conformance/` (needs Node) | The official MCP conformance suite against op-mcp over HTTP, at each protocol revision op-mcp serves. CI's *MCP conformance* job; see below. |
@@ -394,7 +410,10 @@ op-mcp supports **one Python version**, today 3.14, named in
   `pyproject.toml`) follow it. Apply what ruff's pyupgrade rules then report.
   CI reads the file and needs no change. Refresh `uv.lock` with `uv lock` (it
   records `requires-python`), upgrading any locked package that has no wheel
-  for the new version.
+  for the new version. The plugin's pins follow at the next release: the
+  plugin runs `--python` with this version (`tests/test_plugin_version.py`),
+  and where `uv.lock` holds two versions of a runtime package,
+  `scripts/plugin_constraints.py` pins the one for this version.
 - **Checks:** CI runs everything on that version; the *Clean install*
   workflow installs the newest release from PyPI (and, on pull requests that
   change the dependencies, the pull request's wheel) on fresh Windows, macOS
@@ -447,6 +466,14 @@ checked; this section is how to work with it.
   release; security updates don't. Dependabot alerts and security updates
   are on too. Review them like any pull request: CI and the audit run on
   each.
+- **The plugin gets a lock refresh with the next release.** Its
+  `plugins/op-mcp/constraints.txt` pins the released `uv.lock`'s versions
+  (see "Checks to run locally"), so a refresh changes nothing for plugin
+  users until it is released (ADR 0001, decision 7: from 2.0.0, a refresh
+  leads to a patch release at least monthly). A pinned version that PyPI
+  yanks keeps being installed, and one that is deleted stops the plugin's
+  server from starting, until the next release replaces the pins: another
+  reason to release refreshes on that cadence.
 - **The conformance suite** is a prerelease (`0.2.0-alpha.N`, the line that
   knows the 2026-07-28 revision). Dependabot proposes the next prereleases of
   that line and final releases, not a new prerelease line (`0.3.0-alpha.0`);
@@ -468,13 +495,16 @@ checked; this section is how to work with it.
   workflows are called with `uses: $/.github/workflows/...`.
   `tests/test_supply_chain.py` checks all of it.
 - **The audit** (`.github/workflows/audit.yml`) fails on: a known
-  vulnerability in the locked runtime dependencies or in a fresh resolution of
-  the ranges (pip-audit); a High or Critical vulnerability with a fix in the
-  Docker image (Grype); a finding of zizmor's in the workflows; an expired
-  accepted advisory. It runs on pull requests that change the dependencies,
+  vulnerability in the locked runtime dependencies, in a fresh resolution of
+  the ranges or, from 2.0.0, in the plugin's pins (pip-audit); a High or
+  Critical vulnerability with a fix in the Docker image (Grype); a finding of
+  zizmor's in the workflows; an expired accepted advisory. It runs on pull requests that change the dependencies,
   the Dockerfile or the workflows, in the release build before anything is
   published, and nightly on `main`, where a failure opens an issue (or
-  comments on the open one).
+  comments on the open one). On a pull request other than the release pull
+  request, a finding in the plugin's pins is a warning, not a failure: only
+  the release pull request changes them, so fix the advisory in `uv.lock`
+  and the next release pins the fix.
 - **When the audit fails:** fix the cause (update the dependency or the base
   image, or fix the workflow). An advisory that can't be fixed yet goes in
   `.github/accepted-advisories.toml`, with the reason and an expiry date; from
@@ -639,31 +669,53 @@ on their own.
    adds the `CHANGELOG.md` entry, written from the commits since the last
    release; its description holds the same notes, which become the GitHub
    release's. `tests/test_plugin_version.py` fails if a plugin file falls
-   behind `pyproject.toml`.
-2. **Its checks.** release-please opens and updates it with the workflow's
+   behind `pyproject.toml`. It doesn't pin the plugin's dependencies: that is
+   the next step.
+2. **Pin the plugin's dependencies** (#284). The release pull request fails
+   "Lint and type check" and "Unit tests" until the plugin's dependencies are
+   pinned for its version (`tests/test_plugin_constraints.py` names the
+   stamp in `plugins/op-mcp/constraints.txt`). Right before merging, on its
+   branch:
+
+   ```bash
+   uv run python scripts/plugin_constraints.py
+   git commit -m "chore(release): pin the plugin's dependencies for X.Y.Z" plugins/op-mcp/constraints.txt
+   git push
+   ```
+
+   Do it last: whenever something releasable lands on `main`, release-please
+   rewrites the branch and drops the commit, and the checks fail again. A
+   commit that changes `uv.lock` without changing the notes (a `ci` or
+   `test` one) leaves the branch alone, but the merged release would then
+   hold another lock than the one pinned: if one landed after you pinned,
+   update the branch with `main` and pin again. The release build checks the
+   pins against the tag's `uv.lock` and leaves a release whose pins differ
+   as a draft (step 6), which spends the version. Your push also starts the
+   pull request's checks.
+3. **Its checks.** release-please opens and updates it with the workflow's
    token, so its workflow runs wait for approval: on the pull request, choose
    *Approve workflows to run* (or close and reopen it) to run CI, including
    the clean-install test, before merging. The ruleset on `main` requires
    their checks, so it can't be merged before they pass. When it is merged, the
    release run repeats the tests, the package checks and the image checks
    before publishing; lint and types run on `main` after the merge.
-3. **Editing the notes.** release-please regenerates the pull request, both
+4. **Editing the notes.** release-please regenerates the pull request, both
    `CHANGELOG.md` and the description, whenever something releasable lands on
    `main`, and discards hand edits. To change the notes, edit both
    `CHANGELOG.md` (on the release pull request's branch) and the
    description, right before merging.
-4. **Merging it is the release, and only a maintainer does it, by hand.**
+5. **Merging it is the release, and only a maintainer does it, by hand.**
    Automation and AI agents may prepare and check the release pull request but
    never merge it: a version published to PyPI can't be withdrawn or
    re-uploaded. release-please tags `vX.Y.Z` and creates
-   the GitHub release as a draft. The same run then builds and checks the tag,
-   publishes to PyPI (with attestations) and GHCR (linux/amd64 and
-   linux/arm64, with a provenance attestation; the amd64 image is checked
-   again right before the push, from the same build), attaches the wheel, the
-   sdist and the skill zip (`openproject-project-management.zip`, for
+   the GitHub release as a draft. The same run then builds and checks the tag
+   (the plugin's pins against its `uv.lock` too), publishes to PyPI (with
+   attestations) and GHCR (linux/amd64 and linux/arm64, with a provenance
+   attestation; the amd64 image is checked again right before the push, from
+   the same build), attaches the wheel, the sdist and the skill zip (`openproject-project-management.zip`, for
    claude.ai) to the release, fast-forwards the `release` branch to the tag,
    and only then makes the release public.
-5. **If a check or a publish job fails**, the release stays a draft and
+6. **If a check or a publish job fails**, the release stays a draft and
    nothing is public that shouldn't be. Fix the cause, then either re-run the
    failed jobs, or run the Release workflow on the tag (Actions → Release →
    *Run workflow* → *Use workflow from* → Tags → `vX.Y.Z`). A run on a tag
@@ -671,16 +723,16 @@ on their own.
    can't be pushed again. PyPI never accepts a file twice (the upload skips
    files already there); a broken version that reached PyPI is fixed with a
    new patch release.
-6. **Image tags:** a version `2.1.0` gets `2.1.0`, `2.1`, `2` and `latest`.
+7. **Image tags:** a version `2.1.0` gets `2.1.0`, `2.1`, `2` and `latest`.
    **The `release` branch** is the plugin marketplace users add
    (`LS-Instruments/op-mcp@release`): it only moves forward, to each released
    tag, so users get the plugin and skill of the server version the plugin
    pins, and only after that version is on PyPI. Only the Release workflow
    moves it. To try the plugin as it is on `main`, add the marketplace without
    the `@release`, or load a checkout with
-   `claude --plugin-dir plugins/op-mcp`; until the next release its pin still
-   names the last released server.
-7. **To choose the version** (the first release, say), put
+   `claude --plugin-dir plugins/op-mcp`; until the next release its pins still
+   name the last released server and its dependencies.
+8. **To choose the version** (the first release, say), put
    `Release-As: 2.1.0` in the body of a commit on `main`; the release pull
    request then proposes that version. Pre-releases are not supported by this
    setup: release-please would turn `2.1.0rc1` into a final `2.1.0`.

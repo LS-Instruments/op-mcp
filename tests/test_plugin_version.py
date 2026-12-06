@@ -4,7 +4,9 @@ The plugin runs op-mcp at the version pinned in plugins/op-mcp/constraints.txt,
 and the skill describes the tools of that version, so plugin.json, the pin and
 the skill's metadata must all hold the version in pyproject.toml. Release-please
 bumps them together (release-please-config.json, extra-files); these tests fail
-if one is left behind or drops out of the release configuration.
+if one is left behind or drops out of the release configuration. The same file
+pins op-mcp's dependencies too, at that release's uv.lock (#284;
+tests/test_plugin_constraints.py).
 """
 
 import json
@@ -39,7 +41,9 @@ def test_the_plugin_pins_op_mcp_at_the_package_version():
         for line in CONSTRAINTS.read_text().splitlines()
         if line.split("#", 1)[0].strip()
     ]
-    assert pins == [f"op-mcp=={VERSION}"], pins
+    # The first pin; the dependencies follow (tests/test_plugin_constraints.py).
+    assert pins[0] == f"op-mcp=={VERSION}", pins[0]
+    assert [pin for pin in pins if pin.startswith("op-mcp==")] == pins[:1]
 
 
 def test_the_skill_carries_the_package_version():

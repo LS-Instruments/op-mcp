@@ -116,7 +116,7 @@ USERS = [
 
 
 def _time_entry_links(entry_id, user, activity):
-    """A listed time entry's links, as OpenProject 17 sends them: a collection
+    """A listed time entry's links, as OpenProject 17.5+ sends them: a collection
     embeds no resources (15-18), so its work package, user and activity are
     only links, titled with their names. ``entity`` (16+) is the work package
     again, and ``workPackage`` its deprecated twin."""

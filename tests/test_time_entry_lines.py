@@ -48,10 +48,10 @@ def _lines(text: str) -> list[str]:
         {"workPackage": WORK_PACKAGE},
         # 16: entity and its deprecated twin.
         {"entity": WORK_PACKAGE, "workPackage": WORK_PACKAGE},
-        # 17/18: the entity link adds displayId.
+        # 17.5+: the entity link adds displayId (17.0-17.4 send 16's shape).
         {"entity": {**WORK_PACKAGE, "displayId": "37"}, "workPackage": WORK_PACKAGE},
     ],
-    ids=["15", "16", "17-18"],
+    ids=["15", "16", "17.5-18"],
 )
 async def test_the_lines_come_from_the_links(monkeypatch, links):
     entry = _entry(**links, user=USER, activity=ACTIVITY)
@@ -76,10 +76,12 @@ async def test_the_entity_stands_in_for_a_missing_work_package_link(monkeypatch)
     [
         {},
         # An entry on no work package: 15 sends a null href, 16+ a null
-        # entity href (17+ also for a deleted one) and no workPackage link.
+        # entity href (17.9+ also for a deleted one) and no workPackage link.
         {"workPackage": {"href": None}},
         {"entity": {"href": None}},
-        # A meeting (16+, unreleased): not a work package.
+        # A meeting: 16's API accepts one as the entity; 17+ accept only work
+        # packages (time tracking on meetings is unreleased) but still return
+        # entries already logged on a meeting. Not a work package.
         {"entity": {"href": "/api/v3/meetings/4", "title": "Weekly"}},
         # An entity the API key can't see without the workPackage link: it
         # may be a meeting.
@@ -111,8 +113,9 @@ async def test_no_line_for_a_missing_or_null_user_or_activity(monkeypatch):
 
 
 async def test_an_undisclosed_work_package(monkeypatch):
-    # 17+: a work package the API key can't see is the undisclosed URN, whose
-    # title explains that and is not the subject.
+    # 17.6+: a work package the API key can't see is the undisclosed URN, whose
+    # title explains that and is not the subject (earlier versions send its
+    # href and subject).
     undisclosed = {"href": UNDISCLOSED, "title": "Undisclosed - not visible"}
     entry = _entry(entity=undisclosed, workPackage=undisclosed, user=USER)
     assert _lines(await _listed(monkeypatch, entry)) == [
@@ -145,6 +148,16 @@ async def test_the_work_package_is_read_from_the_path_segment(monkeypatch):
         user={"href": "/op/api/v3/users/5", "title": "Ada Lovelace"},
     )
     assert _lines(await _listed(monkeypatch, entry)) == ["  User: Ada Lovelace (ID: 5)"]
+
+
+async def test_an_entity_work_package_under_an_instance_path(monkeypatch):
+    # The href's prefix doesn't matter: only the segment before the ID does.
+    entry = _entry(
+        entity={"href": "/op/api/v3/work_packages/37", "title": "Align optics"}
+    )
+    assert _lines(await _listed(monkeypatch, entry)) == [
+        "  Work Package: #37 Align optics"
+    ]
 
 
 async def test_a_link_whose_href_gives_no_id(monkeypatch):

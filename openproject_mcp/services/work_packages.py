@@ -143,8 +143,10 @@ def list_filters(
 ) -> list[Filter]:
     """Filters for list_work_packages.
 
-    Precedence: status_ids over overdue_only over active_only (blank
-    status_ids sends no status filter); unassigned_only over assignee_id;
+    Precedence: status_ids over overdue_only over active_only. Given but
+    empty (``[]``, or a blank string such as ``" , "``), status_ids sends no
+    status filter at all; None (omitted) leaves the choice to overdue_only and
+    active_only (#314). unassigned_only over assignee_id;
     overdue_only over due_within_days over due_before/due_after;
     created_within_days over created_after; no_parent_only over parent_id.
     ``today`` (default: today) anchors due_within_days.
@@ -154,7 +156,7 @@ def list_filters(
     Likewise, a percentage range sends at most one percentageDone filter;
     the caller keeps the rows that pass percentage_check, if it isn't None.
     """
-    if status_ids:
+    if status_ids is not None:
         status_filter = any_of("status", status_ids)
     elif overdue_only:
         status_filter = OPEN

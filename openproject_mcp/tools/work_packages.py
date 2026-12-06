@@ -1059,7 +1059,7 @@ def _work_package_lines(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
     if "description" in data:
         show("Description", _excerpt(_description(wp)), "description")
     for key in sorted(k for k in data if k.startswith("customField")):
-        show(key, _custom_field_value(wp, key), key)
+        show(key, _link_value(wp, key), key)
     return "\n".join(lines) + "\n"
 
 
@@ -1077,18 +1077,6 @@ def _is_empty(value: Any) -> bool:
             if key in value:
                 return bool(value[key] in (None, ""))
     return False
-
-
-def _custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
-    """Display value of a custom field on a work package, or None if empty.
-
-    A multi-value field (list, user, version, hierarchy) is a list of links
-    under ``_links``, and a long-text field is formattable ({"raw": ...}),
-    as seen on 17.9.8 (15, 16 and 18 not checked). ``_link_value`` reads
-    every kind, and prints any text through ``_excerpt``, long text or not
-    (#350).
-    """
-    return _link_value(wp, key)
 
 
 def _milestone_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
@@ -1371,6 +1359,10 @@ def _link_value(resource: Mapping[str, Any], field: str) -> str | None:
     OpenProject 17.9+, a multi-value custom field) as its items. Text, plain
     or formatted ({"raw": ...}), prints on one line, cut by ``_excerpt``: the
     rule depends on the value only, not on the field's kind (#350).
+
+    A multi-value custom field (list, user, version, hierarchy) is a list of
+    links under ``_links``, and a long-text one is formattable ({"raw": ...}),
+    as seen on 17.9.8 (15, 16 and 18 not checked).
     """
     link = (resource.get("_links") or {}).get(field)
     if isinstance(link, dict):

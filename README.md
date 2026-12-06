@@ -19,6 +19,21 @@ A Model Context Protocol (MCP) server that provides seamless integration with [O
 - 🚀 **Async Operations**: Built with modern async/await patterns
 - 📊 **Comprehensive Logging**: Configurable logging levels
 
+## op-mcp and OpenProject's own MCP server
+
+Since 18.0, OpenProject ships its own [MCP server](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/) in the Community edition (from 17.2 to 17.9 it was an Enterprise add-on). It is built in at `/mcp`, needs nothing installed, and comes with 25 tools: searching projects, users, versions, labels and custom fields, and searching, creating and updating work packages, comments, relations and time entries. Each person connects as themselves, with a personal API token or through OAuth, and acts with their own permissions. op-mcp is a companion to it, not a replacement:
+
+- **Use OpenProject's server** when many people need to act under their own identity on OpenProject 18 or later, or when its tools cover what you do.
+- **Use op-mcp** for what it adds:
+  - wider coverage: projects, deleting work packages and projects, hierarchy, memberships, news, attachments, sprints and backlog, and richer work-package filters (55 tools);
+  - answers that list the work packages OpenProject rescheduled after a write;
+  - lock versions handled for the agent (both servers use OpenProject's optimistic locking; op-mcp reads the lock version itself and retries once on a conflict);
+  - failures flagged as errors with one of nine fixed categories, and a tool interface under semantic versioning;
+  - the [project-management skill](#claude-plugin-and-skill) and Claude plugin;
+  - OpenProject 15–17, where the Community edition has no MCP server.
+
+op-mcp acts as one user, the owner of its API key. Both servers can be connected side by side. [docs/native-mcp.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/native-mcp.md) compares them tool by tool, with sources.
+
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/) (fast Python package manager). It also downloads a suitable Python if your system doesn't have one.
@@ -278,7 +293,7 @@ Or, in a Claude Code session, run `/plugin marketplace add LS-Instruments/op-mcp
 - Skills uploaded to claude.ai also appear in Claude Code. If you have uploaded the zip below, delete it there, or Claude Code has two copies of the skill, which can be of different versions.
 - **Updates** aren't automatic for this marketplace unless you turn them on (`/plugin` → Marketplaces). To update by hand: `claude plugin marketplace update op-mcp`, then `claude plugin update op-mcp@op-mcp`.
 
-**claude.ai: the skill alone.** Download [`openproject-project-management.zip`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/openproject-project-management.zip) from the latest release, then in claude.ai go to Customize → Skills → **+** → Create skill → Upload a skill. Skills need code execution to be turned on. The skill works only where the chat can also use op-mcp's tools. To update it, delete the skill and upload the new zip.
+**claude.ai: the skill alone.** Download [`openproject-project-management.zip`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/openproject-project-management.zip) from the latest release, then in claude.ai go to Customize → Skills → **+** → Create skill → Upload a skill. Skills need code execution to be turned on. The skill is written for op-mcp's tools, so the chat needs them too; if OpenProject's own MCP server is connected as well, or instead, the skill says what changes. To update it, delete the skill and upload the new zip.
 
 ### Prompting tips
 

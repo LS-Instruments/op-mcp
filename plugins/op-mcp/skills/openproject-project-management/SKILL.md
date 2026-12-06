@@ -2,7 +2,7 @@
 name: openproject-project-management
 description: Project management in OpenProject through the OpenProject MCP server (op-mcp). Use when the user wants to turn a plan into phases, tasks, milestones and dependencies in OpenProject, load or update a plan, create a project, re-parent or restructure work packages, add or remove dependencies, delete work, log time, plan sprints or versions, add members, post project news, check status or write a status report. Load it before calling any of the server's write tools, because it sets a propose-before-write and verify-after-write discipline and the order of calls that keeps dates right. Use it even when the user doesn't say "OpenProject" but is planning or tracking project work that belongs in their OpenProject instance.
 license: MIT
-compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance.
+compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance. OpenProject 18 and later also has its own MCP server; if it is connected as well, or instead, see the section Which server.
 metadata:
   version: "1.1.0"  # x-release-please-version
 ---
@@ -22,6 +22,32 @@ packages, which dates a new work package inherits, what a delete takes with
 it, and the defaults of the list tools. This skill is the method built on
 those facts. Each tool's description gives the details of that call.
 
+## Which server
+
+OpenProject 18 and later has its own MCP server, built into OpenProject.
+Some of its tools have the same names as op-mcp's, with other parameters and
+answers. The tool names in this skill and its references are op-mcp's.
+
+- **Both connected:** make the calls this skill names with op-mcp's tools
+  (the ones under op-mcp's prefix): the steps below rely on op-mcp's answers.
+  Use OpenProject's own server only for what op-mcp has no tool for, such as
+  labels and custom fields, and say which server you used.
+- **Only OpenProject's own server:** the two hard rules, the core model, the
+  order of calls and the change-set and report formats still apply. Map each
+  call to its tools by their descriptions, and expect these differences:
+  - its write answers don't list what OpenProject changed on its own: after
+    every write that can move dates, read back the successors, the parent
+    and the children;
+  - its updates need the work package's current lock version: read the work
+    package first; on a conflict, read it again and re-send only the fields
+    you are changing, and if someone else changed one of them, ask the user
+    before overwriting it;
+  - its failures don't start with op-mcp's error categories: read the
+    message itself;
+  - it can't delete work packages or projects, or manage memberships, news,
+    attachments, sprints or the backlog: say so instead of working around
+    it.
+
 ## Two hard rules
 
 The user owns the tracker and its data. A write they didn't expect is costly
@@ -34,9 +60,10 @@ to find and awkward to undo.
 2. **Verify after you write.** Read the result back (work packages,
    children, relations, dates, scheduling mode) and check that it matches the
    plan. Report what changed with IDs, **including what OpenProject changed on
-   its own**: the write answers list the fields it set and the other work
-   packages it rescheduled. If a side effect breaks the plan (a fixed date
-   moved), propose the fix as a new change set; don't correct it silently.
+   its own**: op-mcp's write answers list the fields it set and the other
+   work packages it rescheduled. If a side effect breaks the plan (a fixed
+   date moved), propose the fix as a new change set; don't correct it
+   silently.
 
 **Destructive actions** (any delete, and closing work) go in a change set of
 their own, confirmed on its own. Besides the destructive rows, it holds only
@@ -167,9 +194,9 @@ set that later dates are placeholders.
   direction (From and To).
 - `get_work_package` on every milestone and pinned item: its date and
   scheduling mode show whether the pin held.
-- The write answers: compare every field OpenProject set and every work
-  package it rescheduled with the plan. If an answer says it couldn't check
-  what OpenProject changed, nothing is listed: read the dates yourself
+- op-mcp's write answers: compare every field OpenProject set and every
+  work package it rescheduled with the plan. If an answer says it couldn't
+  check what OpenProject changed, nothing is listed: read the dates yourself
   (`get_work_package` on the successors and the parent).
 
 Report the IDs created, every side effect, and anything that doesn't match
@@ -310,9 +337,9 @@ Never say "listed above" unless it is.
 - **Progress filters**: `percentage_done_min` and `percentage_done_max` skip
   work whose progress was never set, so `percentage_done_max=0` may miss
   untouched work. Use statuses for "not started".
-- **Failed calls**: the error starts with a category such as "Not found" or
-  "Invalid input" (the call itself is wrong). Read it, fix the call, and don't
-  retry blindly. "Internal error" is a fault of op-mcp, not of the call:
+- **Failed calls**: op-mcp's error starts with a category such as "Not
+  found" or "Invalid input" (the call itself is wrong). Read it, fix the
+  call, and don't retry blindly. "Internal error" is a fault of op-mcp, not of the call:
   report it instead of trying other values.
 
 ## References

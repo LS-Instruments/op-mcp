@@ -8,13 +8,19 @@ name: Pages
 # so it describes what `uvx op-mcp==<version>` installs; the template comes
 # from main. It is deployed:
 #   - on a push to main that changes the page;
-#   - nightly, when the latest release differs from the version on the live
-#     page. The Release workflow publishes a release with the workflow token,
-#     and GitHub starts no workflow for events that token causes, so
-#     `release: published` fires only for a release published by hand;
+#   - nightly, when a file of the live site differs from a build of the
+#     latest release: a new release, or a deploy that failed or was
+#     cancelled. The Release workflow publishes a release with the workflow
+#     token, and GitHub starts no workflow for events that token causes, so
+#     `release: published` fires only for a release published by hand, and
+#     a release reaches the page with the next nightly run, up to about a day
+#     later (run the workflow by hand to show it sooner);
 #   - by hand (workflow_dispatch).
 # Pages must be set to deploy from GitHub Actions (Settings -> Pages ->
-# Source), a repository setting a maintainer changes.
+# Source), a repository setting a maintainer changes. Until it is, a
+# scheduled run skips the deploy with a warning, and any other run that
+# would deploy fails before the deploy job, so that job never creates the
+# github-pages environment without its deployment-branch rules.
 #
 # On pull requests that change the page, it is built both ways and checked
 # with Lighthouse (pinned in .github/lighthouse/) against the thresholds in
@@ -57,6 +63,9 @@ jobs:
     name: Build the page
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read  # is Pages set to deploy from GitHub Actions?
     outputs:
       deploy: ${{ steps.plan.outputs.deploy }}
     steps:
@@ -70,13 +79,13 @@ jobs:
           persist-credentials: false
 
       # No python-version: uv reads .python-version. No cache in a workflow
-      # that deploys (zizmor: cache-poisoning).
+      # that deploys (zizmor: cache-poisoning). build_site.py uses only the
+      # standard library, so it runs without the project's environment
+      # (--no-project): nothing locked is installed in the job that builds
+      # what is deployed.
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: false
-
-      - name: Install dependencies
-        run: uv sync --locked
 
       # A draft release (one whose checks failed) is not "latest".
       - name: The latest published release
@@ -92,38 +101,63 @@ jobs:
           echo "Latest release: $tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+      # The page as it is deployed: the facts of the latest release.
+      - name: Build with the latest release's facts
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: uv run --no-project python scripts/build_site.py --facts-from "$TAG" --out "$RUNNER_TEMP/site"
+
+      # The build is deterministic, so a scheduled run compares every built
+      # file with the live one and deploys when any differs or can't be
+      # fetched (raw bytes: no --compressed).
       - name: Deploy?
         id: plan
         env:
           EVENT: ${{ github.event_name }}
           TAG: ${{ steps.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           deploy=true
           if [ "$EVENT" = "pull_request" ]; then
             deploy=false
-          elif [ "$EVENT" = "schedule" ]; then
-            live=$(curl -fsSL --max-time 30 "$SITE_URL" \
-              | grep -o '"softwareVersion": "[^"]*"' | cut -d'"' -f4 || true)
-            if [ "v$live" = "$TAG" ]; then
-              echo "The live page already shows $TAG."
+          else
+            build_type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null || true)
+            if [ "$build_type" != "workflow" ]; then
+              message="GitHub Pages isn't set to deploy from GitHub Actions (Settings -> Pages -> Source)"
+              if [ "$EVENT" != "schedule" ]; then
+                echo "::error::$message."
+                exit 1
+              fi
+              echo "::warning::$message; not deploying."
               deploy=false
-            else
-              echo "The live page shows '${live:-nothing}', the latest release is $TAG."
+            elif [ "$EVENT" = "schedule" ]; then
+              deploy=false
+              cd "$RUNNER_TEMP/site"
+              while IFS= read -r -d '' file; do
+                file=${file#./}
+                if ! curl -fsS --max-time 30 "$SITE_URL$file" -o "$RUNNER_TEMP/live" \
+                  || ! cmp -s "$file" "$RUNNER_TEMP/live"; then
+                  echo "The live $file differs from a build of $TAG."
+                  deploy=true
+                  break
+                fi
+              done < <(find . -type f -print0)
+              if [ "$deploy" = false ]; then
+                echo "The live site matches a build of $TAG."
+              fi
             fi
           fi
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
-      # The page as it is deployed: the facts of the latest release.
-      - name: Build with the latest release's facts
-        env:
-          TAG: ${{ steps.release.outputs.tag }}
-        run: uv run --locked python scripts/build_site.py --facts-from "$TAG" --out "$RUNNER_TEMP/site"
-
-      # On a pull request, also with the facts of the tree it would merge
-      # (what the next release would show). The Lighthouse job checks that one.
+      # On a pull request, also with the facts of the tree it would merge, to
+      # check the template against main's tools and OpenProject majors. The
+      # version stays the last release's (.release-please-manifest.json moves
+      # only on the release pull request), so between releases this build
+      # pairs that version, and its links, with facts no release has. It is
+      # never deployed. The Lighthouse job builds and scores the same one.
       - name: Build with this tree's facts
         if: github.event_name == 'pull_request'
-        run: uv run --locked python scripts/build_site.py --out "$RUNNER_TEMP/site-tree"
+        run: uv run --no-project python scripts/build_site.py --out "$RUNNER_TEMP/site-tree"
 
       - name: Upload the page
         if: steps.plan.outputs.deploy == 'true'
@@ -144,8 +178,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # Fails early, with a clear message, while Pages isn't set to deploy
-      # from GitHub Actions.
+      # The build job's plan step already stops a deploy while Pages isn't
+      # set to deploy from GitHub Actions; this fails early, with a clear
+      # message, if that changes in between.
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
 
       - name: Deploy
@@ -163,7 +198,8 @@ jobs:
           persist-credentials: false
 
       # No python-version: uv reads .python-version. No cache in a workflow
-      # that deploys (zizmor: cache-poisoning).
+      # that deploys (zizmor: cache-poisoning). The scripts and http.server
+      # use only the standard library: --no-project, nothing locked installed.
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: false
@@ -174,24 +210,23 @@ jobs:
         with:  # zizmor: ignore[cache-poisoning]
           node-version: 22
 
-      - name: Install dependencies
-        run: uv sync --locked
-
       # --ignore-scripts: Lighthouse and its dependencies need no install
       # script. It runs the runner's Google Chrome.
       - name: Install the pinned Lighthouse
         timeout-minutes: 3
         run: npm ci --prefix .github/lighthouse --ignore-scripts --no-audit --no-fund
 
+      # With the working tree's facts, as the build job's tree build: the
+      # report scores quality and layout, not which release the facts are.
       - name: Build the page
-        run: uv run --locked python scripts/build_site.py --out "$RUNNER_TEMP/site"
+        run: uv run --no-project python scripts/build_site.py --out "$RUNNER_TEMP/site"
 
       # Served from the root of a local server: Lighthouse counts 127.0.0.1
       # as a secure origin, and reads the page's robots.txt there. The second
       # run checks accessibility (colour contrast) in the dark colour scheme.
       - name: Run Lighthouse
         run: |
-          uv run --locked python -m http.server 8000 --bind 127.0.0.1 \
+          uv run --no-project python -m http.server 8000 --bind 127.0.0.1 \
             --directory "$RUNNER_TEMP/site" > "$RUNNER_TEMP/http.log" 2>&1 &
           for _ in $(seq 30); do
             curl -fsS -o /dev/null http://127.0.0.1:8000/ && break
@@ -211,7 +246,7 @@ jobs:
 
       - name: Check the scores
         run: >
-          uv run --locked python scripts/lighthouse_check.py
+          uv run --no-project python scripts/lighthouse_check.py
           "$RUNNER_TEMP/lighthouse/light.report.json"
           "$RUNNER_TEMP/lighthouse/dark.report.json"
           | tee -a "$GITHUB_STEP_SUMMARY"

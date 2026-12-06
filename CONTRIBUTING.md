@@ -230,7 +230,13 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   ```
 
   The *Pages* workflow (`.github/workflows/pages.yml`) deploys it on a push
-  to `main` that changes it, nightly when a new release is out, and by hand.
+  to `main` that changes it, by hand, and nightly when the live site differs
+  from a build of the latest release. The Release workflow publishes with
+  the workflow token, which starts no other workflow, so a new release shows
+  on the page after the next nightly run, up to about a day later; run the
+  workflow by hand to show it sooner. A build without `--facts-from` pairs
+  the last release's version with the working tree's other facts, which no
+  release has between releases: it checks the template, it isn't deployed.
   On pull requests that change it, its *Lighthouse* job runs Lighthouse,
   pinned in `.github/lighthouse/`, and fails below the thresholds in
   `scripts/lighthouse_check.py` (SEO 100, accessibility and best practices
@@ -849,7 +855,20 @@ this list (and, for the rulesets, the files) should say what they are.
 - **The `pypi` environment** deploys only from `main` and `v*` tags.
 - **GitHub Pages** (Settings → Pages) builds from GitHub Actions: the *Pages*
   workflow deploys the landing page through the `github-pages` environment,
-  which deploys only from `main` and `v*` tags. The About box links the page.
+  which deploys only from `main` and `v*` tags (Settings → Environments; a
+  release published by hand deploys from its tag). Until Pages builds from
+  GitHub Actions the workflow doesn't deploy: scheduled runs skip with a
+  warning, other runs fail. The About box links the page.
+- **Search engines** (optional, outside the repository): the page lives
+  under a path of `ls-instruments.github.io`, so crawlers never read its
+  `robots.txt` and nothing announces `sitemap.xml`. Verify a Google Search
+  Console URL-prefix property for <https://ls-instruments.github.io/op-mcp/>
+  and submit `sitemap.xml` there; Google's HTML verification file can go in
+  `landing/` (the build copies every file there, and it holds no secret).
+  Google shows one favicon per host, taken from the host's home page, so
+  results show a generic icon rather than `favicon.svg` unless an
+  organisation site (`LS-Instruments/ls-instruments.github.io`) or a custom
+  domain serves one; #346 decided against a custom domain.
 
 ## Code from others
 

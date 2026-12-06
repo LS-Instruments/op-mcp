@@ -812,11 +812,24 @@ go to another remote):
    ```
 
 2. **Dry run it** on a branch (recommended: a mistake there costs a branch,
-   not a candidate number). When the run has passed, delete the branch:
+   not a candidate number):
 
    ```bash
    git push https://github.com/LS-Instruments/op-mcp.git HEAD:refs/heads/rc/2.1.0rc1
    gh workflow run release.yml --ref rc/2.1.0rc1 -R LS-Instruments/op-mcp
+   ```
+
+   Wait for the run to finish: its jobs read the branch, so deleting it
+   earlier fails the run.
+
+   ```bash
+   gh run list --workflow release.yml --branch rc/2.1.0rc1 -R LS-Instruments/op-mcp
+   gh run watch <run id> --exit-status -R LS-Instruments/op-mcp
+   ```
+
+   When it has passed, delete the branch:
+
+   ```bash
    git push https://github.com/LS-Instruments/op-mcp.git --delete rc/2.1.0rc1
    ```
 

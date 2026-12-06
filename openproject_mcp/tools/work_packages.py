@@ -19,10 +19,12 @@ from openproject_mcp.params import (
     READ_ONLY,
     IdList,
     NameList,
+    OptionalWorkPackageRef,
+    WorkPackageRef,
     as_list,
 )
 from openproject_mcp.registry import Area
-from openproject_mcp.services import deletion, rescheduling
+from openproject_mcp.services import deletion, rescheduling, work_package_refs
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -251,10 +253,10 @@ async def list_work_packages(
         ),
     ] = None,
     parent_id: Annotated[
-        int | None,
+        OptionalWorkPackageRef,
         Field(
-            gt=0,
-            description="Only the direct children of this work package (ID). "
+            description="Only the direct children of this work package (ID, "
+            "or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). "
             "Ignored when no_parent_only is set",
         ),
     ] = None,
@@ -330,6 +332,11 @@ async def list_work_packages(
         client = get_client()
         today = date.today()
         dated = overdue_only or due_within_days is not None
+        parent = (
+            None
+            if no_parent_only
+            else await work_package_refs.resolve_optional(client, parent_id)
+        )
 
         try:
             order = wp_queries.sort_order(sort_by or ("due_date" if dated else None))
@@ -353,7 +360,7 @@ async def list_work_packages(
                     percentage_done_min=percentage_done_min,
                     percentage_done_max=percentage_done_max,
                     author_id=author_id,
-                    parent_id=parent_id,
+                    parent_id=parent,
                     no_parent_only=no_parent_only,
                 )
             )
@@ -616,8 +623,11 @@ async def create_work_package(
         Field(gt=0, description="Version to assign it to (ID; see list_versions)"),
     ] = None,
     parent_id: Annotated[
-        int | None,
-        Field(gt=0, description="Create it as a child of this work package (ID)"),
+        OptionalWorkPackageRef,
+        Field(
+            description="Create it as a child of this work package (ID, or a "
+            "project-based ID such as 'PROJ-42' on OpenProject 17.4+)"
+        ),
     ] = None,
     custom_fields: Annotated[
         dict[str, Any] | None,
@@ -684,8 +694,10 @@ async def create_work_package(
         if due_date:
             data["dueDate"] = due_date
 
-        if parent_id is not None:
-            data["parent_id"] = parent_id
+        # OpenProject doesn't resolve a project-based ID in the parent link.
+        parent = await work_package_refs.resolve_optional(client, parent_id)
+        if parent is not None:
+            data["parent_id"] = parent
 
         # Merge custom fields (customFieldN) into the payload data
         if custom_fields:
@@ -693,7 +705,7 @@ async def create_work_package(
                 data[key] = value
 
         # A new child can make OpenProject reschedule its parent chain (#176).
-        knock_on = await rescheduling.watch_create(client, parent_id)
+        knock_on = await rescheduling.watch_create(client, parent)
 
         # Create work package
         result = await client.create_work_package(data)
@@ -730,7 +742,11 @@ async def create_work_package(
 @AREA.tool(annotations=None)
 async def update_work_package(
     work_package_id: Annotated[
-        int, Field(gt=0, description="Work package ID to update")
+        WorkPackageRef,
+        Field(
+            description="Work package to update: its ID, or a project-based ID "
+            "such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
     subject: Annotated[
         str | None,
@@ -782,11 +798,11 @@ async def update_work_package(
         ),
     ] = None,
     parent_id: Annotated[
-        int | None,
+        OptionalWorkPackageRef,
         Field(
-            gt=0,
-            description="Make it a child of this work package (to remove the "
-            "parent, use clear=['parent'])",
+            description="Make it a child of this work package (ID, or a "
+            "project-based ID such as 'PROJ-42' on OpenProject 17.4+; to remove "
+            "the parent, use clear=['parent'])",
         ),
     ] = None,
     clear: Annotated[
@@ -902,23 +918,25 @@ async def update_work_package(
         if not data:
             raise invalid_input("No fields provided to update")
 
+        # OpenProject doesn't resolve a project-based ID in the parent link.
+        if data.get("parent_id") is not None:
+            data["parent_id"] = await work_package_refs.resolve(
+                client, data["parent_id"]
+            )
+
         # Update work package. percentage_done (percentageDone) is read-only on some
         # OpenProject instances (progress is derived from status). If the API rejects
         # it as read-only, drop that field and retry once so the rest of the update
         # still applies rather than failing the whole request.
         # Fetch once: the lock version for the PATCH, and the "before" state for
         # reporting fields OpenProject changed on its own (see _unrequested_changes).
-        current = await client.get_work_package(work_package_id)
+        wp_id, current = await work_package_refs.fetch(client, work_package_id)
         requested_keys = set(data)
-        knock_on = await rescheduling.watch_update(
-            client, work_package_id, data, current
-        )
+        knock_on = await rescheduling.watch_update(client, wp_id, data, current)
 
         readonly_note = ""
         try:
-            result = await client.update_work_package(
-                work_package_id, data, current=current
-            )
+            result = await client.update_work_package(wp_id, data, current=current)
         except ValidationError as exc:
             # The 422 carries the stable v3 error identifier and the API attribute
             # (checked on OpenProject 15-18), not just a localizable message.
@@ -942,9 +960,7 @@ async def update_work_package(
                     "(progress is derived from status), and no other fields were "
                     "provided to update.",
                 ) from exc
-            result = await client.update_work_package(
-                work_package_id, data, current=current
-            )
+            result = await client.update_work_package(wp_id, data, current=current)
             readonly_note = (
                 "\n⚠️ percentage_done is read-only on this instance and was "
                 "skipped; the other fields were updated."
@@ -952,7 +968,7 @@ async def update_work_package(
 
         text = _update_answer(current, result, data, requested_keys, readonly_note)
         # Other work packages OpenProject moved as a consequence (#176).
-        text += await rescheduling.report(client, knock_on, {work_package_id})
+        text += await rescheduling.report(client, knock_on, {wp_id})
         return text
 
     except Exception as e:
@@ -1308,7 +1324,11 @@ def _unrequested_changes(
 @AREA.tool(annotations=READ_ONLY)
 async def get_work_package(
     work_package_id: Annotated[
-        int, Field(gt=0, description="Work package ID to retrieve")
+        WorkPackageRef,
+        Field(
+            description="Work package to retrieve: its ID, or a project-based "
+            "ID such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
 ) -> str:
     """Get the full details of a single work package by ID.
@@ -1325,7 +1345,7 @@ async def get_work_package(
     """
     try:
         client = get_client()
-        wp = await client.get_work_package(work_package_id)
+        _, wp = await work_package_refs.fetch(client, work_package_id)
         return format_work_package_detail(wp)
     except Exception as e:
         raise tool_error(
@@ -1400,11 +1420,12 @@ async def _allowed_values(
 @AREA.tool(annotations=READ_ONLY)
 async def get_work_package_allowed_values(
     work_package_id: Annotated[
-        int | None,
+        OptionalWorkPackageRef,
         Field(
-            gt=0,
-            description="Existing work package to check (uses its edit form). "
-            "Omit to check a new work package in project_id (create form).",
+            description="Existing work package to check (uses its edit form): "
+            "its ID, or a project-based ID such as 'PROJ-42' (OpenProject "
+            "17.4+). Omit to check a new work package in project_id (create "
+            "form).",
         ),
     ] = None,
     project_id: Annotated[
@@ -1466,11 +1487,9 @@ async def get_work_package_allowed_values(
         if work_package_id is not None:
             if project_id is not None:
                 changes["project_id"] = project_id
-            current = await client.get_work_package(work_package_id)
-            form = await client.get_work_package_form(
-                work_package_id, changes, current=current
-            )
-            text = f"✅ Allowed values for work package #{work_package_id}"
+            wp_id, current = await work_package_refs.fetch(client, work_package_id)
+            form = await client.get_work_package_form(wp_id, changes, current=current)
+            text = f"✅ Allowed values for work package #{wp_id}"
         else:
             assert project_id is not None  # checked above: one of the two is given
             form = await client.get_create_form(
@@ -1572,7 +1591,11 @@ async def get_work_package_allowed_values(
 @AREA.tool(annotations=DESTRUCTIVE)
 async def delete_work_package(
     work_package_id: Annotated[
-        int, Field(gt=0, description="ID of the work package to delete")
+        WorkPackageRef,
+        Field(
+            description="Work package to delete: its ID, or a project-based ID "
+            "such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
 ) -> str:
     """Delete a work package permanently.
@@ -1599,27 +1622,24 @@ async def delete_work_package(
 
         # Read first what OpenProject deletes with it (#177), and the schedule
         # of the work packages it may reschedule (#176).
-        subtree = await deletion.collect(client, work_package_id)
+        wp_id, read = await work_package_refs.lookup(client, work_package_id)
+        subtree = await deletion.collect(client, wp_id, work_package=read)
         knock_on = await rescheduling.watch(
-            client, [work_package_id], known=deletion.known(subtree)
+            client, [wp_id], known=deletion.known(subtree)
         )
-        success = await client.delete_work_package(work_package_id)
+        success = await client.delete_work_package(wp_id)
 
         if success:
             # Which descendants OpenProject kept (17.7+), so that they are
             # neither listed as deleted nor left out of the rescheduling check.
             await deletion.settle(client, subtree)
             return (
-                format_success(
-                    f"Work package #{work_package_id} deleted successfully\n"
-                )
+                format_success(f"Work package #{wp_id} deleted successfully\n")
                 + deletion.format_deleted(subtree)
                 + await rescheduling.report(client, knock_on, subtree.deleted_ids)
             )
         else:
-            raise failure(
-                OPENPROJECT_ERROR, f"Failed to delete work package #{work_package_id}"
-            )
+            raise failure(OPENPROJECT_ERROR, f"Failed to delete work package #{wp_id}")
 
     except Exception as e:
         raise tool_error(e, f"Failed to delete work package: {str(e)}") from e
@@ -1733,7 +1753,11 @@ async def list_priorities() -> str:
 @AREA.tool(annotations=ADDITIVE)
 async def add_work_package_comment(
     work_package_id: Annotated[
-        int, Field(gt=0, description="ID of the work package to comment on")
+        WorkPackageRef,
+        Field(
+            description="Work package to comment on: its ID, or a project-based "
+            "ID such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
     comment: Annotated[str, Field(description="Comment text (markdown)")],
     internal: Annotated[
@@ -1767,8 +1791,9 @@ async def add_work_package_comment(
     try:
         client = get_client()
 
+        wp_id = await work_package_refs.resolve(client, work_package_id)
         result = await client.add_work_package_comment(
-            work_package_id=work_package_id, comment=comment, internal=internal
+            work_package_id=wp_id, comment=comment, internal=internal
         )
 
         activity_id = result.get("id", "N/A")
@@ -1776,7 +1801,7 @@ async def add_work_package_comment(
         comment_raw = comment_data.get("raw", comment)
 
         text = format_success(
-            f"Comment added to work package #{work_package_id} successfully!\n\n"
+            f"Comment added to work package #{wp_id} successfully!\n\n"
         )
         text += f"**Activity ID**: {activity_id}\n"
         text += f"**Internal**: {'Yes' if internal else 'No'}\n"
@@ -1799,7 +1824,13 @@ async def add_work_package_comment(
 
 @AREA.tool(annotations=READ_ONLY)
 async def list_work_package_activities(
-    work_package_id: Annotated[int, Field(gt=0, description="Work package ID")],
+    work_package_id: Annotated[
+        WorkPackageRef,
+        Field(
+            description="Work package ID, or a project-based ID such as "
+            "'PROJ-42' (OpenProject 17.4+)"
+        ),
+    ],
 ) -> str:
     """List a work package's activity history: comments, status changes and
     other field updates, with who made them and when.
@@ -1813,14 +1844,15 @@ async def list_work_package_activities(
     try:
         client = get_client()
 
-        result = await client.get_work_package_activities(work_package_id)
+        wp_id = await work_package_refs.resolve(client, work_package_id)
+        result = await client.get_work_package_activities(wp_id)
         activities = result.get("_embedded", {}).get("elements", [])
 
         if not activities:
-            return f"No activities found for work package #{work_package_id}."
+            return f"No activities found for work package #{wp_id}."
 
         text = format_success(
-            f"Work Package #{work_package_id} Activities ({len(activities)}):\n\n"
+            f"Work Package #{wp_id} Activities ({len(activities)}):\n\n"
         )
 
         for activity in activities:

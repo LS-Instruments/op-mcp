@@ -103,6 +103,9 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
   little, keep **one** container and share it:
   - run `OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1 uv run pytest -m integration …`;
   - each test session gets its own scratch project;
+  - a session deletes its projects one at a time, but not in step with the
+    other sessions: a 403 `MissingPermission` in your scratch project can
+    come from another session's cleanup archiving it (#334);
   - leave the other OpenProject versions to CI;
   - never stop or remove a kept container another session may be using.
 

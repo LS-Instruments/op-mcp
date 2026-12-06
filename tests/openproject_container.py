@@ -13,6 +13,8 @@ Environment variables:
     OPENPROJECT_DOCKER_KEEP   "1" keeps the container after the test session
                               and reuses it next time (skips the slow boot)
     OPENPROJECT_DOCKER_BOOT_TIMEOUT  seconds to wait for the API (default 900)
+    OPENPROJECT_TEST_INSTANCE_SETTINGS  "1" lets tests change instance-wide
+                              settings on a kept container too (see ``owned``)
 """
 
 import base64
@@ -27,7 +29,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -36,6 +38,9 @@ LABEL = "op-mcp-test=1"
 # supervisord restarts crashing processes; more exits than this means a crash loop.
 MAX_PROCESS_EXITS = 5
 PROGRESS_EVERY = 30  # seconds
+# Deleting a project finishes in a background job: how long to wait for it.
+DELETE_TIMEOUT = 60.0  # seconds
+DELETE_POLL = 0.25  # seconds
 
 
 def _stderr_progress(message: str) -> None:
@@ -54,7 +59,21 @@ class OpenProjectInstance:
     api_key: str
     container: str | None = None
     core_version: str | None = None
+    # Whether this test session has the container to itself: it started it
+    # and removes it at the end. A kept container may be shared by other
+    # sessions at the same time, so tests must not change its instance-wide
+    # settings (may_change_settings).
+    owned: bool = False
     _created_projects: list = field(default_factory=list)
+
+    @property
+    def may_change_settings(self) -> bool:
+        """Whether a test may change an instance-wide setting (and restore it):
+        on a container this session owns, or when
+        OPENPROJECT_TEST_INSTANCE_SETTINGS=1 says the kept one isn't shared."""
+        return bool(self.container) and (
+            self.owned or os.getenv("OPENPROJECT_TEST_INSTANCE_SETTINGS") == "1"
+        )
 
     def request(
         self, method: str, path: str, body: dict | None = None
@@ -170,11 +189,135 @@ class OpenProjectInstance:
                 f"{result.stdout[-300:]} {result.stderr[-300:]}"
             )
 
+    def convert_project_to_semantic(self, project_id: int) -> dict[int, str]:
+        """Give one project and its work packages project-based IDs ("PROJ-1",
+        OpenProject 17.4+, #283), as the instance-wide switch does for every
+        project; returns work package ID -> its new ID.
+
+        Changes this project only (its identifier becomes the semantic kind,
+        its old ones stay as aliases); the instance's setting is left alone,
+        so it is safe on a shared container. Needs the container.
+        """
+        if not self.container:
+            raise OpenProjectHarnessError("converting a project needs the container")
+        ruby = (
+            f"p = Project.find({int(project_id)}); "
+            "ProjectIdentifiers::ConvertProjectToSemanticService.new(p).call; "
+            f"WorkPackage.where(project_id: {int(project_id)}).order(:id)"
+            '.pluck(:id, :identifier).each { |i, s| puts "SEMANTIC=#{i}:#{s}" }'
+        )
+        result = rails_runner(self.container, ruby)
+        found = {
+            int(wp_id): ident
+            for wp_id, ident in re.findall(
+                r"^SEMANTIC=(\d+):(\S+)$", result.stdout, re.M
+            )
+        }
+        if not found:
+            raise OpenProjectHarnessError(
+                f"could not convert project {project_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+        return found
+
+    def set_work_package_identifier(self, mode: str) -> None:
+        """Set the instance-wide work package identifier mode, "classic" or
+        "semantic" (OpenProject 17.4+). Refused unless ``may_change_settings``:
+        other sessions may be using a kept container."""
+        if mode not in ("classic", "semantic"):
+            raise ValueError(f"not an identifier mode: {mode!r}")
+        if not self.may_change_settings:
+            raise OpenProjectHarnessError(
+                "refusing to change an instance-wide setting on a container "
+                "this session doesn't own"
+            )
+        ruby = (
+            "Settings::UpdateService.new(user: User.system)"
+            f'.call(work_packages_identifier: "{mode}"); '
+            f'Setting.work_packages_identifier = "{mode}" '
+            f'unless Setting.work_packages_identifier == "{mode}"; '
+            'puts "MODE=#{Setting.work_packages_identifier}"'
+        )
+        assert self.container  # may_change_settings needs one
+        result = rails_runner(self.container, ruby)
+        if f"MODE={mode}" not in result.stdout:
+            raise OpenProjectHarnessError(
+                f"could not set work_packages_identifier to {mode}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+
+    def wait_until_deleted(
+        self, project_id: int, timeout: float = DELETE_TIMEOUT
+    ) -> None:
+        """Wait until a project whose deletion was requested is gone (#334).
+
+        ``DELETE /projects/{id}`` archives the project and its subprojects,
+        then leaves the deletion to a background job. Delete projects one at
+        a time and wait for each: a deletion that overlaps a running one can
+        damage projects nobody deleted. That is an OpenProject defect (code
+        identical in 17.9.8, 17.9.10 and 18.0.1; opf/openproject):
+
+        - ``Projects::ArchiveService#persist``
+          (app/services/projects/archive_service.rb) archives
+          ``active_subprojects``, a nested-set range taken from the
+          ``lft``/``rgt`` the request loaded when it started. A running
+          ``DeleteProjectJob`` shifts the nested set meanwhile, so the range
+          can take in the project that follows: in a fresh container, the
+          session's scratch project, whose name sorts right after the
+          workspaces test's ``mcp-portfolio-*``. An archived project refuses
+          every permission, to admins too: each later write in it fails with
+          403 ``MissingPermission``.
+        - Two ``DeleteProjectJob`` runs at once can deadlock on the nested
+          set. The job (app/workers/projects/delete_project_job.rb) logs the
+          error and gives up, leaving the project archived and the nested
+          set wrong.
+
+        This orders the deletions of one test session only. Sessions that
+        share a kept container (``OPENPROJECT_DOCKER_KEEP=1``) can still
+        overlap each other's: there, a 403 ``MissingPermission`` in a
+        session's scratch project can come from another session's cleanup.
+        """
+        deadline = time.monotonic() + timeout
+        while True:
+            status, _ = self.call("GET", f"/projects/{project_id}")
+            if status == 404:
+                return
+            if time.monotonic() >= deadline:
+                raise OpenProjectHarnessError(
+                    f"project {project_id} still exists {timeout:.0f}s after "
+                    f"its deletion (last GET: HTTP {status})"
+                )
+            time.sleep(DELETE_POLL)
+
+    def delete_project(self, project_id: int, timeout: float = DELETE_TIMEOUT) -> None:
+        """Delete a project and wait until it is gone (see wait_until_deleted)."""
+        self.request("DELETE", f"/projects/{project_id}")
+        self.wait_until_deleted(project_id, timeout)
+
+    def delete_projects(
+        self, project_ids: Iterable[int], timeout: float = DELETE_TIMEOUT
+    ) -> None:
+        """Delete projects in this order, one at a time (see wait_until_deleted).
+
+        A failed deletion doesn't stop the others, which would otherwise stay
+        behind in the instance; once each was tried, the failures are raised
+        together.
+        """
+        failures: list[OpenProjectHarnessError] = []
+        for project_id in project_ids:
+            try:
+                self.delete_project(project_id, timeout)
+            except OpenProjectHarnessError as exc:
+                failures.append(exc)
+        if failures:
+            raise OpenProjectHarnessError(
+                "; ".join(str(exc) for exc in failures)
+            ) from failures[0]
+
     def cleanup(self) -> None:
-        """Delete the projects this harness created (deletion runs as a background job)."""
-        for project_id in reversed(self._created_projects):
-            with contextlib.suppress(OpenProjectHarnessError):
-                self.request("DELETE", f"/projects/{project_id}")
+        """Delete the projects this harness created, one at a time."""
+        with contextlib.suppress(OpenProjectHarnessError):
+            self.delete_projects(list(reversed(self._created_projects)))
         self._created_projects.clear()
 
 
@@ -348,6 +491,9 @@ def start(
     timeout = float(os.getenv("OPENPROJECT_DOCKER_BOOT_TIMEOUT", "900"))
     name = container_name(image)
 
+    # Only a container this session starts and removes is its own: a kept
+    # one may be in use by another session, now or later.
+    owned = not keep
     if keep and _is_running(name):
         port = _published_port(name)
         progress(f"reusing running container {name}")
@@ -397,7 +543,11 @@ def start(
             _docker("rm", "-f", name, check=False)
         raise
     return OpenProjectInstance(
-        url=url, api_key=api_key, container=name, core_version=root.get("coreVersion")
+        url=url,
+        api_key=api_key,
+        container=name,
+        core_version=root.get("coreVersion"),
+        owned=owned,
     )
 
 

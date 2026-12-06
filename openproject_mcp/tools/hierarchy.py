@@ -5,8 +5,9 @@ from typing import Annotated
 from pydantic import Field
 
 from openproject_mcp.deps import get_client
-from openproject_mcp.params import READ_ONLY
+from openproject_mcp.params import READ_ONLY, WorkPackageRef
 from openproject_mcp.registry import Area
+from openproject_mcp.services import work_package_refs
 from openproject_mcp.tool_errors import tool_error
 from openproject_mcp.utils.formatting import (
     format_work_package_list,
@@ -19,7 +20,11 @@ AREA = Area("hierarchy", "Work package hierarchy")
 @AREA.tool(annotations=READ_ONLY)
 async def list_work_package_children(
     work_package_id: Annotated[
-        int, Field(gt=0, description="ID of the parent work package")
+        WorkPackageRef,
+        Field(
+            description="The parent work package: its ID, or a project-based ID "
+            "such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
     offset: Annotated[
         int,
@@ -40,10 +45,12 @@ async def list_work_package_children(
     """
     try:
         client = get_client()
+        # OpenProject 17 doesn't resolve a project-based ID in the parent filter.
+        wp_id = await work_package_refs.resolve(client, work_package_id)
 
         result = await fetch_window(
             lambda page, size: client.list_work_package_children(
-                parent_id=work_package_id, offset=page, page_size=size
+                parent_id=wp_id, offset=page, page_size=size
             ),
             offset,
             page_size,
@@ -53,11 +60,11 @@ async def list_work_package_children(
         total = result.get("total", len(children))
 
         if not children:
-            return f"Work package #{work_package_id} has no children."
+            return f"Work package #{wp_id} has no children."
 
         text = format_work_package_list(
             children,
-            heading=f"✅ **Children of Work Package #{work_package_id}**: "
+            heading=f"✅ **Children of Work Package #{wp_id}**: "
             f"{total} work package(s)",
         )
 

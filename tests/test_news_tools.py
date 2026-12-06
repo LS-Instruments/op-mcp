@@ -10,8 +10,9 @@ The renderers' text carries every fact of the JSON (ADR 0006; #395, #367,
 #368): ``test_*_states_every_fact`` check each one for the corner cases the
 1.x formatters handled. News's parity text pull request moved these tests
 off ``utils.formatting`` (ADR 0006, Q8): they state the text they expect.
-The models still hide the hrefs, titles and time some lines print
+The models still hide the link titles and the time some lines print
 (``Field(exclude=True)``, ADR 0004; ``test_the_text_prints_what_openproject_sent``).
+No text links to OpenProject (maintainers' decision of 2026-12-06 on #367).
 """
 
 import inspect
@@ -277,16 +278,17 @@ def test_a_list_is_mapped_with_its_page():
 
 
 def test_what_the_text_prints_is_kept_hidden():
-    """The links and createdAt as sent, for the renderer; not in the dump."""
+    """The project and author links and createdAt as sent, for the renderer;
+    not in the dump. The self link isn't kept: no text prints it."""
     hal = _news(createdAt="2025-12-11T10:30:45Z")
     entry = news_mapping.news_entry(hal)
-    assert entry.self_link == SentLink(href="/api/v3/news/1", title=None)
+    assert "self_link" not in type(entry).model_fields
     assert entry.project_link == SentLink(href="/api/v3/projects/1", title="My Project")
     assert entry.author_link == SentLink(href="/api/v3/users/2", title="Jane Smith")
     assert entry.created_at_text == "2025-12-11T10:30:45Z"
     assert set(entry.model_dump()) == set(entry.model_dump(mode="json")) == ENTRY_KEYS
     bare = news_mapping.news_item({"id": 1, "title": "Bare"})
-    assert (bare.self_link, bare.project_link, bare.author_link) == (None, None, None)
+    assert (bare.project_link, bare.author_link) == (None, None)
     assert bare.created_at_text is None
 
 
@@ -346,7 +348,8 @@ def _reference_line(link, ref, unknown):
 def _assert_entry_facts(entry, text):
     """Every published fact of a news entry is in ``text``, as a detail
     states it: the IDs labelled, the time to the millisecond, the summary
-    and the content whole."""
+    and the content whole; and no link to OpenProject, whose API paths the
+    1.x text printed (maintainers' decision of 2026-12-06 on #367)."""
     assert f"📰 News Entry #{entry.id}\n\n# {entry.title}\n\n" in text
     project = _reference_line(entry.project_link, entry.project, "Unknown Project")
     author = _reference_line(entry.author_link, entry.author, "Unknown Author")
@@ -363,6 +366,9 @@ def _assert_entry_facts(entry, text):
     else:
         assert "## Description" not in text
     assert "..." not in text
+    assert "/api/v3" not in text
+    assert "View in OpenProject" not in text
+    assert "**Links**" not in text
 
 
 @pytest.mark.parametrize("hal", ENTRIES.values(), ids=ENTRIES.keys())
@@ -385,9 +391,6 @@ def test_the_detail_shows_every_part():
         "**Created**: 2025-12-11T10:30:45.123Z\n\n"
         "## Summary\n\nShort summary here\n\n"
         "## Description\n\n# Main Content\n\nThis is the full content\n\n"
-        "---\n**Links**:\n"
-        "- [View in OpenProject](/api/v3/news/5)\n"
-        "- [Project](/api/v3/projects/1)\n"
     )
 
 
@@ -436,22 +439,17 @@ AS_SENT = {
 
 @pytest.mark.parametrize("hal", AS_SENT.values(), ids=AS_SENT.keys())
 def test_the_text_prints_what_openproject_sent(hal):
-    """The detail's links are the hrefs OpenProject sent, whatever their path:
-    from 17, a news entry in a program or portfolio links its workspace as
+    """Whatever the hrefs' path, the text prints none of them: from 17, a news
+    entry in a program or portfolio links its workspace as
     ``/api/v3/programs/N`` or ``/api/v3/portfolios/N`` (checked on 17.9.8),
-    and an instance served under a path prefix puts it before ``/api/v3``.
+    and an instance served under a path prefix puts it before ``/api/v3``;
+    the IDs carry the facts (maintainers' decision of 2026-12-06 on #367).
     The names are the links' titles, an undisclosed project's included, and
     a list's date is createdAt's as sent (ADR 0004's hidden fields, kept by
     ADR 0006, Q8). The payload is unchanged by any of it."""
     entry = news_mapping.news_entry(hal)
     text = render(entry)
     _assert_entry_facts(entry, text)
-    links = hal["_links"]
-    if "self" in links:
-        assert f"- [View in OpenProject]({links['self']['href']})\n" in text
-    else:
-        assert "View in OpenProject" not in text
-    assert f"- [Project]({links['project']['href']})\n" in text
     window = {"total": 1, "_embedded": {"elements": [hal]}}
     listed = render(news_mapping.news_list(window, 0))
     assert f"   📅 Created: {hal['createdAt'].split('T')[0]}\n" in listed
@@ -480,8 +478,8 @@ def test_a_workspace_link_is_a_ref_whatever_its_path():
     ("hal", "line"),
     [
         pytest.param(
-            _news(_links=_links(self={"title": "No href"})),
-            "- [View in OpenProject](None)\n",
+            _news(_links=_links(author={"title": "No href"})),
+            "**Author**: No href\n",
             id="link-without-href",
         ),
         pytest.param(
@@ -508,8 +506,10 @@ def test_json_openproject_doesnt_send(hal, line):
 
 def test_a_description_is_printed_as_openproject_sent_it():
     """Its headings, code and all, byte for byte, so a client that reads only
-    the text can send it back unchanged with update_news. Whether its
-    headings move below the tool's "## Description" is open on #367."""
+    the text can send it back unchanged with update_news. Its headings stay
+    where OpenProject sent them, as in 1.x: the clash with the tool's
+    "## Description" is accepted (maintainers' decision of 2026-12-06 on
+    #367)."""
     description = "# Release\n\nIntro\n\n## Details\n\n```\n# not a heading\n```"
     entry = news_mapping.news_entry(_news(description={"raw": description}))
     for result in (
@@ -547,20 +547,18 @@ def test_only_a_list_shortens_a_summary_and_says_so():
 @pytest.mark.parametrize("hal", ENTRIES.values(), ids=ENTRIES.keys())
 def test_a_confirmation_states_the_published_entry(hal):
     """create_news and update_news show the entry OpenProject returned, as
-    get_news does, without its links (#395): the summary is the published
+    get_news does (#395): the summary is the published
     one, never the one the call gave (ADR 0006, Q4)."""
     created = news_mapping.created_news(hal)
     text = render(created)
     assert text.startswith("✅ News entry created successfully!\n\n📰 News Entry #")
     _assert_entry_facts(created, text)
-    assert "**Links**" not in text
     updated = news_mapping.updated_news(hal)
     text = render(updated)
     assert text.startswith(
         f"✅ News entry #{updated.id} updated successfully!\n\n📰 News Entry #"
     )
     _assert_entry_facts(updated, text)
-    assert "**Links**" not in text
 
 
 # --- the list ----------------------------------------------------------------

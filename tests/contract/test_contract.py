@@ -563,9 +563,10 @@ def test_the_news_text_of_real_responses_states_every_fact(version):
     """The text of a recorded entry and list gives what the JSON gives
     (ADR 0006, #395): the IDs, labelled; the names; createdAt as
     OpenProject sent it in the detail, its date in the list; the content;
-    and that the list is whole. The recorder publishes the news in a plain
-    project; tests/test_news_tools.py checks a program's and a portfolio's
-    links, and a path prefix."""
+    and that the list is whole. It prints no link to OpenProject, whose API
+    paths the 1.x text printed (maintainers' decision of 2026-12-06 on #367).
+    The recorder publishes the news in a plain project; tests/test_news_tools.py
+    checks a program's and a portfolio's links, and a path prefix."""
     news = load(version, "news")["body"]
     links = news["_links"]
     project_id = news_mapping.news_entry(news).project.id
@@ -578,10 +579,9 @@ def test_the_news_text_of_real_responses_states_every_fact(version):
         f"**Created**: {news['createdAt']}\n",
         f"## Summary\n\n{news['summary']}\n",
         f"## Description\n\n{news['description']['raw']}\n",
-        f"- [View in OpenProject]({links['self']['href']})\n",
-        f"- [Project]({links['project']['href']})\n",
     ):
         assert line in text, (line, text)
+    assert "/api/v3" not in text, text
     collection = normalize_collection(load(version, "news_collection")["body"])
     elements = collection["_embedded"]["elements"]
     assert elements, "the recorded project has a news entry"

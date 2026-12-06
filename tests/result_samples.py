@@ -34,13 +34,11 @@ from openproject_mcp.results.news import (
 # What the news models hide (Field(exclude=True)): the links and createdAt as
 # OpenProject sent them, which only the Markdown reads.
 NEWS_SENT = {
-    "self_link": SentLink(href="/api/v3/news/7301", title="Release 2.0 shipped"),
     "project_link": SentLink(href="/api/v3/projects/7302", title="Platform"),
     "author_link": SentLink(href="/api/v3/users/7303", title="Jane Smith"),
     "created_at_text": "2026-12-04T09:30:15.123Z",
 }
 NO_NEWS_SENT = {
-    "self_link": None,
     "project_link": None,
     "author_link": None,
     "created_at_text": None,
@@ -89,7 +87,6 @@ LONG_NEWS_ITEM = NewsItem(
         "author": Ref(id=7309, name="Ann Lee"),
         "created_at": datetime(2026, 11, 27, 8, 0, 0, tzinfo=UTC),
     },
-    self_link=SentLink(href="/api/v3/news/7306", title="Release train"),
     project_link=SentLink(href="/api/v3/projects/7308", title="Operations"),
     author_link=SentLink(href="/api/v3/users/7309", title="Ann Lee"),
     created_at_text="2026-11-27T08:00:00Z",
@@ -173,7 +170,7 @@ def result_models() -> list[type[ResultModel]]:
 
 def hidden_fields() -> dict[str, FieldInfo]:
     """Every hidden field (``Field(exclude=True)``) of the result models, by
-    where it is declared: "news.NewsItem.self_link" (ADR 0004). A field a
+    where it is declared: "news.NewsItem.project_link" (ADR 0004). A field a
     model inherits counts once, at the model that declares it."""
     found = {}
     for model in result_models():

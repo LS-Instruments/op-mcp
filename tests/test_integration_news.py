@@ -41,6 +41,8 @@ async def test_news_create_read_update_delete(openproject_target, mcp_session):
         try:
             text, detail = await call("get_news", news_id=news_id)
             assert "[news-it] Release 2.0" in text, text
+            # No link to OpenProject: the 1.x text printed API paths (#367).
+            assert "/api/v3" not in text, text
             assert detail == created
 
             text, listed = await call(

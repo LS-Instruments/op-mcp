@@ -23,7 +23,6 @@ from dataclasses import dataclass
 
 from parity import (
     ABRIDGED,
-    NOT_IN_JSON,
     NOT_IN_TEXT,
     Exempt,
     Gap,
@@ -39,18 +38,6 @@ EXEMPT: dict[Key, Exempt] = {
         "notice", "the notice's message names the parameter or field (Q2)"
     ),
     # news
-    ("get_news", "get_news_item _links.self.href", NOT_IN_JSON): Exempt(
-        "form",
-        "the text prints the self link as OpenProject sent it (the hidden "
-        "NewsItem.self_link, ADR 0004 'sent'); its fact, the entry's ID, is the "
-        "published id, which the recordings take from the body's id",
-    ),
-    ("get_news", "get_news_item _links.project.href @kind", NOT_IN_JSON): Exempt(
-        "workspace kind",
-        "the project link's href says whether the workspace is a project, "
-        "program or portfolio; the published project Ref doesn't (ADR 0004's "
-        "exception, ADR 0006 Q5); get_project gives the kind",
-    ),
     ("list_news", "items[].summary", ABRIDGED): Exempt(
         "abridged",
         "the list shows a summary's first 150 characters and then '...' "
@@ -63,11 +50,13 @@ GAPS: dict[Key, Gap] = {
     ("pagination_footer", "complete list", NOT_IN_TEXT): Gap(
         "#368",
         "by default a list whose first page holds every item gets no footer, "
-        "so the text can't tell 'complete' from 'may be more'. A list renderer "
-        "states it with say_complete=True (news since #395), and the per-list "
-        "check (list_piece_findings) asks every list for it; its wording "
-        "is provisional until agreed on #368, and whether the default "
-        "changes for every list, and when, is open there",
+        "so the text can't tell 'complete' from 'may be more'. As the "
+        "maintainers decided on 2026-12-06 (#368), each area's text pull "
+        "request turns it on for its own lists with say_complete=True (news "
+        "since #395), in the wording 'Showing 1-3 of 3 news entries total: "
+        "the whole list', and the shared default stays as it is; the per-list "
+        "check (list_piece_findings) asks every list for it, and #368 stays "
+        "open until the last area has done so",
     ),
     # news: none. Its parity text pull request closed its gaps (#395, with
     # #367's ellipsis and #368's complete list, IDs and descriptions).

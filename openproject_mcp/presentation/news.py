@@ -6,15 +6,19 @@ the summary OpenProject published, shortened only in a list, which says so;
 the creation time to the millisecond in a detail and to the day in a list;
 and, in a list, where its page is in the whole list and how many entries
 that holds, an empty page past the end included, and whether it is the
-whole list. A detail prints the description as OpenProject sent it: whether
-its headings move below the tool's sections is open on #367. The create and
-update confirmations show the entry as get_news does, without its links.
+whole list. A detail prints the description as OpenProject sent it, as 1.x
+did (maintainers' decision of 2026-12-06 on #367: a heading of its own that
+clashes with the tool's "## Description" is accepted). The create and
+update confirmations show the entry as get_news does.
+
+No result links to OpenProject: get_news's "View in OpenProject" section,
+which linked API paths, was dropped (the same decision; the IDs carry the
+facts, and web links for every area are #414).
 
 Some lines still print ADR 0004's hidden fields (``results/news.py``): the
 project's and author's names are the links' titles, an undisclosed
-project's included; a list's date is createdAt's as sent; and the detail's
-links are the hrefs OpenProject sent. ADR 0006, Q8 keeps them until their
-line is rewritten.
+project's included; and a list's date is createdAt's as sent. ADR 0006, Q8
+keeps them until their line is rewritten.
 """
 
 from openproject_mcp.presentation.base import render
@@ -56,9 +60,9 @@ def _date(text: str | None) -> str:
     return "Unknown" if text is None else text.split("T")[0]
 
 
-def _entry(result: NewsEntry, *, links: bool) -> str:
-    """A news entry with its content, as get_news shows it; the create and
-    update confirmations show it without its links."""
+def _entry(result: NewsEntry) -> str:
+    """A news entry with its content, as get_news and the create and update
+    confirmations show it."""
     project = _reference(result.project_link, result.project, "Unknown Project")
     author = _reference(result.author_link, result.author, "Unknown Author")
     created = sent_time(result.created_at) if result.created_at else "Unknown"
@@ -70,13 +74,6 @@ def _entry(result: NewsEntry, *, links: bool) -> str:
         text += f"## Summary\n\n{result.summary}\n\n"
     if result.description:
         text += f"## Description\n\n{result.description}\n\n"
-    if not links:
-        return text
-    text += "---\n**Links**:\n"
-    if result.self_link is not None:
-        text += f"- [View in OpenProject]({result.self_link.href})\n"
-    if result.project_link is not None:
-        text += f"- [Project]({result.project_link.href})\n"
     return text
 
 
@@ -113,19 +110,17 @@ def _(result: NewsList) -> str:
 
 @render.register
 def _(result: NewsEntry) -> str:
-    return _entry(result, links=True)
+    return _entry(result)
 
 
 @render.register
 def _(result: CreatedNews) -> str:
-    return "✅ News entry created successfully!\n\n" + _entry(result, links=False)
+    return "✅ News entry created successfully!\n\n" + _entry(result)
 
 
 @render.register
 def _(result: UpdatedNews) -> str:
-    return f"✅ News entry #{result.id} updated successfully!\n\n" + _entry(
-        result, links=False
-    )
+    return f"✅ News entry #{result.id} updated successfully!\n\n" + _entry(result)
 
 
 @render.register

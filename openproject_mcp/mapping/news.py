@@ -1,10 +1,9 @@
 """News entries (``api.types.News``) as the news tools' results.
 
 Besides the payload's fields, each result gets hidden ones
-(``results/news.py``) that only the Markdown reads: the self, project and
-author links and createdAt as OpenProject sent them, whatever the hrefs: a
-workspace that is a program or portfolio (17+, ``/api/v3/programs/N``), an
-instance under a path prefix, an undisclosed project.
+(``results/news.py``) that only the Markdown reads: the project and author
+links and createdAt as OpenProject sent them, an undisclosed project's link
+included, whose title the text prints.
 """
 
 from collections.abc import Mapping
@@ -42,7 +41,6 @@ def _item_fields(news: News) -> dict[str, Any]:
         "project": ref_of_link(links.get("project")),
         "author": ref_of_link(links.get("author")),
         "created_at": timestamp_of(created_at),
-        "self_link": _sent_link(links, "self"),
         "project_link": _sent_link(links, "project"),
         "author_link": _sent_link(links, "author"),
         "created_at_text": created_at,

@@ -127,7 +127,7 @@ per pull request.
      shared pieces: `pagination_footer(page, noun, say_complete=True)`,
      `truncation_warning(page, noun, hint)`, `notices_block(notices)`; also
      `yes_no`, `display_value`. The footer says when a first page holds the
-     whole list (#368; its wording awaits agreement there) and gives an
+     whole list (#368, wording decided there) and gives an
      empty page past the end its total, so a renderer prints "none found"
      only where the footer is empty (an empty list read from offset 0) and
      the footer on any other empty page; `list_piece_findings`

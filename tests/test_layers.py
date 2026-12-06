@@ -1,7 +1,7 @@
 """The import rules of the output layers (ADR 0002, part 2). Network-free.
 
 - ``results`` is the contract: it imports nothing else from op-mcp, so a diff
-  there is a schema diff.
+  there is a schema diff, unless it touches only hidden fields (ADR 0004).
 - ``presentation`` renders results: it imports only ``results``.
 - ``mapping`` builds results from HAL: it imports only ``results``,
   ``api.types`` and ``compat``.

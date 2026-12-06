@@ -98,10 +98,13 @@ categories, listed in `openproject_mcp/tool_errors.py` and in
 schema rejected an argument, op-mcp found a value or a combination of values
 it can't use, or OpenProject refused the request as invalid (400 or 422).
 Changing the call can fix it. A fault of op-mcp, or a response from
-OpenProject that op-mcp can't handle (such as a value a result model can't
-hold, below), is "Internal error". Until 2.0.0 some of those faults read
-"Invalid input" (op-mcp reported every Python `ValueError` that way); 2.0.0
-reports them as "Internal error", a documented breaking change (#275).
+OpenProject that op-mcp can't handle, is "Internal error": such as a value a
+result model can't hold (below), or, from 2.0.0, a success answer that isn't
+a JSON object (an HTML page, a JSON array or a bare string) or a read's empty
+answer, whose message names `OPENPROJECT_URL` (#203; 1.x read those as an
+empty result). Until 2.0.0 some of those faults read "Invalid input"
+(op-mcp reported every Python `ValueError` that way); 2.0.0 reports them as
+"Internal error", a documented breaking change (#275).
 
 *Output schemas* ([ADR 0002](adr/0002-output-contract.md), D2): from 2.0.0
 on, a tool's output schema is part of the contract. Until then the schemas on

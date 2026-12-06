@@ -424,7 +424,8 @@ async def test_gateway_get_user_and_permissions(client, http, major):
 
 async def test_gateway_check_permissions_raises_a_failure(client, http):
     """GET /users/me fails like any other request (#203): a wrong key is an
-    AuthError, a page in place of the API an UnreadableAnswer."""
+    AuthError, a page in place of the API or an empty answer an
+    UnreadableAnswer."""
     http.get(f"{API}/users/me", status=401, payload={"_type": "Error", "message": "no"})
     with pytest.raises(AuthError):
         await client.check_permissions()
@@ -434,6 +435,9 @@ async def test_gateway_check_permissions_raises_a_failure(client, http):
         headers={"Content-Type": "text/html"},
     )
     with pytest.raises(UnreadableAnswer, match="OPENPROJECT_URL"):
+        await client.check_permissions()
+    http.get(f"{API}/users/me", status=200, body="")
+    with pytest.raises(UnreadableAnswer, match="is empty"):
         await client.check_permissions()
 
 

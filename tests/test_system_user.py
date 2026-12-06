@@ -44,10 +44,13 @@ async def test_check_permissions_without_a_login(tool_text):
     assert SYSTEM_USER_NOTE not in text
 
 
-async def test_check_permissions_with_no_answer(tool_text):
+async def test_check_permissions_with_an_empty_object(tool_text):
+    """A JSON object with nothing in it. An answer with no body at all is an
+    Internal error naming OPENPROJECT_URL (#203): see below."""
+
     class _Client:
         async def check_permissions(self):
-            return {}  # an answer with no body
+            return {}
 
     with pytest.raises(
         ToolError,
@@ -73,7 +76,7 @@ class _Root:
 @pytest.mark.parametrize(
     "client",
     [
-        _Root(me={}),  # an answer with no body
+        _Root(me={}),  # an empty JSON object
         _Root(error=RuntimeError("boom")),
         _Root(me=None),
     ],
@@ -94,11 +97,16 @@ async def client():
 
 @pytest.mark.parametrize(
     "me,warned",
-    [({"status": 200, "payload": SYSTEM}, True), ({"status": 401}, False)],
-    ids=["system-user", "users-me-fails"],
+    [
+        ({"status": 200, "payload": SYSTEM}, True),
+        ({"status": 401}, False),
+        ({"status": 200, "body": ""}, False),
+    ],
+    ids=["system-user", "users-me-fails", "users-me-empty"],
 )
 async def test_connection_over_http(tool_text, client, me, warned):
-    """One extra GET /users/me; a failed one leaves the answer as it was."""
+    """One extra GET /users/me; a failed one, or one with an empty answer
+    (an Internal error from #203), leaves the answer as it was."""
     with aioresponses() as http:
         http.get(API, payload=ROOT)
         http.get(f"{API}/users/me", **me)
@@ -120,12 +128,17 @@ async def test_connection_over_http(tool_text, client, me, warned):
             ["OPENPROJECT_URL", '"OpenProject address"'],
         ),
         (
+            {"status": 200, "body": ""},
+            "Internal error",
+            ["OPENPROJECT_URL", '"OpenProject address"', "is empty"],
+        ),
+        (
             {"status": 401, "payload": {"_type": "Error", "message": "no"}},
             "Access denied",
             ['"OpenProject API token"'],
         ),
     ],
-    ids=["sign-in-page", "wrong-key"],
+    ids=["sign-in-page", "empty", "wrong-key"],
 )
 async def test_check_permissions_reports_a_failure_with_its_category(
     tool_text, client, me, category, named

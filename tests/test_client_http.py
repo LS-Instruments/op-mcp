@@ -96,12 +96,49 @@ async def test_post_sends_json_body(client, http):
     assert kwargs["json"] == {"name": "X"}
 
 
-async def test_an_empty_body_is_an_empty_dict(client, http):
-    """A delete's 204 No Content, or any other success without a body."""
-    http.delete(f"{API}/news/1", status=204, body="")
-    http.post(f"{API}/news/2/ack", status=200, body="  \n")
-    assert await client._request("DELETE", "/news/1") == {}
-    assert await client._request("POST", "/news/2/ack") == {}
+@pytest.mark.parametrize("method", ["DELETE", "POST", "PATCH", "PUT"])
+@pytest.mark.parametrize("status,body", [(204, ""), (200, "  \n")])
+async def test_an_empty_body_to_a_write_is_an_empty_dict(
+    client, http, method, status, body
+):
+    """A delete's 204 No Content, or any other write's success without a
+    body: only a read must answer with JSON (#203)."""
+    http.add(f"{API}/news/1", method, status=status, body=body)
+    assert await client._request(method, "/news/1") == {}
+
+
+@pytest.mark.parametrize("status,body", [(200, ""), (204, ""), (200, "  \n")])
+async def test_an_empty_body_to_a_read_names_the_address(client, http, status, body):
+    """OpenProject answers every GET with a resource or a collection, so an
+    empty one is an error naming the setting, not ``{}``, an empty result
+    (#203, decided on the issue, comment 7463750055)."""
+    http.get(f"{API}/projects?filters=%5B%5D", status=status, body=body)
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client._request("GET", "/projects?filters=[]")
+    text = str(exc.value)
+    assert text.startswith(f"The answer to GET {API}/projects (HTTP {status}, ")
+    assert "is empty" in text
+    assert "OPENPROJECT_URL" in text
+    assert '"OpenProject address"' in text
+    assert "filters" not in text  # the address, not the query
+    assert "before retrying" not in text  # a read changed nothing
+
+
+@pytest.mark.parametrize(
+    "call,url",
+    [
+        ("test_connection", API),
+        ("get_api_spec", f"{API}/spec.json"),
+        ("check_permissions", f"{API}/users/me"),
+        ("get_statuses", f"{API}/statuses"),
+        ("get_users", f"{API}/users?offset=1&pageSize=100"),
+    ],
+)
+async def test_every_kind_of_read_refuses_an_empty_answer(client, http, call, url):
+    """The API root, the spec, a resource, a collection and a paged one."""
+    http.get(url, status=200, body="")
+    with pytest.raises(UnreadableAnswer, match="is empty"):
+        await getattr(client, call)()
 
 
 @pytest.mark.parametrize(
@@ -201,21 +238,46 @@ async def test_an_upload_answered_by_a_page_is_an_error(client, http):
         await client.upload_attachment(7, b"data", "notes.txt")
 
 
-async def test_an_answer_that_isnt_json_is_an_internal_error(client, http, tool_text):
+@pytest.mark.parametrize(
+    "body,content_type",
+    [("<html>Sign in</html>", "text/html"), ("", "application/json")],
+    ids=["page", "empty"],
+)
+async def test_an_answer_that_isnt_json_is_an_internal_error(
+    client, http, tool_text, body, content_type
+):
     """A response op-mcp can't handle is "Internal error" (docs/versioning.md,
-    *Error categories*), with the tool's context."""
+    *Error categories*), with the tool's context: a page, or an empty answer
+    to a read."""
     from fastmcp.exceptions import ToolError
 
     http.get(
         f"{API}/work_packages/42",
         status=200,
-        body="<html>Sign in</html>",
-        headers={"Content-Type": "text/html"},
+        body=body,
+        headers={"Content-Type": content_type},
     )
     with pytest.raises(ToolError) as exc:
         await tool_text("get_work_package", client, work_package_id=42)
     text = str(exc.value)
     assert text.startswith("Internal error: ")
+    assert "OPENPROJECT_URL" in text
+
+
+async def test_connection_with_an_empty_answer_names_the_address(
+    client, http, tool_text
+):
+    """test_connection used to read an empty API root as a successful
+    connection with no version; it is an Internal error naming the setting
+    (#203)."""
+    from fastmcp.exceptions import ToolError
+
+    http.get(API, status=200, body="")
+    with pytest.raises(ToolError) as exc:
+        await tool_text("test_connection", client)
+    text = str(exc.value)
+    assert text.startswith("Internal error: ")
+    assert "is empty" in text
     assert "OPENPROJECT_URL" in text
 
 
@@ -639,6 +701,14 @@ async def test_download_direct(client, http):
         "file_name": "report.pdf",
         "content_type": "application/pdf",
     }
+
+
+async def test_download_of_an_empty_file(client, http):
+    """A file's content isn't a JSON read: an empty one is downloaded as such."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", body=b"", status=200)
+    result = await client.download_attachment(5)
+    assert result["content"] == b""
 
 
 async def test_download_follows_redirect_without_credentials(client, http):

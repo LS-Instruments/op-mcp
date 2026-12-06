@@ -117,8 +117,9 @@ async def server_version(client: Any) -> str | None:
     """The server's OpenProject version (``coreVersion`` of the API root), once per client.
 
     Returns None when the server doesn't report it to this API key, or when
-    the address answers with something that isn't OpenProject's JSON (#203):
-    the address doesn't change while the client lives, so that is remembered.
+    the address answers with something that isn't OpenProject's JSON, or with
+    nothing (#203): the address doesn't change while the client lives, so
+    that is remembered.
     Any other failed request is not cached, so a later call can still succeed.
     """
     cache = _cache(client)
@@ -138,8 +139,8 @@ async def api_paths(client: Any) -> frozenset[str] | None:
 
     Works for non-admin keys, unlike the version. Returns None when the spec
     can't be read: a denial (4xx) or an answer that isn't JSON (a page in its
-    place, #203) is remembered, a transient failure (5xx, network) is not, so
-    a later call can retry.
+    place, or an empty answer, #203) is remembered, a transient failure (5xx,
+    network) is not, so a later call can retry.
     """
     cache = _cache(client)
     if "api_paths" in cache:

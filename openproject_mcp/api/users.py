@@ -47,7 +47,8 @@ class UsersGateway(Transport):
 
         A failed request raises, like every other call, so the tool reports
         it with its category (Access denied for a wrong key, Internal error
-        naming OPENPROJECT_URL for a page in place of the API, #203).
+        naming OPENPROJECT_URL for a page in place of the API or an empty
+        answer, #203).
 
         Returns:
             Dict: User information including permissions

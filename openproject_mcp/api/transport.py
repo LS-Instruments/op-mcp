@@ -250,17 +250,21 @@ class Transport:
     ) -> dict[str, Any]:
         """The JSON object a response holds.
 
-        An error status (>= 400) raises its OpenProjectAPIError. An empty body
-        is ``{}``: a delete's 204 No Content. Any other body must be a JSON
-        object, as every answer of OpenProject's API is; one that isn't, such
-        as an HTML sign-in or error page from an address that isn't
-        OpenProject's API, raises UnreadableAnswer instead of reading as an
-        empty result (#203).
+        An error status (>= 400) raises its OpenProjectAPIError. Any other
+        body must be a JSON object, as every answer of OpenProject's API is;
+        one that isn't, such as an HTML sign-in or error page from an address
+        that isn't OpenProject's API, raises UnreadableAnswer instead of
+        reading as an empty result (#203). An empty body is ``{}`` for a write
+        or a delete (a delete's 204 No Content), but UnreadableAnswer for a
+        GET: OpenProject answers every read with a resource or a collection
+        (#203, decided on the issue, comment 7463750055).
         """
         text = response.text
         if response.status >= 400:
             raise self._api_error(response.status, text, response.headers)
         if not text.strip():
+            if method.upper() == "GET":
+                raise self._unreadable_answer(response, method, url, empty=True)
             return {}
         try:
             response_json = json.loads(text)
@@ -273,17 +277,22 @@ class Transport:
 
     @staticmethod
     def _unreadable_answer(
-        response: _HTTPResponse, method: str, url: str
+        response: _HTTPResponse, method: str, url: str, *, empty: bool = False
     ) -> UnreadableAnswer:
-        """The error for a success answer that isn't a JSON object. A write
-        may have been applied all the same, so it says to check first."""
+        """The error for a success answer that isn't a JSON object, or
+        (``empty``) for a read's empty answer. A write may have been applied
+        all the same, so it says to check first."""
         content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
         kind = f"HTTP {response.status}, {content_type or 'no content type'}"
         # The address it went to, without a query (filters) or credentials.
         where = without_userinfo(urlunsplit(urlsplit(url)._replace(query="")))
+        what = (
+            "is empty, where OpenProject answers with JSON"
+            if empty
+            else "isn't OpenProject's JSON, as from a sign-in or error page"
+        )
         message = (
-            f"The answer to {method} {where} ({kind}) isn't "
-            "OpenProject's JSON, as from a sign-in or error page. Check "
+            f"The answer to {method} {where} ({kind}) {what}. Check "
             f"{_ADDRESS_SETTING}: it should be OpenProject's address, such as "
             "https://openproject.example.com."
         )

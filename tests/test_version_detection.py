@@ -257,17 +257,25 @@ async def test_spec_read_once_and_denial_remembered():
     assert client.spec_calls == 1
 
 
-async def test_a_page_in_place_of_the_api_is_read_once():
-    """An address that answers with an HTML page (#203) won't answer
-    differently on a retry: the version and the spec are asked for once per
-    client, and every fact read from the spec is unknown, as for a denial."""
-    page = "<!DOCTYPE html><html><title>Sign in</title></html>"
+@pytest.mark.parametrize(
+    "page,content_type",
+    [
+        ("<!DOCTYPE html><html><title>Sign in</title></html>", "text/html"),
+        ("", "application/json"),
+    ],
+    ids=["page", "empty"],
+)
+async def test_a_page_in_place_of_the_api_is_read_once(page, content_type):
+    """An address that answers with an HTML page, or with nothing (#203),
+    won't answer differently on a retry: the version and the spec are asked
+    for once per client, and every fact read from the spec is unknown, as for
+    a denial."""
     with aioresponses() as http:
         for path in ("", "/spec.json"):
             http.get(
                 f"https://op.test/api/v3{path}",
                 body=page,
-                headers={"Content-Type": "text/html"},
+                headers={"Content-Type": content_type},
                 repeat=True,
             )
         async with OpenProjectClient("https://op.test", "key") as client:

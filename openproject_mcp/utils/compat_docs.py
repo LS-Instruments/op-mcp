@@ -87,8 +87,11 @@ NOTES = {
     "add_work_package_comment": (
         f"`internal=true` needs OpenProject {_INTERNAL_COMMENTS}+: older "
         "versions would post the comment publicly, so it fails as unavailable "
-        "there. From then on OpenProject refuses it without its Enterprise "
-        "plan, and on recent versions where the project has internal comments "
+        "there when op-mcp can read the server's version (admin keys) or API "
+        "spec; otherwise the comment is posted and the answer warns that it "
+        "is public. From then on OpenProject refuses it without its "
+        "Enterprise plan or the permission to add internal comments in the "
+        "project, and from 17.1 on where the project has internal comments "
         "switched off."
     ),
     "list_time_entries": (

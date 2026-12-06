@@ -362,3 +362,6 @@ async def test_a_denied_spec_is_unknown_and_remembered(client, http):
 def test_the_compatibility_page_says_where_internal_comments_fail():
     note = compat_docs.NOTES["add_work_package_comment"]
     assert "`internal=true` needs OpenProject 16.1+" in note
+    # Where the version and spec can't be read, it says what happens instead.
+    assert "the answer warns that it is public" in note
+    assert "the permission to add internal comments" in note

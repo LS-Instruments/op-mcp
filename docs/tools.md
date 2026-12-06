@@ -162,7 +162,7 @@ a note for the team.
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package to comment on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 | `comment` | string | yes |  |  | Comment text (markdown) |
-| `internal` | boolean | no | `False` |  | Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). The call fails, and nothing is posted, where internal comments can't be stored: on OpenProject before 16.1, and where OpenProject refuses them (they need its Enterprise plan and, on recent versions, enabling in the project) |
+| `internal` | boolean | no | `False` |  | Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). The call fails, and nothing is posted, where op-mcp can tell OpenProject is older than 16.1, which would store it publicly (from its version or API spec; if neither can be read, the comment is posted and the answer says if it was stored publicly), and where OpenProject refuses it (it needs its Enterprise plan, the permission to add internal comments in the project and, from 17.1, internal comments enabled in the project) |
 
 ### `create_work_package`
 

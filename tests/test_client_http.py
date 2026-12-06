@@ -16,7 +16,7 @@ import aiohttp
 import pytest
 from aioresponses import aioresponses
 
-from openproject_mcp.api.transport import without_userinfo_in
+from openproject_mcp.api.transport import NOT_FOUND_HINT, without_userinfo_in
 from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
 from openproject_mcp.version import __version__
 
@@ -124,10 +124,24 @@ async def test_not_found_hint_asks_for_the_id_not_a_url(client, http, tool_text)
         await tool_text("get_work_package", client, work_package_id=42)
     text = str(exc.value)
     assert text.startswith("Not found: ")
-    assert text.endswith(
-        "Resource not found. Check the ID, and that this account can see it."
+    assert "Resource not found. Check the ID, and that this account can see it." in (
+        text
     )
-    assert "URL" not in text
+    # The address is named only as the setting to check, never asked for.
+    assert "URL" not in text.replace("OPENPROJECT_URL", "")
+
+
+async def test_not_found_hint_names_the_address_in_one_sentence(client, http):
+    """A 404 from every call may mean OPENPROJECT_URL holds another page's
+    path, one of the five isn't cut at (#203, decided on the issue)."""
+    http.get(f"{API}/work_packages/1", status=404, body="<html>Not found</html>")
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client._request("GET", "/work_packages/1")
+    hint = str(exc.value).split("\n\n", 1)[1]
+    assert hint == NOT_FOUND_HINT
+    _, second = hint.split("can see it. ")
+    assert second.count(". ") == 0 and second.endswith(".")
+    assert "OPENPROJECT_URL" in second and '"OpenProject address"' in second
 
 
 async def test_network_errors_are_reported_with_url(client, http):

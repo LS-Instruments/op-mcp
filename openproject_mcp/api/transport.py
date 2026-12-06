@@ -83,6 +83,19 @@ AUTHENTICATION_FAILED_HINT = (
     'Claude Desktop, its "OpenProject API token" in the extension\'s settings.'
 )
 MISSING_PERMISSION_HINT = "Access denied. The user lacks required permissions."
+# OPENPROJECT_URL as the setting and the extension's field (ADR 0007, Q11), for
+# the hints that suspect the address: it is cut at five page paths only
+# (settings.OPENPROJECT_PAGE_PATHS), so it can still hold another page's path
+# (#203, decided on the issue, comment 7462552971).
+_ADDRESS_SETTING = (
+    'OPENPROJECT_URL (for the op-mcp extension in Claude Desktop, its "OpenProject '
+    'address")'
+)
+NOT_FOUND_HINT = (
+    "Resource not found. Check the ID, and that this account can see it. If "
+    f"every call answers this way, check {_ADDRESS_SETTING}: it may hold a page's "
+    "path after OpenProject's address."
+)
 
 _AUTH_PARAM = re.compile(r'([A-Za-z_][\w-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,"]+))')
 _MAX_SERVER_TEXT = 200  # characters of a server-supplied description to quote
@@ -409,7 +422,7 @@ class Transport:
         error_hints = {
             401: AUTHENTICATION_FAILED_HINT,
             403: MISSING_PERMISSION_HINT,
-            404: "Resource not found. Check the ID, and that this account can see it.",
+            404: NOT_FOUND_HINT,
             407: "Proxy authentication required.",
             409: "Conflict: the resource was changed by someone else in the "
             "meantime (stale lockVersion). Re-read it and retry.",

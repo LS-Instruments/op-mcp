@@ -40,9 +40,17 @@ The checks (ADR 0006, Q6):
   gives, which the recordings tie to the response.
 - ``ellipsis_findings``: "..." follows only a value that was shortened,
   also written after a space or an opening bracket (" ...", " (...)").
+
+In a list, whitespace is layout (maintainers' decision of 2026-12-06 on
+#419): for a list result (``is_list``) both sample checks compare a string
+value with its whitespace collapsed (``" ".join(value.split())``), so a list
+may print a value's lines joined with spaces, as Q2 lets it give a timestamp
+as its date. A detail and a confirmation are compared exactly: they print a
+value as OpenProject sent it.
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
-  footer's statement of a complete list included.
+  footer's statement of a complete list included, and a list that says so
+  names a total of 1 in the singular (#418).
 - ``shared_piece_findings``: what the shared pieces leave unsaid; their own
   hand-written tests are in ``tests/test_parity.py``.
 - ``description_findings`` (Q9): tool and parameter descriptions, the server
@@ -96,7 +104,16 @@ RAISES = "raises"  # a change valid for the leaf's type made the tool fail
 ABRIDGED = "abridged"  # shortened in the text, which says so ("...")
 UNLABELLED = "not labelled as an ID"  # an ID the text doesn't call one
 FALSE_ELLIPSIS = "ellipsis after a whole value"  # "..." after an uncut value
-EFFECTS = (NOT_IN_TEXT, NOT_IN_JSON, RAISES, ABRIDGED, UNLABELLED, FALSE_ELLIPSIS)
+PLURAL_FOR_ONE = "plural for a total of 1"  # "1 news entries" (#418)
+EFFECTS = (
+    NOT_IN_TEXT,
+    NOT_IN_JSON,
+    RAISES,
+    ABRIDGED,
+    UNLABELLED,
+    FALSE_ELLIPSIS,
+    PLURAL_FOR_ONE,
+)
 
 
 @dataclass(frozen=True)
@@ -552,6 +569,13 @@ def _labelled(text: str, value: int) -> bool:
     return re.search(rf"(?:#|/|\bID\b\W{{0,4}}){value}\b", text) is not None
 
 
+def layout(value: str) -> str:
+    """``value`` with its whitespace collapsed, as a list is compared: in a
+    list, whitespace is layout (maintainers' decision of 2026-12-06 on
+    #419)."""
+    return " ".join(value.split())
+
+
 def _abridged(text: str, value: str) -> bool:
     """Whether the text shows ``value`` shortened, with an ellipsis after it."""
     return any(
@@ -571,12 +595,18 @@ def sample_findings(
     which a list may give alone), a number in digits. An ``id`` must read as
     one. ``page`` is left to ``list_piece_findings`` and the shared pieces'
     tests, booleans to the differential check. A number below 100 is not
-    distinctive enough to be found by value: the sample must change it."""
+    distinctive enough to be found by value: the sample must change it.
+
+    In a list, a string and the text are compared with their whitespace
+    collapsed (``layout``), so a list may join a value's lines, and a value
+    of whitespace only may print nothing; a detail or a confirmation must
+    print the value exactly (#419)."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
             continue
-        text = render(sample)
+        listed = is_list(type(sample))
+        text = layout(render(sample)) if listed else render(sample)
         for path, value in leaves(sample.model_dump(mode="json")):
             where = pattern(path)
             if where == "page" or where.startswith("page.") or value is None:
@@ -593,14 +623,16 @@ def sample_findings(
             elif ISO_TIME.match(value):
                 spelled = value[:10]
             else:
-                spelled = value
+                spelled = layout(value) if listed else value
             evidence = f"sample {type(sample).__name__}: {where} = {value!r}"
             if spelled in text:
                 if path[-1] == "id" and not _labelled(text, int(value)):
                     effect = UNLABELLED
                 else:
                     continue
-            elif isinstance(value, str) and _abridged(text, value):
+            elif isinstance(value, str) and _abridged(
+                text, layout(value) if listed else value
+            ):
                 effect = ABRIDGED
             else:
                 effect = NOT_IN_TEXT
@@ -633,16 +665,23 @@ def ellipsis_findings(
     text shows whole, followed by an ellipsis (also after a space or an
     opening bracket: " ...", " (...)"), says it was cut when it wasn't.
     Every string of the samples counts, hidden ones too, since the text may
-    print those (a link's title)."""
+    print those (a link's title). In a list a value's words may be parted by
+    any whitespace, its lines joined or not (#419); an ellipsis on the next
+    line still doesn't count."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
             continue
+        listed = is_list(type(sample))
         text = render(sample)
         for path, value in _strings(sample):
-            if len(value) < 4:
+            if len(layout(value) if listed else value) < 4:
                 continue
-            if re.search(re.escape(value) + _AFTER, text):
+            if listed:
+                whole = r"\s+".join(map(re.escape, value.split()))
+            else:
+                whole = re.escape(value)
+            if re.search(whole + _AFTER, text):
                 for scope in scopes:
                     findings.add(
                         (scope, pattern(path), FALSE_ELLIPSIS),
@@ -664,6 +703,24 @@ def _parts(piece: str) -> list[str]:
     return [part.strip() for part in piece.split(_NOUN) if part.strip()]
 
 
+# The footers of a list of one, found missing as the fact they state.
+_OF_ONE = {
+    "complete list of one": "complete list",
+    "past the end of one": "past the end",
+}
+
+
+def _noun_in(text: str, parts: list[str]) -> str | None:
+    """The noun a renderer wrote between a footer's first two parts ("news
+    entries" in "... of 3 news entries total ..."); None if the text lacks
+    them."""
+    if len(parts) < 2 or (start := text.find(parts[0])) < 0:
+        return None
+    start += len(parts[0])
+    end = text.find(parts[1], start)
+    return None if end < 0 else text[start:end].strip()
+
+
 def list_piece_findings(
     findings: Findings,
     models: Iterable[type[ResultModel]],
@@ -678,7 +735,10 @@ def list_piece_findings(
     "complete list"), and as an empty page past the end, which must still
     give the total ("past the end"); the text must hold what
     ``notices_block``, ``truncation_warning`` and ``pagination_footer``
-    write for them (apart from the list's noun)."""
+    write for them (apart from the list's noun). The same two footers are
+    asked of a list of one, as the same facts, and a list that says it is
+    complete must name a total of 1 with its singular noun, not with the
+    noun it gives a longer list (#418: ``singular``)."""
     samples = list(samples)
     for model in models:
         if not is_list(model):
@@ -722,6 +782,23 @@ def list_piece_findings(
             next_offset=None,
             truncated=False,
         )
+        one = Page(
+            offset=0,
+            count=1,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        )
+        past_one = Page(
+            offset=41,
+            count=0,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        )
+        first = sample.items[:1]  # type: ignore[attr-defined]
         cases: list[tuple[str, dict[str, Any], list[str]]] = [
             (
                 "notices[].message",
@@ -748,15 +825,48 @@ def list_piece_findings(
                 {"items": [], "page": past, "notices": []},
                 _parts(pagination_footer(past, _NOUN)),
             ),
+            (
+                "complete list of one",
+                {"items": first, "page": one, "notices": []},
+                _parts(
+                    pagination_footer(one, _NOUN, say_complete=True, singular=_NOUN)
+                ),
+            ),
+            (
+                "past the end of one",
+                {"items": [], "page": past_one, "notices": []},
+                _parts(
+                    pagination_footer(
+                        past_one, _NOUN, say_complete=True, singular=_NOUN
+                    )
+                ),
+            ),
         ]
+        scopes = tools.get(model) or [model.__name__]
+        nouns: dict[str, str | None] = {}
+        said: set[str] = set()
         for where, update, parts in cases:
             text = render(sample.model_copy(update=update))
+            nouns[where] = _noun_in(text, parts)
             missing = [part for part in parts if part not in text]
-            for scope in tools.get(model) or [model.__name__]:
+            if not missing:
+                said.add(where)
+            for scope in scopes:
                 if missing:
+                    # A list of one is a case of the same fact.
                     findings.add(
-                        (scope, where, NOT_IN_TEXT),
-                        f"{model.__name__}'s renderer lacks {missing!r}",
+                        (scope, _OF_ONE.get(where, where), NOT_IN_TEXT),
+                        f"{model.__name__}'s renderer lacks {missing!r} ({where})",
+                    )
+        # A list that says it is complete (say_complete) gives its singular:
+        # not the noun of a total of 41 or more.
+        plural = nouns["page.next_offset"]
+        for where in ("complete list of one", "past the end of one"):
+            if "complete list" in said and plural and nouns[where] == plural:
+                for scope in scopes:
+                    findings.add(
+                        (scope, where, PLURAL_FOR_ONE),
+                        f"{model.__name__}'s renderer says '1 {plural}'",
                     )
 
 

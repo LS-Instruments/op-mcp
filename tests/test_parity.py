@@ -20,6 +20,7 @@ from parity import (
     KIND_EFFECTS,
     NOT_IN_JSON,
     NOT_IN_TEXT,
+    PLURAL_FOR_ONE,
     RAISES,
     UNLABELLED,
     Exempt,
@@ -34,6 +35,7 @@ from parity import (
     description_texts,
     differential,
     ellipsis_findings,
+    layout,
     list_piece_findings,
     pattern,
     published_fields,
@@ -50,7 +52,7 @@ from parity_lists import (
 )
 from pydantic import Field
 from result_cases import FIXTURES, RESULT_CASES, VERSIONS, ResultCase, tools_by_name
-from result_samples import SAMPLES, result_models
+from result_samples import SAMPLES, SPACED_NEWS, result_models
 from test_tool_contract import PENDING, _release
 
 from openproject_mcp.mapping import page_of_fetch_all
@@ -63,6 +65,7 @@ from openproject_mcp.presentation import (
 )
 from openproject_mcp.registry import Area
 from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.results.news import NewsEntry
 from openproject_mcp.server import mcp
 from openproject_mcp.version import __version__
 
@@ -631,7 +634,7 @@ def _(result: _QuietList) -> str:
     return (
         truncation_warning(result.page, "probes")
         + text
-        + pagination_footer(result.page, "probes", say_complete=True)
+        + pagination_footer(result.page, "probes", say_complete=True, singular="probe")
         + notices_block(result.notices)
     )
 
@@ -658,6 +661,48 @@ def test_an_empty_page_past_the_end_must_give_the_total():
     findings = Findings()
     list_piece_findings(findings, [_QuietList], [quiet], {_QuietList: ["list_quiet"]})
     assert findings.keys() == {("list_quiet", "past the end", NOT_IN_TEXT)}
+
+
+class _PluralList(ResultModel):
+    """A probe list that says it is complete, but names one probe "probes"."""
+
+    items: list[_Probe] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+
+
+@render.register
+def _(result: _PluralList) -> str:
+    footer = pagination_footer(result.page, "probes", say_complete=True)
+    if not result.items:
+        return ("Nothing on this page.\n" if footer else "Nothing found.") + footer
+    text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
+    return (
+        truncation_warning(result.page, "probes")
+        + text
+        + footer
+        + notices_block(result.notices)
+    )
+
+
+def test_a_list_that_says_it_is_complete_names_one_in_the_singular():
+    """A list that turns on say_complete gives its singular too, or a list of
+    one ends with "of 1 probes total" (#418)."""
+    probe = _Probe(
+        id=7301, name="Seven", owner_id=7302, kind="alpha", self_href="/p/7301"
+    )
+    page = Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    )
+    plural = _PluralList(items=[probe], page=page, notices=[])
+    findings = Findings()
+    list_piece_findings(findings, [_PluralList], [plural], {_PluralList: ["list_pl"]})
+    assert findings.keys() == {
+        ("list_pl", "complete list of one", PLURAL_FOR_ONE),
+        ("list_pl", "past the end of one", PLURAL_FOR_ONE),
+    }
+    # With its singular it passes: _QuietList's renderer, above, gives it,
+    # and its only finding is its empty page.
 
 
 class _Short(ResultModel):
@@ -727,6 +772,122 @@ def test_a_sample_number_must_be_distinctive():
     probe = _Probe(id=7, name="Seven", owner_id=None, kind="alpha", self_href="")
     with pytest.raises(ValueError, match="distinctive"):
         sample_findings(Findings(), [probe], {_Probe: ["get_probe"]})
+
+
+# In a list, whitespace is layout (maintainers' decision of 2026-12-06 on
+# #419): a list may print a value's lines joined with spaces; a detail and a
+# confirmation print it exactly.
+SPACED = "Two lines:\nthe second\twith a tab"
+
+
+class _Joined(ResultModel):
+    """A detail whose text joins its name's lines."""
+
+    name: str = Field(description="Name.")
+
+
+@render.register
+def _(result: _Joined) -> str:
+    return f"Name: {layout(result.name)}\n"
+
+
+class _SpacedList(ResultModel):
+    """A list that prints its names joined or as they are, then ``style``."""
+
+    items: list[_Named] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+    joined: bool = Field(exclude=True, description="Join the lines. Not sent.")
+    style: str = Field(exclude=True, description="After a name. Not sent.")
+
+
+@render.register
+def _(result: _SpacedList) -> str:
+    return "".join(
+        f"- {layout(item.name) if result.joined else item.name}{result.style}"
+        f" (ID: {item.id})\n"
+        for item in result.items
+    ) + pagination_footer(result.page, "names", say_complete=True)
+
+
+def _spaced_list(name: str, *, joined: bool, style: str = "") -> _SpacedList:
+    page = Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    )
+    return _SpacedList(
+        items=[_Named(id=7331, name=name)],
+        page=page,
+        notices=[],
+        joined=joined,
+        style=style,
+    )
+
+
+@pytest.mark.parametrize("joined", [True, False], ids=["joined", "as sent"])
+def test_in_a_list_whitespace_is_layout(joined):
+    """A list may join a value's lines, or print them; a value of
+    whitespace only may print nothing (#419)."""
+    tools = {_SpacedList: ["list_spaced"]}
+    for name in (SPACED, " \n\t "):
+        findings = Findings()
+        sample_findings(findings, [_spaced_list(name, joined=joined)], tools)
+        ellipsis_findings(findings, [_spaced_list(name, joined=joined)], tools)
+        assert findings.keys() == set(), name
+
+
+def test_a_detail_that_joins_a_value_s_lines_leaves_the_value_out():
+    """A detail is compared exactly: joined, the value is not in its text
+    (#419)."""
+    findings = Findings()
+    sample_findings(findings, [_Joined(name=SPACED)], {_Joined: ["get_joined"]})
+    assert findings.keys() == {("get_joined", "name", NOT_IN_TEXT)}
+
+
+class _JoinedNews(NewsEntry):
+    """A news entry whose text joins the summary's lines, as a list does."""
+
+
+@render.register
+def _(result: _JoinedNews) -> str:
+    fields = {name: getattr(result, name) for name in NewsEntry.model_fields}
+    entry = NewsEntry.model_construct(**{**fields, "summary": layout(result.summary)})
+    return render(entry)
+
+
+def test_get_news_must_print_a_multi_line_summary_exactly():
+    """get_news prints the summary as OpenProject sent it: a renderer that
+    joined its lines, as list_news does, is a finding (#419)."""
+    summary = SPACED_NEWS.summary
+    assert summary is not None
+    assert "\r\n" in summary and "\t" in summary
+    assert "\r" in summary.replace("\r\n", "")
+    assert summary != summary.strip()
+    tools = {NewsEntry: ["get_news"], _JoinedNews: ["get_news"]}
+    findings = Findings()
+    sample_findings(findings, [SPACED_NEWS], tools)
+    assert findings.keys() == set()
+    joined = _JoinedNews(
+        **SPACED_NEWS.model_dump(),
+        project_link=SPACED_NEWS.project_link,
+        author_link=SPACED_NEWS.author_link,
+        created_at_text=SPACED_NEWS.created_at_text,
+    )
+    sample_findings(findings, [joined], tools)
+    assert findings.keys() == {("get_news", "summary", NOT_IN_TEXT)}
+
+
+@pytest.mark.parametrize(
+    ("style", "false"), [("...", True), (" (...)", True), ("\n...", False)]
+)
+def test_in_a_list_an_ellipsis_after_a_joined_value_is_found(style, false):
+    """A list that joins a whole value's lines and puts "..." after it says
+    it was cut when it wasn't; an ellipsis on the next line doesn't (#419)."""
+    for joined in (True, False):
+        findings = Findings()
+        sample = _spaced_list(SPACED, joined=joined, style=style)
+        ellipsis_findings(findings, [sample], {_SpacedList: ["list_spaced"]})
+        found = ("list_spaced", "items[].name", FALSE_ELLIPSIS) in findings
+        assert found is false, joined
 
 
 # --- the shared pieces state each fact of a page and of the notices ------------------------
@@ -827,6 +988,54 @@ def test_the_footer_says_a_list_is_complete_when_asked():
         assert pagination_footer(page, "entries", say_complete=True) == (
             pagination_footer(page, "entries")
         ), name
+
+
+ONE = {
+    "complete": Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    ),
+    "past the end": Page(
+        offset=5, count=0, total=1, total_exact=True, next_offset=None, truncated=False
+    ),
+    "a lower bound": Page(
+        offset=0, count=1, total=1, total_exact=False, next_offset=1, truncated=False
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("complete", "Showing 1-1 of 1 entry total: the whole list\n"),
+        ("past the end", "offset 5 is past the end (1 entry total)\n"),
+        (
+            "a lower bound",
+            "Showing 1-1 of at least 1 entry\n   Use `offset=1` to see the next page\n",
+        ),
+    ],
+)
+def test_the_footer_names_a_total_of_1_in_the_singular(name, expected):
+    """With say_complete, the singular names a total of 1, in every footer
+    line that gives it (#418)."""
+    footer = pagination_footer(
+        ONE[name], "entries", say_complete=True, singular="entry"
+    )
+    assert footer == f"\n📄 **Pagination**: {expected}"
+
+
+def test_the_singular_changes_nothing_else():
+    """Without say_complete it is ignored, so an area not yet converted
+    stays byte-identical (ADR 0006, Q7 (b1)); and it names only a total of
+    1."""
+    for page in (*ONE.values(), *PAGES.values(), COMPLETE):
+        assert pagination_footer(page, "entries", singular="entry") == (
+            pagination_footer(page, "entries")
+        )
+    for name, page in (*PAGES.items(), ("complete", COMPLETE)):
+        assert pagination_footer(
+            page, "entries", say_complete=True, singular="entry"
+        ) == pagination_footer(page, "entries", say_complete=True), name
+    assert "1 entries" in pagination_footer(ONE["past the end"], "entries")
 
 
 @pytest.mark.parametrize(

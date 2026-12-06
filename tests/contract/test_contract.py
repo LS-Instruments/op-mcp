@@ -724,9 +724,9 @@ def test_the_news_text_of_real_responses_states_every_fact(version):
             f"   📅 Created: {element['createdAt'][:10]}\n"
         )
         assert entry in listed, (entry, listed)
+    noun = "news entry" if len(elements) == 1 else "news entries"
     assert listed.endswith(
-        f"Showing 1-{len(elements)} of {len(elements)} news entries total: "
-        "the whole list\n"
+        f"Showing 1-{len(elements)} of {len(elements)} {noun} total: the whole list\n"
     )
 
 

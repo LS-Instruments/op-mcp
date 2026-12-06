@@ -360,11 +360,7 @@ async def test_delete(use, call):
     assert "#12" in text
 
 
-# NOTE: fails against the #139 production change. delete_work_package_relation
-# raises the "Failed to delete relation #12" ToolError inside its try block, and
-# its `except Exception` wraps it a second time, so the client gets
-# "OpenProject error: Failed to delete relation: OpenProject error: Failed to
-# delete relation #12". Left failing on purpose; production must not double-wrap.
+# The refused delete is reported once, not wrapped a second time.
 async def test_delete_refused(use, call):
     fake = use(response=False)
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
@@ -376,10 +372,6 @@ async def test_delete_refused(use, call):
 # --- errors ------------------------------------------------------------------------
 
 
-# NOTE: the delete case fails against the #139 production change: the `except`
-# of delete_work_package_relation always uses the "OpenProject error" category
-# instead of tool_error(), so a 404 from OpenProject is not reported as
-# "Not found" like the other relation tools do. Left failing on purpose.
 @pytest.mark.parametrize(
     "tool,arguments,message",
     [

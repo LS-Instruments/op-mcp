@@ -179,11 +179,7 @@ async def test_delete(tool_text):
     assert fake.calls == [("delete", 7)]
 
 
-# NOTE: fails against the #139 production change. delete_time_entry raises the
-# "Failed to delete time entry #7" ToolError inside its try block, and its
-# `except Exception` wraps it a second time, so the client gets
-# "OpenProject error: Failed to delete time entry: OpenProject error: Failed to
-# delete time entry #7". Left failing on purpose; production must not double-wrap.
+# The refused delete is reported once, not wrapped a second time.
 async def test_delete_refused(tool_text):
     fake = _Client(delete_ok=False)
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
@@ -192,11 +188,6 @@ async def test_delete_refused(tool_text):
     assert fake.calls == [("delete", 7)]
 
 
-# NOTE: the delete_time_entry case fails against the #139 production change:
-# its `except` always uses the "OpenProject error" category instead of
-# tool_error(), so a 422 (or a 404/403) from OpenProject is not reported as
-# "Invalid input" ("Not found", "Access denied") like every other tool does.
-# Left failing on purpose.
 @pytest.mark.parametrize(
     "tool, arguments, prefix",
     [

@@ -215,12 +215,24 @@ def no_files_dir(monkeypatch):
             {"attachment_id": 1, "save_path": "/tmp/a\ud800b"},
             "the path can't be encoded as a file name",
         ),
+        (
+            "get_project",
+            {"project_id": "1" * 5000},
+            "invalid project ID: 11111111111111111111... has 5000 digits",
+        ),
+        (
+            "get_project",
+            {"project_id": "a\ud800b"},
+            "invalid project ID or identifier",
+        ),
     ],
     ids=[
         "percentage-range",
         "upload-nul-path",
         "download-nul-path",
         "download-surrogate-path",
+        "project-id-too-many-digits",
+        "project-id-surrogate",
     ],
 )
 async def test_values_op_mcp_checks_are_invalid_input(
@@ -260,4 +272,33 @@ async def test_an_upload_file_name_aiohttp_refuses_is_invalid_input(
     )
     assert result.is_error
     assert result.content[0].text.startswith("Invalid input: file name "), result
+    assert _faults(fastmcp_records) == []
+
+
+class _Projects:
+    """An OpenProject client that has no project of any ID or identifier."""
+
+    def __init__(self):
+        self.asked: list[int | str] = []
+
+    async def aclose(self) -> None:
+        pass
+
+    async def get_project(self, project_id):
+        self.asked.append(project_id)
+        raise OpenProjectAPIError(404, "The requested resource could not be found.")
+
+
+@pytest.mark.parametrize("project_id", ["²", "①", "1²"])
+async def test_a_project_id_of_non_ascii_digits_is_an_identifier(
+    call_tool, fastmcp_records, project_id
+):
+    """str.isdigit() is true for '²', which int() refuses with a ValueError
+    ("Internal error"): it is looked up as an identifier, as any other
+    string is, and OpenProject has no such project (#275)."""
+    fake = _Projects()
+    result = await call_tool("get_project", {"project_id": project_id}, fake)
+    assert result.is_error
+    assert result.content[0].text.startswith("Not found: "), result
+    assert fake.asked == [project_id]
     assert _faults(fastmcp_records) == []

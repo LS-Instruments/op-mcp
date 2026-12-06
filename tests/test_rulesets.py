@@ -93,8 +93,11 @@ def test_the_extension_job_is_required_through_its_result_job():
     built from changed (#203; decided on the issue, comment 7462552971), so
     "Claude Desktop extension result" is the required check, not the job."""
     ci = _workflow(ROOT / ".github" / "workflows" / "ci.yml")
-    assert ci["jobs"]["bundle"]["name"] not in REQUIRED
-    assert "if" in ci["jobs"]["bundle"]
+    jobs = ci["jobs"]
+    assert jobs["bundle"]["name"] not in REQUIRED
+    assert jobs["bundle-changes"]["uses"] == "$/.github/workflows/changes.yml"
+    assert jobs["bundle"]["needs"] == "bundle-changes"
+    assert jobs["bundle"]["if"] == "needs.bundle-changes.outputs.run == 'true'"
     assert "Claude Desktop extension result" in REQUIRED
     path, _, job = _jobs_named("Claude Desktop extension result")[0]
     assert path.name == "ci.yml"

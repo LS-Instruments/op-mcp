@@ -25,7 +25,7 @@ validation errors; use ``.get_secret_value()`` where the value is really
 needed.
 """
 
-import os
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, NamedTuple
@@ -39,6 +39,7 @@ from pydantic_settings import (
     NoDecode,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
+    SettingsError,
 )
 
 
@@ -180,8 +181,11 @@ class ServerSettings(_Base):
 
     @field_validator("log_level")
     @classmethod
-    def _upper_level(cls, value: str) -> str:
-        return value.strip().upper() or "INFO"
+    def _known_level(cls, value: str) -> str:
+        level = value.strip().upper() or "INFO"
+        if level not in logging.getLevelNamesMapping():
+            raise ValueError("must be one of DEBUG, INFO, WARNING, ERROR, CRITICAL")
+        return level
 
     @field_validator("mcp_api_keys", mode="before")
     @classmethod
@@ -267,6 +271,15 @@ def _problems(exc: ValidationError) -> list[str]:
     return problems
 
 
+def _invalid(problems: list[str]) -> ConfigurationError:
+    return ConfigurationError(
+        "invalid settings: "
+        + ", ".join(problems)
+        + ". Set them as environment variables or in the settings file "
+        "(op-mcp --env-file, otherwise .env in the current directory)."
+    )
+
+
 def load_settings[S: BaseSettings](
     model: type[S],
     *,
@@ -275,16 +288,57 @@ def load_settings[S: BaseSettings](
 ) -> S:
     """Read ``model`` from the environment and ``env_file`` (None: no file),
     with ``overrides`` winning over both. A validation error becomes one
-    readable ConfigurationError that names each variable, never its value."""
+    readable ConfigurationError that names each variable, never its value;
+    so does a settings file that can't be read."""
     try:
         return model(_env_file=env_file, **overrides)
     except ValidationError as exc:
+        raise _invalid(_problems(exc)) from None
+    except UnicodeDecodeError:
         raise ConfigurationError(
-            "OpenProject MCP server is not configured: "
-            + ", ".join(_problems(exc))
-            + ". Set them as environment variables or in a .env file in the current "
-            "directory (or pass op-mcp --env-file)."
+            f"the settings file {env_file} is not UTF-8 text"
         ) from None
+    except (OSError, SettingsError) as exc:
+        reason = exc.strerror if isinstance(exc, OSError) else "can't be parsed"
+        raise ConfigurationError(
+            f"the settings file {env_file} can't be read: {reason}"
+        ) from None
+
+
+DEFAULT_HTTP_HOST = "0.0.0.0"
+DEFAULT_HTTP_PORT = 8000
+
+
+def http_address(
+    settings: ServerSettings, host: str | None = None, port: int | None = None
+) -> tuple[str, int]:
+    """Where ``--transport http`` listens: ``--host``/``--port`` if given
+    (None: not given), else MCP_HTTP_HOST/MCP_HTTP_PORT, else the defaults.
+    An empty host means every interface, IPv4 and IPv6; port 0 any free
+    port."""
+    if host is None:
+        host = settings.mcp_http_host
+    if host is None:
+        host = DEFAULT_HTTP_HOST
+    if port is not None:
+        return host, _port(port, "--port")
+    variable = (settings.mcp_http_port or "").strip()
+    if not variable:
+        return host, DEFAULT_HTTP_PORT
+    try:
+        number = int(variable)
+    except ValueError:
+        raise _invalid([f"MCP_HTTP_PORT ({_PORT_RANGE})"]) from None
+    return host, _port(number, "MCP_HTTP_PORT")
+
+
+_PORT_RANGE = "must be a whole number from 0 to 65535; 0 picks a free port"
+
+
+def _port(number: int, name: str) -> int:
+    if not 0 <= number <= 65535:
+        raise _invalid([f"{name} ({_PORT_RANGE})"])
+    return number
 
 
 @lru_cache(maxsize=1)
@@ -317,9 +371,3 @@ def copy_env_file_in_use_into_environ() -> None:
     for the server object served by something other than op-mcp."""
     if _env_file is not None and _env_file.is_file():
         load_dotenv(_env_file, override=False)
-
-
-def log_level_from_environ() -> str:
-    """LOG_LEVEL as the environment has it, unchecked: the server module
-    configures logging with it at import."""
-    return os.getenv("LOG_LEVEL", "INFO")

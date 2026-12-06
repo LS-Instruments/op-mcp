@@ -105,13 +105,13 @@ OPENPROJECT_API_KEY=your-api-key-here
 | `OPENPROJECT_URL` | Yes | Your OpenProject instance URL | `https://mycompany.openproject.com` |
 | `OPENPROJECT_API_KEY` | Yes | API key from your OpenProject user profile | `8169846b42461e6e...` |
 | `OPENPROJECT_PROXY` | No | HTTP proxy URL if needed | `http://proxy.company.com:8080` |
-| `LOG_LEVEL` | No | Logging level (DEBUG, INFO, WARNING, ERROR) | `INFO` |
+| `LOG_LEVEL` | No | Logging level: DEBUG, INFO, WARNING, ERROR or CRITICAL, in any case (empty: INFO) | `INFO` |
 | `MCP_API_KEYS` | HTTP only | Client keys for the HTTP transport (see "Authentication on the network transport") | `key1:Alice,key2:Bob` |
 | `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the HTTP transport without client keys, on purpose | `1` |
-| `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | No | Default address for `--transport http` | `0.0.0.0`, `8000` |
+| `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | No | Default address for `--transport http` (`--host`, `--port` override them). The port is 0 to 65535; 0 picks a free port, empty means 8000 | `0.0.0.0`, `8000` |
 | `OP_MCP_FILES_DIR` | No | The one directory the attachment tools may read from and write to when the server is reached over HTTP (see below); also confines them over stdio when set | `/srv/op-mcp/files` |
 
-Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing or invalid, the server stops right away with a message naming the variable. The API key is never written to logs or error messages.
+Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing, or a setting is invalid, the server stops right away with one line naming each variable (`op-mcp: invalid settings: …`), never its value. The API key is never written to logs or error messages.
 
 ### Getting an API Key
 
@@ -403,6 +403,11 @@ Enable debug logging by setting:
 ```env
 LOG_LEVEL=DEBUG
 ```
+
+### Settings
+
+- **`op-mcp: invalid settings: NAME (reason), …`**: the variables named are missing or have a value op-mcp can't use; the reason says what it accepts. The value itself is never shown. Fix it in the environment or in the settings file (`--env-file`, otherwise `.env` in the current directory).
+- **`op-mcp: the settings file … is not UTF-8 text`**: save the file as UTF-8.
 
 ### Starting the server from an MCP client
 

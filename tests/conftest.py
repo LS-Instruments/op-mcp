@@ -24,6 +24,7 @@ the fixtures check it got that era. CI runs the unit tests in both (#276).
 """
 
 import inspect
+import logging
 import os
 import types
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -39,6 +40,16 @@ from fastmcp import Client
 from fastmcp.client.client import CallToolResult
 
 import openproject_mcp.server as server
+
+
+@pytest.fixture(autouse=True)
+def _root_log_level_restored():
+    """op-mcp sets the root log level from LOG_LEVEL where it reads its
+    settings (cli.main, the entry point): put it back after each test."""
+    root = logging.getLogger()
+    level = root.level
+    yield
+    root.setLevel(level)
 
 
 def _patch_aioresponses_for_aiohttp_3_14() -> None:

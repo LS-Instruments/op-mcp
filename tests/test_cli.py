@@ -95,7 +95,7 @@ def test_missing_settings_stop_with_one_readable_line(
     with pytest.raises(SystemExit) as caught:
         cli.main(["--transport", transport])
     message = str(caught.value)
-    assert message.startswith("op-mcp: OpenProject MCP server is not configured")
+    assert message.startswith("op-mcp: invalid settings: ")
     assert "OPENPROJECT_URL (missing)" in message
     assert runs == []
 

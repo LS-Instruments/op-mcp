@@ -164,7 +164,9 @@ on (ADR 0001, decision 4). The interface is:
 - **The command:** `op-mcp` with `--transport stdio` (the default) or
   `--transport http`, `--host`, `--port`, `--env-file`, `--version` and
   `--help`. Over HTTP, MCP is served as streamable HTTP at `/mcp`, by default
-  on `0.0.0.0:8000`. (SSE was removed in 2.0.0.)
+  on `0.0.0.0:8000`; `--host` and `--port` win over `MCP_HTTP_HOST` and
+  `MCP_HTTP_PORT`, port `0` picks a free port, and an empty host listens on
+  every interface, IPv4 and IPv6. (SSE was removed in 2.0.0.)
 - **Settings,** from the environment and one settings file (`--env-file`,
   otherwise `.env` in the current directory; the environment wins):
   `OPENPROJECT_URL`, `OPENPROJECT_API_KEY`, `OPENPROJECT_PROXY`, `LOG_LEVEL`,

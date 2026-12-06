@@ -15,6 +15,7 @@ from openproject_mcp.settings import (
     ConfigurationError,
     ServerSettings,
     Settings,
+    http_address,
     load_settings,
 )
 
@@ -24,6 +25,8 @@ ENV_VARS = (
     "OPENPROJECT_PROXY",
     "LOG_LEVEL",
     "MCP_API_KEYS",
+    "MCP_HTTP_HOST",
+    "MCP_HTTP_PORT",
 )
 
 
@@ -124,9 +127,7 @@ def test_set_client_injects(monkeypatch):
 
 async def test_startup_fails_fast_on_missing_configuration(monkeypatch):
     def missing():
-        raise ConfigurationError(
-            "OpenProject MCP server is not configured: OPENPROJECT_URL (missing)"
-        )
+        raise ConfigurationError("invalid settings: OPENPROJECT_URL (missing)")
 
     monkeypatch.setattr(server, "_client", None)
     monkeypatch.setattr(server, "get_settings", missing)
@@ -265,3 +266,67 @@ def test_keys_never_show_in_the_settings_repr(clean_env, monkeypatch):
     assert "very-secret-key" not in repr(loaded) and "very-secret-key" not in str(
         loaded
     )
+
+
+@pytest.mark.parametrize(
+    "value,level",
+    [
+        ("debug", "DEBUG"),
+        (" Info ", "INFO"),
+        ("warn", "WARN"),
+        ("critical", "CRITICAL"),
+        ("", "INFO"),
+    ],
+)
+def test_log_level_in_any_case(clean_env, value, level):
+    clean_env.setenv("LOG_LEVEL", value)
+    assert load_settings(ServerSettings, env_file=None).log_level == level
+
+
+@pytest.mark.parametrize("value", ["verbose", "10", "warning!"])
+def test_an_unknown_log_level_is_one_line_without_the_value(clean_env, value):
+    clean_env.setenv("LOG_LEVEL", value)
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(ServerSettings, env_file=None)
+    message = str(caught.value)
+    assert message.startswith("invalid settings: LOG_LEVEL (must be one of DEBUG,")
+    assert value not in message
+
+
+def test_a_settings_file_that_is_not_utf8_is_one_line(clean_env, tmp_path):
+    env_file = tmp_path / "latin1.env"
+    env_file.write_bytes("OPENPROJECT_API_KEY=cl\xe9-secr\xe8te\n".encode("latin-1"))
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(Settings, env_file=env_file)
+    assert str(caught.value) == f"the settings file {env_file} is not UTF-8 text"
+
+
+def test_a_settings_file_that_is_not_utf8_stops_op_mcp_in_one_line(
+    clean_env, tmp_path, monkeypatch
+):
+    from openproject_mcp import cli
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "latin1.env").write_bytes(b"LOG_LEVEL=d\xe9bug\n")
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--env-file", "latin1.env"])
+    assert str(caught.value) == "op-mcp: the settings file latin1.env is not UTF-8 text"
+
+
+@pytest.mark.parametrize(
+    "variables,host,port,expected",
+    [
+        ({}, None, None, ("0.0.0.0", 8000)),
+        ({"MCP_HTTP_HOST": "", "MCP_HTTP_PORT": ""}, None, None, ("", 8000)),
+        ({"MCP_HTTP_HOST": "::", "MCP_HTTP_PORT": " 9000 "}, None, None, ("::", 9000)),
+        ({"MCP_HTTP_PORT": "0"}, None, None, ("0.0.0.0", 0)),
+        ({"MCP_HTTP_HOST": "10.0.0.5", "MCP_HTTP_PORT": "9000"}, "", 0, ("", 0)),
+        ({}, "127.0.0.1", 65535, ("127.0.0.1", 65535)),
+    ],
+)
+def test_the_http_address(clean_env, variables, host, port, expected):
+    """The flags win when given (None: not given), "" and 0 included."""
+    for name, value in variables.items():
+        clean_env.setenv(name, value)
+    loaded = load_settings(ServerSettings, env_file=None)
+    assert http_address(loaded, host, port) == expected

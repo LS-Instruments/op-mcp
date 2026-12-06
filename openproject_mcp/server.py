@@ -23,7 +23,6 @@ from openproject_mcp.settings import (
     copy_env_file_in_use_into_environ,
     get_settings,
     load_settings,
-    log_level_from_environ,
 )
 from openproject_mcp.tool_errors import ErrorCategories
 from openproject_mcp.tools import AREAS
@@ -35,12 +34,6 @@ from openproject_mcp.version import __version__
 # `openproject_mcp.server:mcp`, #281).
 copy_env_file_in_use_into_environ()
 
-# Configure logging (LOG_LEVEL from the environment here; the settings' value
-# is applied at startup).
-logging.basicConfig(
-    level=log_level_from_environ(),
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
 logger = logging.getLogger(__name__)
 
 # The process-wide OpenProject client. Not created at import: get_client()
@@ -49,6 +42,17 @@ logger = logging.getLogger(__name__)
 # one, `mcp` among them, and what deps.get_client() returns outside an MCP
 # request, while the tool modules still call get_client() (#274).
 _client: OpenProjectClient | None = None
+
+
+def configure_logging(level: str) -> None:
+    """LOG_LEVEL for the whole process, set where the settings are read: by
+    op-mcp at start-up, and when the entry point is first used. (Without
+    handlers yet, also a format with times and logger names.)"""
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    )
+    logging.getLogger().setLevel(level)
 
 
 def create_client(settings: OpenProjectSettings | None = None) -> OpenProjectClient:
@@ -123,7 +127,6 @@ def create_server(
                 if isinstance(server_settings, Settings)
                 else get_settings()
             )
-            logging.getLogger().setLevel(current.log_level)
             set_client(create_client(current))
         created = _client
         try:
@@ -155,8 +158,9 @@ def create_server(
 # The entry point `openproject_mcp.server:mcp`, for runners that serve a
 # server object (docs/versioning.md). It is built on first use, not at import
 # (`op-mcp` builds a server of its own and never uses it): __getattr__ below
-# builds it from the server settings (the environment and ./.env), and its
-# lifespan reads the OpenProject settings when it starts serving. Loaded by
+# builds it from the server settings (the environment and ./.env), which also
+# set the log level, and its lifespan reads the OpenProject settings when it
+# starts serving. An invalid setting raises ConfigurationError, naming it. Loaded by
 # file path (`openproject_mcp/server.py:mcp`), this module is a second module,
 # with a second server and the same tools.
 mcp: FastMCP
@@ -164,6 +168,8 @@ mcp: FastMCP
 
 def __getattr__(name: str) -> Any:
     if name == "mcp":
-        built = globals()["mcp"] = create_server()
+        settings = load_settings(ServerSettings)
+        configure_logging(settings.log_level)
+        built = globals()["mcp"] = create_server(settings)
         return built
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

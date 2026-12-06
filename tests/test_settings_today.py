@@ -330,27 +330,48 @@ async def test_today_entry_point_never_reads_the_http_address(env):
         assert await session.list_tools()
 
 
-@pytest.mark.parametrize("value", ["abc", ""])
-def test_today_a_non_numeric_http_port_is_a_traceback(runs, env, value):
-    """A ValueError from int(), not op-mcp's one-line SystemExit."""
+@pytest.mark.parametrize("value", ["abc", "80.5"])
+def test_today_a_non_numeric_http_port_is_one_line(runs, env, value):
+    """op-mcp's one-line SystemExit naming the variable, not the value (it
+    was a ValueError traceback from int() before #279)."""
     env.setenv("MCP_API_KEYS", "k1:Alice")
     env.setenv("MCP_HTTP_PORT", value)
-    with pytest.raises(ValueError, match="invalid literal for int"):
+    with pytest.raises(SystemExit) as caught:
         cli.main(["--transport", "http"])
+    message = str(caught.value)
+    assert message.startswith("op-mcp: invalid settings: MCP_HTTP_PORT (")
+    assert value not in message
     assert runs == []
 
 
-@pytest.mark.parametrize(
-    "variables,args",
-    [({"MCP_HTTP_PORT": "70000"}, []), ({}, ["--port", "70000"])],
-)
-def test_today_an_out_of_range_http_port_reaches_run(runs, env, variables, args):
-    """Not checked by op-mcp: the bind fails later, inside the server."""
+@pytest.mark.parametrize("value", ["", "  "])
+def test_today_an_empty_http_port_is_the_default(runs, env, value):
+    """Empty means unset: 8000 (a traceback before #279)."""
     env.setenv("MCP_API_KEYS", "k1:Alice")
-    for name, value in variables.items():
-        env.setenv(name, value)
-    cli.main(["--transport", "http", *args])
-    assert runs[0]["port"] == 70000
+    env.setenv("MCP_HTTP_PORT", value)
+    assert cli.main(["--transport", "http"]) == 0
+    assert runs[0]["port"] == 8000
+
+
+@pytest.mark.parametrize(
+    "variables,args,name",
+    [
+        ({"MCP_HTTP_PORT": "70000"}, [], "MCP_HTTP_PORT"),
+        ({"MCP_HTTP_PORT": "-1"}, [], "MCP_HTTP_PORT"),
+        ({}, ["--port", "70000"], "--port"),
+        ({}, ["--port", "-1"], "--port"),
+    ],
+)
+def test_today_an_out_of_range_http_port_is_one_line(runs, env, variables, args, name):
+    """Checked by op-mcp (before #279 it reached run(), and the bind failed
+    inside the server)."""
+    env.setenv("MCP_API_KEYS", "k1:Alice")
+    for variable, value in variables.items():
+        env.setenv(variable, value)
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--transport", "http", *args])
+    assert str(caught.value).startswith(f"op-mcp: invalid settings: {name} (")
+    assert runs == []
 
 
 @pytest.mark.parametrize(
@@ -376,26 +397,26 @@ def test_today_an_empty_http_host_reaches_run(runs, env, tmp_path, capsys, sourc
     assert "(http) on :8000;" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    "variable,expected", [(None, "0.0.0.0"), ("10.0.0.5", "10.0.0.5")]
-)
-def test_today_an_empty_host_flag_falls_back(runs, env, variable, expected):
-    """--host "" is falsy: MCP_HTTP_HOST, or 0.0.0.0, is used instead."""
+@pytest.mark.parametrize("variable", [None, "10.0.0.5"])
+def test_today_an_empty_host_flag_means_every_interface(runs, env, variable):
+    """--host "" is given, like MCP_HTTP_HOST="": every interface, IPv4 and
+    IPv6 (before #279 it was ignored for MCP_HTTP_HOST, or 0.0.0.0)."""
     env.setenv("MCP_API_KEYS", "k1:Alice")
     if variable is not None:
         env.setenv("MCP_HTTP_HOST", variable)
     cli.main(["--transport", "http", "--host", ""])
-    assert runs[0]["host"] == expected
+    assert runs[0]["host"] == ""
 
 
-@pytest.mark.parametrize("variable,expected", [(None, 8000), ("9000", 9000)])
-def test_today_port_flag_0_falls_back(runs, env, variable, expected):
-    """--port 0 is falsy: MCP_HTTP_PORT, or 8000, is used instead."""
+@pytest.mark.parametrize("variable", [None, "9000"])
+def test_today_port_flag_0_is_any_free_port(runs, env, variable):
+    """--port 0 is given: any free port, as MCP_HTTP_PORT=0 (before #279 it
+    was ignored for MCP_HTTP_PORT, or 8000)."""
     env.setenv("MCP_API_KEYS", "k1:Alice")
     if variable is not None:
         env.setenv("MCP_HTTP_PORT", variable)
     cli.main(["--transport", "http", "--port", "0"])
-    assert runs[0]["port"] == expected
+    assert runs[0]["port"] == 0
 
 
 def test_today_http_port_variable_0_reaches_run(runs, env):
@@ -583,33 +604,67 @@ def test_today_the_entry_point_copies_the_current_directorys_env_file(tmp_path):
     }
 
 
-# --- LOG_LEVEL: read raw at import, before Settings --------------------------
+# --- LOG_LEVEL: checked with the other settings, in any case -----------------
 
 
-@pytest.mark.parametrize("value", ["debug", " DEBUG", "verbose"])
-def test_today_a_log_level_logging_does_not_know_is_a_traceback_at_import(
-    tmp_path, value
+@pytest.mark.parametrize("value", ["debug", " DEBUG", "Warning", ""])
+def test_today_the_entry_point_takes_log_level_in_any_case(tmp_path, value):
+    """Nothing happens at import; the entry point, built on first use, sets
+    the root level (before #279 "debug" was a traceback at import)."""
+    probe = (
+        "import logging\n"
+        "import openproject_mcp.server as s\n"
+        "s.mcp\n"
+        "print(logging.getLevelName(logging.getLogger().level))\n"
+    )
+    result = _python(probe, tmp_path, LOG_LEVEL=value)
+    assert result.returncode == 0, result.stderr
+    expected = value.strip().upper() or "INFO"
+    assert result.stdout.strip().splitlines()[-1] == expected
+
+
+def test_today_an_unknown_log_level_stops_the_entry_point_in_one_line(tmp_path):
+    """Importing the module still works; the entry point raises a
+    ConfigurationError naming LOG_LEVEL, not the value (a traceback from
+    logging at import before #279)."""
+    probe = (
+        "import openproject_mcp.server as s\n"
+        "from openproject_mcp.settings import ConfigurationError\n"
+        "try:\n"
+        "    s.mcp\n"
+        "except ConfigurationError as exc:\n"
+        "    print(exc)\n"
+    )
+    result = _python(probe, tmp_path, LOG_LEVEL="verbose")
+    assert result.returncode == 0, result.stderr
+    message = result.stdout.strip().splitlines()[-1]
+    assert message.startswith("invalid settings: LOG_LEVEL (must be one of")
+    assert "verbose" not in message
+
+
+@pytest.mark.parametrize(
+    "value,returncode,line",
+    [
+        ("debug", 1, "Refusing to start without authentication"),
+        ("verbose", 1, "op-mcp: invalid settings: LOG_LEVEL (must be one of"),
+    ],
+)
+def test_today_op_mcp_reads_log_level_from_the_env_file_in_any_case(
+    tmp_path, value, returncode, line
 ):
-    """Settings would accept "debug" and " DEBUG" (upper-cased, stripped),
-    but logging.basicConfig reads the raw variable first, at import."""
-    result = _python("import openproject_mcp.server", tmp_path, LOG_LEVEL=value)
-    assert result.returncode == 1
-    assert "Traceback" in result.stderr
-    assert f"ValueError: Unknown level: {value!r}" in result.stderr
-
-
-def test_today_op_mcp_with_a_lower_case_log_level_in_the_env_file_is_a_traceback(
-    tmp_path,
-):
-    """The same through op-mcp: the file is copied into os.environ before
-    the server module is imported."""
-    (tmp_path / ".env").write_text("LOG_LEVEL=debug\n")
+    """A known level in any case is taken ("debug" reaches the start, which
+    then refuses for want of keys); an unknown one stops op-mcp with one line
+    (both were tracebacks before #279)."""
+    (tmp_path / ".env").write_text(f"LOG_LEVEL={value}\n")
     result = _python(
-        "from openproject_mcp.cli import main; main([])",
+        "from openproject_mcp.cli import main; main(['--transport', 'http'])",
         tmp_path,
         OPENPROJECT_URL="https://op.example",
         OPENPROJECT_API_KEY="op-key",
     )
-    assert result.returncode == 1
-    assert "Traceback" in result.stderr
-    assert "ValueError: Unknown level: 'debug'" in result.stderr
+    assert result.returncode == returncode
+    assert "Traceback" not in result.stderr
+    assert line in result.stderr
+    assert "verbose" not in result.stderr
+    if value == "debug":
+        assert " - DEBUG - " in result.stderr  # the level applies

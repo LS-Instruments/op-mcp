@@ -12,7 +12,7 @@ OPENPROJECT_API_KEY=your-api-key-here
 # Example: http://proxy.company.com:8080
 OPENPROJECT_PROXY=
 
-# Optional: Log level (DEBUG, INFO, WARNING, ERROR)
+# Optional: Log level (DEBUG, INFO, WARNING, ERROR, CRITICAL; any case)
 LOG_LEVEL=INFO
 
 # HTTP only: client keys for the HTTP transport (key:Name pairs)
@@ -21,7 +21,8 @@ LOG_LEVEL=INFO
 # Optional: 1 runs the HTTP transport without client keys, on purpose
 # MCP_ALLOW_UNAUTHENTICATED=1
 
-# Optional: default address for --transport http
+# Optional: default address for --transport http (--host/--port override it);
+# the port is 0-65535, 0 picks a free port
 # MCP_HTTP_HOST=0.0.0.0
 # MCP_HTTP_PORT=8000
 

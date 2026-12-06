@@ -15,12 +15,16 @@ in 2.0 (#281): the MCP specification deprecated it in 2025-03-26.
 """
 
 import argparse
-import os
 import sys
 from pathlib import Path
 from typing import Any, Literal
 
-from openproject_mcp.settings import use_env_file
+from openproject_mcp.settings import (
+    ConfigurationError,
+    Settings,
+    copy_env_file_into_environ,
+    load_settings,
+)
 from openproject_mcp.version import __version__
 
 Transport = Literal["stdio", "http"]
@@ -82,34 +86,34 @@ def _chosen_env_file(path: Path | None) -> Path | None:
     return default if default.is_file() else None
 
 
-def _network_options(host: str | None, port: int | None) -> dict[str, Any]:
+def _network_options(
+    settings: Settings, host: str | None, port: int | None
+) -> dict[str, Any]:
     """host/port for mcp.run over http, with the documented defaults."""
+    variable_host = settings.mcp_http_host
+    variable_port = settings.mcp_http_port
     return {
-        "host": host or os.getenv("MCP_HTTP_HOST", "0.0.0.0"),
-        "port": port or int(os.getenv("MCP_HTTP_PORT", "8000")),
+        "host": host or (variable_host if variable_host is not None else "0.0.0.0"),
+        "port": port or int(variable_port if variable_port is not None else "8000"),
     }
 
 
 def serve(
-    transport: Transport, *, host: str | None = None, port: int | None = None
+    transport: Transport,
+    settings: Settings,
+    *,
+    host: str | None = None,
+    port: int | None = None,
 ) -> int:
-    """Run the server; settings must already be in place (see use_env_file)."""
-    from openproject_mcp.settings import ConfigurationError, get_settings
-
-    # Check the settings before serving: one readable line instead of a
-    # traceback from inside the server, and before a network port is bound.
-    try:
-        get_settings()
-    except ConfigurationError as exc:
-        raise SystemExit(f"op-mcp: {exc}") from None
-
-    # Imported after the environment is set: the server reads LOG_LEVEL at import.
+    """Run the server with the settings read at start-up (see main)."""
+    # Imported once the settings file is in the environment: the server
+    # module configures logging at import.
     from openproject_mcp import server
     from openproject_mcp.auth import require_network_auth
 
-    # A server of its own, built now: its client-key check comes from the
-    # environment as it is now (.env loaded), its client from these settings.
-    mcp = server.create_server(get_settings())
+    # A server of its own, from these settings: its client-key check, its
+    # files directory and its client.
+    mcp = server.create_server(settings)
 
     if transport == "stdio":
         mcp.run(transport="stdio")
@@ -117,8 +121,8 @@ def serve(
 
     # Exits with a clear message if no keys are configured (unless explicitly
     # allowed): the server would reject every request.
-    authentication = require_network_auth()
-    options = _network_options(host, port)
+    authentication = require_network_auth(settings)
+    options = _network_options(settings, host, port)
     print(
         f"🚀 OpenProject MCP server {__version__} ({transport}) on "
         f"{options['host']}:{options['port']}; "
@@ -131,8 +135,15 @@ def serve(
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    use_env_file(_chosen_env_file(args.env_file))
-    return serve(args.transport, host=args.host, port=args.port)
+    env_file = _chosen_env_file(args.env_file)
+    # Every setting, read once, before serving: one readable line instead of a
+    # traceback from inside the server, and before a network port is bound.
+    try:
+        settings = load_settings(Settings, env_file=env_file)
+    except ConfigurationError as exc:
+        raise SystemExit(f"op-mcp: {exc}") from None
+    copy_env_file_into_environ(env_file)
+    return serve(args.transport, settings, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

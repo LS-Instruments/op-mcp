@@ -253,6 +253,14 @@ registered any other way, and `tests/snapshots/tools_list.json` pins what
 clients see in `tools/list` (`UPDATE_SNAPSHOTS=1` rewrites it when a change
 is meant).
 
+A new setting is a field of the settings model,
+`openproject_mcp/settings.py`, read once at start-up and passed down through
+`create_server(settings)`: nothing else reads the environment
+(`tests/test_settings.py` fails if something does). It is part of the
+operator interface, so `docs/versioning.md` lists it
+(`tests/test_operator_interface.py`), and the README and `env_example.txt`
+describe it.
+
 Behaviour of OpenProject that spans several tools (relation storage,
 rescheduling, cascading deletes, list defaults) goes in the server
 instructions, `openproject_mcp/instructions.py`, which every MCP client

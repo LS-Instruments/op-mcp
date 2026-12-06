@@ -5,7 +5,6 @@ Main server file: the FastMCP server, with the tools of every area.
 """
 
 import logging
-import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -16,25 +15,30 @@ from openproject_mcp.auth import server_auth
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.health import HEALTH_PATH, health
 from openproject_mcp.instructions import INSTRUCTIONS
+from openproject_mcp.local_files import FILES_DIR_KEY
 from openproject_mcp.settings import (
+    OpenProjectSettings,
+    ServerSettings,
     Settings,
+    copy_env_file_in_use_into_environ,
     get_settings,
-    load_env_file_into_environ,
+    load_settings,
+    log_level_from_environ,
 )
 from openproject_mcp.tool_errors import ErrorCategories
 from openproject_mcp.tools import AREAS
 from openproject_mcp.version import __version__
 
 # The settings file into the environment (real variables win), for the
-# variables read outside Settings (MCP_API_KEYS, LOG_LEVEL...) when the server
-# object is served by something other than op-mcp (the entry point
+# programs that read their own variables (uvicorn, FastMCP, OpenSSL) when the
+# server object is served by something other than op-mcp (the entry point
 # `openproject_mcp.server:mcp`, #281).
-load_env_file_into_environ()
+copy_env_file_in_use_into_environ()
 
-# Configure logging (LOG_LEVEL from the environment here; the .env value is
-# applied at startup, once the settings are read).
+# Configure logging (LOG_LEVEL from the environment here; the settings' value
+# is applied at startup).
 logging.basicConfig(
-    level=os.getenv("LOG_LEVEL", "INFO"),
+    level=log_level_from_environ(),
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
@@ -47,8 +51,8 @@ logger = logging.getLogger(__name__)
 _client: OpenProjectClient | None = None
 
 
-def create_client(settings: Settings | None = None) -> OpenProjectClient:
-    """A new OpenProjectClient from the settings (environment / .env)."""
+def create_client(settings: OpenProjectSettings | None = None) -> OpenProjectClient:
+    """A new OpenProjectClient from the settings (default: get_settings())."""
     settings = settings or get_settings()
     client = OpenProjectClient(
         base_url=settings.openproject_url,
@@ -79,36 +83,51 @@ def set_client(client: OpenProjectClient | None) -> None:
 
 
 def create_server(
-    settings: Settings | None = None, *, client: OpenProjectClient | None = None
+    settings: ServerSettings | None = None, *, client: OpenProjectClient | None = None
 ) -> FastMCP:
     """A new op-mcp server: every tool, the error middleware, GET /health and
     the client-key check for the HTTP transport.
 
-    Its lifespan gives the tools their OpenProject client (``deps.CLIENT``):
+    ``settings`` are what ``op-mcp`` read at start-up (``Settings``), or the
+    server part only (``ServerSettings``); by default the server part is read
+    now, from the environment and ./.env. They give the server its client-key
+    check and its files directory (OP_MCP_FILES_DIR).
+
+    Its lifespan gives the tools their OpenProject client (``deps.CLIENT``)
+    and the files directory:
 
     - ``client``, if given. The server doesn't close it: whoever created it
       does.
     - Otherwise the process-wide client (``set_client``), or a new one from
-      ``settings`` (default: the environment and .env, read at startup), so a
-      misconfigured server fails at startup with a clear message instead of
-      on the first tool call. The server closes it when it stops.
+      ``settings`` if they hold the OpenProject part (otherwise from the
+      environment and .env, read at startup), so a misconfigured server
+      fails at startup with a clear message instead of on the first tool
+      call. The server closes it when it stops.
 
     Internal: op-mcp's own entry points are ``mcp`` below and the op-mcp
     command (cli.py).
     """
+    if settings is None:
+        settings = load_settings(ServerSettings)
+    server_settings = settings
 
     @asynccontextmanager
     async def lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
+        files = {FILES_DIR_KEY: server_settings.op_mcp_files_dir}
         if client is not None:
-            yield {"client": client}
+            yield {"client": client, **files}
             return
         if _client is None:
-            current = settings or get_settings()
+            current = (
+                server_settings
+                if isinstance(server_settings, Settings)
+                else get_settings()
+            )
             logging.getLogger().setLevel(current.log_level)
             set_client(create_client(current))
         created = _client
         try:
-            yield {"client": created}
+            yield {"client": created, **files}
         finally:
             if created is not None and hasattr(created, "aclose"):
                 await created.aclose()
@@ -119,9 +138,8 @@ def create_server(
         # OpenProject's behaviour across tools, for every MCP client (#183).
         instructions=INSTRUCTIONS,
         lifespan=lifespan,
-        # Client keys on the HTTP endpoints, from the environment as it is now
-        # (#133).
-        auth=server_auth(),
+        # Client keys on the HTTP endpoints, from the settings (#133).
+        auth=server_auth(settings),
         # The tools, one new provider per area, in the order clients list them
         # (openproject_mcp/tools/__init__.py).
         providers=[area.provider() for area in AREAS],
@@ -135,7 +153,17 @@ def create_server(
 
 
 # The entry point `openproject_mcp.server:mcp`, for runners that serve a
-# server object (docs/versioning.md). Loaded by file path
-# (`openproject_mcp/server.py:mcp`), this module runs a second time and builds
-# a second server with the same tools.
-mcp = create_server()
+# server object (docs/versioning.md). It is built on first use, not at import
+# (`op-mcp` builds a server of its own and never uses it): __getattr__ below
+# builds it from the server settings (the environment and ./.env), and its
+# lifespan reads the OpenProject settings when it starts serving. Loaded by
+# file path (`openproject_mcp/server.py:mcp`), this module is a second module,
+# with a second server and the same tools.
+mcp: FastMCP
+
+
+def __getattr__(name: str) -> Any:
+    if name == "mcp":
+        built = globals()["mcp"] = create_server()
+        return built
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

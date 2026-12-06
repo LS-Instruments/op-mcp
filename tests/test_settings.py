@@ -1,5 +1,6 @@
 """Typed settings and client creation without import-time globals (issue #34)."""
 
+import ast
 import os
 import subprocess
 import sys
@@ -10,9 +11,20 @@ from fastmcp import Client
 
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.settings import ConfigurationError, Settings, load_settings
+from openproject_mcp.settings import (
+    ConfigurationError,
+    ServerSettings,
+    Settings,
+    load_settings,
+)
 
-ENV_VARS = ("OPENPROJECT_URL", "OPENPROJECT_API_KEY", "OPENPROJECT_PROXY", "LOG_LEVEL")
+ENV_VARS = (
+    "OPENPROJECT_URL",
+    "OPENPROJECT_API_KEY",
+    "OPENPROJECT_PROXY",
+    "LOG_LEVEL",
+    "MCP_API_KEYS",
+)
 
 
 @pytest.fixture
@@ -27,7 +39,7 @@ def test_reads_environment(clean_env):
     clean_env.setenv("OPENPROJECT_API_KEY", "s3cret")
     clean_env.setenv("OPENPROJECT_PROXY", "")
     clean_env.setenv("LOG_LEVEL", "debug")
-    settings = load_settings(_env_file=None)
+    settings = load_settings(Settings, env_file=None)
     assert settings.openproject_url == "https://op.example"
     assert settings.openproject_api_key.get_secret_value() == "s3cret"
     assert settings.openproject_proxy is None  # "OPENPROJECT_PROXY=" means no proxy
@@ -41,17 +53,19 @@ def test_reads_dotenv_file_and_environment_wins(clean_env, tmp_path):
         "OPENPROJECT_URL=https://from-file.example\nOPENPROJECT_API_KEY=file-key\n"
     )
     assert (
-        load_settings(_env_file=env_file).openproject_url == "https://from-file.example"
+        load_settings(Settings, env_file=env_file).openproject_url
+        == "https://from-file.example"
     )
     clean_env.setenv("OPENPROJECT_URL", "https://from-env.example")
     assert (
-        load_settings(_env_file=env_file).openproject_url == "https://from-env.example"
+        load_settings(Settings, env_file=env_file).openproject_url
+        == "https://from-env.example"
     )
 
 
 def test_missing_settings_name_the_variables(clean_env):
     with pytest.raises(ConfigurationError) as exc:
-        load_settings(_env_file=None)
+        load_settings(Settings, env_file=None)
     message = str(exc.value)
     assert "OPENPROJECT_URL (missing)" in message
     assert "OPENPROJECT_API_KEY (missing)" in message
@@ -66,7 +80,7 @@ def test_invalid_values_are_rejected_without_leaking_the_key(clean_env, url, key
     clean_env.setenv("OPENPROJECT_URL", url)
     clean_env.setenv("OPENPROJECT_API_KEY", key)
     with pytest.raises(ConfigurationError) as exc:
-        load_settings(_env_file=None)
+        load_settings(Settings, env_file=None)
     assert "OPENPROJECT_" in str(exc.value)
 
 
@@ -149,3 +163,105 @@ async def test_every_in_process_session_runs_the_startup(monkeypatch):
         async with Client(server.mcp) as mcp_client:
             await mcp_client.list_tools()
             assert isinstance(server._client, OpenProjectClient)
+
+
+def test_importing_the_server_builds_no_server(tmp_path):
+    """The entry point is built on first use: importing the module reads no
+    settings and builds nothing (op-mcp builds a server of its own)."""
+    root = Path(__file__).resolve().parent.parent
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import openproject_mcp.server as s; print('mcp' in vars(s))",
+        ],
+        cwd=tmp_path,
+        env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(root)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().endswith("False")
+
+
+def test_the_entry_point_is_built_once():
+    assert server.mcp is server.mcp
+    with pytest.raises(AttributeError):
+        server.no_such_attribute  # noqa: B018
+
+
+def _environment_reads(tree: ast.AST) -> list[int]:
+    """Lines that read the environment: os.getenv(...), os.environ."""
+    lines = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr in ("getenv", "environ")
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "os"
+        ):
+            lines.append(node.lineno)
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module == "os"
+            and {a.name for a in node.names} & {"getenv", "environ"}
+        ):
+            lines.append(node.lineno)
+    return lines
+
+
+def test_only_the_settings_module_reads_the_environment():
+    """One model, read once (#279): every setting is a field of the settings
+    model, and nothing else in openproject_mcp reads os.environ."""
+    package = Path(__file__).resolve().parent.parent / "openproject_mcp"
+    found = {
+        str(path.relative_to(package)): lines
+        for path in package.rglob("*.py")
+        if path.name != "settings.py"
+        and (lines := _environment_reads(ast.parse(path.read_text(encoding="utf-8"))))
+    }
+    assert found == {}
+
+
+def test_the_settings_are_read_once_per_run(monkeypatch, tmp_path):
+    from openproject_mcp import cli
+    from openproject_mcp import settings as settings_module
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(settings_module, "_env_file", settings_module.DEFAULT_ENV_FILE)
+    monkeypatch.setenv("OPENPROJECT_URL", "https://op.example")
+    monkeypatch.setenv("OPENPROJECT_API_KEY", "k")
+    reads = []
+    load = settings_module.load_settings
+
+    def counting(*args, **kwargs):
+        reads.append(args)
+        return load(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "load_settings", counting)
+    monkeypatch.setattr(settings_module, "load_settings", counting)
+    monkeypatch.setattr(server, "load_settings", counting)
+    built = server.create_server
+
+    def create_server(*args, **kwargs):
+        app = built(*args, **kwargs)
+        monkeypatch.setattr(app, "run", lambda **options: None)
+        return app
+
+    monkeypatch.setattr(server, "create_server", create_server)
+    assert cli.main([]) == 0
+    assert reads == [(Settings,)]
+
+
+def test_a_server_part_alone_needs_no_openproject_settings(clean_env):
+    assert load_settings(ServerSettings, env_file=None).log_level == "INFO"
+
+
+def test_keys_never_show_in_the_settings_repr(clean_env, monkeypatch):
+    monkeypatch.setenv("MCP_API_KEYS", "very-secret-key:Alice")
+    loaded = load_settings(ServerSettings, env_file=None)
+    assert loaded.api_keys == {"very-secret-key": "Alice"}
+    assert "very-secret-key" not in repr(loaded) and "very-secret-key" not in str(
+        loaded
+    )

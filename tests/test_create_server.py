@@ -1,10 +1,14 @@
-"""create_server: each server is built whole, with its own client (#274)."""
+"""create_server: each server is built whole, with its own client (#274) and
+settings (#279)."""
 
+import pytest
 from fastmcp import Client
+from fastmcp.exceptions import ToolError
 
 import openproject_mcp.server as server
+from openproject_mcp import local_files
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.settings import Settings
+from openproject_mcp.settings import ServerSettings, Settings
 
 
 class _Client:
@@ -54,3 +58,38 @@ async def test_without_a_client_the_server_creates_one_from_its_settings(
 async def test_every_server_serves_health():
     routes = server.create_server()._get_additional_http_routes()
     assert [getattr(route, "path", None) for route in routes] == ["/health"]
+
+
+async def test_the_files_dir_of_its_settings_confines_a_given_clients_calls(
+    monkeypatch, tmp_path
+):
+    """OP_MCP_FILES_DIR comes from the server's settings, also when the server
+    is given its client (#279): over stdio paths outside it are refused."""
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    outside = tmp_path / "secret.txt"
+    outside.write_text("do-not-read")
+    monkeypatch.delenv("OP_MCP_FILES_DIR", raising=False)
+    settings = ServerSettings(_env_file=None, op_mcp_files_dir=str(allowed))
+    app = server.create_server(settings, client=_Client())
+    async with Client(app) as session:
+        result = await session.call_tool(
+            "upload_attachment",
+            {"work_package_id": 1, "file_path": str(outside)},
+            raise_on_error=False,
+        )
+    assert result.is_error
+    assert result.content[0].text.startswith("Access denied: ")
+    assert "is outside OP_MCP_FILES_DIR" in result.content[0].text
+
+
+def test_a_call_whose_server_has_no_files_dir_entry_fails_closed(monkeypatch):
+    """Inside an MCP request the files directory is the server's; a context
+    without it is refused rather than left unconfined."""
+
+    class _Context:
+        lifespan_context: dict = {"client": object()}
+
+    monkeypatch.setattr(local_files, "get_context", lambda: _Context())
+    with pytest.raises(ToolError, match=r"^Internal error: .*OP_MCP_FILES_DIR"):
+        local_files.resolve("x.txt")

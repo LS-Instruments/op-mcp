@@ -24,11 +24,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class _Runs(list):
-    """The run() calls of the servers main() builds, and those servers."""
+    """The run() calls of the servers main() builds, those servers and the
+    settings they were built from."""
 
     def __init__(self):
         super().__init__()
         self.servers = []
+        self.settings = []
 
 
 @pytest.fixture
@@ -37,10 +39,11 @@ def runs(monkeypatch):
     calls = _Runs()
     build = server.create_server
 
-    def create_server(*args, **kwargs):
-        app = build(*args, **kwargs)
+    def create_server(settings=None, **kwargs):
+        app = build(settings, **kwargs)
         monkeypatch.setattr(app, "run", lambda **options: calls.append(options))
         calls.servers.append(app)
+        calls.settings.append(settings)
         return app
 
     monkeypatch.setattr(server, "create_server", create_server)
@@ -153,7 +156,8 @@ def test_env_file_in_the_current_directory_is_read(runs, clean_env, monkeypatch)
     )
     cli.main(["--transport", "http"])
     assert os.environ["MCP_API_KEYS"] == "k1:FromFile"
-    assert settings.get_settings().openproject_proxy == "http://proxy.example:3128"
+    assert runs.servers[-1].auth.keys.valid_keys == {"k1": "FromFile"}
+    assert runs.settings[-1].openproject_proxy == "http://proxy.example:3128"
     monkeypatch.delenv("MCP_API_KEYS")
     monkeypatch.delenv("OPENPROJECT_PROXY")
 
@@ -171,10 +175,44 @@ def test_explicit_env_file_replaces_the_current_directory_one(
     cli.main(["--transport", "http", "--env-file", str(other)])
     assert runs[0]["port"] == 9400
     assert os.environ["MCP_API_KEYS"] == "k1:FromFile"
-    current = settings.get_settings()
+    assert runs.servers[-1].auth.keys.valid_keys == {"k1": "FromFile"}
+    current = runs.settings[-1]
     assert current.openproject_proxy is None
     assert current.log_level == "INFO"
     monkeypatch.delenv("MCP_API_KEYS")
+
+
+def test_only_the_chosen_file_reaches_a_fresh_process(tmp_path):
+    """With --env-file, the current directory's .env is not read, also not
+    by the server module imported afterwards."""
+    (tmp_path / ".env").write_text("STRAY_FROM_DOT_ENV=1\nLOG_LEVEL=verbose\n")
+    (tmp_path / "other.env").write_text("CHOSEN=1\n")
+    probe = (
+        "import json, os, sys\n"
+        "from openproject_mcp import cli\n"
+        "try:\n"
+        "    cli.main(['--transport', 'http', '--env-file', 'other.env'])\n"
+        "except SystemExit:\n"
+        "    pass\n"
+        "print(json.dumps([os.environ.get('CHOSEN'),\n"
+        "                  os.environ.get('STRAY_FROM_DOT_ENV')]))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=tmp_path,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONPATH": str(ROOT),
+            "OPENPROJECT_URL": "https://op.example",
+            "OPENPROJECT_API_KEY": "k",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Traceback" not in result.stderr
+    assert json.loads(result.stdout.strip().splitlines()[-1]) == ["1", None]
 
 
 def test_missing_env_file_is_an_error(clean_env):

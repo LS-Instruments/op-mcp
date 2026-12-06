@@ -40,6 +40,7 @@ from openproject_mcp.results.news import (
 # A list shows this much of each summary.
 SUMMARY_PREVIEW = 150
 NOUN = "news entries"
+SINGULAR = "news entry"
 
 
 def _name(link: SentLink | None, unknown: str) -> str:
@@ -79,7 +80,7 @@ def _entry(result: NewsEntry) -> str:
 
 @render.register
 def _(result: NewsList) -> str:
-    footer = pagination_footer(result.page, NOUN, say_complete=True)
+    footer = pagination_footer(result.page, NOUN, say_complete=True, singular=SINGULAR)
     if not result.items:
         # An empty list, or an empty page of a longer one: the footer says
         # where the page is and how many entries the list holds in all.

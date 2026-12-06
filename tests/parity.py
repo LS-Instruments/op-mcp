@@ -42,7 +42,8 @@ The checks (ADR 0006, Q6):
   also written after a space or an opening bracket (" ...", " (...)").
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
-  footer's statement of a complete list included.
+  footer's statement of a complete list included, and a list that says so
+  names a total of 1 in the singular (#418).
 - ``shared_piece_findings``: what the shared pieces leave unsaid; their own
   hand-written tests are in ``tests/test_parity.py``.
 - ``description_findings`` (Q9): tool and parameter descriptions, the server
@@ -96,7 +97,16 @@ RAISES = "raises"  # a change valid for the leaf's type made the tool fail
 ABRIDGED = "abridged"  # shortened in the text, which says so ("...")
 UNLABELLED = "not labelled as an ID"  # an ID the text doesn't call one
 FALSE_ELLIPSIS = "ellipsis after a whole value"  # "..." after an uncut value
-EFFECTS = (NOT_IN_TEXT, NOT_IN_JSON, RAISES, ABRIDGED, UNLABELLED, FALSE_ELLIPSIS)
+PLURAL_FOR_ONE = "plural for a total of 1"  # "1 news entries" (#418)
+EFFECTS = (
+    NOT_IN_TEXT,
+    NOT_IN_JSON,
+    RAISES,
+    ABRIDGED,
+    UNLABELLED,
+    FALSE_ELLIPSIS,
+    PLURAL_FOR_ONE,
+)
 
 
 @dataclass(frozen=True)
@@ -664,6 +674,24 @@ def _parts(piece: str) -> list[str]:
     return [part.strip() for part in piece.split(_NOUN) if part.strip()]
 
 
+# The footers of a list of one, found missing as the fact they state.
+_OF_ONE = {
+    "complete list of one": "complete list",
+    "past the end of one": "past the end",
+}
+
+
+def _noun_in(text: str, parts: list[str]) -> str | None:
+    """The noun a renderer wrote between a footer's first two parts ("news
+    entries" in "... of 3 news entries total ..."); None if the text lacks
+    them."""
+    if len(parts) < 2 or (start := text.find(parts[0])) < 0:
+        return None
+    start += len(parts[0])
+    end = text.find(parts[1], start)
+    return None if end < 0 else text[start:end].strip()
+
+
 def list_piece_findings(
     findings: Findings,
     models: Iterable[type[ResultModel]],
@@ -678,7 +706,10 @@ def list_piece_findings(
     "complete list"), and as an empty page past the end, which must still
     give the total ("past the end"); the text must hold what
     ``notices_block``, ``truncation_warning`` and ``pagination_footer``
-    write for them (apart from the list's noun)."""
+    write for them (apart from the list's noun). The same two footers are
+    asked of a list of one, as the same facts, and a list that says it is complete must name a total of 1 with its
+    singular noun, not with the noun it gives a longer list (#418:
+    ``singular``)."""
     samples = list(samples)
     for model in models:
         if not is_list(model):
@@ -722,6 +753,23 @@ def list_piece_findings(
             next_offset=None,
             truncated=False,
         )
+        one = Page(
+            offset=0,
+            count=1,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        )
+        past_one = Page(
+            offset=41,
+            count=0,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        )
+        first = sample.items[:1]  # type: ignore[attr-defined]
         cases: list[tuple[str, dict[str, Any], list[str]]] = [
             (
                 "notices[].message",
@@ -748,15 +796,48 @@ def list_piece_findings(
                 {"items": [], "page": past, "notices": []},
                 _parts(pagination_footer(past, _NOUN)),
             ),
+            (
+                "complete list of one",
+                {"items": first, "page": one, "notices": []},
+                _parts(
+                    pagination_footer(one, _NOUN, say_complete=True, singular=_NOUN)
+                ),
+            ),
+            (
+                "past the end of one",
+                {"items": [], "page": past_one, "notices": []},
+                _parts(
+                    pagination_footer(
+                        past_one, _NOUN, say_complete=True, singular=_NOUN
+                    )
+                ),
+            ),
         ]
+        scopes = tools.get(model) or [model.__name__]
+        nouns: dict[str, str | None] = {}
+        said: set[str] = set()
         for where, update, parts in cases:
             text = render(sample.model_copy(update=update))
+            nouns[where] = _noun_in(text, parts)
             missing = [part for part in parts if part not in text]
-            for scope in tools.get(model) or [model.__name__]:
+            if not missing:
+                said.add(where)
+            for scope in scopes:
                 if missing:
+                    # A list of one is a case of the same fact.
                     findings.add(
-                        (scope, where, NOT_IN_TEXT),
-                        f"{model.__name__}'s renderer lacks {missing!r}",
+                        (scope, _OF_ONE.get(where, where), NOT_IN_TEXT),
+                        f"{model.__name__}'s renderer lacks {missing!r} ({where})",
+                    )
+        # A list that says it is complete (say_complete) gives its singular:
+        # not the noun of a total of 41 or more.
+        plural = nouns["page.next_offset"]
+        for where in ("complete list of one", "past the end of one"):
+            if "complete list" in said and plural and nouns[where] == plural:
+                for scope in scopes:
+                    findings.add(
+                        (scope, where, PLURAL_FOR_ONE),
+                        f"{model.__name__}'s renderer says '1 {plural}'",
                     )
 
 

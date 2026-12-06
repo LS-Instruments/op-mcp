@@ -597,7 +597,7 @@ def test_a_list_of_one_states_every_fact(hal):
     _assert_item_facts(item, text)
     assert text.startswith("📰 News List (1 item):\n\n")
     assert text.endswith(
-        "\n📄 **Pagination**: Showing 1-1 of 1 news entries total: the whole list\n"
+        "\n📄 **Pagination**: Showing 1-1 of 1 news entry total: the whole list\n"
     )
 
 
@@ -614,6 +614,9 @@ async def _window(items, offset, page_size):
     [
         (0, 0, 20, None),
         (0, 20, 20, "offset 20 is past the end (0 news entries total)\n"),
+        (1, 0, 20, "Showing 1-1 of 1 news entry total: the whole list\n"),
+        (1, 1, 20, "offset 1 is past the end (1 news entry total)\n"),
+        (1, 20, 20, "offset 20 is past the end (1 news entry total)\n"),
         (2, 0, 20, "Showing 1-2 of 2 news entries total: the whole list\n"),
         (
             45,
@@ -646,7 +649,7 @@ async def _window(items, offset, page_size):
 async def test_a_page_of_news_says_where_it_is(total, offset, page_size, footer):
     """An empty list, the paging footer, a page past the end, which gives the
     total, and a first page that holds the whole list, which says so
-    (#368)."""
+    (#368); a total of 1 is "1 news entry" (#418)."""
     entries = list(ENTRIES.values())
     items = [{**entries[i % len(entries)], "id": i + 1} for i in range(total)]
     window = await _window(items, offset, page_size)

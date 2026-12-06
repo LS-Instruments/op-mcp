@@ -20,6 +20,7 @@ from parity import (
     KIND_EFFECTS,
     NOT_IN_JSON,
     NOT_IN_TEXT,
+    PLURAL_FOR_ONE,
     RAISES,
     UNLABELLED,
     Exempt,
@@ -631,7 +632,7 @@ def _(result: _QuietList) -> str:
     return (
         truncation_warning(result.page, "probes")
         + text
-        + pagination_footer(result.page, "probes", say_complete=True)
+        + pagination_footer(result.page, "probes", say_complete=True, singular="probe")
         + notices_block(result.notices)
     )
 
@@ -658,6 +659,48 @@ def test_an_empty_page_past_the_end_must_give_the_total():
     findings = Findings()
     list_piece_findings(findings, [_QuietList], [quiet], {_QuietList: ["list_quiet"]})
     assert findings.keys() == {("list_quiet", "past the end", NOT_IN_TEXT)}
+
+
+class _PluralList(ResultModel):
+    """A probe list that says it is complete, but names one probe "probes"."""
+
+    items: list[_Probe] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+
+
+@render.register
+def _(result: _PluralList) -> str:
+    footer = pagination_footer(result.page, "probes", say_complete=True)
+    if not result.items:
+        return ("Nothing on this page.\n" if footer else "Nothing found.") + footer
+    text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
+    return (
+        truncation_warning(result.page, "probes")
+        + text
+        + footer
+        + notices_block(result.notices)
+    )
+
+
+def test_a_list_that_says_it_is_complete_names_one_in_the_singular():
+    """A list that turns on say_complete gives its singular too, or a list of
+    one ends with "of 1 probes total" (#418)."""
+    probe = _Probe(
+        id=7301, name="Seven", owner_id=7302, kind="alpha", self_href="/p/7301"
+    )
+    page = Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    )
+    plural = _PluralList(items=[probe], page=page, notices=[])
+    findings = Findings()
+    list_piece_findings(findings, [_PluralList], [plural], {_PluralList: ["list_pl"]})
+    assert findings.keys() == {
+        ("list_pl", "complete list of one", PLURAL_FOR_ONE),
+        ("list_pl", "past the end of one", PLURAL_FOR_ONE),
+    }
+    # With its singular it passes: _QuietList's renderer, above, gives it,
+    # and its only finding is its empty page.
 
 
 class _Short(ResultModel):
@@ -827,6 +870,54 @@ def test_the_footer_says_a_list_is_complete_when_asked():
         assert pagination_footer(page, "entries", say_complete=True) == (
             pagination_footer(page, "entries")
         ), name
+
+
+ONE = {
+    "complete": Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    ),
+    "past the end": Page(
+        offset=5, count=0, total=1, total_exact=True, next_offset=None, truncated=False
+    ),
+    "a lower bound": Page(
+        offset=0, count=1, total=1, total_exact=False, next_offset=1, truncated=False
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("complete", "Showing 1-1 of 1 entry total: the whole list\n"),
+        ("past the end", "offset 5 is past the end (1 entry total)\n"),
+        (
+            "a lower bound",
+            "Showing 1-1 of at least 1 entry\n   Use `offset=1` to see the next page\n",
+        ),
+    ],
+)
+def test_the_footer_names_a_total_of_1_in_the_singular(name, expected):
+    """With say_complete, the singular names a total of 1, in every footer
+    line that gives it (#418)."""
+    footer = pagination_footer(
+        ONE[name], "entries", say_complete=True, singular="entry"
+    )
+    assert footer == f"\n📄 **Pagination**: {expected}"
+
+
+def test_the_singular_changes_nothing_else():
+    """Without say_complete it is ignored, so an area not yet converted
+    stays byte-identical (ADR 0006, Q7 (b1)); and it names only a total of
+    1."""
+    for page in (*ONE.values(), *PAGES.values(), COMPLETE):
+        assert pagination_footer(page, "entries", singular="entry") == (
+            pagination_footer(page, "entries")
+        )
+    for name, page in (*PAGES.items(), ("complete", COMPLETE)):
+        assert pagination_footer(
+            page, "entries", say_complete=True, singular="entry"
+        ) == pagination_footer(page, "entries", say_complete=True), name
+    assert "1 entries" in pagination_footer(ONE["past the end"], "entries")
 
 
 @pytest.mark.parametrize(

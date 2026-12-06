@@ -47,7 +47,7 @@ async def test_check_permissions_without_a_login(tool_text):
 async def test_check_permissions_with_no_answer(tool_text):
     class _Client:
         async def check_permissions(self):
-            return {}  # what the gateway returns when /users/me fails
+            return {}  # an answer with no body
 
     with pytest.raises(
         ToolError,
@@ -73,7 +73,7 @@ class _Root:
 @pytest.mark.parametrize(
     "client",
     [
-        _Root(me={}),  # what the gateway returns when /users/me fails
+        _Root(me={}),  # an answer with no body
         _Root(error=RuntimeError("boom")),
         _Root(me=None),
     ],
@@ -105,3 +105,39 @@ async def test_connection_over_http(tool_text, client, me, warned):
         text = await tool_text("test_connection", client)
     assert text.startswith("✅ API connection successful!"), text
     assert (SYSTEM_USER_NOTE in text) is warned
+
+
+@pytest.mark.parametrize(
+    "me,category,named",
+    [
+        (
+            {
+                "status": 200,
+                "body": "<!DOCTYPE html><html><title>Sign in</title></html>",
+                "headers": {"Content-Type": "text/html"},
+            },
+            "Internal error",
+            ["OPENPROJECT_URL", '"OpenProject address"'],
+        ),
+        (
+            {"status": 401, "payload": {"_type": "Error", "message": "no"}},
+            "Access denied",
+            ['"OpenProject API token"'],
+        ),
+    ],
+    ids=["sign-in-page", "wrong-key"],
+)
+async def test_check_permissions_reports_a_failure_with_its_category(
+    tool_text, client, me, category, named
+):
+    """A failed GET /users/me is reported like any other tool's failure, with
+    the setting to check (#203), not as "no information about this API key"."""
+    with aioresponses() as http:
+        http.get(f"{API}/users/me", **me)
+        with pytest.raises(ToolError) as caught:
+            await tool_text("check_permissions", client)
+    message = str(caught.value)
+    assert message.startswith(f"{category}: "), message
+    for name in named:
+        assert name in message, message
+    assert "no information about this API key" not in message

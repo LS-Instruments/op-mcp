@@ -6,6 +6,7 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp.deps import get_client
+from openproject_mcp.mapping import principal_kind_of_href
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -25,18 +26,20 @@ from openproject_mcp.utils.paging import truncation_warning
 
 AREA = Area("memberships", "Memberships")
 
+# How the list names each kind of member (mapping.principal_kind_of_href).
+_KIND_LABELS = {
+    "user": "User",
+    "group": "Group",
+    "placeholder_user": "Placeholder user",
+}
+
 
 def _format_membership(member: Mapping[str, Any]) -> str:
     """One membership: member (user/group) and ID, membership ID, project, roles."""
     links = member.get("_links", {})
     principal = links.get("principal", {})
     href = principal.get("href") or ""
-    if "/groups/" in href:
-        kind = "Group"
-    elif "/placeholder_users/" in href:
-        kind = "Placeholder user"
-    else:
-        kind = "User"
+    kind = _KIND_LABELS[principal_kind_of_href(href)]
     principal_id = href.rstrip("/").split("/")[-1] if href else "?"
     project = links.get("project", {})
     project_href = project.get("href") or ""

@@ -10,6 +10,7 @@ from openproject_mcp.mapping import (
     page_of_list,
     page_of_matching_window,
     page_of_window,
+    principal_kind_of_href,
     ref_of_link,
     ref_of_resource,
 )
@@ -34,6 +35,34 @@ from openproject_mcp.utils.paging import (
 )
 def test_id_of_href(href, expected):
     assert id_of_href(href) == expected
+
+
+@pytest.mark.parametrize(
+    "href, expected",
+    [
+        # As OpenProject 15-18 link a membership's principal.
+        ("/api/v3/users/6", "user"),
+        ("/api/v3/groups/7", "group"),
+        ("/api/v3/placeholder_users/12", "placeholder_user"),
+        ("/api/v3/groups/7/", "group"),
+        ("/api/v3/placeholder_users/12?x=1#top", "placeholder_user"),
+        ("https://op.example.com/api/v3/groups/7", "group"),
+        # An instance served under a path: only the segment before the ID counts.
+        ("/groups/op/api/v3/users/5", "user"),
+        ("https://host.example/groups/op/api/v3/users/5", "user"),
+        ("/placeholder_users/op/api/v3/users/5", "user"),
+        ("/users/op/api/v3/groups/7", "group"),
+        # Anything else keeps the fallback, a user.
+        ("/api/v3/principals/5", "user"),
+        ("/api/v3/groups", "user"),
+        ("5", "user"),
+        (UNDISCLOSED, "user"),
+        ("", "user"),
+        (None, "user"),
+    ],
+)
+def test_principal_kind_of_href(href, expected):
+    assert principal_kind_of_href(href) == expected
 
 
 @pytest.mark.parametrize(

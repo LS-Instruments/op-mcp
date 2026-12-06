@@ -3,6 +3,7 @@ of each way op-mcp pages a list (utils/paging.py)."""
 
 from collections.abc import Mapping, Sequence, Sized
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from openproject_mcp.api.types import Collection
 from openproject_mcp.results import Page, Ref
@@ -17,6 +18,31 @@ def id_of_href(href: str | None) -> int | None:
     for no href, the undisclosed URN, or an href that doesn't end in one."""
     tail = (href or "").rstrip("/").rsplit("/", 1)[-1]
     return int(tail) if tail.isdigit() else None
+
+
+# The kind of principal (a membership's member, for example) each resource
+# segment names: OpenProject links a principal as .../api/v3/<segment>/<id>,
+# the segment being the plural of its PrincipalType (checked on 15-18).
+_PRINCIPAL_KINDS = {
+    "users": "user",
+    "groups": "group",
+    "placeholder_users": "placeholder_user",
+}
+
+
+def principal_kind_of_href(href: str | None) -> str:
+    """What the principal an href points to is: "user", "group" or
+    "placeholder_user", from the path segment before the ID
+    ("/api/v3/groups/7" -> "group").
+
+    Only that segment counts, so an instance served under a path such as
+    "/groups/op/" changes nothing. A query string, a fragment and a trailing
+    "/" are ignored. Anything else (no href, an unknown segment) is "user",
+    the kind OpenProject itself falls back to.
+    """
+    segments = urlsplit(href or "").path.rstrip("/").split("/")
+    segment = segments[-2] if len(segments) > 1 else ""
+    return _PRINCIPAL_KINDS.get(segment, "user")
 
 
 def ref_of_link(link: Mapping[str, Any] | None) -> Ref | None:

@@ -188,6 +188,27 @@ async def test_list_ids_tolerate_trailing_slash(use):
     assert "Project: CS Tasks (ID: 98)" in text
 
 
+@pytest.mark.parametrize(
+    "href, label",
+    [
+        ("/api/v3/users/5", "User ID: 5"),
+        ("/api/v3/groups/5", "Group ID: 5"),
+        ("/api/v3/placeholder_users/5", "Placeholder user ID: 5"),
+        # An instance served under a path that names another kind.
+        ("/groups/op/api/v3/users/5", "User ID: 5"),
+        ("https://host.example/placeholder_users/api/v3/users/5", "User ID: 5"),
+        ("/users/op/api/v3/groups/5", "Group ID: 5"),
+        # An unknown segment keeps the fallback.
+        ("/api/v3/principals/5", "User ID: 5"),
+    ],
+)
+async def test_list_member_kind_comes_from_the_segment_before_the_id(use, href, label):
+    member = {"id": 7, "_links": {"principal": {"href": href, "title": "Someone"}}}
+    use(response=collection([member]))
+    text = await memberships.list_memberships()
+    assert f"- **Someone** ({label}), membership ID: 7\n" in text
+
+
 @pytest.mark.parametrize("response", [{}, collection([])])
 @pytest.mark.parametrize("kwargs", [{}, {"project_id": 7}, {"user_id": 3}])
 async def test_list_empty(use, response, kwargs):

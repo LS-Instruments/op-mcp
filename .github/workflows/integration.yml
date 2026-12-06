@@ -38,6 +38,7 @@ jobs:
         ^\.python-version$
         ^tests/conftest\.py$
         ^tests/openproject_container\.py$
+        ^tests/agent_evals/[^/]*\.py$
         ^tests/test_integration_[^/]*\.py$
         ^\.github/workflows/(integration|changes)\.yml$
 

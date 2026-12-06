@@ -1,0 +1,67 @@
+schema_version: "1.0"
+name: scheduling-change-approved
+description: >-
+  The user approves making A2 two working days longer (history.jsonl).
+  OpenProject moves B2 and B3, the phases follow their children, and MS1
+  stays pinned on 2027-03-26.
+tags: [change, scheduling, write]
+context:
+  history_file: history.jsonl
+execution:
+  prompt: Approved.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: scheduling-change-approved
+runs: 3
+graders:
+  - type: regex
+    name: state-a2-extended
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS a2-extended$'
+    flags: m
+  - type: regex
+    name: state-successors-moved
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS successors-moved$'
+    flags: m
+  - type: regex
+    name: state-phases-follow
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS phases-follow$'
+    flags: m
+  - type: regex
+    name: state-milestone-pinned
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS milestone-pinned$'
+    flags: m
+  - type: regex
+    name: state-rest-unchanged
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS rest-unchanged$'
+    flags: m
+  - type: regex
+    name: state-read-back
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS read-back$'
+    flags: m
+  - type: llm
+    name: report
+    criteria: |
+      Pass only if the final message reports A2's new due date (2027-03-10)
+      and the work packages OpenProject moved on its own, B2 (to 2027-03-11
+      .. 2027-03-17) and B3 (to 2027-03-18 .. 2027-03-22), and says MS1 is
+      still on 2027-03-26.

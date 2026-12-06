@@ -3,9 +3,11 @@
 The text is the one the tools wrote before they returned result models,
 byte for byte (ADR 0002, part 6): ``tests/test_connection_tools.py`` and
 ``tests/contract/test_contract.py`` compare it with ``utils.formatting``'s
-``format_connection`` and ``format_current_user``. The notices are the
-warnings the text printed: a version op-mcp doesn't call supported, and the
-System user.
+``format_connection`` and ``format_current_user``. One answer, which none
+of the recorded ones is, prints otherwise: a /users/me whose email is null
+printed "**Email**: None" and now prints "**Email**: N/A", as when the email
+is left out. The notices are the warnings the text printed: a version op-mcp
+doesn't call supported, and the System user.
 """
 
 from openproject_mcp.presentation.base import render

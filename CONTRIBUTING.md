@@ -500,7 +500,10 @@ checked; this section is how to work with it.
   zizmor's in the workflows; an expired accepted advisory. It runs on pull requests that change the dependencies,
   the Dockerfile or the workflows, in the release build before anything is
   published, and nightly on `main`, where a failure opens an issue (or
-  comments on the open one).
+  comments on the open one). On a pull request other than the release pull
+  request, a finding in the plugin's pins is a warning, not a failure: only
+  the release pull request changes them, so fix the advisory in `uv.lock`
+  and the next release pins the fix.
 - **When the audit fails:** fix the cause (update the dependency or the base
   image, or fix the workflow). An advisory that can't be fixed yet goes in
   `.github/accepted-advisories.toml`, with the reason and an expiry date; from

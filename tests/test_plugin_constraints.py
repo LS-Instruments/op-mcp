@@ -302,3 +302,21 @@ def test_without_the_tags_it_refuses(repo: Path, capsys):
     _git(repo, "tag", "-d", "v1.0.0")
     assert plugin_constraints.main(["--check"], root=repo) == 2
     assert "git fetch --tags" in capsys.readouterr().err
+
+
+def test_the_plugins_pins_dont_block_a_pull_request_that_cant_change_them():
+    """Only the release pull request changes the pins (--check holds every
+    other one to the last release's lock), so on any other pull request a
+    finding in them is a warning: failing "Audit result" there would block
+    the lock refresh that fixes the advisory. Nightly, on demand, in the
+    release build and on the release pull request it fails the audit."""
+    audit = (ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")
+    assert (
+        "PLUGIN_BLOCKS: ${{ github.event_name != 'pull_request' || "
+        "startsWith(github.head_ref, 'release-please--') }}"
+    ) in audit
+    plugin_run = audit[audit.index('-r "$RUNNER_TEMP/plugin.txt"') :]
+    assert (
+        'if [ "$PLUGIN_BLOCKS" = true ]; then\n                status=1' in plugin_run
+    )
+    assert "::warning" in plugin_run.split('exit "$status"')[0]

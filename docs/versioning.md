@@ -176,7 +176,9 @@ on (ADR 0001, decision 4). The interface is:
   `MCP_ALLOW_UNAUTHENTICATED=1`.
 - **Over HTTP:** clients send their key as `Authorization: Bearer <key>` or
   `X-API-Key: <key>`; a missing or wrong key gets 401. `GET` and `HEAD
-  /health` answer 200 with `{"status": "ok"}`, without a key.
+  /health` answer 200 with `{"status": "ok"}`, without a key. `/mcp` is
+  stateless: the server assigns no `Mcp-Session-Id` and needs none, and
+  `GET` and `DELETE /mcp` answer 405.
 - **The Docker image** `ghcr.io/ls-instruments/op-mcp`: tags `X.Y.Z` for every
   release and `X.Y`, `X` and `latest` for final ones; `linux/amd64` and
   `linux/arm64`; it runs as UID and GID 10001, serves `--transport http` on
@@ -204,11 +206,11 @@ on (ADR 0001, decision 4). The interface is:
 lines, of the startup line and of error messages; new image tags.
 
 *Set upstream, so not covered:* behaviour that the MCP SDK or FastMCP decide,
-and that op-mcp passes on: which protocol revisions are served, how long an
-idle HTTP session lives (today 30 minutes) and how many sessions may be open
-(today 10,000), and FastMCP's own `FASTMCP_*` settings (other than
-`FASTMCP_SERVER_AUTH`, which op-mcp refuses, above). When an op-mcp release
-changes any of them, its release notes name the change.
+and that op-mcp passes on: which protocol revisions are served, the bodies
+and headers of the 405 answers, and FastMCP's own `FASTMCP_*` settings (other
+than `FASTMCP_SERVER_AUTH`, which op-mcp refuses, above; none of them makes
+`op-mcp` keep HTTP sessions). When an op-mcp release changes any of them, its
+release notes name the change.
 
 ## The plugin and the skill
 

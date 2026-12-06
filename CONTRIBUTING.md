@@ -528,7 +528,7 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   `tests/test_operator_interface.py` fails when the list in
   [docs/versioning.md](docs/versioning.md#the-operator-interface) and the code
   disagree: update the list in the same change. Behaviour the MCP SDK or
-  FastMCP sets (protocol revisions, session limits) is not covered, but the
+  FastMCP sets (the protocol revisions served) is not covered, but the
   release notes name its changes.
 - **Failures are raised, not returned:** a tool that can't do what it was
   asked raises a `ToolError` from `openproject_mcp/tool_errors.py`, whose

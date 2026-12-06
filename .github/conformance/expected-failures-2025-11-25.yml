@@ -21,7 +21,8 @@ server:
   - resources-subscribe:resources-subscribe  # not applicable: op-mcp declares resources.subscribe false at initialize, so -32601 is the right answer
   - resources-templates-read:resources-templates-read  # fixture: needs the suite's test resource template test://template/{id}/data, which op-mcp doesn't have
   - resources-unsubscribe:resources-unsubscribe  # not applicable: op-mcp declares resources.subscribe false at initialize, so -32601 is the right answer
-  - server-sse-polling  # fixture: needs the suite's test tool test_reconnection, which op-mcp doesn't have; its two warnings are op-mcp's: no SSE event store, so no priming event or retry field (SHOULD)
+  - server-sse-multiple-streams  # stateless by design (#280): op-mcp assigns no Mcp-Session-Id, and the scenario stops at its WARNING that there is none, before its stream checks
+  - server-sse-polling  # fixture: needs the suite's test tool test_reconnection, which op-mcp doesn't have; its three warnings are op-mcp's: no Mcp-Session-Id (stateless by design, #280), and no SSE event store, so no priming event or retry field (SHOULD)
   - tools-call-audio:tools-call-audio  # fixture: needs the suite's test tool test_audio_content, which op-mcp doesn't have
   - tools-call-elicitation:tools-call-elicitation  # fixture: needs the suite's test tool test_elicitation, which op-mcp doesn't have; no op-mcp tool elicits
   - tools-call-embedded-resource:tools-call-embedded-resource  # fixture: needs the suite's test tool test_embedded_resource, which op-mcp doesn't have

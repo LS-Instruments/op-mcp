@@ -10,8 +10,10 @@ win over the file.
 
 The network transport (http, MCP's streamable HTTP) requires client API keys
 (MCP_API_KEYS) and refuses to start without them unless
-MCP_ALLOW_UNAUTHENTICATED=1 (see auth.py). The older SSE transport was removed
-in 2.0 (#281): the MCP specification deprecated it in 2025-03-26.
+MCP_ALLOW_UNAUTHENTICATED=1 (see auth.py). It is stateless from 2.0 (#280):
+no Mcp-Session-Id, and GET and DELETE /mcp answer 405. The older SSE
+transport was removed in 2.0 (#281): the MCP specification deprecated it in
+2025-03-26.
 """
 
 import argparse
@@ -90,6 +92,20 @@ def _network_options(host: str | None, port: int | None) -> dict[str, Any]:
     }
 
 
+def http_app_options() -> dict[str, Any]:
+    """How op-mcp serves its HTTP app: the arguments it passes to mcp.run(),
+    which hands them to mcp.http_app(). Tests build the app with them, so it
+    is configured as the one served.
+
+    Stateless (ADR 0001, decision 2; #280): op-mcp keeps nothing between
+    requests that needs a session, so the server assigns no Mcp-Session-Id,
+    keeps no per-session state, and needs no session affinity behind a load
+    balancer. Passed explicitly, so FASTMCP_STATELESS_HTTP (in the environment
+    or a .env file) can't turn sessions back on.
+    """
+    return {"stateless_http": True}
+
+
 def serve(
     transport: Transport, *, host: str | None = None, port: int | None = None
 ) -> int:
@@ -120,12 +136,12 @@ def serve(
     authentication = require_network_auth()
     options = _network_options(host, port)
     print(
-        f"🚀 OpenProject MCP server {__version__} ({transport}) on "
+        f"🚀 OpenProject MCP server {__version__} ({transport}, stateless) on "
         f"{options['host']}:{options['port']}; "
         f"authentication: {authentication or 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}",
         file=sys.stderr,
     )
-    mcp.run(transport=transport, **options)
+    mcp.run(transport=transport, **options, **http_app_options())
     return 0
 
 

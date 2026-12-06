@@ -109,7 +109,12 @@ def test_http_with_keys_checks_them_and_uses_the_defaults(runs, clean_env, monke
     monkeypatch.setenv("MCP_API_KEYS", "k1:Alice")
     assert cli.main(["--transport", "http"]) == 0
     (call,) = runs
-    assert call == {"transport": "http", "host": "0.0.0.0", "port": 8000}
+    assert call == {
+        "transport": "http",
+        "host": "0.0.0.0",
+        "port": 8000,
+        "stateless_http": True,  # #280; tests/test_http_stateless.py
+    }
     # The server it serves carries the key check (#133), from the current keys.
     (served,) = runs.servers
     assert isinstance(served.auth, APIKeyVerifier)
@@ -144,7 +149,7 @@ def test_sse_is_refused_with_what_replaced_it(runs, clean_env, capsys):
 def test_http_startup_line_names_the_address(runs, clean_env, monkeypatch, capsys):
     monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
     cli.main(["--transport", "http", "--host", "127.0.0.1", "--port", "9200"])
-    assert "(http) on 127.0.0.1:9200;" in capsys.readouterr().err
+    assert "(http, stateless) on 127.0.0.1:9200;" in capsys.readouterr().err
 
 
 def test_env_file_in_the_current_directory_is_read(runs, clean_env, monkeypatch):

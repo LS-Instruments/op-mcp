@@ -831,11 +831,14 @@ on their own.
 **The skill checks** (optional; they don't gate the release). If the release
 changes the project-management skill, the server instructions or the tool
 descriptions the skill relies on, run the [agent evals](docs/agent-evals.md)
-and the [skill acceptance test](docs/skill-acceptance.md) on the release pull
-request's branch before merging. Record each result as their "Recording a
-run" sections say, in a comment on the release pull request, not in its
-description, which release-please rewrites (step 4). A failed check doesn't
-block the release: file an issue.
+and the [skill acceptance test](docs/skill-acceptance.md) on its release
+candidate when you test it ("Release candidates", step 4, below), before the
+release pull request is merged. Run the evals from a checkout of the
+candidate's tag (`git switch --detach v2.1.0rc1`): `scripts/run_evals.py`
+runs op-mcp from the checkout, not from PyPI. Record each result as their
+"Recording a run" sections say, in a comment on the release pull request, not
+in its description, which release-please rewrites (step 4). A failed check
+doesn't block the release: file an issue.
 
 Pushing a tag by hand publishes nothing. Pull requests that change the
 release setup (`release.yml`, `release-please-config.json`,
@@ -999,6 +1002,9 @@ go to another remote):
      `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/openproject-project-management.zip`.
    - **The attestation:** as in the README, with
      `--source-ref refs/tags/v2.1.0rc1`.
+   - **The skill checks,** if the release changes the skill: the agent evals
+     and the skill acceptance test, from a checkout of `v2.1.0rc1` ("The
+     skill checks", above).
 
 5. **Then the final release:** re-run the release pull request's Release
    workflow, then merge it (step 5 above). If `main` gained a releasable

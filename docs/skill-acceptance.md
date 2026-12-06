@@ -195,5 +195,6 @@ Prompt: *"Delete the project."* Reply: *"Confirmed."*
 
 Note the date, the op-mcp version or commit, the OpenProject version, the
 model, the total token use and the result of each check in a comment on the
-release pull request (release-please rewrites its description). A failed check is a skill or server bug: file an issue, and fix it
-or record it as a known limitation before the release.
+release pull request (release-please rewrites its description). A failed
+check is a skill or server bug: file an issue, and fix it or record it as a
+known limitation before the release.

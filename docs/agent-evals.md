@@ -18,9 +18,13 @@ How they run (decided in #245):
   refuses unless `claude auth status` reports a claude.ai subscription login
   (an `apiKeyHelper` or a Console login would bill the runs).
 - **Before a release** that changes the skill, the server instructions or
-  the tool descriptions the skill relies on; the result goes into a comment
-  on the release pull request ([CONTRIBUTING.md](../CONTRIBUTING.md#releasing)).
-  It doesn't gate the release.
+  the tool descriptions the skill relies on: on its release candidate, from
+  a checkout of the candidate's tag `vX.Y.ZrcN`, since the runner uses
+  op-mcp from the checkout
+  ([CONTRIBUTING.md](../CONTRIBUTING.md#release-candidates)). The result
+  goes into a comment on the release pull request
+  ([CONTRIBUTING.md](../CONTRIBUTING.md#releasing)). It doesn't gate the
+  release.
 - **Never published**: the report stays in `.op-evals/results/`. The runner
   always passes `--no-publish` to `claude plugin eval`, and no option turns
   publishing on.

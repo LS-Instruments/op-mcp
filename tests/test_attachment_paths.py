@@ -184,11 +184,22 @@ async def test_stdio_with_a_files_dir_is_confined_too(
 
 
 async def test_a_files_dir_that_does_not_exist_is_reported(
-    client, tool_text, network, monkeypatch, tmp_path
+    client, mcp_session, network, monkeypatch, tmp_path
 ):
-    monkeypatch.setenv(local_files.FILES_DIR_ENV, str(tmp_path / "missing"))
-    with pytest.raises(ToolError, match=r"^Unavailable: OP_MCP_FILES_DIR"):
-        await tool_text("upload_attachment", client, work_package_id=7, file_path="x")
+    # One missing at start-up is refused there (#279, test_settings_today.py);
+    # one removed while the server runs is reported at the call.
+    missing = tmp_path / "missing"
+    missing.mkdir()
+    monkeypatch.setenv(local_files.FILES_DIR_ENV, str(missing))
+    async with mcp_session(client) as session:
+        missing.rmdir()
+        result = await session.call_tool(
+            "upload_attachment",
+            {"work_package_id": 7, "file_path": "x"},
+            raise_on_error=False,
+        )
+    assert result.is_error
+    assert result.content[0].text.startswith("Unavailable: OP_MCP_FILES_DIR")
 
 
 # --- From the review of #137 ------------------------------------------------

@@ -1,7 +1,8 @@
 """The pieces of text every renderer shares: how a list says where it is in the
-whole list, the notices, and how values are spelled."""
+whole list, the notices, and how values and times are spelled."""
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 from openproject_mcp.results import Notice, Page
@@ -15,6 +16,24 @@ def yes_no(value: Any) -> str:
 def display_value(value: Any) -> str:
     """A plain API value as text; booleans as "Yes"/"No", not Python's True/False."""
     return yes_no(value) if isinstance(value, bool) else str(value)
+
+
+def sent_time(value: datetime) -> str:
+    """A timestamp in the form OpenProject sends it: Ruby's ``utc.iso8601(3)``,
+    in UTC with milliseconds and "Z" ("2026-11-30T21:08:11.501Z").
+
+    OpenProject 15-18 send every ``createdAt``/``updatedAt`` in that form, so
+    the text printed from a result's ``datetime`` is the string OpenProject
+    sent, byte for byte, and no hidden copy of it is needed (#277, Q2). A
+    time with another offset is converted to UTC; a naive one (from a string
+    without an offset, which OpenProject doesn't send) is read as UTC, never
+    as the machine's local time. Microseconds are cut to milliseconds, as
+    Ruby cuts them, not rounded.
+    """
+    if value.utcoffset() is None:  # naive: no tzinfo, or one without an offset
+        value = value.replace(tzinfo=UTC)
+    utc = value.astimezone(UTC).isoformat(timespec="milliseconds")
+    return utc.removesuffix("+00:00") + "Z"
 
 
 def pagination_footer(page: Page, noun: str = "") -> str:

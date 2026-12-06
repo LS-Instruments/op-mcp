@@ -15,8 +15,10 @@ from openproject_mcp.mapping.base import (
     page_of_list,
     page_of_matching_window,
     page_of_window,
+    principal_kind_of_href,
     ref_of_link,
     ref_of_resource,
+    timestamp_of,
 )
 
 __all__ = [
@@ -26,6 +28,8 @@ __all__ = [
     "page_of_list",
     "page_of_matching_window",
     "page_of_window",
+    "principal_kind_of_href",
     "ref_of_link",
     "ref_of_resource",
+    "timestamp_of",
 ]

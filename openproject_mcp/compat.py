@@ -200,7 +200,7 @@ def remember_version(client: Any, version: str | None) -> None:
 
 def support_warning(version: str | None) -> str | None:
     """A warning when the version is outside the supported range or can't be
-    read, else None: in the range, or not reported (None).
+    read; None when it is in the range or not reported (None or empty).
 
     A version that can't be read is unknown, not supported (#359): the
     version-gated features treat it as a hidden one.

@@ -16,7 +16,6 @@ import re
 import pytest
 from fastmcp.exceptions import ToolError
 
-from openproject_mcp.tools.relations import create_work_package_relation
 from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
@@ -32,11 +31,10 @@ def _wp_id(text: str) -> int:
     return int(match.group(1))
 
 
-async def test_schedule_manually_pins_date_past_relation(openproject_target):
+async def test_schedule_manually_pins_date_past_relation(openproject_target, op_tool):
     create = create_work_package
     update = update_work_package
     delete = delete_work_package
-    relate = create_work_package_relation
 
     pid, tid = openproject_target.project_id, openproject_target.type_id
     a = _wp_id(await create(project_id=pid, subject="[sched] predecessor", type_id=tid))
@@ -44,7 +42,9 @@ async def test_schedule_manually_pins_date_past_relation(openproject_target):
     try:
         # A finishes 2026-09-30; make B follow A, so B is scheduled after A.
         await update(work_package_id=a, start_date="2026-09-01", due_date="2026-09-30")
-        rel = await relate(from_id=b, to_id=a, type="follows")
+        rel = await op_tool(
+            "create_work_package_relation", from_id=b, to_id=a, type="follows"
+        )
         assert "❌" not in rel, rel
 
         # An internally-consistent (start <= due) range that lands BEFORE A finishes,

@@ -20,7 +20,6 @@ from openproject_mcp.services.rescheduling import (
     describe,
     format_report,
 )
-from openproject_mcp.tools import relations as relation_tools
 from openproject_mcp.tools import work_packages as wp_tools
 
 
@@ -438,33 +437,34 @@ def _tool_fake(monkeypatch, on_write):
     op = chain()
     fake = ToolFake(list(op.wps.values()), op.relations)
     fake.on_write = lambda: on_write(fake)
-    monkeypatch.setattr(relation_tools, "get_client", lambda: fake)
     monkeypatch.setattr(wp_tools, "get_client", lambda: fake)
     return fake
 
 
-async def test_relation_tools_report_rescheduling(monkeypatch):
-    _tool_fake(monkeypatch, lambda op: op.move(7, startDate="2027-01-11"))
-    created = await relation_tools.create_work_package_relation(
-        from_id=7, to_id=1, type="follows"
+async def test_relation_tools_report_rescheduling(monkeypatch, tool_text):
+    fake = _tool_fake(monkeypatch, lambda op: op.move(7, startDate="2027-01-11"))
+    created = await tool_text(
+        "create_work_package_relation", fake, from_id=7, to_id=1, type="follows"
     )
     assert created.endswith(
         "\n\n🔁 OpenProject also changed the schedule of 1 work package:\n"
         "  - #7 X: startDate 2026-12-01 → 2027-01-11\n"
     )
 
-    _tool_fake(monkeypatch, lambda op: op.move(2, scheduleManually=True))
-    deleted = await relation_tools.delete_work_package_relation(relation_id=10)
+    fake = _tool_fake(monkeypatch, lambda op: op.move(2, scheduleManually=True))
+    deleted = await tool_text("delete_work_package_relation", fake, relation_id=10)
     assert deleted.startswith("✅ Relation #10 deleted successfully\n\n🔁")
     assert "  - #2 B: scheduling automatic → manual\n" in deleted
 
-    _tool_fake(monkeypatch, lambda op: op.move(3, startDate="2027-01-15"))
-    updated = await relation_tools.update_work_package_relation(relation_id=11, lag=1)
+    fake = _tool_fake(monkeypatch, lambda op: op.move(3, startDate="2027-01-15"))
+    updated = await tool_text(
+        "update_work_package_relation", fake, relation_id=11, lag=1
+    )
     assert "  - #3 C: startDate 2027-01-14 → 2027-01-15\n" in updated
 
-    _tool_fake(monkeypatch, lambda op: None)
-    relates = await relation_tools.create_work_package_relation(
-        from_id=7, to_id=1, type="relates"
+    fake = _tool_fake(monkeypatch, lambda op: None)
+    relates = await tool_text(
+        "create_work_package_relation", fake, from_id=7, to_id=1, type="relates"
     )
     assert "🔁" not in relates and "schedule changed" not in relates
 

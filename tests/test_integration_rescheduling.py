@@ -26,11 +26,6 @@ import pytest
 from openproject_mcp.api.errors import NotFound
 from openproject_mcp.server import get_client
 from openproject_mcp.services.rescheduling import ScheduleState, describe
-from openproject_mcp.tools.relations import (
-    create_work_package_relation,
-    delete_work_package_relation,
-)
-from openproject_mcp.tools.time_entries import create_time_entry
 from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
@@ -105,7 +100,7 @@ async def new_wp(openproject_target):
             await delete_work_package(work_package_id=wp_id)
 
 
-async def test_chain_with_dates(new_wp):
+async def test_chain_with_dates(op_tool, new_wp):
     a = await new_wp("A", start_date="2027-01-04", due_date="2027-01-08")
     b = await new_wp("B", start_date="2027-01-04", due_date="2027-01-06")
     c = await new_wp("C", start_date="2027-01-04", due_date="2027-01-05")
@@ -113,12 +108,16 @@ async def test_chain_with_dates(new_wp):
 
     # C follows B: C can't start before B ends.
     before = await _schedules(chain)
-    answer = await create_work_package_relation(from_id=c, to_id=b, type="follows")
+    answer = await op_tool(
+        "create_work_package_relation", from_id=c, to_id=b, type="follows"
+    )
     assert_report_matches(answer, before, await _schedules(chain))
 
     # B follows A: B moves after A, and C after B.
     before = await _schedules(chain)
-    answer = await create_work_package_relation(from_id=b, to_id=a, type="follows")
+    answer = await op_tool(
+        "create_work_package_relation", from_id=b, to_id=a, type="follows"
+    )
     after = await _schedules(chain)
     assert_report_matches(answer, before, after)
     relation_ab = _id(answer.split("**ID**", 1)[1])
@@ -138,23 +137,27 @@ async def test_chain_with_dates(new_wp):
 
     # Removing "B follows A" frees B (16+ switch it to manual scheduling).
     before = await _schedules(chain)
-    answer = await delete_work_package_relation(relation_id=relation_ab)
+    answer = await op_tool("delete_work_package_relation", relation_id=relation_ab)
     assert_report_matches(answer, before, await _schedules(chain))
 
 
-async def test_chain_without_dates(new_wp, openproject_target):
+async def test_chain_without_dates(op_tool, new_wp, openproject_target):
     a = await new_wp("A")
     b = await new_wp("B")
     c = await new_wp("C")
     chain = [a, b, c]
 
     before = await _schedules(chain)
-    answer = await create_work_package_relation(from_id=b, to_id=a, type="follows")
+    answer = await op_tool(
+        "create_work_package_relation", from_id=b, to_id=a, type="follows"
+    )
     assert_report_matches(answer, before, await _schedules(chain))
 
     # "B precedes C" is stored as "C follows B"; C is the successor.
     before = await _schedules(chain)
-    answer = await create_work_package_relation(from_id=b, to_id=c, type="precedes")
+    answer = await op_tool(
+        "create_work_package_relation", from_id=b, to_id=c, type="precedes"
+    )
     assert_report_matches(answer, before, await _schedules(chain))
 
     # Giving A dates schedules B and C after it.
@@ -270,7 +273,7 @@ async def _gone(path: str) -> bool:
     return False
 
 
-async def test_delete_lists_what_goes_with_it(new_wp):
+async def test_delete_lists_what_goes_with_it(op_tool, new_wp):
     parent = await new_wp("P")
     k1 = await new_wp(
         "K1", parent_id=parent, start_date="2027-05-03", due_date="2027-05-05"
@@ -284,26 +287,34 @@ async def test_delete_lists_what_goes_with_it(new_wp):
     # O follows K1 (O is pushed after K1); K21 relates to O2; K1 relates to K2.
     follows = _id(
         (
-            await create_work_package_relation(
-                from_id=outside, to_id=k1, type="follows"
+            await op_tool(
+                "create_work_package_relation",
+                from_id=outside,
+                to_id=k1,
+                type="follows",
             )
         ).split("**ID**", 1)[1]
     )
     relates = _id(
         (
-            await create_work_package_relation(from_id=k21, to_id=other, type="relates")
+            await op_tool(
+                "create_work_package_relation", from_id=k21, to_id=other, type="relates"
+            )
         ).split("**ID**", 1)[1]
     )
     inner = _id(
         (
-            await create_work_package_relation(from_id=k1, to_id=k2, type="relates")
+            await op_tool(
+                "create_work_package_relation", from_id=k1, to_id=k2, type="relates"
+            )
         ).split("**ID**", 1)[1]
     )
     activity = await _activity(k21)
     entry = None
     if activity is not None:
         entry = _id(
-            await create_time_entry(
+            await op_tool(
+                "create_time_entry",
                 work_package_id=k21,
                 hours=1.5,
                 spent_on="2026-12-01",

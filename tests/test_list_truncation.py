@@ -9,7 +9,6 @@ import json
 from urllib.parse import parse_qs, unquote, urlparse
 
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.tools import time_entries
 from openproject_mcp.utils.paging import truncation_warning
 
 
@@ -117,12 +116,11 @@ async def test_list_memberships_filters_by_user(tool_text):
     assert "Showing" not in result
 
 
-async def test_tools_warn_when_capped(monkeypatch, tool_text):
+async def test_tools_warn_when_capped(tool_text):
     fake = _FakeClient(count=3, total=3455)
-    monkeypatch.setattr(time_entries, "get_client", lambda: fake)
 
     listed = await tool_text("list_memberships", fake)
-    hours = await time_entries.list_time_entries()
+    hours = await tool_text("list_time_entries", fake)
 
     assert "Showing 3 of 3455 memberships" in listed
     assert "Showing 3 of 3455 time entries" in hours

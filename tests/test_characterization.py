@@ -62,8 +62,9 @@ EXPECTED = {
 }
 
 
-# The arguments each tool is called with.
-CALLS = {
+# The arguments of each call; the tool gets _FakeClient as its OpenProject
+# client and is called over MCP, so the text is the one a client sees.
+ARGUMENTS = {
     "list_work_packages": {"project_id": 98},
     "list_projects": {},
     "get_project": {"project_id": 98},
@@ -78,4 +79,4 @@ CALLS = {
 
 @pytest.mark.parametrize("tool", sorted(EXPECTED))
 async def test_tool_output_is_unchanged(tool_text, tool):
-    assert await tool_text(tool, _FakeClient(), **CALLS[tool]) == EXPECTED[tool]
+    assert await tool_text(tool, _FakeClient(), **ARGUMENTS[tool]) == EXPECTED[tool]

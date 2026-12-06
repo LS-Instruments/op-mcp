@@ -162,8 +162,8 @@ UNDISCLOSED_VERSION = {
         }
     },
 }
-# A version without a defining project: 15 and 16 can leave the link out for
-# a project the API key can't see (when the version wasn't first rendered for
+# A version without a definingProject link: 15 and 16 can leave it out for a
+# project the API key can't see (when the version wasn't first rendered for
 # someone who can see it: they cache a version's answer for all users).
 UNLINKED_VERSION = {**HOTFIX, "id": 185, "_links": {}}
 
@@ -256,16 +256,18 @@ async def test_a_list_publishes_its_project_and_its_versions(call_tool):
 
 
 async def test_a_project_the_key_cant_see(call_tool):
-    """17+ send the undisclosed URN: a reference without ID or name; 15 and
-    16 may leave the link out: no reference. The text prints the link's
-    title."""
+    """17+ send the undisclosed URN, 15 and 16 may leave the link out: both
+    are a reference without ID or name, so every major reports a hidden
+    project the same way (#277, decision 1). The text prints the link's
+    title, and nothing without a link."""
     fake = FakeClient(response=LISTS["undisclosed"])
     result = await call_tool("list_versions", {"project_id": 98}, fake)
     undisclosed, unlinked = result.structured_content["items"]
     assert undisclosed["project"] == {"id": None, "name": None}
-    assert unlinked["project"] is None
+    assert unlinked["project"] == {"id": None, "name": None}
     text = result.content[0].text
     assert "  Project: Undisclosed - The project is invisible" in text
+    assert text.count("  Project: ") == 1
     assert "_links" not in str(result.structured_content)
 
 
@@ -294,6 +296,25 @@ async def test_create_publishes_the_version_openproject_returned(call_tool):
         "status": "open",
         "project": {"id": 98, "name": "CS Tasks"},
     }
+
+
+@pytest.mark.parametrize(
+    "links",
+    [{}, {"definingProject": None}, {"definingProject": {"href": None}}],
+    ids=["no link", "a null link", "a null href"],
+)
+async def test_a_version_without_a_project_link_has_a_hidden_one(call_tool, links):
+    """Without a link or an embedded project, the version's project is one
+    the API key can't see, as 17+ report it with the undisclosed URN (#277,
+    decision 1); the text, as before, names none."""
+    response = {**HOTFIX, "_links": links}
+    result = await call_tool(
+        "create_version",
+        {"project_id": 98, "name": "Hotfix"},
+        FakeClient(response=response),
+    )
+    assert result.structured_content["project"] == {"id": None, "name": None}
+    assert result.content[0].text == format_created_version(response)
 
 
 @pytest.mark.parametrize(

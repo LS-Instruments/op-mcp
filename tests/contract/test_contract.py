@@ -714,7 +714,8 @@ def test_real_versions_map_every_field(version):
     skip_render that drops the link for a project the key can't see applies
     only to whoever renders the version first, here the admin's POST. A
     version first rendered for a user who can't see the project has no link
-    for anyone, which is why the reference is nullable."""
+    for anyone, and maps to the same reference without an ID (#277,
+    decision 1)."""
     body = normalize_collection(load(version, "versions_collection_member")["body"])
     for raw in body["_embedded"]["elements"]:
         mapped = versions_mapping.version_item(raw)

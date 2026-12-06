@@ -107,8 +107,9 @@ VERSION = Version(
     project=Ref(id=7402, name="Platform"),
     project_link=SentLink(href="/api/v3/projects/7402", title="Platform"),
 )
-# A version with what can be null left so: no description, no dates, and no
-# defining project (15 and 16 can leave it out when the API key can't see it).
+# A version with what can be null left so: no description, no dates, and a
+# defining project the API key can't see, whose link 15 and 16 can leave out:
+# a reference without ID or name, as 17 and later report it (#277, decision 1).
 BARE_VERSION = Version(
     id=7403,
     name="Hotfix",
@@ -116,7 +117,7 @@ BARE_VERSION = Version(
     start_date=None,
     due_date=None,
     status="open",
-    project=None,
+    project=Ref(id=None, name=None),
     project_link=None,
 )
 # A version shared by a project the API key can't see, as 17 and later send

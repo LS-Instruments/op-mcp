@@ -24,15 +24,18 @@ from openproject_mcp.results.versions import Version as VersionResult
 
 def _defining_project(
     link: Mapping[str, Any] | None, resource: Mapping[str, Any] | None
-) -> Ref | None:
+) -> Ref:
     """The defining project, from its link or its embedded resource.
     OpenProject links it; a version that embeds it instead is read from
     there, and so is the name of a linked project whose link has no title,
-    as the text named it before (ADR 0002, part 6)."""
+    as the text named it before (ADR 0002, part 6). Every version has one,
+    so a version with neither has one the API key can't see: 15 and 16
+    leave its link out, where 17 and later send the undisclosed URN. Both
+    map to ``Ref(id=None, name=None)`` (#277, decision 1)."""
     linked = ref_of_link(link)
     embedded_ref = ref_of_resource(resource)
     if linked is None:
-        return embedded_ref
+        return embedded_ref or Ref(id=None, name=None)
     if linked.name is None and linked.id is not None and embedded_ref is not None:
         return Ref(id=linked.id, name=embedded_ref.name)
     return linked

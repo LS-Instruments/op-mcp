@@ -261,6 +261,20 @@ async def test_get_role_shows_name_and_kind(tool_text):
     )
 
 
+async def test_get_role_ignores_embedded_permissions(tool_text):
+    """Guards #352 against the permissions block coming back: get_role shows
+    name and kind only. This role is not a realistic response: OpenProject
+    15-18 embed no permissions in a role."""
+    role = {**ROLE, "_embedded": {"permissions": [{"name": "view_work_packages"}]}}
+    fake = FakeClient(response=role, role_kinds={"project": [3]})
+    text = await tool_text("get_role", fake, role_id=3)
+    assert text == (
+        "✅ **Role #3**\n\n"
+        "**Name**: Member\n"
+        "**Kind**: project role: use it in create_membership and update_membership\n"
+    )
+
+
 async def test_get_role_promises_no_permissions():
     """OpenProject 15-18 send no permissions for a role, so get_role's
     description doesn't offer them (#352)."""

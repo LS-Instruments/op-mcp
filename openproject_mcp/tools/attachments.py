@@ -9,8 +9,9 @@ from pydantic import Field
 from openproject_mcp import local_files
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
-from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
+from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, WorkPackageRef
 from openproject_mcp.registry import Area
+from openproject_mcp.services import work_package_refs
 from openproject_mcp.tool_errors import invalid_input
 from openproject_mcp.utils.formatting import format_success
 
@@ -78,20 +79,25 @@ def _looks_like_text(file_name: str, content_type: str) -> bool:
 
 @AREA.tool(annotations=READ_ONLY)
 async def list_attachments(
-    work_package_id: Annotated[int, Field(gt=0, description="Work package ID")],
+    work_package_id: Annotated[
+        WorkPackageRef,
+        Field(
+            description="Work package ID, or a project-based ID such as "
+            "'PROJ-42' (OpenProject 17.4+)"
+        ),
+    ],
     client: OpenProjectClient = CLIENT,
 ) -> str:
     """List the attachments of a work package: ID, file name, size in bytes,
     content type, description, author and creation time."""
-    result = await client.list_work_package_attachments(work_package_id)
+    wp_id = await work_package_refs.resolve(client, work_package_id)
+    result = await client.list_work_package_attachments(wp_id)
     elements = result.get("_embedded", {}).get("elements", [])
 
     if not elements:
-        return f"No attachments found for work package #{work_package_id}."
+        return f"No attachments found for work package #{wp_id}."
 
-    text = (
-        f"✅ **Attachments for Work Package #{work_package_id} ({len(elements)}):**\n\n"
-    )
+    text = f"✅ **Attachments for Work Package #{wp_id} ({len(elements)}):**\n\n"
     for att in elements:
         text += _format_attachment(att)
     return text
@@ -179,7 +185,11 @@ async def download_attachment(
 @AREA.tool(annotations=ADDITIVE)
 async def upload_attachment(
     work_package_id: Annotated[
-        int, Field(description="ID of the work package to attach the file to", gt=0)
+        WorkPackageRef,
+        Field(
+            description="The work package to attach the file to: its ID, or a "
+            "project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
     file_path: Annotated[
         str,
@@ -224,7 +234,7 @@ async def upload_attachment(
     content_type, _ = mimetypes.guess_type(file_name)
 
     result = await client.upload_attachment(
-        work_package_id=work_package_id,
+        work_package_id=await work_package_refs.resolve(client, work_package_id),
         file_content=content,
         file_name=file_name,
         description=description,

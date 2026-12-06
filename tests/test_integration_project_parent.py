@@ -16,7 +16,9 @@ import pytest
 pytestmark = pytest.mark.integration
 
 
-async def test_get_project_shows_parent_or_top_level(openproject_target, op_tool):
+async def test_get_project_shows_parent_or_top_level(
+    openproject_instance, openproject_target, op_tool
+):
     client = openproject_target.client
     parent = await client.get_project(openproject_target.project_id)
     # The scratch project is created at the top level.
@@ -48,3 +50,7 @@ async def test_get_project_shows_parent_or_top_level(openproject_target, op_tool
     finally:
         with contextlib.suppress(Exception):
             await op_tool("delete_project", project_id=sub_id)
+        if openproject_instance is not None:
+            # Gone before the next test: deletions that overlap can archive
+            # projects nobody deleted (#334).
+            openproject_instance.wait_until_deleted(sub_id)

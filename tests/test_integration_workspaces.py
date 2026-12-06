@@ -11,7 +11,6 @@ the program names it as its parent.
     uv run pytest tests/test_integration_workspaces.py -m integration -v
 """
 
-import contextlib
 import re
 import secrets
 
@@ -89,10 +88,24 @@ async def _new_project(op_tool, name: str, parent_id: int | None = None) -> int:
     return int(match.group(1))
 
 
+@pytest.fixture
+def created(openproject_instance):
+    """IDs of the projects a test makes, deleted child first when it ends.
+
+    The op-mcp tool makes them, so the harness's cleanup doesn't know them.
+    Each one is gone before the next: overlapping deletions can archive the
+    project that sorts next, the scratch project (#334). A failed deletion
+    doesn't stop the others and is reported as a teardown error, apart from
+    the test's own result.
+    """
+    ids: list[int] = []
+    yield ids
+    if openproject_instance is not None:
+        openproject_instance.delete_projects(list(reversed(ids)))
+
+
 async def test_portfolios_and_programs_are_reported_as_such(
-    openproject_instance,
-    openproject_target,
-    op_tool,
+    openproject_instance, openproject_target, op_tool, created
 ):
     if openproject_instance is None:
         pytest.skip("making a portfolio needs the container")
@@ -100,45 +113,35 @@ async def test_portfolios_and_programs_are_reported_as_such(
         pytest.skip("portfolios and programs are new in OpenProject 17")
 
     tag = secrets.token_hex(4)
-    created: list[int] = []
-    try:
-        portfolio = await _new_project(op_tool, f"mcp-portfolio-{tag}")
-        created.append(portfolio)
-        openproject_instance.make_workspace(portfolio, "portfolio")
-        program = await _new_project(op_tool, f"mcp-program-{tag}", parent_id=portfolio)
-        created.append(program)
-        openproject_instance.make_workspace(program, "program")
-        # A plain project under a program: the Community edition allows it.
-        project = await _new_project(
-            op_tool, f"mcp-in-program-{tag}", parent_id=program
-        )
-        created.append(project)
+    portfolio = await _new_project(op_tool, f"mcp-portfolio-{tag}")
+    created.append(portfolio)
+    openproject_instance.make_workspace(portfolio, "portfolio")
+    program = await _new_project(op_tool, f"mcp-program-{tag}", parent_id=portfolio)
+    created.append(program)
+    openproject_instance.make_workspace(program, "program")
+    # A plain project under a program: the Community edition allows it.
+    project = await _new_project(op_tool, f"mcp-in-program-{tag}", parent_id=program)
+    created.append(project)
 
-        listed = await op_tool("list_projects", name_contains=tag)
-        assert f"**mcp-portfolio-{tag}** (portfolio, ID: {portfolio}, " in listed, (
-            listed
-        )
-        assert f"**mcp-program-{tag}** (program, ID: {program}, " in listed, listed
-        assert f"**mcp-in-program-{tag}** (ID: {project}, " in listed, listed
+    listed = await op_tool("list_projects", name_contains=tag)
+    assert f"**mcp-portfolio-{tag}** (portfolio, ID: {portfolio}, " in listed, listed
+    assert f"**mcp-program-{tag}** (program, ID: {program}, " in listed, listed
+    assert f"**mcp-in-program-{tag}** (ID: {project}, " in listed, listed
 
-        tree = await op_tool("list_projects", name_contains=tag, show_hierarchy=True)
-        assert f"  - **mcp-program-{tag}** (program, ID: {program}" in tree, tree
-        assert f"    - **mcp-in-program-{tag}** (ID: {project}" in tree, tree
+    tree = await op_tool("list_projects", name_contains=tag, show_hierarchy=True)
+    assert f"  - **mcp-program-{tag}** (program, ID: {program}" in tree, tree
+    assert f"    - **mcp-in-program-{tag}** (ID: {project}" in tree, tree
 
-        shown = await op_tool("get_project", project_id=portfolio)
-        assert shown.startswith(f"✅ Portfolio #{portfolio}\n"), shown
-        assert "**Parent**: none (top-level portfolio)\n" in shown, shown
-        shown = await op_tool("get_project", project_id=program)
-        assert shown.startswith(f"✅ Program #{program}\n"), shown
-        assert f"(portfolio #{portfolio})\n" in shown, shown
-        shown = await op_tool("get_project", project_id=project)
-        assert shown.startswith(f"✅ Project #{project}\n"), shown
-        assert f"**Parent**: mcp-program-{tag} (program #{program})\n" in shown, shown
+    shown = await op_tool("get_project", project_id=portfolio)
+    assert shown.startswith(f"✅ Portfolio #{portfolio}\n"), shown
+    assert "**Parent**: none (top-level portfolio)\n" in shown, shown
+    shown = await op_tool("get_project", project_id=program)
+    assert shown.startswith(f"✅ Program #{program}\n"), shown
+    assert f"(portfolio #{portfolio})\n" in shown, shown
+    shown = await op_tool("get_project", project_id=project)
+    assert shown.startswith(f"✅ Project #{project}\n"), shown
+    assert f"**Parent**: mcp-program-{tag} (program #{program})\n" in shown, shown
 
-        # Work in a portfolio is read through /workspaces like a project's.
-        listed = await op_tool("list_work_packages", project_id=portfolio)
-        assert "No work packages found." in listed, listed
-    finally:
-        for workspace_id in reversed(created):
-            with contextlib.suppress(Exception):
-                await op_tool("delete_project", project_id=workspace_id)
+    # Work in a portfolio is read through /workspaces like a project's.
+    listed = await op_tool("list_work_packages", project_id=portfolio)
+    assert "No work packages found." in listed, listed

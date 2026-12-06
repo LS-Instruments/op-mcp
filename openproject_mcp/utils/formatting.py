@@ -310,7 +310,13 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
     Returns:
         Formatted markdown string
     """
-    text = f"✅ Work Package #{wp.get('id')}\n\n"
+    # displayId (17.4+) is the numeric ID as text, unless the instance uses
+    # project-based IDs ("PROJ-42", #283): then it leads, with the number.
+    display_id = wp.get("displayId")
+    if display_id and str(display_id) != str(wp.get("id")):
+        text = f"✅ Work Package {display_id} (#{wp.get('id')})\n\n"
+    else:
+        text = f"✅ Work Package #{wp.get('id')}\n\n"
     text += f"**Subject**: {wp.get('subject', 'No title')}\n\n"
 
     # Extract data from both _embedded and _links

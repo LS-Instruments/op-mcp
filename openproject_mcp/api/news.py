@@ -1,10 +1,11 @@
 """News entries. Part of OpenProjectClient (issue #35)."""
 
 import logging
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote
 
 from openproject_mcp.api.transport import Transport, normalize_collection
+from openproject_mcp.api.types import Collection, News
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +19,7 @@ class NewsGateway(Transport):
         sort_by: str | None = None,
         offset: int | None = None,
         page_size: int | None = None,
-    ) -> dict[str, Any]:
+    ) -> Collection[News]:
         """
         Retrieve news entries with filtering and pagination.
 
@@ -51,9 +52,9 @@ class NewsGateway(Transport):
 
         result = await self._request("GET", endpoint)
 
-        return normalize_collection(result)
+        return cast(Collection[News], normalize_collection(result))
 
-    async def get_news_item(self, news_id: int) -> dict[str, Any]:
+    async def get_news_item(self, news_id: int) -> News:
         """
         Retrieve a specific news entry by ID.
 
@@ -63,9 +64,9 @@ class NewsGateway(Transport):
         Returns:
             Dict: News entry data
         """
-        return await self._request("GET", f"/news/{news_id}")
+        return cast(News, await self._request("GET", f"/news/{news_id}"))
 
-    async def create_news(self, data: dict[str, Any]) -> dict[str, Any]:
+    async def create_news(self, data: dict[str, Any]) -> News:
         """
         Create a new news entry.
 
@@ -96,9 +97,9 @@ class NewsGateway(Transport):
                 "project": {"href": f"/api/v3/projects/{data['project']}"}
             }
 
-        return await self._request("POST", "/news", payload)
+        return cast(News, await self._request("POST", "/news", payload))
 
-    async def update_news(self, news_id: int, data: dict[str, Any]) -> dict[str, Any]:
+    async def update_news(self, news_id: int, data: dict[str, Any]) -> News:
         """
         Update an existing news entry.
 
@@ -122,8 +123,11 @@ class NewsGateway(Transport):
         if "description" in data:
             payload["description"] = {"raw": data["description"]}
 
-        return await self._patch_with_lock(
-            f"/news/{news_id}", lambda: self.get_news_item(news_id), payload
+        return cast(
+            News,
+            await self._patch_with_lock(
+                f"/news/{news_id}", lambda: self.get_news_item(news_id), payload
+            ),
         )
 
     async def delete_news(self, news_id: int) -> bool:

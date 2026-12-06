@@ -1,0 +1,33 @@
+{
+ "body": {
+  "_links": {
+   "self": {
+    "href": "/api/v3/activities/71"
+   },
+   "update": {
+    "href": "/api/v3/activities/71",
+    "method": "patch"
+   },
+   "user": {
+    "href": "/api/v3/users/1"
+   },
+   "workPackage": {
+    "href": "/api/v3/work_packages/37",
+    "title": "Contract fixture (edited)"
+   }
+  },
+  "_type": "Activity::Comment",
+  "comment": {
+   "format": "markdown",
+   "html": "<p class=\"op-uc-p\">Contract internal comment</p>",
+   "raw": "Contract internal comment"
+  },
+  "createdAt": "2026-12-06T09:41:07.822Z",
+  "details": [],
+  "id": 71,
+  "updatedAt": "2026-12-06T09:41:07.822Z",
+  "version": 2
+ },
+ "coreVersion": "15.5.1",
+ "status": 201
+}

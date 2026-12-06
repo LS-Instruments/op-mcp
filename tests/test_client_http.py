@@ -8,6 +8,7 @@ client refactors (#33 pooled HTTP client, #35 split into gateways).
 
 import base64
 import json
+import logging
 import re
 from urllib.parse import parse_qs, urlsplit
 
@@ -15,6 +16,7 @@ import aiohttp
 import pytest
 from aioresponses import aioresponses
 
+from openproject_mcp.api.transport import without_userinfo_in
 from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
 from openproject_mcp.version import __version__
 
@@ -134,6 +136,36 @@ async def test_network_errors_are_reported_with_url(client, http):
         await client._request("GET", "/statuses")
     assert f"Network error accessing {API}/statuses" in str(exc.value)
     assert "refused" in str(exc.value)
+
+
+async def test_requests_never_log_or_show_the_urls_userinfo(http, caplog):
+    # A URL with userinfo: neither the DEBUG request line nor the network
+    # error shown to the client carries its password (#282).
+    secret = "u5er-pa55"
+    url = f"https://u:{secret}@op.test/api/v3/statuses"
+    http.get(url, exception=aiohttp.ClientConnectionError(f"refused: GET {url}"))
+    async with OpenProjectClient(f"https://u:{secret}@op.test", "k") as c:
+        c.headers = {}  # aiohttp refuses a URL's userinfo next to an auth header
+        with caplog.at_level(logging.DEBUG), pytest.raises(Exception) as exc:
+            await c._request("GET", "/statuses")
+    assert f"API Request: GET {API}/statuses" in caplog.text
+    assert str(exc.value) == (
+        f"Network error accessing {API}/statuses: refused: GET {API}/statuses"
+    )
+    assert secret not in caplog.text
+    assert secret not in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("GET https://u:pw@h/x via http://p@q:1", "GET https://h/x via http://q:1"),
+        ("https://u:p@ss@h/x", "https://h/x"),
+        ("https://h/a@b and a@b", "https://h/a@b and a@b"),
+    ],
+)
+def test_without_userinfo_in_drops_every_urls_userinfo(text, shown):
+    assert without_userinfo_in(text) == shown
 
 
 async def test_proxy_is_used_when_configured(http):

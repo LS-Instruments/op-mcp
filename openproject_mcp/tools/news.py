@@ -1,24 +1,28 @@
 """News management tools for OpenProject."""
 
-from typing import Annotated
+from typing import Annotated, cast
 
 from pydantic import Field
 
+from openproject_mcp.api.types import Collection, News
 from openproject_mcp.deps import get_client
+from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.registry import Area
+from openproject_mcp.results.news import (
+    CreatedNews,
+    DeletedNews,
+    NewsEntry,
+    NewsList,
+    UpdatedNews,
+)
 from openproject_mcp.services import news as news_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     invalid_input,
     tool_error,
 )
-from openproject_mcp.utils.formatting import (
-    format_news_detail,
-    format_news_list,
-    format_success,
-)
-from openproject_mcp.utils.paging import fetch_window, pagination_footer
+from openproject_mcp.utils.paging import fetch_window
 
 AREA = Area("news", "News")
 
@@ -44,14 +48,15 @@ async def list_news(
         int,
         Field(
             ge=0,
-            description="0-based index of the first entry to show; the footer "
-            "gives the offset of the next page",
+            description="0-based index of the first entry to show; the "
+            "result's page.next_offset (the footer, in the text) gives the "
+            "offset of the next page",
         ),
     ] = 0,
     page_size: Annotated[
         int, Field(ge=1, description="Number of entries to show")
     ] = 20,
-) -> str:
+) -> NewsList:
     """List news entries (project announcements), a page at a time."""
     try:
         client = get_client()
@@ -68,18 +73,8 @@ async def list_news(
             page_size,
         )
 
-        # Extract news items
-        news_items = result.get("_embedded", {}).get("elements", [])
-
-        if not news_items:
-            return format_success("No news entries found.")
-
-        # Format and return
-        formatted = format_news_list(news_items)
-        total = result.get("total", len(news_items))
-        formatted += pagination_footer(offset, len(news_items), total, "news entries")
-
-        return formatted
+        # fetch_window keeps the collection's shape: a window of news entries.
+        return news_mapping.news_list(cast(Collection[News], result), offset)
 
     except Exception as e:
         raise tool_error(e, f"Failed to list news: {str(e)}") from e
@@ -98,7 +93,7 @@ async def create_news(
         Field(description="Short summary shown in news lists", min_length=1),
     ],
     description: Annotated[str, Field(description="Main content (Markdown)")],
-) -> str:
+) -> CreatedNews:
     """Publish a news entry (an announcement) in a project.
 
     News entries are visible to everyone who can view the project's news:
@@ -127,16 +122,7 @@ async def create_news(
         # Create news
         news = await client.create_news(data)
 
-        # Format response
-        news_id = news.get("id")
-        created_title = news.get("title")
-
-        result = format_success("News entry created successfully!")
-        result += f"\n\n**ID**: {news_id}"
-        result += f"\n**Title**: {created_title}"
-        result += f"\n**Summary**: {summary[:100]}..."
-
-        return result
+        return news_mapping.created_news(news, summary_given=summary)
 
     except Exception as e:
         raise tool_error(e, f"Failed to create news: {str(e)}") from e
@@ -145,7 +131,7 @@ async def create_news(
 @AREA.tool(annotations=READ_ONLY)
 async def get_news(
     news_id: Annotated[int, Field(gt=0, description="News ID (see list_news)")],
-) -> str:
+) -> NewsEntry:
     """Get a news entry with its full content."""
     try:
         client = get_client()
@@ -153,8 +139,7 @@ async def get_news(
         # Fetch news entry
         news = await client.get_news_item(news_id)
 
-        # Format and return
-        return format_news_detail(news)
+        return news_mapping.news_entry(news)
 
     except Exception as e:
         raise tool_error(e, f"Failed to get news entry: {str(e)}") from e
@@ -175,7 +160,7 @@ async def update_news(
         str | None,
         Field(description="New content (Markdown); replaces the current one"),
     ] = None,
-) -> str:
+) -> UpdatedNews:
     """Update a news entry. Omitted parameters stay unchanged; at least one
     is needed.
 
@@ -201,13 +186,7 @@ async def update_news(
         # Update news
         news = await client.update_news(news_id, data)
 
-        # Format response
-        result = format_success(f"News entry #{news_id} updated successfully!")
-        result += f"\n\n**Title**: {news.get('title')}"
-        if summary:
-            result += f"\n**Summary**: {news.get('summary', '')[:100]}..."
-
-        return result
+        return news_mapping.updated_news(news, summary_changed=summary is not None)
 
     except Exception as e:
         raise tool_error(e, f"Failed to update news: {str(e)}") from e
@@ -218,7 +197,7 @@ async def delete_news(
     news_id: Annotated[
         int, Field(gt=0, description="ID of the news entry to delete (see list_news)")
     ],
-) -> str:
+) -> DeletedNews:
     """Delete a news entry permanently. This cannot be undone.
 
     Needs the "Manage news" permission in the project.
@@ -229,7 +208,7 @@ async def delete_news(
         # Delete news
         await client.delete_news(news_id)
 
-        return format_success(f"News entry #{news_id} has been permanently deleted.")
+        return DeletedNews(id=news_id)
 
     except Exception as e:
         raise tool_error(e, f"Failed to delete news: {str(e)}") from e

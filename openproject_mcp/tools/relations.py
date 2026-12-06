@@ -9,10 +9,10 @@ from pydantic import Field
 from openproject_mcp.api.errors import ValidationError
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
-from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
+from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, WorkPackageRef
 from openproject_mcp.registry import Area
 from openproject_mcp.services import relations as relation_queries
-from openproject_mcp.services import rescheduling
+from openproject_mcp.services import rescheduling, work_package_refs
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
@@ -123,18 +123,19 @@ async def _already_related(client: Any, from_id: int, to_id: int) -> str:
 @AREA.tool(annotations=ADDITIVE, failing="create relation")
 async def create_work_package_relation(
     from_id: Annotated[
-        int,
+        WorkPackageRef,
         Field(
-            description="ID of the work package the relation starts from (A in "
-            '"A <type> B")',
-            gt=0,
+            description="The work package the relation starts from (A in "
+            "\"A <type> B\"): its ID, or a project-based ID such as 'PROJ-42' "
+            "(OpenProject 17.4+)",
         ),
     ],
     to_id: Annotated[
-        int,
+        WorkPackageRef,
         Field(
-            description='ID of the work package the relation points to (B in "A <type> B")',
-            gt=0,
+            description='The work package the relation points to (B in "A <type> '
+            "B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject "
+            "17.4+)",
         ),
     ],
     type: Annotated[
@@ -196,9 +197,16 @@ async def create_work_package_relation(
             "description": "Wait 2 days after completion"
         }
     """
+    # OpenProject doesn't resolve a project-based ID in the "to" link, nor
+    # in the filter that finds an existing relation.
+    from_wp = await work_package_refs.resolve(client, from_id)
+    to_wp = (
+        from_wp if to_id == from_id else await work_package_refs.resolve(client, to_id)
+    )
+
     data: dict[str, Any] = {
-        "from_id": from_id,
-        "to_id": to_id,
+        "from_id": from_wp,
+        "to_id": to_wp,
         "type": type,
     }
 
@@ -207,13 +215,13 @@ async def create_work_package_relation(
     if description:
         data["description"] = description
 
-    knock_on = await rescheduling.watch_relation(client, type, from_id, to_id)
+    knock_on = await rescheduling.watch_relation(client, type, from_wp, to_wp)
     try:
         result = await client.create_work_package_relation(data)
     except ValidationError as e:
         if e.status != 422:
             raise
-        hint = await _already_related(client, from_id, to_id)
+        hint = await _already_related(client, from_wp, to_wp)
         raise tool_error(e, f"Failed to create relation: {e}{hint}") from e
 
     text = format_success("Relation created successfully!\n\n")
@@ -235,10 +243,10 @@ async def create_work_package_relation(
 @AREA.tool(annotations=READ_ONLY, failing="list relations")
 async def list_work_package_relations(
     work_package_id: Annotated[
-        int,
+        WorkPackageRef,
         Field(
-            description="Work package ID; relations from and to it are listed",
-            gt=0,
+            description="Work package ID, or a project-based ID such as "
+            "'PROJ-42' (OpenProject 17.4+); relations from and to it are listed",
         ),
     ],
     client: OpenProjectClient = CLIENT,
@@ -248,17 +256,16 @@ async def list_work_package_relations(
     Shows each relation's ID, type, both work packages, lag and description.
     Parent/child hierarchy is not a relation: see list_work_package_children.
     """
-    # Get relations for a specific work package
-    filters = encode(relation_queries.involving(work_package_id))
+    # OpenProject doesn't resolve a project-based ID in the filter.
+    wp_id = await work_package_refs.resolve(client, work_package_id)
+    filters = encode(relation_queries.involving(wp_id))
     result = await client.list_work_package_relations(filters)
     relations = result.get("_embedded", {}).get("elements", [])
 
     if not relations:
-        return f"Work package #{work_package_id} has no relations."
+        return f"Work package #{wp_id} has no relations."
 
-    text = (
-        f"✅ **Relations for Work Package #{work_package_id} ({len(relations)}):**\n\n"
-    )
+    text = f"✅ **Relations for Work Package #{wp_id} ({len(relations)}):**\n\n"
     text += truncation_warning(result, "relations")
     for rel in relations:
         text += f"**Relation #{rel.get('id', 'N/A')}**\n"

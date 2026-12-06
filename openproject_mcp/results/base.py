@@ -3,7 +3,8 @@ part 4; D3).
 
 ``Ref``, ``Page`` and ``Notice`` are frozen with 2.0.0 like the tools' own
 models: a breaking change to one of them is a breaking change to every tool
-that uses it.
+that uses it. ``SentLink`` is not part of the contract: it is only ever in a
+hidden field, for the Markdown.
 """
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -44,6 +45,24 @@ class Ref(ResultModel):
     name: str | None = Field(
         description="Its name, as OpenProject shows it; null when OpenProject "
         "doesn't send one."
+    )
+
+
+class SentLink(ResultModel):
+    """A HAL link as OpenProject sent it, for the Markdown only.
+
+    A result keeps one in a hidden field (``Field(exclude=True)``) when its
+    Markdown prints the link's href or title, so the text stays the one the
+    tool wrote before it returned a result model, byte for byte (maintainer
+    decision of 2026-12-06 on #277). It is never in the payload or the
+    schema: the payload's references are ``Ref``.
+    """
+
+    href: str | None = Field(
+        description="The link's href; null when OpenProject sends none."
+    )
+    title: str | None = Field(
+        description="The link's title; null when the link has none."
     )
 
 

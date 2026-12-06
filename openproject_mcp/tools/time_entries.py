@@ -7,9 +7,16 @@ from pydantic import Field
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
-from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
+from openproject_mcp.params import (
+    ADDITIVE,
+    DESTRUCTIVE,
+    READ_ONLY,
+    OptionalWorkPackageRef,
+    WorkPackageRef,
+)
 from openproject_mcp.registry import Area
 from openproject_mcp.services import time_entries as time_entry_queries
+from openproject_mcp.services import work_package_refs
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
@@ -27,11 +34,11 @@ AREA = Area("time_entries", "Time tracking")
 @AREA.tool(annotations=READ_ONLY)
 async def list_time_entries(
     work_package_id: Annotated[
-        int | None,
+        OptionalWorkPackageRef,
         Field(
-            description="Only time logged on this work package (ID). Omitted: any "
-            "work package.",
-            gt=0,
+            description="Only time logged on this work package (ID, or a "
+            "project-based ID such as 'PROJ-42' on OpenProject 17.4+). Omitted: "
+            "any work package.",
         ),
     ] = None,
     user_id: Annotated[
@@ -65,12 +72,12 @@ async def list_time_entries(
     """
     filters = time_entry_queries.list_filters(user_id, from_date, to_date)
 
-    if work_package_id:
+    if work_package_id is not None:
+        # OpenProject doesn't resolve a project-based ID in the filter.
+        wp_id = await work_package_refs.resolve(client, work_package_id)
         # The work package filter differs by OpenProject version (entity_*
         # on 16+, work_package on 15); openproject_mcp/compat.py picks the right one.
-        result = await compat.get_time_entries_for_work_package(
-            client, work_package_id, filters
-        )
+        result = await compat.get_time_entries_for_work_package(client, wp_id, filters)
     else:
         result = await client.get_time_entries(encode(filters))
     entries = result.get("_embedded", {}).get("elements", [])
@@ -116,7 +123,11 @@ async def list_time_entries(
 @AREA.tool(annotations=ADDITIVE)
 async def create_time_entry(
     work_package_id: Annotated[
-        int, Field(description="ID of the work package the time is logged on", gt=0)
+        WorkPackageRef,
+        Field(
+            description="The work package the time is logged on: its ID, or a "
+            "project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
     hours: Annotated[
         float, Field(description="Hours spent, in decimal hours (1.5 = 1h30)", gt=0)
@@ -162,8 +173,9 @@ async def create_time_entry(
             "comment": "Implemented feature X"
         }
     """
+    # OpenProject 17 ignores a project-based ID in the work package link.
     data = {
-        "work_package_id": work_package_id,
+        "work_package_id": await work_package_refs.resolve(client, work_package_id),
         "hours": str(hours),
         "spent_on": spent_on,
         "activity_id": activity_id,
@@ -286,11 +298,11 @@ async def delete_time_entry(
 @AREA.tool(annotations=READ_ONLY)
 async def list_time_entry_activities(
     work_package_id: Annotated[
-        int | None,
+        OptionalWorkPackageRef,
         Field(
-            description="Work package the time will be logged on (ID; most "
+            description="Work package the time will be logged on (ID, or a "
+            "project-based ID such as 'PROJ-42' on OpenProject 17.4+; most "
             "precise). Takes precedence over project_id.",
-            gt=0,
         ),
     ] = None,
     project_id: Annotated[
@@ -310,12 +322,15 @@ async def list_time_entry_activities(
     either, OpenProject usually lists none. Use the IDs as activity_id in
     create_time_entry and update_time_entry.
     """
+    # OpenProject 17 ignores a project-based ID in the form's work package
+    # link, and would list another context's activities without an error.
+    wp_id = await work_package_refs.resolve_optional(client, work_package_id)
     activities = await client.get_time_entry_activities(
-        work_package_id=work_package_id, project_id=project_id
+        work_package_id=wp_id, project_id=project_id
     )
 
     if not activities:
-        if not (work_package_id or project_id):
+        if not (wp_id or project_id):
             raise invalid_input(
                 "OpenProject lists time entry activities per project. Pass the "
                 "work_package_id (or project_id) the time will be logged on."
@@ -323,12 +338,12 @@ async def list_time_entry_activities(
         raise failure(
             UNAVAILABLE,
             "No time entry activities are enabled for this "
-            + ("work package's project." if work_package_id else "project."),
+            + ("work package's project." if wp_id else "project."),
         )
 
     scope = (
-        f" for work package #{work_package_id}"
-        if work_package_id
+        f" for work package #{wp_id}"
+        if wp_id
         else f" in project #{project_id}"
         if project_id
         else ""

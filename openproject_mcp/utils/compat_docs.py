@@ -21,13 +21,17 @@ minimum on, so new API work must declare a newer minimum in compat.FEATURES.
 """
 
 import ast
+import inspect
 import json
 import sys
+import typing
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from openproject_mcp import compat
+from pydantic.functional_validators import BeforeValidator
+
+from openproject_mcp import compat, params
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUTPUT = ROOT / "docs" / "compatibility.md"
@@ -66,6 +70,17 @@ COMPAT_CALLS = {
 # What Area.tool(requires=...) calls before and after the tool's body
 # (registry.py): compat.require and compat.explain_unavailable.
 REQUIRES_CALLS = COMPAT_CALLS["require"] | COMPAT_CALLS["explain_unavailable"]
+
+# Service modules (as the tools import them) -> their functions -> the client
+# methods those call. work_package_refs reads the work package for a
+# project-based ID, after the version and spec checks of compat (#283).
+_WORK_PACKAGE_REF_CALLS = {"get_work_package", "test_connection", "get_api_spec"}
+SERVICE_CALLS = {
+    "work_package_refs": {
+        name: _WORK_PACKAGE_REF_CALLS
+        for name in ("lookup", "resolve", "resolve_optional", "fetch")
+    },
+}
 
 # Behaviour that differs between supported versions or instances, per tool.
 NOTES = {
@@ -264,6 +279,8 @@ def _direct_uses(
         if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name):
             if f.value.id == "client":
                 client.add(f.attr)
+            elif f.value.id in SERVICE_CALLS:
+                client |= SERVICE_CALLS[f.value.id].get(f.attr, set())
             elif f.value.id == "compat":
                 client |= COMPAT_CALLS.get(f.attr, set())
                 if (
@@ -313,6 +330,36 @@ def compat_order_modules() -> list[str]:
     from openproject_mcp.tools import AREAS
 
     return [area.name for area in AREAS]
+
+
+def _takes_work_package_ref(annotation: object) -> bool:
+    """Whether a parameter's annotation is params.WorkPackageRef (or the
+    optional one): its metadata holds their validator."""
+    for meta in getattr(annotation, "__metadata__", ()):
+        if (
+            isinstance(meta, BeforeValidator)
+            and meta.func is params.as_work_package_ref
+        ):
+            return True
+    return any(_takes_work_package_ref(arg) for arg in typing.get_args(annotation))
+
+
+def work_package_ref_parameters() -> list[tuple[str, str]]:
+    """(tool, parameter) for every parameter that takes a project-based work
+    package ID such as "PROJ-42", in docs order (#283)."""
+    from openproject_mcp.tools import AREAS
+
+    found = []
+    for area in AREAS:
+        for tool in area.tools:
+            fn = inspect.unwrap(tool)
+            hints = typing.get_type_hints(fn, include_extras=True)
+            found += [
+                (fn.__name__, name)
+                for name in inspect.signature(fn).parameters
+                if _takes_work_package_ref(hints.get(name))
+            ]
+    return sorted(found)
 
 
 # --- versions -------------------------------------------------------------------
@@ -495,7 +542,31 @@ def render() -> str:
                 f"{NOTES.get(tool.name, '')} |"
             )
         lines.append("")
+    needed = ".".join(map(str, compat.SEMANTIC_IDS))
+    by_tool: dict[str, list[str]] = {}
+    for tool_name, parameter in work_package_ref_parameters():
+        by_tool.setdefault(tool_name, []).append(f"`{parameter}`")
     lines += [
+        "## Project-based work package IDs",
+        "",
+        f"From OpenProject {needed} on, a work package can also be named by a",
+        "project-based ID such as `PROJ-42`, wherever a tool takes a work package",
+        "ID. Administrators can switch an instance to them from 17.5 on; finding a",
+        "work package by one, or by an alias an older project identifier left,",
+        "doesn't depend on that setting. op-mcp reads the work package once to get",
+        "its numeric ID, and sends numeric IDs on (OpenProject doesn't accept the",
+        "other form in filters or links). On an older server, such an ID fails as",
+        "unavailable; numeric IDs work on every supported version.",
+        "",
+        "| Tool | Parameters |",
+        "|---|---|",
+    ]
+    lines += [
+        f"| `{tool_name}` | {', '.join(names)} |"
+        for tool_name, names in sorted(by_tool.items())
+    ]
+    lines += [
+        "",
         "## Not covered",
         "",
         "Left out on purpose, because OpenProject's API v3 doesn't offer them:",

@@ -4,7 +4,9 @@ CONTRIBUTING.md, "Architecture decisions": each record in docs/adr/ is
 numbered in order, names its status, its issue and when it is revisited, and
 is listed in docs/adr/README.md with the same title and status. An accepted
 or rejected record carries the maintainers' decision, and an accepted one links
-the issue that revisits it.
+the issue that revisits it. Only an accepted record's Status line (kept if it
+is later superseded) may say "Amended by ADR NNNN", naming other records that
+exist.
 """
 
 import re
@@ -24,6 +26,7 @@ FIELD = re.compile(r"^- \*\*(Status|Issue|Revisit):\*\* (.+)$", re.MULTILINE)
 STATUS = re.compile(
     r"^(Proposed|Accepted|Rejected|Superseded by ADR (\d{4}))(?:, \d{4}-\d{2}-\d{2})?\b"
 )
+AMENDED = re.compile(r"\bAmended by (.+)$")
 ISSUE = re.compile(
     r"^\[#(\d+)\]\(https://github\.com/LS-Instruments/op-mcp/issues/(\d+)\)"
 )
@@ -79,6 +82,15 @@ def test_record_header(record):
     if superseded:
         target = superseded.group(1)
         assert list(ADR_DIR.glob(f"{target}-*.md")), f"no ADR {target}"
+
+    amended = AMENDED.search(fields["Status"])
+    if amended:
+        assert status == "Accepted" or superseded, "only an accepted record is amended"
+        targets = re.findall(r"\bADR (\d{4})\b", amended.group(1))
+        assert targets, "'Amended by' names the amending records (ADR NNNN)"
+        for target in targets:
+            assert target != number, "a record doesn't amend itself"
+            assert list(ADR_DIR.glob(f"{target}-*.md")), f"no ADR {target}"
 
     issue = ISSUE.match(fields["Issue"])
     assert issue and issue.group(1) == issue.group(2), fields["Issue"]

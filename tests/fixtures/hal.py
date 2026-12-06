@@ -114,28 +114,47 @@ USERS = [
     },
 ]
 
+
+def _time_entry_links(entry_id, user, activity):
+    """A listed time entry's links, as OpenProject 17.5+ sends them: a collection
+    embeds no resources (15-18), so its work package, user and activity are
+    only links, titled with their names. ``entity`` (16+) is the work package
+    again, and ``workPackage`` its deprecated twin."""
+    work_package = {
+        "href": "/api/v3/work_packages/101",
+        "title": "Calibrate laser module",
+    }
+    return {
+        "self": {"href": f"/api/v3/time_entries/{entry_id}"},
+        "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+        "entity": {**work_package, "displayId": "101"},
+        "workPackage": work_package,
+        "user": {"href": f"/api/v3/users/{user[0]}", "title": user[1]},
+        "activity": {
+            "href": f"/api/v3/time_entries/activities/{activity[0]}",
+            "title": activity[1],
+        },
+    }
+
+
 TIME_ENTRIES = [
     {
+        "_type": "TimeEntry",
         "id": 501,
+        "ongoing": False,
         "hours": "PT1H30M",
         "spentOn": "2026-11-03",
-        "comment": {"format": "plain", "raw": "Alignment"},
-        "_embedded": {
-            "workPackage": {"subject": "Calibrate laser module"},
-            "user": {"name": "Ada Lovelace"},
-            "activity": {"name": "Development"},
-        },
+        "comment": {"format": "plain", "raw": "Alignment", "html": "<p>Alignment</p>"},
+        "_links": _time_entry_links(501, (3, "Ada Lovelace"), (2, "Development")),
     },
     {
+        "_type": "TimeEntry",
         "id": 502,
+        "ongoing": False,
         "hours": "PT2H",
         "spentOn": "2026-11-04",
-        "comment": {"raw": ""},
-        "_embedded": {
-            "workPackage": {"subject": "Calibrate laser module"},
-            "user": {"name": "Alan Turing"},
-            "activity": {"name": "Testing"},
-        },
+        "comment": {"format": "plain", "raw": "", "html": ""},
+        "_links": _time_entry_links(502, (4, "Alan Turing"), (3, "Testing")),
     },
 ]
 

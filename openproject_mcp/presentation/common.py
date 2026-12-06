@@ -30,7 +30,7 @@ def sent_time(value: datetime) -> str:
     as the machine's local time. Microseconds are cut to milliseconds, as
     Ruby cuts them, not rounded.
     """
-    if value.tzinfo is None:
+    if value.utcoffset() is None:  # naive: no tzinfo, or one without an offset
         value = value.replace(tzinfo=UTC)
     utc = value.astimezone(UTC).isoformat(timespec="milliseconds")
     return utc.removesuffix("+00:00") + "Z"

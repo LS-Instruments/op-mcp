@@ -8,7 +8,7 @@ the two over every paging form.
 
 import itertools
 import time
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 
 import pytest
 
@@ -238,6 +238,33 @@ def test_a_naive_time_is_read_as_utc_whatever_the_machines_zone(zone, monkeypatc
         naive = mapping.timestamp_of("2025-12-11T10:30:45.123")
         assert naive.tzinfo is None
         assert sent_time(naive) == "2025-12-11T10:30:45.123Z"
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+class _NoOffset(tzinfo):
+    """A tzinfo that knows no offset: Python counts its datetimes as naive."""
+
+    def utcoffset(self, dt):
+        return None
+
+    def dst(self, dt):
+        return None
+
+    def tzname(self, dt):
+        return None
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Europe/Zurich", "America/New_York"])
+def test_a_tzinfo_without_an_offset_is_read_as_utc_too(zone, monkeypatch):
+    """Naive also means a tzinfo whose utcoffset() is None, which astimezone
+    would read as the machine's local time."""
+    monkeypatch.setenv("TZ", zone)
+    time.tzset()
+    try:
+        value = datetime(2025, 12, 11, 10, 30, 45, 123000, tzinfo=_NoOffset())
+        assert sent_time(value) == "2025-12-11T10:30:45.123Z"
     finally:
         monkeypatch.undo()
         time.tzset()

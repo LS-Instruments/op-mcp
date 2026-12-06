@@ -8,10 +8,11 @@ from pydantic import Field
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.params import ADDITIVE, READ_ONLY
 from openproject_mcp.registry import Area
-from openproject_mcp.tool_errors import require_created
-from openproject_mcp.utils.formatting import format_success
+from openproject_mcp.results.versions import CreatedVersion, VersionList
+from openproject_mcp.tool_errors import after_write, require_created
 
 AREA = Area("versions", "Versions")
 
@@ -22,7 +23,7 @@ async def list_versions(
         int, Field(gt=0, description="Project ID (see list_projects)")
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> VersionList:
     """List the versions (milestones, releases) available in a project.
 
     Includes versions shared with the project by other projects; each entry
@@ -33,37 +34,7 @@ async def list_versions(
     result = await client.get_versions(
         project_id, scope=await compat.project_scope(client)
     )
-    versions = result.get("_embedded", {}).get("elements", [])
-
-    if not versions:
-        return f"No versions found for project #{project_id}."
-
-    text = f"✅ **Versions for Project #{project_id} ({len(versions)}):**\n\n"
-    for version in versions:
-        text += (
-            f"**{version.get('name', 'Unnamed')}** (ID: {version.get('id', 'N/A')})\n"
-        )
-
-        if version.get("description", {}).get("raw"):
-            text += f"  Description: {version['description']['raw']}\n"
-
-        if version.get("startDate"):
-            text += f"  Start: {version['startDate']}\n"
-        if version.get("endDate"):
-            text += f"  End: {version['endDate']}\n"
-
-        text += f"  Status: {version.get('status', 'Unknown')}\n"
-
-        # OpenProject links the defining project (_links); older shapes embed it.
-        project_name = (version.get("_links", {}).get("definingProject") or {}).get(
-            "title"
-        ) or (version.get("_embedded", {}).get("definingProject") or {}).get("name")
-        if project_name:
-            text += f"  Project: {project_name}\n"
-
-        text += "\n"
-
-    return text
+    return versions_mapping.version_list(result, project_id)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -103,7 +74,7 @@ async def create_version(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> CreatedVersion:
     """Create a version (milestone, release) in a project.
 
     Example:
@@ -129,18 +100,11 @@ async def create_version(
         f"Look for it with list_versions (project_id={project_id})",
     )
 
-    text = format_success("Version created successfully!\n\n")
-    text += f"**Name**: {result.get('name', 'N/A')}\n"
-    text += f"**ID**: #{version_id}\n"
-
-    if result.get("description", {}).get("raw"):
-        text += f"**Description**: {result['description']['raw']}\n"
-
-    if result.get("startDate"):
-        text += f"**Start Date**: {result['startDate']}\n"
-    if result.get("endDate"):
-        text += f"**End Date**: {result['endDate']}\n"
-
-    text += f"**Status**: {result.get('status', 'Unknown')}\n"
-
-    return text
+    # A failure of the request is the registry's to report; one reading its
+    # answer is not: OpenProject has created the version by then.
+    try:
+        return versions_mapping.created_version(result)
+    except Exception as e:
+        # Say that it was created, so that a retry doesn't create it twice.
+        look = f"Look for it with list_versions (project_id={project_id})"
+        raise after_write(e, f"created version #{version_id}", look) from e

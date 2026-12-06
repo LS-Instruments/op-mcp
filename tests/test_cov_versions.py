@@ -9,9 +9,13 @@ from pydantic import ValidationError
 from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
-from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import versions
+from openproject_mcp.utils.formatting import (
+    format_created_version,
+    format_version_list,
+)
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"
@@ -22,6 +26,20 @@ VERSION_EMBEDDED = {
     "status": "locked",
     "description": {"raw": ""},
     "_embedded": {"definingProject": {"id": 98, "name": "CS Tasks"}},
+}
+
+
+# A version as OpenProject answers a create with no description and no
+# dates: it always sends the status, the description (empty) and the defining
+# project.
+HOTFIX = {
+    "id": 183,
+    "name": "Hotfix",
+    "status": "open",
+    "description": {"format": "plain", "raw": "", "html": ""},
+    "startDate": None,
+    "endDate": None,
+    "_links": {"definingProject": {"href": "/api/v3/projects/98", "title": "CS Tasks"}},
 }
 
 
@@ -112,7 +130,7 @@ async def test_create_version_all_fields(tool_text):
 
 
 async def test_create_version_minimal(tool_text):
-    fake = FakeClient(response={"id": 183, "name": "Hotfix", "status": "open"})
+    fake = FakeClient(response=HOTFIX)
 
     text = await tool_text("create_version", fake, project_id=98, name="Hotfix")
 
@@ -120,6 +138,216 @@ async def test_create_version_minimal(tool_text):
     assert "**ID**: #183" in text
     assert "**Description**" not in text
     assert "**Start Date**" not in text and "**End Date**" not in text
+
+
+# --- the result models (ADR 0002, #277) ---------------------------------------------
+#
+# Before they returned result models, the tools wrote their text with
+# utils.formatting's format_version_list and format_created_version. The
+# renderers write the same text, byte for byte, for every answer these tests
+# give (and for every recorded one: tests/contract/test_contract.py).
+
+UNDISCLOSED_VERSION = {
+    "id": 184,
+    "name": "Shared baseline",
+    "status": "open",
+    "description": {"raw": ""},
+    "startDate": None,
+    "endDate": "2027-06-30",
+    "_links": {
+        "definingProject": {
+            "href": "urn:openproject-org:api:v3:undisclosed",
+            "title": "Undisclosed - The project is invisible because of lacking "
+            "permissions.",
+        }
+    },
+}
+# A version without a definingProject link: 15 and 16 can leave it out for a
+# project the API key can't see (when the version wasn't first rendered for
+# someone who can see it: they cache a version's answer for all users).
+UNLINKED_VERSION = {**HOTFIX, "id": 185, "_links": {}}
+
+# Versions whose link has no title, or an empty one: the name comes from the
+# embedded project when there is one, as the text took it before (#277). The
+# link's ID is kept either way.
+TITLELESS_VERSIONS = [
+    {
+        **HOTFIX,
+        "id": 186,
+        "_links": {"definingProject": {"href": "/api/v3/projects/98"}},
+        "_embedded": {"definingProject": {"id": 98, "name": "CS Tasks"}},
+    },
+    {
+        **HOTFIX,
+        "id": 187,
+        "_links": {"definingProject": {"href": "/api/v3/projects/98", "title": ""}},
+        "_embedded": {"definingProject": {"id": 98, "name": "CS Tasks"}},
+    },
+    {
+        **HOTFIX,
+        "id": 188,
+        "_links": {"definingProject": {"href": "/api/v3/projects/98"}},
+    },
+]
+
+LISTS = {
+    "the shapes": collection(VERSIONS + [VERSION_EMBEDDED]),
+    "undisclosed": collection([UNDISCLOSED_VERSION, UNLINKED_VERSION]),
+    "titleless links": collection(TITLELESS_VERSIONS),
+    "empty": collection([]),
+    "no collection": {},
+}
+
+
+@pytest.mark.parametrize("response", LISTS.values(), ids=LISTS)
+async def test_the_list_text_is_todays(tool_text, response):
+    text = await tool_text(
+        "list_versions", FakeClient(response=response), project_id=98
+    )
+    elements = normalize_collection(response).get("_embedded", {}).get("elements", [])
+    assert text == format_version_list(98, elements)
+
+
+@pytest.mark.parametrize(
+    "response", [VERSIONS[0], HOTFIX, UNDISCLOSED_VERSION, UNLINKED_VERSION]
+)
+async def test_the_create_text_is_todays(tool_text, response):
+    text = await tool_text(
+        "create_version", FakeClient(response=response), project_id=98, name="V"
+    )
+    assert text == format_created_version(response)
+
+
+async def test_a_list_publishes_its_project_and_its_versions(call_tool):
+    fake = FakeClient(response=LISTS["the shapes"])
+    result = await call_tool("list_versions", {"project_id": 98}, fake)
+    data = result.structured_content
+    assert data["project_id"] == 98
+    assert data["page"] == {
+        "offset": 0,
+        "count": 2,
+        "total": 2,
+        "total_exact": True,
+        "next_offset": None,
+        "truncated": False,
+    }
+    assert data["notices"] == []
+    assert data["items"] == [
+        {
+            "id": 181,
+            "name": "Version 1",
+            "description": "First release",
+            "start_date": "2026-01-01",
+            "due_date": "2026-12-31",
+            "status": "open",
+            "project": {"id": 98, "name": "CS Tasks"},
+        },
+        # The defining project, embedded instead of linked.
+        {
+            "id": 182,
+            "name": "Version 2",
+            "description": None,
+            "start_date": None,
+            "due_date": None,
+            "status": "locked",
+            "project": {"id": 98, "name": "CS Tasks"},
+        },
+    ]
+
+
+async def test_a_project_the_key_cant_see(call_tool):
+    """17+ send the undisclosed URN, 15 and 16 may leave the link out: both
+    are a reference without ID or name, so every major reports a hidden
+    project the same way (#277, decision 1). The text prints the link's
+    title, and nothing without a link."""
+    fake = FakeClient(response=LISTS["undisclosed"])
+    result = await call_tool("list_versions", {"project_id": 98}, fake)
+    undisclosed, unlinked = result.structured_content["items"]
+    assert undisclosed["project"] == {"id": None, "name": None}
+    assert unlinked["project"] == {"id": None, "name": None}
+    text = result.content[0].text
+    assert "  Project: Undisclosed - The project is invisible" in text
+    assert text.count("  Project: ") == 1
+    assert "_links" not in str(result.structured_content)
+
+
+async def test_a_link_without_a_title_takes_the_embedded_name(call_tool):
+    fake = FakeClient(response=LISTS["titleless links"])
+    result = await call_tool("list_versions", {"project_id": 98}, fake)
+    assert [item["project"] for item in result.structured_content["items"]] == [
+        {"id": 98, "name": "CS Tasks"},
+        {"id": 98, "name": "CS Tasks"},
+        {"id": 98, "name": None},
+    ]
+    assert result.content[0].text.count("  Project: CS Tasks\n") == 2
+
+
+async def test_create_publishes_the_version_openproject_returned(call_tool):
+    fake = FakeClient(response=HOTFIX)
+    result = await call_tool(
+        "create_version", {"project_id": 98, "name": "Hotfix"}, fake
+    )
+    assert result.structured_content == {
+        "id": 183,
+        "name": "Hotfix",
+        "description": None,
+        "start_date": None,
+        "due_date": None,
+        "status": "open",
+        "project": {"id": 98, "name": "CS Tasks"},
+    }
+
+
+@pytest.mark.parametrize(
+    "links",
+    [{}, {"definingProject": None}, {"definingProject": {"href": None}}],
+    ids=["no link", "a null link", "a null href"],
+)
+async def test_a_version_without_a_project_link_has_a_hidden_one(call_tool, links):
+    """Without a link or an embedded project, the version's project is one
+    the API key can't see, as 17+ report it with the undisclosed URN (#277,
+    decision 1); the text, as before, names none."""
+    response = {**HOTFIX, "_links": links}
+    result = await call_tool(
+        "create_version",
+        {"project_id": 98, "name": "Hotfix"},
+        FakeClient(response=response),
+    )
+    assert result.structured_content["project"] == {"id": None, "name": None}
+    assert result.content[0].text == format_created_version(response)
+
+
+async def test_an_unreadable_create_answer_says_the_version_exists(tool_text):
+    """OpenProject created the version but op-mcp can't read its answer: the
+    error says so, so that a retry doesn't create it twice (#277, Q6)."""
+    fake = FakeClient(response={"id": 186, "name": "V"})
+    with pytest.raises(ToolError) as caught:
+        await tool_text("create_version", fake, project_id=98, name="V")
+    message = str(caught.value)
+    assert message.startswith(
+        "Internal error: OpenProject created version #186, but op-mcp "
+    )
+    assert message.endswith(
+        "Look for it with list_versions (project_id=98) before retrying."
+    )
+
+
+@pytest.mark.parametrize(
+    "response",
+    [{"name": "V", "status": "open"}, {"id": True, "name": "V"}, ["not", "an object"]],
+    ids=["no id", "a boolean id", "no object"],
+)
+async def test_a_create_answer_without_an_id_may_have_created_it(tool_text, response):
+    """An answer that holds no version is no success: OpenProject may have
+    created it all the same, so the error says to look before retrying (#424)."""
+    fake = FakeClient(response=response)
+    with pytest.raises(ToolError) as caught:
+        await tool_text("create_version", fake, project_id=98, name="V")
+    assert str(caught.value) == (
+        'Internal error: OpenProject may have created version "V" in project '
+        "#98, but its answer has no ID. Look for it with list_versions "
+        "(project_id=98) before retrying."
+    )
 
 
 @pytest.mark.parametrize("status", ["open", "locked", "closed", None])
@@ -235,12 +463,14 @@ async def test_gateway_create_version_minimal_payload(client, http):
 
 async def test_create_version_tool_sends_due_date_as_end_date(client, http, tool_text):
     """The due date reaches OpenProject as endDate instead of being dropped (#88)."""
-    http.post(f"{API}/versions", payload={"id": 1, "name": "V"}, status=201)
+    created = {"id": 1, "name": "V", "status": "open", "endDate": "2026-12-31"}
+    http.post(f"{API}/versions", payload=created, status=201)
 
     text = await tool_text(
         "create_version", client, project_id=98, name="V", due_date="2026-12-31"
     )
 
     assert text.startswith("✅")
+    assert "**End Date**: 2026-12-31\n" in text
     ((_, _, kwargs),) = _calls(http)
     assert kwargs["json"].get("endDate") == "2026-12-31"

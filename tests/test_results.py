@@ -16,6 +16,7 @@ from result_samples import result_models
 
 import openproject_mcp.results as results
 from openproject_mcp.results import ResultModel
+from openproject_mcp.results.news import NewsItem
 
 RESULTS = Path(results.__file__).parent
 
@@ -59,6 +60,20 @@ def test_no_serializers(model):
     decorators = model.__pydantic_decorators__
     assert not decorators.field_serializers, model.__name__
     assert not decorators.model_serializers, model.__name__
+
+
+@pytest.mark.parametrize("model", MODELS, ids=lambda m: m.__name__)
+def test_a_sent_link_is_only_in_a_hidden_field(model):
+    """A ``SentLink`` holds hrefs and titles for the Markdown only (#277):
+    a field that holds one is left out of the payload and the schema."""
+    for name, field in model.model_fields.items():
+        if "SentLink" in str(field.annotation):
+            assert field.exclude, f"{model.__name__}.{name}: not exclude=True"
+
+
+def test_the_sent_link_check_sees_a_sent_link():
+    """The check above recognises the annotation of a hidden link."""
+    assert "SentLink" in str(NewsItem.model_fields["project_link"].annotation)
 
 
 BANNED_NAMES = {

@@ -416,7 +416,10 @@ async def _output_schemas() -> dict:
 
 
 NEWS_RESULTS = {
-    "news_created": ("create_news", news_mapping.created_news),
+    "news_created": (
+        "create_news",
+        lambda news: news_mapping.created_news(news, summary_given=news["summary"]),
+    ),
     "news": ("get_news", news_mapping.news_entry),
     "news_updated": (
         "update_news",
@@ -464,10 +467,9 @@ def test_a_real_news_entry_maps_every_field(version):
 
 def test_the_news_text_of_real_responses_is_todays(version):
     """The renderers write what the formatters wrote for the same response,
-    including the hrefs they rebuild from IDs (#319). The recorder publishes
-    the news in a plain project; in a program or portfolio the project link
-    would differ (tests/test_news_tools.py,
-    ``test_where_the_detail_differs_from_today``)."""
+    byte for byte, its hrefs included (#319, #277). The recorder publishes
+    the news in a plain project; tests/test_news_tools.py checks a program's
+    and a portfolio's links, and a path prefix."""
     news = load(version, "news")["body"]
     assert render(news_mapping.news_entry(news)) == format_news_detail(news)
     collection = normalize_collection(load(version, "news_collection")["body"])

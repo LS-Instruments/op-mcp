@@ -122,7 +122,7 @@ async def create_news(
         # Create news
         news = await client.create_news(data)
 
-        return news_mapping.created_news(news)
+        return news_mapping.created_news(news, summary_given=summary)
 
     except Exception as e:
         raise tool_error(e, f"Failed to create news: {str(e)}") from e

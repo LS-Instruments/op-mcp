@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import openproject_mcp.results as results
-from openproject_mcp.results import Notice, Page, Ref, ResultModel
+from openproject_mcp.results import Notice, Page, Ref, ResultModel, SentLink
 from openproject_mcp.results.news import (
     CreatedNews,
     DeletedNews,
@@ -24,6 +24,20 @@ from openproject_mcp.results.news import (
     UpdatedNews,
 )
 
+# What the news models hide (Field(exclude=True)): the links and createdAt as
+# OpenProject sent them, which only the Markdown reads.
+NEWS_SENT = {
+    "self_link": SentLink(href="/api/v3/news/5", title="Release 2.0 shipped"),
+    "project_link": SentLink(href="/api/v3/projects/3", title="Platform"),
+    "author_link": SentLink(href="/api/v3/users/2", title="Jane Smith"),
+    "created_at_text": "2026-12-04T09:30:15.123Z",
+}
+NO_NEWS_SENT = {
+    "self_link": None,
+    "project_link": None,
+    "author_link": None,
+    "created_at_text": None,
+}
 NEWS_ITEM = NewsItem(
     id=5,
     title="Release 2.0 shipped",
@@ -31,6 +45,7 @@ NEWS_ITEM = NewsItem(
     project=Ref(id=3, name="Platform"),
     author=Ref(id=2, name="Jane Smith"),
     created_at=datetime(2026, 12, 4, 9, 30, 15, 123000, tzinfo=UTC),
+    **NEWS_SENT,
 )
 # An entry with what can be null left so.
 BARE_NEWS = NewsEntry(
@@ -41,9 +56,12 @@ BARE_NEWS = NewsEntry(
     author=None,
     created_at=None,
     description=None,
+    **NO_NEWS_SENT,
 )
 NEWS_ENTRY = NewsEntry(
-    **NEWS_ITEM.model_dump(), description="## Highlights\n\n- Faster search"
+    **NEWS_ITEM.model_dump(),
+    **NEWS_SENT,
+    description="## Highlights\n\n- Faster search",
 )
 
 SAMPLES: list[ResultModel] = [
@@ -57,12 +75,17 @@ SAMPLES: list[ResultModel] = [
     ),
     Notice(code="scan_capped", field=None, message="Only the first 2000 were checked."),
     Notice(code="deprecated", field="status", message="Use status_ids instead."),
+    SentLink(href="/api/v3/projects/3", title="Platform"),
+    SentLink(href=None, title=None),  # a null href
     # news
     NEWS_ITEM,
     NEWS_ENTRY,
     BARE_NEWS,
     NewsList(
-        items=[NEWS_ITEM, NewsItem(**BARE_NEWS.model_dump(exclude={"description"}))],
+        items=[
+            NEWS_ITEM,
+            NewsItem(**BARE_NEWS.model_dump(exclude={"description"}), **NO_NEWS_SENT),
+        ],
         page=Page(
             offset=20,
             count=2,
@@ -85,9 +108,11 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
-    CreatedNews(**NEWS_ENTRY.model_dump()),
-    UpdatedNews(**NEWS_ENTRY.model_dump(), summary_changed=True),
-    UpdatedNews(**BARE_NEWS.model_dump(), summary_changed=False),
+    CreatedNews(
+        **NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_given="Version 2.0 is available"
+    ),
+    UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_changed=True),
+    UpdatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT, summary_changed=False),
     DeletedNews(id=5),
 ]
 

@@ -1,10 +1,18 @@
-"""The results of the news tools (tools/news.py)."""
+"""The results of the news tools (tools/news.py).
+
+The hidden fields (``Field(exclude=True)``) hold what OpenProject sent that
+the Markdown prints and the payload doesn't carry: the links' hrefs and
+titles, the creation time as written and, for create_news, the summary the
+call gave. They keep the text the one the tools wrote before they returned
+result models, byte for byte (maintainer decision of 2026-12-06 on #277),
+and are never in the payload or the schema.
+"""
 
 from datetime import datetime
 
 from pydantic import Field
 
-from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
+from openproject_mcp.results.base import Notice, Page, Ref, ResultModel, SentLink
 
 
 class NewsItem(ResultModel):
@@ -23,6 +31,22 @@ class NewsItem(ResultModel):
     )
     created_at: datetime | None = Field(
         description="When it was published; null if OpenProject sends no time."
+    )
+    self_link: SentLink | None = Field(
+        exclude=True,
+        description="The entry's self link as sent; null without one. Not sent.",
+    )
+    project_link: SentLink | None = Field(
+        exclude=True,
+        description="The project link as sent; null without one. Not sent.",
+    )
+    author_link: SentLink | None = Field(
+        exclude=True,
+        description="The author link as sent; null without one. Not sent.",
+    )
+    created_at_text: str | None = Field(
+        exclude=True,
+        description="createdAt as sent; null without one. Not sent.",
     )
 
 
@@ -44,6 +68,12 @@ class NewsList(ResultModel):
 
 class CreatedNews(NewsEntry):
     """The news entry create_news published."""
+
+    summary_given: str = Field(
+        exclude=True,
+        description="The summary the call gave: the text shows its first 100 "
+        "characters. Not sent.",
+    )
 
 
 class UpdatedNews(NewsEntry):

@@ -13,6 +13,6 @@ The conventions every model follows are the table in ADR 0002, part 5; the
 models shared by every tool are in ``base``.
 """
 
-from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
+from openproject_mcp.results.base import Notice, Page, Ref, ResultModel, SentLink
 
-__all__ = ["Notice", "Page", "Ref", "ResultModel"]
+__all__ = ["Notice", "Page", "Ref", "ResultModel", "SentLink"]

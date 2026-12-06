@@ -9,10 +9,11 @@ validates every result against the tool's listed output schema.
 Before they returned result models, the news tools wrote their Markdown with
 ``utils.formatting``'s ``format_news_list`` and ``format_news_detail`` and
 lines of their own. The renderers write the same text, byte for byte
-(``test_*_is_todays``), except in get_news's detail for data OpenProject
-doesn't send for news and for the two links the renderer rebuilds from IDs:
-a news entry in a program or portfolio (17+) and an instance under a path
-prefix (``test_where_the_detail_differs_from_today``).
+(``test_*_is_todays``, ``test_the_text_prints_what_openproject_sent``): the
+models hide the hrefs, titles and time the text prints
+(``Field(exclude=True)``, maintainer decision of 2026-12-06 on #277). Only
+JSON that OpenProject doesn't send reads differently
+(``test_where_the_text_still_differs``).
 """
 
 import inspect
@@ -24,7 +25,7 @@ from tool_args import validate_args
 
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.presentation import render
-from openproject_mcp.results import Notice, Page, Ref
+from openproject_mcp.results import Notice, Page, Ref, SentLink
 from openproject_mcp.results.news import (
     CreatedNews,
     DeletedNews,
@@ -38,6 +39,17 @@ from openproject_mcp.utils import paging
 from openproject_mcp.utils.formatting import format_news_detail, format_news_list
 
 UNDISCLOSED = "urn:openproject-org:api:v3:undisclosed"
+
+# The payload of a news entry: the hidden fields add no key.
+ENTRY_KEYS = {
+    "id",
+    "title",
+    "summary",
+    "project",
+    "author",
+    "created_at",
+    "description",
+}
 
 
 def _news(news_id=1, title="Test News", summary="Summary", **extra):
@@ -265,6 +277,27 @@ def test_a_list_is_mapped_with_its_page():
     assert result.notices == []
 
 
+def test_what_the_text_prints_is_kept_hidden():
+    """The links and createdAt as sent, for the renderer; not in the dump."""
+    hal = _news(createdAt="2025-12-11T10:30:45Z")
+    entry = news_mapping.news_entry(hal)
+    assert entry.self_link == SentLink(href="/api/v3/news/1", title=None)
+    assert entry.project_link == SentLink(href="/api/v3/projects/1", title="My Project")
+    assert entry.author_link == SentLink(href="/api/v3/users/2", title="Jane Smith")
+    assert entry.created_at_text == "2025-12-11T10:30:45Z"
+    assert set(entry.model_dump()) == set(entry.model_dump(mode="json")) == ENTRY_KEYS
+    bare = news_mapping.news_item({"id": 1, "title": "Bare"})
+    assert (bare.self_link, bare.project_link, bare.author_link) == (None, None, None)
+    assert bare.created_at_text is None
+
+
+def test_the_given_summary_of_a_create_is_not_sent():
+    created = news_mapping.created_news(_news(), summary_given="Given")
+    assert created.summary_given == "Given"
+    assert created.model_dump(mode="json")["summary"] == "Summary"
+    assert set(created.model_dump(mode="json")) == ENTRY_KEYS
+
+
 def test_the_summary_flag_of_an_update_is_not_sent():
     updated = news_mapping.updated_news(_news(), summary_changed=True)
     assert updated.summary_changed is True
@@ -329,79 +362,86 @@ def test_the_detail_shows_every_part():
     )
 
 
+# What the models used to lose, and the text printed (#319, #277).
+AS_SENT = {
+    "undisclosed-project": _news(
+        _links=_links(project={"href": UNDISCLOSED, "title": "Hidden"})
+    ),
+    "null-project": _news(_links=_links(project={"href": None})),
+    "no-self-link": _news(_links=_links(self=None)),
+    "no-milliseconds": _news(createdAt="2025-12-11T10:30:45Z"),
+    "offset-no-milliseconds": _news(createdAt="2025-12-11T10:30:45+01:00"),
+    "empty-time": _news(createdAt=""),
+    "empty-titles": _news(
+        _links=_links(
+            project={"href": "/api/v3/projects/1", "title": ""},
+            author={"href": "/api/v3/users/2", "title": ""},
+        )
+    ),
+    "in-a-program": _news(
+        _links=_links(project={"href": "/api/v3/programs/1", "title": "My Program"})
+    ),
+    "in-a-portfolio": _news(
+        _links=_links(project={"href": "/api/v3/portfolios/1", "title": "My Portfolio"})
+    ),
+    "under-a-path-prefix": _news(
+        _links=_links(
+            self={"href": "/op/api/v3/news/1"},
+            project={"href": "/op/api/v3/projects/1", "title": "My Project"},
+        )
+    ),
+}
+
+
+@pytest.mark.parametrize("hal", AS_SENT.values(), ids=AS_SENT.keys())
+def test_the_text_prints_what_openproject_sent(hal):
+    """The detail's links are the hrefs OpenProject sent, whatever their path:
+    from 17, a news entry in a program or portfolio links its workspace as
+    ``/api/v3/programs/N`` or ``/api/v3/portfolios/N`` (checked on 17.9.8),
+    and an instance served under a path prefix puts it before ``/api/v3``.
+    The names are the links' titles, an undisclosed project's included, and
+    the time is createdAt as sent. The payload is unchanged by any of it."""
+    entry = news_mapping.news_entry(hal)
+    assert render(entry) == format_news_detail(hal)
+    window = {"total": 1, "_embedded": {"elements": [hal]}}
+    assert render(news_mapping.news_list(window, 0)) == _todays_list(window, 0)
+    assert set(entry.model_dump()) == ENTRY_KEYS
+
+
+def test_a_workspace_link_is_a_ref_whatever_its_path():
+    """The payload keeps the ID, not the href: the program of a news entry
+    is ``Ref(id=1)`` like a project."""
+    entry = news_mapping.news_entry(AS_SENT["in-a-program"])
+    assert entry.project == Ref(id=1, name="My Program")
+    assert entry.project_link.href == "/api/v3/programs/1"
+
+
 @pytest.mark.parametrize(
     ("hal", "changes"),
     [
         pytest.param(
-            _news(_links=_links(project={"href": UNDISCLOSED, "title": "Hidden"})),
-            [
-                ("**Project**: Hidden\n", "**Project**: Unknown Project\n"),
-                (f"- [Project]({UNDISCLOSED})\n", ""),
-            ],
-            id="undisclosed-project",
+            _news(_links=_links(self={"title": "No href"})),
+            [("(#)", "(None)")],
+            id="link-without-href",
         ),
         pytest.param(
-            _news(_links=_links(project={"href": None})),
-            [("- [Project](None)\n", "")],
-            id="null-project",
+            _news(_links=_links(project={"href": "/api/v3/projects/1", "title": None})),
+            [("**Project**: None\n", "**Project**: Unknown Project\n")],
+            id="null-title",
         ),
         pytest.param(
-            _news(_links=_links(self=None)),
-            [("**Links**:\n", "**Links**:\n- [View in OpenProject](/api/v3/news/1)\n")],
-            id="no-self-link",
-        ),
-        pytest.param(
-            _news(createdAt="2025-12-11T10:30:45Z"),
-            [("10:30:45Z\n", "10:30:45\n")],
-            id="no-milliseconds",
-        ),
-        pytest.param(
-            _news(
-                _links=_links(
-                    project={"href": "/api/v3/programs/1", "title": "My Program"}
-                )
-            ),
-            [("(/api/v3/programs/1)", "(/api/v3/projects/1)")],
-            id="in-a-program",
-        ),
-        pytest.param(
-            _news(
-                _links=_links(
-                    project={"href": "/api/v3/portfolios/1", "title": "My Portfolio"}
-                )
-            ),
-            [("(/api/v3/portfolios/1)", "(/api/v3/projects/1)")],
-            id="in-a-portfolio",
-        ),
-        pytest.param(
-            _news(
-                _links=_links(
-                    self={"href": "/op/api/v3/news/1"},
-                    project={"href": "/op/api/v3/projects/1", "title": "My Project"},
-                )
-            ),
-            [
-                ("(/op/api/v3/news/1)", "(/api/v3/news/1)"),
-                ("(/op/api/v3/projects/1)", "(/api/v3/projects/1)"),
-            ],
-            id="under-a-path-prefix",
+            _news(createdAt=None),
+            [("**Created**: None\n", "**Created**: Unknown\n")],
+            id="null-time",
         ),
     ],
 )
-def test_where_the_detail_differs_from_today(hal, changes):
-    """The formatter printed what it got; the renderer has the model, which
-    keeps no hrefs (ADR 0002 part 5) or link titles of hidden resources, and
-    rebuilds the two links from IDs.
-
-    - Data OpenProject doesn't send for news: it always sends the self and
-      project links, a project the API key can see (news needs it), and
-      timestamps with milliseconds.
-    - Hrefs OpenProject does send that the rebuilt links don't match: from
-      17, a news entry in a program or portfolio links its workspace as
-      ``/api/v3/programs/N`` or ``/api/v3/portfolios/N`` (checked on 17.9.8);
-      an instance served under a path prefix puts it before ``/api/v3``. The
-      renderer writes ``/api/v3/news/N`` and ``/api/v3/projects/N``, which
-      read the same entry and workspace there."""
+def test_where_the_text_still_differs(hal, changes):
+    """JSON that OpenProject doesn't send: HAL links always have an href,
+    titles are strings or absent, and every news entry has createdAt. A
+    model has one null for "absent" and "null" (ADR 0002, part 5), while the
+    formatter printed its default for an absent member and Python's ``None``
+    for a null one; the renderer prints the default for both."""
     today = format_news_detail(hal)
     expected = today
     for old, new in changes:
@@ -628,6 +668,20 @@ async def test_create_news_shows_the_first_100_characters_of_the_summary(call_to
 
     assert _text(result).endswith(f"\n**Summary**: {'S' * 100}...")
     assert result.structured_content["summary"] == "S" * 120
+
+
+async def test_create_news_shows_the_summary_it_sent(call_tool):
+    """As before #319: the summary given, even if OpenProject stores
+    another."""
+
+    class _Storing(_FakeClient):
+        async def create_news(self, data):
+            return {**await super().create_news(data), "summary": "Stored"}
+
+    result = await call_tool("create_news", _VALID_CREATE, _Storing())
+
+    assert _text(result).endswith(f"\n**Summary**: {_VALID_CREATE['summary']}...")
+    assert result.structured_content["summary"] == "Stored"
 
 
 async def test_get_news_returns_detail(call_tool):

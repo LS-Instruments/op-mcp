@@ -23,7 +23,6 @@ from openproject_mcp.settings import (
     ConfigurationError,
     Settings,
     copy_env_file_into_environ,
-    http_address,
     load_settings,
 )
 from openproject_mcp.version import __version__
@@ -88,14 +87,9 @@ def _chosen_env_file(path: Path | None) -> Path | None:
     return default if default.is_file() else None
 
 
-def serve(
-    transport: Transport,
-    settings: Settings,
-    *,
-    host: str | None = None,
-    port: int | None = None,
-) -> int:
-    """Run the server with the settings read at start-up (see main)."""
+def serve(transport: Transport, settings: Settings) -> int:
+    """Run the server with the settings read at start-up (see main), --host
+    and --port included."""
     # Imported once the settings file is in the environment.
     from openproject_mcp import server
     from openproject_mcp.auth import require_network_auth
@@ -113,10 +107,7 @@ def serve(
     # Exits with a clear message if no keys are configured (unless explicitly
     # allowed): the server would reject every request.
     authentication = require_network_auth(settings)
-    try:
-        host, port = http_address(settings, host, port)
-    except ConfigurationError as exc:
-        raise SystemExit(f"op-mcp: {exc}") from None
+    host, port = settings.mcp_http_host, settings.mcp_http_port
     print(
         f"🚀 OpenProject MCP server {__version__} ({transport}) on "
         f"{host}:{port}; "
@@ -130,14 +121,22 @@ def serve(
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     env_file = _chosen_env_file(args.env_file)
-    # Every setting, read once, before serving: one readable line instead of a
-    # traceback from inside the server, and before a network port is bound.
+    # Every setting, read once and checked before serving, whatever the
+    # transport: one readable line instead of a traceback from inside the
+    # server, and before a network port is bound. --host and --port win over
+    # MCP_HTTP_HOST and MCP_HTTP_PORT, and are checked like them.
     try:
-        settings = load_settings(Settings, env_file=env_file)
+        settings = load_settings(
+            Settings,
+            env_file=env_file,
+            labels={"mcp_http_host": "--host", "mcp_http_port": "--port"},
+            mcp_http_host=args.host,
+            mcp_http_port=args.port,
+        )
     except ConfigurationError as exc:
         raise SystemExit(f"op-mcp: {exc}") from None
     copy_env_file_into_environ(env_file)
-    return serve(args.transport, settings, host=args.host, port=args.port)
+    return serve(args.transport, settings)
 
 
 if __name__ == "__main__":

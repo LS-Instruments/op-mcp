@@ -15,7 +15,6 @@ from openproject_mcp.settings import (
     ConfigurationError,
     ServerSettings,
     Settings,
-    http_address,
     load_settings,
 )
 
@@ -27,6 +26,9 @@ ENV_VARS = (
     "MCP_API_KEYS",
     "MCP_HTTP_HOST",
     "MCP_HTTP_PORT",
+    "MCP_ALLOWED_HOSTS",
+    "MCP_ALLOW_UNAUTHENTICATED",
+    "OP_MCP_FILES_DIR",
 )
 
 
@@ -328,5 +330,114 @@ def test_the_http_address(clean_env, variables, host, port, expected):
     """The flags win when given (None: not given), "" and 0 included."""
     for name, value in variables.items():
         clean_env.setenv(name, value)
+    loaded = load_settings(
+        ServerSettings, env_file=None, mcp_http_host=host, mcp_http_port=port
+    )
+    assert (loaded.mcp_http_host, loaded.mcp_http_port) == expected
+
+
+def test_a_flag_is_named_in_the_error(clean_env):
+    clean_env.setenv("MCP_HTTP_PORT", "abc")
+    labels = {"mcp_http_port": "--port", "mcp_http_host": "--host"}
+    with pytest.raises(ConfigurationError, match=r"^invalid settings: --port \("):
+        load_settings(ServerSettings, env_file=None, labels=labels, mcp_http_port=-1)
+    with pytest.raises(
+        ConfigurationError, match=r"^invalid settings: MCP_HTTP_PORT \("
+    ):
+        load_settings(ServerSettings, env_file=None, labels=labels)
+
+
+@pytest.mark.parametrize(
+    "value,hosts",
+    [
+        ("", ()),
+        (" , ", ()),
+        (
+            "mcp.example.com, *.corp.lan,10.0.0.5,[fd00::5],fd00::6,*,",
+            ("mcp.example.com", "*.corp.lan", "10.0.0.5", "[fd00::5]", "fd00::6", "*"),
+        ),
+    ],
+)
+def test_allowed_hosts_are_a_comma_list(clean_env, value, hosts):
+    clean_env.setenv("MCP_ALLOWED_HOSTS", value)
+    assert load_settings(ServerSettings, env_file=None).mcp_allowed_hosts == hosts
+
+
+@pytest.mark.parametrize(
+    "value,reason",
+    [
+        ("https://x", "entry 1: list the host name only"),
+        ("ok.example,x/y", "entry 2: list the host name only"),
+        ("x:8443", "entry 1: list the name only, without a port"),
+        ("[::1]:8000", "entry 1: list the name only, without a port"),
+        ("x y", "entry 1 is not a host name"),
+        ("mcp*", "entry 1 is not a host name"),
+        ("*example.com", "entry 1 is not a host name"),
+        ("mcp.example.com*", "entry 1 is not a host name"),
+        ("*.", "entry 1 is not a host name"),
+    ],
+)
+def test_allowed_hosts_refused(clean_env, value, reason):
+    """'*' only alone or as a leading '*.': fastmcp matches with fnmatch, so
+    'mcp*' would match mcp.example.com.attacker.net."""
+    clean_env.setenv("MCP_ALLOWED_HOSTS", value)
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(ServerSettings, env_file=None)
+    assert str(caught.value).startswith(
+        f"invalid settings: MCP_ALLOWED_HOSTS ({reason}"
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "openproject_url",
+        "Openproject_Url",
+        "log_level",
+        "mcp_api_keys",
+        "mcp_http_port",
+        "op_mcp_files_dir",
+    ],
+)
+@pytest.mark.skipif(sys.platform == "win32", reason="case-insensitive environment")
+def test_names_are_matched_exactly(clean_env, tmp_path, name):
+    """Lower- or mixed-case spellings are not op-mcp's settings, in the
+    environment or the file (#279)."""
+    clean_env.setenv(name, "junk value")
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"{name.lower()}=junk value\n")
+    loaded = load_settings(ServerSettings, env_file=env_file)
+    assert loaded == ServerSettings(_env_file=None)
+
+
+@pytest.mark.parametrize("value,expected", [("1", True), ("0", False), ("", False)])
+def test_allow_unauthenticated_is_1_or_0(clean_env, value, expected):
+    clean_env.setenv("MCP_ALLOW_UNAUTHENTICATED", value)
     loaded = load_settings(ServerSettings, env_file=None)
-    assert http_address(loaded, host, port) == expected
+    assert loaded.mcp_allow_unauthenticated is expected
+
+
+def test_no_secret_reaches_an_error(clean_env):
+    """Neither a client key nor the OpenProject key is ever in the message."""
+    clean_env.setenv("MCP_API_KEYS", "k1-secret:Alice,stray-secret-key")
+    clean_env.setenv("OPENPROJECT_URL", "op-secret-url")
+    clean_env.setenv("OPENPROJECT_API_KEY", "  ")
+    clean_env.setenv("OPENPROJECT_PROXY", "http://user:proxy-secret@:x")
+    with pytest.raises(ConfigurationError) as caught:
+        load_settings(Settings, env_file=None)
+    message = str(caught.value)
+    for secret in ("k1-secret", "stray-secret-key", "op-secret-url", "proxy-secret"):
+        assert secret not in message
+    assert "MCP_API_KEYS (entry 2 is not key:Name)" in message
+    assert "OPENPROJECT_API_KEY (must not be empty)" in message
+    assert "OPENPROJECT_PROXY (must be" in message
+
+
+def test_the_files_dir_is_resolved_at_start_up(clean_env, tmp_path, monkeypatch):
+    (tmp_path / "files").mkdir()
+    monkeypatch.chdir(tmp_path)
+    clean_env.setenv("OP_MCP_FILES_DIR", " files ")
+    loaded = load_settings(ServerSettings, env_file=None)
+    assert loaded.op_mcp_files_dir == (tmp_path / "files").resolve()
+    clean_env.setenv("OP_MCP_FILES_DIR", "")
+    assert load_settings(ServerSettings, env_file=None).op_mcp_files_dir is None

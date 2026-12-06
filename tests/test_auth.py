@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 from starlette.testclient import TestClient
 
 from openproject_mcp.auth import (
@@ -214,8 +215,11 @@ async def test_the_user_name_is_the_tokens_client_id():
 
 
 def test_key_parsing(monkeypatch):
-    monkeypatch.setenv("MCP_API_KEYS", " k1 : Alice ,bad, k2:Bob,:nobody")
+    monkeypatch.setenv("MCP_API_KEYS", " k1 : Alice ,, k2:Bob,")
     assert _from_environment().api_keys == {"k1": "Alice", "k2": "Bob"}
+    monkeypatch.setenv("MCP_API_KEYS", "k1:Alice,bad")
+    with pytest.raises(ValidationError, match="entry 2 is not key:Name"):
+        _from_environment()
     assert extract_bearer_token("Bearer  abc ") == "abc"
     assert extract_bearer_token("bearer abc") == "abc"
     assert extract_bearer_token("Basic abc") is None

@@ -25,19 +25,21 @@ validation errors; use ``.get_secret_value()`` where the value is really
 needed.
 """
 
+import ipaddress
 import logging
+import re
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, NamedTuple
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from pydantic import Field, SecretStr, ValidationError, field_validator
+from pydantic_core import PydanticUseDefault
 from pydantic_settings import (
     BaseSettings,
-    DotEnvSettingsSource,
-    EnvSettingsSource,
     NoDecode,
-    PydanticBaseSettingsSource,
     SettingsConfigDict,
     SettingsError,
 )
@@ -54,10 +56,8 @@ DEFAULT_ENV_FILE = Path(".env")  # relative: the current directory when settings
 # module's copy into os.environ read it.
 _env_file: Path | None = DEFAULT_ENV_FILE
 
-# Matched in any case, as before #279; every other name is matched exactly.
-_ANY_CASE_FIELDS = frozenset(
-    {"openproject_url", "openproject_api_key", "openproject_proxy", "log_level"}
-)
+DEFAULT_HTTP_HOST = "0.0.0.0"
+DEFAULT_HTTP_PORT = 8000
 
 
 class ClientKey(NamedTuple):
@@ -67,39 +67,11 @@ class ClientKey(NamedTuple):
     name: str
 
 
-def _any_case_values(
-    settings_cls: type[BaseSettings], values: dict[str, Any]
-) -> dict[str, Any]:
-    """What a case-insensitive source read, for _ANY_CASE_FIELDS only, under
-    their variables' names."""
-    names = {
-        alias.lower(): alias
-        for name, field in settings_cls.model_fields.items()
-        if name in _ANY_CASE_FIELDS and isinstance(alias := field.validation_alias, str)
-    }
-    return {names[k.lower()]: v for k, v in values.items() if k.lower() in names}
-
-
-class _AnyCaseEnv(EnvSettingsSource):
-    """The environment, case-insensitively, for _ANY_CASE_FIELDS only."""
-
-    def __call__(self) -> dict[str, Any]:
-        return _any_case_values(self.settings_cls, super().__call__())
-
-
-class _AnyCaseDotEnv(DotEnvSettingsSource):
-    """The settings file, case-insensitively, for _ANY_CASE_FIELDS only."""
-
-    def __call__(self) -> dict[str, Any]:
-        return _any_case_values(self.settings_cls, super().__call__())
-
-
 class _Base(BaseSettings):
     model_config = SettingsConfigDict(
         env_file_encoding="utf-8",
         extra="ignore",
-        # Each field reads the exact name of its validation_alias
-        # (_ANY_CASE_FIELDS also in any other case, see the sources).
+        # Each field reads exactly the upper-case name of its validation_alias.
         case_sensitive=True,
         # A rejected value is never echoed: it may be a key.
         hide_input_in_errors=True,
@@ -116,48 +88,99 @@ class _Base(BaseSettings):
             named[alias if isinstance(alias, str) else name] = value
         super().__init__(**named)
 
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        env_file = getattr(dotenv_settings, "env_file", None)
-        return (
-            init_settings,
-            env_settings,
-            _AnyCaseEnv(settings_cls, case_sensitive=False),
-            dotenv_settings,
-            _AnyCaseDotEnv(
-                settings_cls,
-                env_file=env_file,
-                env_file_encoding="utf-8",
-                case_sensitive=False,
-            ),
-        )
 
-
-def _stripped_or_none(value: Any) -> Any:
-    if isinstance(value, str):
-        return value.strip() or None
+def _empty_is_unset(value: Any) -> Any:
+    """An empty value (spaces only included) means the default."""
+    if isinstance(value, str) and not value.strip():
+        raise PydanticUseDefault()
     return value
 
 
+def _stripped(value: Any) -> Any:
+    return value.strip() if isinstance(value, str) else value
+
+
+def _items(value: str) -> list[tuple[int, str]]:
+    """A comma-separated list's non-empty items, stripped, by position (1-based)."""
+    return [
+        (position, item.strip())
+        for position, item in enumerate(value.split(","), start=1)
+        if item.strip()
+    ]
+
+
 def _parse_api_keys(value: Any) -> Any:
-    """``key1:Name1,key2:Name2``; an entry without a key is skipped."""
+    """``key1:Name1,key2:Name2``; an empty item (a trailing comma) is ignored."""
     if not isinstance(value, str):
         return value
     keys: list[ClientKey] = []
-    for pair in value.split(","):
-        if ":" not in pair:
-            continue
-        key, name = pair.split(":", 1)
-        if key.strip():
-            keys.append(ClientKey(SecretStr(key.strip()), name.strip()))
+    for position, item in _items(value):
+        key, colon, name = item.partition(":")
+        if not colon or not key.strip():
+            raise ValueError(f"entry {position} is not key:Name")
+        keys.append(ClientKey(SecretStr(key.strip()), name.strip()))
     return tuple(keys)
+
+
+def _ip_address(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
+_HOST_NAME = re.compile(r"[A-Za-z0-9_.-]+")
+_HOST_ONLY = "the address only, e.g. 127.0.0.1 or 0.0.0.0; the port is MCP_HTTP_PORT"
+
+
+def _listen_address(value: Any) -> Any:
+    """MCP_HTTP_HOST: an IP address (IPv6 without brackets) or a host name,
+    without a scheme, path or port. Empty: every interface, IPv4 and IPv6."""
+    if not isinstance(value, str) or value == "" or _ip_address(value):
+        return value
+    if not _HOST_NAME.fullmatch(value):
+        raise ValueError(_HOST_ONLY)
+    return value
+
+
+def _allowed_host(position: int, item: str) -> str:
+    """One MCP_ALLOWED_HOSTS entry: a host name, an IP address (IPv6 bare or
+    in brackets), ``*``, or ``*.`` followed by a name."""
+    if item == "*" or _ip_address(item):
+        return item
+    if item.startswith("[") and item.endswith("]") and _ip_address(item[1:-1]):
+        return item
+    if "/" in item:
+        raise ValueError(
+            f"entry {position}: list the host name only, e.g. mcp.example.com"
+        )
+    if ":" in item:
+        raise ValueError(f"entry {position}: list the name only, without a port")
+    name = item.removeprefix("*.")
+    if not _HOST_NAME.fullmatch(name) or name.startswith("."):
+        raise ValueError(
+            f"entry {position} is not a host name ('*' only alone or as '*.' "
+            "followed by a name)"
+        )
+    return item
+
+
+def _port_number(value: Any) -> Any:
+    """0-65535; 0 picks a free port."""
+    if isinstance(value, bool):
+        raise ValueError(_PORT_RANGE)
+    if isinstance(value, str):
+        try:
+            value = int(value.strip())
+        except ValueError:
+            raise ValueError(_PORT_RANGE) from None
+    if isinstance(value, int) and not 0 <= value <= 65535:
+        raise ValueError(_PORT_RANGE)
+    return value
+
+
+_PORT_RANGE = "must be a whole number from 0 to 65535; 0 picks a free port"
 
 
 class ServerSettings(_Base):
@@ -170,9 +193,12 @@ class ServerSettings(_Base):
     mcp_allow_unauthenticated: bool = Field(
         False, validation_alias="MCP_ALLOW_UNAUTHENTICATED"
     )
-    # As given: read only for --transport http (cli.py).
-    mcp_http_host: str | None = Field(None, validation_alias="MCP_HTTP_HOST")
-    mcp_http_port: str | None = Field(None, validation_alias="MCP_HTTP_PORT")
+    # The host names the HTTP transport answers to (#280 applies them).
+    mcp_allowed_hosts: Annotated[tuple[str, ...], NoDecode] = Field(
+        (), validation_alias="MCP_ALLOWED_HOSTS"
+    )
+    mcp_http_host: str = Field(DEFAULT_HTTP_HOST, validation_alias="MCP_HTTP_HOST")
+    mcp_http_port: int = Field(DEFAULT_HTTP_PORT, validation_alias="MCP_HTTP_PORT")
     op_mcp_files_dir: Path | None = Field(None, validation_alias="OP_MCP_FILES_DIR")
     # Read only to refuse it (auth.py).
     fastmcp_server_auth: str | None = Field(
@@ -194,14 +220,48 @@ class ServerSettings(_Base):
 
     @field_validator("mcp_allow_unauthenticated", mode="before")
     @classmethod
-    def _exactly_1(cls, value: Any) -> Any:
-        # Only the exact string "1" turns it on, never pydantic's "true"/"yes".
-        return value if isinstance(value, bool) else value == "1"
+    def _1_or_0(cls, value: Any) -> Any:
+        # Exactly "1" is on, exactly "0" or empty off; never pydantic's
+        # "true"/"yes", which meant "off" before 2.0.
+        if isinstance(value, bool):
+            return value
+        if value in ("1", "0", ""):
+            return value == "1"
+        raise ValueError("must be 1, or 0, or unset")
+
+    @field_validator("mcp_allowed_hosts", mode="before")
+    @classmethod
+    def _allowed_hosts(cls, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        return tuple(_allowed_host(position, item) for position, item in _items(value))
+
+    @field_validator("mcp_http_host", mode="before")
+    @classmethod
+    def _host(cls, value: Any) -> Any:
+        return _listen_address(value)
+
+    @field_validator("mcp_http_port", mode="before")
+    @classmethod
+    def _port(cls, value: Any) -> Any:
+        return _port_number(_empty_is_unset(value))
 
     @field_validator("op_mcp_files_dir", mode="before")
     @classmethod
     def _files_dir(cls, value: Any) -> Any:
-        return _stripped_or_none(value)
+        return _stripped(_empty_is_unset(value))
+
+    @field_validator("op_mcp_files_dir")
+    @classmethod
+    def _existing_directory(cls, value: Path | None) -> Path | None:
+        # Resolved once, at start-up: a relative value is relative to the
+        # directory op-mcp starts in.
+        if value is None:
+            return None
+        directory = value.expanduser()
+        if not directory.is_dir():
+            raise ValueError("is not a directory")
+        return directory.resolve()
 
     @field_validator("fastmcp_server_auth", mode="before")
     @classmethod
@@ -212,6 +272,34 @@ class ServerSettings(_Base):
     def api_keys(self) -> dict[str, str]:
         """MCP_API_KEYS as {key: user name}."""
         return {k.key.get_secret_value(): k.name for k in self.mcp_api_keys}
+
+
+_PROXY_FORM = "must be http://host[:port] or https://host[:port]"
+
+
+def _proxy_url(value: Any) -> Any:
+    """An http(s) URL with a host and nothing after it but an optional port
+    (credentials allowed); the scheme in any case; surrounding spaces
+    stripped; empty: no proxy."""
+    if not isinstance(value, str):
+        return value
+    value = value.strip()
+    if not value:
+        return None
+    try:
+        parts = urlsplit(value)
+        parts.port  # noqa: B018 - raises ValueError for an invalid port
+    except ValueError:
+        raise ValueError(_PROXY_FORM) from None
+    if (
+        parts.scheme.lower() not in ("http", "https")
+        or not parts.hostname
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+    ):
+        raise ValueError(_PROXY_FORM)
+    return value
 
 
 class OpenProjectSettings(_Base):
@@ -238,8 +326,8 @@ class OpenProjectSettings(_Base):
 
     @field_validator("openproject_proxy", mode="before")
     @classmethod
-    def _empty_proxy_is_none(cls, value: Any) -> Any:
-        return value or None  # "OPENPROJECT_PROXY=" in .env means no proxy
+    def _proxy(cls, value: Any) -> Any:
+        return _proxy_url(value)
 
 
 class Settings(ServerSettings, OpenProjectSettings):
@@ -247,18 +335,23 @@ class Settings(ServerSettings, OpenProjectSettings):
 
 
 class _FilesDirSetting(_Base):
-    """OP_MCP_FILES_DIR alone, for a file tool called outside an MCP request."""
+    """OP_MCP_FILES_DIR alone, unchecked, for a file tool called outside an
+    MCP request (local_files.py checks it at each call)."""
 
     op_mcp_files_dir: Path | None = Field(None, validation_alias="OP_MCP_FILES_DIR")
 
     @field_validator("op_mcp_files_dir", mode="before")
     @classmethod
     def _files_dir(cls, value: Any) -> Any:
-        return _stripped_or_none(value)
+        return _stripped(_empty_is_unset(value))
 
 
-def _problems(exc: ValidationError) -> list[str]:
-    """Each problem as "VARIABLE (reason)", never with the value."""
+def _problems(
+    exc: ValidationError, labels: Mapping[str, str] | None = None
+) -> list[str]:
+    """Each problem as "VARIABLE (reason)", never with the value; a value
+    that came from a command-line option is named by its label."""
+    labels = labels or {}
     problems = []
     for error in exc.errors(include_input=False, include_url=False):
         field = str(error["loc"][0]) if error.get("loc") else "?"
@@ -267,7 +360,7 @@ def _problems(exc: ValidationError) -> list[str]:
             if error.get("type") == "missing"
             else str(error.get("msg", "invalid")).removeprefix("Value error, ")
         )
-        problems.append(f"{field.upper()} ({reason})")
+        problems.append(f"{labels.get(field, field.upper())} ({reason})")
     return problems
 
 
@@ -284,16 +377,28 @@ def load_settings[S: BaseSettings](
     model: type[S],
     *,
     env_file: Path | None = DEFAULT_ENV_FILE,
+    labels: Mapping[str, str] | None = None,
     **overrides: Any,
 ) -> S:
-    """Read ``model`` from the environment and ``env_file`` (None: no file),
-    with ``overrides`` winning over both. A validation error becomes one
-    readable ConfigurationError that names each variable, never its value;
-    so does a settings file that can't be read."""
+    """Read ``model`` from the environment and ``env_file`` (None: no file).
+
+    ``overrides`` (by field name) win over both; None means "not given", so
+    "" and 0 count. ``labels`` names the command-line option an override came
+    from ({"mcp_http_port": "--port"}), for the error. A validation error
+    becomes one readable ConfigurationError that names each variable, never
+    its value; so does a settings file that can't be read.
+    """
+    given = {name: value for name, value in overrides.items() if value is not None}
+    fields = model.model_fields
+    names = {
+        str(fields[name].validation_alias): label
+        for name, label in (labels or {}).items()
+        if name in given
+    }
     try:
-        return model(_env_file=env_file, **overrides)
+        return model(_env_file=env_file, **given)
     except ValidationError as exc:
-        raise _invalid(_problems(exc)) from None
+        raise _invalid(_problems(exc, names)) from None
     except UnicodeDecodeError:
         raise ConfigurationError(
             f"the settings file {env_file} is not UTF-8 text"
@@ -303,42 +408,6 @@ def load_settings[S: BaseSettings](
         raise ConfigurationError(
             f"the settings file {env_file} can't be read: {reason}"
         ) from None
-
-
-DEFAULT_HTTP_HOST = "0.0.0.0"
-DEFAULT_HTTP_PORT = 8000
-
-
-def http_address(
-    settings: ServerSettings, host: str | None = None, port: int | None = None
-) -> tuple[str, int]:
-    """Where ``--transport http`` listens: ``--host``/``--port`` if given
-    (None: not given), else MCP_HTTP_HOST/MCP_HTTP_PORT, else the defaults.
-    An empty host means every interface, IPv4 and IPv6; port 0 any free
-    port."""
-    if host is None:
-        host = settings.mcp_http_host
-    if host is None:
-        host = DEFAULT_HTTP_HOST
-    if port is not None:
-        return host, _port(port, "--port")
-    variable = (settings.mcp_http_port or "").strip()
-    if not variable:
-        return host, DEFAULT_HTTP_PORT
-    try:
-        number = int(variable)
-    except ValueError:
-        raise _invalid([f"MCP_HTTP_PORT ({_PORT_RANGE})"]) from None
-    return host, _port(number, "MCP_HTTP_PORT")
-
-
-_PORT_RANGE = "must be a whole number from 0 to 65535; 0 picks a free port"
-
-
-def _port(number: int, name: str) -> int:
-    if not 0 <= number <= 65535:
-        raise _invalid([f"{name} ({_PORT_RANGE})"])
-    return number
 
 
 @lru_cache(maxsize=1)

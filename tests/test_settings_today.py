@@ -38,9 +38,10 @@ POSIX_NAMES = pytest.mark.skipif(
     sys.platform == "win32", reason="environment names are case-insensitive"
 )
 
-# The values of MCP_ALLOW_UNAUTHENTICATED that mean "off" today: only the
-# exact string "1" turns it on.
-UNAUTHENTICATED_OFF = ["true", "yes", "on", "TRUE", " 1", "1 ", "0", ""]
+# MCP_ALLOW_UNAUTHENTICATED: exactly "1" is on, exactly "0" or empty off,
+# anything else refused (it meant "off" before 2.0, #279).
+UNAUTHENTICATED_OFF = ["0", ""]
+UNAUTHENTICATED_REFUSED = ["true", "yes", "on", "TRUE", " 1", "1 ", "maybe"]
 
 
 def _op_mcp_name(name: str) -> bool:
@@ -180,7 +181,7 @@ def _python(code: str, cwd: Path, **variables: str) -> subprocess.CompletedProce
     )
 
 
-# --- MCP_ALLOW_UNAUTHENTICATED: exactly "1", anything else is "off" ---------
+# --- MCP_ALLOW_UNAUTHENTICATED: exactly "1" on, "0" or empty off -----------
 
 
 @pytest.mark.parametrize("value", UNAUTHENTICATED_OFF)
@@ -209,11 +210,22 @@ def test_today_allow_unauthenticated_1_turns_authentication_off(runs, env):
     assert runs.servers[-1].auth is None
 
 
-@pytest.mark.parametrize("value", ["true", "maybe", " 1"])
-def test_today_stdio_starts_whatever_allow_unauthenticated_says(runs, env, value):
+@pytest.mark.parametrize("transport", ["stdio", "http"])
+@pytest.mark.parametrize("value", UNAUTHENTICATED_REFUSED)
+def test_today_allow_unauthenticated_other_than_1_or_0_is_refused(
+    runs, env, value, transport
+):
+    """On every transport, and by the entry point, with one line naming the
+    variable (before 2.0 these meant "off", and stdio ignored them)."""
     env.setenv("MCP_ALLOW_UNAUTHENTICATED", value)
-    assert cli.main([]) == 0
-    assert runs == [{"transport": "stdio"}]
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--transport", transport])
+    assert str(caught.value).startswith(
+        "op-mcp: invalid settings: MCP_ALLOW_UNAUTHENTICATED (must be 1, or 0, or unset)"
+    )
+    assert runs == []
+    with pytest.raises(settings.ConfigurationError, match="MCP_ALLOW_UNAUTHENTICATED"):
+        server.create_server()
 
 
 # --- Variable-name case ------------------------------------------------------
@@ -272,10 +284,11 @@ async def test_today_lower_case_files_dir_name_is_ignored(runs, env, started, tm
 
 @POSIX_NAMES
 @pytest.mark.parametrize("source", ["environment", "file"])
-async def test_today_lower_case_openproject_and_log_level_names_are_read(
+async def test_today_lower_case_openproject_and_log_level_names_are_ignored(
     runs, env, started, tmp_path, source
 ):
-    """Unlike the names above: Settings matches its four names in any case."""
+    """Like the names above: every name is matched exactly (before 2.0 these
+    four were matched in any case)."""
     env.delenv("OPENPROJECT_URL")
     env.delenv("OPENPROJECT_API_KEY")
     _set(
@@ -285,16 +298,24 @@ async def test_today_lower_case_openproject_and_log_level_names_are_read(
         {
             "openproject_url": "https://lower.example",
             "Openproject_Api_Key": "lower-key",
-            "openproject_proxy": "http://proxy.example:3128",
-            "log_level": "warning",
+            "openproject_proxy": "not a url",
+            "log_level": "verbose",
         },
     )
+    with pytest.raises(SystemExit) as caught:
+        cli.main([])
+    assert str(caught.value).startswith(
+        "op-mcp: invalid settings: OPENPROJECT_URL (missing), "
+        "OPENPROJECT_API_KEY (missing)."
+    )
+    env.setenv("OPENPROJECT_URL", "https://op.example")
+    env.setenv("OPENPROJECT_API_KEY", "op-key")
     assert cli.main([]) == 0
     assert await _served(runs.servers[-1]) == {
-        "url": "https://lower.example",
-        "api_key": "lower-key",
-        "proxy": "http://proxy.example:3128",
-        "log_level": logging.WARNING,
+        "url": "https://op.example",
+        "api_key": "op-key",
+        "proxy": None,
+        "log_level": logging.INFO,
     }
 
 
@@ -302,32 +323,42 @@ async def test_today_lower_case_openproject_and_log_level_names_are_read(
 
 
 @pytest.mark.parametrize(
-    "variables,args",
+    "variables,args,name",
     [
-        ({"MCP_HTTP_PORT": "abc"}, []),
-        ({"MCP_HTTP_PORT": ""}, []),
-        ({"MCP_HTTP_PORT": "70000"}, []),
-        ({"MCP_HTTP_HOST": "http://x"}, []),
-        ({"MCP_HTTP_HOST": "0.0.0.0:8000"}, []),
-        ({}, ["--port", "70000"]),
-        ({}, ["--port", "-1"]),
-        ({}, ["--host", "http://x"]),
+        ({"MCP_HTTP_PORT": "abc"}, [], "MCP_HTTP_PORT"),
+        ({"MCP_HTTP_PORT": "70000"}, [], "MCP_HTTP_PORT"),
+        ({"MCP_HTTP_HOST": "http://x"}, [], "MCP_HTTP_HOST"),
+        ({"MCP_HTTP_HOST": "0.0.0.0:8000"}, [], "MCP_HTTP_HOST"),
+        ({}, ["--port", "70000"], "--port"),
+        ({}, ["--port", "-1"], "--port"),
+        ({}, ["--host", "http://x"], "--host"),
     ],
 )
-def test_today_stdio_starts_with_junk_http_values(runs, env, variables, args):
-    """They are read only for --transport http."""
-    for name, value in variables.items():
-        env.setenv(name, value)
-    assert cli.main(args) == 0
+def test_today_stdio_refuses_junk_http_values(runs, env, variables, args, name):
+    """Every setting is checked on every transport (before 2.0 these were
+    read only for --transport http)."""
+    for variable, value in variables.items():
+        env.setenv(variable, value)
+    with pytest.raises(SystemExit) as caught:
+        cli.main(args)
+    assert str(caught.value).startswith(f"op-mcp: invalid settings: {name} (")
+    assert runs == []
+
+
+def test_today_stdio_starts_with_an_empty_http_port(runs, env):
+    env.setenv("MCP_HTTP_PORT", "")
+    assert cli.main([]) == 0
     assert runs == [{"transport": "stdio"}]
 
 
-async def test_today_entry_point_never_reads_the_http_address(env):
-    env.setenv("MCP_HTTP_PORT", "abc")
-    env.setenv("MCP_HTTP_HOST", "http://x")
-    env.setattr(server, "_client", None)
-    async with Client(server.create_server()) as session:
-        assert await session.list_tools()
+@pytest.mark.parametrize(
+    "name,value", [("MCP_HTTP_PORT", "abc"), ("MCP_HTTP_HOST", "http://x")]
+)
+def test_today_entry_point_refuses_a_junk_http_address(env, name, value):
+    """It checks the address it doesn't use (before 2.0 it never read it)."""
+    env.setenv(name, value)
+    with pytest.raises(settings.ConfigurationError, match=f"{name} \\("):
+        server.create_server()
 
 
 @pytest.mark.parametrize("value", ["abc", "80.5"])
@@ -375,15 +406,37 @@ def test_today_an_out_of_range_http_port_is_one_line(runs, env, variables, args,
 
 
 @pytest.mark.parametrize(
-    "variables,args",
-    [({"MCP_HTTP_HOST": "http://x"}, []), ({}, ["--host", "http://x"])],
+    "variables,args,name",
+    [
+        ({"MCP_HTTP_HOST": "http://x"}, [], "MCP_HTTP_HOST"),
+        ({"MCP_HTTP_HOST": "localhost/"}, [], "MCP_HTTP_HOST"),
+        ({"MCP_HTTP_HOST": "[::1]"}, [], "MCP_HTTP_HOST"),
+        ({"MCP_HTTP_HOST": " "}, [], "MCP_HTTP_HOST"),
+        ({}, ["--host", "http://x"], "--host"),
+        ({}, ["--host", "0.0.0.0:8000"], "--host"),
+    ],
 )
-def test_today_an_http_host_with_a_scheme_reaches_run(runs, env, variables, args):
+def test_today_an_http_host_with_a_scheme_path_or_port_is_refused(
+    runs, env, variables, args, name
+):
+    """One line naming it (before 2.0 it reached run() and failed at bind)."""
     env.setenv("MCP_API_KEYS", "k1:Alice")
-    for name, value in variables.items():
-        env.setenv(name, value)
-    cli.main(["--transport", "http", *args])
-    assert runs[0]["host"] == "http://x"
+    for variable, value in variables.items():
+        env.setenv(variable, value)
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--transport", "http", *args])
+    assert str(caught.value).startswith(
+        f"op-mcp: invalid settings: {name} (the address only"
+    )
+    assert runs == []
+
+
+@pytest.mark.parametrize("host", ["::", "::1", "fe80::1%lo0", "localhost", "10.0.0.5"])
+def test_today_ip_addresses_and_names_are_http_hosts(runs, env, host):
+    env.setenv("MCP_API_KEYS", "k1:Alice")
+    env.setenv("MCP_HTTP_HOST", host)
+    cli.main(["--transport", "http"])
+    assert runs[0]["host"] == host
 
 
 @pytest.mark.parametrize("source", ["environment", "file"])
@@ -427,79 +480,122 @@ def test_today_http_port_variable_0_reaches_run(runs, env):
     assert runs[0]["port"] == 0
 
 
-# --- MCP_API_KEYS: malformed entries are skipped silently --------------------
+# --- MCP_API_KEYS: a malformed entry is refused, by position ----------------
 
 
-def test_today_malformed_api_key_entries_are_skipped(runs, env):
-    env.setenv("MCP_API_KEYS", "k1:Alice,justakey,:Nobody, , k3 : Carol ,k2:")
-    assert server.create_server().auth.keys.valid_keys == {
-        "k1": "Alice",
-        "k3": "Carol",
-        "k2": "",
-    }
+def test_today_api_keys_ignore_empty_entries(runs, env):
+    env.setenv("MCP_API_KEYS", "k1:Alice, , k3 : Carol ,k2:,")
+    expected = {"k1": "Alice", "k3": "Carol", "k2": ""}
+    assert server.create_server().auth.keys.valid_keys == expected
     assert cli.main(["--transport", "http"]) == 0
-    assert runs.servers[-1].auth.keys.valid_keys == {
-        "k1": "Alice",
-        "k3": "Carol",
-        "k2": "",
-    }
-
-
-def test_today_only_malformed_api_keys_is_reported_as_no_keys(runs, env):
-    """The message says to set MCP_API_KEYS, which is set."""
-    env.setenv("MCP_API_KEYS", "justakey")
-    assert _rejects_everything(server.create_server())
-    with pytest.raises(SystemExit) as caught:
-        cli.main(["--transport", "http"])
-    assert "Refusing to start without authentication: set MCP_API_KEYS=" in str(
-        caught.value
-    )
-    assert runs == []
-    assert cli.main([]) == 0  # stdio starts
-    assert runs == [{"transport": "stdio"}]
-
-
-# --- OP_MCP_FILES_DIR: checked per call, not at start ------------------------
+    assert runs.servers[-1].auth.keys.valid_keys == expected
 
 
 @pytest.mark.parametrize("transport", ["stdio", "http"])
-async def test_today_a_missing_files_dir_starts_and_fails_per_call(
-    runs, env, started, tmp_path, transport
+@pytest.mark.parametrize(
+    "value,position",
+    [
+        ("k1:Alice,justakey", 2),
+        ("k1:Alice,:Nobody", 2),
+        (" justakey ", 1),
+        ("k1:Alice,, k2 :Bob, :Carol", 4),
+    ],
+)
+def test_today_a_malformed_api_key_entry_is_refused(
+    runs, env, value, position, transport
+):
+    """Named by position, never by value, on every transport and by the
+    entry point (before 2.0 it was skipped, silently)."""
+    env.setenv("MCP_API_KEYS", value)
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--transport", transport])
+    message = str(caught.value)
+    assert message.startswith(
+        f"op-mcp: invalid settings: MCP_API_KEYS (entry {position} is not key:Name)"
+    )
+    assert "justakey" not in message and "Alice" not in message
+    assert runs == []
+    with pytest.raises(settings.ConfigurationError, match="MCP_API_KEYS"):
+        server.create_server()
+
+
+# --- OP_MCP_FILES_DIR: an existing directory, checked at start-up -----------
+
+
+@pytest.mark.parametrize("transport", ["stdio", "http"])
+def test_today_a_missing_files_dir_is_refused_at_start_up(
+    runs, env, tmp_path, transport
+):
+    """Before 2.0 the server started, and each file call failed."""
+    env.setenv("MCP_API_KEYS", "k1:Alice")
+    env.setenv("OP_MCP_FILES_DIR", str(tmp_path / "files"))
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--transport", transport])
+    assert str(caught.value).startswith(
+        "op-mcp: invalid settings: OP_MCP_FILES_DIR (is not a directory)"
+    )
+    assert runs == []
+    with pytest.raises(settings.ConfigurationError, match="OP_MCP_FILES_DIR"):
+        server.create_server()
+
+
+async def test_today_a_files_dir_removed_after_the_start_fails_per_call(
+    runs, env, started, tmp_path
 ):
     """The calls go to the server main() built, in process (no HTTP request)."""
-    missing = tmp_path / "files"
-    env.setenv("MCP_API_KEYS", "k1:Alice")
-    env.setenv("OP_MCP_FILES_DIR", str(missing))
-    assert cli.main(["--transport", transport]) == 0
+    files = tmp_path / "files"
+    files.mkdir()
+    env.setenv("OP_MCP_FILES_DIR", str(files))
+    assert cli.main([]) == 0
     async with Client(runs.servers[-1]) as session:
+        files.rmdir()
         error = await _upload_error(session, "x.txt")
         assert error.startswith(
             "Unavailable: OP_MCP_FILES_DIR is set on the server but is not a directory"
         )
-        missing.mkdir()  # created after the start: used from the next call on
+        files.mkdir()  # back: used from the next call on
         error = await _upload_error(session, "x.txt")
     assert error.startswith("Not found: File not found:")
-    assert str(missing.resolve() / "x.txt") in error
+    assert str(files.resolve() / "x.txt") in error
 
 
-async def test_today_a_relative_files_dir_is_resolved_at_each_call(
+async def test_today_a_relative_files_dir_is_resolved_at_start_up(
     runs, env, started, tmp_path
 ):
-    """Against the working directory of each call, not of the start."""
+    """Against the working directory op-mcp starts in (before 2.0: of each
+    call)."""
     (tmp_path / "a" / "files").mkdir(parents=True)
     (tmp_path / "b" / "files").mkdir(parents=True)
     env.setenv("OP_MCP_FILES_DIR", "files")
+    env.chdir(tmp_path / "a")
     assert cli.main([]) == 0
     async with Client(runs.servers[-1]) as session:
-        env.chdir(tmp_path / "a")
-        in_a = await _upload_error(session, "x.txt")
         env.chdir(tmp_path / "b")
-        in_b = await _upload_error(session, "x.txt")
-    assert str((tmp_path / "a" / "files" / "x.txt").resolve()) in in_a
-    assert str((tmp_path / "b" / "files" / "x.txt").resolve()) in in_b
+        error = await _upload_error(session, "x.txt")
+    assert str((tmp_path / "a" / "files" / "x.txt").resolve()) in error
 
 
-# --- OPENPROJECT_PROXY: anything but empty is taken as it is -----------------
+# --- OPENPROJECT_PROXY: an http(s) URL with a host ---------------------------
+
+
+@pytest.mark.parametrize(
+    "value,proxy",
+    [
+        ("HTTP://127.0.0.1:9", "HTTP://127.0.0.1:9"),
+        (" http://127.0.0.1:9 ", "http://127.0.0.1:9"),
+        (
+            "https://user:pass@proxy.example:3128/",
+            "https://user:pass@proxy.example:3128/",
+        ),
+        ("  ", None),
+    ],
+)
+async def test_today_an_http_proxy_is_taken_stripped(runs, env, started, value, proxy):
+    """Surrounding spaces go; spaces alone mean no proxy (before 2.0 they
+    were taken as the proxy)."""
+    env.setenv("OPENPROJECT_PROXY", value)
+    assert cli.main([]) == 0
+    assert (await _served(runs.servers[-1]))["proxy"] == proxy
 
 
 @pytest.mark.parametrize(
@@ -508,18 +604,25 @@ async def test_today_a_relative_files_dir_is_resolved_at_each_call(
         "not a url",
         "proxy.example:3128",
         "//127.0.0.1:9",
-        "HTTP://127.0.0.1:9",
-        " http://127.0.0.1:9",
         "socks5://127.0.0.1:9",
-        "  ",
+        "http://",
+        "http://proxy.example:3128/path",
+        "http://proxy.example:99999",
     ],
 )
-async def test_today_any_non_empty_proxy_is_accepted_unchanged(
-    runs, env, started, value
-):
+def test_today_a_proxy_that_is_not_an_http_url_is_refused(runs, env, value):
+    """One line naming it, not the value (before 2.0 it was taken as it was,
+    and each request failed, or for //host:port reached the proxy)."""
     env.setenv("OPENPROJECT_PROXY", value)
-    assert cli.main([]) == 0
-    assert (await _served(runs.servers[-1]))["proxy"] == value
+    with pytest.raises(SystemExit) as caught:
+        cli.main([])
+    message = str(caught.value)
+    assert message.startswith(
+        "op-mcp: invalid settings: OPENPROJECT_PROXY (must be http://host[:port] "
+        "or https://host[:port])"
+    )
+    assert value == "http://" or value not in message  # that one is in the text
+    assert runs == []
 
 
 async def test_today_an_empty_proxy_variable_hides_the_files_proxy(
@@ -579,6 +682,7 @@ def test_today_the_entry_point_copies_the_current_directorys_env_file(tmp_path):
         "MCP_ALLOW_UNAUTHENTICATED=1\n"
         "OP_MCP_FILES_DIR=files\n"
     )
+    (tmp_path / "files").mkdir()  # it must exist (#279)
     probe = (
         "import json, os\n"
         "import openproject_mcp.server as s\n"

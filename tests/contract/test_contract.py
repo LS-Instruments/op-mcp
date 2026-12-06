@@ -20,7 +20,8 @@ import openproject_mcp.server as server
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import news as news_mapping
-from openproject_mcp.presentation import render
+from openproject_mcp.mapping import timestamp_of
+from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
@@ -62,6 +63,32 @@ def test_fixtures_exist_for_every_supported_major():
 def test_recorded_version_matches_directory(version):
     root = load(version, "root")
     assert compat.parse_version(root["body"]["coreVersion"])[0] == int(version)
+
+
+def _timestamps(value):
+    """Every ``…At`` string in a recorded response (createdAt, updatedAt...)."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key.endswith("At") and isinstance(item, str):
+                yield item
+            else:
+                yield from _timestamps(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _timestamps(item)
+
+
+def test_every_recorded_time_is_printed_as_sent(version):
+    """OpenProject sends every timestamp as ``utc.iso8601(3)``, which
+    ``sent_time`` writes back: the text needs no hidden copy (#277, Q2)."""
+    sent = [
+        value
+        for path in sorted((FIXTURES / version).glob("*.json"))
+        for value in _timestamps(json.loads(path.read_text()))
+    ]
+    assert sent
+    for value in sent:
+        assert sent_time(timestamp_of(value)) == value
 
 
 # --- formatting real resources -------------------------------------------------

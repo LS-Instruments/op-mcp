@@ -7,6 +7,8 @@ the two over every paging form.
 """
 
 import itertools
+import time
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -17,6 +19,7 @@ from openproject_mcp.presentation import (
     notices_block,
     pagination_footer,
     render,
+    sent_time,
     truncation_warning,
     yes_no,
 )
@@ -178,6 +181,66 @@ def test_values_are_spelled_as_before():
     # utils/formatting.py keeps the names until it goes (ADR 0002, part 2).
     assert formatting.yes_no is yes_no
     assert formatting.display_value is display_value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2026-11-30T21:08:11.501Z",
+        "2025-12-11T10:30:45.123Z",
+        "2025-01-01T00:00:00.000Z",
+        "2026-02-28T23:59:59.999Z",
+        "0999-01-02T03:04:05.006Z",
+    ],
+)
+def test_openproject_times_are_printed_as_sent(value):
+    """OpenProject's own form reads back to the same string (every recorded
+    one: tests/contract/test_contract.py)."""
+    assert sent_time(mapping.timestamp_of(value)) == value
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        # Already UTC, in the other spellings: the same instant.
+        ("2025-12-11T10:30:45Z", "2025-12-11T10:30:45.000Z"),
+        ("2025-12-11T10:30:45+00:00", "2025-12-11T10:30:45.000Z"),
+        ("2025-12-11T10:30:45.1+00:00", "2025-12-11T10:30:45.100Z"),
+        # Another offset is converted, across the day and year.
+        ("2025-12-11T23:59:59.999+01:00", "2025-12-11T22:59:59.999Z"),
+        ("2025-12-31T20:00:00.000-05:00", "2026-01-01T01:00:00.000Z"),
+        ("2026-03-01T05:30:00.250+05:30", "2026-03-01T00:00:00.250Z"),
+    ],
+)
+def test_other_offsets_are_printed_in_utc(value, expected):
+    assert sent_time(mapping.timestamp_of(value)) == expected
+
+
+def test_microseconds_are_cut_to_milliseconds_not_rounded():
+    """As Ruby's iso8601(3) cuts them."""
+    assert sent_time(datetime(2026, 11, 30, 21, 8, 11, 501999, tzinfo=UTC)) == (
+        "2026-11-30T21:08:11.501Z"
+    )
+    assert sent_time(datetime(2026, 11, 30, 23, 59, 59, 999999, tzinfo=UTC)) == (
+        "2026-11-30T23:59:59.999Z"
+    )
+    aware = datetime(2026, 1, 1, 0, 0, 0, 999, tzinfo=timezone(timedelta(hours=-2)))
+    assert sent_time(aware) == "2026-01-01T02:00:00.000Z"
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Europe/Zurich", "America/New_York"])
+def test_a_naive_time_is_read_as_utc_whatever_the_machines_zone(zone, monkeypatch):
+    """A string without an offset (OpenProject sends none) gives a naive
+    datetime; it is printed as UTC, not shifted by the local zone."""
+    monkeypatch.setenv("TZ", zone)
+    time.tzset()
+    try:
+        naive = mapping.timestamp_of("2025-12-11T10:30:45.123")
+        assert naive.tzinfo is None
+        assert sent_time(naive) == "2025-12-11T10:30:45.123Z"
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 def test_a_model_without_a_renderer_has_none():

@@ -47,8 +47,9 @@ def timestamp_of(value: str | None) -> datetime | None:
     for none or "".
 
     OpenProject 15-18 write every timestamp in UTC with milliseconds
-    (``utc.iso8601(3)``). Any ISO 8601 string is read, with its offset when
-    it has one; one without an offset gives a naive ``datetime``.
+    (``utc.iso8601(3)``); ``presentation.sent_time`` writes it back in that
+    form. Any ISO 8601 string is read, with its offset when it has one; one
+    without an offset gives a naive ``datetime``.
     """
     return datetime.fromisoformat(value) if value else None
 

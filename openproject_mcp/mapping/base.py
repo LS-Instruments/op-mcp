@@ -14,9 +14,20 @@ UNDISCLOSED = "urn:openproject-org:api:v3:undisclosed"
 
 def id_of_href(href: str | None) -> int | None:
     """The ID at the end of an API href ("/api/v3/projects/42" -> 42); None
-    for no href, the undisclosed URN, or an href that doesn't end in one."""
+    for no href, the undisclosed URN, or an href that doesn't end in one.
+
+    Only the ASCII digits 0-9 make an ID: ``str.isdigit()`` alone is true
+    for "²", which ``int()`` refuses, and for "١٢", which it reads as 12
+    (#358). The services have their own copy of this rule
+    (``services.links``): a mapper may not import a service.
+    """
     tail = (href or "").rstrip("/").rsplit("/", 1)[-1]
-    return int(tail) if tail.isdigit() else None
+    if not (tail.isascii() and tail.isdigit()):
+        return None
+    try:
+        return int(tail)
+    except ValueError:  # over sys.int_max_str_digits: int() raises
+        return None
 
 
 def ref_of_link(link: Mapping[str, Any] | None) -> Ref | None:

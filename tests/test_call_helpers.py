@@ -20,7 +20,15 @@ from openproject_mcp.api.errors import (
 )
 from openproject_mcp.tools import work_packages as wp
 
-ME = {"id": 5, "name": "Ada Lovelace", "login": "ada", "admin": False}
+# /users/me as OpenProject answers it to a non-admin key: no "admin" (it is
+# sent to admins only), and always the login and the status.
+ME = {
+    "id": 5,
+    "name": "Ada Lovelace",
+    "login": "ada",
+    "email": "ada@example.test",
+    "status": "active",
+}
 
 
 class _Client:

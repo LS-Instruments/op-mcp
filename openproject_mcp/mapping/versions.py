@@ -1,0 +1,81 @@
+"""Versions (``api.types.Version``) as the versions tools' results.
+
+Besides the payload's fields, each result gets a hidden one
+(``results/versions.py``) that only the Markdown reads: the defining
+project's link as OpenProject sent it, an undisclosed project's included,
+whose title the text prints.
+"""
+
+from collections.abc import Mapping
+from typing import Any
+
+from openproject_mcp.api.types import Collection, Version
+from openproject_mcp.mapping.base import (
+    date_of,
+    page_of_list,
+    ref_of_link,
+    ref_of_resource,
+    sent_link,
+)
+from openproject_mcp.results.base import Ref
+from openproject_mcp.results.versions import CreatedVersion, VersionList
+from openproject_mcp.results.versions import Version as VersionResult
+
+
+def _defining_project(
+    link: Mapping[str, Any] | None, resource: Mapping[str, Any] | None
+) -> Ref:
+    """The defining project, from its link or its embedded resource.
+    OpenProject links it; a version that embeds it instead is read from
+    there, and so is the name of a linked project whose link has no title,
+    as the text named it before (ADR 0002, part 6). Every version has one,
+    so a version with neither has one the API key can't see: 15 and 16
+    leave its link out, where 17 and later send the undisclosed URN. Both
+    map to ``Ref(id=None, name=None)`` (#277, decision 1)."""
+    linked = ref_of_link(link)
+    embedded_ref = ref_of_resource(resource)
+    if linked is None:
+        return embedded_ref or Ref(id=None, name=None)
+    if linked.name is None and linked.id is not None and embedded_ref is not None:
+        return Ref(id=linked.id, name=embedded_ref.name)
+    return linked
+
+
+def _fields(version: Version) -> dict[str, Any]:
+    """The fields of ``Version``. OpenProject sends "" for a version without
+    a description, which is null here."""
+    links = version.get("_links") or {}
+    embedded = version.get("_embedded") or {}
+    project = _defining_project(
+        links.get("definingProject"), embedded.get("definingProject")
+    )
+    return {
+        "id": version["id"],
+        "name": version["name"],
+        "description": (version.get("description") or {}).get("raw") or None,
+        "start_date": date_of(version.get("startDate")),
+        "due_date": date_of(version.get("endDate")),
+        "status": version["status"],
+        "project": project,
+        "project_link": sent_link(links, "definingProject"),
+    }
+
+
+def version_item(version: Version) -> VersionResult:
+    """A version as list_versions shows it."""
+    return VersionResult(**_fields(version))
+
+
+def version_list(result: Collection[Version], project_id: int) -> VersionList:
+    """The versions list_versions read for project ``project_id``: the whole
+    list, which OpenProject doesn't page."""
+    elements = (result.get("_embedded") or {}).get("elements") or []
+    items = [version_item(version) for version in elements]
+    return VersionList(
+        project_id=project_id, items=items, page=page_of_list(items), notices=[]
+    )
+
+
+def created_version(version: Version) -> CreatedVersion:
+    """The version create_version created, as OpenProject returned it."""
+    return CreatedVersion(**_fields(version))

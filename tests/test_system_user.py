@@ -35,13 +35,19 @@ def test_is_system_user(user, expected):
 
 
 async def test_check_permissions_without_a_login(tool_text):
+    """OpenProject always sends a user their own login (15-18:
+    user_representer.rb, cached for the user themselves), "" for the System
+    user: a /users/me without one is an answer op-mcp can't read (#277, Q8),
+    no longer a "**Login**: N/A" line."""
+
     class _Client:
         async def check_permissions(self):
-            return {"id": 5, "name": "Jane Doe"}
+            return {"id": 5, "name": "Jane Doe", "status": "active"}
 
-    text = await tool_text("check_permissions", _Client())
-    assert "**Login**: N/A\n" in text
-    assert SYSTEM_USER_NOTE not in text
+    with pytest.raises(
+        ToolError, match=r"^Internal error: Failed to check permissions: 'login'$"
+    ):
+        await tool_text("check_permissions", _Client())
 
 
 async def test_check_permissions_with_an_empty_object(tool_text):

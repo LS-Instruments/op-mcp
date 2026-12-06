@@ -11,13 +11,14 @@ renders differently.
 import importlib
 import inspect
 import pkgutil
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
 from openproject_mcp.results import Notice, Page, Ref, ResultModel, SentLink
+from openproject_mcp.results.connection import Connection, CurrentUser
 from openproject_mcp.results.news import (
     CreatedNews,
     DeletedNews,
@@ -26,6 +27,8 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
+from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
+from openproject_mcp.services.users import SYSTEM_USER_NOTE
 
 # Values are distinctive (IDs such as 7301), so the parity check
 # (tests/parity.py, ADR 0006) finds each one in the text by value and not by
@@ -142,6 +145,56 @@ BLANK_SUMMARY_NEWS = NewsItem(
     created_at_text=LONG_SPACED_NEWS.created_at_text,
 )
 
+# versions. What the models hide: the definingProject link as sent, whose
+# title the list prints.
+VERSION = Version(
+    id=7401,
+    name="Release 2.0",
+    description="The second major release",
+    start_date=date(2027, 1, 4),
+    due_date=date(2027, 3, 31),
+    status="locked",
+    project=Ref(id=7402, name="Platform"),
+    project_link=SentLink(href="/api/v3/projects/7402", title="Platform"),
+)
+# A version with what can be null left so: no description, no dates, and a
+# defining project the API key can't see, whose link 15 and 16 can leave out:
+# a reference without ID or name, as 17 and later report it (#277, decision 1).
+BARE_VERSION = Version(
+    id=7403,
+    name="Hotfix",
+    description=None,
+    start_date=None,
+    due_date=None,
+    status="open",
+    project=Ref(id=None, name=None),
+    project_link=None,
+)
+# A version shared by a project the API key can't see, as 17 and later send
+# it: the reference has no ID or name, and the list prints the link's title.
+UNDISCLOSED_VERSION = Version(
+    id=7404,
+    name="Shared baseline",
+    description=None,
+    start_date=None,
+    due_date=date(2027, 6, 30),
+    status="closed",
+    project=Ref(id=None, name=None),
+    project_link=SentLink(
+        href="urn:openproject-org:api:v3:undisclosed",
+        title="Undisclosed - The project is invisible because of lacking permissions.",
+    ),
+)
+
+# connection
+SYSTEM_USER = Notice(code="system_user", field=None, message=SYSTEM_USER_NOTE)
+UNTESTED = Notice(
+    code="version_untested",
+    field="supported",
+    message="OpenProject 19.7.501 is newer than the tested versions (15–18); "
+    "most tools should work, but this version hasn't been tested yet.",
+)
+
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
     Ref(id=None, name=None),  # one the API key can't see
@@ -234,6 +287,73 @@ SAMPLES: list[ResultModel] = [
         created_at_text=SPACED_NEWS.created_at_text,
     ),
     DeletedNews(id=7305),
+    # versions
+    VERSION,
+    BARE_VERSION,
+    VersionList(
+        project_id=7400,
+        items=[VERSION, BARE_VERSION, UNDISCLOSED_VERSION],
+        page=Page(
+            offset=0,
+            count=3,
+            total=3,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    VersionList(
+        project_id=7405,
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    CreatedVersion(**VERSION.model_dump(), project_link=VERSION.project_link),
+    CreatedVersion(**BARE_VERSION.model_dump(), project_link=None),
+    # connection: a supported version; a newer one, with the System user's
+    # key; and a key OpenProject doesn't tell its version
+    Connection(
+        instance_name="Example Works",
+        openproject_version="18.0.501",
+        supported=True,
+        notices=[],
+    ),
+    Connection(
+        instance_name="Example Works",
+        openproject_version="19.7.501",
+        supported=False,
+        notices=[UNTESTED, SYSTEM_USER],
+    ),
+    Connection(
+        instance_name=None, openproject_version=None, supported=None, notices=[]
+    ),
+    CurrentUser(
+        id=7501,
+        name="Ada Lovelace",
+        email="ada@example.test",
+        login="ada",
+        status="active",
+        admin=True,
+        notices=[],
+    ),
+    # The System user: an empty login, no email.
+    CurrentUser(
+        id=7502,
+        name="System",
+        email=None,
+        login="",
+        status="locked",
+        admin=False,
+        notices=[SYSTEM_USER],
+    ),
 ]
 
 

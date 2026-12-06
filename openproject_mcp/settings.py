@@ -4,7 +4,9 @@ Every setting op-mcp reads is a field of one model, read from the
 environment and from one settings file; real environment variables win over
 the file. Which file: ``op-mcp --env-file``, otherwise ``.env`` in the
 current directory, if there is one. Exactly one file is read, never the named
-file plus the current directory's.
+file plus the current directory's. The file sets op-mcp's settings only: it is
+never copied into ``os.environ``, and the variables in it that aren't op-mcp's
+are named in a warning (``warn_about_other_variables``).
 
 The model has two parts, so that the server object can be built without the
 OpenProject settings (the entry point ``openproject_mcp.server:mcp`` reads
@@ -34,11 +36,11 @@ from pathlib import Path
 from typing import Annotated, Any, NamedTuple
 from urllib.parse import urlsplit
 
-from dotenv import load_dotenv
 from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_core import PydanticUseDefault
 from pydantic_settings import (
     BaseSettings,
+    DotEnvSettingsSource,
     NoDecode,
     SettingsConfigDict,
     SettingsError,
@@ -51,10 +53,7 @@ class ConfigurationError(RuntimeError):
 
 DEFAULT_ENV_FILE = Path(".env")  # relative: the current directory when settings load
 
-# The settings file in use: ./.env, or the one op-mcp chose
-# (copy_env_file_into_environ). The process-wide settings and the server
-# module's copy into os.environ read it.
-_env_file: Path | None = DEFAULT_ENV_FILE
+logger = logging.getLogger(__name__)
 
 DEFAULT_HTTP_HOST = "0.0.0.0"
 DEFAULT_HTTP_PORT = 8000
@@ -415,7 +414,7 @@ def get_settings() -> Settings:
     """The process-wide settings (the environment and ./.env), read once: for
     the entry point's start-up and the process-wide client stand-in
     (server.get_client), until #274 removes the stand-in."""
-    return load_settings(Settings, env_file=_env_file)
+    return load_settings(Settings)
 
 
 def files_dir_outside_a_request() -> Path | None:
@@ -425,18 +424,52 @@ def files_dir_outside_a_request() -> Path | None:
     return load_settings(_FilesDirSetting).op_mcp_files_dir
 
 
-def copy_env_file_into_environ(path: Path | None) -> None:
-    """Use ``path`` as the settings file in use (None: none), and load it into
-    ``os.environ`` (real variables win), for the programs that read their own
-    variables (uvicorn, FastMCP, OpenSSL)."""
-    global _env_file
-    _env_file = path
-    get_settings.cache_clear()
-    copy_env_file_in_use_into_environ()
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
-def copy_env_file_in_use_into_environ() -> None:
-    """Load the settings file in use into ``os.environ`` (real variables win):
-    for the server object served by something other than op-mcp."""
-    if _env_file is not None and _env_file.is_file():
-        load_dotenv(_env_file, override=False)
+def warn_about_other_variables(env_file: Path | None) -> None:
+    """Log one WARNING naming the variables in the settings file that are not
+    op-mcp's settings: the file sets op-mcp's settings only, and is not
+    copied into the process environment, so no other program sees them.
+
+    Names only, never values. A line that isn't NAME=value (a key pasted on
+    a line of its own, say) is only counted: its "name" may be a secret.
+    FASTMCP_* names are left out for .env in the current directory, which
+    FastMCP reads itself.
+    """
+    if env_file is None or not env_file.is_file():
+        return
+    # The file as the settings read it (quotes, export, ${VAR}), names as
+    # written; a line without "=" has the value None.
+    entries = DotEnvSettingsSource(
+        Settings, env_file=env_file, env_file_encoding="utf-8", case_sensitive=True
+    ).env_vars
+    ours = {str(field.validation_alias) for field in Settings.model_fields.values()}
+    fastmcp_reads_it = env_file.resolve() == (Path.cwd() / ".env").resolve()
+    others = sorted(
+        name
+        for name, value in entries.items()
+        if value is not None
+        and _NAME.fullmatch(name)
+        and name not in ours
+        and not (fastmcp_reads_it and name.startswith("FASTMCP_"))
+    )
+    unreadable = sum(
+        1
+        for name, value in entries.items()
+        if value is None or not _NAME.fullmatch(name)
+    )
+    if others:
+        logger.warning(
+            "op-mcp doesn't read %s in %s: the settings file sets op-mcp's "
+            "settings only. Set variables for other programs in the "
+            "environment.",
+            ", ".join(others),
+            env_file,
+        )
+    if unreadable:
+        logger.warning(
+            "%d line(s) in %s are not NAME=value and were ignored.",
+            unreadable,
+            env_file,
+        )

@@ -1,6 +1,7 @@
 """Typed settings and client creation without import-time globals (issue #34)."""
 
 import ast
+import logging
 import os
 import subprocess
 import sys
@@ -232,7 +233,6 @@ def test_the_settings_are_read_once_per_run(monkeypatch, tmp_path):
     from openproject_mcp import settings as settings_module
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(settings_module, "_env_file", settings_module.DEFAULT_ENV_FILE)
     monkeypatch.setenv("OPENPROJECT_URL", "https://op.example")
     monkeypatch.setenv("OPENPROJECT_API_KEY", "k")
     reads = []
@@ -441,3 +441,42 @@ def test_the_files_dir_is_resolved_at_start_up(clean_env, tmp_path, monkeypatch)
     assert loaded.op_mcp_files_dir == (tmp_path / "files").resolve()
     clean_env.setenv("OP_MCP_FILES_DIR", "")
     assert load_settings(ServerSettings, env_file=None).op_mcp_files_dir is None
+
+
+def test_the_warning_names_other_variables_never_values(tmp_path, caplog):
+    """The settings file sets op-mcp's settings only (#279): what else it
+    holds is named, a line that isn't NAME=value only counted (a key pasted
+    on a line of its own would otherwise be logged as a name)."""
+    from openproject_mcp.settings import warn_about_other_variables
+
+    env_file = tmp_path / "op-mcp.env"
+    env_file.write_text(
+        "OPENPROJECT_URL=https://op.example\n"
+        "9f8e7d6c5b4a-pasted-api-token\n"
+        'export SSL_CERT_FILE="/etc/ssl/corp-ca.pem"\n'
+        "openproject_api_key=lower-case-secret\n"
+        "FASTMCP_CHECK_FOR_UPDATES=off\n"
+    )
+    with caplog.at_level(logging.WARNING, logger="openproject_mcp.settings"):
+        warn_about_other_variables(env_file)
+    assert (
+        "op-mcp doesn't read FASTMCP_CHECK_FOR_UPDATES, SSL_CERT_FILE, "
+        f"openproject_api_key in {env_file}" in caplog.text
+    )
+    assert f"1 line(s) in {env_file} are not NAME=value" in caplog.text
+    for secret in ("pasted-api-token", "corp-ca.pem", "lower-case-secret", "off\n"):
+        assert secret not in caplog.text
+
+
+def test_the_warning_leaves_fastmcp_names_to_fastmcp_in_its_env_file(
+    tmp_path, monkeypatch, caplog
+):
+    """FastMCP reads FASTMCP_* from .env in the current directory itself."""
+    from openproject_mcp.settings import warn_about_other_variables
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("FASTMCP_CHECK_FOR_UPDATES=off\nLOG_LEVEL=INFO\n")
+    with caplog.at_level(logging.WARNING, logger="openproject_mcp.settings"):
+        warn_about_other_variables(Path(".env"))
+        warn_about_other_variables(None)
+    assert caplog.text == ""

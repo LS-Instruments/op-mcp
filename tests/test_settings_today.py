@@ -54,8 +54,8 @@ def _op_mcp_name(name: str) -> bool:
 
 @pytest.fixture(autouse=True)
 def environ_restored():
-    """Put os.environ back as it was: load_dotenv writes to it directly, past
-    monkeypatch."""
+    """Put os.environ back as it was, whatever wrote to it (before 2.0
+    op-mcp copied the settings file into it, past monkeypatch)."""
     saved = dict(os.environ)
     yield
     for name in set(os.environ) - set(saved):
@@ -634,7 +634,7 @@ async def test_today_an_empty_proxy_variable_hides_the_files_proxy(
     assert (await _served(runs.servers[-1]))["proxy"] is None
 
 
-# --- The settings file is copied into os.environ, whole ----------------------
+# --- The settings file sets op-mcp's settings only ---------------------------
 
 THIRD_PARTY = {
     "FORWARDED_ALLOW_IPS": "10.9.9.9",
@@ -645,17 +645,17 @@ THIRD_PARTY = {
 
 @pytest.mark.parametrize("transport", ["stdio", "http"])
 @pytest.mark.parametrize("chosen", ["./.env", "--env-file"])
-def test_today_op_mcp_copies_the_whole_settings_file_into_the_environment(
-    runs, env, tmp_path, chosen, transport
+def test_today_op_mcp_does_not_copy_the_settings_file_into_the_environment(
+    runs, env, tmp_path, caplog, chosen, transport
 ):
-    """Variables op-mcp doesn't read reach their readers (uvicorn, fastmcp,
-    OpenSSL) through os.environ; real variables still win."""
+    """Variables op-mcp doesn't read stay out of os.environ, and one WARNING
+    names them, never their values; FASTMCP_* only for --env-file, because
+    FastMCP reads ./.env itself (before 2.0 op-mcp copied the whole file)."""
     for name in (*THIRD_PARTY, "SSL_CERT_DIR"):
         env.delenv(name, raising=False)
     env.setenv("WEB_CONCURRENCY", "1")  # real: kept
-    env.setenv("MCP_API_KEYS", "k1:Alice")
     lines = "".join(f"{name}={value}\n" for name, value in THIRD_PARTY.items())
-    lines += f"SSL_CERT_DIR={tmp_path}\n"
+    lines += f"SSL_CERT_DIR={tmp_path}\nMCP_API_KEYS=k1:Alice\n"
     if chosen == "./.env":
         (tmp_path / ".env").write_text(lines)
         args = []
@@ -663,17 +663,27 @@ def test_today_op_mcp_copies_the_whole_settings_file_into_the_environment(
         (tmp_path / ".env").write_text("STRAY_FROM_DOT_ENV=1\n")
         (tmp_path / "other.env").write_text(lines)
         args = ["--env-file", "other.env"]
-    assert cli.main(["--transport", transport, *args]) == 0
-    assert os.environ["FORWARDED_ALLOW_IPS"] == "10.9.9.9"
-    assert os.environ["FASTMCP_CHECK_FOR_UPDATES"] == "off"
-    assert os.environ["SSL_CERT_DIR"] == str(tmp_path)
+    with caplog.at_level(logging.WARNING, logger="openproject_mcp.settings"):
+        assert cli.main(["--transport", transport, *args]) == 0
+    assert runs.servers[-1].auth.keys.valid_keys == {"k1": "Alice"}  # still read
+    for name in ("FORWARDED_ALLOW_IPS", "FASTMCP_CHECK_FOR_UPDATES", "SSL_CERT_DIR"):
+        assert name not in os.environ
+    assert "MCP_API_KEYS" not in os.environ
     assert os.environ["WEB_CONCURRENCY"] == "1"
-    assert "STRAY_FROM_DOT_ENV" not in os.environ  # one file only
+    assert "STRAY_FROM_DOT_ENV" not in os.environ
+    named = "FORWARDED_ALLOW_IPS, SSL_CERT_DIR, WEB_CONCURRENCY"
+    if chosen == "--env-file":
+        named = "FASTMCP_CHECK_FOR_UPDATES, " + named
+    assert f"op-mcp doesn't read {named} in " in caplog.text
+    for value in ("10.9.9.9", "off", "k1", str(tmp_path)):
+        assert value not in caplog.text.split(" in ", 1)[0]
 
 
-def test_today_the_entry_point_copies_the_current_directorys_env_file(tmp_path):
-    """At import, ./.env goes into os.environ whole (real variables win), and
-    the auth variables in it decide the entry point's authentication."""
+def test_today_the_entry_point_does_not_copy_the_current_directorys_env_file(
+    tmp_path,
+):
+    """./.env stays out of os.environ (before 2.0 it was copied at import),
+    and the settings in it still decide the entry point's authentication."""
     (tmp_path / ".env").write_text(
         "FORWARDED_ALLOW_IPS=10.9.9.9\n"
         "FASTMCP_CHECK_FOR_UPDATES=off\n"
@@ -697,15 +707,19 @@ def test_today_the_entry_point_copies_the_current_directorys_env_file(tmp_path):
     seen = json.loads(result.stdout.strip().splitlines()[-1])
     assert seen == {
         "environ": {
-            "FORWARDED_ALLOW_IPS": "10.9.9.9",
-            "FASTMCP_CHECK_FOR_UPDATES": "off",
-            "SSL_CERT_DIR": str(tmp_path),
+            "FORWARDED_ALLOW_IPS": None,
+            "FASTMCP_CHECK_FOR_UPDATES": None,
+            "SSL_CERT_DIR": None,
             "WEB_CONCURRENCY": "1",
-            "MCP_ALLOW_UNAUTHENTICATED": "1",
-            "OP_MCP_FILES_DIR": "files",
+            "MCP_ALLOW_UNAUTHENTICATED": None,
+            "OP_MCP_FILES_DIR": None,
         },
         "auth": "None",
     }
+    assert (
+        "op-mcp doesn't read FORWARDED_ALLOW_IPS, SSL_CERT_DIR, WEB_CONCURRENCY in .env"
+        in result.stderr
+    )
 
 
 # --- LOG_LEVEL: checked with the other settings, in any case -----------------

@@ -173,12 +173,15 @@ on (ADR 0001, decision 4). The interface is:
   `OPENPROJECT_PROXY`, `LOG_LEVEL`, `MCP_API_KEYS`,
   `MCP_ALLOW_UNAUTHENTICATED`, `MCP_ALLOWED_HOSTS`, `MCP_HTTP_HOST`,
   `MCP_HTTP_PORT` and `OP_MCP_FILES_DIR`, with the meanings, defaults and
-  accepted values the README gives. Every setting is checked when `op-mcp`
+  accepted values the README gives. The settings file sets op-mcp's settings
+  only: it is not copied into the process environment, and a warning names
+  any other variable it holds. Every setting is checked when `op-mcp`
   starts, on every transport (`--host` and `--port` too), and when the entry
   point's server object is first used: an invalid value stops it with a
   message naming the variable, never its value. Without `MCP_API_KEYS`,
-  `op-mcp` refuses to serve HTTP unless `MCP_ALLOW_UNAUTHENTICATED=1`. `FASTMCP_SERVER_AUTH` is not supported: set
-  without `MCP_API_KEYS`, it makes `op-mcp` refuse to serve HTTP, even with
+  `op-mcp` refuses to serve HTTP unless `MCP_ALLOW_UNAUTHENTICATED=1`.
+  `FASTMCP_SERVER_AUTH` is not supported: set without `MCP_API_KEYS`, it
+  makes `op-mcp` refuse to serve HTTP, even with
   `MCP_ALLOW_UNAUTHENTICATED=1`.
 - **Over HTTP:** clients send their key as `Authorization: Bearer <key>` or
   `X-API-Key: <key>`; a missing or wrong key gets 401. `GET` and `HEAD
@@ -213,7 +216,9 @@ lines, of the startup line and of error messages; new image tags.
 and that op-mcp passes on: which protocol revisions are served, how long an
 idle HTTP session lives (today 30 minutes) and how many sessions may be open
 (today 10,000), and FastMCP's own `FASTMCP_*` settings (other than
-`FASTMCP_SERVER_AUTH`, which op-mcp refuses, above). When an op-mcp release
+`FASTMCP_SERVER_AUTH`, which op-mcp refuses, above). FastMCP reads those
+itself, from the environment and from `.env` in the current directory;
+`--env-file` doesn't reach them. When an op-mcp release
 changes any of them, its release notes name the change.
 
 ## The plugin and the skill

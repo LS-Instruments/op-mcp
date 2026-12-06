@@ -6,7 +6,9 @@
 Settings (OPENPROJECT_URL, OPENPROJECT_API_KEY, ...) come from the environment
 and from one ``.env`` file: the one ``--env-file`` names, otherwise the current
 directory's, if any. Only that one file is read. Real environment variables
-win over the file.
+win over the file. The file sets op-mcp's settings only: it is not copied into
+the process environment, so other programs' variables belong in the
+environment (op-mcp names any it finds in the file).
 
 The network transport (http, MCP's streamable HTTP) requires client API keys
 (MCP_API_KEYS) and refuses to start without them unless
@@ -22,8 +24,8 @@ from typing import Literal
 from openproject_mcp.settings import (
     ConfigurationError,
     Settings,
-    copy_env_file_into_environ,
     load_settings,
+    warn_about_other_variables,
 )
 from openproject_mcp.version import __version__
 
@@ -90,11 +92,8 @@ def _chosen_env_file(path: Path | None) -> Path | None:
 def serve(transport: Transport, settings: Settings) -> int:
     """Run the server with the settings read at start-up (see main), --host
     and --port included."""
-    # Imported once the settings file is in the environment.
     from openproject_mcp import server
     from openproject_mcp.auth import require_network_auth
-
-    server.configure_logging(settings.log_level)
 
     # A server of its own, from these settings: its client-key check, its
     # files directory and its client.
@@ -135,7 +134,11 @@ def main(argv: list[str] | None = None) -> int:
         )
     except ConfigurationError as exc:
         raise SystemExit(f"op-mcp: {exc}") from None
-    copy_env_file_into_environ(env_file)
+    from openproject_mcp.server import configure_logging
+
+    configure_logging(settings.log_level)
+    # The file sets op-mcp's settings only: name what else it holds.
+    warn_about_other_variables(env_file)
     return serve(args.transport, settings)
 
 

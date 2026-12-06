@@ -17,22 +17,17 @@ from openproject_mcp.health import HEALTH_PATH, health
 from openproject_mcp.instructions import INSTRUCTIONS
 from openproject_mcp.local_files import FILES_DIR_KEY
 from openproject_mcp.settings import (
+    DEFAULT_ENV_FILE,
     OpenProjectSettings,
     ServerSettings,
     Settings,
-    copy_env_file_in_use_into_environ,
     get_settings,
     load_settings,
+    warn_about_other_variables,
 )
 from openproject_mcp.tool_errors import ErrorCategories
 from openproject_mcp.tools import AREAS
 from openproject_mcp.version import __version__
-
-# The settings file into the environment (real variables win), for the
-# programs that read their own variables (uvicorn, FastMCP, OpenSSL) when the
-# server object is served by something other than op-mcp (the entry point
-# `openproject_mcp.server:mcp`, #281).
-copy_env_file_in_use_into_environ()
 
 logger = logging.getLogger(__name__)
 
@@ -170,6 +165,7 @@ def __getattr__(name: str) -> Any:
     if name == "mcp":
         settings = load_settings(ServerSettings)
         configure_logging(settings.log_level)
+        warn_about_other_variables(DEFAULT_ENV_FILE)
         built = globals()["mcp"] = create_server(settings)
         return built
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

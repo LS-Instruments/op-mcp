@@ -1,6 +1,9 @@
 # OpenProject Configuration
 # Copy this file to .env and fill in your values. Names are upper case;
 # every value is checked when the server starts.
+# Only op-mcp's settings belong here: the file is not copied into the process
+# environment, so variables for other programs (SSL_CERT_FILE,
+# FORWARDED_ALLOW_IPS, ...) go in the environment.
 
 # Required: Your OpenProject instance URL
 OPENPROJECT_URL=https://your-instance.openproject.com

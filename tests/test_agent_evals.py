@@ -19,6 +19,7 @@ import argparse
 import copy
 import json
 import re
+import shutil
 import stat
 import subprocess
 import threading
@@ -28,6 +29,7 @@ from typing import Any
 import pytest
 import yaml
 from agent_evals import cases, checks, history, plan, sandbox
+from result_cases import FIXTURES, VERSIONS
 
 ROOT = Path(__file__).resolve().parent.parent
 EVALS = ROOT / "tests" / "agent_evals" / "evals"
@@ -231,6 +233,37 @@ def _call(tool: str, write: bool = False, error: bool = False) -> dict[str, Any]
 )
 def test_read_back(calls, passed):
     assert checks.read_back(calls).passed is passed
+
+
+@pytest.mark.parametrize(
+    ("tool", "passed"),
+    [
+        ("get_work_package", True),
+        ("list_work_packages", True),
+        ("list_work_package_children", True),
+        ("list_work_package_relations", True),
+        ("search_work_packages", True),
+        # Reads whose names start like those, but that don't show the work.
+        ("get_work_package_allowed_values", False),
+        ("get_work_package_relation", False),
+        ("list_work_package_activities", False),
+        ("list_work_package_relations_x", False),
+    ],
+)
+def test_read_back_counts_the_read_tools_by_exact_name(tool, passed):
+    calls = [_call("update_work_package", True), _call(tool)]
+    assert checks.read_back(calls).passed is passed
+
+
+async def test_the_read_back_tools_are_read_only_tools_of_the_server():
+    import openproject_mcp.server as server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    assert set(tools) >= checks.READS_BACK
+    # The relay counts a call as a read by this hint (proxy.Relay.is_write).
+    for name in checks.READS_BACK:
+        annotations = tools[name].annotations
+        assert annotations is not None and annotations.read_only_hint is True, name
 
 
 # Read-only cases ------------------------------------------------------------------
@@ -509,6 +542,107 @@ def test_the_history_change_sets_match_the_seeded_plan():
     for code in ("A2", "B2", "B3"):
         assert plan.description(code).replace("\n", " ") in history.LOAD_PLAN_CHANGE_SET
     assert plan.description("MS1").replace("\n", " ") in history.DELETE_CHANGE_SET
+
+
+def test_the_delete_change_set_deletes_the_relation_inside_b_first():
+    # The skill's Delete recipe (#385): a relation whose ends both go is
+    # deleted before them, so the approved list must name it (#407).
+    inside = {"B", *(c for c, (phase, _) in plan.TASKS.items() if phase == "B")}
+    relations = [(s, p) for s, p in plan.FOLLOWS if {s, p} <= inside]
+    assert relations == [("B3", "B2")]
+    rows = [
+        line for line in history.DELETE_CHANGE_SET.splitlines() if "| delete |" in line
+    ]
+    assert rows[0].startswith('| 1 | delete | relation "B3 follows B2" |')
+    assert rows[1].startswith("| 2 | delete | B Build |")
+
+
+def _type_column(change_set: str) -> set[str]:
+    """The types a change set's table names (rows that relate name none)."""
+    rows = [
+        [cell.strip() for cell in line.strip().strip("|").split("|")]
+        for line in change_set.splitlines()
+        if line.startswith("|") and not line.startswith("|---")
+    ]
+    if not rows or "Type" not in rows[0]:
+        return set()
+    header = rows[0]
+    column, action = header.index("Type"), header.index("Action")
+    return {row[column] for row in rows[1:] if row[action] != "relate" and row[column]}
+
+
+@pytest.mark.parametrize("case", sorted(history.CONVERSATIONS))
+def test_the_relay_checks_every_type_a_history_names(case):
+    answer = history.CONVERSATIONS[case][1]
+    assert _type_column(answer) == set(history.TYPES_NAMED[case])
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_the_histories_name_the_types_the_seeding_resolves(version):
+    # A new project's types on each supported major, as recorded.
+    body = json.loads(
+        (FIXTURES / version / "types_project_collection.json").read_text()
+    )["body"]
+    available = [t["name"] for t in body["_embedded"]["elements"]]
+    resolved = plan.type_names(available)
+    assert resolved == history.TYPES
+    for names in history.TYPES_NAMED.values():
+        assert set(names) <= set(available)
+
+
+class _TypesAdmin:
+    def __init__(self, types: list[str]) -> None:
+        self.types = types
+        self.posts: list[str] = []
+
+    def elements(self, path: str, filters: Any = None) -> list[dict[str, Any]]:
+        if path.endswith("/types"):
+            return [{"id": i, "name": n} for i, n in enumerate(self.types, 1)]
+        if path == "/roles":
+            return [{"id": 3, "name": "Project admin"}]
+        return []
+
+    def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        self.posts.append(path)
+        return {"id": 7, "identifier": body.get("identifier", "x")}
+
+
+def test_check_types_names_what_the_project_lacks():
+    from agent_evals import proxy
+
+    proxy.check_types(
+        _TypesAdmin(["Task", "Milestone", "Summary task"]), 7, "load-plan-approved"
+    )
+    proxy.check_types(_TypesAdmin([]), 7, "delete-confirmed")  # names no type
+    proxy.check_types(_TypesAdmin([]), 7, "status-report")  # no history
+    with pytest.raises(RuntimeError, match="no type Summary task, which the history"):
+        proxy.check_types(
+            _TypesAdmin(["Task", "Milestone", "Phase"]), 7, "load-plan-approved"
+        )
+
+
+def test_a_missing_type_fails_the_set_up_loudly(tmp_path, monkeypatch, capsys):
+    from agent_evals import proxy
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "op-eval").mkdir()
+    relay = proxy.Relay.__new__(proxy.Relay)
+    relay.admin = _TypesAdmin(["Task", "Milestone", "Phase"])
+    relay.state_dir, relay.url = tmp_path, "http://127.0.0.1:58000"
+    relay.case_name = "load-plan-approved"
+    relay.case = cases.CASES[relay.case_name]
+    relay.run_info = {"case": relay.case_name, "slot": 0}
+    relay.ready, relay.failed = threading.Event(), None
+    relay.seed = relay.project = None
+    seeded = []
+    monkeypatch.setitem(cases.SEEDS, "empty", lambda *a: seeded.append(a))
+    relay.provision({"user_id": 5})
+    assert relay.ready.is_set() and seeded == []
+    assert relay.failed is not None and "no type Summary task" in relay.failed
+    out = tmp_path / "op-eval"
+    assert (out / "checks.txt").read_text().startswith("FAIL set-up: the project")
+    assert "RuntimeError" in (out / "error.txt").read_text()
+    assert "no type Summary task" in capsys.readouterr().err
 
 
 # The runner -------------------------------------------------------------------------
@@ -839,6 +973,157 @@ def test_run_directories_are_found_and_removed(tmp_path, monkeypatch):
     for path in (old, elsewhere):
         for sub in ("home", "tmp"):
             (path / sub).chmod(stat.S_IRWXU)
+
+
+_RELAY_FILES = {
+    "checks.txt": "PASS subtree-deleted\nFAIL survivors-kept: lost ['A2']\n",
+    "calls.jsonl": '{"tool": "delete_work_package"}\n',
+    "seed.json": "{}\n",
+    "state.json": "{}\n",
+    "run.json": '{"case": "delete-confirmed"}\n',
+}
+
+
+def _run_with_evidence(root: Path, files: dict[str, str] | None = None) -> Path:
+    """A run directory as the harness leaves it, with the relay's files in it."""
+    out = root / "home" / "cwd" / "op-eval"
+    out.mkdir(parents=True)
+    for name, text in (files if files is not None else _RELAY_FILES).items():
+        (out / name).write_text(text)
+    (out / "checks.txt.tmp").write_text("half")
+    (out / "link").symlink_to(root / "out")
+    (root / "out").mkdir()
+    trace = root / "out" / "trace.jsonl"
+    trace.write_text("{}\n")
+    (root / "home").chmod(stat.S_IXUSR)  # as the harness seals it
+    return trace
+
+
+def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch):
+    runner = _runner()
+    base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
+    base.mkdir()
+    work.mkdir()
+    monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
+    first = _run_with_evidence(base / "e-1")
+    second = _run_with_evidence(base / "e-2", {"checks.txt": "PASS read-back\n"})
+    linux = _run_with_evidence(work / "runs" / "server-only" / "claude-eval-1")
+    elsewhere = _run_with_evidence(tmp_path / "elsewhere" / "e-x")
+    no_plugin = base / "e-3" / "out" / "trace.jsonl"  # no relay, no op-eval/
+    no_plugin.parent.mkdir(parents=True)
+    no_plugin.write_text("{}\n")
+    data = {
+        "cases": [
+            {
+                "name": "delete-confirmed",
+                "arms": {
+                    "with": [
+                        {"tracePath": str(first)},
+                        None,
+                        {"tracePath": str(second)},
+                        {"tracePath": str(elsewhere)},
+                        {"tracePath": ""},
+                    ],
+                    "without": [{"tracePath": str(no_plugin)}],
+                },
+            },
+            {"name": "../up", "arms": {"with": [{"tracePath": str(first)}]}},
+        ]
+    }
+    assert runner.keep_evidence("with-skill", data, out, work) == 2
+    server_only = {
+        "cases": [
+            {"name": "delete-confirmed", "arms": {"with": [{"tracePath": str(linux)}]}}
+        ]
+    }
+    assert runner.keep_evidence("server-only", server_only, out, work) == 1
+
+    run1 = out / "runs" / "with-skill" / "delete-confirmed" / "run-1" / "op-eval"
+    assert {f.name: f.read_text() for f in run1.iterdir()} == _RELAY_FILES
+    run3 = run1.parents[1] / "run-3" / "op-eval"
+    assert [f.name for f in run3.iterdir()] == ["checks.txt"]
+    assert sorted(p.name for p in run1.parents[1].iterdir()) == ["run-1", "run-3"]
+    assert not (out / "runs" / "with-skill-no-plugin").exists()
+    assert not (out / "up").exists() and not (tmp_path / "up").exists()
+    assert (out / "runs" / "server-only" / "delete-confirmed" / "run-1").is_dir()
+
+    # The summary quotes the FAIL lines the regex graders can't.
+    results = {"with-skill": data, "server-only": server_only}
+    assert runner.failed_checks(results, out) == [
+        "- delete-confirmed / with-skill / run-1: FAIL survivors-kept: lost ['A2']",
+        "- delete-confirmed / server-only / run-1: FAIL survivors-kept: lost ['A2']",
+    ]
+    text, _ = runner.summarize(results, out)
+    assert "Failed checks (each run's op-eval/checks.txt" in text
+    assert "run-1: FAIL survivors-kept: lost ['A2']" in text
+
+    # The run directories can still be deleted afterwards.
+    for path in runner.run_dirs(results, work, set()):
+        runner.remove_tree(path)
+    assert not first.parents[1].exists() and not linux.parents[1].exists()
+    (elsewhere.parents[1] / "home").chmod(stat.S_IRWXU)
+
+
+def test_evidence_is_not_read_through_a_symlinked_home(tmp_path, monkeypatch):
+    runner = _runner()
+    base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
+    base.mkdir()
+    work.mkdir()
+    monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
+    outside = tmp_path / "outside"
+    (outside / "cwd" / "op-eval").mkdir(parents=True)
+    (outside / "cwd" / "op-eval" / "checks.txt").write_text("FAIL from outside\n")
+    (outside / "cwd").chmod(0o755)
+    root = base / "e-1"
+    (root / "out").mkdir(parents=True)
+    trace = root / "out" / "trace.jsonl"
+    trace.write_text("{}\n")
+    (root / "home").symlink_to(outside)
+    data = {"cases": [{"name": "c1", "arms": {"with": [{"tracePath": str(trace)}]}}]}
+    assert runner.keep_evidence("with-skill", data, out, work) == 0
+    assert stat.S_IMODE((outside / "cwd").stat().st_mode) == 0o755
+    assert not (out / "runs").exists()
+
+
+def test_a_run_that_cant_be_kept_doesnt_stop_the_others(tmp_path, monkeypatch, capsys):
+    runner = _runner()
+    base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
+    base.mkdir()
+    work.mkdir()
+    monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
+    first = _run_with_evidence(base / "e-1")
+    second = _run_with_evidence(base / "e-2")
+    real_copyfile = shutil.copyfile
+
+    def copyfile(src, dst):
+        if Path(src).parents[3].name == "e-1" and Path(src).name == "run.json":
+            raise OSError(28, "No space left on device")
+        return real_copyfile(src, dst)
+
+    monkeypatch.setattr(runner.shutil, "copyfile", copyfile)
+    data = {
+        "cases": [
+            {
+                "name": "c1",
+                "arms": {
+                    "with": [{"tracePath": str(first)}, {"tracePath": str(second)}]
+                },
+            }
+        ]
+    }
+    assert runner.keep_evidence("with-skill", data, out, work) == 1
+    runs = out / "runs" / "with-skill" / "c1"
+    assert not (runs / "run-1" / "op-eval").exists()  # the partial copy is dropped
+    assert {f.name for f in (runs / "run-2" / "op-eval").iterdir()} == set(_RELAY_FILES)
+    assert "couldn't keep the op-eval/ files of c1 / with-skill / run-1" in (
+        capsys.readouterr().err
+    )
+
+
+def test_the_summary_has_no_failed_checks_section_without_failures(tmp_path):
+    runner = _runner()
+    text, _ = runner.summarize({}, tmp_path)
+    assert "Failed checks" not in text
 
 
 def _state(tmp_path: Path, url: str = "http://127.0.0.1:58000") -> Path:

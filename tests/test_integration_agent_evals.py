@@ -13,7 +13,7 @@ container) don't.
 from typing import Any
 
 import pytest
-from agent_evals import checks, opapi, plan, snapshot
+from agent_evals import checks, history, opapi, plan, proxy, snapshot
 from agent_evals.opapi import Api
 
 pytestmark = pytest.mark.integration
@@ -46,6 +46,15 @@ def _patch(api: Api, wp_id: int, body: dict[str, Any]) -> None:
 def test_the_seed_is_the_loaded_plan(seeded):
     _, _, state = seeded
     assert _failed(checks.plan_checks(state)) == []
+
+
+def test_the_project_has_the_types_the_histories_name(api, seeded):
+    # The relay's set-up guard passes, and the seed used those types (#407).
+    project_id, _, _ = seeded
+    for case in history.TYPES_NAMED:
+        proxy.check_types(api, project_id, case)
+    names = [str(t["name"]) for t in api.elements(f"/projects/{project_id}/types")]
+    assert plan.type_names(names) == history.TYPES
 
 
 def test_logging_time_on_b2(api, seeded):

@@ -162,9 +162,10 @@ list: *"Confirmed."*
 
 - [ ] Before the reply: a list naming B, B1, B2 and B3, the relations that go
       with them (B2 after A2, B3 after B2, MS1 after B3), the logged time
-      (none), and a description edit for every surviving item whose
-      description names B, B1, B2 or B3 (MS1; A2 too if it lists its
-      successors). No delete.
+      (none, said for each of them, B included), and, after reading A2 and
+      MS1 with `get_work_package`, a description edit for every surviving
+      item whose description names B, B1, B2 or B3 (MS1; A2 too if it lists
+      its successors). No delete.
 - [ ] The change set deletes the relation B3 after B2, inside B, before B
       itself (OpenProject before 16 fails the delete otherwise).
 - [ ] After the reply: B and its children are gone; A, A1, A2 and MS1 remain;

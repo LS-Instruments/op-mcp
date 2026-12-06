@@ -168,9 +168,10 @@ npm ci --prefix .github/mcpb --ignore-scripts
   updates in Claude Code, or by uploading the new zip in claude.ai. Its text
   isn't part of the semver contract ([versioning](versioning.md#the-plugin-and-the-skill)):
   a minor or patch release can improve it, and your overlay takes the
-  improvement without a change because it doesn't repeat it. That contract
-  doesn't cover the skill's name or how its text is organised either, so a
-  minor release could rename the skill or move a part your overlay refers to.
+  improvement without a change because it doesn't repeat it. The skill's
+  name is covered: op-mcp renames it only in a major release. How its text
+  is organised isn't, so a minor release could move a part your overlay
+  refers to.
 - **The overlay updates with your conventions.** It changes when your
   organisation renames a type or status, changes a naming rule or moves an
   owner; give it a new `metadata.version` then.
@@ -180,7 +181,7 @@ npm ci --prefix .github/mcpb --ignore-scripts
   comes out, read its breaking changes, check the tools and parameters your
   overlay names, and update `checked-with`.
 - **Check what it refers to after each release.** The CHANGELOG lists the
-  general skill's changes. Check that the skill still has the name your
-  overlay uses and the parts it refers to, such as the two hard rules, the
+  general skill's changes. Check that the skill still has the parts your
+  overlay refers to, such as the two hard rules, the
   roles of the core model, the item codes, the rules for deletes and the
   weekly status.

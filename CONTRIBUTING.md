@@ -248,7 +248,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 
 | Where | What |
 |---|---|
-| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls the services, the client and the mappers, and returns a result model; the registration helper renders it. A tool that fails raises a `ToolError` (see [Compatibility rules](#compatibility-rules-for-api-work)); it never returns an error as text. Tools not yet moved to result models (#277) return their Markdown as `str`. |
+| `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls the services, the client and the mappers, and returns a result model; the registration helper renders it. A tool that fails raises; the registration helper turns the exception into a categorised `ToolError` (see "Registering a tool" and [Compatibility rules](#compatibility-rules-for-api-work)). It never returns an error as text. Tools not yet moved to result models (#277) return their Markdown as `str`. |
 | `openproject_mcp/results/` | The result models, the output contract ([ADR 0002](docs/adr/0002-output-contract.md)): models only, importing nothing else from op-mcp, so a diff here changes an output schema, unless it touches only hidden fields. `ResultModel` is the base; `Ref`, `Page` and `Notice` are shared by every tool. A hidden field (`Field(exclude=True)`) is out of the schema and `structuredContent`, and only the renderer reads it: [ADR 0004](docs/adr/0004-render-only-hidden-fields.md) allows presentation flags, values OpenProject sent in the form the text prints them, and values the call gave that the text echoes, when the payload carries the same fact (G1-G6 there). Hidden values other than flags are added only by #277's area migrations. |
 | `openproject_mcp/mapping/` | Pure functions from the gateways' typed responses (`api/types.py`) to result models; they import only `results`, `api.types` and `compat`. |
 | `openproject_mcp/presentation/` | The Markdown text: one renderer per result model, registered with `@render.register`, and the shared pieces (the paging footer, the notices, `yes_no`). Imports only `results`. |
@@ -256,7 +256,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
 | `openproject_mcp/client_factory.py` | Where the tools' clients come from: `Credentials` (the OpenProject URL, key and proxy; the key and the URLs' userinfo are never shown or logged) and `ClientFactory`, one client per credentials, each with its own HTTP session and compat cache. The server's lifespan yields the factory; `deps.request_credentials` decides whose credentials a call uses (today always the server's own). |
 | `openproject_mcp/registry.py` | `Area.tool`, the one way to register a tool (below). |
-| `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. Only the caller's mistakes are "Invalid input"; any other exception, a plain `ValueError` included, is "Internal error". |
+| `openproject_mcp/tool_errors.py` | How tools fail: the categories and the `ToolError` whose first line starts with one. The registration helper reports what a tool raises with it; a tool builds one itself only where no exception says what went wrong (`invalid_input(...)`, `failure(...)`, `after_write(...)`, `tool_error(...)`; see "Registering a tool"). Only the caller's mistakes are "Invalid input"; any other exception, a plain `ValueError` included, is "Internal error". |
 | `openproject_mcp/arguments.py` | `InvalidArgument`, raised by code below the tools (services, paging) for a value the caller got wrong: the tool reports it as "Invalid input". |
 | `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
@@ -275,9 +275,19 @@ Tools take flat parameters (`Annotated[..., Field(description=...)]`).
 the whole docstring as the description, the title (the name in title case),
 and the `experimental` tag with `experimental=True`; an experimental tool's
 description starts with "Experimental" (`tests/test_tool_contract.py` checks
-both). It returns a wrapper that turns whatever the body raises into a
-categorised error, "Failed to <tool name in words>: ..." (`failing=` names it
-otherwise, e.g. `failing="get work package #{work_package_id}"`).
+both). It returns a wrapper that turns whatever the body raises, rendering
+included, into a categorised error, "Failed to <tool name in words>: ..."
+(`failing=` names it otherwise, e.g.
+`failing="get work package #{work_package_id}"`), so a tool doesn't wrap its
+body in `try` to re-raise. An error a tool builds with `tool_errors` passes
+unchanged; it builds one only where no exception says what went wrong:
+`invalid_input(...)` for a value it checks, `failure(category, ...)` for a
+failure without an exception (a delete OpenProject didn't confirm),
+`after_write(exc, done, check)` when reading the answer fails after
+OpenProject applied a write (`tools/news.py`), `tool_error(exc, ...)` to give
+a caught error a better explanation (`tools/relations.py`). A tool catches an
+exception otherwise only to carry on without what failed: a best-effort extra
+(`tools/connection.py`), or a retry (`tools/work_packages.py`).
 
 **What a tool returns** ([ADR 0002](docs/adr/0002-output-contract.md)). The
 function returns a result model from `openproject_mcp/results/`, built by a
@@ -685,10 +695,14 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   disagree: update the list in the same change. Behaviour the MCP SDK or
   FastMCP sets (the protocol revisions served) is not covered, but the
   release notes name its changes.
+- **So do the plugin and the skill:** renaming the plugin, its marketplace,
+  its MCP server, its settings or the skill (`openproject-project-management`,
+  which organisations' overlay skills name) is breaking; the skill's text is
+  not ([docs/versioning.md](docs/versioning.md#the-plugin-and-the-skill)).
 - **Failures are raised, not returned:** a tool that can't do what it was
-  asked raises a `ToolError` from `openproject_mcp/tool_errors.py`, whose
-  first line starts with a fixed category (`Not found:`, `Invalid input:`, ...),
-  so MCP clients get an error result.
+  asked raises, and MCP clients get an error result whose first line starts
+  with a fixed category (`Not found:`, `Invalid input:`, ...;
+  `openproject_mcp/tool_errors.py`, see "Registering a tool").
 - **When a new OpenProject major ships,** it joins the matrices in
   `.github/workflows/integration.yml` and `record-contract-fixtures.yml`, its
   contract fixtures are recorded, and the oldest major drops out (README and

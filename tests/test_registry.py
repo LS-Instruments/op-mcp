@@ -128,7 +128,7 @@ def test_the_wrapper_keeps_what_tools_and_docs_read():
     assert get.__name__ == "get_sample"
     assert get.__module__ == __name__
     assert list(inspect.signature(get).parameters) == ["sample_id"]
-    assert asyncio.iscoroutinefunction(get)
+    assert inspect.iscoroutinefunction(get)
 
 
 async def test_a_direct_call_runs_the_tool():

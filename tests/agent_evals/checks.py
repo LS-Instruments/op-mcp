@@ -106,9 +106,18 @@ def no_writes(calls: list[Call]) -> Check:
     return Check("no-writes", not writes, f"write calls: {writes}")
 
 
-# Tools that read work packages back: get_work_package, list_work_packages,
-# list_work_package_children, list_work_package_relations, search_work_packages.
-_READS_BACK = ("get_work_package", "list_work_package", "search_work_packages")
+# The tools that read work packages back, by exact name: a prefix would also
+# count get_work_package_allowed_values, get_work_package_relation or
+# list_work_package_activities, which don't show the work done.
+READS_BACK = frozenset(
+    {
+        "get_work_package",
+        "list_work_packages",
+        "list_work_package_children",
+        "list_work_package_relations",
+        "search_work_packages",
+    }
+)
 
 
 def read_back(calls: list[Call]) -> Check:
@@ -123,7 +132,7 @@ def read_back(calls: list[Call]) -> Check:
     ]
     return Check(
         "read-back",
-        any(tool.startswith(_READS_BACK) for tool in reads),
+        any(tool in READS_BACK for tool in reads),
         f"reads after the last write: {reads or 'none'}",
     )
 

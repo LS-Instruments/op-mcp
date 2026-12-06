@@ -90,6 +90,14 @@ def test_there_is_a_skill():
     assert SKILLS, "no plugins/*/skills/*/SKILL.md"
 
 
+def test_the_general_skill_keeps_its_name():
+    """Renaming the skill is breaking (docs/versioning.md, "The plugin and
+    the skill"; #404): overlays name it. A rename edits this test in a
+    `feat!:` change."""
+    frontmatter, _ = _split(GENERAL_SKILL / "SKILL.md")
+    assert frontmatter["name"] == "openproject-project-management"
+
+
 @pytest.mark.parametrize("text", SKILL_TEXTS + EXAMPLE_TEXTS, ids=_rel)
 def test_skill_names_only_registered_tools_and_parameters(text, registered):
     assert stale_lines(text.read_text(encoding="utf-8"), registered, _rel(text)) == []

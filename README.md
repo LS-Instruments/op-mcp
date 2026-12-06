@@ -152,8 +152,8 @@ The check is part of the server itself, so it applies however the server is serv
 
 **Which names reach the server (HTTP):** a web page in your browser could otherwise talk to the server: by DNS rebinding (a site points its own name at your server's address) or by posting to it from another site. Every request, `/health` included, is therefore checked before its client key:
 
-- Its `Host` header must be `localhost`, `127.0.0.1`, `::1`, the address it arrived on, or a name in `MCP_ALLOWED_HOSTS`; otherwise it gets **421 Misdirected Request**. The port isn't checked, nor is `X-Forwarded-Host`.
-- A request with an `Origin` header (only browsers send one) must come from the server's own origin, or from a page on `localhost` to `localhost`; otherwise it gets **403 Forbidden Origin**.
+- Its `Host` header must be `localhost`, `127.0.0.1`, `::1`, the address it arrived on, or a name in `MCP_ALLOWED_HOSTS`; otherwise it gets **421 Misdirected Request**. The port isn't checked, nor is `X-Forwarded-Host`, and a trailing dot (`mcp.example.com.`) is ignored.
+- A request with an `Origin` header (only browsers send one) must come from the server's own origin, or from a page on this machine (`localhost`, 127.0.0.0/8 or `::1`) to a loopback address; otherwise it gets **403 Forbidden Origin**.
 
 `op-mcp --transport http` listens on `127.0.0.1` by default and then needs nothing more. To serve other machines, listen on another address (`MCP_HTTP_HOST=0.0.0.0` or `--host`) and list the names clients use: without `MCP_ALLOWED_HOSTS` the server refuses to start.
 

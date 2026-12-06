@@ -14,7 +14,7 @@ checks are defence in depth (and what the MCP specification asks for); with
 
 Every request, ``/health`` included, is checked before the client key:
 
-- **Host** (port ignored, ``X-Forwarded-Host`` not read) must be
+- **Host** (port and a trailing dot ignored, ``X-Forwarded-Host`` not read) must be
   ``localhost``, ``127.0.0.1``, ``::1``, the address the request arrived on,
   or a name in ``MCP_ALLOWED_HOSTS``; otherwise 421 Misdirected Request.
 - **Origin,** when the request has one, must be the request's own origin
@@ -58,10 +58,13 @@ class AllowedHostsError(ValueError):
 
 def _canonical(host: str) -> str:
     """A host name or IP address as the guard compares it: lower case, an IP
-    address in its standard form, IPv6 without brackets."""
+    address in its standard form, IPv6 without brackets, a name without its
+    trailing dot (``mcp.example.com.`` is the same DNS name)."""
     host = host.strip().lower()
     if host.startswith("[") and host.endswith("]"):
         host = host[1:-1]
+    else:
+        host = host.removesuffix(".")
     try:
         return str(ipaddress.ip_address(host))
     except ValueError:
@@ -82,6 +85,9 @@ def _entry(item: str, position: int) -> str:
     bracketed = item.startswith("[")
     if bracketed and not item.endswith("]"):
         raise refuse("a port or a malformed IPv6 address; list the address only")
+    if not bracketed:
+        # A trailing dot names the same host (see _canonical).
+        item = item.removesuffix(".")
     address = item[1:-1] if bracketed else item
     try:
         return str(ipaddress.ip_address(address))

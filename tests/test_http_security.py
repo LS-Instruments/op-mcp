@@ -122,10 +122,28 @@ CASES = [
         200,
         _origin("http://localhost:5173"),
     ),
+    Case(
+        "loopback-browser-on-another-loopback-address",  # all of 127.0.0.0/8
+        "127.0.0.1",
+        f"localhost:{PORT}",
+        200,
+        200,
+        _origin("http://127.9.9.9:3000"),
+    ),
     # LAN: bound to 0.0.0.0 and reached on the server's network address.
     Case("lan-by-address", LAN, f"{LAN}:{PORT}", 200, 200),
     Case("lan-by-name", LAN, f"{NAME}:{PORT}", 200, 200),
     Case("lan-by-unlisted-name", LAN, f"other.example.test:{PORT}", 421, 200),
+    Case(
+        # A page on the operator's machine (a local dev server) is trusted
+        # only towards a loopback Host, not towards a server reached by name.
+        "local-browser-to-lan-by-name",
+        LAN,
+        f"{NAME}:{PORT}",
+        403,
+        403,
+        _origin("http://localhost:5173"),
+    ),
     Case(
         "lan-same-origin-browser",
         LAN,
@@ -400,13 +418,20 @@ def _request(hosts: tuple[str, ...], host: str, origin: str | None = None) -> in
         (("*.example.test",), "example.test", 421),  # but not the suffix itself
         (("*.example.test",), "evilexample.test", 421),
         (("fd00::5",), "[fd00:0::5]:8000", 200),  # IPv6, in any notation
+        (("fd00:0::5",), "[fd00::5]:8000", 200),  # the entry, too
         (("192.0.2.5",), "192.0.2.5", 200),
+        ((NAME,), f"{NAME}.:8000", 200),  # a trailing dot names the same host
+        ((f"{NAME}.",), NAME, 200),
+        ((), "localhost.:8000", 200),
+        (("*.example.test",), f"api.{NAME}.", 200),
+        ((NAME,), f"{NAME}..", 421),  # one dot only
         ((NAME,), "", 421),  # no Host at all
         (("*",), "", 200),
     ],
 )
 def test_host_matching(hosts, host, expected):
-    assert _request(hosts, host) == expected
+    """``hosts`` as written in MCP_ALLOWED_HOSTS."""
+    assert _request(parse_allowed_hosts(",".join(hosts)), host) == expected
 
 
 def test_listed_names_keep_same_origin_requests_under_the_wildcard():
@@ -423,6 +448,7 @@ def test_listed_names_keep_same_origin_requests_under_the_wildcard():
     [
         (f"http://{NAME}", 200),
         (f"HTTP://{NAME.upper()}:80/", 200),  # the same origin, written otherwise
+        (f"http://{NAME}.", 200),  # with the DNS root's trailing dot
         (f"https://{NAME}", 403),  # another scheme
         (f"http://{NAME}:8080", 403),  # another port
         (f"http://{NAME}/mcp", 403),  # not an origin
@@ -483,6 +509,13 @@ async def test_a_request_without_a_server_address_is_checked_by_name():
             ),
         ),
         ("op-mcp,op_mcp", ("op-mcp", "op_mcp")),
+        # IP addresses in their standard form, whatever the notation.
+        ("fd00:0:0::5,[0:0:0:0:0:0:0:1]", ("fd00::5", "::1")),
+        # Without a trailing dot, which names the same host.
+        (
+            "MCP.example.test.,*.corp.example.,192.0.2.5.",
+            ("mcp.example.test", "*.corp.example", "192.0.2.5"),
+        ),
     ],
 )
 def test_allowed_hosts_are_parsed(value, expected):
@@ -505,6 +538,8 @@ def test_allowed_hosts_are_parsed(value, expected):
         ("**", "'*' is accepted only"),
         ("mcp example.test", "not a host name"),
         ("mcp..example.test", "not a host name"),
+        ("mcp.example.test..", "not a host name"),
+        (".", "not a host name"),
     ],
 )
 def test_allowed_hosts_refuse_what_cant_be_a_host(value, reason):

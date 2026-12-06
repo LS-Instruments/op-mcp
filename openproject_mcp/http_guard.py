@@ -35,8 +35,6 @@ serves ``openproject_mcp.server:mcp`` itself configures its own.
 """
 
 import ipaddress
-import os
-import re
 from collections.abc import Sequence
 from urllib.parse import urlsplit
 
@@ -44,22 +42,15 @@ from starlette.datastructures import Headers
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-ALLOWED_HOSTS_ENV = "MCP_ALLOWED_HOSTS"
 ANY_HOST = "*"
 LOOPBACK_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
-# Labels of letters, digits, "-" and "_", separated by dots.
-_NAME = re.compile(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*")
-
-
-class AllowedHostsError(ValueError):
-    """MCP_ALLOWED_HOSTS has an entry op-mcp can't use. The message names the
-    variable and the entry's position, not its value."""
 
 
 def _canonical(host: str) -> str:
     """A host name or IP address as the guard compares it: lower case, an IP
     address in its standard form, IPv6 without brackets, a name without its
-    trailing dot (``mcp.example.com.`` is the same DNS name)."""
+    trailing dot (``mcp.example.com.`` is the same DNS name). MCP_ALLOWED_HOSTS
+    entries come in this form from the settings (settings._allowed_host)."""
     host = host.strip().lower()
     if host.startswith("[") and host.endswith("]"):
         host = host[1:-1]
@@ -69,65 +60,6 @@ def _canonical(host: str) -> str:
         return str(ipaddress.ip_address(host))
     except ValueError:
         return host
-
-
-def _entry(item: str, position: int) -> str:
-    """One MCP_ALLOWED_HOSTS entry, checked and canonical."""
-
-    def refuse(reason: str) -> AllowedHostsError:
-        return AllowedHostsError(f"{ALLOWED_HOSTS_ENV}, entry {position}: {reason}")
-
-    item = item.strip().lower()
-    if item == ANY_HOST:
-        return item
-    if "/" in item:
-        raise refuse("a URL or a path; list the host name only, e.g. mcp.example.com")
-    bracketed = item.startswith("[")
-    if bracketed and not item.endswith("]"):
-        raise refuse("a port or a malformed IPv6 address; list the address only")
-    if not bracketed:
-        # A trailing dot names the same host (see _canonical).
-        item = item.removesuffix(".")
-    address = item[1:-1] if bracketed else item
-    try:
-        return str(ipaddress.ip_address(address))
-    except ValueError:
-        pass
-    if bracketed:
-        raise refuse("not an IPv6 address")
-    if ":" in item:
-        raise refuse("a port; ports aren't checked, so list the name only")
-    if "*" in item:
-        if not (item.startswith("*.") and _NAME.fullmatch(item[2:])):
-            raise refuse("'*' is accepted only as the whole entry or as a leading '*.'")
-        return item
-    if not _NAME.fullmatch(item):
-        raise refuse("not a host name or IP address")
-    return item
-
-
-def parse_allowed_hosts(value: str) -> tuple[str, ...]:
-    """MCP_ALLOWED_HOSTS: a comma-separated list of host names, IP addresses
-    and ``*.``-patterns, or ``*``. Whitespace is trimmed and empty items are
-    dropped; an empty value means none.
-
-    Raises:
-        AllowedHostsError: for a URL, a port, a misplaced ``*`` or anything
-            else that isn't a host name or an IP address.
-    """
-    items = [item for item in value.split(",") if item.strip()]
-    return tuple(_entry(item, n) for n, item in enumerate(items, start=1))
-
-
-def allowed_hosts() -> tuple[str, ...]:
-    """MCP_ALLOWED_HOSTS, parsed (see parse_allowed_hosts). The one place
-    op-mcp reads it.
-
-    #279 moves every setting into one typed settings model: this body then
-    becomes ``return get_settings().mcp_allowed_hosts``, with
-    parse_allowed_hosts() as that field's validator.
-    """
-    return parse_allowed_hosts(os.getenv(ALLOWED_HOSTS_ENV, ""))
 
 
 def is_loopback(host: str) -> bool:
@@ -178,7 +110,10 @@ def _parsed_origin(value: str) -> tuple[str, str, int | None] | None:
 class HostOriginGuard:
     """ASGI middleware: answers 421 for a Host it doesn't serve and 403 for
     a foreign Origin, before the request reaches any route (see the module
-    docstring). ``allowed_hosts`` is parse_allowed_hosts()'s result."""
+    docstring). ``allowed_hosts`` is MCP_ALLOWED_HOSTS as the settings parse
+    it (ServerSettings.mcp_allowed_hosts): names in lower case without a
+    trailing dot, IP addresses in their standard form, IPv6 without
+    brackets."""
 
     def __init__(self, app: ASGIApp, allowed_hosts: Sequence[str] = ()) -> None:
         self.app = app

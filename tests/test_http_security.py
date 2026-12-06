@@ -36,11 +36,8 @@ from starlette.testclient import TestClient
 
 import openproject_mcp.server as server
 from openproject_mcp import cli
-from openproject_mcp.http_guard import (
-    AllowedHostsError,
-    HostOriginGuard,
-    parse_allowed_hosts,
-)
+from openproject_mcp.http_guard import HostOriginGuard
+from openproject_mcp.settings import ServerSettings, load_settings
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 8000
@@ -333,9 +330,7 @@ def answer(monkeypatch):
             monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
         else:
             monkeypatch.setenv("MCP_API_KEYS", f"{KEY}:Tester")
-        app = server.create_server(client=_Client()).http_app(
-            **cli.http_app_options(hosts)
-        )
+        app = _server().http_app(**cli.http_app_options(hosts))
         headers = {"Host": case.host, **case.headers}
         if case.keyed:
             headers["Authorization"] = f"Bearer {KEY}"
@@ -361,6 +356,19 @@ class _Client:
 
     async def aclose(self):
         pass
+
+
+def _server():
+    """op-mcp's server, from the environment's settings (never a developer's
+    ./.env) and with a client of its own (#274)."""
+    return server.create_server(
+        load_settings(ServerSettings, env_file=None), client=_Client()
+    )
+
+
+def _allowed(value: str) -> tuple[str, ...]:
+    """MCP_ALLOWED_HOSTS as op-mcp's settings parse it (settings.py)."""
+    return ServerSettings(_env_file=None, mcp_allowed_hosts=value).mcp_allowed_hosts
 
 
 @pytest.mark.parametrize("case,era", PARAMS)
@@ -403,7 +411,7 @@ def test_fastmcp_settings_change_nothing(answer, case, era, settings):
 def _request(hosts: tuple[str, ...], host: str, origin: str | None = None) -> int:
     """An unauthenticated tools/list-free request: GET /health with this Host
     (and Origin), arriving on loopback; the status code."""
-    app = server.create_server(client=_Client()).http_app(**cli.http_app_options(hosts))
+    app = _server().http_app(**cli.http_app_options(hosts))
     headers = {"Host": host} | ({"Origin": origin} if origin else {})
     with TestClient(app, base_url=f"http://127.0.0.1:{PORT}") as client:
         return client.get("/health", headers=headers).status_code
@@ -431,7 +439,7 @@ def _request(hosts: tuple[str, ...], host: str, origin: str | None = None) -> in
 )
 def test_host_matching(hosts, host, expected):
     """``hosts`` as written in MCP_ALLOWED_HOSTS."""
-    assert _request(parse_allowed_hosts(",".join(hosts)), host) == expected
+    assert _request(_allowed(",".join(hosts)), host) == expected
 
 
 def test_listed_names_keep_same_origin_requests_under_the_wildcard():
@@ -459,9 +467,7 @@ def test_listed_names_keep_same_origin_requests_under_the_wildcard():
 )
 def test_origin_matching(origin, expected):
     """Only the request's own origin (or loopback to loopback) passes."""
-    app = server.create_server(client=_Client()).http_app(
-        **cli.http_app_options((NAME,))
-    )
+    app = _server().http_app(**cli.http_app_options((NAME,)))
     with TestClient(app, base_url=f"http://{NAME}") as client:
         status = client.get("/health", headers={"Host": NAME, "Origin": origin})
     assert status.status_code == expected
@@ -490,66 +496,6 @@ async def test_a_request_without_a_server_address_is_checked_by_name():
         }
         await guard(scope, None, send)
     assert sent == [421, 200]
-
-
-@pytest.mark.parametrize(
-    "value,expected",
-    [
-        ("", ()),
-        (" , ", ()),
-        (
-            " MCP.example.test , *.corp.example ,, 192.0.2.5,[FD00::5], fd00::6,*",
-            (
-                "mcp.example.test",
-                "*.corp.example",
-                "192.0.2.5",
-                "fd00::5",
-                "fd00::6",
-                "*",
-            ),
-        ),
-        ("op-mcp,op_mcp", ("op-mcp", "op_mcp")),
-        # IP addresses in their standard form, whatever the notation.
-        ("fd00:0:0::5,[0:0:0:0:0:0:0:1]", ("fd00::5", "::1")),
-        # Without a trailing dot, which names the same host.
-        (
-            "MCP.example.test.,*.corp.example.,192.0.2.5.",
-            ("mcp.example.test", "*.corp.example", "192.0.2.5"),
-        ),
-    ],
-)
-def test_allowed_hosts_are_parsed(value, expected):
-    assert parse_allowed_hosts(value) == expected
-
-
-@pytest.mark.parametrize(
-    "value,reason",
-    [
-        ("https://mcp.example.test", "a URL"),
-        ("mcp.example.test/mcp", "a URL"),
-        ("mcp.example.test:8443", "a port"),
-        ("192.0.2.5:8000", "a port"),
-        ("[::1]:8000", "a port"),
-        ("[mcp.example.test]", "not an IPv6 address"),
-        ("mcp*", "'*' is accepted only"),
-        ("*example.test", "'*' is accepted only"),
-        ("mcp.*.example.test", "'*' is accepted only"),
-        ("*.", "'*' is accepted only"),
-        ("**", "'*' is accepted only"),
-        ("mcp example.test", "not a host name"),
-        ("mcp..example.test", "not a host name"),
-        ("mcp.example.test..", "not a host name"),
-        (".", "not a host name"),
-    ],
-)
-def test_allowed_hosts_refuse_what_cant_be_a_host(value, reason):
-    """One line naming the variable and the entry's position, not its value."""
-    with pytest.raises(AllowedHostsError) as caught:
-        parse_allowed_hosts(f"ok.example.test,{value}")
-    message = str(caught.value)
-    assert message.startswith("MCP_ALLOWED_HOSTS, entry 2: ")
-    assert reason in message
-    assert value not in message.replace("'*.'", "")  # the hint names '*.'
 
 
 # --- the real op-mcp ---------------------------------------------------------------

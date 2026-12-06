@@ -194,12 +194,21 @@
        "href": "/api/v3/work_packages/1",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/1/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/1/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:10.902Z",
+     "createdAt": "2026-12-06T13:44:58.815Z",
      "date": "2026-11-29",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -220,7 +229,7 @@
      "scheduleManually": true,
      "spentTime": "PT0S",
      "subject": "Start of project",
-     "updatedAt": "2026-12-06T09:40:10.902Z"
+     "updatedAt": "2026-12-06T13:44:58.815Z"
     },
     {
      "_links": {
@@ -436,12 +445,21 @@
        "href": "/api/v3/work_packages/2",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/2/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/2/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.088Z",
+     "createdAt": "2026-12-06T13:44:58.983Z",
      "derivedDueDate": "2026-12-14",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -466,7 +484,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-11-30",
      "subject": "Organize open source conference",
-     "updatedAt": "2026-12-06T09:40:13.037Z"
+     "updatedAt": "2026-12-06T13:45:00.849Z"
     },
     {
      "_links": {
@@ -690,12 +708,21 @@
        "href": "/api/v3/work_packages/3",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/3/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/3/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.132Z",
+     "createdAt": "2026-12-06T13:44:59.026Z",
      "derivedDueDate": "2026-12-03",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -720,7 +747,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-11-30",
      "subject": "Set date and location of conference",
-     "updatedAt": "2026-12-06T09:40:11.467Z"
+     "updatedAt": "2026-12-06T13:44:59.355Z"
     },
     {
      "_links": {
@@ -932,12 +959,21 @@
        "href": "/api/v3/work_packages/4",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/4/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/4/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.179Z",
+     "createdAt": "2026-12-06T13:44:59.073Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -963,7 +999,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-11-30",
      "subject": "Send invitation to speakers",
-     "updatedAt": "2026-12-06T09:40:11.241Z"
+     "updatedAt": "2026-12-06T13:44:59.132Z"
     },
     {
      "_links": {
@@ -1175,12 +1211,21 @@
        "href": "/api/v3/work_packages/5",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/5/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/5/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.291Z",
+     "createdAt": "2026-12-06T13:44:59.185Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1206,7 +1251,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-11-30",
      "subject": "Contact sponsoring partners",
-     "updatedAt": "2026-12-06T09:40:11.333Z"
+     "updatedAt": "2026-12-06T13:44:59.227Z"
     },
     {
      "_links": {
@@ -1418,12 +1463,21 @@
        "href": "/api/v3/work_packages/6",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/6/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/6/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.372Z",
+     "createdAt": "2026-12-06T13:44:59.266Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1449,7 +1503,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-11-30",
      "subject": "Create sponsorship brochure and hand-outs",
-     "updatedAt": "2026-12-06T09:40:11.411Z"
+     "updatedAt": "2026-12-06T13:44:59.303Z"
     },
     {
      "_links": {
@@ -1656,12 +1710,21 @@
        "href": "/api/v3/work_packages/7",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/7/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/7/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.518Z",
+     "createdAt": "2026-12-06T13:44:59.401Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1687,7 +1750,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-12-04",
      "subject": "Invite attendees to conference",
-     "updatedAt": "2026-12-06T09:40:11.599Z"
+     "updatedAt": "2026-12-06T13:44:59.470Z"
     },
     {
      "_links": {
@@ -1894,12 +1957,21 @@
        "href": "/api/v3/work_packages/8",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/8/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/8/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.649Z",
+     "createdAt": "2026-12-06T13:44:59.515Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -1925,7 +1997,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-12-04",
      "subject": "Setup conference website",
-     "updatedAt": "2026-12-06T09:40:11.696Z"
+     "updatedAt": "2026-12-06T13:44:59.559Z"
     },
     {
      "_links": {
@@ -2124,12 +2196,21 @@
        "href": "/api/v3/work_packages/9",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/9/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/9/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.742Z",
+     "createdAt": "2026-12-06T13:44:59.603Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -2155,7 +2236,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-12-15",
      "subject": "Test and quality-check the conference website",
-     "updatedAt": "2026-12-06T09:40:11.742Z"
+     "updatedAt": "2026-12-06T13:44:59.603Z"
     },
     {
      "_links": {
@@ -2349,12 +2430,21 @@
        "href": "/api/v3/work_packages/10",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/10/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/10/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.781Z",
+     "createdAt": "2026-12-06T13:44:59.640Z",
      "date": "2026-12-15",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -2375,7 +2465,7 @@
      "scheduleManually": false,
      "spentTime": "PT0S",
      "subject": "Conference",
-     "updatedAt": "2026-12-06T09:40:11.781Z"
+     "updatedAt": "2026-12-06T13:44:59.640Z"
     },
     {
      "_links": {
@@ -2586,12 +2676,21 @@
        "href": "/api/v3/work_packages/11",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/11/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/11/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.819Z",
+     "createdAt": "2026-12-06T13:44:59.677Z",
      "derivedDueDate": "2026-12-31",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -2616,7 +2715,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-12-21",
      "subject": "Follow-up tasks",
-     "updatedAt": "2026-12-06T09:40:11.819Z"
+     "updatedAt": "2026-12-06T13:44:59.677Z"
     },
     {
      "_links": {
@@ -2823,12 +2922,21 @@
        "href": "/api/v3/work_packages/12",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/12/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/12/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.851Z",
+     "createdAt": "2026-12-06T13:44:59.710Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -2854,7 +2962,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-12-21",
      "subject": "Upload presentations to website",
-     "updatedAt": "2026-12-06T09:40:11.887Z"
+     "updatedAt": "2026-12-06T13:44:59.744Z"
     },
     {
      "_links": {
@@ -3061,12 +3169,21 @@
        "href": "/api/v3/work_packages/13",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/13/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/13/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:11.931Z",
+     "createdAt": "2026-12-06T13:44:59.783Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -3092,7 +3209,7 @@
      "spentTime": "PT0S",
      "startDate": "2026-12-31",
      "subject": "Party for conference supporters :-)",
-     "updatedAt": "2026-12-06T09:40:11.978Z"
+     "updatedAt": "2026-12-06T13:44:59.819Z"
     },
     {
      "_links": {
@@ -3286,12 +3403,21 @@
        "href": "/api/v3/work_packages/14",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/14/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/14/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:12.021Z",
+     "createdAt": "2026-12-06T13:44:59.858Z",
      "date": "2027-01-01",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -3312,7 +3438,7 @@
      "scheduleManually": false,
      "spentTime": "PT0S",
      "subject": "End of project",
-     "updatedAt": "2026-12-06T09:40:12.021Z"
+     "updatedAt": "2026-12-06T13:44:59.858Z"
     },
     {
      "_links": {
@@ -3506,12 +3632,21 @@
        "href": "/api/v3/work_packages/15",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/15/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/15/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.259Z",
+     "createdAt": "2026-12-06T13:45:01.074Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -3536,7 +3671,7 @@
      "startDate": "2026-11-30",
      "storyPoints": null,
      "subject": "New login screen",
-     "updatedAt": "2026-12-06T09:40:13.259Z"
+     "updatedAt": "2026-12-06T13:45:01.074Z"
     },
     {
      "_links": {
@@ -3730,12 +3865,21 @@
        "href": "/api/v3/work_packages/16",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/16/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/16/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.328Z",
+     "createdAt": "2026-12-06T13:45:01.146Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -3760,7 +3904,7 @@
      "startDate": "2026-11-30",
      "storyPoints": null,
      "subject": "Password reset does not send email",
-     "updatedAt": "2026-12-06T09:40:13.328Z"
+     "updatedAt": "2026-12-06T13:45:01.146Z"
     },
     {
      "_links": {
@@ -3966,12 +4110,21 @@
        "href": "/api/v3/work_packages/17",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/17/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/17/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.370Z",
+     "createdAt": "2026-12-06T13:45:01.192Z",
      "derivedDueDate": "2026-12-28",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -3996,7 +4149,7 @@
      "startDate": "2026-11-30",
      "storyPoints": null,
      "subject": "New website",
-     "updatedAt": "2026-12-06T09:40:13.370Z"
+     "updatedAt": "2026-12-06T13:45:01.192Z"
     },
     {
      "_links": {
@@ -4198,12 +4351,21 @@
        "href": "/api/v3/work_packages/18",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/18/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/18/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.402Z",
+     "createdAt": "2026-12-06T13:45:01.225Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -4228,7 +4390,7 @@
      "startDate": "2026-11-30",
      "storyPoints": null,
      "subject": "Newsletter registration form",
-     "updatedAt": "2026-12-06T09:40:13.445Z"
+     "updatedAt": "2026-12-06T13:45:01.270Z"
     },
     {
      "_links": {
@@ -4430,12 +4592,21 @@
        "href": "/api/v3/work_packages/19",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/19/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/19/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.481Z",
+     "createdAt": "2026-12-06T13:45:01.309Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -4460,7 +4631,7 @@
      "startDate": "2026-11-30",
      "storyPoints": null,
      "subject": "Implement product tour",
-     "updatedAt": "2026-12-06T09:40:13.525Z"
+     "updatedAt": "2026-12-06T13:45:01.354Z"
     },
     {
      "_links": {
@@ -4669,12 +4840,21 @@
        "href": "/api/v3/work_packages/20",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/20/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/20/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.565Z",
+     "createdAt": "2026-12-06T13:45:01.392Z",
      "derivedDueDate": "2026-12-28",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -4699,7 +4879,7 @@
      "startDate": "2026-12-28",
      "storyPoints": 3,
      "subject": "New landing page",
-     "updatedAt": "2026-12-06T09:40:13.692Z"
+     "updatedAt": "2026-12-06T13:45:01.517Z"
     },
     {
      "_links": {
@@ -4906,12 +5086,21 @@
        "href": "/api/v3/work_packages/21",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/21/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/21/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.603Z",
+     "createdAt": "2026-12-06T13:45:01.429Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -4936,7 +5125,7 @@
      "startDate": "2026-12-28",
      "storyPoints": null,
      "subject": "Create wireframes for new landing page",
-     "updatedAt": "2026-12-06T09:40:13.643Z"
+     "updatedAt": "2026-12-06T13:45:01.467Z"
     },
     {
      "_links": {
@@ -5130,12 +5319,21 @@
        "href": "/api/v3/work_packages/22",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/22/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/22/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.733Z",
+     "createdAt": "2026-12-06T13:45:01.558Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -5160,7 +5358,7 @@
      "startDate": "2026-12-21",
      "storyPoints": 1,
      "subject": "Contact form",
-     "updatedAt": "2026-12-06T09:40:13.733Z"
+     "updatedAt": "2026-12-06T13:45:01.558Z"
     },
     {
      "_links": {
@@ -5361,12 +5559,21 @@
        "href": "/api/v3/work_packages/23",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/23/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/23/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.775Z",
+     "createdAt": "2026-12-06T13:45:01.599Z",
      "derivedDueDate": "2026-11-30",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -5391,7 +5598,7 @@
      "startDate": "2026-11-30",
      "storyPoints": 5,
      "subject": "Feature carousel",
-     "updatedAt": "2026-12-06T09:40:13.775Z"
+     "updatedAt": "2026-12-06T13:45:01.599Z"
     },
     {
      "_links": {
@@ -5593,12 +5800,21 @@
        "href": "/api/v3/work_packages/24",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/24/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/24/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.809Z",
+     "createdAt": "2026-12-06T13:45:01.633Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -5623,7 +5839,7 @@
      "startDate": "2026-11-30",
      "storyPoints": null,
      "subject": "Make screenshots for feature tour",
-     "updatedAt": "2026-12-06T09:40:13.854Z"
+     "updatedAt": "2026-12-06T13:45:01.676Z"
     },
     {
      "_links": {
@@ -5817,12 +6033,21 @@
        "href": "/api/v3/work_packages/25",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/25/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/25/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.893Z",
+     "createdAt": "2026-12-06T13:45:01.713Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -5847,7 +6072,7 @@
      "startDate": "2026-12-21",
      "storyPoints": 1,
      "subject": "Wrong hover color",
-     "updatedAt": "2026-12-06T09:40:13.893Z"
+     "updatedAt": "2026-12-06T13:45:01.713Z"
     },
     {
      "_links": {
@@ -6041,12 +6266,21 @@
        "href": "/api/v3/work_packages/26",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/26/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/26/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.946Z",
+     "createdAt": "2026-12-06T13:45:01.761Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -6071,7 +6305,7 @@
      "startDate": "2026-12-22",
      "storyPoints": null,
      "subject": "SSL certificate",
-     "updatedAt": "2026-12-06T09:40:13.946Z"
+     "updatedAt": "2026-12-06T13:45:01.761Z"
     },
     {
      "_links": {
@@ -6265,12 +6499,21 @@
        "href": "/api/v3/work_packages/27",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/27/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/27/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:13.996Z",
+     "createdAt": "2026-12-06T13:45:01.806Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -6295,7 +6538,7 @@
      "startDate": "2026-12-23",
      "storyPoints": null,
      "subject": "Set-up Staging environment",
-     "updatedAt": "2026-12-06T09:40:13.996Z"
+     "updatedAt": "2026-12-06T13:45:01.806Z"
     },
     {
      "_links": {
@@ -6489,12 +6732,21 @@
        "href": "/api/v3/work_packages/28",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/28/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/28/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.043Z",
+     "createdAt": "2026-12-06T13:45:01.849Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -6519,7 +6771,7 @@
      "startDate": "2026-12-24",
      "storyPoints": null,
      "subject": "Choose a content management system",
-     "updatedAt": "2026-12-06T09:40:14.043Z"
+     "updatedAt": "2026-12-06T13:45:01.849Z"
     },
     {
      "_links": {
@@ -6720,12 +6972,21 @@
        "href": "/api/v3/work_packages/29",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/29/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/29/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.084Z",
+     "createdAt": "2026-12-06T13:45:01.889Z",
      "derivedDueDate": "2026-12-25",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -6750,7 +7011,7 @@
      "startDate": "2026-12-25",
      "storyPoints": 3,
      "subject": "Website navigation structure",
-     "updatedAt": "2026-12-06T09:40:14.084Z"
+     "updatedAt": "2026-12-06T13:45:01.889Z"
     },
     {
      "_links": {
@@ -6952,12 +7213,21 @@
        "href": "/api/v3/work_packages/30",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/30/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/30/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.117Z",
+     "createdAt": "2026-12-06T13:45:01.921Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -6982,7 +7252,7 @@
      "startDate": "2026-12-25",
      "storyPoints": null,
      "subject": "Set up navigation concept for website.",
-     "updatedAt": "2026-12-06T09:40:14.152Z"
+     "updatedAt": "2026-12-06T13:45:01.957Z"
     },
     {
      "_links": {
@@ -7176,12 +7446,21 @@
        "href": "/api/v3/work_packages/31",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/31/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/31/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.190Z",
+     "createdAt": "2026-12-06T13:45:01.993Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -7206,7 +7485,7 @@
      "startDate": "2026-12-25",
      "storyPoints": null,
      "subject": "Internal link structure",
-     "updatedAt": "2026-12-06T09:40:14.190Z"
+     "updatedAt": "2026-12-06T13:45:01.993Z"
     },
     {
      "_links": {
@@ -7395,12 +7674,21 @@
        "href": "/api/v3/work_packages/32",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/32/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/32/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.231Z",
+     "createdAt": "2026-12-06T13:45:02.041Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -7425,7 +7713,7 @@
      "startDate": "2026-12-14",
      "storyPoints": null,
      "subject": "Develop v1.0",
-     "updatedAt": "2026-12-06T09:40:14.231Z"
+     "updatedAt": "2026-12-06T13:45:02.041Z"
     },
     {
      "_links": {
@@ -7609,12 +7897,21 @@
        "href": "/api/v3/work_packages/33",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/33/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/33/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.268Z",
+     "createdAt": "2026-12-06T13:45:02.077Z",
      "date": "2026-12-18",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -7635,7 +7932,7 @@
      "scheduleManually": false,
      "storyPoints": null,
      "subject": "Release v1.0",
-     "updatedAt": "2026-12-06T09:40:14.268Z"
+     "updatedAt": "2026-12-06T13:45:02.077Z"
     },
     {
      "_links": {
@@ -7824,12 +8121,21 @@
        "href": "/api/v3/work_packages/34",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/34/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/34/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.304Z",
+     "createdAt": "2026-12-06T13:45:02.114Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -7854,7 +8160,7 @@
      "startDate": "2026-12-21",
      "storyPoints": null,
      "subject": "Develop v1.1",
-     "updatedAt": "2026-12-06T09:40:14.304Z"
+     "updatedAt": "2026-12-06T13:45:02.114Z"
     },
     {
      "_links": {
@@ -8038,12 +8344,21 @@
        "href": "/api/v3/work_packages/35",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/35/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/35/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.338Z",
+     "createdAt": "2026-12-06T13:45:02.152Z",
      "date": "2026-12-25",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -8064,7 +8379,7 @@
      "scheduleManually": false,
      "storyPoints": null,
      "subject": "Release v1.1",
-     "updatedAt": "2026-12-06T09:40:14.338Z"
+     "updatedAt": "2026-12-06T13:45:02.152Z"
     },
     {
      "_links": {
@@ -8253,12 +8568,21 @@
        "href": "/api/v3/work_packages/36",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/36/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/36/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.373Z",
+     "createdAt": "2026-12-06T13:45:02.188Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -8283,7 +8607,7 @@
      "startDate": "2026-12-28",
      "storyPoints": null,
      "subject": "Develop v2.0",
-     "updatedAt": "2026-12-06T09:40:14.373Z"
+     "updatedAt": "2026-12-06T13:45:02.188Z"
     },
     {
      "_links": {
@@ -8467,12 +8791,21 @@
        "href": "/api/v3/work_packages/37",
        "method": "patch"
       },
+      "watch": {
+       "href": "/api/v3/work_packages/37/watchers",
+       "method": "post",
+       "payload": {
+        "user": {
+         "href": "/api/v3/users/4"
+        }
+       }
+      },
       "watchers": {
        "href": "/api/v3/work_packages/37/watchers"
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:40:14.409Z",
+     "createdAt": "2026-12-06T13:45:02.225Z",
      "date": "2027-01-01",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -8493,7 +8826,7 @@
      "scheduleManually": false,
      "storyPoints": null,
      "subject": "Release v2.0",
-     "updatedAt": "2026-12-06T09:40:14.409Z"
+     "updatedAt": "2026-12-06T13:45:02.225Z"
     },
     {
      "_links": {
@@ -8505,7 +8838,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-7b468068/work_packages",
+       "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
        "method": "post",
        "title": "Add child of Contract fixture"
       },
@@ -8546,8 +8879,8 @@
        "href": "/api/v3/work_packages/38/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/38/available_relation_candidates",
@@ -8582,7 +8915,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-7b468068/settings/custom_fields",
+       "href": "/projects/contract-1003ff3a/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -8642,7 +8975,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-7b468068"
+       "title": "contract-1003ff3a"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -8687,7 +9020,7 @@
        "title": "Task"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/38/watchers/1",
+       "href": "/api/v3/work_packages/38/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -8703,7 +9036,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:19.342Z",
+     "createdAt": "2026-12-06T13:45:58.957Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -8730,7 +9063,7 @@
      "startDate": null,
      "storyPoints": null,
      "subject": "Contract fixture",
-     "updatedAt": "2026-12-06T09:41:19.342Z"
+     "updatedAt": "2026-12-06T13:45:58.957Z"
     },
     {
      "_links": {
@@ -8742,7 +9075,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-7b468068/work_packages",
+       "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
        "method": "post",
        "title": "Add child of Contract parent"
       },
@@ -8784,8 +9117,8 @@
        "href": "/api/v3/work_packages/39/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/39/available_relation_candidates",
@@ -8827,7 +9160,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-7b468068/settings/custom_fields",
+       "href": "/projects/contract-1003ff3a/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -8887,7 +9220,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-7b468068"
+       "title": "contract-1003ff3a"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -8937,7 +9270,7 @@
        "title": "Task"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/39/watchers/1",
+       "href": "/api/v3/work_packages/39/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -8953,7 +9286,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:51.096Z",
+     "createdAt": "2026-12-06T13:46:52.250Z",
      "derivedDueDate": "2026-11-06",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -8980,7 +9313,7 @@
      "startDate": "2026-10-27",
      "storyPoints": null,
      "subject": "Contract parent",
-     "updatedAt": "2026-12-06T09:41:51.565Z"
+     "updatedAt": "2026-12-06T13:46:52.706Z"
     },
     {
      "_links": {
@@ -8992,7 +9325,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-7b468068/work_packages",
+       "href": "/api/v3/workspaces/contract-1003ff3a/work_packages",
        "method": "post",
        "title": "Add child of Contract child"
       },
@@ -9039,8 +9372,8 @@
        "href": "/api/v3/work_packages/40/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/40/available_relation_candidates",
@@ -9075,7 +9408,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-7b468068/settings/custom_fields",
+       "href": "/projects/contract-1003ff3a/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -9137,7 +9470,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-7b468068"
+       "title": "contract-1003ff3a"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -9182,7 +9515,7 @@
        "title": "Task"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/40/watchers/1",
+       "href": "/api/v3/work_packages/40/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -9198,7 +9531,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:51.524Z",
+     "createdAt": "2026-12-06T13:46:52.665Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -9225,7 +9558,7 @@
      "startDate": "2026-10-27",
      "storyPoints": null,
      "subject": "Contract child",
-     "updatedAt": "2026-12-06T09:41:51.524Z"
+     "updatedAt": "2026-12-06T13:46:52.665Z"
     },
     {
      "_links": {
@@ -9273,8 +9606,8 @@
        "href": "/api/v3/work_packages/41/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/41/available_relation_candidates",
@@ -9309,7 +9642,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-7b468068/settings/custom_fields",
+       "href": "/projects/contract-1003ff3a/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -9369,7 +9702,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-7b468068"
+       "title": "contract-1003ff3a"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -9414,7 +9747,7 @@
        "title": "Milestone"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/41/watchers/1",
+       "href": "/api/v3/work_packages/41/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -9430,7 +9763,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:51.855Z",
+     "createdAt": "2026-12-06T13:46:52.921Z",
      "date": "2026-11-06",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -9453,7 +9786,7 @@
      "spentTime": "PT0S",
      "storyPoints": null,
      "subject": "Contract milestone",
-     "updatedAt": "2026-12-06T09:41:51.855Z"
+     "updatedAt": "2026-12-06T13:46:52.921Z"
     },
     {
      "_links": {
@@ -9501,8 +9834,8 @@
        "href": "/api/v3/work_packages/42/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/42/available_relation_candidates",
@@ -9537,7 +9870,7 @@
       },
       "customActions": [],
       "customFields": {
-       "href": "/projects/contract-7b468068/settings/custom_fields",
+       "href": "/projects/contract-1003ff3a/settings/custom_fields",
        "title": "Custom fields",
        "type": "text/html"
       },
@@ -9597,7 +9930,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-7b468068"
+       "title": "contract-1003ff3a"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -9642,7 +9975,7 @@
        "title": "Milestone"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/42/watchers/1",
+       "href": "/api/v3/work_packages/42/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -9658,7 +9991,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:53.309Z",
+     "createdAt": "2026-12-06T13:46:54.203Z",
      "date": "2027-03-05",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -9681,7 +10014,7 @@
      "spentTime": "PT0S",
      "storyPoints": null,
      "subject": "Contract milestone",
-     "updatedAt": "2026-12-06T09:41:55.133Z"
+     "updatedAt": "2026-12-06T13:46:56.147Z"
     }
    ],
    "schemas": {
@@ -10748,6 +11081,10 @@
               "title": "Sprint"
              }
             ],
+            "delete": {
+             "href": "/api/v3/queries/2",
+             "method": "delete"
+            },
             "groupBy": {
              "href": null,
              "title": null
@@ -10789,9 +11126,17 @@
               "title": "ID (Ascending)"
              }
             ],
+            "star": {
+             "href": "/api/v3/queries/2/star",
+             "method": "patch"
+            },
             "update": {
              "href": "/api/v3/queries/2/form",
              "method": "post"
+            },
+            "updateImmediately": {
+             "href": "/api/v3/queries/2",
+             "method": "patch"
             },
             "updateOrderedWorkPackages": {
              "href": "/api/v3/queries/2/order",
@@ -10803,7 +11148,7 @@
             }
            },
            "_type": "Query",
-           "createdAt": "2026-12-06T09:40:10.111Z",
+           "createdAt": "2026-12-06T13:44:58.186Z",
            "filters": [
             {
              "_links": {
@@ -10845,7 +11190,7 @@
            "timestamps": [
             "PT0S"
            ],
-           "updatedAt": "2026-12-06T09:40:10.111Z"
+           "updatedAt": "2026-12-06T13:44:58.186Z"
           }
          },
          "_links": {
@@ -11610,6 +11955,10 @@
               "title": "Sprint"
              }
             ],
+            "delete": {
+             "href": "/api/v3/queries/1",
+             "method": "delete"
+            },
             "groupBy": {
              "href": null,
              "title": null
@@ -11655,9 +12004,17 @@
               "title": "Position (Ascending)"
              }
             ],
+            "star": {
+             "href": "/api/v3/queries/1/star",
+             "method": "patch"
+            },
             "update": {
              "href": "/api/v3/queries/1/form",
              "method": "post"
+            },
+            "updateImmediately": {
+             "href": "/api/v3/queries/1",
+             "method": "patch"
             },
             "updateOrderedWorkPackages": {
              "href": "/api/v3/queries/1/order",
@@ -11669,7 +12026,7 @@
             }
            },
            "_type": "Query",
-           "createdAt": "2026-12-06T09:40:10.097Z",
+           "createdAt": "2026-12-06T13:44:58.174Z",
            "filters": [
             {
              "_links": {
@@ -11738,7 +12095,7 @@
            "timestamps": [
             "PT0S"
            ],
-           "updatedAt": "2026-12-06T09:40:10.097Z"
+           "updatedAt": "2026-12-06T13:44:58.174Z"
           }
          },
          "_links": {

@@ -183,15 +183,10 @@ class _Connected:
         return self.me
 
 
-def synthetic_real_user():
-    """A person's /users/me: not recorded (see the file's "_synthetic" note)."""
-    path = FIXTURES / "users_me_real_user.synthetic.json"
-    return json.loads(path.read_text())["body"]
-
-
 async def test_check_permissions_on_the_system_user(version, tool_text):
-    """The recorded harness key is OpenProject's built-in System user (#236, #249)."""
-    me = load(version, "users_me")["body"]
+    """A key of OpenProject's built-in System user (#236): recorded with a
+    token minted for that user; the harness's own key is the admin's (#249)."""
+    me = load(version, "users_me_system")["body"]
     # Not told apart by type: the System user is a plain "User" on 15-18.
     assert me["_type"] == "User"
     assert me["login"] == ""
@@ -204,8 +199,9 @@ async def test_check_permissions_on_the_system_user(version, tool_text):
     assert f"\n⚠️ {SYSTEM_USER_NOTE}\n" in text
 
 
-async def test_check_permissions_on_a_real_user(tool_text):
-    me = synthetic_real_user()
+async def test_check_permissions_on_a_real_user(version, tool_text):
+    """An ordinary person's key: the recorded non-admin member's."""
+    me = load(version, "users_me_member")["body"]
     text = await tool_text("check_permissions", _Connected(me))
     assert f"**ID**: {me['id']}\n" in text
     assert f"**Login**: {me['login']}\n" in text
@@ -215,7 +211,7 @@ async def test_check_permissions_on_a_real_user(tool_text):
 
 
 async def test_connection_warns_about_the_system_user(version, tool_text):
-    me = load(version, "users_me")["body"]
+    me = load(version, "users_me_system")["body"]
     root = load(version, "root")["body"]
     text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
@@ -223,10 +219,12 @@ async def test_connection_warns_about_the_system_user(version, tool_text):
 
 
 async def test_connection_says_nothing_about_a_real_user(version, tool_text):
-    root = load(version, "root")["body"]
-    client = _Connected(synthetic_real_user(), root)
-    text = await tool_text("test_connection", client)
+    # The member's /users/me with the member's own API root (no coreVersion).
+    me = load(version, "users_me_member")["body"]
+    root = load(version, "root_member")["body"]
+    text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
+    assert "not reported to this API key" in text, text
     assert "System user" not in text
 
 

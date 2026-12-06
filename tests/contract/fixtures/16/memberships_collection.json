@@ -26,9 +26,9 @@
       }
      },
      "_type": "Membership",
-     "createdAt": "2026-12-06T09:41:50.634Z",
+     "createdAt": "2026-12-06T13:48:55.018Z",
      "id": 6,
-     "updatedAt": "2026-12-06T09:41:50.637Z"
+     "updatedAt": "2026-12-06T13:48:55.020Z"
     },
     {
      "_links": {
@@ -38,7 +38,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-0fed905b"
+       "title": "contract-9aa83361"
       },
       "roles": [
        {
@@ -67,9 +67,9 @@
       }
      },
      "_type": "Membership",
-     "createdAt": "2026-12-06T09:41:50.342Z",
+     "createdAt": "2026-12-06T13:48:54.634Z",
      "id": 4,
-     "updatedAt": "2026-12-06T09:41:50.481Z"
+     "updatedAt": "2026-12-06T13:48:54.825Z"
     }
    ]
   },

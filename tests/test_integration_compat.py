@@ -8,6 +8,7 @@ matrix (.github/workflows/integration.yml) or locally:
     uv run pytest tests/test_integration_compat.py -v
 """
 
+import asyncio
 import re
 import warnings
 
@@ -222,6 +223,40 @@ async def test_connection_reports_supported_version(openproject_target, op_tool)
     # The System user warning follows whoever the configured key is (#236).
     me = await get_client()._request("GET", "/users/me")
     assert (SYSTEM_USER_NOTE in result) is is_system_user(me), (me, result)
+
+
+async def test_the_harness_key_is_the_admin_and_a_system_key_is_told(
+    openproject_instance, op_tool
+):
+    """The harness mints its key for the seeded admin, not OpenProject's
+    System user (#249); a System-user key gets the warning (#236)."""
+    if openproject_instance is None:
+        pytest.skip("needs the disposable container (mints a System-user token)")
+    import openproject_container as oc
+
+    from openproject_mcp.client import OpenProjectClient
+
+    me = await get_client()._request("GET", "/users/me")
+    assert me.get("login") == oc.ADMIN_LOGIN, me
+    assert me.get("admin") is True, me
+    assert not is_system_user(me), me
+
+    api_key, token_id = await asyncio.to_thread(
+        oc.mint_system_token, openproject_instance.container
+    )
+    client = OpenProjectClient(openproject_instance.url, api_key)
+    try:
+        result = await op_tool("test_connection", client)
+        assert result.startswith("✅"), result
+        assert result.endswith(f"\n⚠️ {SYSTEM_USER_NOTE}\n"), result
+        permissions = await op_tool("check_permissions", client)
+        assert "**Login**: (empty)" in permissions, permissions
+        assert SYSTEM_USER_NOTE in permissions, permissions
+    finally:
+        await client.aclose()
+        # Only this token: sessions on older code sharing a kept container
+        # still authenticate as the System user, so never all of its tokens.
+        await asyncio.to_thread(openproject_instance.delete_api_token, token_id)
 
 
 async def test_version_visible_to_non_admin_keys(

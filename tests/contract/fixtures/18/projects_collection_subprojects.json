@@ -7,7 +7,7 @@
       "ancestors": [
        {
         "href": "/api/v3/projects/3",
-        "title": "contract-555a0cf2"
+        "title": "contract-a407d499"
        }
       ],
       "categories": {
@@ -25,12 +25,16 @@
        "href": "/api/v3/projects/5",
        "method": "delete"
       },
+      "favor": {
+       "href": "/api/v3/workspaces/5/favorite",
+       "method": "post"
+      },
       "memberships": {
        "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
       },
       "parent": {
        "href": "/api/v3/projects/3",
-       "title": "contract-555a0cf2"
+       "title": "contract-a407d499"
       },
       "projectStorages": {
        "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
@@ -40,7 +44,7 @@
       },
       "self": {
        "href": "/api/v3/projects/5",
-       "title": "contract-sub-e6542fcb (edited)"
+       "title": "contract-sub-278b66ea (edited)"
       },
       "status": {
        "href": null
@@ -66,7 +70,7 @@
      },
      "_type": "Project",
      "active": true,
-     "createdAt": "2026-12-06T09:42:11.656Z",
+     "createdAt": "2026-12-06T13:48:04.343Z",
      "description": {
       "format": "markdown",
       "html": "<p class=\"op-uc-p\">Contract <strong>project</strong></p>\n<p class=\"op-uc-p\">Second paragraph</p>",
@@ -74,15 +78,15 @@
      },
      "favorited": false,
      "id": 5,
-     "identifier": "contract-sub-e6542fcb",
-     "name": "contract-sub-e6542fcb (edited)",
+     "identifier": "contract-sub-278b66ea",
+     "name": "contract-sub-278b66ea (edited)",
      "public": true,
      "statusExplanation": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
-     "updatedAt": "2026-12-06T09:42:11.780Z"
+     "updatedAt": "2026-12-06T13:48:04.460Z"
     }
    ]
   },

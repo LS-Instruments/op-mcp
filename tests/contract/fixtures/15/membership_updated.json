@@ -6,7 +6,7 @@
      "lock": {
       "href": "/api/v3/users/6/lock",
       "method": "post",
-      "title": "Set lock on contract-b02a2edb"
+      "title": "Set lock on contract-8fdaf661"
      },
      "memberships": {
       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D",
@@ -23,23 +23,23 @@
      "updateImmediately": {
       "href": "/api/v3/users/6",
       "method": "patch",
-      "title": "Update contract-b02a2edb"
+      "title": "Update contract-8fdaf661"
      }
     },
     "_type": "User",
     "admin": false,
-    "avatar": "http://gravatar.com/avatar/93eb76e1bb1e3d9825268b06c1e2c3dc?default=404&secure=false",
-    "createdAt": "2026-12-06T09:40:46.779Z",
-    "email": "contract-b02a2edb@example.test",
+    "avatar": "http://gravatar.com/avatar/f0631ad65a6a9db9d36c2baf6af7293b?default=404&secure=false",
+    "createdAt": "2026-12-06T13:46:43.370Z",
+    "email": "contract-8fdaf661@example.test",
     "firstName": "Contract",
     "id": 6,
     "identityUrl": null,
     "language": "en",
     "lastName": "Fixture",
-    "login": "contract-b02a2edb",
+    "login": "contract-8fdaf661",
     "name": "Contract Fixture",
     "status": "active",
-    "updatedAt": "2026-12-06T09:40:46.779Z"
+    "updatedAt": "2026-12-06T13:46:43.370Z"
    },
    "project": {
     "_links": {
@@ -73,7 +73,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1b8c7e03"
+      "title": "contract-32a20c6c"
      },
      "status": {
       "href": null
@@ -99,22 +99,22 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T09:40:29.784Z",
+    "createdAt": "2026-12-06T13:45:53.663Z",
     "description": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
     "id": 3,
-    "identifier": "contract-1b8c7e03",
-    "name": "contract-1b8c7e03",
+    "identifier": "contract-32a20c6c",
+    "name": "contract-32a20c6c",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T09:40:29.860Z"
+    "updatedAt": "2026-12-06T13:45:53.791Z"
    },
    "roles": [
     {
@@ -148,7 +148,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-1b8c7e03"
+    "title": "contract-32a20c6c"
    },
    "roles": [
     {
@@ -177,9 +177,9 @@
    }
   },
   "_type": "Membership",
-  "createdAt": "2026-12-06T09:40:47.075Z",
+  "createdAt": "2026-12-06T13:46:43.986Z",
   "id": 4,
-  "updatedAt": "2026-12-06T09:40:47.126Z"
+  "updatedAt": "2026-12-06T13:46:44.161Z"
  },
  "coreVersion": "15.5.1",
  "status": 200

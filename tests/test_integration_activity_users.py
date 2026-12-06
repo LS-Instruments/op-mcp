@@ -4,14 +4,15 @@ OpenProject links an activity's user by its href alone; list_work_package_activi
 and add_work_package_comment read each distinct user's name with GET /users/{id}.
 
 - The API user's own changes carry its name (on the container, its token
-  belongs to OpenProject's System user, named "System"). OpenProject may merge
+  belongs to the admin login, #249). OpenProject may merge
   the API user's comment into its creation journal (same user, within the
   aggregation window), so the test doesn't count on two activities.
 - On the container, a second, real user comments too: the admin key sees that
-  user's name. The second user sees its own name, and the System user's as
-  OpenProject shows it to a key that can't see every user: "System" before
-  16.6.2 (GET /users/{id} answered for any user), "Unknown" from 16.6.2 on
-  (only visible users; 404 otherwise).
+  user's name. The second user sees its own name, and the admin's as
+  OpenProject shows it to a key that can't see every user: its name before
+  16.6.2 (GET /users/{id} answered for any user); from 16.6.2 on its name
+  only if the member's key may see the admin, else "Unknown" (404). Which
+  it is depends on the instance, so the test asks OpenProject.
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_activity_users.py -m integration -v
 """
@@ -22,6 +23,7 @@ import re
 
 import pytest
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.client import OpenProjectClient
 
 pytestmark = pytest.mark.integration
@@ -90,11 +92,13 @@ async def test_each_user_is_named_as_the_key_may_see_them(
 ):
     if openproject_target.source != "docker":
         pytest.skip("needs the container: it creates a user and mints its token")
+    import openproject_container as oc
+
     admin = openproject_target.client
     me = await admin._request("GET", "/users/me")
-    # The container's token is the System user's (tests/openproject_container.py
-    # mints it for the first admin, which is the System user).
-    assert not me.get("login"), me.get("login")
+    # The container's token is the admin's (tests/openproject_container.py,
+    # #249), who is not a member of the scratch project.
+    assert me.get("login") == oc.ADMIN_LOGIN, me.get("login")
     user = await asyncio.to_thread(openproject_instance.create_user_with_token)
     membership = None
     user_client = OpenProjectClient(openproject_instance.url, user["api_key"])
@@ -120,13 +124,23 @@ async def test_each_user_is_named_as_the_key_may_see_them(
         assert f"  By: {user['name']}" in _by_lines(text), text
         assert f"  By: {me['name']}" in _by_lines(text), text
 
-        # The member sees its own name; the System user only before 16.6.2.
+        # The member sees its own name, and the admin's exactly when its key may
+        # see the admin: always before 16.6.2; from 16.6.2 only if the admin is
+        # a member of a project the member can see, which depends on the
+        # instance (a kept container has other sessions' projects).
         text = await op_tool(
             "list_work_package_activities", user_client, work_package_id=work_package
         )
         version = _version(openproject_target.core_version)
         assert version is not None, openproject_target.core_version
-        hidden = me["name"] if version < (16, 6, 2) else "Unknown"
+        try:
+            await user_client._request("GET", f"/users/{me['id']}")
+            hidden = me["name"]
+        except OpenProjectAPIError as error:
+            assert error.status in (403, 404), error
+            hidden = "Unknown"
+        if version < (16, 6, 2):
+            assert hidden == me["name"], "every user is visible before 16.6.2"
         assert _by_lines(text)[-1] == f"  By: {user['name']}", text
         assert set(_by_lines(text)[:-1]) == {f"  By: {hidden}"}, text
     finally:

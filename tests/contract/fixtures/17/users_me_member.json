@@ -15,18 +15,18 @@
    }
   },
   "_type": "User",
-  "avatar": "http://gravatar.com/avatar/061670780fe5b80076bcace4b821ef67?default=404&secure=false",
-  "createdAt": "2026-12-06T09:41:22.020Z",
-  "email": "mcp-user-aff664eb@example.test",
+  "avatar": "http://gravatar.com/avatar/a812c35a9fb9b8a343b662ad9a2b73c6?default=404&secure=false",
+  "createdAt": "2026-12-06T13:46:26.134Z",
+  "email": "mcp-user-c4336fc8@example.test",
   "firstName": "MCP",
   "id": 5,
   "identityUrl": null,
   "language": "en",
   "lastName": "Test User",
-  "login": "mcp-user-aff664eb",
+  "login": "mcp-user-c4336fc8",
   "name": "MCP Test User",
   "status": "active",
-  "updatedAt": "2026-12-06T09:41:22.020Z"
+  "updatedAt": "2026-12-06T13:46:26.134Z"
  },
  "coreVersion": "17.9.10",
  "status": 200

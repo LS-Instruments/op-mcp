@@ -14,7 +14,7 @@
      },
      "self": {
       "href": "/api/v3/groups/7",
-      "title": "Contract group adf07796"
+      "title": "Contract group c79ab9a2"
      },
      "updateImmediately": {
       "href": "/api/v3/groups/7",
@@ -22,11 +22,11 @@
      }
     },
     "_type": "Group",
-    "createdAt": "2026-12-06T09:41:50.581Z",
+    "createdAt": "2026-12-06T13:46:51.807Z",
     "id": 7,
-    "name": "Contract group adf07796",
+    "name": "Contract group c79ab9a2",
     "organizationalUnit": false,
-    "updatedAt": "2026-12-06T09:41:50.581Z"
+    "updatedAt": "2026-12-06T13:46:51.807Z"
    },
    "project": {
     "_links": {
@@ -46,6 +46,10 @@
       "href": "/api/v3/projects/3",
       "method": "delete"
      },
+     "favor": {
+      "href": "/api/v3/workspaces/3/favorite",
+      "method": "post"
+     },
      "memberships": {
       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
      },
@@ -60,7 +64,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-7b468068"
+      "title": "contract-1003ff3a"
      },
      "status": {
       "href": null
@@ -86,7 +90,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T09:41:18.382Z",
+    "createdAt": "2026-12-06T13:45:58.030Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -94,15 +98,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-7b468068",
-    "name": "contract-7b468068",
+    "identifier": "contract-1003ff3a",
+    "name": "contract-1003ff3a",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T09:41:18.637Z"
+    "updatedAt": "2026-12-06T13:45:58.232Z"
    },
    "roles": [
     {
@@ -121,11 +125,11 @@
   "_links": {
    "principal": {
     "href": "/api/v3/groups/7",
-    "title": "Contract group adf07796"
+    "title": "Contract group c79ab9a2"
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-7b468068"
+    "title": "contract-1003ff3a"
    },
    "roles": [
     {
@@ -138,7 +142,7 @@
    },
    "self": {
     "href": "/api/v3/memberships/5",
-    "title": "Contract group adf07796"
+    "title": "Contract group c79ab9a2"
    },
    "update": {
     "href": "/api/v3/memberships/5/form",
@@ -150,9 +154,9 @@
    }
   },
   "_type": "Membership",
-  "createdAt": "2026-12-06T09:41:50.767Z",
+  "createdAt": "2026-12-06T13:46:51.963Z",
   "id": 5,
-  "updatedAt": "2026-12-06T09:41:50.769Z"
+  "updatedAt": "2026-12-06T13:46:51.964Z"
  },
  "coreVersion": "17.9.10",
  "status": 201

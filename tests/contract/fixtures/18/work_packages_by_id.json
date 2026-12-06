@@ -48,8 +48,8 @@
        "href": "/api/v3/work_packages/42/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/42/available_relation_candidates",
@@ -142,7 +142,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-555a0cf2"
+       "title": "contract-a407d499"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -187,7 +187,7 @@
        "title": "Milestone"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/42/watchers/1",
+       "href": "/api/v3/work_packages/42/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -203,7 +203,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:41.166Z",
+     "createdAt": "2026-12-06T13:47:31.103Z",
      "date": "2027-03-05",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -226,7 +226,7 @@
      "spentTime": "PT0S",
      "storyPoints": null,
      "subject": "Contract milestone",
-     "updatedAt": "2026-12-06T09:41:41.166Z"
+     "updatedAt": "2026-12-06T13:47:31.103Z"
     },
     {
      "_links": {
@@ -238,7 +238,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-555a0cf2/work_packages",
+       "href": "/api/v3/workspaces/contract-a407d499/work_packages",
        "method": "post",
        "title": "Add child of Contract parent"
       },
@@ -279,8 +279,8 @@
        "href": "/api/v3/work_packages/43/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/43/available_relation_candidates",
@@ -380,7 +380,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-555a0cf2"
+       "title": "contract-a407d499"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -425,7 +425,7 @@
        "title": "Task"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/43/watchers/1",
+       "href": "/api/v3/work_packages/43/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -441,7 +441,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:41.291Z",
+     "createdAt": "2026-12-06T13:47:31.244Z",
      "derivedDueDate": "2027-01-22",
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -468,7 +468,7 @@
      "startDate": "2027-01-11",
      "storyPoints": null,
      "subject": "Contract parent",
-     "updatedAt": "2026-12-06T09:41:41.441Z"
+     "updatedAt": "2026-12-06T13:47:31.408Z"
     },
     {
      "_links": {
@@ -480,7 +480,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-555a0cf2/work_packages",
+       "href": "/api/v3/workspaces/contract-a407d499/work_packages",
        "method": "post",
        "title": "Add child of Contract child"
       },
@@ -527,8 +527,8 @@
        "href": "/api/v3/work_packages/44/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/44/available_relation_candidates",
@@ -623,7 +623,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-555a0cf2"
+       "title": "contract-a407d499"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -668,7 +668,7 @@
        "title": "Task"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/44/watchers/1",
+       "href": "/api/v3/work_packages/44/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -684,7 +684,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:41.412Z",
+     "createdAt": "2026-12-06T13:47:31.375Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -711,7 +711,7 @@
      "startDate": "2027-01-11",
      "storyPoints": null,
      "subject": "Contract child",
-     "updatedAt": "2026-12-06T09:41:41.412Z"
+     "updatedAt": "2026-12-06T13:47:31.375Z"
     },
     {
      "_links": {
@@ -723,7 +723,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-555a0cf2/work_packages",
+       "href": "/api/v3/workspaces/contract-a407d499/work_packages",
        "method": "post",
        "title": "Add child of Contract successor"
       },
@@ -764,8 +764,8 @@
        "href": "/api/v3/work_packages/45/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/45/available_relation_candidates",
@@ -858,7 +858,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-555a0cf2"
+       "title": "contract-a407d499"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -903,7 +903,7 @@
        "title": "Task"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/45/watchers/1",
+       "href": "/api/v3/work_packages/45/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -919,7 +919,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:41.580Z",
+     "createdAt": "2026-12-06T13:47:31.557Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -946,7 +946,7 @@
      "startDate": "2027-01-25",
      "storyPoints": null,
      "subject": "Contract successor",
-     "updatedAt": "2026-12-06T09:41:41.696Z"
+     "updatedAt": "2026-12-06T13:47:31.676Z"
     }
    ],
    "schemas": {

@@ -35,7 +35,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/LS-Instruments/op-mcp"
+Homepage = "https://ls-instruments.github.io/op-mcp/"
 Repository = "https://github.com/LS-Instruments/op-mcp"
 Issues = "https://github.com/LS-Instruments/op-mcp/issues"
 Roadmap = "https://github.com/orgs/LS-Instruments/projects/1"

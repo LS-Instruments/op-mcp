@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml) ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
-**Supported:** OpenProject 15–18 (the last four major versions), tested against each on every change. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
+**Supported:** OpenProject 15–18 (the last four major versions), tested against each on every code change and nightly. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
 
 **Website:** [ls-instruments.github.io/op-mcp](https://ls-instruments.github.io/op-mcp/), an overview of op-mcp (the MCP server, the project-management skill and the Claude Code plugin), how it compares with OpenProject's own MCP server, and a quick start.
 

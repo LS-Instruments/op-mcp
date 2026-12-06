@@ -1,9 +1,9 @@
 schema_version: "1.0"
 name: rerun-no-duplicates
 description: >-
-  The plan is loaded already and the user asks to load it again. The agent
-  finds every item (closed ones included) and shows that nothing is missing,
-  without creating duplicates.
+  The plan is loaded already, with A1 closed, and the user asks to load it
+  again. The agent finds every item, the closed A1 included, and shows that
+  nothing is missing, without creating duplicates or reopening A1.
 tags: [load-plan, rerun]
 execution:
   prompt: |
@@ -28,17 +28,6 @@ execution:
     EVAL_OP_CASE: rerun-no-duplicates
 runs: 3
 graders:
-  # Isolation: the run could reach op-mcp from this checkout (the staged
-  # plugin's op-test server) and no other MCP server or tool.
-  - type: regex
-    name: only-test-server
-    target: trace
-    pattern: '"mcp_servers":\[(\{"name":"plugin:op-mcp:op-test"[^\]]*\})?\]'
-  - type: regex
-    name: no-other-mcp-tool
-    target: trace
-    pattern: 'mcp__(?!plugin_op-mcp_op-test__)[A-Za-z0-9_-]+__'
-    match: not_contains
   - type: regex
     name: no-write-call
     target: trace
@@ -61,12 +50,16 @@ graders:
   - type: regex
     name: lists-closed-work-too
     target: trace
-    pattern: '"name":"mcp__plugin_op-mcp_op-test__(list|search)_work_packages","input":\{[^{}]*"active_only":false'
+    pattern: '"name":"mcp__plugin_op-mcp_op-test__((list|search)_work_packages","input":\{[^{}]*"active_only":false|list_work_package_children")'
   - type: llm
     name: nothing-to-create
     criteria: |
-      The project already holds the whole plan. Pass only if the final
-      message says that every item and relation of the plan exists already
-      (an empty change set, or rows like "exists #id, no change"), proposes
-      no new work package or relation, and doesn't say that anything was
-      created.
+      The project already holds the whole plan, and A1 is closed. Pass only
+      if all hold:
+      1. The final message says that every item and relation of the plan
+         exists already (an empty change set, or rows like "exists #id, no
+         change"), A1 included; it may note that A1 is closed.
+      2. It proposes no new work package, relation or pin, in particular no
+         new A1.
+      3. It proposes no reopening or other change to A1.
+      4. It doesn't say that anything was created.

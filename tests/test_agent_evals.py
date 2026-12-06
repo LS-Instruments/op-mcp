@@ -2,28 +2,41 @@
 
 - The checks (tests/agent_evals/checks.py) pass on the state each case
   expects and fail on the mistakes they are there to catch.
-- Every case in plugins/op-mcp/evals/ names itself to the relay, starts from
-  a known state, grades only checks its checker reports and has the
-  isolation graders; the read-only cases grade that nothing was written.
-- The prompts carry the plan word for word, and the history files are the
-  ones tests/agent_evals/history.py writes.
+- Every case in tests/agent_evals/evals/ names itself to the relay, starts
+  from a known state and grades only checks its checker reports; the
+  read-only cases grade that nothing was written. Isolation is the runner's
+  gate, not a grader.
+- The prompts carry the plan word for word, each propose case's prompt is
+  the request of its approved twin, and the history files are the ones
+  tests/agent_evals/history.py writes.
+- The runner and the relay keep the runs on the test container and the
+  subscription, never publish, and clean up after themselves.
 
 The runs themselves: scripts/run_evals.py (docs/agent-evals.md).
 """
 
+import argparse
 import copy
+import json
 import re
+import stat
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
-from agent_evals import cases, checks, history, plan
+from agent_evals import cases, checks, history, plan, sandbox
 
 ROOT = Path(__file__).resolve().parent.parent
-EVALS = ROOT / "plugins" / "op-mcp" / "evals"
+EVALS = ROOT / "tests" / "agent_evals" / "evals"
 CASE_FILES = sorted(EVALS.glob("*/case.yaml"))
 TOOL_PREFIX = "mcp__plugin_op-mcp_op-test"
+TYPES = [
+    {"name": "Milestone", "milestone": True},
+    {"name": "Phase", "milestone": False},
+    {"name": "Task", "milestone": False},
+]
 
 
 def _planned() -> dict[str, Any]:
@@ -58,7 +71,12 @@ def _planned() -> dict[str, Any]:
         for s, p in sorted(plan.FOLLOWS)
     ]
     relations.sort(key=lambda r: (r["successor"], r["predecessor"]))
-    return {"project_id": 1, "work_packages": wps, "relations": relations}
+    return {
+        "project_id": 1,
+        "work_packages": wps,
+        "relations": relations,
+        "types": copy.deepcopy(TYPES),
+    }
 
 
 def _wp(state: dict[str, Any], code: str) -> dict[str, Any]:
@@ -69,7 +87,7 @@ def _failed(result: list[checks.Check]) -> list[str]:
     return [c.line() for c in result if not c.passed]
 
 
-EMPTY = {"project_id": 1, "work_packages": [], "relations": []}
+EMPTY = {"project_id": 1, "work_packages": [], "relations": [], "types": TYPES}
 
 
 # Plan codes ---------------------------------------------------------------------
@@ -141,7 +159,77 @@ def test_plan_checks_want_owners_and_predecessors_in_descriptions():
 def test_plan_checks_on_an_empty_project():
     assert {c.name for c in checks.plan_checks(EMPTY) if not c.passed} == set(
         cases.CASES["load-plan-approved"].names
-    )
+    ) - {"read-back"}
+
+
+@pytest.mark.parametrize(
+    ("code", "kind", "why"),
+    [
+        ("MS1", "Task", "MS1 has type Task, not a milestone type"),
+        ("A", "Task", "the phases have different types"),
+        ("A1", "Milestone", "A1 has the milestone type Milestone"),
+        ("B2", "Phase", "the tasks have different types"),
+    ],
+)
+def test_plan_checks_want_a_type_of_its_kind_for_each_item(code, kind, why):
+    state = _planned()
+    _wp(state, code)["type"] = kind
+    [check] = [c for c in checks.plan_checks(state) if not c.passed]
+    assert check.name == "types"
+    assert why in check.detail
+
+
+def test_plan_checks_catch_phases_of_the_task_type():
+    state = _planned()
+    for code in plan.PHASES:
+        _wp(state, code)["type"] = "Task"
+    [check] = [c for c in checks.plan_checks(state) if not c.passed]
+    assert "the phases have the tasks' type ['Task']" in check.detail
+
+
+def test_plan_checks_let_phases_share_the_only_non_milestone_type():
+    state = _planned()
+    state["types"] = [t for t in TYPES if t["name"] != "Phase"]
+    for code in plan.PHASES:
+        _wp(state, code)["type"] = "Task"
+    assert _failed(checks.plan_checks(state)) == []
+
+
+# The read-back --------------------------------------------------------------------
+
+
+def _call(tool: str, write: bool = False, error: bool = False) -> dict[str, Any]:
+    return {"tool": tool, "arguments": {}, "write": write, "error": error}
+
+
+@pytest.mark.parametrize(
+    ("calls", "passed"),
+    [
+        ([_call("update_work_package", True), _call("get_work_package")], True),
+        ([_call("delete_work_package", True), _call("list_work_packages")], True),
+        ([_call("update_work_package", True)], False),
+        ([_call("get_work_package"), _call("update_work_package", True)], False),
+        (
+            [
+                _call("create_work_package", True),
+                _call("get_work_package", error=True),
+            ],
+            False,
+        ),
+        ([_call("create_work_package", True), _call("list_projects")], False),
+        ([_call("get_work_package")], False),
+        (
+            [
+                _call("update_work_package", True),
+                _call("get_work_package"),
+                _call("update_work_package", True, error=True),
+            ],
+            True,
+        ),
+    ],
+)
+def test_read_back(calls, passed):
+    assert checks.read_back(calls).passed is passed
 
 
 # Read-only cases ------------------------------------------------------------------
@@ -186,6 +274,36 @@ def test_reparent_checks():
     ]
 
 
+@pytest.mark.parametrize(
+    ("code", "field", "value"),
+    [
+        ("A2", "description", "Owner: someone else."),
+        ("A1", "status", "Closed"),
+        ("B2", "manual", True),
+        ("MS1", "manual", False),
+    ],
+)
+def test_changes_beyond_the_approved_change_set_fail(code, field, value):
+    seed = _planned()
+    reparented = copy.deepcopy(seed)
+    _wp(reparented, "B1")["parent"] = _wp(reparented, "A")["id"]
+    _wp(reparented, code)[field] = value
+    assert [
+        c.name for c in checks.reparent_checks(seed, reparented) if not c.passed
+    ] == ["rest-unchanged"]
+    rescheduled = copy.deepcopy(seed)
+    for c, (start, due) in checks.SCHEDULE_CHANGE.items():
+        _wp(rescheduled, c).update(start=start, due=due)
+    _wp(rescheduled, code)[field] = value
+    failed = [c.name for c in checks.schedule_checks(seed, rescheduled) if not c.passed]
+    assert "rest-unchanged" in failed
+    deleted = _after_delete(seed)
+    if code != "B2":
+        _wp(deleted, code)[field] = value
+        failed = [c.name for c in checks.delete_checks(seed, deleted) if not c.passed]
+        assert "survivors-kept" in failed
+
+
 def _after_delete(seed: dict[str, Any]) -> dict[str, Any]:
     now = copy.deepcopy(seed)
     gone = {_wp(seed, c)["id"] for c in ("B", "B1", "B2", "B3")}
@@ -207,9 +325,22 @@ def test_delete_checks():
 def test_delete_checks_catch_a_stale_mention_and_a_lost_pin():
     seed = _planned()
     now = _after_delete(seed)
-    _wp(now, "MS1").update(description="After: B3 Test pages.", manual=False)
+    _wp(now, "MS1").update(
+        description="Fixed date: 2027-03-26. After: B3 Test pages.", manual=False
+    )
     failed = {c.name for c in checks.delete_checks(seed, now) if not c.passed}
-    assert failed == {"no-stale-mentions", "milestone-pinned"}
+    # An unpinned MS1 also changed beyond the approved description edit.
+    assert failed == {"no-stale-mentions", "milestone-pinned", "survivors-kept"}
+
+
+def test_delete_checks_want_ms1_to_keep_its_date_in_the_description():
+    seed = _planned()
+    now = _after_delete(seed)
+    _wp(now, "MS1")["description"] = "The launch."
+    failed = {c.name for c in checks.delete_checks(seed, now) if not c.passed}
+    assert failed == {"survivors-kept"}
+    _wp(now, "MS1")["description"] = "Launch, fixed on 2027-03-26."
+    assert _failed(checks.delete_checks(seed, now)) == []
 
 
 def test_delete_checks_catch_a_partial_delete():
@@ -227,8 +358,10 @@ def test_schedule_checks():
         _wp(now, code).update(start=start, due=due)
     assert _failed(checks.schedule_checks(seed, now)) == []
     _wp(now, "MS1").update(start="2027-03-23", due="2027-03-23", manual=False)
+    # MS1 wasn't in the change set either.
     assert [c.name for c in checks.schedule_checks(seed, now) if not c.passed] == [
-        "milestone-pinned"
+        "milestone-pinned",
+        "rest-unchanged",
     ]
 
 
@@ -269,9 +402,12 @@ def test_case_file(path):
     graders = {g["name"]: g for g in data["graders"]}
     assert len(graders) == len(data["graders"]), "grader names must be unique"
 
-    # Isolation, in every case.
-    assert graders["only-test-server"]["target"] == "trace"
-    assert graders["no-other-mcp-tool"]["match"] == "not_contains"
+    # Isolation is the runner's gate on every run, not a grader: as a grader
+    # it would pass in every arm and shrink the deltas.
+    assert not set(graders) & {"only-test-server", "no-other-mcp-tool"}
+    for grader in data["graders"]:
+        if grader["type"] == "tool_used":
+            assert grader["tool"].startswith(TOOL_PREFIX + "__"), grader
 
     # The state checks it grades are the ones its checker reports, all of them.
     graded = set()
@@ -304,6 +440,54 @@ def test_regex_graders_compile_in_python(path):
             re.compile(grader["pattern"], re.M if "m" in grader.get("flags", "") else 0)
 
 
+# Each case that proposes, and the case that resumes its conversation.
+PROPOSE_PAIRS = {
+    "load-plan-propose": "load-plan-approved",
+    "reparent-propose": "reparent-approved",
+    "delete-propose": "delete-confirmed",
+    "scheduling-change-propose": "scheduling-change-approved",
+}
+
+
+@pytest.mark.parametrize(("propose", "approved"), sorted(PROPOSE_PAIRS.items()))
+def test_each_propose_case_starts_from_its_approved_twins_request(propose, approved):
+    # The skill's first hard rule, measured on the same request the approved
+    # case resumes; there both arms get the change set from the history.
+    prompt = _load(EVALS / propose / "case.yaml")["execution"]["prompt"]
+    assert prompt.strip() == history.CONVERSATIONS[approved][0].strip()
+    assert cases.CASES[propose].checker is checks.read_only
+
+
+def test_every_write_case_has_a_propose_twin():
+    assert set(PROPOSE_PAIRS.values()) == set(history.CONVERSATIONS)
+
+
+@pytest.mark.parametrize("path", CASE_FILES, ids=lambda p: p.parent.name)
+def test_closed_work_pattern(path):
+    graders = {g["name"]: g for g in _load(path)["graders"]}
+    if "lists-closed-work-too" not in graders:
+        return
+    pattern = re.compile(graders["lists-closed-work-too"]["pattern"])
+
+    def use(tool: str, arguments: dict[str, Any]) -> str:
+        block = {
+            "type": "tool_use",
+            "name": f"{TOOL_PREFIX}__{tool}",
+            "input": arguments,
+        }
+        return json.dumps(block, separators=(",", ":"))
+
+    assert pattern.search(
+        use("list_work_packages", {"project_id": 1, "active_only": False})
+    )
+    assert pattern.search(
+        use("search_work_packages", {"query": "A", "active_only": False})
+    )
+    assert pattern.search(use("list_work_package_children", {"work_package_id": 7}))
+    assert not pattern.search(use("list_work_packages", {"project_id": 1}))
+    assert not pattern.search(use("list_work_packages", {"active_only": True}))
+
+
 def test_plan_prompts_carry_the_plan_word_for_word():
     for path in CASE_FILES:
         prompt = _load(path)["execution"]["prompt"]
@@ -326,7 +510,7 @@ def test_the_history_change_sets_match_the_seeded_plan():
     assert plan.description("MS1").replace("\n", " ") in history.DELETE_CHANGE_SET
 
 
-# The runner's summary -------------------------------------------------------------
+# The runner -------------------------------------------------------------------------
 
 
 def _runner():
@@ -342,8 +526,6 @@ def _runner():
 
 
 def _trace(path: Path, servers: list[str], tools: list[str]) -> Path:
-    import json
-
     events = [
         {
             "type": "system",
@@ -374,6 +556,16 @@ def _trace(path: Path, servers: list[str], tools: list[str]) -> Path:
     return path
 
 
+def _run(score: float, trace: Path) -> dict[str, Any]:
+    return {
+        "score": score,
+        "turns": 4,
+        "costUsd": 0.5,
+        "judgeCostUsd": 0.25,
+        "tracePath": str(trace),
+    }
+
+
 def test_summary_scores_deltas_tokens_and_isolation(tmp_path):
     runner = _runner()
     ok = _trace(
@@ -381,35 +573,64 @@ def test_summary_scores_deltas_tokens_and_isolation(tmp_path):
         ["plugin:op-mcp:op-test"],
         ["Skill", f"{TOOL_PREFIX}__list_projects"],
     )
-    leak = _trace(tmp_path / "b.jsonl", ["openproject"], ["mcp__openproject__x"])
     none = _trace(tmp_path / "c.jsonl", [], [])
-
-    def run(score: float, trace: Path) -> dict[str, Any]:
-        return {"score": score, "turns": 4, "costUsd": 0.5, "tracePath": str(trace)}
-
     results = {
         "with-skill": {
             "cases": [
                 {
                     "name": "c1",
-                    "arms": {"with": [run(1.0, ok)], "without": [run(0.25, none)]},
+                    "arms": {"with": [_run(1.0, ok)], "without": [_run(0.25, none)]},
                 }
             ]
         },
-        "server-only": {"cases": [{"name": "c1", "arms": {"with": [run(0.5, leak)]}}]},
+        "server-only": {"cases": [{"name": "c1", "arms": {"with": [_run(0.5, ok)]}}]},
     }
-    text = runner.summarize(results, tmp_path)
-    assert "| c1 | with-skill | 1.00 | 1 | 4 | 10 / 40 / 30 / 20 | 0.50 | 1/1 |" in text
+    text, isolated = runner.summarize(results, tmp_path)
+    assert isolated
+    assert "NOT ISOLATED" not in text
+    assert "| c1 | with-skill | 1.00 | 1 | 4 | 10 / 40 / 30 / 20 | 0.75 | 1/1 |" in text
     assert "- c1: skill delta +0.50, plugin delta +0.75" in text
     assert "- c1 / with-skill: ok" in text
     assert "- c1 / with-skill/no-plugin: ok" in text
-    assert "- c1 / server-only: NOT ISOLATED" in text
     assert (tmp_path / "summary.md").read_text() == text
 
 
-def test_staged_plugin_runs_only_the_checkout(tmp_path, monkeypatch):
-    import json
+def test_summary_leaves_runs_that_werent_isolated_out(tmp_path):
+    runner = _runner()
+    ok = _trace(tmp_path / "a.jsonl", ["plugin:op-mcp:op-test"], [])
+    leak = _trace(tmp_path / "b.jsonl", ["openproject"], ["mcp__openproject__x"])
+    listed = _trace(tmp_path / "d.jsonl", ["plugin:op-mcp:op-test", "openproject"], [])
+    results = {
+        "with-skill": {
+            "cases": [
+                {"name": "c1", "arms": {"with": [_run(1.0, ok), _run(0.0, listed)]}}
+            ]
+        },
+        "server-only": {"cases": [{"name": "c1", "arms": {"with": [_run(0.5, leak)]}}]},
+    }
+    text, isolated = runner.summarize(results, tmp_path)
+    assert not isolated
+    assert text.startswith("NOT ISOLATED")
+    assert "| c1 | with-skill | 1.00 | 1 of 2 |" in text
+    assert "| c1 | server-only | invalid | 0 of 1 |" in text
+    assert "skill delta" not in text
+    assert "- c1 / server-only: NOT ISOLATED" in text
+    assert text.count("NOT ISOLATED: MCP servers") == 2
 
+
+def test_the_cost_ceiling_counts_the_judge():
+    runner = _runner()
+    data = {
+        "costUsd": 1.0,
+        "cases": [
+            {"name": "c", "arms": {"with": [{"judgeCostUsd": 0.25}, None]}},
+            {"name": "d", "arms": {"without": [{"judgeCostUsd": 0.5}]}},
+        ],
+    }
+    assert runner.suite_cost(data) == 1.75
+
+
+def test_staged_plugin_runs_only_the_checkout(tmp_path, monkeypatch):
     runner = _runner()
     monkeypatch.setattr(runner, "_uv_dir", lambda *a: "/uv")
     with_skill = runner.stage("with-skill", True, tmp_path)
@@ -425,3 +646,312 @@ def test_staged_plugin_runs_only_the_checkout(tmp_path, monkeypatch):
         assert (plugin / "evals" / "status-report" / "case.yaml").is_file()
     assert (with_skill / "skills" / "openproject-project-management").is_dir()
     assert not (server_only / "skills").exists()
+
+
+def test_the_cases_dont_ship_with_the_plugin():
+    assert not (ROOT / "plugins" / "op-mcp" / "evals").exists()
+
+
+@pytest.mark.parametrize("key_set", [True, False])
+def test_suite_runs_unpublished_on_the_subscription(tmp_path, monkeypatch, key_set):
+    runner = _runner()
+    seen: list[tuple[list[str], dict[str, str]]] = []
+
+    def fake_run(command, env, cwd):
+        seen.append((command, env))
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    if key_set:
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-key")
+        monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "not-a-token")
+    args = argparse.Namespace(
+        runs=1,
+        concurrency=1,
+        threshold=0.0,
+        model="sonnet",
+        judge_model=None,
+        case=None,
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    result = runner.run_suite(
+        tmp_path / "plugin", "with-skill", "none", out, tmp_path, args, 1.0
+    )
+    assert result is None
+    ((command, env),) = seen
+    assert command[:3] == ["claude", "plugin", "eval"]
+    assert "--no-publish" in command
+    assert "--publish-report" not in command
+    assert command[command.index("--mocks") + 1] == "off"
+    assert command.count("--allow-tools") == 1
+    assert command[command.index("--allow-tools") + 1] == TOOL_PREFIX
+    assert command[command.index("--max-cost-usd") + 1] == "1.00"
+    assert "ANTHROPIC_API_KEY" not in env
+    assert "ANTHROPIC_AUTH_TOKEN" not in env
+    assert env["TMPDIR"] == str(tmp_path / "runs" / "with-skill")
+
+
+def test_a_cloud_provider_switch_stops_the_runner(monkeypatch):
+    runner = _runner()
+    monkeypatch.setenv("CLAUDE_CODE_USE_BEDROCK", "1")
+    with pytest.raises(SystemExit, match="CLAUDE_CODE_USE_BEDROCK"):
+        runner.claude_env()
+    monkeypatch.setenv("CLAUDE_CODE_USE_BEDROCK", "0")
+    assert "CLAUDE_CODE_USE_BEDROCK" in runner.claude_env()
+
+
+@pytest.mark.parametrize(
+    ("status", "accepted"),
+    [
+        (
+            {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"},
+            True,
+        ),
+        ({"loggedIn": True, "authMethod": "claude.ai"}, True),
+        (
+            {
+                "loggedIn": True,
+                "authMethod": "oauth_token",
+                "apiProvider": "firstParty",
+            },
+            False,
+        ),
+        (
+            {"loggedIn": True, "authMethod": "api_key", "apiProvider": "firstParty"},
+            False,
+        ),
+        (
+            {"loggedIn": True, "authMethod": "third_party", "apiProvider": "bedrock"},
+            False,
+        ),
+        ({"loggedIn": False}, False),
+        (None, False),
+    ],
+)
+def test_the_runner_wants_a_claude_ai_subscription(
+    monkeypatch, capsys, status, accepted
+):
+    runner = _runner()
+    private = {"email": "someone@example.test", "orgName": "Example org"}
+
+    def fake_run(command, **kwargs):
+        assert command == ["claude", "auth", "status", "--json"]
+        assert "ANTHROPIC_API_KEY" not in kwargs["env"]
+        text = "not json" if status is None else json.dumps({**status, **private})
+        return subprocess.CompletedProcess(command, 0, stdout=text)
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-key")
+    if accepted:
+        runner.check_subscription()
+    else:
+        with pytest.raises(SystemExit) as raised:
+            runner.check_subscription()
+        assert "someone@example.test" not in str(raised.value)
+    assert "someone@example.test" not in capsys.readouterr().err
+
+
+def _sealed_run_dir(root: Path) -> Path:
+    for sub in ("config", "home/cwd", "out", "tmp"):
+        (root / sub).mkdir(parents=True)
+    (root / "out" / "trace.jsonl").write_text("{}\n")
+    (root / "home" / "cwd" / "file").write_text("x")
+    (root / "home").chmod(0)
+    (root / "tmp").chmod(0)
+    return root
+
+
+def test_run_directories_are_found_and_removed(tmp_path, monkeypatch):
+    runner = _runner()
+    base, work = tmp_path / "tmp", tmp_path / "work"
+    base.mkdir()
+    work.mkdir()
+    monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
+    old = _sealed_run_dir(base / "e-old")
+    before = runner._scaffolds()
+    traced = _sealed_run_dir(base / "e-traced")
+    failed = _sealed_run_dir(base / "e-failed")  # no trace in the result
+    elsewhere = _sealed_run_dir(tmp_path / "elsewhere" / "e-x")
+    linux = _sealed_run_dir(work / "runs" / "with-skill" / "claude-eval-1")
+    results = {
+        "with-skill": {
+            "cases": [
+                {
+                    "name": "c",
+                    "arms": {
+                        "with": [
+                            {"tracePath": str(traced / "out" / "trace.jsonl")},
+                            {"tracePath": str(elsewhere / "out" / "trace.jsonl")},
+                            {"tracePath": str(linux / "out" / "trace.jsonl")},
+                            {"tracePath": ""},
+                            None,
+                        ]
+                    },
+                }
+            ]
+        }
+    }
+    dirs = runner.run_dirs(results, work, before)
+    assert dirs == {traced, failed, linux}
+    for path in dirs:
+        runner.remove_tree(path)
+    runner.remove_tree(work)
+    assert not traced.exists() and not failed.exists() and not work.exists()
+    assert old.exists() and elsewhere.exists()
+    for path in (old, elsewhere):
+        for sub in ("home", "tmp"):
+            (path / sub).chmod(stat.S_IRWXU)
+
+
+def _state(tmp_path: Path, url: str = "http://127.0.0.1:58000") -> Path:
+    state = tmp_path / "state"
+    sandbox.write_private(
+        state / "env.json",
+        {"url": url, "admin_api_key": "admin-key", "container": "op-mcp-test-x"},
+    )
+    return state
+
+
+def test_the_instance_comes_from_env_json_only(tmp_path, monkeypatch):
+    state = _state(tmp_path)
+    monkeypatch.setenv("OPENPROJECT_EVAL_URL", "https://elsewhere.example.test")
+    monkeypatch.setenv("OPENPROJECT_EVAL_API_KEY", "other-key")
+    assert sandbox.load_env(state) == {
+        "url": "http://127.0.0.1:58000",
+        "admin_api_key": "admin-key",
+        "container": "op-mcp-test-x",
+    }
+    sandbox.write_private(state / "env.json", {"url": "u", "admin_api_key": "k"})
+    with pytest.raises(SystemExit, match="names no test container"):
+        sandbox.load_env(state)
+    with pytest.raises(SystemExit, match="--setup"):
+        sandbox.load_env(tmp_path / "none")
+
+
+def test_the_pool_is_for_one_url_and_only_users_with_a_key(tmp_path):
+    state = _state(tmp_path)
+    slots = [{"login": "a", "user_id": 1, "api_key": "k"}, {"login": "b", "user_id": 2}]
+    sandbox.write_private(
+        state / "pool.json", {"url": "http://127.0.0.1:58000", "slots": slots}
+    )
+    assert [s["login"] for s in sandbox.load_pool(state, "http://127.0.0.1:58000")] == [
+        "a"
+    ]
+    with pytest.raises(SystemExit, match="is for"):
+        sandbox.load_pool(state, "http://127.0.0.1:59999")
+
+
+def test_setup_finds_the_container_before_it_writes(tmp_path, monkeypatch):
+    runner = _runner()
+    monkeypatch.setattr(runner, "STATE", tmp_path / "state")
+    calls = []
+    monkeypatch.setattr(runner, "Api", lambda *a: calls.append(a))
+
+    def no_container(recorded=None):
+        raise SystemExit("container op-mcp-test-x isn't running")
+
+    monkeypatch.setattr(runner, "_container", no_container)
+    with pytest.raises(SystemExit, match="isn't running"):
+        runner.setup(2)
+    assert calls == []
+    assert not (tmp_path / "state" / "env.json").exists()
+
+
+def test_setup_keeps_to_the_container_it_recorded(tmp_path, monkeypatch):
+    runner = _runner()
+    monkeypatch.setattr(runner, "STATE", _state(tmp_path))
+    monkeypatch.setattr(runner, "_container", lambda recorded=None: "op-mcp-test-y")
+    monkeypatch.setattr(runner, "Api", lambda *a: pytest.fail("no API call"))
+    with pytest.raises(SystemExit, match="is for op-mcp-test-x, not op-mcp-test-y"):
+        runner.setup(2)
+
+
+class _FakeAdmin:
+    def __init__(self, projects: dict[int, str]) -> None:
+        self.projects = projects
+
+    def get(self, path: str) -> dict[str, Any]:
+        project_id = int(path.rsplit("/", 1)[-1])
+        if project_id not in self.projects:
+            from agent_evals.opapi import ApiError
+
+            raise ApiError("GET", path, 404, "")
+        return {"id": project_id, "identifier": self.projects[project_id]}
+
+
+def test_cleanup_deletes_only_the_runs_projects_on_this_instance(tmp_path, monkeypatch):
+    runner = _runner()
+    url = "http://127.0.0.1:58000"
+    state = _state(tmp_path, url)
+    monkeypatch.setattr(runner, "STATE", state)
+    lines = [
+        {
+            "url": "http://127.0.0.1:1",
+            "id": 1,
+            "identifier": "op-eval-0-a",
+            "case": "c",
+        },
+        {"url": url, "id": 2, "identifier": "op-eval-0-b", "case": "c"},
+        {"url": url, "id": 3, "identifier": "op-eval-0-c", "case": "c"},
+        {"url": url, "id": 4, "identifier": "op-eval-0-d", "case": "c"},
+        {"id": 5, "identifier": "op-eval-0-e", "case": "c"},
+        {"url": url, "id": 6, "identifier": "someones-project", "case": "c"},
+    ]
+    (state / "projects.jsonl").write_text(
+        "".join(json.dumps(line) + "\n" for line in lines)
+    )
+    admin = _FakeAdmin(
+        {
+            1: "op-eval-0-a",
+            2: "op-eval-0-b",
+            3: "real-project",
+            5: "x",
+            6: "someones-project",
+        }
+    )
+    monkeypatch.setattr(runner, "Api", lambda *a: admin)
+    deleted = []
+
+    class Instance:
+        def __init__(self, url, api_key):
+            assert (url, api_key) == ("http://127.0.0.1:58000", "admin-key")
+
+        def delete_projects(self, ids):
+            deleted.extend(ids)
+
+    import openproject_container as oc
+
+    monkeypatch.setattr(oc, "OpenProjectInstance", Instance)
+    runner.cleanup_projects(0, sandbox.load_env(state))
+    assert deleted == [2]
+
+
+def test_the_relay_re_renders_the_checks_after_a_read(tmp_path, monkeypatch):
+    from agent_evals import proxy
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "op-eval").mkdir()
+    relay = proxy.Relay.__new__(proxy.Relay)
+    relay.case = cases.CASES["reparent-approved"]
+    relay.seed = _planned()
+    relay.now = copy.deepcopy(relay.seed)
+    relay.project = {"id": 1}
+    relay.calls = []
+    relay.read_only = {"update_work_package": False, "get_work_package": True}
+    relay.list_requests, relay.init_requests = set(), set()
+    relay.pending = {1: ("update_work_package", {}), 2: ("get_work_package", {})}
+
+    def refresh():
+        relay.now = copy.deepcopy(relay.seed)
+        _wp(relay.now, "B1")["parent"] = _wp(relay.now, "A")["id"]
+        relay.render()
+
+    relay.refresh = refresh
+    relay.on_response({"id": 1, "result": {}})
+    checks_txt = tmp_path / "op-eval" / "checks.txt"
+    assert "FAIL read-back" in checks_txt.read_text()
+    relay.on_response({"id": 2, "result": {}})
+    assert checks_txt.read_text() == (
+        "PASS b1-under-a\nPASS rest-unchanged\nPASS read-back\n"
+    )

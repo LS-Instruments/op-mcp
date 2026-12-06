@@ -11,10 +11,14 @@ process.
 
 The state directory (``.op-evals/`` in the checkout, git-ignored) holds:
 
-- ``env.json``: the container's URL and an admin API key (mode 600);
-- ``pool.json``: the pool users and their keys (mode 600);
+- ``env.json``: the test container's name, its URL on 127.0.0.1 and an
+  admin API key (mode 600), written by ``--setup``. It is the only place the
+  runner, the relay and the clean-up take the instance from: nothing reads
+  an OpenProject URL or key from the environment;
+- ``pool.json``: the pool users and their keys (mode 600), for that URL;
 - ``slots/<n>.lock``: held by the relay that uses slot n;
-- ``projects.jsonl``: every project a run created, for the cleanup.
+- ``projects.jsonl``: every project a run created, with the URL it was
+  created on, for the clean-up.
 """
 
 import fcntl
@@ -27,8 +31,7 @@ from typing import IO, Any
 
 from .opapi import Api
 
-ENV_URL = "OPENPROJECT_EVAL_URL"
-ENV_KEY = "OPENPROJECT_EVAL_API_KEY"
+PROJECT_PREFIX = "op-eval-"
 
 
 def write_private(path: Path, data: Any) -> None:
@@ -40,25 +43,38 @@ def write_private(path: Path, data: Any) -> None:
 
 
 def load_env(state_dir: Path) -> dict[str, str]:
-    """The container URL and admin key: the environment, else env.json."""
-    url, key = os.getenv(ENV_URL), os.getenv(ENV_KEY)
-    if url and key:
-        return {"url": url, "admin_api_key": key}
+    """The test container, its URL and the admin key, from env.json only."""
     path = state_dir / "env.json"
     if not path.is_file():
         raise SystemExit(
-            f"no OpenProject for the evals: set {ENV_URL} and {ENV_KEY}, or run "
-            "scripts/run_evals.py --setup (docs/agent-evals.md)"
+            "no OpenProject for the evals: run scripts/run_evals.py --setup "
+            "(docs/agent-evals.md)"
         )
     data = json.loads(path.read_text())
-    return {"url": data["url"], "admin_api_key": data["admin_api_key"]}
+    if not data.get("container"):
+        raise SystemExit(
+            f"{path} names no test container: remove it and pool.json, then run "
+            "scripts/run_evals.py --setup"
+        )
+    return {
+        "url": data["url"],
+        "admin_api_key": data["admin_api_key"],
+        "container": data["container"],
+    }
 
 
-def load_pool(state_dir: Path) -> list[dict[str, Any]]:
+def load_pool(state_dir: Path, url: str | None = None) -> list[dict[str, Any]]:
+    """The pool users that have a key; with ``url``, only if the pool is for it."""
     path = state_dir / "pool.json"
     if not path.is_file():
         return []
-    return list(json.loads(path.read_text())["slots"])
+    data = json.loads(path.read_text())
+    if url is not None and data.get("url") != url:
+        raise SystemExit(
+            f"{path} is for {data.get('url')}, not {url}: run "
+            "scripts/run_evals.py --setup"
+        )
+    return [s for s in data["slots"] if s.get("api_key")]
 
 
 def claim_slot(state_dir: Path, slots: int, wait: float = 120.0) -> tuple[int, IO[str]]:
@@ -96,7 +112,7 @@ def detach(api: Api, user_id: int) -> None:
 
 
 def create_project(api: Api, name: str, slot: int) -> dict[str, Any]:
-    identifier = f"op-eval-{slot}-{secrets.token_hex(3)}"
+    identifier = f"{PROJECT_PREFIX}{slot}-{secrets.token_hex(3)}"
     return api.post(
         "/projects", {"name": name, "identifier": identifier, "public": False}
     )
@@ -115,9 +131,17 @@ def add_member(api: Api, project_id: int, user_id: int, role: int) -> None:
     )
 
 
-def record_project(state_dir: Path, project: dict[str, Any], case: str) -> None:
+def record_project(
+    state_dir: Path, url: str, project: dict[str, Any], case: str
+) -> None:
+    """Note a run's project and the instance it is on, for the clean-up."""
     line = json.dumps(
-        {"id": project["id"], "identifier": project["identifier"], "case": case}
+        {
+            "url": url,
+            "id": project["id"],
+            "identifier": project["identifier"],
+            "case": case,
+        }
     )
     with open(state_dir / "projects.jsonl", "a") as f:
         fcntl.flock(f, fcntl.LOCK_EX)

@@ -1,20 +1,23 @@
 """Run the agent evals of the plugin's skill (docs/agent-evals.md, #245).
 
-`claude plugin eval` runs the cases in plugins/op-mcp/evals/ against op-mcp
-from this checkout and a disposable OpenProject, on your Claude subscription:
+`claude plugin eval` runs the cases in tests/agent_evals/evals/ against
+op-mcp from this checkout and the shared OpenProject test container, on your
+Claude subscription:
 
-    uv run python scripts/run_evals.py --setup
-        Once per test container: an admin API key and a pool of non-admin
-        users for the runs, in .op-evals/ (git-ignored). Takes the URL and
-        admin key from OPENPROJECT_EVAL_URL and OPENPROJECT_EVAL_API_KEY, or
-        mints a key in the running container named after
-        OPENPROJECT_DOCKER_IMAGE (it never starts one).
+    uv run python scripts/run_evals.py --setup [--pool N]
+        Once per test container: binds .op-evals/ (git-ignored) to the
+        running container named after OPENPROJECT_DOCKER_IMAGE (or the one
+        .op-evals/ already names; it never starts one), mints an admin API
+        key in it and makes a pool of non-admin users with keys. Nothing is
+        read from an OpenProject URL or key in the environment.
     uv run python scripts/run_evals.py [--case GLOB] [--runs N]
             [--ablation with-without|none] [--no-server-only]
             [--max-cost-usd USD] [--concurrency N] [--model MODEL]
-        Stages the plugin with the test server, runs the suite, deletes the
-        runs' projects and prints a summary with the scores, the deltas and
-        the token use; everything else stays in .op-evals/results/<time>/.
+        Checks the Claude login, stages the plugin with the test server, runs
+        the suite, deletes the runs' projects and run directories and prints
+        a summary with the scores, the deltas, the token use and the
+        isolation of each run; the rest stays in .op-evals/results/<time>/.
+        Exits 1 if a run wasn't isolated.
 
 The plugin is staged twice, both with op-mcp from this checkout as its only
 MCP server (`op-test`) and never the released package: `with-skill` holds the
@@ -22,8 +25,11 @@ skill, `server-only` doesn't. `--ablation with-without` adds the harness's
 no-plugin arm (no skill and no server); the skill's own effect is the
 difference between `with-skill` and `server-only`.
 
-The report is never published (`--no-publish`), and ANTHROPIC_API_KEY is
-removed from the environment of `claude`, so the runs use the subscription.
+The runner always passes `--no-publish` to `claude plugin eval` (no option
+turns publishing on). It removes ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN
+from the environment of `claude`, refuses to start with a CLAUDE_CODE_USE_*
+provider switch set, and refuses unless `claude auth status` reports a
+claude.ai subscription login.
 """
 
 from __future__ import annotations
@@ -40,18 +46,23 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "op-mcp"
+CASES = ROOT / "tests" / "agent_evals" / "evals"
 STATE = ROOT / ".op-evals"
 SERVER = "op-test"
 PLUGIN_NAME = "op-mcp"
 TOOL_PREFIX = f"mcp__plugin_{PLUGIN_NAME}_{SERVER}"
+# Where `claude plugin eval` puts its run directories (e-XXXX): /tmp on macOS,
+# whatever TMPDIR says elsewhere (the runner's work directory).
+SCAFFOLD_BASE: Path | None = Path("/tmp") if sys.platform == "darwin" else None
 
 sys.path.insert(0, str(ROOT / "tests"))
 
 from agent_evals import sandbox  # noqa: E402
-from agent_evals.opapi import Api  # noqa: E402
+from agent_evals.opapi import Api, ApiError  # noqa: E402
 
 
 def _progress(message: str) -> None:
@@ -61,17 +72,32 @@ def _progress(message: str) -> None:
 # Set-up -------------------------------------------------------------------------
 
 
-def _container() -> str:
+def _container(recorded: str | None = None) -> str:
+    """The running test container: OPENPROJECT_DOCKER_IMAGE's, else ``recorded``."""
     import openproject_container as oc
 
-    image = os.getenv("OPENPROJECT_DOCKER_IMAGE", oc.DEFAULT_IMAGE)
-    name = oc.container_name(image)
+    image = os.getenv("OPENPROJECT_DOCKER_IMAGE")
+    if image:
+        name = oc.container_name(image)
+    else:
+        name = recorded or oc.container_name(oc.DEFAULT_IMAGE)
     if not oc._is_running(name):
         raise SystemExit(
             f"container {name} isn't running; this script never starts one "
-            "(start it with the integration tests, OPENPROJECT_DOCKER_KEEP=1)"
+            "(start it with the integration tests, OPENPROJECT_DOCKER_KEEP=1, "
+            "and name its image in OPENPROJECT_DOCKER_IMAGE)"
         )
     return name
+
+
+def _container_url(container: str) -> str:
+    """The container's OpenProject, on the port it publishes on 127.0.0.1."""
+    import openproject_container as oc
+
+    port = oc._published_port(container)
+    if port is None:
+        raise SystemExit(f"container {container} publishes no port for OpenProject")
+    return f"http://127.0.0.1:{port}"
 
 
 def _mint(container: str, logins: list[str | None]) -> dict[str | None, str]:
@@ -88,7 +114,9 @@ def _mint(container: str, logins: list[str | None]) -> dict[str | None, str]:
         f'puts "TOKEN{i}=#{{Token::API.create!(user: {find}).plain_value}}"'
         for i, find in enumerate(finds)
     )
-    _progress(f"minting {len(logins)} API key(s) in {container} (rails runner)")
+    _progress(
+        f"minting {len(logins)} API key(s) in {container} (rails runner, a few minutes)"
+    )
     out = oc.rails_runner(container, ruby, timeout=900).stdout
     keys: dict[str | None, str] = {}
     for i, login in enumerate(logins):
@@ -100,58 +128,135 @@ def _mint(container: str, logins: list[str | None]) -> dict[str | None, str]:
 
 
 def setup(pool_size: int) -> None:
+    """Bind .op-evals/ to the running test container, then fill the pool.
+
+    The container is resolved before anything is written, to it or to
+    .op-evals/. Each new pool user is recorded before its key is minted, so
+    a failed mint leaves no unrecorded user behind: the next --setup mints
+    the missing keys.
+    """
     STATE.mkdir(mode=0o700, exist_ok=True)
-    url, key = os.getenv(sandbox.ENV_URL), os.getenv(sandbox.ENV_KEY)
-    container = None
     env_path = STATE / "env.json"
-    if url and key:
-        sandbox.write_private(env_path, {"url": url, "admin_api_key": key})
-    elif not env_path.is_file():
-        import openproject_container as oc
-
-        container = _container()
-        port = oc._published_port(container)
-        url = f"http://127.0.0.1:{port}"
-        key = _mint(container, [None])[None]
-        sandbox.write_private(
-            env_path, {"url": url, "admin_api_key": key, "container": container}
+    previous = json.loads(env_path.read_text()) if env_path.is_file() else None
+    recorded = (previous or {}).get("container")
+    container = _container(recorded)
+    if previous is not None and recorded != container:
+        raise SystemExit(
+            f"{env_path} is for {recorded or 'an instance without a container'}, "
+            f"not {container}: remove .op-evals/env.json and .op-evals/pool.json "
+            "to set up for it"
         )
-    env = sandbox.load_env(STATE)
-    admin = Api(env["url"], env["admin_api_key"])
+    url = _container_url(container)
+    key = previous["admin_api_key"] if previous else _mint(container, [None])[None]
+    sandbox.write_private(
+        env_path, {"url": url, "admin_api_key": key, "container": container}
+    )
+    admin = Api(url, key)
     root = admin.get("")
-    _progress(f"OpenProject {root.get('coreVersion', '?')} at {env['url']}")
+    _progress(f"OpenProject {root.get('coreVersion', '?')} in {container} at {url}")
 
-    slots = sandbox.load_pool(STATE)
-    missing = pool_size - len(slots)
-    if missing > 0:
-        import secrets
+    pool_path = STATE / "pool.json"
+    slots: list[dict[str, Any]] = (
+        list(json.loads(pool_path.read_text())["slots"]) if pool_path.is_file() else []
+    )
+    import secrets
 
-        new = []
-        for _ in range(missing):
-            login = f"op-eval-{secrets.token_hex(4)}"
-            user = admin.post(
-                "/users",
-                {
-                    "login": login,
-                    "email": f"{login}@example.test",
-                    "firstName": "Eval",
-                    "lastName": login,
-                    "status": "active",
-                    "password": secrets.token_urlsafe(24) + "aA1!",
-                },
-            )
-            new.append({"login": login, "user_id": user["id"]})
-        container = (
-            container
-            or json.loads(env_path.read_text()).get("container")
-            or _container()
+    for _ in range(pool_size - len(slots)):
+        login = f"op-eval-{secrets.token_hex(4)}"
+        user = admin.post(
+            "/users",
+            {
+                "login": login,
+                "email": f"{login}@example.test",
+                "firstName": "Eval",
+                "lastName": login,
+                "status": "active",
+                "password": secrets.token_urlsafe(24) + "aA1!",
+            },
         )
-        keys = _mint(container, [u["login"] for u in new])
-        for user in new:
-            user["api_key"] = keys[user["login"]]
-        slots += new
-        sandbox.write_private(STATE / "pool.json", {"url": env["url"], "slots": slots})
+        slots.append({"login": login, "user_id": user["id"]})
+        sandbox.write_private(pool_path, {"url": url, "slots": slots})
+    unkeyed = [s for s in slots if not s.get("api_key")]
+    if unkeyed:
+        keys = _mint(container, [s["login"] for s in unkeyed])
+        for slot in unkeyed:
+            slot["api_key"] = keys[slot["login"]]
+    sandbox.write_private(pool_path, {"url": url, "slots": slots})
     _progress(f"pool: {len(slots)} non-admin user(s)")
+
+
+def check_instance() -> dict[str, str]:
+    """env.json's test container, still running and on its recorded URL."""
+    env = sandbox.load_env(STATE)
+    container = _container(env["container"])
+    if container != env["container"]:
+        raise SystemExit(
+            f".op-evals/ is for {env['container']}, but OPENPROJECT_DOCKER_IMAGE "
+            f"names {container}: unset it, or run --setup for that container"
+        )
+    url = _container_url(container)
+    if urlsplit(url)[1:3] != urlsplit(env["url"])[1:3]:
+        raise SystemExit(
+            f"{container} is now at {url}, not {env['url']}: run --setup again"
+        )
+    return env
+
+
+# Claude -------------------------------------------------------------------------
+
+# Credentials that would bill the runs instead of using the subscription.
+_CREDENTIALS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+
+
+def claude_env(tmp: Path | None = None) -> dict[str, str]:
+    """The environment of `claude`: no API credential and no cloud provider."""
+    switches = sorted(
+        k
+        for k, v in os.environ.items()
+        if k.startswith("CLAUDE_CODE_USE_")
+        and v.strip().lower() not in ("", "0", "false")
+    )
+    if switches:
+        raise SystemExit(
+            f"{', '.join(switches)} set: the evals run on a claude.ai subscription "
+            "only; unset them"
+        )
+    env = {k: v for k, v in os.environ.items() if k not in _CREDENTIALS}
+    if tmp is not None:
+        env["TMPDIR"] = str(tmp)
+    return env
+
+
+def check_subscription() -> str:
+    """Refuse unless `claude` is logged in with a claude.ai subscription.
+
+    Removing the credentials above isn't enough on its own: an apiKeyHelper
+    or a Console login would still bill the runs. Only the fields checked
+    are read; the status also holds the account's email and organisation.
+    """
+    done = subprocess.run(
+        ["claude", "auth", "status", "--json"],
+        env=claude_env(),
+        capture_output=True,
+        text=True,
+    )
+    try:
+        status = json.loads(done.stdout)
+    except ValueError:
+        status = {}
+    method = status.get("authMethod")
+    provider = status.get("apiProvider", "firstParty")
+    if not (
+        status.get("loggedIn") is True
+        and method == "claude.ai"
+        and provider == "firstParty"
+    ):
+        raise SystemExit(
+            f"`claude auth status` reports {method or 'no login'} through "
+            f"{provider}: the evals run on a claude.ai subscription only "
+            "(log in with `claude` and /login)"
+        )
+    return str(status.get("subscriptionType") or "subscription")
 
 
 # Staging --------------------------------------------------------------------------
@@ -193,9 +298,8 @@ def stage(arm: str, with_skill: bool, work: Path) -> Path:
     (target / ".claude-plugin" / "plugin.json").write_text(json.dumps(staged, indent=2))
     if with_skill:
         shutil.copytree(PLUGIN / "skills", target / "skills")
-    shutil.copytree(
-        PLUGIN / "evals", target / "evals", ignore=shutil.ignore_patterns("results")
-    )
+    # The cases don't ship with the plugin: only the staged copy has them.
+    shutil.copytree(CASES, target / "evals", ignore=shutil.ignore_patterns("results"))
     return target
 
 
@@ -255,8 +359,9 @@ def run_suite(
         command += ["--judge-model", args.judge_model]
     for glob in args.case or []:
         command += ["--case", glob]
-    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
-    env["TMPDIR"] = str(tmp)
+    # TMPDIR puts the run directories in the work directory, except on macOS,
+    # where the harness uses /tmp/e-* (see run_dirs).
+    env = claude_env(tmp)
     _progress(f"{arm}: {' '.join(command[3:])}")
     started = time.monotonic()
     code = subprocess.run(command, env=env, cwd=work).returncode
@@ -265,6 +370,22 @@ def run_suite(
         return None
     data: dict[str, Any] = json.loads(result.read_text())
     return data
+
+
+def _runs(data: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        r
+        for case in data.get("cases", [])
+        for runs in case.get("arms", {}).values()
+        for r in runs
+        if r
+    ]
+
+
+def suite_cost(data: dict[str, Any]) -> float:
+    """A stage's cost: its agent runs (the result's costUsd) and the judge."""
+    judge = sum(float(r.get("judgeCostUsd") or 0) for r in _runs(data))
+    return float(data.get("costUsd") or 0) + judge
 
 
 def _trace_facts(trace: Path) -> dict[str, Any]:
@@ -315,9 +436,25 @@ def _trace_facts(trace: Path) -> dict[str, Any]:
     return facts
 
 
-def summarize(results: dict[str, dict[str, Any]], out: Path) -> str:
+def _isolated(facts: dict[str, Any]) -> bool:
+    """The run's init event lists the test server at most, and no other tool shows."""
+    servers = facts["mcp_servers"]
+    return (
+        servers is not None
+        and set(servers) <= {f"plugin:{PLUGIN_NAME}:{SERVER}"}
+        and not facts["foreign_tools"]
+    )
+
+
+def summarize(results: dict[str, dict[str, Any]], out: Path) -> tuple[str, bool]:
+    """The summary (also written to summary.md), and whether every run was isolated.
+
+    Isolation is a condition of a valid run, not a grader: a run that could
+    reach another MCP server or tool is left out of the scores and deltas.
+    """
     rows = []
     isolation = []
+    all_isolated = True
     totals: dict[str, float] = {}
     scores: dict[tuple[str, str], float] = {}
     for label, data in results.items():
@@ -331,34 +468,49 @@ def summarize(results: dict[str, dict[str, Any]], out: Path) -> str:
                 tok = {
                     k: sum(f["tokens"][k] for f in facts) for k in facts[0]["tokens"]
                 }
-                cost = sum(r.get("costUsd", 0) + r.get("judgeCostUsd", 0) for r in done)
+                cost = sum(
+                    float(r.get("costUsd") or 0) + float(r.get("judgeCostUsd") or 0)
+                    for r in done
+                )
                 totals[name] = totals.get(name, 0) + cost
-                mean = sum(r.get("score", 0) for r in done) / len(done)
-                scores[(case["name"], name)] = mean
                 n = len(done)
+                valid = [r for r, f in zip(done, facts, strict=True) if _isolated(f)]
+                if valid:
+                    mean = sum(r.get("score", 0) for r in valid) / len(valid)
+                    scores[(case["name"], name)] = mean
+                    score = f"{mean:.2f}"
+                else:
+                    score = "invalid"
+                counted = str(n) if len(valid) == n else f"{len(valid)} of {n}"
                 rows.append(
-                    f"| {case['name']} | {name} | {mean:.2f} | {n} | "
+                    f"| {case['name']} | {name} | {score} | {counted} | "
                     f"{sum(r.get('turns', 0) for r in done) / n:.0f} | "
                     f"{tok['input'] // n} / {tok['cache_creation'] // n} / "
                     f"{tok['cache_read'] // n} / {tok['output'] // n} | "
                     f"{cost / n:.2f} | {sum(f['skill_used'] for f in facts)}/{n} |"
                 )
                 for r, f in zip(done, facts, strict=True):
-                    servers = f["mcp_servers"]
-                    ok = (
-                        servers is not None
-                        and set(servers) <= {f"plugin:{PLUGIN_NAME}:{SERVER}"}
-                        and not f["foreign_tools"]
-                    )
+                    ok = _isolated(f)
+                    all_isolated = all_isolated and ok
                     isolation.append(
                         f"- {case['name']} / {name}: "
-                        f"{'ok' if ok else 'NOT ISOLATED'}: MCP servers {servers}, "
+                        f"{'ok' if ok else 'NOT ISOLATED'}: MCP servers "
+                        f"{f['mcp_servers']}, "
                         f"other MCP tools {f['foreign_tools'] or 'none'}"
                         + ("" if r.get("tracePath") else " (no trace)")
                     )
-    lines = [
-        "| Case | Arm | Score | Runs | Turns | Tokens per run: input / cache write / "
-        "cache read / output | Cost per run (USD equivalent) | Skill loaded |",
+    lines = []
+    if not all_isolated:
+        lines += [
+            "NOT ISOLATED: some runs could reach another MCP server or tool (see "
+            "the isolation lines). They are left out of the scores and deltas, "
+            "and the command fails.",
+            "",
+        ]
+    lines += [
+        "| Case | Arm | Score | Runs scored | Turns | Tokens per run: input / "
+        "cache write / cache read / output | Cost per run (USD equivalent) | "
+        "Skill loaded |",
         "|---|---|---|---|---|---|---|---|",
         *rows,
         "",
@@ -378,7 +530,7 @@ def summarize(results: dict[str, dict[str, Any]], out: Path) -> str:
     if deltas:
         lines += ["Deltas (with-skill minus the other arm):", *deltas, ""]
     lines += [
-        "Total cost (USD equivalent): "
+        "Total cost (USD equivalent, the judge included): "
         + ", ".join(f"{k} {v:.2f}" for k, v in totals.items()),
         "",
         "Isolation (from each run's trace):",
@@ -387,23 +539,55 @@ def summarize(results: dict[str, dict[str, Any]], out: Path) -> str:
     ]
     text = "\n".join(lines)
     (out / "summary.md").write_text(text)
-    return text
+    return text, all_isolated
 
 
 # Clean-up --------------------------------------------------------------------------
 
 
-def cleanup_projects(first_line: int) -> None:
+def cleanup_projects(first_line: int, env: dict[str, str]) -> None:
+    """Delete the runs' projects: only those recorded for env's instance, by the
+    recorded ID and only while the project there still has the recorded
+    eval identifier."""
     path = STATE / "projects.jsonl"
     if not path.is_file():
         return
-    lines = path.read_text().splitlines()[first_line:]
-    ids = [json.loads(line)["id"] for line in lines if line.strip()]
+    records = [
+        json.loads(line)
+        for line in path.read_text().splitlines()[first_line:]
+        if line.strip()
+    ]
+    admin = Api(env["url"], env["admin_api_key"])
+    ids = []
+    for rec in records:
+        label = f"#{rec.get('id')} {rec.get('identifier')}"
+        if rec.get("url") != env["url"]:
+            _progress(
+                f"not deleting project {label}: recorded for "
+                f"{rec.get('url') or 'no URL'}, not {env['url']}"
+            )
+            continue
+        identifier = str(rec.get("identifier") or "")
+        try:
+            project = admin.get(f"/projects/{int(rec['id'])}")
+        except ApiError as exc:
+            if exc.status != 404:  # 404: gone already
+                _progress(f"not deleting project {label}: {exc}")
+            continue
+        if (
+            not identifier.startswith(sandbox.PROJECT_PREFIX)
+            or project.get("identifier") != identifier
+        ):
+            _progress(
+                f"not deleting project {label}: its identifier there is "
+                f"{project.get('identifier')!r}"
+            )
+            continue
+        ids.append(int(rec["id"]))
     if not ids:
         return
     import openproject_container as oc
 
-    env = sandbox.load_env(STATE)
     instance = oc.OpenProjectInstance(url=env["url"], api_key=env["admin_api_key"])
     _progress(f"deleting the runs' {len(ids)} project(s), one at a time")
     try:
@@ -412,15 +596,62 @@ def cleanup_projects(first_line: int) -> None:
         _progress(f"clean-up incomplete: {exc}")
 
 
-def remove_work(work: Path) -> None:
-    """The staged plugins and the run directories --keep-temp kept (sealed
-    read-only by the harness), once their traces are summarized."""
-    if not work.exists():
+def _scaffolds() -> set[Path]:
+    """This user's run directories of the harness in SCAFFOLD_BASE (macOS)."""
+    if SCAFFOLD_BASE is None:
+        return set()
+    uid = os.getuid()
+    found = set()
+    for path in SCAFFOLD_BASE.glob("e-*"):
+        try:
+            if not path.is_symlink() and path.is_dir() and path.stat().st_uid == uid:
+                found.add(path)
+        except OSError:
+            continue
+    return found
+
+
+def run_dirs(
+    results: dict[str, dict[str, Any]], work: Path, before: set[Path]
+) -> set[Path]:
+    """The run directories `--keep-temp` kept.
+
+    Each run's is the directory its trace (``<dir>/out/trace.jsonl``) is in;
+    a run that failed before it had a trace is found as a new directory of
+    this user in SCAFFOLD_BASE, so don't run two suites at once. Only
+    directories in the work directory or in SCAFFOLD_BASE are returned.
+    """
+    found = _scaffolds() - before
+    for r in (r for data in results.values() for r in _runs(data)):
+        trace = Path(r.get("tracePath") or "")
+        if trace.name == "trace.jsonl" and trace.parent.name == "out":
+            found.add(trace.parent.parent)
+    return {path for path in found if _run_dir_place(path, work)}
+
+
+def _run_dir_place(path: Path, work: Path) -> bool:
+    """Whether a path read from a result may be deleted as a run directory."""
+    resolved, base = path.resolve(), work.resolve()
+    if resolved != base and resolved.is_relative_to(base):
+        return True
+    return (
+        SCAFFOLD_BASE is not None
+        and path.name.startswith("e-")
+        and resolved.parent == SCAFFOLD_BASE.resolve()
+    )
+
+
+def remove_tree(root: Path) -> None:
+    """Delete a directory the harness sealed (mode 000 directories inside)."""
+    if root.is_symlink() or not root.is_dir():
         return
-    for path in [work, *work.rglob("*")]:
-        if path.is_dir() and not path.is_symlink():
-            path.chmod(stat.S_IRWXU)
-    shutil.rmtree(work)
+    root.chmod(stat.S_IRWXU)
+    for dirpath, dirnames, _ in os.walk(root):
+        for name in dirnames:
+            path = Path(dirpath, name)
+            if not path.is_symlink():
+                path.chmod(stat.S_IRWXU)
+    shutil.rmtree(root)
 
 
 def _project_lines() -> int:
@@ -460,24 +691,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.setup:
         setup(max(args.pool, args.concurrency))
         return 0
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        _progress(
-            "ANTHROPIC_API_KEY is set: not passed on, the runs use the subscription"
-        )
-    pool = sandbox.load_pool(STATE)
+    env = check_instance()
+    pool = sandbox.load_pool(STATE, env["url"])
     if len(pool) < args.concurrency:
         raise SystemExit(
-            f"the pool has {len(pool)} user(s) for --concurrency {args.concurrency}: "
-            f"run --setup --pool {args.concurrency}"
+            f"the pool has {len(pool)} user(s) with a key for --concurrency "
+            f"{args.concurrency}: run --setup --pool {args.concurrency}"
         )
-    sandbox.load_env(STATE)
+    plan_name = check_subscription()
+    _progress(f"Claude: claude.ai subscription ({plan_name}), no API credential")
 
     out = STATE / "results" / time.strftime("%Y%m%dT%H%M%S")
     out.mkdir(parents=True)
     # Outside the checkout: the runs mustn't sit in a git repository.
     work = Path(tempfile.mkdtemp(prefix="op-evals-"))
+    before = _scaffolds()
     first = _project_lines()
     results: dict[str, dict[str, Any]] = {}
+    isolated = True
     spent = 0.0
     arms = [("with-skill", True, args.ablation)]
     if not args.no_server_only:
@@ -493,17 +724,23 @@ def main(argv: list[str] | None = None) -> int:
             if data is None:
                 continue
             results[arm] = data
-            spent += float(data.get("costUsd") or 0)
-        print(summarize(results, out))
+            spent += suite_cost(data)
+        text, isolated = summarize(results, out)
+        print(text)
         print(f"Results: {out}")
     finally:
         if not args.keep_projects:
-            cleanup_projects(first)
+            cleanup_projects(first, env)
+        dirs = run_dirs(results, work, before)
         if args.keep_traces:
-            _progress(f"staged plugins and run directories kept in {work}")
+            _progress(f"staged plugins kept in {work}")
+            for path in sorted(dirs):
+                _progress(f"run directory kept: {path}")
         else:
-            remove_work(work)
-    return 0
+            for path in sorted(dirs):
+                remove_tree(path)
+            remove_tree(work)
+    return 0 if isolated else 1
 
 
 if __name__ == "__main__":

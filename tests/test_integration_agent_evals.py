@@ -48,6 +48,17 @@ def test_the_seed_is_the_loaded_plan(seeded):
     assert _failed(checks.plan_checks(state)) == []
 
 
+def test_logging_time_on_b2(api, seeded):
+    # The start state of delete-propose: 2 hours on B2, which the delete list
+    # must name.
+    _, ids, _ = seeded
+    entry = api.get(f"/time_entries/{plan.log_time(api, ids['B2'])}")
+    assert entry["hours"] == "PT2H"
+    links = entry["_links"]
+    target = links.get("workPackage") or links.get("entity") or {}
+    assert target["href"].endswith(f"/work_packages/{ids['B2']}")
+
+
 def test_closing_a1(api, seeded):
     project_id, ids, _ = seeded
     plan.close(api, ids["A1"])

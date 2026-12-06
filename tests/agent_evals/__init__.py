@@ -1,6 +1,7 @@
 """The harness of the agent evals (docs/agent-evals.md, #245).
 
-``claude plugin eval`` runs the cases in ``plugins/op-mcp/evals/``; this
+``claude plugin eval`` runs the cases in ``evals/`` here, which the runner
+copies into the plugin it stages (they don't ship with the plugin); this
 package gives each run its own OpenProject sandbox and checks what is in it
 afterwards, without a model:
 

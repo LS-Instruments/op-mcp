@@ -7,9 +7,9 @@ The staged plugin (scripts/run_evals.py) starts this as its only MCP server,
    start state (``EVAL_OP_CASE``, set in the case's ``case.yaml``);
 2. starts ``uv run --directory <repo> op-mcp`` with that user's key, and
    passes the MCP messages through unchanged;
-3. after every call of a tool that writes, and before the agent sees its
-   answer, reads the project back with the admin key and writes into the run
-   directory (the current directory):
+3. after every tool call, and before the agent sees its answer, writes into
+   the run directory (the current directory); after a call of a tool that
+   writes, it first reads the project back with the admin key:
 
    - ``op-eval/run.json``: the project, the pool slot, the server command and
      the version op-mcp reported;
@@ -17,10 +17,12 @@ The staged plugin (scripts/run_evals.py) starts this as its only MCP server,
      the latest one;
    - ``op-eval/calls.jsonl``: every tool call, its arguments, whether it
      writes and whether it failed;
-   - ``op-eval/checks.txt``: the case's checks on the latest state.
+   - ``op-eval/checks.txt``: the case's checks on the latest state and the
+     calls so far (whether the agent read its writes back, say).
 
 So the files hold the final state as soon as the agent's last write
-returns, and the graders read them after the run. Nothing here talks to the
+returns, and the checks the calls after it, and the graders read them after
+the run. Nothing here talks to the
 model or to any other MCP server.
 
 Run as ``python -m agent_evals.proxy --state-dir ... --repo ... --uv ...``
@@ -78,6 +80,7 @@ class Relay:
         self.read_only: dict[str, bool] = {}
         self.calls: list[dict[str, Any]] = []
         self.seed: dict[str, Any] | None = None
+        self.now: dict[str, Any] | None = None
         self.project: dict[str, Any] | None = None
         self.run_info: dict[str, Any] = {"case": self.case_name}
         OUT.mkdir(exist_ok=True)
@@ -85,7 +88,7 @@ class Relay:
     # Set-up --------------------------------------------------------------
 
     def claim(self) -> dict[str, Any]:
-        pool = sandbox.load_pool(self.state_dir)
+        pool = sandbox.load_pool(self.state_dir, self.url)
         if not pool:
             raise SystemExit(
                 "agent_evals.proxy: no pool users; run scripts/run_evals.py --setup"
@@ -101,7 +104,7 @@ class Relay:
             project = sandbox.create_project(
                 self.admin, plan.PROJECT_NAME, self.run_info["slot"]
             )
-            sandbox.record_project(self.state_dir, project, self.case_name)
+            sandbox.record_project(self.state_dir, self.url, project, self.case_name)
             self.project = project
             sandbox.add_member(
                 self.admin, project["id"], user["user_id"], sandbox.role_id(self.admin)
@@ -125,17 +128,25 @@ class Relay:
     # State ----------------------------------------------------------------
 
     def refresh(self) -> None:
+        """Read the project back, then re-render the checks."""
         if self.seed is None or self.project is None:
             return
         try:
-            now = snapshot.take(self.admin, self.project["id"])
+            self.now = snapshot.take(self.admin, self.project["id"])
         except Exception as exc:
+            self.now = None
             _write(OUT / "checks.txt", f"FAIL snapshot: {exc}\n")
             return
-        _write(OUT / "state.json", _dump(now))
+        _write(OUT / "state.json", _dump(self.now))
+        self.render()
+
+    def render(self) -> None:
+        """The checks on the latest state and every call so far."""
+        if self.seed is None or self.now is None:
+            return
         _write(
             OUT / "checks.txt",
-            checks.render(self.case.checker(self.seed, now, self.calls)),
+            checks.render(self.case.checker(self.seed, self.now, self.calls)),
         )
 
     def is_write(self, tool: str) -> bool:
@@ -209,6 +220,8 @@ class Relay:
                 f.write(json.dumps(call) + "\n")
             if call["write"]:
                 self.refresh()
+            else:
+                self.render()
 
     def run(self) -> int:
         user = self.claim()

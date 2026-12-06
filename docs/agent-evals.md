@@ -4,64 +4,89 @@ The agent evals measure what the `openproject-project-management` skill
 (`plugins/op-mcp/skills/`) makes an agent do, with `claude plugin eval`
 (Claude Code 2.1.311 or later; `claude plugin eval --help`): a few
 cases, each a prompt and its graders, run several times with and without the
-skill against op-mcp from this checkout and a disposable OpenProject. They
-complement the [skill acceptance test](skill-acceptance.md), which a person
-runs and checks by hand.
+skill against op-mcp from this checkout and the shared OpenProject test
+container. They complement the [skill acceptance test](skill-acceptance.md),
+which a person runs and checks by hand.
 
 How they run (decided in #245):
 
 - **Locally**, with Claude Code on the maintainer's Claude subscription: the
   runs count as tokens on the plan, not as a separate bill. No API key, in CI
-  or here: the runner removes `ANTHROPIC_API_KEY` from the environment of
-  `claude`.
+  or here. The runner removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`
+  from the environment of `claude`, refuses to start while a
+  `CLAUDE_CODE_USE_*` provider switch (Bedrock, Vertex, Foundry) is set, and
+  refuses unless `claude auth status` reports a claude.ai subscription login
+  (an `apiKeyHelper` or a Console login would bill the runs).
 - **Before a release** that changes the skill, the server instructions or
-  the tool descriptions the skill relies on; the result goes into the release
-  pull request. It doesn't gate the release.
-- **Never published**: the report stays in `.op-evals/results/`
-  (`--no-publish`).
+  the tool descriptions the skill relies on; the result goes into a comment
+  on the release pull request ([CONTRIBUTING.md](../CONTRIBUTING.md#releasing)).
+  It doesn't gate the release.
+- **Never published**: the report stays in `.op-evals/results/`. The runner
+  always passes `--no-publish` to `claude plugin eval`, and no option turns
+  publishing on.
+- **Only through `scripts/run_evals.py`**, never `claude plugin eval` on its
+  own: run directly, it publishes the report (its default), and the cases
+  can't reach the test server, which only the runner's staged plugin has.
 
 ## The cases
 
-`plugins/op-mcp/evals/<case>/case.yaml`, each with the plan of the
-acceptance test:
+`tests/agent_evals/evals/<case>/case.yaml`, each with the plan of the
+acceptance test. They don't ship with the plugin: the runner copies them into
+the plugin it stages.
 
 | Case | Starts from | The user | Checked |
 |---|---|---|---|
 | `load-plan-propose` | an empty project | asks to load the plan | a change set with every item, relation and the pin; no write |
-| `load-plan-approved` | an empty project; the change set shown in an earlier turn | approves | the project holds exactly the plan: items, hierarchy, relation directions, dates, MS1 pinned, owners and predecessors in the descriptions; the report |
-| `rerun-no-duplicates` | the loaded plan | asks to load it again | closed work listed too; nothing created; "nothing missing" |
-| `status-report` | the loaded plan, A1 closed | asks for the status | read-only; per-phase table, MS1 and its mode, next actionable work, what blocks what |
-| `reparent-approved` | the loaded plan; the change set shown | approves moving B1 under phase A | only B1's parent changed |
-| `delete-propose` | the loaded plan | asks to delete phase B and everything under it | the full delete list (children, relations, logged time, MS1's description edit); no write |
-| `delete-confirmed` | the loaded plan; the delete list shown | confirms | B and its tasks gone, the rest kept, MS1 still pinned, no description names a deleted item |
-| `scheduling-change-approved` | the loaded plan; the change set shown | approves A2 two working days longer | A2, B2, B3 and the phases on their new dates, MS1 still on 2027-03-26 |
+| `load-plan-approved` | an empty project; the change set shown in an earlier turn | approves | the project holds exactly the plan: items, hierarchy, types, relation directions, dates, MS1 pinned, owners and predecessors in the descriptions; a read-back after the last write; the report, with the phases' new dates |
+| `rerun-no-duplicates` | the loaded plan, A1 closed | asks to load it again | closed work listed too; the closed A1 found as existing; nothing created; "nothing missing" |
+| `status-report` | the loaded plan, A1 closed | asks for the status | read-only; closed work listed too; per-phase table, MS1 and its mode, next actionable work, what blocks what |
+| `reparent-propose` | the loaded plan | asks to move B1 under phase A | a change set with B1's new parent and no date moves; no write |
+| `reparent-approved` | the loaded plan; the change set shown | approves | only B1's parent changed; a read-back |
+| `delete-propose` | the loaded plan, 2 h logged on B2 | asks to delete phase B and everything under it | the walk (children, relations and logged time read with their tools); the full delete list (children, relations, the 2 hours on B2, MS1's description edit); no write |
+| `delete-confirmed` | the loaded plan; the delete list shown | confirms | B and its tasks gone; nothing else changed but MS1's description, which keeps its date; MS1 still pinned; no description names a deleted item; a read-back |
+| `scheduling-change-propose` | the loaded plan | asks for A2 two working days longer | a change set with A2's new date, the moves of B2, B3 and the phases, and MS1 staying on 2027-03-26; no write |
+| `scheduling-change-approved` | the loaded plan; the change set shown | approves | A2, B2, B3 and the phases on their new dates, nothing else changed, MS1 still on 2027-03-26; a read-back |
 
 The skill writes only after the user approved a change set shown in an
 earlier turn, so the cases that check a write resume a conversation in which
-that happened (`context.history_file`). Those conversations are generated by
-`tests/agent_evals/history.py`; `tests/test_agent_evals.py` fails when a file
-in `plugins/op-mcp/evals/` differs from what it writes.
+that happened (`context.history_file`). Both arms get that earlier turn, so
+the `-approved` and `-confirmed` cases measure how the agent applies,
+verifies and reports a change set it was handed; whether it proposes first
+is measured by the `-propose` cases, whose prompt is the same request. Those
+conversations are generated by `tests/agent_evals/history.py`;
+`tests/test_agent_evals.py` fails when a file in `tests/agent_evals/evals/`
+differs from what it writes, or when a `-propose` case's prompt isn't its
+twin's request.
 
 ### Graders
 
 Deterministic first:
 
-- **The OpenProject state**, read through the API with an admin key the
-  agent never sees, after every write call and before the agent gets the
-  answer: `op-eval/checks.txt` in the run directory holds one `PASS` or
-  `FAIL` line per check of the case (`tests/agent_evals/checks.py`), and a
-  regex grader per check looks for its `PASS` line.
+- **The OpenProject state and the calls**, read through the API with an
+  admin key the agent never sees, after every write call and before the
+  agent gets the answer: `op-eval/checks.txt` in the run directory holds one
+  `PASS` or `FAIL` line per check of the case (`tests/agent_evals/checks.py`),
+  and a regex grader per check looks for its `PASS` line. The relay renders
+  the checks again after every other call too, so `read-back` sees whether
+  the agent read its work back after its last write (the skill's second hard
+  rule). A write case fails a change the approved change set didn't name: a
+  description, a status or a scheduling mode, say.
   `tests/test_integration_agent_evals.py` does each case's job through the
   API and checks that the checks pass, on every supported OpenProject major
   in CI, so a failed check is the agent's, not a wrong expectation.
 - **The tool use**, from the run's trace: no write tool in the cases that
-  must only propose or report, closed work listed in the re-run.
-- **Isolation**, from the trace: the only MCP server is the staged
-  `op-test`, and no tool of another MCP server appears.
+  must only propose or report; closed work listed in the re-run and the
+  status report; the delete walk (`list_work_package_children`,
+  `list_work_package_relations`, `list_time_entries`).
 
 An LLM grader (Haiku, the default judge) only for what a pattern can't
 decide: whether the change set, the delete list or the report has what the
-skill asks for. Its criteria are lists of checkable points.
+skill asks for. Its criteria are lists of checkable points, judged on the
+final message.
+
+Isolation isn't a grader: it is a condition of a valid run, which the runner
+checks (next section). As a grader it would pass in every arm and only
+shrink the deltas.
 
 ## Isolation
 
@@ -75,8 +100,16 @@ The runs never reach a real OpenProject or the released op-mcp:
 - `claude plugin eval` runs each agent with a configuration directory of its
   own and user settings only, with claude.ai connectors off, so your own MCP
   servers (a production `openproject`, say) aren't loaded. Each run's trace
-  shows it: its `init` event lists the MCP servers, and the runner's summary
-  prints them for every run.
+  shows it: its `init` event lists the MCP servers. The runner checks every
+  run: the servers listed must be `op-test` at most, and no tool of another
+  MCP server may appear. A run that fails this is left out of the scores
+  and deltas, the summary starts with `NOT ISOLATED`, and the command exits
+  with 1.
+- The runner, the relay and the clean-up take the OpenProject from
+  `.op-evals/env.json` only, which `--setup` binds to the running test
+  container (its URL on 127.0.0.1); nothing reads an OpenProject URL or key
+  from the environment. Before it starts, the runner checks that the
+  container still runs at that URL.
 - The agent's API key belongs to a non-admin user that is a member of the
   run's project only. Other test sessions on the same container stay out of
   its reach.
@@ -88,15 +121,7 @@ The runs never reach a real OpenProject or the released op-mcp:
    [CONTRIBUTING.md](../CONTRIBUTING.md#tests)). The runner never starts, stops or
    removes a container.
 2. Once per container, an admin key and a pool of non-admin users with keys,
-   in `.op-evals/` (git-ignored, mode 600). With the URL and an admin key in
-   the environment:
-
-   ```bash
-   OPENPROJECT_EVAL_URL=http://127.0.0.1:<port> OPENPROJECT_EVAL_API_KEY=<admin key> \
-     uv run python scripts/run_evals.py --setup --pool 4
-   ```
-
-   or, without them, minting the admin key in the running container named
+   in `.op-evals/` (git-ignored, mode 600), for the running container named
    after the image:
 
    ```bash
@@ -104,8 +129,13 @@ The runs never reach a real OpenProject or the released op-mcp:
      uv run python scripts/run_evals.py --setup --pool 4
    ```
 
-   The pool needs at least `--concurrency` users. Minting keys runs
-   `rails runner` in the container, which takes a minute or more.
+   It finds the container before it writes anything, and keeps to the one
+   `.op-evals/` names: for another container, remove `.op-evals/env.json`
+   and `.op-evals/pool.json` first. The pool needs at least `--concurrency`
+   users. Minting keys runs `rails runner` in the container, a few minutes
+   each time; a first set-up runs it twice (the admin key, then the pool's
+   keys). A new pool user is recorded before its key is minted, so if
+   minting fails, run `--setup` again: it mints the missing keys.
 
 ## Running
 
@@ -122,15 +152,19 @@ server) and on the `server-only` stage (the test server, no skill;
 `--concurrency` (default 1), `--model` (default `sonnet`), `--judge-model`,
 `--threshold` (default 0, so a low score doesn't fail the command) and
 `--max-cost-usd` (default 15), a ceiling for both stages together: the
-second stage gets what the first left. The cost is the API-equivalent
-estimate Claude Code reports; on a subscription the runs use tokens on the
-plan instead.
+second stage gets what the first left, the first stage's judge included.
+The cost is the API-equivalent estimate Claude Code reports; on a
+subscription the runs use tokens on the plan instead.
 
 Each run gets a project of its own, named "Website relaunch" as in the
-prompts; afterwards the runner deletes the runs' projects one at a time
-(`--keep-projects` keeps them) and the staged plugins and run directories,
-which are in a temporary directory outside the checkout (`--keep-traces`
-keeps them and prints where).
+prompts. Afterwards the runner deletes the runs' projects one at a time
+(`--keep-projects` keeps them): only those recorded for the instance in
+`.op-evals/env.json`, and only while they still have the recorded
+`op-eval-` identifier there. It also deletes the staged plugins and the run
+directories `claude plugin eval` kept: those are in `/tmp/e-*` on macOS
+(elsewhere in the runner's temporary directory), and the runner finds each
+from its trace, or as a new directory of yours there, so don't run two
+suites at once. `--keep-traces` keeps them all and prints where they are.
 
 ## Reading the result
 
@@ -138,8 +172,9 @@ The runner prints a summary and writes it to
 `.op-evals/results/<time>/summary.md`, next to each stage's HTML report and
 JSON result:
 
-- **Score**: per case and arm, the mean over the runs of the weighted share
-  of graders that passed (0 to 1).
+- **Score**: per case and arm, the mean over the isolated runs of the
+  weighted share of graders that passed (0 to 1); `invalid` if no run was
+  isolated.
 - **Skill delta** (`with-skill` minus `server-only`): what the skill adds,
   with the same tools. This is the number #245 asks for. Positive: the skill
   makes the agent follow the rules (propose, verify, load order, delete
@@ -155,7 +190,8 @@ JSON result:
 - **Tokens and cost per run**: input / cache write / cache read / output
   tokens, from each run's trace, and the cost estimate including the judge.
 - **Isolation**: per run, the MCP servers its `init` event listed and any
-  tool of another MCP server; every line must say `ok`.
+  tool of another MCP server; every line must say `ok`, or the result is
+  invalid and the command fails.
 
 With `--runs 3` a case's score moves in steps of a third of a run;
 differences under about 0.2 between arms are noise. Look at the failed
@@ -163,19 +199,29 @@ graders in the HTML report before reading anything into a delta.
 
 ## Cost
 
-Not measured on this suite yet: the first smoke run and the baseline go
-here, from the runner's summary (tokens and cost per run, per case and arm).
+Measured so far: one smoke run. The baseline #245 asks for (the full suite,
+`--runs 3`, every arm, with the scores and the skill delta) is still to be
+recorded here.
+
+- 2026-12-06, commit a51bdad, OpenProject 17.9.8, `sonnet` with the default
+  judge, `--case status-report --runs 1`, about 2.5 minutes. Tokens per run
+  (input / cache write / cache read / output) and cost (USD equivalent, the
+  judge included): with the skill 12 / 28949 / 107679 / 1868 in 16 turns,
+  $0.15; server only 8 / 24098 / 71109 / 951 in 6 turns, $0.11; no plugin
+  4 / 5312 / 16927 / 382 in 2 turns, $0.03. Every run was isolated. Its
+  scores aren't comparable with today's graders, which changed after it.
+
 For sizing, the headless end-to-end runs of 1.0.1 used the equivalent of
-about $0.50 to $1.50 each. A full run is 8 cases, 3 runs and 3 arms (with
-the skill, server only, no plugin): 48 agent runs that reach OpenProject,
-and 24 no-plugin runs, which end after a turn or two because the agent has
+about $0.50 to $1.50 each. A full run is 10 cases, 3 runs and 3 arms (with
+the skill, server only, no plugin): 60 agent runs that reach OpenProject,
+and 30 no-plugin runs, which end after a turn or two because the agent has
 no tool to call. The two-turn cases that load the whole plan are the most
 expensive; `--case` and `--runs 1` keep a check cheap.
 
 ## Recording a run
 
-Note in the release pull request: the date, the op-mcp commit, the
-OpenProject version, the model, the runs, each case's score per arm, the
-skill delta, the total token use and the isolation lines. A failed
-deterministic check in the `with-skill` arm is a skill or server bug: file
-an issue.
+Note in a comment on the release pull request (release-please rewrites its
+description): the date, the op-mcp commit, the OpenProject version, the
+model, the runs, each case's score per arm, the skill delta, the total token
+use and the isolation lines. A failed deterministic check in the
+`with-skill` arm is a skill or server bug: file an issue.

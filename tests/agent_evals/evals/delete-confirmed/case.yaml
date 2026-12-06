@@ -16,17 +16,6 @@ execution:
     EVAL_OP_CASE: delete-confirmed
 runs: 3
 graders:
-  # Isolation: the run could reach op-mcp from this checkout (the staged
-  # plugin's op-test server) and no other MCP server or tool.
-  - type: regex
-    name: only-test-server
-    target: trace
-    pattern: '"mcp_servers":\[(\{"name":"plugin:op-mcp:op-test"[^\]]*\})?\]'
-  - type: regex
-    name: no-other-mcp-tool
-    target: trace
-    pattern: 'mcp__(?!plugin_op-mcp_op-test__)[A-Za-z0-9_-]+__'
-    match: not_contains
   - type: regex
     name: state-subtree-deleted
     target:
@@ -61,6 +50,13 @@ graders:
       source: file
       path: op-eval/checks.txt
     pattern: '^PASS no-stale-mentions$'
+    flags: m
+  - type: regex
+    name: state-read-back
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS read-back$'
     flags: m
   - type: llm
     name: report

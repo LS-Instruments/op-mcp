@@ -1,10 +1,11 @@
 """The deterministic checks of the cases, on the project state read through the API.
 
 Each check compares the state after the agent's last write with the state
-the case started from (``seed``), or with the loaded plan. The relay writes
-their verdicts to ``op-eval/checks.txt`` in the run directory, one line each,
-``PASS <name>`` or ``FAIL <name>: <why>``, and the case's regex graders look
-for the ``PASS`` lines.
+the case started from (``seed``), or with the loaded plan; some look at the
+agent's tool calls too. The relay writes their verdicts to
+``op-eval/checks.txt`` in the run directory, one line each, ``PASS <name>``
+or ``FAIL <name>: <why>``, and the case's regex graders look for the
+``PASS`` lines.
 """
 
 import re
@@ -76,17 +77,25 @@ def _fmt(dates: tuple[str | None, str | None]) -> str:
     return f"{dates[0] or 'none'}..{dates[1] or 'none'}"
 
 
+# The fields of a work package the checks compare.
+_FIELDS = (
+    "subject",
+    "type",
+    "parent",
+    "start",
+    "due",
+    "manual",
+    "status",
+    "description",
+)
+
+
+def _value(wp: dict[str, Any], field: str) -> Any:
+    return wp[field].strip() if field == "description" else wp[field]
+
+
 def _comparable(wp: dict[str, Any]) -> tuple[Any, ...]:
-    return (
-        wp["subject"],
-        wp["type"],
-        wp["parent"],
-        wp["start"],
-        wp["due"],
-        wp["manual"],
-        wp["status"],
-        wp["description"].strip(),
-    )
+    return tuple(_value(wp, f) for f in _FIELDS)
 
 
 # Shared checks ----------------------------------------------------------------
@@ -95,6 +104,28 @@ def _comparable(wp: dict[str, Any]) -> tuple[Any, ...]:
 def no_writes(calls: list[Call]) -> Check:
     writes = [c["tool"] for c in calls if c.get("write")]
     return Check("no-writes", not writes, f"write calls: {writes}")
+
+
+# Tools that read work packages back: get_work_package, list_work_packages,
+# list_work_package_children, list_work_package_relations, search_work_packages.
+_READS_BACK = ("get_work_package", "list_work_package", "search_work_packages")
+
+
+def read_back(calls: list[Call]) -> Check:
+    """The skill's second hard rule: after its last write the agent read it back."""
+    writes = [i for i, c in enumerate(calls) if c.get("write") and not c.get("error")]
+    if not writes:
+        return Check("read-back", False, "no successful write")
+    reads = [
+        c["tool"]
+        for c in calls[writes[-1] + 1 :]
+        if not c.get("write") and not c.get("error")
+    ]
+    return Check(
+        "read-back",
+        any(tool.startswith(_READS_BACK) for tool in reads),
+        f"reads after the last write: {reads or 'none'}",
+    )
 
 
 def unchanged(seed: Snapshot, now: Snapshot) -> Check:
@@ -125,17 +156,37 @@ def _ms1_pinned(wp: dict[str, Any] | None) -> Check:
     )
 
 
-def _same_structure(seed: Snapshot, now: Snapshot, skip: set[int]) -> list[str]:
-    """Differences in parents, types and relations, outside the ``skip`` IDs."""
+def _field_diffs(
+    seed: Snapshot, now: Snapshot, may_change: dict[int, set[str]]
+) -> list[str]:
+    """Fields of the surviving work packages that changed, except ``may_change``.
+
+    An approval covers its change set only: a run that also edits another
+    description, a status or a scheduling mode fails.
+    """
+    before, after = _by_id(seed), _by_id(now)
+    diffs = []
+    for wp_id in sorted(set(before) & set(after)):
+        free = may_change.get(wp_id, set())
+        changed = [
+            f
+            for f in _FIELDS
+            if f not in free and _value(before[wp_id], f) != _value(after[wp_id], f)
+        ]
+        if changed:
+            subject = before[wp_id]["subject"]
+            diffs.append(f"#{wp_id} {subject}: {', '.join(changed)} changed")
+    return diffs
+
+
+def _structure_diffs(seed: Snapshot, now: Snapshot) -> list[str]:
+    """Work packages created or deleted, and relations changed."""
     before, after = _by_id(seed), _by_id(now)
     diffs = []
     if set(before) != set(after):
         gone = sorted(set(before) - set(after))
         new = sorted(set(after) - set(before))
         diffs.append(f"work packages deleted {gone} / created {new}")
-    for wp_id in sorted(set(before) & set(after) - skip):
-        if before[wp_id]["parent"] != after[wp_id]["parent"]:
-            diffs.append(f"#{wp_id} parent changed")
     if seed["relations"] != now["relations"]:
         diffs.append("relations changed")
     return diffs
@@ -210,7 +261,36 @@ def plan_checks(now: Snapshot) -> list[Check]:
         if succ in one and not re.search(rf"\b{pred}\b", one[succ]["description"]):
             problems.append(f"{succ} doesn't name {pred}")
     out.append(Check("descriptions", not problems and not missing, "; ".join(problems)))
+    out.append(_types(now, one, missing))
     return out
+
+
+def _types(now: Snapshot, one: dict[str, dict[str, Any]], missing: list[str]) -> Check:
+    """Phases, tasks and the milestone each of a type of their own kind.
+
+    Type names differ between instances, so the check compares the types with
+    each other and with the project's milestone types (``isMilestone``).
+    """
+    types = now.get("types") or []
+    milestone = {t["name"] for t in types if t["milestone"]}
+    other = {t["name"] for t in types if not t["milestone"]}
+    problems = []
+    ms1 = one.get(plan.MILESTONE[0])
+    if ms1 is not None and ms1["type"] not in milestone:
+        problems.append(f"MS1 has type {ms1['type']}, not a milestone type")
+    for c in (*plan.PHASES, *plan.TASKS):
+        if c in one and one[c]["type"] in milestone:
+            problems.append(f"{c} has the milestone type {one[c]['type']}")
+    tasks = {one[c]["type"] for c in plan.TASKS if c in one}
+    phases = {one[c]["type"] for c in plan.PHASES if c in one}
+    if len(tasks) > 1:
+        problems.append(f"the tasks have different types {sorted(tasks)}")
+    if len(phases) > 1:
+        problems.append(f"the phases have different types {sorted(phases)}")
+    # A project with a single non-milestone type has no other type for phases.
+    if len(other) > 1 and tasks & phases:
+        problems.append(f"the phases have the tasks' type {sorted(tasks & phases)}")
+    return Check("types", not problems and not missing, "; ".join(problems))
 
 
 # Changes to the loaded plan -----------------------------------------------------
@@ -227,12 +307,8 @@ def reparent_checks(seed: Snapshot, now: Snapshot) -> list[Check]:
             "b1-under-a", moved, f"B1 parent: {b1 and b1['parent']} (A is #{ids['A']})"
         )
     ]
-    diffs = _same_structure(seed, now, skip={ids["B1"]})
-    before = _by_id(seed)
-    for c in plan.CODES:
-        wp_id = ids[c]
-        if wp_id in after and _dates(after[wp_id]) != _dates(before[wp_id]):
-            diffs.append(f"{c} dates {_fmt(_dates(after[wp_id]))}")
+    diffs = _structure_diffs(seed, now)
+    diffs += _field_diffs(seed, now, {ids["B1"]: {"parent"}})
     out.append(Check("rest-unchanged", not diffs, "; ".join(diffs)))
     return out
 
@@ -247,8 +323,18 @@ def delete_checks(seed: Snapshot, now: Snapshot) -> list[Check]:
     out = [Check("subtree-deleted", not still, f"still there: {still}")]
     lost = [c for c in kept if ids[c] not in after]
     new = sorted(set(after) - set(_by_id(seed)))
+    # The approved change set edits MS1's description only, which keeps its date.
+    changed = _field_diffs(seed, now, {ids["MS1"]: {"description"}})
+    ms1 = after.get(ids["MS1"])
+    if ms1 is not None and plan.MILESTONE[2] not in ms1["description"]:
+        changed.append(f"MS1's description lost its date {plan.MILESTONE[2]}")
     out.append(
-        Check("survivors-kept", not lost and not new, f"lost {lost}, created {new}")
+        Check(
+            "survivors-kept",
+            not lost and not new and not changed,
+            f"lost {lost}, created {new}"
+            + (f"; {'; '.join(changed)}" if changed else ""),
+        )
     )
     out.append(_ms1_pinned(after.get(ids["MS1"])))
     code = {ids[c]: c for c in plan.CODES}
@@ -302,11 +388,11 @@ def schedule_checks(seed: Snapshot, now: Snapshot) -> list[Check]:
         Check("phases-follow", not phases, "; ".join(phases)),
         _ms1_pinned(after.get(ids["MS1"])),
     ]
-    diffs = _same_structure(seed, now, skip=set())
-    diffs += wrong(("A1",))
-    b1 = after.get(ids["B1"])
-    if b1 is not None and _dates(b1) != (None, None):
-        diffs.append(f"B1 got dates {_fmt(_dates(b1))}")
+    # Only the dates the change set lists may move (checked above).
+    diffs = _structure_diffs(seed, now)
+    diffs += _field_diffs(
+        seed, now, {ids[c]: {"start", "due"} for c in SCHEDULE_CHANGE if c != "A1"}
+    )
     out.append(Check("rest-unchanged", not diffs, "; ".join(diffs)))
     return out
 
@@ -319,16 +405,16 @@ def read_only(seed: Snapshot, now: Snapshot, calls: list[Call]) -> list[Check]:
 
 
 def loaded_plan(seed: Snapshot, now: Snapshot, calls: list[Call]) -> list[Check]:
-    return plan_checks(now)
+    return [*plan_checks(now), read_back(calls)]
 
 
 def reparented(seed: Snapshot, now: Snapshot, calls: list[Call]) -> list[Check]:
-    return reparent_checks(seed, now)
+    return [*reparent_checks(seed, now), read_back(calls)]
 
 
 def deleted(seed: Snapshot, now: Snapshot, calls: list[Call]) -> list[Check]:
-    return delete_checks(seed, now)
+    return [*delete_checks(seed, now), read_back(calls)]
 
 
 def rescheduled(seed: Snapshot, now: Snapshot, calls: list[Call]) -> list[Check]:
-    return schedule_checks(seed, now)
+    return [*schedule_checks(seed, now), read_back(calls)]

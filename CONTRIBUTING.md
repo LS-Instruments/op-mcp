@@ -328,7 +328,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 | MCP end to end | `tests/test_mcp_e2e.py`, `tests/test_error_matrix.py`, `tests/test_mcp_eras.py` and other tests using the `mcp_session` or `call_tool` fixture | The full path through an in-memory MCP client, in the run's protocol era (`--mcp-era`). |
 | Wire | `tests/test_wire_errors.py`, with `tests/mcp_servers.py` and `tests/fake_openproject.py` | op-mcp as a real process over stdio and over HTTP, in the run's era, with a fake OpenProject: every error category as a client receives it, client keys over HTTP, the OpenProject key the server sends. Everything stays on 127.0.0.1, so these run with the unit tests. |
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |
-| Agent evals | `plugins/op-mcp/evals/`, `tests/agent_evals/`, `scripts/run_evals.py` | What the project-management skill makes an agent do, with `claude plugin eval` against op-mcp from the checkout and the test container. Run by hand before a release, on a Claude subscription; never in CI. See [docs/agent-evals.md](docs/agent-evals.md). |
+| Agent evals | `tests/agent_evals/` (the cases in `tests/agent_evals/evals/`), `scripts/run_evals.py` | What the project-management skill makes an agent do, with `claude plugin eval` against op-mcp from the checkout and the test container. Run by hand before a release, on a Claude subscription; never in CI. See [docs/agent-evals.md](docs/agent-evals.md). |
 | Docker image | `tests/test_docker_image.py` (skipped unless `OP_MCP_IMAGE` is set) | The built image: non-root, HTTP with a healthcheck, authentication. `docker build -t op-mcp:dev . && OP_MCP_IMAGE=op-mcp:dev uv run pytest tests/test_docker_image.py`; CI builds and checks the image on every PR. |
 | MCP conformance | `scripts/conformance.py`, `.github/conformance/` (needs Node) | The official MCP conformance suite against op-mcp over HTTP, at each protocol revision op-mcp serves. CI's *MCP conformance* job; see below. |
 
@@ -798,6 +798,15 @@ on their own.
    `Release-As: 2.1.0` in the body of a commit on `main`; the release pull
    request then proposes that version. Pre-releases are not supported by this
    setup: release-please would turn `2.1.0rc1` into a final `2.1.0`.
+
+**The skill checks** (optional; they don't gate the release). If the release
+changes the project-management skill, the server instructions or the tool
+descriptions the skill relies on, run the [agent evals](docs/agent-evals.md)
+and the [skill acceptance test](docs/skill-acceptance.md) on the release pull
+request's branch before merging. Record each result as their "Recording a
+run" sections say, in a comment on the release pull request, not in its
+description, which release-please rewrites (step 4). A failed check doesn't
+block the release: file an issue.
 
 Pushing a tag by hand publishes nothing. Pull requests that change the
 release setup (`release.yml`, `release-please-config.json`,

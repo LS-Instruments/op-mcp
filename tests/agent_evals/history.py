@@ -10,8 +10,13 @@ that conversation from ``history.jsonl`` in the case directory
 The change sets name items by code and subject, without IDs: every run has
 a new project, so the agent looks the IDs up when it applies them.
 
+Both arms get the same earlier turn, so these cases measure how the agent
+applies, verifies and reports an approved change set; whether it proposes
+first is measured by the ``-propose`` cases, whose prompt is the request
+here.
+
     uv run python -m agent_evals.history   (from tests/)
-        Writes plugins/op-mcp/evals/<case>/history.jsonl. A unit test
+        Writes tests/agent_evals/evals/<case>/history.jsonl. A unit test
         (tests/test_agent_evals.py) fails when a file differs.
 """
 
@@ -22,7 +27,7 @@ from pathlib import Path
 
 from . import plan
 
-EVALS = Path(__file__).resolve().parents[2] / "plugins" / "op-mcp" / "evals"
+EVALS = Path(__file__).resolve().parent / "evals"
 P = plan.PROJECT_NAME
 
 LOAD_PLAN_REQUEST = (
@@ -132,6 +137,7 @@ CONVERSATIONS: dict[str, tuple[str, str]] = {
 
 def session(case: str, request: str, answer: str) -> str:
     """A two-message Claude Code session file; stable for a given case."""
+    # The name only seeds the IDs: it stays as it was when the cases moved.
     ns = uuid.uuid5(uuid.NAMESPACE_URL, f"op-mcp/evals/{case}")
     sid = str(ns)
     user_id = str(uuid.uuid5(ns, "user"))

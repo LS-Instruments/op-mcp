@@ -203,3 +203,30 @@ def close(api: Api, wp_id: int) -> str:
         except ApiError as exc:
             last = exc
     raise RuntimeError(f"no closed status could be set on #{wp_id}: {last}")
+
+
+def log_time(
+    api: Api, wp_id: int, hours: str = "PT2H", spent_on: str = "2027-03-09"
+) -> int:
+    """Log time on a work package, with the activity the form offers first."""
+    links: dict[str, Any] = {"workPackage": {"href": f"/api/v3/work_packages/{wp_id}"}}
+    form = api.post("/time_entries/form", {"_links": links})
+    schema = (form.get("_embedded") or {}).get("schema") or {}
+    allowed = ((schema.get("activity") or {}).get("_embedded") or {}).get(
+        "allowedValues"
+    ) or []
+    if allowed:
+        activity = next((a for a in allowed if a.get("default")), allowed[0])
+        links["activity"] = {
+            "href": f"/api/v3/time_entries/activities/{activity['id']}"
+        }
+    entry = api.post(
+        "/time_entries",
+        {
+            "_links": links,
+            "hours": hours,
+            "spentOn": spent_on,
+            "comment": {"raw": "Eval seed."},
+        },
+    )
+    return int(entry["id"])

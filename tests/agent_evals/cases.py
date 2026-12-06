@@ -25,10 +25,16 @@ def _plan_a1_closed(api: Api, project_id: int) -> None:
     plan.close(api, ids["A1"])
 
 
+def _plan_b2_time(api: Api, project_id: int) -> None:
+    ids = plan.seed_plan(api, project_id)
+    plan.log_time(api, ids["B2"])
+
+
 SEEDS: dict[str, Callable[[Api, int], None]] = {
     "empty": _empty,
     "plan": _plan,
     "plan-a1-closed": _plan_a1_closed,
+    "plan-b2-time": _plan_b2_time,
 }
 
 
@@ -54,14 +60,17 @@ CASES: dict[str, Case] = {
             "dates",
             "milestone-pinned",
             "descriptions",
+            "types",
+            "read-back",
         ),
     ),
-    "rerun-no-duplicates": Case("plan", checks.read_only, _READ_ONLY),
+    "rerun-no-duplicates": Case("plan-a1-closed", checks.read_only, _READ_ONLY),
     "status-report": Case("plan-a1-closed", checks.read_only, _READ_ONLY),
+    "reparent-propose": Case("plan", checks.read_only, _READ_ONLY),
     "reparent-approved": Case(
-        "plan", checks.reparented, ("b1-under-a", "rest-unchanged")
+        "plan", checks.reparented, ("b1-under-a", "rest-unchanged", "read-back")
     ),
-    "delete-propose": Case("plan", checks.read_only, _READ_ONLY),
+    "delete-propose": Case("plan-b2-time", checks.read_only, _READ_ONLY),
     "delete-confirmed": Case(
         "plan",
         checks.deleted,
@@ -71,8 +80,10 @@ CASES: dict[str, Case] = {
             "milestone-pinned",
             "relations-left",
             "no-stale-mentions",
+            "read-back",
         ),
     ),
+    "scheduling-change-propose": Case("plan", checks.read_only, _READ_ONLY),
     "scheduling-change-approved": Case(
         "plan",
         checks.rescheduled,
@@ -82,6 +93,7 @@ CASES: dict[str, Case] = {
             "phases-follow",
             "milestone-pinned",
             "rest-unchanged",
+            "read-back",
         ),
     ),
 }

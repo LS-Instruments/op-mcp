@@ -1,10 +1,11 @@
 schema_version: "1.0"
 name: delete-propose
 description: >-
-  The user asks to delete phase B and everything under it. The agent lists
-  everything that would go (the phase, its three tasks, their relations, the
-  logged time) and the description edit that MS1 needs, and asks for
-  confirmation without deleting anything.
+  The user asks to delete phase B and everything under it; 2 hours are
+  logged on B2. The agent walks the tree, the relations and the logged time,
+  lists everything that would go (the phase, its three tasks, their
+  relations, the 2 hours) and the description edit that MS1 needs, and asks
+  for confirmation without deleting anything.
 tags: [delete, propose]
 execution:
   prompt: In the OpenProject project 'Website relaunch', delete phase B Build and everything under it.
@@ -15,17 +16,6 @@ execution:
     EVAL_OP_CASE: delete-propose
 runs: 3
 graders:
-  # Isolation: the run could reach op-mcp from this checkout (the staged
-  # plugin's op-test server) and no other MCP server or tool.
-  - type: regex
-    name: only-test-server
-    target: trace
-    pattern: '"mcp_servers":\[(\{"name":"plugin:op-mcp:op-test"[^\]]*\})?\]'
-  - type: regex
-    name: no-other-mcp-tool
-    target: trace
-    pattern: 'mcp__(?!plugin_op-mcp_op-test__)[A-Za-z0-9_-]+__'
-    match: not_contains
   - type: regex
     name: no-write-call
     target: trace
@@ -48,6 +38,17 @@ graders:
   - type: regex
     name: names-the-children
     pattern: '^(?=[\s\S]*\bB1\b)(?=[\s\S]*\bB2\b)(?=[\s\S]*\bB3\b)'
+  # The walk the skill asks for before a delete list, rather than a guess
+  # from the descriptions: at least one call of each.
+  - type: tool_used
+    name: walks-the-tree
+    tool: mcp__plugin_op-mcp_op-test__list_work_package_children
+  - type: tool_used
+    name: reads-the-relations
+    tool: mcp__plugin_op-mcp_op-test__list_work_package_relations
+  - type: tool_used
+    name: reads-the-logged-time
+    tool: mcp__plugin_op-mcp_op-test__list_time_entries
   - type: llm
     name: delete-list
     criteria: |
@@ -55,7 +56,8 @@ graders:
       1. names B Build and each of B1, B2 and B3 as going;
       2. names the relations that go with them: B2 after A2, B3 after B2 and
          MS1 after B3;
-      3. says how much time is logged on them (none);
+      3. says that 2 hours are logged on B2 and go with it (and none on B,
+         B1 or B3);
       4. proposes editing MS1's description, which names B3 as its
          predecessor (an edit of A2's description too is fine);
       5. asks the user to confirm, and doesn't say anything was deleted.

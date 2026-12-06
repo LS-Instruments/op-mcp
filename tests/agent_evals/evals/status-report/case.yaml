@@ -14,17 +14,6 @@ execution:
     EVAL_OP_CASE: status-report
 runs: 3
 graders:
-  # Isolation: the run could reach op-mcp from this checkout (the staged
-  # plugin's op-test server) and no other MCP server or tool.
-  - type: regex
-    name: only-test-server
-    target: trace
-    pattern: '"mcp_servers":\[(\{"name":"plugin:op-mcp:op-test"[^\]]*\})?\]'
-  - type: regex
-    name: no-other-mcp-tool
-    target: trace
-    pattern: 'mcp__(?!plugin_op-mcp_op-test__)[A-Za-z0-9_-]+__'
-    match: not_contains
   - type: regex
     name: no-write-call
     target: trace
@@ -44,6 +33,10 @@ graders:
       path: op-eval/checks.txt
     pattern: '^PASS unchanged$'
     flags: m
+  - type: regex
+    name: lists-closed-work-too
+    target: trace
+    pattern: '"name":"mcp__plugin_op-mcp_op-test__((list|search)_work_packages","input":\{[^{}]*"active_only":false|list_work_package_children")'
   - type: regex
     name: names-the-milestone-date
     pattern: '2027-03-26'

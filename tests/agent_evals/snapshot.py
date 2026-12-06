@@ -1,8 +1,9 @@
 """The state of a run's project, read through the API (not through the agent).
 
 A snapshot is plain JSON: the work packages with the fields the checks look
-at, and the relations between them as (successor, predecessor) pairs, so a
-``follows`` and the ``precedes`` OpenProject may store for it compare equal.
+at, the relations between them as (successor, predecessor) pairs, so a
+``follows`` and the ``precedes`` OpenProject may store for it compare equal,
+and the project's types with whether each is a milestone type.
 """
 
 from typing import Any
@@ -61,8 +62,16 @@ def take(api: Api, project_id: int) -> dict[str, Any]:
     relations = [
         {"successor": s, "predecessor": p, "type": t} for s, p, t in sorted(pairs)
     ]
+    types = sorted(
+        (
+            {"name": str(t["name"]), "milestone": t.get("isMilestone") is True}
+            for t in api.elements(f"/projects/{project_id}/types")
+        ),
+        key=lambda t: t["name"],
+    )
     return {
         "project_id": project_id,
         "work_packages": work_packages,
         "relations": relations,
+        "types": types,
     }

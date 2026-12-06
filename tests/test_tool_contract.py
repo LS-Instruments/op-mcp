@@ -93,12 +93,6 @@ PENDING = frozenset(
         # versions
         "list_versions",
         "create_version",
-        # news
-        "list_news",
-        "create_news",
-        "get_news",
-        "update_news",
-        "delete_news",
         # attachments
         "list_attachments",
         "get_attachment",

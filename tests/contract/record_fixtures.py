@@ -22,7 +22,9 @@ sys.path.insert(0, str(HERE.parent))  # tests/ (openproject_container)
 
 import openproject_container as oc  # noqa: E402
 
+from openproject_mcp.services import news as news_queries  # noqa: E402
 from openproject_mcp.services import users as user_queries  # noqa: E402
+from openproject_mcp.services.filters import encode  # noqa: E402
 
 FIXTURES = HERE / "fixtures"
 
@@ -139,6 +141,38 @@ def record_roles(instance, save) -> None:
         )
 
 
+def record_news(instance, save, project_id: int) -> None:
+    """A news entry as create_news, get_news, update_news and list_news
+    receive it (#319)."""
+    status, news = instance.call(
+        "POST",
+        "/news",
+        {
+            "title": "Contract fixture",
+            "summary": "Contract summary",
+            "description": {"raw": "Contract **body**"},
+            "_links": {"project": {"href": f"/api/v3/projects/{project_id}"}},
+        },
+    )
+    save("news_created", status, news)
+    save("news", *instance.call("GET", f"/news/{news['id']}"))
+    save(
+        "news_updated",
+        *instance.call(
+            "PATCH", f"/news/{news['id']}", {"title": "Contract fixture (edited)"}
+        ),
+    )
+    filters = encode(news_queries.list_filters(project_id)) or ""
+    save(
+        "news_collection",
+        *instance.call(
+            "GET",
+            f"/news?pageSize=5&filters={quote(filters)}"
+            f"&sortBy={quote(news_queries.NEWEST_FIRST)}",
+        ),
+    )
+
+
 def record(image: str) -> Path:
     instance = oc.start(image=image, keep=False)
     try:
@@ -168,6 +202,7 @@ def record(image: str) -> Path:
         save("types_collection", *instance.call("GET", "/types"))
         save("priorities_collection", *instance.call("GET", "/priorities"))
         record_roles(instance, save)
+        record_news(instance, save, pid)
         save("users_me", *instance.call("GET", "/users/me"))
         current = instance.call("GET", f"/work_packages/{wp_id}")[1]
         save(

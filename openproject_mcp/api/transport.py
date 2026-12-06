@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 30  # seconds per API request
 ATTACHMENT_TIMEOUT = 120  # seconds for attachment downloads/uploads
+REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
 
 def without_userinfo(url: str | None) -> str | None:
@@ -395,7 +396,10 @@ class Transport:
             **body: ``json=...`` or ``data=...`` passed to aiohttp
 
         Returns:
-            The fully read response (status, headers, body)
+            The fully read response (status, headers, body). A redirect that
+            isn't followed here (``allow_redirects=False``) comes back without
+            its body, which is never read: the caller that follows it needs
+            only its status and headers, as aiohttp does when it follows one
 
         Raises:
             TransportError: no response ("Network error accessing <url>: ..."),
@@ -416,10 +420,11 @@ class Transport:
             params["timeout"] = aiohttp.ClientTimeout(total=timeout)
         try:
             async with session.request(**params) as response:
+                unread = not allow_redirects and response.status in REDIRECT_STATUSES
                 return _HTTPResponse(
                     response.status,
                     CIMultiDict(response.headers),
-                    await response.read(),
+                    b"" if unread else await response.read(),
                 )
         except (TimeoutError, aiohttp.ClientError) as e:
             # A timeout has no message; aiohttp's may quote the URL.

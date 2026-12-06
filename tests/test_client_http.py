@@ -904,6 +904,51 @@ async def test_download_stops_after_ten_redirects(client, http):
     assert category_of(exc.value) == CONNECTION_FAILED
 
 
+async def test_download_redirects_share_one_time_budget(client, http, monkeypatch):
+    """The request to OpenProject has ATTACHMENT_TIMEOUT, and the redirects
+    after it share another, as when aiohttp followed them: each hop gets what
+    is left, and none is sent once it is used up."""
+    from openproject_mcp.api import attachments
+
+    clock = iter([1000.0, 1000.0, 1050.0, 1130.0])
+    monkeypatch.setattr(attachments, "monotonic", lambda: next(clock))
+    hops = [f"{STORAGE}/hop/{n}?X-Amz-Signature=s3cr3t" for n in range(3)]
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": hops[0]})
+    http.get(hops[0], status=302, headers={"Location": hops[1]})
+    http.get(hops[1], status=302, headers={"Location": hops[2]})
+    with pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        "Timed out downloading attachment #5: its redirects took more than "
+        f"120 s, the last to {STORAGE}."
+    )
+    assert category_of(exc.value) == CONNECTION_FAILED
+    timeouts = {
+        url: kwargs["timeout"].total
+        for _, url, kwargs in _calls(http)
+        if "timeout" in kwargs  # the metadata request has the default one
+    }
+    assert timeouts[f"{API}/attachments/5/content"] == 120
+    assert [timeouts[str(normalize_url(hop))] for hop in hops[:2]] == [120, 70]
+    assert str(normalize_url(hops[2])) not in timeouts
+
+
+async def test_a_redirect_that_isnt_followed_is_not_read(client, http):
+    """A redirect's body, however large, is never read when the caller
+    follows it by hand: only its status and headers are used. Other answers
+    are read whole."""
+    location = {"Location": PRESIGNED}
+    url = f"{API}/attachments/5/content"
+    http.get(url, status=302, headers=location, body=b"x" * 100_000)
+    response = await client._send("GET", url, allow_redirects=False)
+    assert (response.status, response.headers["Location"]) == (302, PRESIGNED)
+    assert response.body == b""
+
+    http.get(url, status=404, body=b"gone")
+    assert (await client._send("GET", url, allow_redirects=False)).body == b"gone"
+
+
 async def test_download_without_a_location_on_a_later_hop(client, http):
     http.get(f"{API}/attachments/5", payload=META)
     http.get(

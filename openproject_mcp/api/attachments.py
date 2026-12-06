@@ -2,6 +2,7 @@
 
 import json
 import logging
+from time import monotonic
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -14,13 +15,13 @@ from openproject_mcp.api.errors import (
 )
 from openproject_mcp.api.transport import (
     ATTACHMENT_TIMEOUT,
+    REDIRECT_STATUSES,
     Transport,
     without_userinfo,
 )
 
 logger = logging.getLogger(__name__)
 
-_REDIRECTS = (301, 302, 303, 307, 308)
 _MAX_REDIRECTS = 10  # as many as aiohttp follows by default
 _HTML = ("text/html", "application/xhtml+xml")
 _DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -95,7 +96,10 @@ class AttachmentsGateway(Transport):
         the same scheme, host and port as OPENPROJECT_URL, never to another
         (#421, decided on the issue). A redirect that ends on a web page where
         the attachment isn't one, such as a storage's sign-in page, raises
-        UnreadableAnswer naming only that address's scheme and host.
+        UnreadableAnswer naming only that address's scheme and host. The
+        request to OpenProject has ATTACHMENT_TIMEOUT, and the redirects after
+        it share another, as when aiohttp followed them; a redirect's body is
+        never read.
 
         Args:
             attachment_id: The attachment ID
@@ -118,7 +122,8 @@ class AttachmentsGateway(Transport):
             timeout=ATTACHMENT_TIMEOUT,
         )
         redirects = 0
-        while response.status in _REDIRECTS:
+        deadline: float | None = None
+        while response.status in REDIRECT_STATUSES:
             location = response.headers.get("Location")
             if not location:
                 raise OpenProjectAPIError(
@@ -133,12 +138,23 @@ class AttachmentsGateway(Transport):
                 )
             redirects += 1
             url = urljoin(url, location)
+            # One time budget for all the redirects: each hop gets what is
+            # left of it (aiohttp would take a timeout of 0 or less as none).
+            if deadline is None:
+                deadline = monotonic() + ATTACHMENT_TIMEOUT
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise TransportError(
+                    f"Timed out downloading attachment #{attachment_id}: its "
+                    f"redirects took more than {ATTACHMENT_TIMEOUT} s, the last "
+                    f"to {_shown_origin(url)}."
+                )
             response = await self._send(
                 "GET",
                 url,
                 headers=self.headers if self._same_origin(url) else None,
                 allow_redirects=False,
-                timeout=ATTACHMENT_TIMEOUT,
+                timeout=remaining,
             )
         if response.status >= 400:
             raise self._api_error(response.status, response.text, response.headers)

@@ -42,6 +42,7 @@ from openproject_mcp.utils.formatting import (
     format_work_package_list,
     is_milestone,
     scheduling_mode,
+    version_links,
 )
 from openproject_mcp.utils.paging import (
     fetch_matching_window,
@@ -998,12 +999,9 @@ def _description(wp: Mapping[str, Any]) -> str:
 
 
 def _version_value(wp: Mapping[str, Any]) -> str | None:
-    """The version(s), from ``version`` and ``targetVersions`` (a list,
-    OpenProject 17.7+), whichever the work package has (#161)."""
-    links = wp.get("_links") or {}
-    version_links = [links["version"]] if links.get("version") else []
-    version_links += list(links.get("targetVersions") or [])
-    return _links_value(version_links)
+    """The version(s), each once, from ``version`` and ``targetVersions``
+    (``version_links``; #161, #350)."""
+    return _links_value(version_links(wp.get("_links") or {}))
 
 
 def _parent_value(wp: Mapping[str, Any]) -> str | None:
@@ -1307,13 +1305,26 @@ def _unrequested_changes(
     changes = []
     before_links = before.get("_links") or {}
     after_links = after.get("_links") or {}
+    old_links: Any
+    new_links: Any
     for field, key in _TRACKED_LINK_FIELDS.items():
         if key in requested or field not in after_links:
             continue
-        if _hrefs(before_links.get(field)) != _hrefs(after_links.get(field)):
-            old = _link_value(before, field) or "none"
-            new = _link_value(after, field) or "none"
-            changes.append(f"{field}: {old} → {new}")
+        if field == "version" and "targetVersions" in after_links:
+            continue  # reported once, with targetVersions (#350)
+        if field in ("version", "targetVersions"):
+            # OpenProject 17.7, and 17.8+ with the multiple-versions setting
+            # off, send both links: each version counts once (#350).
+            old_links, new_links = (
+                version_links(before_links),
+                version_links(after_links),
+            )
+            old, new = _version_value(before), _version_value(after)
+        else:
+            old_links, new_links = before_links.get(field), after_links.get(field)
+            old, new = _link_value(before, field), _link_value(after, field)
+        if _hrefs(old_links) != _hrefs(new_links):
+            changes.append(f"{field}: {old or 'none'} → {new or 'none'}")
     for field, keys in _TRACKED_PLAIN_FIELDS.items():
         if requested.intersection(keys) or field not in after:
             continue

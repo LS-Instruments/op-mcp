@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from openproject_mcp.tools import work_packages as wp
+from openproject_mcp.utils.formatting import format_work_package_detail
 
 FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures"
 MAJORS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
@@ -403,3 +404,46 @@ def test_an_object_that_is_not_text_has_no_display_value():
 
     assert wp._link_value(work_package, "customField9") is None
     assert wp._link_value(work_package, "x") is None
+
+
+# --- both version links: OpenProject 17.7, or 17.8+ with the setting off ----
+#
+# No recording has both: they come from instances with the default setting.
+# With work_package_multiple_versions off, 17.8+ adds the deprecated
+# ``version`` link, the first of the target versions, next to the list.
+
+
+def _with_both_version_links(work_package):
+    work_package = copy.deepcopy(work_package)
+    links = work_package["_links"]
+    links["version"] = links["targetVersions"][0]
+    return work_package
+
+
+@pytest.mark.parametrize("major", LIST_MAJORS)
+async def test_update_reports_a_cleared_version_once(monkeypatch, major):
+    before = _with_both_version_links(_body(major, "work_package_updated_links"))
+    after = _without_version(before)
+    after["lockVersion"] += 1
+    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+
+    result = await wp.update_work_package(
+        work_package_id=before["id"], subject=before["subject"]
+    )
+
+    changes = result.split("Also changed by OpenProject (not requested):\n")[1]
+    assert changes.startswith(
+        f"  - targetVersions: {_version_text(major)} → none\nCheck "
+    )
+
+
+@pytest.mark.parametrize("major", LIST_MAJORS)
+def test_both_version_links_print_the_version_once(major):
+    work_package = _with_both_version_links(_body(major, "work_package_full"))
+    version = _version_text(major)
+
+    assert wp._version_value(work_package) == version
+    assert wp._set_on_create(work_package, {}).count(f"version: {version}") == 1
+    detail = format_work_package_detail(work_package)
+    assert detail.count("**Version**:") == 1
+    assert f"**Version**: {version}\n" in detail

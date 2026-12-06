@@ -22,12 +22,24 @@ def _config() -> dict:
     return json.loads((ROOT / "release-please-config.json").read_text())
 
 
+def _release(version: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in re.match(r"(\d+)\.(\d+)\.(\d+)", version).groups())
+
+
 def test_manifest_pyproject_and_lockfile_agree_on_the_version():
+    """On main the manifest holds the version. A release candidate's commit
+    (#286, scripts/set_version.py) sets X.Y.ZrcN above it and leaves the
+    manifest, which is release-please's, at the last release."""
     version = _toml("pyproject.toml")["project"]["version"]
     manifest = json.loads((ROOT / ".release-please-manifest.json").read_text())
+    assert list(manifest) == ["."]
+    released = manifest["."]
     (locked,) = [p for p in _toml("uv.lock")["package"] if p["name"] == "op-mcp"]
-    assert manifest == {".": version}
     assert locked["version"] == version
+    if re.fullmatch(r"\d+\.\d+\.\d+rc[1-9]\d*", version):
+        assert _release(version) > _release(released)
+    else:
+        assert version == released
 
 
 def test_release_please_updates_what_the_package_uses():

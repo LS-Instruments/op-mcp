@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/LS-Instruments/op-mcp/actions/workflows/ci.yml) ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
-**Supported:** OpenProject 15–18 (the last four major versions), tested against each on every change. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
+**Supported:** OpenProject 15–18 (the last four major versions), tested against each on every code change and nightly. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
+
+**Website:** [ls-instruments.github.io/op-mcp](https://ls-instruments.github.io/op-mcp/), an overview of op-mcp (the MCP server, the project-management skill and the Claude Code plugin), how it compares with OpenProject's own MCP server, and a quick start.
 
 This repository was called `openproject-mcp-server` until December 2026 ([#130](https://github.com/LS-Instruments/op-mcp/issues/130)); old links and clones redirect here.
 
@@ -119,14 +121,15 @@ OPENPROJECT_API_KEY=your-api-key-here
 |----------|----------|-------------|---------|
 | `OPENPROJECT_URL` | Yes | Your OpenProject instance URL | `https://mycompany.openproject.com` |
 | `OPENPROJECT_API_KEY` | Yes | API key from your OpenProject user profile | `8169846b42461e6e...` |
-| `OPENPROJECT_PROXY` | No | HTTP proxy URL if needed | `http://proxy.company.com:8080` |
-| `LOG_LEVEL` | No | Logging level (DEBUG, INFO, WARNING, ERROR) | `INFO` |
-| `MCP_API_KEYS` | HTTP only | Client keys for the HTTP transport (see "Authentication on the network transport") | `key1:Alice,key2:Bob` |
-| `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the HTTP transport without client keys, on purpose | `1` |
-| `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | No | Default address for `--transport http` | `0.0.0.0`, `8000` |
-| `OP_MCP_FILES_DIR` | No | The one directory the attachment tools may read from and write to when the server is reached over HTTP (see below); also confines them over stdio when set | `/srv/op-mcp/files` |
+| `OPENPROJECT_PROXY` | No | HTTP proxy, as `http://host[:port]` or `https://host[:port]` (credentials allowed: `http://user:password@host:port`); empty: none | `http://proxy.company.com:8080` |
+| `LOG_LEVEL` | No | Logging level: DEBUG, INFO, WARNING, ERROR or CRITICAL, in any case (empty: INFO) | `INFO` |
+| `MCP_API_KEYS` | HTTP only | Client keys for the HTTP transport, comma-separated `key:Name` pairs (see "Authentication on the network transport"); an entry that isn't `key:Name` stops the server | `key1:Alice,key2:Bob` |
+| `MCP_ALLOW_UNAUTHENTICATED` | No | `1` runs the HTTP transport without client keys, on purpose; `0` or empty: off. Any other value (`true`, `yes`) stops the server | `1` |
+| `MCP_ALLOWED_HOSTS` | No | Checked when the server starts, but not applied yet: from #280, the host names the HTTP transport answers to. Comma-separated: names, IP addresses (IPv6 in brackets or bare), `*` alone, or `*.` before a name; no scheme, path or port | `mcp.example.com` |
+| `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | No | Default address for `--transport http` (`--host`, `--port` override them). The host is an IP address or a name, without a scheme, path or port; empty listens on every interface, IPv4 and IPv6. The port is 0 to 65535; 0 picks a free port, empty means 8000 | `0.0.0.0`, `8000` |
+| `OP_MCP_FILES_DIR` | No | The one directory the attachment tools may read from and write to when the server is reached over HTTP (see below); also confines them over stdio when set. It must exist when the server starts; a relative path is relative to the directory it starts in | `/srv/op-mcp/files` |
 
-Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. They are checked when the server starts: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing or invalid, the server stops right away with a message naming the variable. The API key is never written to logs or error messages.
+Settings are read from the environment and from one file: the one `--env-file` names, otherwise `.env` in the directory `op-mcp` runs in, if there is one. Environment variables win over the file. The file sets op-mcp's settings only: it is not copied into the process environment, so variables for other programs (`SSL_CERT_FILE` for a company CA, `FORWARDED_ALLOW_IPS` for uvicorn) go in the environment; op-mcp logs a warning naming any such variable it finds in the file, never its value (a line that isn't an upper-case `NAME=value` is only counted: it may be a pasted key). (FastMCP reads its own `FASTMCP_*` settings from `.env` in the current directory itself, not from `--env-file`.) Names are matched exactly, in upper case (`openproject_url` is not `OPENPROJECT_URL`). Every setting is checked when the server starts, whatever the transport: if `OPENPROJECT_URL` or `OPENPROJECT_API_KEY` is missing, or a setting is invalid, the server stops right away with one line naming each variable (`op-mcp: invalid settings: …`), never its value. The API key is never written to logs or error messages.
 
 ### Getting an API Key
 
@@ -175,6 +178,22 @@ FastMCP's own authentication (`FASTMCP_SERVER_AUTH`) is not supported from op-mc
 - **The SSE transport** (`--transport sse`), which the MCP specification deprecated in 2025-03-26. Use `--transport http`, MCP's streamable HTTP, and point clients at `http://<host>:<port>/mcp`.
 - **`FASTMCP_SERVER_AUTH`**, see above. Use `MCP_API_KEYS`.
 - **Running the server through FastMCP's own tools**: `fastmcp run`, FastMCP Cloud and `mcp.http_app()` are no longer documented or supported. Use `op-mcp --transport http` or the Docker image; code that serves the server itself uses the one supported entry point (see [Embedding](#embedding)).
+
+It also checks every setting when it starts, on every transport (#279). Settings 1.x accepted, ignored or read differently now stop it with one line naming the variable:
+
+- an `MCP_API_KEYS` entry that isn't `key:Name` (it was skipped);
+- `MCP_ALLOW_UNAUTHENTICATED` other than `1`, `0` or empty: `true` or `yes` meant "off" and now stop the server;
+- an `OPENPROJECT_PROXY` that isn't `http://host[:port]` or `https://host[:port]`;
+- an `MCP_HTTP_HOST` or `--host` with a scheme, a path or a port, and an `MCP_HTTP_PORT` or `--port` outside 0-65535, also over stdio, where they used to be ignored;
+- an `OP_MCP_FILES_DIR` that doesn't exist when the server starts (each file call used to fail);
+- names in lower or mixed case: `openproject_url` or `log_level` used to work and are now ignored.
+
+Two command-line values are now taken as given (#279):
+
+- `--host ""` listens on every interface, IPv4 and IPv6, even when `MCP_HTTP_HOST` is set; 1.x fell back to `MCP_HTTP_HOST`, or `0.0.0.0` (IPv4 only);
+- `--port 0` picks a free port; 1.x fell back to `MCP_HTTP_PORT`, or 8000.
+
+The settings file (`--env-file`, or `.env`) now sets op-mcp's settings only (#279). 1.x copied the whole file into the process environment, so a `SSL_CERT_FILE`, `SSL_CERT_DIR`, `FORWARDED_ALLOW_IPS` or (with `--env-file`) `FASTMCP_*` in it reached OpenSSL, uvicorn or FastMCP. Set those in the environment instead (`docker run -e`, or Docker's own `--env-file`); op-mcp's warning names the ones it finds in the file.
 
 **Coming from the old entry scripts?** `openproject-mcp-fastmcp.py`, `openproject-mcp-http.py` and `openproject-mcp-sse.py` were removed in the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)). Replace `python openproject-mcp-fastmcp.py` with `op-mcp` (see [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) for client configs), and both `python openproject-mcp-http.py` and `python openproject-mcp-sse.py` with `op-mcp --transport http` (op-mcp 2.0 removed SSE). They read the `.env` next to the script; `op-mcp` reads the one in the current directory, or pass `--env-file /path/to/.env`.
 
@@ -258,11 +277,11 @@ MCP_API_KEYS=key-for-alice:Alice,key-for-bob:Bob
 - **Port:** to publish on another host port, change only `-p`, e.g. `-p 9000:8000`. To change the port inside the container, set `-e MCP_HTTP_PORT=9000` and publish that port, `-p 9000:9000`; the healthcheck follows the variable.
 - **Arguments:** anything after the image name replaces the default `--transport http`; without it the server would start on stdio and exit at once. Prefer the environment variables (`MCP_HTTP_PORT`, `LOG_LEVEL`, ...) to arguments.
 - **TLS:** the server speaks plain HTTP; put it behind a reverse proxy that terminates HTTPS when clients reach it over a network.
-- **Published image:** from the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)) every version is also on GHCR as `ghcr.io/ls-instruments/op-mcp` (tags such as `2.1.0`, `2.1` and `latest`; linux/amd64 and linux/arm64). Use it in place of `op-mcp` in the run command above and skip the build. To check that an image was built by this repository's release workflow, from `main`: `gh attestation verify oci://ghcr.io/ls-instruments/op-mcp:<version> -R LS-Instruments/op-mcp --signer-workflow LS-Instruments/op-mcp/.github/workflows/release.yml --source-ref refs/heads/main`. Each release's changes are in its [GitHub release](https://github.com/LS-Instruments/op-mcp/releases) notes and in `CHANGELOG.md`.
+- **Published image:** from the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)) every version is also on GHCR as `ghcr.io/ls-instruments/op-mcp` (tags such as `2.1.0`, `2.1` and `latest`; linux/amd64 and linux/arm64). A release candidate, published for testing before its release, gets only its own tag, such as `2.1.0rc1`, never `2.1` or `latest` ([pre-releases](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md#pre-releases)). Use it in place of `op-mcp` in the run command above and skip the build. To check that an image was built by this repository's release workflow, from `main`: `gh attestation verify oci://ghcr.io/ls-instruments/op-mcp:<version> -R LS-Instruments/op-mcp --signer-workflow LS-Instruments/op-mcp/.github/workflows/release.yml --source-ref refs/heads/main` (for a release candidate, `--source-ref refs/tags/v<version>`). Each release's changes are in its [GitHub release](https://github.com/LS-Instruments/op-mcp/releases) notes and in `CHANGELOG.md`.
 
 ### Embedding
 
-To serve op-mcp from your own code or on a hosting platform for MCP servers, use the one supported entry point, the server object **`openproject_mcp.server:mcp`**. It carries every tool, the server instructions and the client-key check, and reads its settings like `op-mcp` does (the environment, then `.env` in the current directory). How you serve it is up to you: FastMCP's own ways of running a server (`fastmcp run`, FastMCP Cloud, `mcp.http_app()`) change with each FastMCP major, so op-mcp doesn't document or test them, and its version numbers don't track their changes. Set `MCP_API_KEYS` as for `--transport http`; without it every request is refused.
+To serve op-mcp from your own code or on a hosting platform for MCP servers, use the one supported entry point, the server object **`openproject_mcp.server:mcp`**. It carries every tool, the server instructions and the client-key check, and reads its settings like `op-mcp` does (the environment, then `.env` in the current directory): the server settings when the object is first used, which raises `ConfigurationError` naming any invalid one, and the OpenProject settings when it starts serving. How you serve it is up to you: FastMCP's own ways of running a server (`fastmcp run`, FastMCP Cloud, `mcp.http_app()`) change with each FastMCP major, so op-mcp doesn't document or test them, and its version numbers don't track their changes. Set `MCP_API_KEYS` as for `--transport http`; without it every request is refused.
 
 ### Available Tools
 
@@ -422,6 +441,11 @@ Enable debug logging by setting:
 ```env
 LOG_LEVEL=DEBUG
 ```
+
+### Settings
+
+- **`op-mcp: invalid settings: NAME (reason), …`**: the variables named are missing or have a value op-mcp can't use; the reason says what it accepts. The value itself is never shown. Fix it in the environment or in the settings file (`--env-file`, otherwise `.env` in the current directory).
+- **`op-mcp: the settings file … is not UTF-8 text`**: save the file as UTF-8.
 
 ### Starting the server from an MCP client
 

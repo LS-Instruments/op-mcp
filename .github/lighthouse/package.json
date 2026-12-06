@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "The Lighthouse that checks the landing page in CI (pages.yml, job lighthouse; scripts/lighthouse_check.py). Pinned here, with its lockfile, so that a run doesn't change without a change here and Dependabot updates it (#346).",
+  "dependencies": {
+    "lighthouse": "13.6.0"
+  }
+}

@@ -108,6 +108,14 @@ jobs:
         if: (success() || failure()) && steps.coverage.outcome != 'skipped'
         run: uv run pytest --mcp-era legacy -p no:cacheprovider -q
 
+      # The size of tools/list, tool by tool, in the run's summary (#322). It
+      # measures only, so it never fails the job: the budgets come with #292.
+      # Like the legacy-era run, it is skipped when setup failed.
+      - name: Report the size of tools/list
+        if: (success() || failure()) && steps.coverage.outcome != 'skipped'
+        continue-on-error: true
+        run: uv run python -m openproject_mcp.utils.tool_sizes >> "$GITHUB_STEP_SUMMARY"
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest

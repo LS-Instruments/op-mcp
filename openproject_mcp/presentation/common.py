@@ -1,0 +1,72 @@
+"""The pieces of text every renderer shares: how a list says where it is in the
+whole list, the notices, and how values are spelled."""
+
+from collections.abc import Sequence
+from typing import Any
+
+from openproject_mcp.results import Notice, Page
+
+
+def yes_no(value: Any) -> str:
+    """A boolean as the output shows it everywhere: "Yes" or "No" (#194)."""
+    return "Yes" if value else "No"
+
+
+def display_value(value: Any) -> str:
+    """A plain API value as text; booleans as "Yes"/"No", not Python's True/False."""
+    return yes_no(value) if isinstance(value, bool) else str(value)
+
+
+def pagination_footer(page: Page, noun: str = "") -> str:
+    """The footer of a paged list: where this window sits in the whole list
+    and the offset of the next page. Empty when the first page holds the
+    whole list.
+
+    ``noun`` names the items ("news entries"). The text is the one
+    ``utils.paging.pagination_footer`` writes for the same window
+    (``tests/test_presentation.py``).
+    """
+    total = page.total
+    whole = total is None or total <= page.count
+    if page.offset == 0 and page.next_offset is None and whole:
+        return ""
+    label = f" {noun}" if noun else ""
+    if total is None:
+        of = ""
+    elif page.total_exact:
+        of = f"{total}{label} total"
+    else:
+        of = f"at least {total}{label}"
+    if page.count == 0:
+        where = f" ({of})" if of else ""
+        return f"\n📄 **Pagination**: offset {page.offset} is past the end{where}\n"
+    shown = f"{page.offset + 1}-{page.offset + page.count}"
+    text = f"\n📄 **Pagination**: Showing {shown}{f' of {of}' if of else ''}\n"
+    if page.next_offset is not None:
+        text += f"   Use `offset={page.next_offset}` to see the next page\n"
+    return text
+
+
+def truncation_warning(page: Page, noun: str, hint: str = "") -> str:
+    """The warning at the top of a list read whole when the safety limit cut
+    it (``mapping.page_of_fetch_all``), else "". ``hint`` says how to narrow
+    the list.
+
+    The text is the one ``utils.paging.truncation_warning`` writes for the
+    same collection (``tests/test_presentation.py``).
+    """
+    if not page.truncated:
+        return ""
+    text = (
+        f"⚠️ Showing {page.count} of {page.total} {noun}: the list was cut at "
+        "the safety limit."
+    )
+    if hint:
+        text += f" {hint}"
+    return text + "\n\n"
+
+
+def notices_block(notices: Sequence[Notice]) -> str:
+    """The notices, each on a line of its own after a blank line, as the
+    tools print a warning today: "\\n⚠️ <message>\\n"."""
+    return "".join(f"\n⚠️ {notice.message}\n" for notice in notices)

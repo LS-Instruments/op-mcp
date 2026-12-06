@@ -1,0 +1,192 @@
+"""The shared mappers: references from HAL links, and the Page of each way
+op-mcp pages a list (ADR 0002, part 4). Network-free."""
+
+import pytest
+
+from openproject_mcp.mapping import (
+    UNDISCLOSED,
+    id_of_href,
+    page_of_fetch_all,
+    page_of_list,
+    page_of_matching_window,
+    page_of_window,
+    ref_of_link,
+    ref_of_resource,
+)
+from openproject_mcp.results import Page, Ref
+from openproject_mcp.utils.paging import (
+    MatchingWindow,
+    fetch_matching_window,
+    fetch_window,
+)
+
+
+@pytest.mark.parametrize(
+    "href, expected",
+    [
+        ("/api/v3/projects/42", 42),
+        ("/api/v3/portfolios/5/", 5),
+        ("/api/v3/users/me", None),
+        (UNDISCLOSED, None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_id_of_href(href, expected):
+    assert id_of_href(href) == expected
+
+
+@pytest.mark.parametrize(
+    "link, expected",
+    [
+        # None: there is none (unassigned, top-level).
+        (None, None),
+        ({}, None),
+        ({"href": None}, None),
+        ({"href": None, "title": "ignored"}, None),
+        # There is one, but the API key can't see it; the title explains
+        # that and is not a name.
+        (
+            {
+                "href": UNDISCLOSED,
+                "title": "Undisclosed - The parent is invisible because of "
+                "lacking permissions.",
+            },
+            Ref(id=None, name=None),
+        ),
+        (
+            {"href": "/api/v3/projects/489", "title": "Platform"},
+            Ref(id=489, name="Platform"),
+        ),
+        # No title: the name is unknown, which only the renderer spells.
+        ({"href": "/api/v3/projects/489"}, Ref(id=489, name=None)),
+        ({"href": "/api/v3/projects/489", "title": ""}, Ref(id=489, name=None)),
+        ({"href": "/api/v3/programs/7", "title": "Program"}, Ref(id=7, name="Program")),
+    ],
+)
+def test_ref_of_link(link, expected):
+    assert ref_of_link(link) == expected
+
+
+def test_ref_of_resource():
+    assert ref_of_resource(None) is None
+    assert ref_of_resource({}) is None
+    assert ref_of_resource({"id": 3, "name": "New", "isClosed": False}) == Ref(
+        id=3, name="New"
+    )
+    assert ref_of_resource({"id": 3}) == Ref(id=3, name=None)
+
+
+ITEMS = [{"id": i} for i in range(1, 46)]  # 45 items
+
+
+def _pager(items=ITEMS):
+    async def fetch_page(page, size):
+        start = (page - 1) * size
+        return {
+            "total": len(items),
+            "_embedded": {"elements": items[start : start + size]},
+        }
+
+    return fetch_page
+
+
+async def test_page_of_a_window():
+    result = await fetch_window(_pager(), offset=20, page_size=20)
+    assert page_of_window(result, 20) == Page(
+        offset=20, count=20, total=45, total_exact=True, next_offset=40, truncated=False
+    )
+    last = await fetch_window(_pager(), offset=40, page_size=20)
+    assert page_of_window(last, 40).next_offset is None
+    past = await fetch_window(_pager(), offset=60, page_size=20)
+    assert page_of_window(past, 60) == Page(
+        offset=60,
+        count=0,
+        total=45,
+        total_exact=True,
+        next_offset=None,
+        truncated=False,
+    )
+
+
+def test_page_of_a_window_that_contradicts_its_total():
+    """No items although ``total`` says the window should hold some: there is
+    no next page to point to."""
+    result = {"total": 5, "_embedded": {"elements": []}}
+    assert page_of_window(result, 0) == Page(
+        offset=0, count=0, total=5, total_exact=True, next_offset=None, truncated=False
+    )
+
+
+def test_page_of_a_window_without_a_total():
+    """As the tools do today: without ``total``, the window is the whole list."""
+    page = page_of_window({"_embedded": {"elements": [{"id": 1}]}}, 0)
+    assert (page.total, page.next_offset) == (1, None)
+
+
+async def test_page_of_a_matching_window_whose_total_is_a_lower_bound():
+    window = await fetch_matching_window(
+        _pager(),
+        lambda row: row["id"] % 3 == 0,
+        offset=0,
+        page_size=5,
+        scan_page_size=10,
+    )
+    assert not window.complete
+    assert page_of_matching_window(window, 0) == Page(
+        offset=0,
+        count=5,
+        total=window.total,
+        total_exact=False,
+        next_offset=5,
+        truncated=False,
+    )
+
+
+async def test_page_of_a_capped_matching_window_is_truncated():
+    window = await fetch_matching_window(
+        _pager(),
+        lambda row: row["id"] % 3 == 0,
+        offset=0,
+        page_size=20,
+        scan_page_size=10,
+        max_scanned=20,
+    )
+    assert window.capped
+    page = page_of_matching_window(window, 0)
+    assert (page.truncated, page.total_exact, page.next_offset) == (True, False, None)
+    assert (page.count, page.total) == (6, 6)
+
+
+def test_page_of_a_complete_matching_window():
+    window = MatchingWindow(elements=[{"id": 3}], total=1, scanned=45, server_total=45)
+    assert page_of_matching_window(window, 0) == Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    )
+
+
+@pytest.mark.parametrize(
+    "result, count, total, truncated",
+    [
+        ({"count": 500, "total": 700, "_embedded": {"elements": []}}, 500, 700, True),
+        ({"count": 3, "total": 3, "_embedded": {"elements": []}}, 3, 3, False),
+        ({"_embedded": {"elements": [{}, {}]}}, 2, 2, False),
+        ({"total": 9, "_embedded": {"elements": [{}, {}]}}, 2, 9, True),
+    ],
+)
+def test_page_of_a_list_read_whole(result, count, total, truncated):
+    assert page_of_fetch_all(result) == Page(
+        offset=0,
+        count=count,
+        total=total,
+        total_exact=True,
+        next_offset=None,
+        truncated=truncated,
+    )
+
+
+def test_page_of_an_unpaged_list():
+    assert page_of_list(["a", "b"]) == Page(
+        offset=0, count=2, total=2, total_exact=True, next_offset=None, truncated=False
+    )
+    assert page_of_list([]).count == 0

@@ -123,13 +123,24 @@ async def test_the_connection_says_whether_the_version_is_supported(
 ):
     """supported is null when the version isn't reported or can't be read; a
     notice on "supported" says why it isn't true, except for a version this
-    key isn't told, which the text says in its version line (Q12)."""
+    key isn't told, which the text says in its version line (Q12). The text
+    says "Supported: yes" only when it is true: the parity check can't see
+    that line, as supported moves with the version it prints."""
     root = _root(VERSIONS[version], "Example Works")
     result = await call_tool("test_connection", {}, _Client(root, MEMBER))
     data = result.structured_content
     assert data["instance_name"] == "Example Works"
     assert data["openproject_version"] == VERSIONS[version]
     assert data["supported"] is supported
+    text = result.content[0].text
+    assert ("**Supported**: yes\n" in text) is (supported is True)
+    if version == "absent":
+        assert (
+            "**OpenProject version**: not reported to this API key; "
+            "version-specific checks are skipped.\n"
+        ) in text
+    else:
+        assert f"**OpenProject version**: {VERSIONS[version]}\n" in text
     notices = data["notices"]
     if code is None:
         assert notices == []

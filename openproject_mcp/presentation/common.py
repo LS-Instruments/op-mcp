@@ -44,9 +44,10 @@ def pagination_footer(page: Page, noun: str = "", *, say_complete: bool = False)
     ``say_complete``: then it says that this is the whole list, so a client
     that reads only the text can tell "complete" from "may be more" (#368;
     ADR 0006, Q2: whether the list is complete is a fact). It says so only
-    for an exact total and a page with items: an empty list is the
-    renderer's to state ("No news entries found."), and a list without a
-    total, or with a lower bound, prints nothing, as before.
+    for an exact total and a page with items: an empty list read from offset
+    0 is the renderer's to state ("No news entries found."), and a list
+    without a total, or with a lower bound, prints nothing, as before. A page
+    past the end always gets a footer, with the total when there is one.
 
     ``noun`` names the items ("news entries"). Without ``say_complete`` the
     text is the one ``utils.paging.pagination_footer`` writes for the same

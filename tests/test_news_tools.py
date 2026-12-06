@@ -615,7 +615,7 @@ async def _window(items, offset, page_size):
     ("total", "offset", "page_size", "footer"),
     [
         (0, 0, 20, None),
-        (0, 20, 20, None),
+        (0, 20, 20, "offset 20 is past the end (0 news entries total)\n"),
         (2, 0, 20, "Showing 1-2 of 2 news entries total: the whole list\n"),
         (
             45,
@@ -640,14 +640,15 @@ async def _window(items, offset, page_size):
             "   Use `offset=13` to see the next page\n",
         ),
         (45, 44, 1, "Showing 45-45 of 45 news entries total\n"),
-        (45, 45, 20, None),
-        (45, 60, 20, None),
+        (45, 45, 20, "offset 45 is past the end (45 news entries total)\n"),
+        (45, 60, 20, "offset 60 is past the end (45 news entries total)\n"),
         (45, 0, 45, "Showing 1-45 of 45 news entries total: the whole list\n"),
     ],
 )
 async def test_a_page_of_news_says_where_it_is(total, offset, page_size, footer):
-    """Empty lists, the paging footer, a page past the end, and a first page
-    that holds the whole list, which says so (#368)."""
+    """An empty list, the paging footer, a page past the end, which gives the
+    total, and a first page that holds the whole list, which says so
+    (#368)."""
     entries = list(ENTRIES.values())
     items = [{**entries[i % len(entries)], "id": i + 1} for i in range(total)]
     window = await _window(items, offset, page_size)
@@ -657,6 +658,10 @@ async def test_a_page_of_news_says_where_it_is(total, offset, page_size, footer)
         assert text == "✅ No news entries found."
         return
     assert text.endswith(f"\n📄 **Pagination**: {footer}")
+    if not result.items:
+        assert (
+            text == f"✅ No news entries on this page.\n\n📄 **Pagination**: {footer}"
+        )
     for item in result.items:
         _assert_item_facts(item, text)
 
@@ -686,6 +691,22 @@ def test_a_list_s_ids_read_as_ids_not_positions():
 def test_a_list_renders_its_notices():
     """News has none today; a notice would follow the list."""
     result = news_mapping.news_list({"_embedded": {"elements": [_news()]}}, 0)
+    notice = Notice(code="example", field=None, message="Note.")
+    noticed = result.model_copy(update={"notices": [notice]})
+    assert render(noticed) == render(result) + "\n⚠️ Note.\n"
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        {"total": 0, "_embedded": {"elements": []}},
+        {"total": 10, "_embedded": {"elements": []}},
+    ],
+    ids=["empty list", "past the end"],
+)
+def test_an_empty_page_renders_its_notices(window):
+    """With no entries on the page, a notice still follows the text."""
+    result = news_mapping.news_list(window, 0 if not window["total"] else 50)
     notice = Notice(code="example", field=None, message="Note.")
     noticed = result.model_copy(update={"notices": [notice]})
     assert render(noticed) == render(result) + "\n⚠️ Note.\n"

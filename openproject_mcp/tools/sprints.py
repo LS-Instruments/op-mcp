@@ -49,15 +49,24 @@ def _status_arg(value: Any) -> Any:
     return _norm_status(value) if isinstance(value, str) else value
 
 
-def _sprint_status(sprint: dict[str, Any]) -> str:
-    """Read a sprint's status.
+# OpenProject 17.3+ links a sprint's status as this URN followed by its value
+# (in_planning, active or completed). The link's title is translated (into the
+# API user's language, else the request's Accept-Language, else the instance's
+# default language), so the status is read from the href.
+_STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
 
-    The API exposes status via ``_links.status`` (title), not a top-level field.
+
+def _sprint_status(sprint: dict[str, Any]) -> str:
+    """Read a sprint's status from the URN of ``_links.status``.
+
+    Returns the value after the URN prefix, as sent, so a value OpenProject
+    adds later is shown rather than hidden. Returns "unknown" when the link,
+    its href or the value is missing, or the href isn't the status URN.
     """
-    status = sprint.get("status")
-    if not status:
-        status = sprint.get("_links", {}).get("status", {}).get("title", "")
-    return _norm_status(status) or "unknown"
+    href = ((sprint.get("_links") or {}).get("status") or {}).get("href")
+    if isinstance(href, str) and href.startswith(_STATUS_URN):
+        return href.removeprefix(_STATUS_URN) or "unknown"
+    return "unknown"
 
 
 def _format_sprint(sprint: dict[str, Any]) -> str:
@@ -68,7 +77,9 @@ def _format_sprint(sprint: dict[str, Any]) -> str:
     icon = _STATUS_ICONS.get(status, "❓")
     start = sprint.get("startDate", "—")
     finish = sprint.get("finishDate", "—")
-    project = sprint.get("_links", {}).get("definingWorkspace", {}).get("title", "")
+    project = ((sprint.get("_links") or {}).get("definingWorkspace") or {}).get(
+        "title", ""
+    )
 
     text = f"{icon} **{name}** (ID: {sid})\n"
     text += f"  Status: {status}\n"
@@ -301,8 +312,8 @@ async def list_sprint_work_packages(
         work_packages,
         heading=f"📋 **Sprint #{sprint_id} Work Packages**: {total} work package(s)",
     )
-    if total > page_size:
-        text += f"\n📄 Showing first {page_size} of {total}.\n"
+    if total > len(work_packages):
+        text += f"\n📄 Showing first {len(work_packages)} of {total}.\n"
     return text
 
 
@@ -380,6 +391,6 @@ async def list_backlog_work_packages(
         heading=f"📥 **Product Backlog — Project #{project_id}**: "
         f"{total} work package(s)",
     )
-    if total > page_size:
-        text += f"\n📄 Showing first {page_size} of {total}.\n"
+    if total > len(work_packages):
+        text += f"\n📄 Showing first {len(work_packages)} of {total}.\n"
     return text

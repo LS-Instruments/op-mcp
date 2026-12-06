@@ -14,15 +14,25 @@ from openproject_mcp.server import mcp
 from openproject_mcp.tools import sprints
 from openproject_mcp.tools.sprints import _format_sprint, _norm_status, _sprint_status
 
+_STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
+_ENGLISH = {"in_planning": "In planning", "active": "Active", "completed": "Completed"}
+# OpenProject's German titles (modules/backlogs/config/locales/crowdin/de.yml).
+_GERMAN = {"in_planning": "In Planung", "active": "Aktiv", "completed": "Abgeschlossen"}
 
-def _sprint(sid, name, status_title, start="2026-09-01", finish="2026-09-14"):
+
+def _sprint(sid, name, status, title=None, start="2026-09-01", finish="2026-09-14"):
+    """A sprint as OpenProject 17.3+ sends it: the status is the href's URN,
+    and the title is in the API user's language (English unless given)."""
     return {
         "id": sid,
         "name": name,
         "startDate": start,
         "finishDate": finish,
         "_links": {
-            "status": {"title": status_title},
+            "status": {
+                "href": _STATUS_URN + status,
+                "title": _ENGLISH[status] if title is None else title,
+            },
             "definingWorkspace": {"title": "Demo Project"},
         },
     }
@@ -82,9 +92,24 @@ def test_norm_status(label, expected):
 @pytest.mark.parametrize(
     "sprint,expected",
     [
-        (_sprint(1, "S", "Active"), "active"),
-        (_sprint(1, "S", "In planning"), "in_planning"),
-        ({"status": "completed"}, "completed"),
+        (_sprint(1, "S", "active"), "active"),
+        (_sprint(1, "S", "in_planning"), "in_planning"),
+        (_sprint(1, "S", "completed"), "completed"),
+        # The title is translated; the URN isn't (#351).
+        (_sprint(1, "S", "in_planning", _GERMAN["in_planning"]), "in_planning"),
+        (_sprint(1, "S", "active", _GERMAN["active"]), "active"),
+        (_sprint(1, "S", "completed", _GERMAN["completed"]), "completed"),
+        (_sprint(1, "S", "active", "Actif"), "active"),
+        # A value OpenProject adds later is shown as sent.
+        ({"_links": {"status": {"href": _STATUS_URN + "on_hold"}}}, "on_hold"),
+        # No usable href: "unknown", never the translated title.
+        ({"_links": {"status": {"title": "Active"}}}, "unknown"),
+        ({"_links": {"status": {"href": None, "title": "Active"}}}, "unknown"),
+        ({"_links": {"status": {"href": _STATUS_URN}}}, "unknown"),
+        ({"_links": {"status": {"href": "/api/v3/statuses/1"}}}, "unknown"),
+        ({"_links": {"status": None}}, "unknown"),
+        ({"_links": None}, "unknown"),
+        ({"status": "completed"}, "unknown"),  # no representer sends this
         ({}, "unknown"),
     ],
 )
@@ -101,9 +126,30 @@ def test_format_sprint():
     )
 
 
+def test_format_sprint_in_german():
+    """A German API user gets the same status line as an English one (#351)."""
+    sprint = _sprint(7, "Sprint 7", "active", _GERMAN["active"])
+    assert _format_sprint(sprint).splitlines()[:2] == [
+        "🟢 **Sprint 7** (ID: 7)",
+        "  Status: active",
+    ]
+
+
 def test_format_sprint_without_project_or_dates():
     assert (
         _format_sprint({"id": 3, "name": "Bare"})
+        == "❓ **Bare** (ID: 3)\n  Status: unknown\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "links",
+    [None, {"definingWorkspace": None}, {"status": None, "definingWorkspace": None}],
+)
+def test_format_sprint_with_null_links(links):
+    """_format_sprint accepts every input _sprint_status does."""
+    assert (
+        _format_sprint({"id": 3, "name": "Bare", "_links": links})
         == "❓ **Bare** (ID: 3)\n  Status: unknown\n"
     )
 
@@ -123,11 +169,28 @@ async def test_list_sprints_filters_status_client_side(tool_text):
     assert client.sprint_queries == [{"project_id": 5, "offset": 1, "page_size": 100}]
 
 
+@pytest.mark.parametrize("status", ["in_planning", "active", "completed"])
+async def test_list_sprints_filters_by_status_in_german(tool_text, status):
+    """The filter matched the translated title, so it found nothing in German."""
+    client = _Client(
+        sprint_list=[
+            _sprint(i, f"S{i}", value, _GERMAN[value])
+            for i, value in enumerate(("in_planning", "active", "completed"), 1)
+        ]
+    )
+    result = await tool_text("list_sprints", client, status=status)
+    assert "(1 shown)" in result
+    shown = [s for s in ("S1", "S2", "S3") if f"**{s}**" in result]
+    assert len(shown) == 1
+    assert f"  Status: {status}\n" in result
+    assert "❓" not in result
+
+
 async def test_list_sprints_status_filter_reads_every_page(tool_text):
     """An active sprint on page 2 used to be reported as "No sprints found"."""
     planning = [_sprint(i, f"Plan {i}", "in_planning") for i in range(1, 151)]
     client = _Client(
-        sprint_list=[*planning, _sprint(151, "Current", "Active")], paged=True
+        sprint_list=[*planning, _sprint(151, "Current", "active")], paged=True
     )
     result = await tool_text("list_sprints", client, status="active")
     assert "Current" in result
@@ -250,6 +313,10 @@ async def test_backlog_filter(tool_text):
 
 
 class _ClientWithWorkPackages(_Client):
+    def __init__(self, total=7, **kwargs):
+        super().__init__(**kwargs)
+        self.wp_total = total
+
     async def get_work_packages(self, *args, **kwargs):
         await super().get_work_packages(*args, **kwargs)
         elements = [
@@ -261,7 +328,7 @@ class _ClientWithWorkPackages(_Client):
             }
             for i, done in ((101, 30), (102, None))
         ]
-        return {"_embedded": {"elements": elements}, "total": 7}
+        return {"_embedded": {"elements": elements}, "total": self.wp_total}
 
 
 @pytest.mark.parametrize(
@@ -298,7 +365,7 @@ async def test_list_sprints_status_schema(mcp_session):
     enum = next(option["enum"] for option in schema["anyOf"] if "enum" in option)
     assert sorted(enum) == ["active", "completed", "in_planning"]
 
-    fake = _Client(sprint_list=[_sprint(1, "Planned", "In planning")])
+    fake = _Client(sprint_list=[_sprint(1, "Planned", "in_planning")])
     async with mcp_session(fake) as client:
         result = await client.call_tool("list_sprints", {"status": "In planning"})
         assert "Planned" in result.content[0].text
@@ -306,12 +373,38 @@ async def test_list_sprints_status_schema(mcp_session):
             await client.call_tool("list_sprints", {"status": "bogus"})
 
 
+_WORK_PACKAGE_LISTS = [
+    ("list_sprint_work_packages", {"sprint_id": 12}),
+    ("list_backlog_work_packages", {"project_id": 5}),
+]
+
+
+@pytest.mark.parametrize("name,arguments", _WORK_PACKAGE_LISTS)
+@pytest.mark.parametrize("page_size,total", [(50, 60), (50, 30), (5, 7)])
+async def test_sprint_lists_count_the_work_packages_returned(
+    tool_text, name, arguments, page_size, total
+):
+    """A page shorter than page_size (an admin lowered the API's maximum page
+    size) said "Showing first <page_size>", or nothing when total <= page_size
+    (#351). It counts the work packages that came back."""
+    client = _ClientWithWorkPackages(total=total)
+    result = await tool_text(name, client, **arguments, page_size=page_size)
+    assert result.endswith(f"\n📄 Showing first 2 of {total}.\n")
+
+
+@pytest.mark.parametrize("name,arguments", _WORK_PACKAGE_LISTS)
+async def test_sprint_lists_complete_page_says_nothing_more(tool_text, name, arguments):
+    client = _ClientWithWorkPackages(total=2)
+    result = await tool_text(name, client, **arguments, page_size=50)
+    assert "Showing first" not in result
+
+
 class _ClientWithOneSprint(_Client):
     async def get_sprint(self, sprint_id):
         if sprint_id != 7:
             raise OpenProjectAPIError(404, "The requested resource could not be found.")
         return {
-            **_sprint(7, "Sprint 7", "Active"),
+            **_sprint(7, "Sprint 7", "active"),
             "createdAt": "2026-08-01T09:00:00Z",
             "updatedAt": "2026-08-02T09:00:00Z",
         }

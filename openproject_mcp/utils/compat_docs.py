@@ -65,6 +65,7 @@ COMPAT_CALLS = {
     "has_endpoint": {"get_api_spec"},
     "require": {"test_connection", "get_api_spec"},
     "explain_unavailable": {"test_connection"},
+    "require_internal_comments": {"test_connection", "get_api_spec"},
 }
 
 # Service modules (as the tools import them) -> their functions -> the client
@@ -78,9 +79,18 @@ SERVICE_CALLS = {
     },
 }
 
+_INTERNAL_COMMENTS = ".".join(map(str, compat.INTERNAL_COMMENTS))
+
 # Behaviour that differs between supported versions or instances, per tool.
 NOTES = {
     "test_connection": "The OpenProject version is shown only to admin API keys.",
+    "add_work_package_comment": (
+        f"`internal=true` needs OpenProject {_INTERNAL_COMMENTS}+: older "
+        "versions would post the comment publicly, so it fails as unavailable "
+        "there. From then on OpenProject refuses it without its Enterprise "
+        "plan, and on recent versions where the project has internal comments "
+        "switched off."
+    ),
     "list_time_entries": (
         "The work package filter differs (OpenProject 15 vs. 16+); "
         "openproject_mcp/compat.py picks the right one."

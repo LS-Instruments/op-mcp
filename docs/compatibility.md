@@ -38,7 +38,7 @@ where the server offers it; older versions get the one it replaces.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `add_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` |  |
+| `add_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` | `internal=true` needs OpenProject 16.1+: older versions would post the comment publicly, so it fails as unavailable there. From then on OpenProject refuses it without its Enterprise plan, and on recent versions where the project has internal comments switched off. |
 | `create_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/form`, `/api/v3/work_packages/{id}` |  |
 | `delete_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
 | `get_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |

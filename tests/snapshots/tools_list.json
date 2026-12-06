@@ -1119,7 +1119,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Add a comment to a work package's activity, e.g. a progress update or\na note for the team.\n\nArgs:\n    work_package_id: ID of the work package to comment on\n    comment: Comment text (markdown)\n    internal: Post it as an internal comment (default: False)\n\nReturns:\n    Success message with the created comment details\n\nExample:\n    A progress update:\n    {\n        \"work_package_id\": 123,\n        \"comment\": \"## Progress\\n\\n- Migration done\\n- API integration started\"\n    }",
+    "description": "Add a comment to a work package's activity, e.g. a progress update or\na note for the team.\n\nArgs:\n    work_package_id: ID of the work package to comment on\n    comment: Comment text (markdown)\n    internal: Post it as an internal comment (default: False); fails\n        where OpenProject can't store one\n\nReturns:\n    Success message with the created comment details\n\nExample:\n    A progress update:\n    {\n        \"work_package_id\": 123,\n        \"comment\": \"## Progress\\n\\n- Migration done\\n- API integration started\"\n    }",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1131,7 +1131,7 @@
         },
         "internal": {
           "default": false,
-          "description": "Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). OpenProject may reject it where internal comments are not enabled",
+          "description": "Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). The call fails, and nothing is posted, where internal comments can't be stored: on OpenProject before 16.1, and where OpenProject refuses them (they need its Enterprise plan and, on recent versions, enabling in the project)",
           "type": "boolean"
         },
         "work_package_id": {

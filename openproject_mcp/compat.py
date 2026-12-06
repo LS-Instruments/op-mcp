@@ -19,8 +19,9 @@ Confirmed on the CI matrix (.github/workflows/integration.yml, #31):
   and deprecate the ``/projects/{id}/...`` ones (#270); 15-16 have only the
   latter (project_scope).
 
-Work package IDs like "PROJ-42" (#283) are a feature of an argument, not of
-an endpoint: ``require_semantic_ids`` and ``explain_semantic_id_rejection``.
+Work package IDs like "PROJ-42" (#283) and internal comments (#349) are
+features of an argument, not of an endpoint: ``require_semantic_ids`` and
+``explain_semantic_id_rejection``, ``require_internal_comments``.
 """
 
 import contextlib
@@ -54,6 +55,18 @@ FEATURES: dict[str, tuple[tuple[int, int], str, str]] = {
 # the path's ID is an integer, and a string gets 400 Bad Request.
 SEMANTIC_IDS = (17, 4)
 SEMANTIC_IDS_LABEL = "Work package IDs like 'PROJ-42'"
+
+# Internal comments (#349): POST /work_packages/{id}/activities reads
+# ``internal`` from OpenProject 16.1 on, and the spec's ActivityModel lists it
+# from then on (activities_by_work_package_api.rb and activity_model.yml in
+# v15.5.1, v16.0.0 and v16.1.0). 15.x and 16.0.x ignore the parameter and
+# store the comment for everyone to see (recorded on 15.5.1), so op-mcp
+# refuses it there before posting. From 16.1 on OpenProject refuses one it
+# can't store itself (422): without the Enterprise plan that includes them,
+# and on later versions where the project has them switched off (recorded on
+# 16.6.10, 17.9.10 and 18.0.1).
+INTERNAL_COMMENTS = (16, 1)
+INTERNAL_COMMENTS_LABEL = "Internal comments"
 
 Version = tuple[int, ...]
 
@@ -109,27 +122,31 @@ async def api_paths(client: Any) -> frozenset[str] | None:
         if 400 <= exc.status < 500:
             cache["api_paths"] = None
             cache["work_package_display_id"] = None
+            cache["activity_internal"] = None
         return None
     except Exception:
         return None
     paths = spec.get("paths") if isinstance(spec, dict) else None
     result = frozenset(paths) if isinstance(paths, dict) else None
     cache["api_paths"] = result
-    # The one other fact read from the spec, from the same request.
+    # The other facts read from the spec, from the same request.
     cache["work_package_display_id"] = _lists_display_id(spec)
+    cache["activity_internal"] = _lists_activity_internal(spec)
     return result
 
 
-def _lists_display_id(spec: Any) -> bool | None:
-    """Whether the spec's work package model has ``displayId`` (17.4+, #283);
-    None when the model isn't there in a shape this knows.
+def _model_lists(spec: Any, model_name: str, anchor: str, name: str) -> bool | None:
+    """Whether the spec's model ``model_name`` has the property ``name``;
+    None when the model isn't there in a shape this knows (it lacks
+    ``anchor``, a property every supported version has).
 
     The model's properties are its own or those of an ``allOf`` part (17.9.8
-    has them in the second part, after a $ref to the custom fields).
+    has the work package model's in the second part, after a $ref to the
+    custom fields).
     """
     components = spec.get("components") if isinstance(spec, dict) else None
     schemas = components.get("schemas") if isinstance(components, dict) else None
-    model = schemas.get("WorkPackageModel") if isinstance(schemas, dict) else None
+    model = schemas.get(model_name) if isinstance(schemas, dict) else None
     if not isinstance(model, dict):
         return None
     parts = [model, *(model.get("allOf") or [])]
@@ -137,9 +154,21 @@ def _lists_display_id(spec: Any) -> bool | None:
     for part in parts:
         if isinstance(part, dict) and isinstance(part.get("properties"), dict):
             properties.update(part["properties"])
-    if "subject" not in properties:
+    if anchor not in properties:
         return None
-    return "displayId" in properties
+    return name in properties
+
+
+def _lists_display_id(spec: Any) -> bool | None:
+    """Whether the spec's work package model has ``displayId`` (17.4+, #283);
+    None when the model isn't there in a shape this knows."""
+    return _model_lists(spec, "WorkPackageModel", "subject", "displayId")
+
+
+def _lists_activity_internal(spec: Any) -> bool | None:
+    """Whether the spec's activity model has ``internal`` (16.1+, #349); None
+    when the model isn't there in a shape this knows."""
+    return _model_lists(spec, "ActivityModel", "comment", "internal")
 
 
 async def lists_display_id(client: Any) -> bool | None:
@@ -149,6 +178,16 @@ async def lists_display_id(client: Any) -> bool | None:
     if "work_package_display_id" not in cache:
         await api_paths(client)
     offered: bool | None = cache.get("work_package_display_id")
+    return offered
+
+
+async def lists_activity_internal(client: Any) -> bool | None:
+    """Whether the server's activities have ``internal``, from its API spec
+    (any key, read once per client with ``api_paths``); None if unknown."""
+    cache = _cache(client)
+    if "activity_internal" not in cache:
+        await api_paths(client)
+    offered: bool | None = cache.get("activity_internal")
     return offered
 
 
@@ -316,6 +355,32 @@ async def explain_semantic_id_rejection(
         f"'{ref}' ({exc}), as OpenProject before {_semantic_ids_needed()} does. "
         "Use the numeric work package ID."
     )
+
+
+async def require_internal_comments(client: Any) -> None:
+    """Raise FeatureUnavailable if the server is known to store an internal
+    comment publicly: it is older than 16.1, which ignore ``internal`` (#349).
+
+    1. Version (admin keys only): a precise message naming it.
+    2. API spec (any key): its activity model has no ``internal``, which came
+       with the parameter in 16.1.
+    Otherwise the comment is posted, and the tool reports what the answer
+    says was stored.
+    """
+    needed = ".".join(map(str, INTERNAL_COMMENTS))
+    version, parsed = await _known_version(client)
+    if parsed is not None and parsed[:2] < INTERNAL_COMMENTS:
+        raise FeatureUnavailable(
+            f"{INTERNAL_COMMENTS_LABEL} need OpenProject {needed} or later; this "
+            f"server runs {version}, which would post the comment for everyone "
+            "to see. Nothing was posted."
+        )
+    if await lists_activity_internal(client) is False:
+        raise FeatureUnavailable(
+            f"{INTERNAL_COMMENTS_LABEL} are not available on this server: its API "
+            f"doesn't offer them (they need OpenProject {needed} or later), and it "
+            "would post the comment for everyone to see. Nothing was posted."
+        )
 
 
 def _is_rejected_query(exc: Exception) -> bool:

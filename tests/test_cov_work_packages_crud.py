@@ -935,6 +935,7 @@ async def test_add_comment_passes_arguments_and_reports(monkeypatch):
     activity = {
         "id": 77,
         "comment": {"raw": "Done with alignment"},
+        "internal": True,  # as OpenProject 16.1+ answer what they stored (#349)
         "createdAt": "2026-11-30T10:00:00Z",
         "_links": {"user": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
     }

@@ -10,13 +10,12 @@ shows up here rather than in production.
 import json
 import re
 from datetime import datetime
-from pathlib import Path
 
-import parity
 import pytest
+import result_cases
 from fastmcp import Client
 from jsonschema import Draft202012Validator
-from result_cases import RESULT_CASES
+from result_cases import FIXTURES, RESULT_CASES, VERSIONS, tools_by_name
 
 import openproject_mcp.server as server
 from openproject_mcp import compat
@@ -36,9 +35,6 @@ from openproject_mcp.utils.formatting import (
     format_work_package_list,
 )
 from openproject_mcp.utils.paging import pagination_footer
-
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
-VERSIONS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
 
 
 def load(version: str, name: str):
@@ -495,12 +491,11 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
     output schema accepts."""
     bodies = {}
     for method, fixture in case.responses.items():
-        recorded = load(version, fixture)
-        assert recorded["status"] in (200, 201), recorded
-        bodies[method] = recorded["body"]
-    fn = parity.tools_by_name()[case.tool]
-    _, payload = await parity.run_tool(
-        fn, case, bodies, case.arguments(bodies), parity.collections_of(bodies)
+        bodies[method] = result_cases.load(version, fixture)
+        if bodies[method] is None:
+            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
+    _, payload = await result_cases.run_tool(
+        tools_by_name()[case.tool], bodies, case.arguments(bodies), fixed=case.fixed
     )
     schema = (await _output_schemas())[case.tool]
     Draft202012Validator(schema).validate(payload)

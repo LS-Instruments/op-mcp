@@ -2,8 +2,10 @@
 recorded from OpenProject 15-18 (``tests/contract/fixtures/<major>/``).
 
 Each ``ResultCase`` is an adapter: which recorded response each client
-method the tool calls returns, and the arguments of the call. Two checks run
-the tools through it, offline:
+method the tool calls returns, and the arguments of the call. This module
+also holds what runs a tool through it, offline: the recordings (``FIXTURES``,
+``VERSIONS``, ``load``), a fake client (``FakeClient``) and ``run_tool``. Two
+checks use them:
 
 - the contract test (``tests/contract/test_contract.py``): every result of a
   recorded response fits the tool's published output schema;
@@ -12,19 +14,96 @@ the tools through it, offline:
 
 An area's migration to structured output (#277) adds one case per tool here;
 ``tests/test_parity.py`` fails while a tool with an output schema has none.
-A tool whose arguments decide what the text shows (update_news's summary)
-has a case per value of that choice, told apart by ``label``. A tool fed by
-several responses (test_connection: the API root and /users/me) names one
-fixture per method: the parity check changes each in turn.
+A case passes every parameter that shapes the call or the result (paging,
+filters, flags), with the value the recorded call used: the parity check
+changes only the arguments a case gives, so a parameter left to its default
+is never changed. A tool whose arguments decide what the text shows
+(update_news's summary) has a case per value of that choice, told apart by
+``label``. A tool fed by several responses (test_connection: the API root
+and /users/me) names one fixture per method: the parity check changes each
+in turn.
 """
 
+import copy
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
+from openproject_mcp.api.transport import normalize_collection
 from openproject_mcp.mapping import id_of_href
+from openproject_mcp.registry import ToolFunction
+from openproject_mcp.tools import AREAS
 
 Bodies = Mapping[str, Any]
+
+FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures"
+VERSIONS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
+
+
+def load(version: str, fixture: str) -> Any | None:
+    """The body of a recorded response; None when the major lacks it. A
+    case runs only on recorded successes: an error recording fails here."""
+    path = FIXTURES / version / f"{fixture}.json"
+    if not path.exists():
+        return None
+    recorded = json.loads(path.read_text())
+    assert recorded["status"] in (200, 201), (version, fixture, recorded["status"])
+    return recorded["body"]
+
+
+def tools_by_name() -> dict[str, ToolFunction]:
+    return {fn.__name__: fn for area in AREAS for fn in area.tools}
+
+
+class FakeClient:
+    """An OpenProject client whose methods return the given bodies: a fresh
+    copy on each call, a collection normalized as the gateways do."""
+
+    def __init__(
+        self, bodies: Mapping[str, Any], fixed: Mapping[str, Any], collections: set[str]
+    ):
+        self._bodies, self._fixed, self._collections = bodies, fixed, collections
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_") or name not in {*self._bodies, *self._fixed}:
+            raise AttributeError(name)
+
+        async def method(*args: Any, **kwargs: Any) -> Any:
+            if name in self._fixed:
+                return copy.deepcopy(self._fixed[name])
+            body = copy.deepcopy(self._bodies[name])
+            return normalize_collection(body) if name in self._collections else body
+
+        return method
+
+
+def collections_of(bodies: Mapping[str, Any]) -> set[str]:
+    """The methods whose recorded response is a collection, which the
+    gateways normalize (``normalize_collection``)."""
+    return {
+        method
+        for method, body in bodies.items()
+        if isinstance(body, dict) and body.get("_type") == "Collection"
+    }
+
+
+async def run_tool(
+    fn: ToolFunction,
+    bodies: Mapping[str, Any],
+    arguments: Mapping[str, Any],
+    *,
+    fixed: Mapping[str, Any],
+    collections: set[str] | None = None,
+) -> tuple[str, Any]:
+    """The text and the structured content of one call on ``bodies``
+    (``collections``: precomputed ``collections_of(bodies)``)."""
+    if collections is None:
+        collections = collections_of(bodies)
+    client = FakeClient(bodies, fixed, collections)
+    result = await fn(**arguments, client=client)
+    return result.content[0].text, result.structured_content
 
 
 def _no_arguments(bodies: Bodies) -> dict[str, Any]:
@@ -40,15 +119,23 @@ class ResultCase:
       (a collection normalized as the gateway does). A major without the
       fixture is skipped for this case.
     - ``fixed``: client method -> what it returns, unchanged by the parity
-      check (``delete_news`` returns True).
+      check, for a method whose result isn't a recorded body
+      (``delete_news`` returns True).
     - ``arguments``: the call's arguments, from the recorded bodies (keyed
       by method), so they are the ones the recorded call used. The parity
       check holds them while it changes a response, then changes each alone.
-    - ``label``: tells cases of one tool apart ("without summary").
+      Give every parameter that shapes the call or the result, also one
+      whose default is the recorded value: a parameter left out is never
+      changed.
+    - ``label``: tells cases of one tool apart ("without summary"), for a
+      tool whose arguments change what the text shows. It starts the
+      "where" of the case's differential findings (tests/parity.py).
     - ``values``: path pattern (``_embedded.elements[].status``) -> the
       other valid values of that leaf, for a leaf whose type has a fixed
       set of values (an enum, a URN): the parity check changes it only to
-      those (ADR 0006, Q6).
+      those (ADR 0006, Q6). An argument's key is "argument <pattern>"
+      ("argument clear[]"); an argument typed as a ``Literal`` or an enum
+      needs none, its values come from the tool's signature.
     """
 
     tool: str
@@ -78,6 +165,18 @@ def _created_news(bodies: Bodies) -> dict[str, Any]:
     }
 
 
+def _listed_news(bodies: Bodies) -> dict[str, Any]:
+    """The first page of the recorded entry's project, newest first, as
+    recorded; the parity check changes each argument alone."""
+    first = bodies["get_news"]["_embedded"]["elements"][0]
+    return {
+        "project_id": id_of_href(first["_links"]["project"]["href"]),
+        "sort_by_created": True,
+        "offset": 0,
+        "page_size": 20,
+    }
+
+
 def _updated_news(*, summary: bool) -> Callable[[Bodies], dict[str, Any]]:
     """An update of the title, and of the summary too when ``summary``: the
     text shows the summary only when the call changed it."""
@@ -92,7 +191,7 @@ def _updated_news(*, summary: bool) -> Callable[[Bodies], dict[str, Any]]:
 
 RESULT_CASES: tuple[ResultCase, ...] = (
     # news
-    ResultCase("list_news", {"get_news": "news_collection"}),
+    ResultCase("list_news", {"get_news": "news_collection"}, _listed_news),
     ResultCase("get_news", {"get_news_item": "news"}, _news_id("get_news_item")),
     ResultCase("create_news", {"create_news": "news_created"}, _created_news),
     ResultCase(

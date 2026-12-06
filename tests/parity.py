@@ -14,8 +14,14 @@ A finding is a ``Key``: (scope, where, effect).
   ("pagination_footer"); "*" in ``EXEMPT`` matches every tool.
 - where: the published field ("project.id", list indexes as "[]"), with
   "@precision" or "@kind" for a change of a timestamp's smallest unit or of a
-  workspace href's kind; for a change that moved the text only, where it was
-  made ("get_news_item _links.self.href", "argument summary").
+  workspace href's kind; for a change that moved the text only, or made the
+  tool raise, where it was made ("get_news_item _links.self.href",
+  "argument summary"). A differential finding of a case with a ``label``
+  (tests/result_cases.py) starts with "<label>: " ("without summary:
+  summary", "with summary: argument title"), so a fact missing from one
+  case's text isn't hidden by another case's; the sample checks' findings
+  don't, and a "*" entry of ``EXEMPT`` matches the field with or without
+  the label.
 - effect: what is wrong, one of ``EFFECTS``.
 
 The checks (ADR 0006, Q6):
@@ -32,7 +38,8 @@ The checks (ADR 0006, Q6):
   text, an ``id`` reads as one, and a value the text shortens says so. It
   covers the nulls and shapes the recordings lack, and the values a call
   gives (``summary_given``), which the recordings tie to the response.
-- ``ellipsis_findings``: "..." follows only a value that was shortened.
+- ``ellipsis_findings``: "..." follows only a value that was shortened,
+  also written after a space or an opening bracket (" ...", " (...)").
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``.
 - ``shared_piece_findings``: what the shared pieces leave unsaid; their own
@@ -44,19 +51,27 @@ What no check can see, whether a fact reads right, is left to review.
 """
 
 import copy
+import enum
 import inspect
-import json
 import re
 import time
+import types
+import typing
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from result_cases import ResultCase
+from result_cases import (
+    VERSIONS,
+    ResultCase,
+    collections_of,
+    load,
+    run_tool,
+    tools_by_name,
+)
 
-from openproject_mcp.api.transport import normalize_collection
 from openproject_mcp.instructions import INSTRUCTIONS
 from openproject_mcp.mapping import page_of_fetch_all
 from openproject_mcp.presentation import (
@@ -67,11 +82,8 @@ from openproject_mcp.presentation import (
 )
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
-from openproject_mcp.tools import AREAS
 
 ROOT = Path(__file__).resolve().parent.parent
-FIXTURES = ROOT / "tests" / "contract" / "fixtures"
-VERSIONS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
 SKILLS = ROOT / "plugins" / "op-mcp" / "skills"
 
 Key = tuple[str, str, str]
@@ -95,12 +107,15 @@ class Exempt:
     reason: str
 
 
-# The kinds ADR 0006 allows (Q4, Q5, Q6). ADR 0004's "echoed" kind, a value
-# the call gave that the text echoes, is not one of them: it is a gap (Q4).
+# What the exemption table may hold (ADR 0006). The first four are Q4's (and
+# Q5's) kinds of fact kept out of one form; "raises" is Q6's listing of a
+# leaf that defines the response's shape, not a fact kept out of one form.
+# ADR 0004's "echoed" kind, a value the call gave that the text echoes, is
+# not one of them: it is a gap (Q4).
 EXEMPTION_KINDS = {
     "form": "ADR 0004's forms: the text prints a value OpenProject sent in "
     "its own form (a self href), and the JSON carries the same fact another "
-    "way",
+    "way; text -> JSON only",
     "abridged": "a value a list shortens and says so, given whole by the "
     "area's detail tool",
     "notice": "a notice's code and field, which its message says in words",
@@ -109,9 +124,10 @@ EXEMPTION_KINDS = {
     "raises": "a leaf whose every change valid for its type makes the mapper "
     "raise: it defines the response's shape",
 }
-# The effect each kind may exempt.
+# The effect each kind may exempt: a published fact the text lacks is
+# exempt only as a notice's code or field; any other is a gap (Q2, Q4).
 KIND_EFFECTS = {
-    "form": {NOT_IN_JSON, NOT_IN_TEXT},
+    "form": {NOT_IN_JSON},
     "abridged": {ABRIDGED},
     "notice": {NOT_IN_TEXT},
     "workspace kind": {NOT_IN_JSON},
@@ -165,10 +181,6 @@ class Stats:
 
 
 # --- the tools and their results ---------------------------------------------
-
-
-def tools_by_name() -> dict[str, ToolFunction]:
-    return {fn.__name__: fn for area in AREAS for fn in area.tools}
 
 
 def result_model_of(fn: ToolFunction) -> type[ResultModel] | None:
@@ -320,55 +332,52 @@ def changes(value: Any, *, precise: bool) -> list[tuple[str, Any]]:
 # --- the differential check (iv) ---------------------------------------------------
 
 
-def load(version: str, fixture: str) -> Any | None:
-    """The body of a recorded response; None when the major lacks it."""
-    path = FIXTURES / version / f"{fixture}.json"
-    return json.loads(path.read_text())["body"] if path.exists() else None
+def _strip(hint: Any) -> Any:
+    """A type hint without ``Annotated`` and without ``None`` in a union."""
+    while True:
+        origin = typing.get_origin(hint)
+        if origin is typing.Annotated:
+            hint = typing.get_args(hint)[0]
+        elif origin is typing.Union or origin is types.UnionType:
+            rest = [a for a in typing.get_args(hint) if a is not type(None)]
+            if len(rest) != 1:
+                return hint
+            hint = rest[0]
+        else:
+            return hint
 
 
-class FakeClient:
-    """An OpenProject client whose methods return the given bodies: a fresh
-    copy on each call, a collection normalized as the gateways do."""
-
-    def __init__(
-        self, bodies: Mapping[str, Any], fixed: Mapping[str, Any], collections: set[str]
-    ):
-        self._bodies, self._fixed, self._collections = bodies, fixed, collections
-
-    def __getattr__(self, name: str) -> Any:
-        if name.startswith("_") or name not in {*self._bodies, *self._fixed}:
-            raise AttributeError(name)
-
-        async def method(*args: Any, **kwargs: Any) -> Any:
-            if name in self._fixed:
-                return copy.deepcopy(self._fixed[name])
-            body = copy.deepcopy(self._bodies[name])
-            return normalize_collection(body) if name in self._collections else body
-
-        return method
-
-
-def collections_of(bodies: Mapping[str, Any]) -> set[str]:
-    """The methods whose recorded response is a collection, which the
-    gateways normalize (``normalize_collection``)."""
-    return {
-        method
-        for method, body in bodies.items()
-        if isinstance(body, dict) and body.get("_type") == "Collection"
-    }
+def argument_choices(fn: ToolFunction, path: Path_) -> tuple[Any, ...] | None:
+    """The valid values of an argument leaf whose type has a fixed set of
+    them, a ``Literal`` or an enum (also as the items of a list), from the
+    tool's signature; None for any other type (ADR 0006, Q6: changes stay
+    valid for the leaf's type)."""
+    hints = typing.get_type_hints(inspect.unwrap(fn), include_extras=True)
+    hint = _strip(hints.get(str(path[0])))
+    for part in path[1:]:
+        if not isinstance(part, int) or typing.get_origin(hint) not in (
+            list,
+            tuple,
+            set,
+        ):
+            return None
+        hint = _strip(typing.get_args(hint)[0])
+    if typing.get_origin(hint) is typing.Literal:
+        return typing.get_args(hint)
+    if isinstance(hint, type) and issubclass(hint, enum.Enum):
+        return tuple(hint)
+    return None
 
 
-async def run_tool(
-    fn: ToolFunction,
-    case: ResultCase,
-    bodies: Mapping[str, Any],
-    arguments: Mapping[str, Any],
-    collections: set[str],
-) -> tuple[str, Any]:
-    """The text and the structured content of one call."""
-    client = FakeClient(bodies, case.fixed, collections)
-    result = await fn(**arguments, client=client)
-    return result.content[0].text, result.structured_content
+def _siblings(arguments: Mapping[str, Any], path: Path_) -> list[Any]:
+    """The other items of the list a leaf is in; none for a leaf outside a
+    list."""
+    if len(path) < 2 or not isinstance(path[-1], int):
+        return []
+    container: Any = arguments
+    for part in path[:-1]:
+        container = container[part]
+    return [v for i, v in enumerate(container) if i != path[-1]]
 
 
 def _picked(
@@ -424,14 +433,18 @@ class _Baseline:
         evidence = f"{self.case.name} on {self.version}: {source}{at}"
         try:
             text, data = await run_tool(
-                self.fn, self.case, bodies, arguments, self.collections
+                self.fn,
+                bodies,
+                arguments,
+                fixed=self.case.fixed,
+                collections=self.collections,
             )
         except Exception as exc:  # what the client would get as an error
             findings.add((tool, f"{prefix}{source}", RAISES), f"{evidence}: {exc}")
             return
         if data != self.data and text == self.text:
             for where in sorted(changed_fields(self.data, data)):
-                findings.add((tool, f"{where}{at}", NOT_IN_TEXT), evidence)
+                findings.add((tool, f"{prefix}{where}{at}", NOT_IN_TEXT), evidence)
         elif text != self.text and data == self.data:
             findings.add((tool, f"{prefix}{source}{at}", NOT_IN_JSON), evidence)
 
@@ -470,7 +483,11 @@ async def differential(
                 collections_of(bodies),
             )
             base.text, base.data = await run_tool(
-                fn, case, bodies, base.arguments, base.collections
+                fn,
+                bodies,
+                base.arguments,
+                fixed=case.fixed,
+                collections=base.collections,
             )
             stats.runs += 1
             for method, body in bodies.items():
@@ -497,10 +514,19 @@ async def differential(
             picked, nulls = _picked(leaves(base.arguments), every_leaf=True)
             stats.nulls += nulls
             for path, value in picked:
-                for variant, new in changes(value, precise=precise):
+                source = f"argument {pattern(path)}"
+                choices = case.values.get(source) or argument_choices(fn, path)
+                if choices is None:
+                    options = changes(value, precise=precise)
+                else:
+                    # In a list, a value it doesn't hold already.
+                    taken = _siblings(base.arguments, path)
+                    options = [
+                        ("", v) for v in choices if v != value and v not in taken
+                    ]
+                for variant, new in options:
                     arguments = copy.deepcopy(base.arguments)
                     set_at(arguments, path, new)
-                    source = f"argument {pattern(path)}"
                     await base.check(findings, source, variant, bodies, arguments)
                     stats.runs += 1
                     stats.changed += 1
@@ -512,6 +538,9 @@ async def differential(
 
 ISO_TIME = re.compile(r"^\d{4}-\d\d-\d\dT")
 ELLIPSES = ("...", "…")
+# An ellipsis right after a value, or after spaces or tabs (never a line
+# break) and an opening bracket: "x...", "x ...", "x (...)", "x […]".
+_AFTER = r"[ \t]*[(\[]?(?:" + "|".join(map(re.escape, ELLIPSES)) + ")"
 # The shortest prefix that counts as a value shortened, not a coincidence.
 MIN_PREFIX = 12
 
@@ -600,7 +629,8 @@ def ellipsis_findings(
     tools: Mapping[type[ResultModel], list[str]],
 ) -> None:
     """ "..." follows only a shortened value (ADR 0006, Q6; #367): a value the
-    text shows whole, followed by an ellipsis, says it was cut when it wasn't.
+    text shows whole, followed by an ellipsis (also after a space or an
+    opening bracket: " ...", " (...)"), says it was cut when it wasn't.
     Every string of the samples counts, hidden ones too, since the text may
     print those (create_news's ``summary_given``)."""
     for sample in samples:
@@ -611,7 +641,7 @@ def ellipsis_findings(
         for path, value in _strings(sample):
             if len(value) < 4:
                 continue
-            if any(value + ellipsis in text for ellipsis in ELLIPSES):
+            if re.search(re.escape(value) + _AFTER, text):
                 for scope in scopes:
                     findings.add(
                         (scope, pattern(path), FALSE_ELLIPSIS),
@@ -641,7 +671,8 @@ def list_piece_findings(
 ) -> None:
     """(v): every list model's renderer prints the shared pieces. Its first
     sample with items is rendered with a notice, with a page cut as
-    ``page_of_fetch_all`` cuts it, and with a next page; the text must hold
+    ``page_of_fetch_all`` cuts it, and as a page past the first with a next
+    page, so the footer must give both offsets; the text must hold
     what ``notices_block``, ``truncation_warning`` and ``pagination_footer``
     write for them (apart from the list's noun)."""
     samples = list(samples)
@@ -664,14 +695,14 @@ def list_piece_findings(
             }
         )
         more = Page(
-            offset=0,
+            offset=20,
             count=count,
-            total=count + 20,
+            total=count + 40,
             total_exact=True,
-            next_offset=count,
+            next_offset=20 + count,
             truncated=False,
         )
-        cases = [
+        cases: list[tuple[str, dict[str, Any], list[str]]] = [
             (
                 "notices[].message",
                 {"notices": [PARITY_NOTICE]},
@@ -716,6 +747,11 @@ def shared_piece_findings(findings: Findings) -> None:
 # --- comparing with the lists ----------------------------------------------------------
 
 
+def _field(where: str) -> str:
+    """A finding's place without its case's label ("with summary: x" -> "x")."""
+    return where.rpartition(": ")[2]
+
+
 def compare(
     findings: Findings, exempt: Mapping[Key, Exempt], gaps: Mapping[Key, Gap]
 ) -> list[str]:
@@ -726,7 +762,7 @@ def compare(
     found = findings.keys()
     for key in sorted(found):
         scope, where, effect = key
-        if key in gaps or key in exempt or ("*", where, effect) in exempt:
+        if key in gaps or key in exempt or ("*", _field(where), effect) in exempt:
             continue
         evidence = "; ".join(sorted(set(findings.found[key]))[:3])
         problems.append(f"new: {key} ({evidence})")
@@ -736,7 +772,8 @@ def compare(
     for key in sorted(exempt):
         scope, where, effect = key
         used = key in found or (
-            scope == "*" and any(w == where and e == effect for _, w, e in found)
+            scope == "*"
+            and any(_field(w) == where and e == effect for _, w, e in found)
         )
         if not used:
             problems.append(f"not needed, still in EXEMPT: {key}")
@@ -798,7 +835,7 @@ def description_findings(
     - a form word: "footer", "structuredContent", "JSON".
 
     Bare names ("id", "page") are ordinary prose: left to review."""
-    found = {}
+    found: dict[tuple[str, str], str] = {}
     for where, text in texts:
         for line in text.splitlines():
             hits = [

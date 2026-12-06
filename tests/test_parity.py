@@ -9,7 +9,7 @@ leaf: ``uv run pytest tests/test_parity.py --parity-leaves every``.
 """
 
 import re
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import pytest
 from parity import (
@@ -17,16 +17,16 @@ from parity import (
     EFFECTS,
     EXEMPTION_KINDS,
     FALSE_ELLIPSIS,
-    FIXTURES,
     KIND_EFFECTS,
     NOT_IN_JSON,
     NOT_IN_TEXT,
     RAISES,
     UNLABELLED,
-    VERSIONS,
     Exempt,
     Findings,
     Gap,
+    _picked,
+    argument_choices,
     changed_fields,
     changes,
     compare,
@@ -40,7 +40,6 @@ from parity import (
     result_model_of,
     sample_findings,
     shared_piece_findings,
-    tools_by_name,
     tools_of_models,
 )
 from parity_lists import (
@@ -50,7 +49,7 @@ from parity_lists import (
     GAPS,
 )
 from pydantic import Field
-from result_cases import RESULT_CASES, ResultCase
+from result_cases import FIXTURES, RESULT_CASES, VERSIONS, ResultCase, tools_by_name
 from result_samples import SAMPLES, result_models
 from test_tool_contract import PENDING, _release
 
@@ -338,10 +337,230 @@ async def test_a_change_that_makes_the_tool_raise_is_a_finding():
     assert ("get_probe", "get_probe kind", RAISES) in findings
     exempt = {
         ("get_probe", "get_probe kind", RAISES): Exempt("raises", "a probe's kind"),
-        ("get_probe", "owner_id", NOT_IN_TEXT): Exempt("form", "a probe"),
         ("get_probe", "get_probe self.href", NOT_IN_JSON): Exempt("form", "a probe"),
     }
+    gaps = {("get_probe", "owner_id", NOT_IN_TEXT): Gap("#1", "a probe's owner")}
+    assert compare(findings, exempt, gaps) == []
+
+
+def test_a_form_exempts_only_a_fact_the_json_has_another_way():
+    """ADR 0004's forms run text -> JSON: a published fact the text lacks is
+    no form, but a gap (or a notice's code or field)."""
+    assert KIND_EFFECTS["form"] == {NOT_IN_JSON}
+    assert all(
+        effect != NOT_IN_TEXT or kind == "notice"
+        for kind, effects in KIND_EFFECTS.items()
+        for effect in effects
+    )
+
+
+async def test_a_labelled_case_keeps_its_findings_apart():
+    """A fact missing from one labelled case's text is that case's finding,
+    so another case's gap can't hide it; a "*" exemption still matches the
+    field."""
+    case = ResultCase(
+        "get_probe",
+        {"get_probe": "probe"},
+        lambda bodies: {"probe_id": bodies["get_probe"]["id"]},
+        label="as a probe",
+        values={"kind": ("beta",)},
+    )
+    findings = await _probe_findings(case)
+    assert findings.keys() == {
+        ("get_probe", "as a probe: owner_id", NOT_IN_TEXT),
+        ("get_probe", "as a probe: get_probe self.href", NOT_IN_JSON),
+    }
+    gaps = {("get_probe", "owner_id", NOT_IN_TEXT): Gap("#1", "a probe's owner")}
+    exempt = {
+        ("*", "owner_id", NOT_IN_TEXT): Exempt("notice", "a probe's owner"),
+        ("get_probe", "as a probe: get_probe self.href", NOT_IN_JSON): Exempt(
+            "form", "a probe"
+        ),
+    }
+    problems = compare(findings, {}, gaps)
+    assert any(
+        p.startswith("new: ('get_probe', 'as a probe: owner_id', 'not in text')")
+        for p in problems
+    )
+    assert "fixed, still in GAPS: ('get_probe', 'owner_id', 'not in text')" in problems
     assert compare(findings, exempt, {}) == []
+
+
+# A probe whose arguments have a fixed set of values, which it looks up: a
+# change outside them would raise, so the check changes them only to those.
+
+_PICKS = {"alpha": "first", "beta": "second"}
+_CLEARS = {"parent": "the parent", "version": "the version"}
+_COLORS = {"red": "warm", "blue": "cold"}
+
+
+class _Choice(ResultModel):
+    """A probe of choices."""
+
+    id: int = Field(description="ID.")
+    pick: str = Field(description="What the pick means.")
+    cleared: list[str] = Field(description="What was cleared.")
+    color: str = Field(description="What the color means.")
+
+
+@render.register
+def _(result: _Choice) -> str:
+    cleared = ", ".join(result.cleared)
+    return f"Choice #{result.id}: {result.pick}; {result.color}; cleared {cleared}"
+
+
+@_PROBE_AREA.tool(annotations=READ_ONLY)
+async def get_choice(
+    choice_id: Annotated[int, Field(gt=0, description="Choice ID")],
+    pick: Annotated[Literal["alpha", "beta"], Field(description="Pick")] = "alpha",
+    clear: Annotated[
+        list[Literal["parent", "version"]] | None, Field(description="Clear")
+    ] = None,
+    color: Annotated[str, Field(description="Color")] = "red",
+    client: Any = None,
+) -> _Choice:
+    """Get a choice."""
+    body = await client.get_choice(choice_id)
+    return _Choice(
+        id=body["id"],
+        pick=_PICKS[pick],
+        cleared=[_CLEARS[name] for name in clear or []],
+        color=_COLORS[color],
+    )
+
+
+def test_an_argument_s_values_come_from_its_type():
+    assert argument_choices(get_choice, ("pick",)) == ("alpha", "beta")
+    assert argument_choices(get_choice, ("clear", 0)) == ("parent", "version")
+    assert argument_choices(get_choice, ("clear",)) is None
+    assert argument_choices(get_choice, ("color",)) is None
+    assert argument_choices(get_choice, ("choice_id",)) is None
+
+
+async def test_an_argument_changes_only_to_a_valid_value():
+    """ADR 0006, Q6: a Literal argument changes to its other values (in a
+    list, one the list doesn't hold), and a string with a fixed set of values
+    to those its case gives; none of these changes raises."""
+    case = ResultCase(
+        "get_choice",
+        {"get_choice": "choice"},
+        lambda bodies: {
+            "choice_id": bodies["get_choice"]["id"],
+            "pick": "alpha",
+            "clear": ["parent"],
+            "color": "red",
+        },
+        values={"argument color": ("blue",)},
+    )
+    findings = Findings()
+    stats = await differential(
+        findings,
+        [case],
+        ["18"],
+        tools={"get_choice": get_choice},
+        loader=lambda version, fixture: {"_type": "Choice", "id": 7301},
+    )
+    assert findings.keys() == set()
+    # the body's ID, then each argument once
+    assert stats.changed == 1 + 4
+    # Without the color's values, its change makes the tool raise.
+    findings = Findings()
+    await differential(
+        findings,
+        [ResultCase(case.tool, case.responses, case.arguments)],
+        ["18"],
+        tools={"get_choice": get_choice},
+        loader=lambda version, fixture: {"_type": "Choice", "id": 7301},
+    )
+    assert findings.keys() == {("get_choice", "argument color", RAISES)}
+
+
+# --- every leaf, or one per path pattern ---------------------------------------------------
+
+
+def test_every_leaf_mode_changes_each_element_and_counts_each_null():
+    found = [
+        (("items", 0, "name"), "a"),
+        (("items", 1, "name"), "b"),
+        (("items", 0, "note"), None),
+        (("items", 1, "note"), "n"),
+        (("items", 0, "gone"), None),
+        (("items", 1, "gone"), None),
+        (("items", 0, "_type"), "X"),
+    ]
+    assert _picked(found, every_leaf=False) == (
+        [(("items", 0, "name"), "a"), (("items", 1, "note"), "n")],
+        1,
+    )
+    assert _picked(found, every_leaf=True) == (
+        [
+            (("items", 0, "name"), "a"),
+            (("items", 1, "name"), "b"),
+            (("items", 1, "note"), "n"),
+        ],
+        3,
+    )
+
+
+class _Named(ResultModel):
+    """A named probe."""
+
+    id: int = Field(description="ID.")
+    name: str = Field(description="Name.")
+
+
+class _FirstOnly(ResultModel):
+    """A list whose text names its first item only."""
+
+    items: list[_Named] = Field(description="Items.")
+
+
+@render.register
+def _(result: _FirstOnly) -> str:
+    lines = [f"- #{item.id}" for item in result.items]
+    if result.items:
+        lines[0] += f" {result.items[0].name}"
+    return "\n".join(lines)
+
+
+@_PROBE_AREA.tool(annotations=READ_ONLY)
+async def list_firsts(client: Any = None) -> _FirstOnly:
+    """List probes."""
+    body = await client.list_firsts()
+    return _FirstOnly(
+        items=[
+            _Named(id=e["id"], name=e["name"]) for e in body["_embedded"]["elements"]
+        ]
+    )
+
+
+async def test_only_every_leaf_mode_sees_an_element_rendered_unlike_the_first():
+    """The nightly run (every leaf) changes the second element too, which a
+    pull request's run (one leaf per path pattern) leaves as it is."""
+    body = {
+        "_type": "Collection",
+        "count": 2,
+        "total": 2,
+        "_embedded": {
+            "elements": [
+                {"_type": "Named", "id": 7301, "name": "Seven"},
+                {"_type": "Named", "id": 7302, "name": "Eight"},
+            ]
+        },
+    }
+    found = {}
+    for every_leaf in (False, True):
+        findings = Findings()
+        await differential(
+            findings,
+            [ResultCase("list_firsts", {"list_firsts": "firsts"})],
+            ["18"],
+            every_leaf=every_leaf,
+            tools={"list_firsts": list_firsts},
+            loader=lambda version, fixture: body,
+        )
+        found[every_leaf] = findings.keys()
+    assert found == {False: set(), True: {("list_firsts", "items[].name", NOT_IN_TEXT)}}
 
 
 def test_the_lists_must_match_what_is_found():
@@ -424,6 +643,37 @@ def test_a_value_the_text_shortens_and_says_so_is_abridged():
     findings = Findings()
     sample_findings(findings, [_Cut(name="N" * 40)], {_Cut: ["get_cut"]})
     assert findings.keys() == {("get_cut", "name", NOT_IN_TEXT)}
+
+
+class _Dotted(ResultModel):
+    """A result whose text puts an ellipsis after its whole name."""
+
+    name: str = Field(description="Name.")
+    style: str = Field(exclude=True, description="How. Not sent.")
+
+
+@render.register
+def _(result: _Dotted) -> str:
+    return f"{result.name}{result.style}"
+
+
+@pytest.mark.parametrize(
+    ("style", "false"),
+    [
+        ("...", True),
+        ("…", True),
+        (" ...", True),
+        (" (...)", True),
+        ("\t[…]", True),
+        ("\n...", False),
+        (" (more)", False),
+    ],
+)
+def test_an_ellipsis_after_a_whole_value_is_found_in_any_style(style, false):
+    findings = Findings()
+    sample = _Dotted(name="Release train", style=style)
+    ellipsis_findings(findings, [sample], {_Dotted: ["get_dotted"]})
+    assert (("get_dotted", "name", FALSE_ELLIPSIS) in findings) is false
 
 
 def test_a_sample_number_must_be_distinctive():

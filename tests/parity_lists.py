@@ -121,21 +121,36 @@ GAPS: dict[Key, Gap] = {
     ("create_news", "created_at", NOT_IN_TEXT): Gap(NEWS_TEXT),
     ("create_news", "created_at @precision", NOT_IN_TEXT): Gap(PRECISION),
     ("create_news", "description", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    # news: update_news
+    # news: update_news. The samples' findings name the field; the
+    # differential check's start with the case's label (tests/parity.py), so
+    # the summary missing from the "with summary" case would be a new finding.
     ("update_news", "summary", NOT_IN_TEXT): Gap(
+        NEWS_TEXT,
+        "the confirmation prints the summary only when the call changed it",
+    ),
+    ("update_news", "without summary: summary", NOT_IN_TEXT): Gap(
         NEWS_TEXT,
         "the confirmation prints the summary only when the call changed it",
     ),
     ("update_news", "summary", FALSE_ELLIPSIS): Gap(
         "#367", "'...' after every summary, also one that wasn't shortened"
     ),
-    ("update_news", "project.id", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("update_news", "project.name", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("update_news", "author.id", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("update_news", "author.name", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("update_news", "created_at", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("update_news", "created_at @precision", NOT_IN_TEXT): Gap(PRECISION),
-    ("update_news", "description", NOT_IN_TEXT): Gap(NEWS_TEXT),
+    **{
+        ("update_news", f"{label}{where}", NOT_IN_TEXT): Gap(NEWS_TEXT)
+        for label in ("", "with summary: ", "without summary: ")
+        for where in (
+            "project.id",
+            "project.name",
+            "author.id",
+            "author.name",
+            "created_at",
+            "description",
+        )
+    },
+    **{
+        ("update_news", f"{label}created_at @precision", NOT_IN_TEXT): Gap(PRECISION)
+        for label in ("with summary: ", "without summary: ")
+    },
 }
 
 

@@ -71,7 +71,8 @@ NEWS_ENTRY = NewsEntry(
     description="## Highlights\n\n- Faster search",
 )
 # A summary longer than a list shows (presentation/news.py, SUMMARY_PREVIEW):
-# the list shortens it and says so.
+# the list shortens it and says so. Its project, author and time are its own,
+# so a value a list prints for its first item only is caught.
 LONG_SUMMARY = "Every team moves to the new release train this quarter. " * 4
 LONG_NEWS_ITEM = NewsItem(
     **{
@@ -79,11 +80,14 @@ LONG_NEWS_ITEM = NewsItem(
         "id": 7306,
         "title": "Release train",
         "summary": LONG_SUMMARY,
+        "project": Ref(id=7308, name="Operations"),
+        "author": Ref(id=7309, name="Ann Lee"),
+        "created_at": datetime(2026, 11, 27, 8, 0, 0, tzinfo=UTC),
     },
-    **{
-        **NEWS_SENT,
-        "self_link": SentLink(href="/api/v3/news/7306", title="Release train"),
-    },
+    self_link=SentLink(href="/api/v3/news/7306", title="Release train"),
+    project_link=SentLink(href="/api/v3/projects/7308", title="Operations"),
+    author_link=SentLink(href="/api/v3/users/7309", title="Ann Lee"),
+    created_at_text="2026-11-27T08:00:00Z",
 )
 
 SAMPLES: list[ResultModel] = [

@@ -101,15 +101,4 @@ DESCRIPTIONS_ALLOWED: dict[tuple[str, str], Allowed] = {
         "the hierarchy area still returns str: the footer is its only form",
         tool="list_work_package_children",
     ),
-    (
-        "skill openproject-project-management/references/requests.md",
-        "footer",
-    ): Allowed(
-        "pending",
-        "'The pagination footer gives the total' (requests.md:94-95), about "
-        "list_work_packages, which still returns str; made form-neutral as "
-        "ADR 0006's Work list says ('The skill's references made "
-        "form-neutral'), by the work_packages area at the latest",
-        tool="list_work_packages",
-    ),
 }

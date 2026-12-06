@@ -245,9 +245,9 @@ How to make common changes:
   and from each item that moves in turn, until no new item comes up:
   - list its successors with `list_work_package_relations`. The same
     answers show each successor's other predecessors and each relation's
-    Lag line; take those predecessors' dates from `list_work_packages`;
+    lag; take those predecessors' dates from `list_work_packages`;
   - read each item the walk reaches with `get_work_package`, for its
-    Scheduling mode line (the list tools don't show it) and its parent.
+    scheduling mode (the list tools don't show it) and its parent.
     Stop at one scheduled manually: nothing moves through it;
   - read the parent of each item that moves, and each parent above it: one
     scheduled automatically moves, so walk on from it;

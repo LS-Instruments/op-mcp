@@ -47,6 +47,10 @@ RUN groupadd --system --gid 10001 op-mcp \
  && useradd --system --uid 10001 --gid op-mcp --no-create-home \
       --home-dir /nonexistent --shell /usr/sbin/nologin op-mcp
 COPY --from=build /opt/op-mcp /opt/op-mcp
+# Every interface: a published port reaches the container on its own address,
+# not on loopback. So op-mcp refuses to start until MCP_ALLOWED_HOSTS names the
+# hosts clients use (#280); the image sets no default, which would either let
+# every name in or refuse every name but localhost.
 ENV PATH=/opt/op-mcp/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     MCP_HTTP_HOST=0.0.0.0 \
@@ -57,6 +61,7 @@ WORKDIR /app
 USER 10001:10001
 EXPOSE 8000
 # Liveness only: does not contact OpenProject (see openproject_mcp/health.py).
+# Host 127.0.0.1 is always allowed, whatever MCP_ALLOWED_HOSTS lists.
 # Follows MCP_HTTP_PORT, so change the port with that variable, not --port.
 # Ignores http_proxy & co. (ProxyHandler({})): the probe is local, and a
 # corporate proxy set in the container must not make a working server unhealthy.

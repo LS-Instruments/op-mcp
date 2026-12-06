@@ -55,7 +55,8 @@ DEFAULT_ENV_FILE = Path(".env")  # relative: the current directory when settings
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_HTTP_HOST = "0.0.0.0"
+# Loopback from 2.0 (#280): any other address also needs MCP_ALLOWED_HOSTS.
+DEFAULT_HTTP_HOST = "127.0.0.1"
 DEFAULT_HTTP_PORT = 8000
 
 
@@ -143,26 +144,39 @@ def _listen_address(value: Any) -> Any:
     return value
 
 
+# A host name: labels of letters, digits, "-" and "_", separated by single dots.
+_HOST_LABELS = re.compile(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*")
+
+
 def _allowed_host(position: int, item: str) -> str:
-    """One MCP_ALLOWED_HOSTS entry: a host name, an IP address (IPv6 bare or
-    in brackets), ``*``, or ``*.`` followed by a name."""
-    if item == "*" or _ip_address(item):
-        return item
-    if item.startswith("[") and item.endswith("]") and _ip_address(item[1:-1]):
+    """One MCP_ALLOWED_HOSTS entry, in the form the HTTP transport's guard
+    compares it with (http_guard.py, #280): a host name, in lower case and
+    without a trailing dot (``mcp.example.com.`` names the same host); an IP
+    address, in its standard form (IPv6 given bare or in brackets, kept
+    bare); ``*``; or ``*.`` followed by a name."""
+    item = item.lower()
+    if item == "*":
         return item
     if "/" in item:
         raise ValueError(
             f"entry {position}: list the host name only, e.g. mcp.example.com"
         )
+    bracketed = item.startswith("[") and item.endswith("]")
+    address = item[1:-1] if bracketed else item.removesuffix(".")
+    try:
+        return str(ipaddress.ip_address(address))
+    except ValueError:
+        pass
+    if bracketed:
+        raise ValueError(f"entry {position} is not an IPv6 address")
     if ":" in item:
         raise ValueError(f"entry {position}: list the name only, without a port")
-    name = item.removeprefix("*.")
-    if not _HOST_NAME.fullmatch(name) or name.startswith("."):
+    if not _HOST_LABELS.fullmatch(address.removeprefix("*.")):
         raise ValueError(
             f"entry {position} is not a host name ('*' only alone or as '*.' "
             "followed by a name)"
         )
-    return item
+    return address
 
 
 def _port_number(value: Any) -> Any:
@@ -192,7 +206,8 @@ class ServerSettings(_Base):
     mcp_allow_unauthenticated: bool = Field(
         False, validation_alias="MCP_ALLOW_UNAUTHENTICATED"
     )
-    # The host names the HTTP transport answers to (#280 applies them).
+    # The host names the HTTP transport answers to, besides loopback
+    # (http_guard.py); needed to listen off loopback (cli.py, #280).
     mcp_allowed_hosts: Annotated[tuple[str, ...], NoDecode] = Field(
         (), validation_alias="MCP_ALLOWED_HOSTS"
     )

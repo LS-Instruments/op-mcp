@@ -180,6 +180,12 @@ def test_the_release_setup_patterns_match_what_the_release_reads():
         ".github/workflows/release.yml",
         ".github/workflows/changes.yml",
         ".github/workflows/audit.yml",
+        # The Claude Desktop extension it builds (#203)
+        "bundle/manifest.json",
+        "bundle/pyproject.toml",
+        "scripts/build_bundle.py",
+        ".github/mcpb/package.json",
+        ".github/mcpb/package-lock.json",
     ):
         assert matched(path), path
     for path in ("README.md", "openproject_mcp/server.py", ".github/workflows/ci.yml"):

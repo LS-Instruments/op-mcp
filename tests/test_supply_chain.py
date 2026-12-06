@@ -315,3 +315,36 @@ def test_check_fails_on_an_expired_entry(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(advisories, "FILE", path)
     assert advisories.main(["check"]) == 1
     assert "expired on 2000-01-01" in capsys.readouterr().out
+
+
+def test_ci_runs_mcpb_on_the_supported_node():
+    """Node 26 for the mcpb CLI (ADR 0001, section 2; ADR 0007, Q4), from
+    the lockfile, without install scripts."""
+    for name in ("release.yml", "ci.yml", "install-smoke.yml"):
+        workflow = yaml.safe_load(
+            (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        )
+        jobs = [
+            job
+            for job in workflow["jobs"].values()
+            if any(
+                ".github/mcpb" in step.get("run", "") for step in job.get("steps", [])
+            )
+        ]
+        assert jobs, f"{name} doesn't run the mcpb CLI"
+        for job in jobs:
+            nodes = [
+                step["with"]["node-version"]
+                for step in job["steps"]
+                if step.get("uses", "").startswith("actions/setup-node@")
+            ]
+            assert nodes == [26], (name, nodes)
+            installs = [
+                step["run"]
+                for step in job["steps"]
+                if "npm " in step.get("run", "") and ".github/mcpb" in step["run"]
+            ]
+            assert installs and all(
+                "npm ci --prefix .github/mcpb --ignore-scripts" in run
+                for run in installs
+            ), (name, installs)

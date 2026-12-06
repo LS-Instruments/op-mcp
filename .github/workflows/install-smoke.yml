@@ -21,6 +21,17 @@ name: Clean install
 # op-mcp`, with the pins on main, when they are for the newest release on
 # PyPI; and, on the release pull request, the pull request's wheel with the
 # pins it adds.
+# bundle and bundle-start build the Claude Desktop extension (#203; ADR 0007)
+# of the newest release on PyPI, as the Release workflow builds it, when the
+# plugin's pins on this branch are that release's (the bundle is pinned from
+# them), and start it on each runner as Claude Desktop does: `uv run
+# --directory <the unpacked bundle> src/op_mcp_bundle.py`, with no --python
+# (scripts/build_bundle.py --start). They check that it runs the Python of
+# its .python-version and op-mcp and every package at the version in its
+# uv.lock, once as is and once with a user's uv configuration that ignores
+# locked versions (`upgrade = true`): Desktop runs the user's own uv, which
+# reads it, and the bundle's constraints must hold anyway.
+#
 # Runs nightly (new dependency releases can break a published version), on
 # demand, and on pull requests that change the dependencies or the supported
 # Python; on other pull requests its jobs skip (changes.yml), so that "Clean
@@ -66,6 +77,10 @@ jobs:
         ^\.python-version$
         ^scripts/mcp_stdio_smoke\.py$
         ^plugins/op-mcp/constraints\.txt$
+        ^bundle/
+        ^scripts/build_bundle\.py$
+        ^scripts/plugin_constraints\.py$
+        ^\.github/mcpb/
         ^\.github/workflows/(install-smoke|changes)\.yml$
 
   install:
@@ -259,11 +274,125 @@ jobs:
             echo "::warning title=The plugin's install of the newest op-mcp fails::On $RUNNER_OS, op-mcp with the plugin's pins fails to install or start; only a new release fixes it."
           fi
 
+  # The extension of the newest release, built as the Release workflow
+  # builds it: from PyPI, with this branch's bundle/ and pins. Skipped while
+  # the pins (or pyproject.toml) name another version: on a release pull
+  # request, the Release workflow's dry run builds the new version's bundle
+  # from its wheel instead.
+  bundle:
+    name: Bundle
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      built: ${{ steps.what.outputs.built }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # the release's tag, whose uv.lock the bundle's is checked against
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: What to build
+        id: what
+        run: |
+          latest=$(curl -fsSL https://pypi.org/pypi/op-mcp/json | jq -r .info.version)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)
+          stamp=$(tr -d '\r' < plugins/op-mcp/constraints.txt | sed -n 's/^# Dependencies pinned for op-mcp \(.*\), from uv\.lock:$/\1/p')
+          echo "op-mcp on PyPI: $latest; pyproject.toml: $version; the plugin's pins: ${stamp:-none}"
+          if [ "$version" != "$latest" ] || [ "$stamp" != "$latest" ]; then
+            echo "::notice::This branch isn't the newest release's ($latest): the bundle isn't built."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        if: steps.what.outputs.built == 'true'
+        with:
+          node-version: 26
+
+      # --ignore-scripts: the CLI and its dependencies need no install script.
+      - name: Install the pinned mcpb CLI
+        if: steps.what.outputs.built == 'true'
+        run: npm ci --prefix .github/mcpb --ignore-scripts --no-audit --no-fund
+
+      - name: Build, validate and pack the bundle
+        if: steps.what.outputs.built == 'true'
+        run: |
+          mcpb=.github/mcpb/node_modules/.bin/mcpb
+          out="$RUNNER_TEMP/bundle"
+          uv run --no-project python scripts/build_bundle.py --out "$out"
+          "$mcpb" validate "$out/manifest.json"
+          mkdir -p bundle-dist
+          "$mcpb" pack "$out" bundle-dist/op-mcp.mcpb
+          uv run --no-project python scripts/build_bundle.py \
+            --check-archive bundle-dist/op-mcp.mcpb --out "$out"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: steps.what.outputs.built == 'true'
+        with:
+          name: bundle
+          path: bundle-dist/op-mcp.mcpb
+          if-no-files-found: error
+          retention-days: 3
+
+  # The bundle started as Claude Desktop starts it, on each runner: the first
+  # start installs Python and the packages (no Python on the runner is used,
+  # UV_PYTHON_PREFERENCE above).
+  bundle-start:
+    name: Bundle on ${{ matrix.os }} (${{ matrix.uv }})
+    needs: bundle
+    if: needs.bundle.outputs.built == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        uv: [as-is, user-config]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: bundle
+          path: ${{ runner.temp }}/bundle-dist
+
+      # A user's uv.toml (UV_CONFIG_FILE stands in for it): ignore the
+      # versions in uv.lock. The bundle's constraint-dependencies must still
+      # install every package at its pinned version.
+      - name: A user's uv configuration
+        if: matrix.uv == 'user-config'
+        run: |
+          printf 'upgrade = true\n' > "$RUNNER_TEMP/uv.toml"
+          echo "UV_CONFIG_FILE=$RUNNER_TEMP/uv.toml" >> "$GITHUB_ENV"
+
+      - name: Start it as Claude Desktop does
+        env:
+          UV: ${{ matrix.uv }}
+        run: |
+          unpacked="$RUNNER_TEMP/unpacked"
+          uv run --no-project python -m zipfile -e "$RUNNER_TEMP/bundle-dist/op-mcp.mcpb" "$unpacked"
+          uv run --no-project python scripts/build_bundle.py --start "$unpacked" | tee "$RUNNER_TEMP/start.log"
+          python=$(grep "^python:" "$RUNNER_TEMP/start.log" | tail -n 1 | cut -d " " -f2)
+          echo "- $RUNNER_OS, $UV: the bundle started on Python $python with its pinned versions: ok" >> "$GITHUB_STEP_SUMMARY"
+
   # The required check: fails if a job above failed or was cancelled; passes
   # when they passed, or were skipped because nothing they are about changed.
   result:
     name: Clean install result
-    needs: [changes, install]
+    needs: [changes, install, bundle, bundle-start]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

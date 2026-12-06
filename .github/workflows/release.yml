@@ -12,7 +12,9 @@ name: Release
 #   3. only then it publishes: the wheel and sdist to PyPI with Trusted
 #      Publishing (OIDC, no stored token), the image to GHCR (linux/amd64 and
 #      linux/arm64), the files on the GitHub release (with the skill zip for
-#      claude.ai, #185);
+#      claude.ai, #185, and the Claude Desktop extension, op-mcp.mcpb, #203:
+#      built, checked and attested once its op-mcp version is on PyPI, which
+#      its uv.lock takes it from);
 #   4. moves the `release` branch, which the Claude Code plugin is installed
 #      from, to the tag (#185);
 #   5. and makes the GitHub release public, last.
@@ -42,9 +44,11 @@ name: Release
 #
 # Pull requests that change the release setup, and manual runs on a branch,
 # are dry runs: the build and checks plus a release-please dry run; nothing is
-# published. The workflow starts on every pull request (#309): on one that
-# changes nothing of the release setup, the changes job says so and the dry
-# run is skipped. Either way the "Release result" job reports, and it is a
+# published. A dry run of a version not yet released builds the bundle with
+# op-mcp from the run's own wheel, so that a broken bundle shows before a
+# release publishes to PyPI and then stops at it. The workflow starts on
+# every pull request (#309): on one that changes nothing of the release
+# setup, the changes job says so and the dry run is skipped. Either way the "Release result" job reports, and it is a
 # required check on main, so a broken dry run blocks the merge.
 #
 # One-time setup and the release steps: CONTRIBUTING.md, "Releasing".
@@ -79,11 +83,15 @@ jobs:
       contents: read
       pull-requests: read
     with:
-      # The release setup, and the workflows the release calls.
+      # The release setup, the workflows the release calls, and what the
+      # bundle is built from (#203).
       patterns: |
         ^release-please-config\.json$
         ^\.release-please-manifest\.json$
         ^\.github/workflows/(release|changes|audit)\.yml$
+        ^bundle/
+        ^scripts/build_bundle\.py$
+        ^\.github/mcpb/
 
   release-please:
     name: Release pull request / release
@@ -534,9 +542,139 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
+  # The Claude Desktop extension (#203; ADR 0007): bundle/ with this
+  # version and its pins (scripts/build_bundle.py), validated and packed by
+  # the pinned mcpb CLI (.github/mcpb, Node 26), checked against the built
+  # files, and started once as Claude Desktop starts it. Its uv.lock takes
+  # op-mcp from PyPI, so a release builds it after the pypi job; a dry run of
+  # a version that isn't tagged yet locks op-mcp from the wheel the build job
+  # made instead, a bundle that is never shipped. Read-only: the mcpb CLI
+  # runs here, and the attestation is the next job's.
+  bundle:
+    name: Build and check the bundle
+    needs: [plan, build, pypi]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.pypi.result == 'success' ||
+      (needs.plan.outputs.publish != 'true' && needs.pypi.result == 'skipped'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.tag }}
+          fetch-depth: 0  # the tags: a released version's pins are checked against its tag's uv.lock
+
+      # No python-version: uv reads .python-version.
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      # Node 26 (ADR 0001, section 2). zizmor's cache-poisoning finding is
+      # wrong here: setup-node v4 caches only when `cache:` is set, and it
+      # isn't.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:  # zizmor: ignore[cache-poisoning]
+          node-version: 26
+
+      # --ignore-scripts: the CLI and its dependencies need no install script.
+      - name: Install the pinned mcpb CLI
+        run: npm ci --prefix .github/mcpb --ignore-scripts --no-audit --no-fund
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: dist
+          path: dist/
+
+      # PyPI can take a moment to list a file it has just accepted: the
+      # release retries for a few minutes.
+      - name: Build the bundle
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          out="$RUNNER_TEMP/bundle"
+          if git rev-parse --verify --quiet "refs/tags/v$VERSION" > /dev/null; then
+            echo "v$VERSION is tagged: op-mcp $VERSION from PyPI."
+            for attempt in 1 2 3 4 5 6; do
+              if uv run --locked python scripts/build_bundle.py --out "$out"; then
+                exit 0
+              fi
+              echo "Attempt $attempt failed; trying again in 30 seconds."
+              sleep 30
+            done
+            exit 1
+          fi
+          echo "v$VERSION isn't tagged: a dry run, with op-mcp from this run's wheel (never shipped)."
+          uv run --locked python scripts/build_bundle.py --out "$out" --find-links dist
+
+      - name: Validate and pack it
+        run: |
+          mcpb=.github/mcpb/node_modules/.bin/mcpb
+          "$mcpb" --version
+          "$mcpb" validate "$RUNNER_TEMP/bundle/manifest.json"
+          mkdir bundle-dist
+          "$mcpb" pack "$RUNNER_TEMP/bundle" bundle-dist/op-mcp.mcpb
+          uv run --locked python scripts/build_bundle.py \
+            --check-archive bundle-dist/op-mcp.mcpb --out "$RUNNER_TEMP/bundle"
+
+      # The manifest's version is the semver form of op-mcp's: X.Y.Z, or
+      # X.Y.Z-rc.N for a release candidate X.Y.ZrcN (ADR 0007, Q6). The
+      # released bundle has no address filled in (only an organisation's
+      # does, --url).
+      - name: The bundle is this version's
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)rc([1-9][0-9]*)$ ]]; then
+            semver="${BASH_REMATCH[1]}-rc.${BASH_REMATCH[2]}"
+          else
+            semver="$VERSION"
+          fi
+          unzip -p bundle-dist/op-mcp.mcpb manifest.json > "$RUNNER_TEMP/manifest.json"
+          jq -e --arg version "$semver" \
+            '.version == $version and .name == "op-mcp" and (.user_config.openproject_url | has("default") | not)' \
+            "$RUNNER_TEMP/manifest.json"
+
+      - name: Start it as Claude Desktop does
+        run: |
+          uv run --locked python -m zipfile -e bundle-dist/op-mcp.mcpb "$RUNNER_TEMP/unpacked"
+          uv run --locked python scripts/build_bundle.py --start "$RUNNER_TEMP/unpacked"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: bundle
+          path: bundle-dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  # A GitHub artifact attestation of op-mcp.mcpb (ADR 0007, Q5: the bundle
+  # is unsigned, since mcpb's signing doesn't work end to end), verifiable
+  # with `gh attestation verify` (README). In a job of its own, so that the
+  # job that runs the mcpb CLI never holds the signing token.
+  bundle-attest:
+    name: Attest the bundle
+    needs: [plan, bundle]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write  # signing the provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: bundle
+          path: bundle-dist/
+
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be  # v2.4.0
+        with:
+          subject-path: bundle-dist/op-mcp.mcpb
+
   make-public:
     name: Attach the files, move the release branch, make the release public
-    needs: [plan, build, pypi, ghcr]
+    needs: [plan, build, pypi, ghcr, bundle-attest]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -580,11 +718,19 @@ jobs:
           name: skill
           path: skill-dist/
 
-      - name: Attach the wheel, the sdist and the skill zip
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: bundle
+          path: bundle-dist/
+
+      # The bundle under one name for every release, op-mcp.mcpb, so that
+      # releases/latest/download/op-mcp.mcpb is the latest final's (ADR 0007,
+      # Q6), as the skill zip's link is.
+      - name: Attach the wheel, the sdist, the skill zip and the bundle
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
-        run: gh release upload "$TAG" dist/* skill-dist/* --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" dist/* skill-dist/* bundle-dist/op-mcp.mcpb --repo "$GITHUB_REPOSITORY" --clobber
 
       # The plugin marketplace is added as LS-Instruments/op-mcp@release, so
       # users get the plugin and skill of a released version, whose server
@@ -658,6 +804,8 @@ jobs:
       - audit
       - pypi
       - ghcr
+      - bundle
+      - bundle-attest
       - make-public
     if: always()
     runs-on: ubuntu-latest

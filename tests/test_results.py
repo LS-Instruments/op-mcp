@@ -90,8 +90,6 @@ HIDDEN = {
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
-    "news.CreatedNews.summary_given": "echoed",
-    "news.UpdatedNews.summary_changed": "flag",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."
@@ -131,7 +129,7 @@ def listed_hidden(model: type[ResultModel]) -> set[str]:
 
 def test_the_listed_hidden_fields_are_found():
     """``listed_hidden`` finds a hidden field where it is inherited too."""
-    assert {"self_link", "summary_changed"} <= listed_hidden(UpdatedNews)
+    assert {"self_link", "created_at_text"} <= listed_hidden(UpdatedNews)
 
 
 def test_hidden_fields_are_listed():

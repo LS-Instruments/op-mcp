@@ -17,9 +17,10 @@ An area's migration to structured output (#277) adds one case per tool here;
 A case passes every parameter that shapes the call or the result (paging,
 filters, flags), with the value the recorded call used: the parity check
 changes only the arguments a case gives, so a parameter left to its default
-is never changed. A tool whose arguments decide what the text shows
-(update_news's summary) has a case per value of that choice, told apart by
-``label``. A tool fed by several responses (test_connection: the API root
+is never changed. A tool whose arguments may decide what the text shows
+has a case per value of that choice, told apart by ``label``: update_news
+runs with and without a summary, which its text printed only when the call
+changed it until #395. A tool fed by several responses (test_connection: the API root
 and /users/me) names one fixture per method: the parity check changes each
 in turn.
 """
@@ -179,7 +180,8 @@ def _listed_news(bodies: Bodies) -> dict[str, Any]:
 
 def _updated_news(*, summary: bool) -> Callable[[Bodies], dict[str, Any]]:
     """An update of the title, and of the summary too when ``summary``: the
-    text shows the summary only when the call changed it."""
+    text shows the published summary either way (#395), which both cases
+    check."""
 
     def arguments(bodies: Bodies) -> dict[str, Any]:
         news = bodies["update_news"]

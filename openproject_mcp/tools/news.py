@@ -47,9 +47,8 @@ async def list_news(
         int,
         Field(
             ge=0,
-            description="0-based index of the first entry to show; the "
-            "result's page.next_offset (the footer, in the text) gives the "
-            "offset of the next page",
+            description="0-based index of the first entry to show; each "
+            "answer gives the offset of the next page when there is one",
         ),
     ] = 0,
     page_size: Annotated[
@@ -57,7 +56,12 @@ async def list_news(
     ] = 20,
     client: OpenProjectClient = CLIENT,
 ) -> NewsList:
-    """List news entries (project announcements), a page at a time."""
+    """List news entries (project announcements), a page at a time.
+
+    Each answer says which entries of the whole list it holds and how many
+    there are in all, and gives the offset of the next page when there is
+    one; an answer that holds the whole list says so.
+    """
     filters = encode(news_queries.list_filters(project_id))
     sort_by = news_queries.NEWEST_FIRST if sort_by_created else None
 
@@ -117,7 +121,7 @@ async def create_news(
     # A failure of the request is the registry's to report; one reading its
     # answer is not: OpenProject has published the entry by then.
     try:
-        return news_mapping.created_news(news, summary_given=summary)
+        return news_mapping.created_news(news)
     except Exception as e:
         # OpenProject created it: say so, so that a retry doesn't publish it
         # twice. The answer may not even be a JSON object, and its ID may not
@@ -186,7 +190,7 @@ async def update_news(
     news = await client.update_news(news_id, data)
 
     try:
-        return news_mapping.updated_news(news, summary_changed=summary is not None)
+        return news_mapping.updated_news(news)
     except Exception as e:
         raise after_write(
             e, f"updated news entry #{news_id}", "Check it with get_news"

@@ -755,8 +755,9 @@ def test_the_footer_states_where_the_page_is(name, says, never):
 
 
 def test_the_footer_of_a_complete_list_is_a_known_gap():
-    """A complete first page gets no footer today (#368): GAPS lists it, and
-    the check fails once the footer states it, until the entry goes."""
+    """By default a complete first page gets no footer (#368): GAPS lists
+    it, and the check fails once the default states it, until the entry
+    goes."""
     complete = Page(
         offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
     )
@@ -809,9 +810,10 @@ def test_every_list_model_has_a_sample_with_items():
 
 
 def test_the_samples_hold_the_cases_the_recordings_hide():
-    """ADR 0006, Recommendation: a notice, a page cut as page_of_fetch_all
-    cuts it, a create whose given summary differs from the stored one, and
-    an update with a summary it didn't change."""
+    """ADR 0006, Recommendation: a notice, and a page cut as
+    page_of_fetch_all cuts it. The create and update results no longer hold
+    the summary the call gave or whether it changed it (#395): their text
+    prints the published summary, so no sample can hide an echoed one."""
     from openproject_mcp.results.news import CreatedNews, NewsList, UpdatedNews
 
     assert any(isinstance(s, NewsList) and s.notices for s in SAMPLES)
@@ -822,13 +824,10 @@ def test_the_samples_hold_the_cases_the_recordings_hide():
         and s.next_offset is None
         for s in SAMPLES
     )
-    assert any(
-        isinstance(s, CreatedNews) and s.summary_given != s.summary for s in SAMPLES
-    )
-    assert any(
-        isinstance(s, UpdatedNews) and s.summary and not s.summary_changed
-        for s in SAMPLES
-    )
+    assert "summary_given" not in CreatedNews.model_fields
+    assert "summary_changed" not in UpdatedNews.model_fields
+    assert any(isinstance(s, CreatedNews) and s.summary for s in SAMPLES)
+    assert any(isinstance(s, UpdatedNews) and s.summary for s in SAMPLES)
 
 
 # --- descriptions, instructions and the skill are form-neutral (Q9) --------------------------

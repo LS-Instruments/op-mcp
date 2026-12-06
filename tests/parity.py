@@ -37,7 +37,7 @@ The checks (ADR 0006, Q6):
   (``tests/result_samples.py``): every published value of a sample is in its
   text, an ``id`` reads as one, and a value the text shortens says so. It
   covers the nulls and shapes the recordings lack, and the values a call
-  gives (``summary_given``), which the recordings tie to the response.
+  gives, which the recordings tie to the response.
 - ``ellipsis_findings``: "..." follows only a value that was shortened,
   also written after a space or an opening bracket (" ...", " (...)").
 - ``list_piece_findings``, (v): every list renderer prints the shared
@@ -632,7 +632,7 @@ def ellipsis_findings(
     text shows whole, followed by an ellipsis (also after a space or an
     opening bracket: " ...", " (...)"), says it was cut when it wasn't.
     Every string of the samples counts, hidden ones too, since the text may
-    print those (create_news's ``summary_given``)."""
+    print those (a link's title)."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
@@ -732,8 +732,9 @@ def list_piece_findings(
 
 def shared_piece_findings(findings: Findings) -> None:
     """What the shared pieces leave unsaid for a page whose state they don't
-    print: a list whose first page holds every item gets no footer, so the
-    text can't tell "complete" from "may be more" (#368)."""
+    print: by default a list whose first page holds every item gets no
+    footer, so the text can't tell "complete" from "may be more" (#368). A
+    renderer that passes ``say_complete=True`` states it."""
     complete = Page(
         offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
     )

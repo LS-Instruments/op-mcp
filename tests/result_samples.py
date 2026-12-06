@@ -143,19 +143,10 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
-    CreatedNews(
-        **NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_given="Version 2.0 is available"
-    ),
-    # OpenProject stored another summary than the call gave.
-    CreatedNews(
-        **{**NEWS_ENTRY.model_dump(), "summary": "Version 2.0 is out (stored)"},
-        **NEWS_SENT,
-        summary_given="Version 2.0 is out (given)",
-    ),
-    UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_changed=True),
-    # A summary the call didn't change.
-    UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_changed=False),
-    UpdatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT, summary_changed=False),
+    CreatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT),
+    CreatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT),
+    UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT),
+    UpdatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT),
     DeletedNews(id=7305),
 ]
 

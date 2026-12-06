@@ -6,14 +6,12 @@ fixture, in the era the run selects) with a small fake OpenProject client that
 records calls and returns OpenProject-shaped HAL data. The SDK client
 validates every result against the tool's listed output schema.
 
-Before they returned result models, the news tools wrote their Markdown with
-``utils.formatting``'s ``format_news_list`` and ``format_news_detail`` and
-lines of their own. The renderers write the same text, byte for byte
-(``test_*_is_todays``, ``test_the_text_prints_what_openproject_sent``): the
-models hide the hrefs, titles and time the text prints
-(``Field(exclude=True)``, maintainer decision of 2026-12-06 on #277). Only
-JSON that OpenProject doesn't send reads differently
-(``test_where_the_text_still_differs``).
+The renderers' text carries every fact of the JSON (ADR 0006; #395, #367,
+#368): ``test_*_states_every_fact`` check each one for the corner cases the
+1.x formatters handled. News's parity text pull request moved these tests
+off ``utils.formatting`` (ADR 0006, Q8): they state the text they expect.
+The models still hide the hrefs, titles and time some lines print
+(``Field(exclude=True)``, ADR 0004; ``test_the_text_prints_what_openproject_sent``).
 """
 
 import inspect
@@ -25,7 +23,8 @@ from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.mapping import news as news_mapping
-from openproject_mcp.presentation import render
+from openproject_mcp.presentation import render, sent_time
+from openproject_mcp.presentation.news import nested_headings
 from openproject_mcp.results import Notice, Page, Ref, SentLink
 from openproject_mcp.results.news import (
     CreatedNews,
@@ -38,7 +37,6 @@ from openproject_mcp.results.news import (
 from openproject_mcp.tool_errors import OpError
 from openproject_mcp.tools import news as news_module
 from openproject_mcp.utils import paging
-from openproject_mcp.utils.formatting import format_news_detail, format_news_list
 
 UNDISCLOSED = "urn:openproject-org:api:v3:undisclosed"
 
@@ -293,21 +291,21 @@ def test_what_the_text_prints_is_kept_hidden():
     assert bare.created_at_text is None
 
 
-def test_the_given_summary_of_a_create_is_not_sent():
-    created = news_mapping.created_news(_news(), summary_given="Given")
-    assert created.summary_given == "Given"
-    assert created.model_dump(mode="json")["summary"] == "Summary"
-    assert set(created.model_dump(mode="json")) == ENTRY_KEYS
-
-
-def test_the_summary_flag_of_an_update_is_not_sent():
-    updated = news_mapping.updated_news(_news(), summary_changed=True)
-    assert updated.summary_changed is True
-    assert "summary_changed" not in updated.model_dump(mode="json")
+def test_a_write_s_result_is_the_entry_openproject_returned():
+    """create_news and update_news map the answer alone: their results hold
+    no summary the call gave and no flag for it (#395; ADR 0006, Q4), so
+    their text can only print the published entry."""
+    for result in (
+        news_mapping.created_news(_news()),
+        news_mapping.updated_news(_news()),
+    ):
+        assert set(type(result).model_fields) == set(NewsEntry.model_fields)
+        assert result.model_dump(mode="json")["summary"] == "Summary"
+        assert set(result.model_dump(mode="json")) == ENTRY_KEYS
 
 
 # ------------------------------------------------------------------
-# Renderers: today's text, from the result models
+# Renderers: every fact of the JSON, readable in the text (ADR 0006)
 # ------------------------------------------------------------------
 
 # OpenProject-shaped entries, and the corner cases the formatters handled.
@@ -339,9 +337,39 @@ ENTRIES = {
 }
 
 
+def _reference_line(link, ref, unknown):
+    """How the text names a project or author: the link's title (OpenProject's
+    name for it, "Undisclosed" included), and the reference's ID."""
+    name = link.title if link is not None and link.title is not None else unknown
+    return f"{name} (ID: {ref.id})" if ref is not None and ref.id is not None else name
+
+
+def _assert_entry_facts(entry, text):
+    """Every published fact of a news entry is in ``text``, as a detail
+    states it: the IDs labelled, the time to the millisecond, the summary
+    and the content whole."""
+    assert f"📰 News Entry #{entry.id}\n\n# {entry.title}\n\n" in text
+    project = _reference_line(entry.project_link, entry.project, "Unknown Project")
+    author = _reference_line(entry.author_link, entry.author, "Unknown Author")
+    assert f"**Project**: {project}\n" in text
+    assert f"**Author**: {author}\n" in text
+    created = sent_time(entry.created_at) if entry.created_at else "Unknown"
+    assert f"**Created**: {created}\n" in text
+    if entry.summary:
+        assert f"## Summary\n\n{entry.summary}\n\n" in text
+    else:
+        assert "## Summary" not in text
+    if entry.description:
+        assert f"## Description\n\n{nested_headings(entry.description)}\n" in text
+    else:
+        assert "## Description" not in text
+    assert "..." not in text
+
+
 @pytest.mark.parametrize("hal", ENTRIES.values(), ids=ENTRIES.keys())
-def test_the_detail_is_todays(hal):
-    assert render(news_mapping.news_entry(hal)) == format_news_detail(hal)
+def test_the_detail_states_every_fact(hal):
+    entry = news_mapping.news_entry(hal)
+    _assert_entry_facts(entry, render(entry))
 
 
 def test_the_detail_shows_every_part():
@@ -353,15 +381,27 @@ def test_the_detail_shows_every_part():
     )
     assert render(news_mapping.news_entry(item)) == (
         "📰 News Entry #5\n\n# Detailed News Entry\n\n"
-        "**Project**: My Project\n"
-        "**Author**: Jane Smith\n"
-        "**Created**: 2025-12-11 10:30:45\n\n"
+        "**Project**: My Project (ID: 1)\n"
+        "**Author**: Jane Smith (ID: 2)\n"
+        "**Created**: 2025-12-11T10:30:45.123Z\n\n"
         "## Summary\n\nShort summary here\n\n"
-        "## Description\n\n# Main Content\n\nThis is the full content\n\n"
+        "## Description\n\n### Main Content\n\nThis is the full content\n\n"
         "---\n**Links**:\n"
         "- [View in OpenProject](/api/v3/news/5)\n"
         "- [Project](/api/v3/projects/1)\n"
     )
+
+
+def test_the_detail_gives_the_time_to_the_payload_s_precision():
+    """A detail states createdAt to the millisecond the payload carries
+    (ADR 0006, Q2), in the form OpenProject sends it; a list its date."""
+    entry = news_mapping.news_entry(_news(createdAt="2025-12-11T10:30:45.123Z"))
+    assert "**Created**: 2025-12-11T10:30:45.123Z\n" in render(entry)
+    assert entry.model_dump(mode="json")["created_at"].startswith(
+        "2025-12-11T10:30:45.123"
+    )
+    later = news_mapping.news_entry(_news(createdAt="2025-12-11T10:30:45.124Z"))
+    assert render(later) != render(entry)
 
 
 # What the models used to lose, and the text printed (#319, #277).
@@ -402,12 +442,31 @@ def test_the_text_prints_what_openproject_sent(hal):
     ``/api/v3/programs/N`` or ``/api/v3/portfolios/N`` (checked on 17.9.8),
     and an instance served under a path prefix puts it before ``/api/v3``.
     The names are the links' titles, an undisclosed project's included, and
-    the time is createdAt as sent. The payload is unchanged by any of it."""
+    a list's date is createdAt's as sent (ADR 0004's hidden fields, kept by
+    ADR 0006, Q8). The payload is unchanged by any of it."""
     entry = news_mapping.news_entry(hal)
-    assert render(entry) == format_news_detail(hal)
+    text = render(entry)
+    _assert_entry_facts(entry, text)
+    links = hal["_links"]
+    if "self" in links:
+        assert f"- [View in OpenProject]({links['self']['href']})\n" in text
+    else:
+        assert "View in OpenProject" not in text
+    assert f"- [Project]({links['project']['href']})\n" in text
     window = {"total": 1, "_embedded": {"elements": [hal]}}
-    assert render(news_mapping.news_list(window, 0)) == _todays_list(window, 0)
+    listed = render(news_mapping.news_list(window, 0))
+    assert f"   📅 Created: {hal['createdAt'].split('T')[0]}\n" in listed
     assert set(entry.model_dump()) == ENTRY_KEYS
+
+
+def test_the_names_are_the_links_titles():
+    undisclosed = news_mapping.news_entry(AS_SENT["undisclosed-project"])
+    assert "**Project**: Hidden\n" in render(undisclosed)
+    program = news_mapping.news_entry(AS_SENT["in-a-program"])
+    assert "**Project**: My Program (ID: 1)\n" in render(program)
+    untitled = news_mapping.news_entry(AS_SENT["empty-titles"])
+    assert "**Project**:  (ID: 1)\n" in render(untitled)
+    assert "**Author**:  (ID: 2)\n" in render(untitled)
 
 
 def test_a_workspace_link_is_a_ref_whatever_its_path():
@@ -419,54 +478,146 @@ def test_a_workspace_link_is_a_ref_whatever_its_path():
 
 
 @pytest.mark.parametrize(
-    ("hal", "changes"),
+    ("hal", "line"),
     [
         pytest.param(
             _news(_links=_links(self={"title": "No href"})),
-            [("(#)", "(None)")],
+            "- [View in OpenProject](None)\n",
             id="link-without-href",
         ),
         pytest.param(
             _news(_links=_links(project={"href": "/api/v3/projects/1", "title": None})),
-            [("**Project**: None\n", "**Project**: Unknown Project\n")],
+            "**Project**: Unknown Project (ID: 1)\n",
             id="null-title",
         ),
         pytest.param(
             _news(createdAt=None),
-            [("**Created**: None\n", "**Created**: Unknown\n")],
+            "**Created**: Unknown\n",
             id="null-time",
         ),
     ],
 )
-def test_where_the_text_still_differs(hal, changes):
-    """JSON that OpenProject doesn't send: HAL links always have an href,
-    titles are strings or absent, and every news entry has createdAt. A
-    model has one null for "absent" and "null" (ADR 0002, part 5), while the
-    formatter printed its default for an absent member and Python's ``None``
-    for a null one; the renderer prints the default for both."""
-    today = format_news_detail(hal)
-    expected = today
-    for old, new in changes:
-        assert old in expected
-        expected = expected.replace(old, new)
-    assert render(news_mapping.news_entry(hal)) == expected != today
+def test_json_openproject_doesnt_send(hal, line):
+    """HAL links always have an href, titles are strings or absent, and
+    every news entry has createdAt. A model has one null for "absent" and
+    "null" (ADR 0002, part 5), and the text prints the same for both."""
+    assert line in render(news_mapping.news_entry(hal))
 
 
-def _todays_list(window, offset):
-    """What list_news wrote before #319, for a window fetched from ``offset``."""
-    items = window["_embedded"]["elements"]
-    if not items:
-        return "✅ No news entries found."
-    total = window.get("total", len(items))
-    return format_news_list(items) + paging.pagination_footer(
-        offset, len(items), total, "news entries"
-    )
+# --- #367: the entry's headings, the ellipsis --------------------------------
+
+
+@pytest.mark.parametrize(
+    ("markdown", "nested"),
+    [
+        ("Plain text", "Plain text"),
+        ("# Top\n\n## Sub\n\n### Deep", "### Top\n\n#### Sub\n\n##### Deep"),
+        ("## H\n\ntext", "### H\n\ntext"),
+        ("### Already\n\n#### below", "### Already\n\n#### below"),
+        ("# A\n\n###### Six", "### A\n\n###### Six"),
+        ("   # Indented\n    # code", "   ### Indented\n    # code"),
+        ("#hashtag\n\n# H", "#hashtag\n\n### H"),
+        ("# Empty heading:\n#", "### Empty heading:\n###"),
+        (
+            "## H\n\n```sh\n# a comment\n```\n\n~~~~\n# x\n~~~\n# still code\n~~~~",
+            "### H\n\n```sh\n# a comment\n```\n\n~~~~\n# x\n~~~\n# still code\n~~~~",
+        ),
+        ("```\n# open fence to the end", "```\n# open fence to the end"),
+    ],
+)
+def test_the_entry_s_headings_go_below_the_tool_s(markdown, nested):
+    """An entry's headings start at level 3, below the tool's "## Summary"
+    and "## Description", in order; code and non-headings stay (#367)."""
+    assert nested_headings(markdown) == nested
+
+
+def test_a_description_s_heading_is_no_section_of_the_tool():
+    entry = news_mapping.news_entry(_news(description={"raw": "## Details\n\nMore"}))
+    text = render(entry)
+    assert "## Description\n\n### Details\n\nMore\n" in text
+    assert "\n## Details" not in text
+
+
+def test_only_a_list_shortens_a_summary_and_says_so():
+    """The list shows the first 150 characters and then "..."; a shorter
+    summary, and every summary of a detail or confirmation, is whole and has
+    no "..." (#367)."""
+    summary = "S" * 151
+    window = {"_embedded": {"elements": [_news(summary=summary), _news(2)]}}
+    listed = render(news_mapping.news_list(window, 0))
+    assert f"   📝 {'S' * 150}...\n" in listed
+    assert "   📝 Summary\n" in listed
+    for result in (
+        news_mapping.news_entry(_news(summary=summary)),
+        news_mapping.created_news(_news(summary=summary)),
+        news_mapping.updated_news(_news(summary=summary)),
+        news_mapping.created_news(_news(summary="Short")),
+    ):
+        text = render(result)
+        assert result.summary in text
+        assert "..." not in text
+
+
+# --- the confirmations -------------------------------------------------------
 
 
 @pytest.mark.parametrize("hal", ENTRIES.values(), ids=ENTRIES.keys())
-def test_a_list_of_one_is_todays(hal):
+def test_a_confirmation_states_the_published_entry(hal):
+    """create_news and update_news show the entry OpenProject returned, as
+    get_news does, without its links (#395): the summary is the published
+    one, never the one the call gave (ADR 0006, Q4)."""
+    created = news_mapping.created_news(hal)
+    text = render(created)
+    assert text.startswith("✅ News entry created successfully!\n\n📰 News Entry #")
+    _assert_entry_facts(created, text)
+    assert "**Links**" not in text
+    updated = news_mapping.updated_news(hal)
+    text = render(updated)
+    assert text.startswith(
+        f"✅ News entry #{updated.id} updated successfully!\n\n📰 News Entry #"
+    )
+    _assert_entry_facts(updated, text)
+    assert "**Links**" not in text
+
+
+# --- the list ----------------------------------------------------------------
+
+
+def _assert_item_facts(item, text):
+    """Every published fact of a list item is in ``text``, as a list states
+    it: the IDs labelled, the date, the summary (shortened, saying so)."""
+    project = _reference_line(item.project_link, item.project, "Unknown Project")
+    author = _reference_line(item.author_link, item.author, "Unknown Author")
+    date = (
+        item.created_at_text.split("T")[0]
+        if item.created_at_text is not None
+        else "Unknown"
+    )
+    lines = (
+        f"**{item.title}** (ID: {item.id})\n"
+        f"   📁 Project: {project}\n"
+        f"   👤 Author: {author}\n"
+        f"   📅 Created: {date}\n"
+    )
+    if item.summary:
+        summary = item.summary
+        if len(summary) > 150:
+            summary = summary[:150] + "..."
+        lines += f"   📝 {summary}\n"
+    assert lines + "\n" in text, (lines, text)
+
+
+@pytest.mark.parametrize("hal", ENTRIES.values(), ids=ENTRIES.keys())
+def test_a_list_of_one_states_every_fact(hal):
     window = {"total": 1, "_embedded": {"elements": [hal]}}
-    assert render(news_mapping.news_list(window, 0)) == _todays_list(window, 0)
+    result = news_mapping.news_list(window, 0)
+    text = render(result)
+    (item,) = result.items
+    _assert_item_facts(item, text)
+    assert text.startswith("📰 News List (1 item):\n\n")
+    assert text.endswith(
+        "\n📄 **Pagination**: Showing 1-1 of 1 news entries total: the whole list\n"
+    )
 
 
 async def _window(items, offset, page_size):
@@ -478,42 +629,75 @@ async def _window(items, offset, page_size):
 
 
 @pytest.mark.parametrize(
-    ("total", "offset", "page_size"),
+    ("total", "offset", "page_size", "footer"),
     [
-        (0, 0, 20),
-        (0, 20, 20),
-        (2, 0, 20),
-        (45, 0, 20),
-        (45, 20, 20),
-        (45, 40, 20),
-        (45, 3, 10),
-        (45, 44, 1),
-        (45, 45, 20),
-        (45, 60, 20),
-        (45, 0, 45),
+        (0, 0, 20, None),
+        (0, 20, 20, None),
+        (2, 0, 20, "Showing 1-2 of 2 news entries total: the whole list\n"),
+        (
+            45,
+            0,
+            20,
+            "Showing 1-20 of 45 news entries total\n"
+            "   Use `offset=20` to see the next page\n",
+        ),
+        (
+            45,
+            20,
+            20,
+            "Showing 21-40 of 45 news entries total\n"
+            "   Use `offset=40` to see the next page\n",
+        ),
+        (45, 40, 20, "Showing 41-45 of 45 news entries total\n"),
+        (
+            45,
+            3,
+            10,
+            "Showing 4-13 of 45 news entries total\n"
+            "   Use `offset=13` to see the next page\n",
+        ),
+        (45, 44, 1, "Showing 45-45 of 45 news entries total\n"),
+        (45, 45, 20, None),
+        (45, 60, 20, None),
+        (45, 0, 45, "Showing 1-45 of 45 news entries total: the whole list\n"),
     ],
 )
-async def test_a_page_of_news_is_todays(total, offset, page_size):
-    """Empty lists, the paging footer and a page past the end."""
+async def test_a_page_of_news_says_where_it_is(total, offset, page_size, footer):
+    """Empty lists, the paging footer, a page past the end, and a first page
+    that holds the whole list, which says so (#368)."""
     entries = list(ENTRIES.values())
     items = [{**entries[i % len(entries)], "id": i + 1} for i in range(total)]
     window = await _window(items, offset, page_size)
-    rendered = render(news_mapping.news_list(window, offset))
-    assert rendered == _todays_list(window, offset)
+    result = news_mapping.news_list(window, offset)
+    text = render(result)
+    if footer is None:
+        assert text == "✅ No news entries found."
+        return
+    assert text.endswith(f"\n📄 **Pagination**: {footer}")
+    for item in result.items:
+        _assert_item_facts(item, text)
 
 
 def test_a_list_shows_every_part():
     window = {"total": 45, "_embedded": {"elements": [_news(21, "News 21")]}}
     assert render(news_mapping.news_list(window, 20)) == (
         "📰 News List (1 item):\n\n"
-        "**21. News 21**\n"
-        "   📁 Project: My Project\n"
-        "   👤 Author: Jane Smith\n"
+        "**News 21** (ID: 21)\n"
+        "   📁 Project: My Project (ID: 1)\n"
+        "   👤 Author: Jane Smith (ID: 2)\n"
         "   📅 Created: 2025-12-11\n"
         "   📝 Summary\n\n"
         "\n📄 **Pagination**: Showing 21-21 of 45 news entries total\n"
         "   Use `offset=21` to see the next page\n"
     )
+
+
+def test_a_list_s_ids_read_as_ids_not_positions():
+    """#368: "**7. title**" read as the seventh entry; the ID is labelled."""
+    window = {"_embedded": {"elements": [_news(7, "Seven")]}}
+    text = render(news_mapping.news_list(window, 0))
+    assert "**Seven** (ID: 7)\n" in text
+    assert "7." not in text
 
 
 def test_a_list_renders_its_notices():
@@ -522,6 +706,21 @@ def test_a_list_renders_its_notices():
     notice = Notice(code="example", field=None, message="Note.")
     noticed = result.model_copy(update={"notices": [notice]})
     assert render(noticed) == render(result) + "\n⚠️ Note.\n"
+
+
+def test_a_list_cut_at_the_safety_limit_says_so():
+    """list_news pages (page_of_window never cuts), but its renderer prints
+    the shared warning for a page that was cut (ADR 0006, (v))."""
+    result = news_mapping.news_list({"_embedded": {"elements": [_news()]}}, 0)
+    cut = Page(
+        offset=0, count=1, total=9, total_exact=True, next_offset=None, truncated=True
+    )
+    text = render(result.model_copy(update={"page": cut}))
+    assert text.startswith(
+        "📰 News List (1 item):\n\n"
+        "⚠️ Showing 1 of 9 news entries: the list was cut at the safety limit.\n\n"
+        "**Test News** (ID: 1)\n"
+    )
 
 
 # ------------------------------------------------------------------
@@ -636,7 +835,11 @@ async def test_create_news_sends_fields_and_reports_id(call_tool):
 
     assert _text(result) == (
         "✅ News entry created successfully!\n\n"
-        "**ID**: 10\n**Title**: New News Entry\n**Summary**: Summary..."
+        "📰 News Entry #10\n\n# New News Entry\n\n"
+        "**Project**: Unknown Project\n"
+        "**Author**: Unknown Author\n"
+        "**Created**: Unknown\n\n"
+        "## Summary\n\nSummary\n\n"
     )
     assert result.structured_content == {
         "id": 10,
@@ -663,27 +866,36 @@ async def test_create_news_sends_fields_and_reports_id(call_tool):
     ]
 
 
-async def test_create_news_shows_the_first_100_characters_of_the_summary(call_tool):
+async def test_create_news_shows_the_whole_summary(call_tool):
+    """Not its first 100 characters and "...", which read as cut (#367)."""
     arguments = {**_VALID_CREATE, "summary": "S" * 120}
 
     result = await call_tool("create_news", arguments, _FakeClient())
 
-    assert _text(result).endswith(f"\n**Summary**: {'S' * 100}...")
+    assert f"## Summary\n\n{'S' * 120}\n\n" in _text(result)
+    assert "..." not in _text(result)
     assert result.structured_content["summary"] == "S" * 120
 
 
-async def test_create_news_shows_the_summary_it_sent(call_tool):
-    """As before #319: the summary given, even if OpenProject stores
-    another."""
+async def test_create_news_shows_the_summary_openproject_published(call_tool):
+    """Not the one the call gave, when OpenProject stores another (ADR 0006,
+    Q4: an echoed value is a gap)."""
 
     class _Storing(_FakeClient):
         async def create_news(self, data):
-            return {**await super().create_news(data), "summary": "Stored"}
+            return _news(10, data["title"], "Stored", description={"raw": "Body"})
 
     result = await call_tool("create_news", _VALID_CREATE, _Storing())
 
-    assert _text(result).endswith(f"\n**Summary**: {_VALID_CREATE['summary']}...")
+    text = _text(result)
+    assert "## Summary\n\nStored\n\n" in text
+    assert _VALID_CREATE["summary"] not in text
     assert result.structured_content["summary"] == "Stored"
+    # and the rest of what OpenProject published
+    assert "**Project**: My Project (ID: 1)\n" in text
+    assert "**Author**: Jane Smith (ID: 2)\n" in text
+    assert "**Created**: 2025-12-11T10:30:45.123Z\n" in text
+    assert "## Description\n\nBody\n\n" in text
 
 
 async def test_get_news_returns_detail(call_tool):
@@ -692,8 +904,11 @@ async def test_get_news_returns_detail(call_tool):
     result = await call_tool("get_news", {"news_id": 5}, client)
 
     text = _text(result)
-    assert text == format_news_detail(
-        _news(5, "Detailed News", description={"raw": "Full content"})
+    _assert_entry_facts(
+        news_mapping.news_entry(
+            _news(5, "Detailed News", description={"raw": "Full content"})
+        ),
+        text,
     )
     assert text.startswith("📰 News Entry #5")
     assert "# Detailed News" in text
@@ -708,8 +923,13 @@ async def test_update_news_sends_only_provided_fields(call_tool):
 
     result = await call_tool("update_news", {"news_id": 5, "title": "Updated"}, client)
 
-    assert (
-        _text(result) == "✅ News entry #5 updated successfully!\n\n**Title**: Updated"
+    assert _text(result) == (
+        "✅ News entry #5 updated successfully!\n\n"
+        "📰 News Entry #5\n\n# Updated\n\n"
+        "**Project**: Unknown Project\n"
+        "**Author**: Unknown Author\n"
+        "**Created**: Unknown\n\n"
+        "## Summary\n\nOld summary\n\n"
     )
     assert result.structured_content["title"] == "Updated"
     assert result.structured_content["summary"] == "Old summary"
@@ -717,15 +937,18 @@ async def test_update_news_sends_only_provided_fields(call_tool):
     assert client.calls == [("update_news", (5, {"title": "Updated"}), {})]
 
 
-async def test_update_news_shows_summary_when_updated(call_tool):
+async def test_update_news_shows_the_published_summary_whatever_it_changed(
+    call_tool,
+):
+    """The summary as it is now, whether the call changed it or not (#395),
+    and with no "..." (#367)."""
     result = await call_tool(
         "update_news", {"news_id": 5, "summary": "New summary"}, _FakeClient()
     )
 
-    assert _text(result) == (
-        "✅ News entry #5 updated successfully!\n\n"
-        "**Title**: Old Title\n**Summary**: New summary..."
-    )
+    assert "# Old Title\n" in _text(result)
+    assert "## Summary\n\nNew summary\n\n" in _text(result)
+    assert "..." not in _text(result)
 
 
 async def test_update_news_without_fields_is_rejected_before_calling_api(call_tool):

@@ -23,28 +23,11 @@ from dataclasses import dataclass
 
 from parity import (
     ABRIDGED,
-    FALSE_ELLIPSIS,
     NOT_IN_JSON,
     NOT_IN_TEXT,
-    UNLABELLED,
     Exempt,
     Gap,
     Key,
-)
-
-# Where a gap is closed.
-NEWS_TEXT = (
-    "news's parity text pull request (ADR 0006, Q7; Consequences, Work: the "
-    "create and update confirmations' project, author, time and description)"
-)
-REFERENCE_IDS = (
-    "news's parity text pull request: a reference's ID is a fact (ADR 0006, "
-    "Q2); the text names the project and author only"
-)
-PRECISION = (
-    "news's parity text pull request: a detail gives a timestamp to the "
-    "precision the payload carries, the millisecond (ADR 0006, Q2); the text "
-    "stops at the second"
 )
 
 EXEMPT: dict[Key, Exempt] = {
@@ -79,78 +62,13 @@ GAPS: dict[Key, Gap] = {
     # shared pieces
     ("pagination_footer", "complete list", NOT_IN_TEXT): Gap(
         "#368",
-        "a list whose first page holds every item gets no footer, so the text "
-        "can't tell 'complete' from 'may be more'",
+        "by default a list whose first page holds every item gets no footer, "
+        "so the text can't tell 'complete' from 'may be more'. A list renderer "
+        "states it with say_complete=True (news since #395); whether the "
+        "default changes for every list, and when, is open on #368",
     ),
-    # news: list_news
-    ("list_news", "items[].id", UNLABELLED): Gap(
-        "#368", "'**7. title**' reads as a position, not an ID"
-    ),
-    ("list_news", "items[].project.id", NOT_IN_TEXT): Gap(REFERENCE_IDS),
-    ("list_news", "items[].author.id", NOT_IN_TEXT): Gap(REFERENCE_IDS),
-    ("list_news", "page.truncated", NOT_IN_TEXT): Gap(
-        NEWS_TEXT,
-        "the list renderer doesn't print truncation_warning (ADR 0006, (v)); "
-        "list_news pages with page_of_window, which never cuts, so no answer "
-        "is wrong today",
-    ),
-    # news: get_news
-    ("get_news", "author.id", NOT_IN_TEXT): Gap(REFERENCE_IDS),
-    ("get_news", "created_at @precision", NOT_IN_TEXT): Gap(PRECISION),
-    # news: create_news
-    ("create_news", "summary", NOT_IN_TEXT): Gap(
-        NEWS_TEXT,
-        "the confirmation prints the summary the call gave, not the one "
-        "OpenProject stored (ADR 0006, Q4: an echoed value is a gap)",
-    ),
-    ("create_news", "argument summary", NOT_IN_JSON): Gap(
-        NEWS_TEXT,
-        "the same gap from the other side: the text shows summary_given, "
-        "which the payload doesn't carry (ADR 0006, Q4)",
-    ),
-    ("create_news", "summary", FALSE_ELLIPSIS): Gap(
-        "#367", "'...' after every summary, also one that wasn't shortened"
-    ),
-    ("create_news", "summary_given", FALSE_ELLIPSIS): Gap(
-        "#367", "'...' after every summary, also one that wasn't shortened"
-    ),
-    ("create_news", "project.id", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("create_news", "project.name", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("create_news", "author.id", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("create_news", "author.name", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("create_news", "created_at", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    ("create_news", "created_at @precision", NOT_IN_TEXT): Gap(PRECISION),
-    ("create_news", "description", NOT_IN_TEXT): Gap(NEWS_TEXT),
-    # news: update_news. The samples' findings name the field; the
-    # differential check's start with the case's label (tests/parity.py), so
-    # the summary missing from the "with summary" case would be a new finding.
-    ("update_news", "summary", NOT_IN_TEXT): Gap(
-        NEWS_TEXT,
-        "the confirmation prints the summary only when the call changed it",
-    ),
-    ("update_news", "without summary: summary", NOT_IN_TEXT): Gap(
-        NEWS_TEXT,
-        "the confirmation prints the summary only when the call changed it",
-    ),
-    ("update_news", "summary", FALSE_ELLIPSIS): Gap(
-        "#367", "'...' after every summary, also one that wasn't shortened"
-    ),
-    **{
-        ("update_news", f"{label}{where}", NOT_IN_TEXT): Gap(NEWS_TEXT)
-        for label in ("", "with summary: ", "without summary: ")
-        for where in (
-            "project.id",
-            "project.name",
-            "author.id",
-            "author.name",
-            "created_at",
-            "description",
-        )
-    },
-    **{
-        ("update_news", f"{label}created_at @precision", NOT_IN_TEXT): Gap(PRECISION)
-        for label in ("with summary: ", "without summary: ")
-    },
+    # news: none. Its parity text pull request closed its gaps (#395, with
+    # #367's ellipsis and #368's complete list, IDs and descriptions).
 }
 
 
@@ -198,14 +116,5 @@ DESCRIPTIONS_ALLOWED: dict[tuple[str, str], Allowed] = {
         "ADR 0006's Work list says ('The skill's references made "
         "form-neutral'), by the work_packages area at the latest",
         tool="list_work_packages",
-    ),
-    ("list_news offset", "page.next_offset"): Allowed(
-        "issue", "the offset description names the JSON's field", issue="#368"
-    ),
-    ("list_news offset", "next_offset"): Allowed(
-        "issue", "the offset description names the JSON's field", issue="#368"
-    ),
-    ("list_news offset", "footer"): Allowed(
-        "issue", "the offset description names the text's footer", issue="#368"
     ),
 }

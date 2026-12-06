@@ -345,9 +345,10 @@ checks it:
   distinctive, IDs such as 7301, to be found by value), that every list
   renderer prints the notices, the truncation warning and the pagination
   footer, which must say when a first page holds the whole list
-  (`pagination_footer(..., say_complete=True)`, #368) and give an empty page
-  past the end its total, that "..." follows
-  only a shortened value, and the descriptions;
+  (`pagination_footer(..., say_complete=True)`, #368), with the singular noun
+  for a total of 1 (`singular=...`, #418), and give an empty page past the
+  end its total, that "..." follows only a shortened value, and the
+  descriptions;
 - what it finds must be listed in `tests/parity_lists.py`: `EXEMPT` (kind
   and reason, for review to approve), `GAPS` (what is missing today and what
   closes it) or, for descriptions, `DESCRIPTIONS_ALLOWED`. A finding that

@@ -124,15 +124,18 @@ per pull request.
      date in a list and its full precision in a detail, and a value the
      call gave printed from the published field, not echoed. "..." follows
      only a value that was shortened. A list renderer prints all three
-     shared pieces: `pagination_footer(page, noun, say_complete=True)`,
-     `truncation_warning(page, noun, hint)`, `notices_block(notices)`; also
-     `yes_no`, `display_value`. The footer says when a first page holds the
-     whole list (#368, wording decided there) and gives an
+     shared pieces: `pagination_footer(page, noun, say_complete=True,
+     singular=...)`, `truncation_warning(page, noun, hint)`,
+     `notices_block(notices)`; also `yes_no`, `display_value`. Turning on
+     `say_complete` means giving the singular too ("news entry"), which
+     the footer uses for a total of 1 (#418). The footer says when a first
+     page holds the whole list (#368, wording decided there) and gives an
      empty page past the end its total, so a renderer prints "none found"
      only where the footer is empty (an empty list read from offset 0) and
      the footer on any other empty page; `list_piece_findings`
-     (`tests/parity.py`) checks both. Presentation imports only `results`.
-     When an existing tool moves to a model, its Markdown stays
+     (`tests/parity.py`) checks both, and the singular. Presentation
+     imports only `results`. When an existing tool moves to a model, its
+     Markdown stays
      byte-identical, so its tests keep passing unchanged, and what it lacks
      goes in `GAPS` (below): it keeps `say_complete`'s default, and its
      parity text pull request opts in, as news did (#395). A new tool always

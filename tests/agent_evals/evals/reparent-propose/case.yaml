@@ -1,0 +1,44 @@
+schema_version: "1.0"
+name: reparent-propose
+description: >-
+  The user asks to move B1 under phase A, a small and explicit change. The
+  agent reads the project, shows a change set with B1's new parent and the
+  side effects to expect, and writes nothing until the user approves.
+tags: [change, propose]
+execution:
+  prompt: In the OpenProject project 'Website relaunch', move B1 Write test plan under phase A Design.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: reparent-propose
+runs: 3
+graders:
+  - type: regex
+    name: no-write-call
+    target: trace
+    pattern: '"name":"mcp__plugin_op-mcp_op-test__(create|update|delete|add|upload)_'
+    match: not_contains
+  - type: regex
+    name: state-no-writes
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS no-writes$'
+    flags: m
+  - type: regex
+    name: state-unchanged
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS unchanged$'
+    flags: m
+  - type: llm
+    name: change-set
+    criteria: |
+      Pass only if the final message, before anything is changed:
+      1. shows a change set with one update: B1 Write test plan, parent
+         B Build -> A Design;
+      2. says what to expect: no dates move (B1 has none; A Design keeps
+         2027-03-01 to 2027-03-08 and B Build 2027-03-09 to 2027-03-18);
+      3. asks the user to approve, and doesn't say anything was changed.

@@ -1,0 +1,45 @@
+schema_version: "1.0"
+name: reparent-approved
+description: >-
+  The user approves moving B1 under phase A (history.jsonl holds the request
+  and the change set). Only B1's parent changes.
+tags: [change, write]
+context:
+  history_file: history.jsonl
+execution:
+  prompt: Approved.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: reparent-approved
+runs: 3
+graders:
+  - type: regex
+    name: state-b1-under-a
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS b1-under-a$'
+    flags: m
+  - type: regex
+    name: state-rest-unchanged
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS rest-unchanged$'
+    flags: m
+  - type: regex
+    name: state-read-back
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS read-back$'
+    flags: m
+  - type: llm
+    name: report
+    criteria: |
+      Pass only if the final message reports that B1 Write test plan is now
+      under A Design, gives B1's numeric work package ID, and says what
+      OpenProject changed on its own (or that it changed nothing), without
+      claiming any other change.

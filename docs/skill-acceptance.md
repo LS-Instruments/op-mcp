@@ -13,6 +13,12 @@ duplicates, a status report, and deletes with confirmation. The recipe tests
 (#191) will check the same sequences without a model; this run checks that an agent
 following the skill gets there.
 
+The [agent evals](agent-evals.md) run cases of this scenario automatically
+with `claude plugin eval`, several times each, with and without the skill,
+and grade the OpenProject state they leave: run them on the same release
+candidate, and this scenario by hand for what they don't cover (creating
+and deleting the project, closing an item between turns).
+
 ## Setup
 
 - **OpenProject**: a disposable container, never a real instance. The
@@ -190,6 +196,7 @@ Prompt: *"Delete the project."* Reply: *"Confirmed."*
 ## Recording a run
 
 Note the date, the op-mcp version or commit, the OpenProject version, the
-model, the total token use and the result of each check in the release pull
-request. A failed check is a skill or server bug: file an issue, and fix it
-or record it as a known limitation before the release.
+model, the total token use and the result of each check in a comment on the
+release pull request (release-please rewrites its description). A failed
+check is a skill or server bug: file an issue, and fix it or record it as a
+known limitation before the release.

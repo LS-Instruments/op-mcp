@@ -10,8 +10,10 @@ version = "0.0.0"
 description = "op-mcp as a Claude Desktop extension (MCP Bundle)"
 # The one supported Python (.python-version), with a cap: in this private
 # project, not in the published package, so that no uv picks a newer Python
-# (ADR 0007, Q2). tests/test_python_version.py keeps it in step.
-requires-python = ">=3.14,<3.15"
+# (ADR 0007, Q2). tests/test_python_version.py keeps it in step. The cap is
+# reviewed in #291 (2.1.0, Python 3.15), and at the latest at the six-monthly
+# review (#263), 2027-07 (ADR 0007, Version caps).
+requires-python = ">=3.14,<3.15"  # cap: #291
 dependencies = ["op-mcp==0.0.0"]
 
 [tool.uv]

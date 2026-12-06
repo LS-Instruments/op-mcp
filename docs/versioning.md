@@ -293,16 +293,18 @@ the tags of final releases.
 From 2.0.0, each release, candidates included, has the Claude Desktop
 extension `op-mcp.mcpb` among its files (ADR 0007): an MCP Bundle that
 Desktop installs and starts with its own uv, pinned to the release's op-mcp
-version and dependencies. The bundle is unsigned and has a GitHub artifact
-attestation.
+version and dependencies. It supports macOS and Windows (the manifest's
+`platforms`, `darwin` and `win32`; ADR 0007, Q14). The bundle is unsigned and
+has a GitHub artifact attestation.
 
 - *Breaking:* renaming its `name` (`op-mcp`, the key Desktop and an
   organisation's upload identify it by), its `display_name` (`op-mcp`, part
   of every tool's name: `mcp__op-mcp__…`), or its settings
   (`openproject_url`, `openproject_api_key`, the plugin's names); making a
-  new setting required.
-- *Not breaking:* the settings' titles and descriptions; new optional
-  settings; a newer server, which arrives with the extension's version.
+  new setting required; dropping a platform.
+- *Not breaking:* the settings' titles and descriptions; the icon; new
+  optional settings; a newer server, which arrives with the extension's
+  version.
 - *The version:* the manifest's `version` is op-mcp's in semver form, `X.Y.Z`,
   and `X.Y.Z-rc.N` for a release candidate `X.Y.ZrcN`, so that an organisation's
   "Upload new version" accepts each later release.

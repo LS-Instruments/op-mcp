@@ -153,10 +153,16 @@ def _hosts_for(bind: str) -> tuple[str, ...]:
 
 
 def _describe(hosts: Sequence[str]) -> str:
-    """The allowed hosts, for the startup line."""
-    if ANY_HOST in hosts:
+    """The allowed hosts, for the startup line. Under ``*`` the names listed
+    with it still decide which browser requests (with an Origin) pass, so
+    they are shown too: a mistyped name would otherwise only show as 403s."""
+    listed = [h for h in hosts if h != ANY_HOST]
+    named = ", ".join([*listed, "localhost", "127.0.0.1", "::1"])
+    if ANY_HOST not in hosts:
+        return named
+    if not listed:
         return "any (Host not checked; Origin checked)"
-    return ", ".join([*hosts, "localhost", "127.0.0.1", "::1"])
+    return f"any (Host not checked; Origin checked: browser requests only to {named})"
 
 
 def serve(

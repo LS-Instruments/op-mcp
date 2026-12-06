@@ -223,6 +223,12 @@ def test_http_startup_line_names_the_address(runs, clean_env, monkeypatch, capsy
     [
         ("mcp.example.com", "mcp.example.com, localhost, 127.0.0.1, ::1"),
         ("*", "any (Host not checked; Origin checked)"),
+        (
+            # The names listed with * still decide which Origins pass.
+            "*,mcp.example.com",
+            "any (Host not checked; Origin checked: browser requests only to "
+            "mcp.example.com, localhost, 127.0.0.1, ::1)",
+        ),
     ],
 )
 def test_http_startup_line_names_the_allowed_hosts(

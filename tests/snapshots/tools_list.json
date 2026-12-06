@@ -193,11 +193,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Only the direct children of this work package (ID). Ignored when no_parent_only is set"
+          "description": "Only the direct children of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Ignored when no_parent_only is set"
         },
         "percentage_done_max": {
           "anyOf": [
@@ -493,11 +498,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Create it as a child of this work package (ID)"
+          "description": "Create it as a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+)"
         },
         "priority_id": {
           "anyOf": [
@@ -671,11 +681,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Make it a child of this work package (to remove the parent, use clear=['parent'])"
+          "description": "Make it a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; to remove the parent, use clear=['parent'])"
         },
         "percentage_done": {
           "anyOf": [
@@ -795,9 +810,18 @@
           "description": "Version/milestone ID to assign work package to"
         },
         "work_package_id": {
-          "description": "Work package ID to update",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to update: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -829,9 +853,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "Work package ID to retrieve",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to retrieve: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -923,11 +956,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Existing work package to check (uses its edit form). Omit to check a new work package in project_id (create form)."
+          "description": "Existing work package to check (uses its edit form): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+). Omit to check a new work package in project_id (create form)."
         }
       },
       "type": "object"
@@ -956,9 +994,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "ID of the work package to delete",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to delete: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -1088,9 +1135,18 @@
           "type": "boolean"
         },
         "work_package_id": {
-          "description": "ID of the work package to comment on",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to comment on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -1123,9 +1179,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "Work package ID",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -1884,9 +1949,18 @@
           "type": "integer"
         },
         "work_package_id": {
-          "description": "ID of the parent work package",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The parent work package: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -1930,9 +2004,18 @@
           "description": "Free-text note on the relation. Omitted or empty: none."
         },
         "from_id": {
-          "description": "ID of the work package the relation starts from (A in \"A <type> B\")",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the relation starts from (A in \"A <type> B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         },
         "lag": {
           "anyOf": [
@@ -1947,9 +2030,18 @@
           "description": "Working days between the predecessor's finish and the successor's start; only meaningful for precedes/follows. Omitted: OpenProject's default (no lag)."
         },
         "to_id": {
-          "description": "ID of the work package the relation points to (B in \"A <type> B\")",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the relation points to (B in \"A <type> B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         },
         "type": {
           "description": "How from_id relates to to_id, read as \"from_id <type> to_id\"; e.g. \"follows\": from_id starts after to_id finishes. The tool description lists every type.",
@@ -2000,9 +2092,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "Work package ID; relations from and to it are listed",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+); relations from and to it are listed"
         }
       },
       "required": [
@@ -2197,11 +2298,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Only time logged on this work package (ID). Omitted: any work package."
+          "description": "Only time logged on this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Omitted: any work package."
         }
       },
       "type": "object"
@@ -2269,9 +2375,18 @@
           "description": "Log the time on behalf of this user (ID; see list_users). Omitted: the authenticated user. Requires the 'Log time for other users' project permission; the target user must be a project member."
         },
         "work_package_id": {
-          "description": "ID of the work package the time is logged on",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the time is logged on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -2437,11 +2552,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Work package the time will be logged on (ID; most precise). Takes precedence over project_id."
+          "description": "Work package the time will be logged on (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; most precise). Takes precedence over project_id."
         }
       },
       "type": "object"
@@ -2841,9 +2961,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "Work package ID",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -2983,9 +3112,18 @@
           "type": "string"
         },
         "work_package_id": {
-          "description": "ID of the work package to attach the file to",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package to attach the file to: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [

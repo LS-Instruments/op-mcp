@@ -19,7 +19,7 @@
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="op-mcp">
-  <meta property="og:locale" content="en">
+  <meta property="og:locale" content="en_GB">
   <meta property="og:url" content="{{site_url}}">
   <meta property="og:title" content="op-mcp: OpenProject MCP server for Claude and AI agents">
   <meta property="og:description" content="{{description}}">
@@ -178,10 +178,12 @@
           <article class="card">
             <h3>Version-aware</h3>
             <p>
-              <code>test_connection</code> reports the OpenProject version, or
-              detects the features an instance offers when the API key isn't
-              an administrator's. Sprints need OpenProject 17.3 or later, and
-              older servers get a clear message instead of a raw error.
+              <code>test_connection</code> reports the OpenProject version,
+              and whether it is supported, to an administrator's API key.
+              With any key, version-gated tools check the instance's API
+              description to see whether it offers them. Sprints need
+              OpenProject 17.3 or later, and older servers get a clear
+              message instead of a raw error.
             </p>
           </article>
         </div>
@@ -308,7 +310,7 @@
               <tr><td>Many people, each acting as themselves, on OpenProject 18 or later</td><td>OpenProject's server</td></tr>
               <tr><td>Labels, custom-field discovery or display IDs</td><td>OpenProject's server</td></tr>
               <tr><td>Nothing extra to install or run</td><td>OpenProject's server</td></tr>
-              <tr><td>Creating, changing or deleting projects; deleting work packages; memberships, news, attachments, sprints and backlog</td><td>op-mcp</td></tr>
+              <tr><td>Creating, changing or deleting projects; deleting work packages; creating versions; memberships, news, attachments, sprints and backlog</td><td>op-mcp</td></tr>
               <tr><td>Work-package filters by dates, overdue, priority, parent or % complete, and sorting</td><td>op-mcp</td></tr>
               <tr><td>A report of what OpenProject rescheduled after a write</td><td>op-mcp</td></tr>
               <tr><td>A tool interface under semantic versioning</td><td>op-mcp</td></tr>
@@ -339,13 +341,13 @@
         </p>
 
         <h3>Claude Code: the plugin (server and skill)</h3>
-        <pre><code>claude plugin marketplace add LS-Instruments/op-mcp@release
+        <pre tabindex="0" role="region" aria-label="Commands: the Claude Code plugin"><code>claude plugin marketplace add LS-Instruments/op-mcp@release
 claude plugin install op-mcp@op-mcp --config openproject_url=https://openproject.example.com
 echo '{"openproject_api_key": "&lt;your API key&gt;"}' | claude plugin configure op-mcp@op-mcp --values-stdin</code></pre>
         <p>The API key is kept in the system's credential store. Restart Claude Code afterwards.</p>
 
         <h3>Claude Code: the server alone</h3>
-        <pre><code>claude mcp add -s user openproject \
+        <pre tabindex="0" role="region" aria-label="Command: the server alone in Claude Code"><code>claude mcp add -s user openproject \
   -e OPENPROJECT_URL=https://openproject.example.com \
   -e OPENPROJECT_API_KEY=your-api-key \
   -- uvx --python {{python}} op-mcp=={{version}}</code></pre>
@@ -357,7 +359,7 @@ echo '{"openproject_api_key": "&lt;your API key&gt;"}' | claude plugin configure
           <code>uvx</code> (<code>which uvx</code> or <code>where uvx</code>),
           then quit and reopen Claude Desktop:
         </p>
-        <pre><code>{
+        <pre tabindex="0" role="region" aria-label="claude_desktop_config.json"><code>{
   "mcpServers": {
     "openproject": {
       "command": "/Users/you/.local/bin/uvx",
@@ -375,7 +377,7 @@ echo '{"openproject_api_key": "&lt;your API key&gt;"}' | claude plugin configure
           The image runs <code>op-mcp --transport http</code> on port 8000 as
           a non-root user. Over HTTP it refuses to start without client keys:
         </p>
-        <pre><code>docker run -d --name op-mcp -p 8000:8000 \
+        <pre tabindex="0" role="region" aria-label="Commands: the HTTP server with Docker"><code>docker run -d --name op-mcp -p 8000:8000 \
   -e OPENPROJECT_URL=https://openproject.example.com \
   -e OPENPROJECT_API_KEY=your-api-key \
   -e MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob" \
@@ -390,11 +392,17 @@ claude mcp add --transport http openproject http://your-server:8000/mcp \
 
         <h3>Any other MCP client</h3>
         <p>
-          Start the server over stdio with the same command, or install the
-          <code>op-mcp</code> command:
+          Have the client start the server over stdio with this command, and
+          set <code>OPENPROJECT_URL</code> and <code>OPENPROJECT_API_KEY</code>
+          in the environment it gives the server (the server stops at startup
+          without them):
         </p>
-        <pre><code>uvx --python {{python}} op-mcp=={{version}} --version
-uv tool install --python {{python}} op-mcp</code></pre>
+        <pre tabindex="0" role="region" aria-label="Command: any other MCP client"><code>uvx --python {{python}} op-mcp=={{version}}</code></pre>
+        <p>
+          Or install the <code>op-mcp</code> command, and check it with
+          <code>op-mcp --version</code>:
+        </p>
+        <pre tabindex="0" role="region" aria-label="Command: install op-mcp"><code>uv tool install --python {{python}} op-mcp</code></pre>
         <p>
           The <a href="{{docs_url}}/README.md">README</a> covers every
           setting, the HTTP transport's client keys and troubleshooting.
@@ -408,7 +416,7 @@ uv tool install --python {{python}} op-mcp</code></pre>
         <ul class="plain">
           <li>
             <strong>OpenProject {{op_majors}}</strong>: the last four major
-            versions, tested against each on every change. The
+            versions; each release is tested against each of them. The
             <a href="{{docs_url}}/docs/compatibility.md">compatibility table</a>
             gives each tool's minimum version and the API endpoints it uses.
           </li>

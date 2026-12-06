@@ -101,7 +101,7 @@ What it does well:
 | Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
 | A report of what OpenProject rescheduled after a write | op-mcp |
 | A tool interface under semantic versioning | op-mcp |
-| The project-management skill and Claude plugin | op-mcp |
+| The project-management skill and the Claude Code plugin | op-mcp |
 | OpenProject 15–17 without the Enterprise add-on | op-mcp |
 
 ## What op-mcp adds

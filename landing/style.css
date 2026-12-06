@@ -94,8 +94,11 @@ pre {
   line-height: 1.5;
 }
 
+/* The code blocks scroll sideways and take the focus (tabindex="0"), so
+   keyboard users can scroll them in every browser; keep their own corners
+   rather than the 4px of :focus-visible. */
 pre:focus-visible {
-  outline-color: var(--focus);
+  border-radius: var(--radius);
 }
 
 .wrap {

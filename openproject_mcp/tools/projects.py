@@ -1,5 +1,6 @@
 """Project management tools."""
 
+import json
 from collections.abc import Mapping
 from typing import Annotated, Any
 
@@ -16,6 +17,7 @@ from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     failure,
     invalid_input,
+    require_created,
     tool_error,
 )
 from openproject_mcp.utils.formatting import (
@@ -288,10 +290,15 @@ async def create_project(
         data["parent_id"] = parent_id
 
     result = await client.create_project(data)
+    created_id = require_created(
+        result,
+        f"created the project {json.dumps(identifier)}",
+        f"Check it with get_project (project_id={json.dumps(identifier)})",
+    )
 
     text = format_success("Project created successfully!\n\n")
     text += f"**Name**: {result.get('name', 'N/A')}\n"
-    text += f"**ID**: #{result.get('id', 'N/A')}\n"
+    text += f"**ID**: #{created_id}\n"
     text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
     text += f"**Public**: {yes_no(result.get('public'))}\n"
     text += f"**Active**: {yes_no(result.get('active', True))}\n"

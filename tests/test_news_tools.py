@@ -1073,39 +1073,37 @@ class _Answering(_FakeClient):
             "create_news",
             _VALID_CREATE,
             {"title": "No ID"},
-            "OpenProject created a news entry in project #1, but op-mcp "
-            "couldn't read its answer (KeyError: 'id'). Look for it with "
-            "list_news (project_id=1) before retrying.",
+            "OpenProject may have created a news entry in project #1, but its "
+            "answer has no ID. Look for it with list_news (project_id=1) before "
+            "retrying.",
             id="create-without-id",
         ),
         pytest.param(
             "create_news",
             _VALID_CREATE,
             {"id": True, "title": None},
-            "OpenProject created a news entry in project #1, but op-mcp "
-            "couldn't read its answer (title: Input should be a valid string). "
-            "Look for it with list_news (project_id=1) before retrying.",
+            "OpenProject may have created a news entry in project #1, but its "
+            "answer has no ID. Look for it with list_news (project_id=1) before "
+            "retrying.",
             id="create-bool-id",
         ),
         pytest.param(
             "create_news",
             _VALID_CREATE,
             None,
-            "OpenProject created a news entry in project #1, but op-mcp "
-            "couldn't read its answer (AttributeError: 'NoneType' object has no "
-            "attribute 'get'). Look for it with list_news (project_id=1) before "
+            "OpenProject may have created a news entry in project #1, but its "
+            "answer was empty. Look for it with list_news (project_id=1) before "
             "retrying.",
             id="create-null",
         ),
         pytest.param(
             "create_news",
             _VALID_CREATE,
-            [],
-            "OpenProject created a news entry in project #1, but op-mcp "
-            "couldn't read its answer (AttributeError: 'list' object has no "
-            "attribute 'get'). Look for it with list_news (project_id=1) before "
+            {},
+            "OpenProject may have created a news entry in project #1, but its "
+            "answer was empty. Look for it with list_news (project_id=1) before "
             "retrying.",
-            id="create-list",
+            id="create-empty",
         ),
         pytest.param(
             "update_news",
@@ -1131,7 +1129,8 @@ async def test_an_answer_that_cant_be_read_says_the_write_happened(
 ):
     """OpenProject applied the write and answered 2xx, but op-mcp can't map
     the answer: an internal error, which says what was written and how to
-    check it, so that a retry doesn't write it twice (#277, Q6)."""
+    check it, so that a retry doesn't write it twice (#277, Q6). An answer
+    without the entry's ID says the entry may have been published (#424)."""
     client = _Answering(answer)
 
     result = await call_tool(name, arguments, client)
@@ -1148,7 +1147,6 @@ async def test_an_answer_that_cant_be_read_says_the_write_happened(
         pytest.param(
             "create_news", _VALID_CREATE, {"id": 12, "title": None}, ValidationError
         ),
-        pytest.param("create_news", _VALID_CREATE, {"title": "No ID"}, KeyError),
         pytest.param("update_news", {"news_id": 5, "title": "t"}, {"id": 5}, KeyError),
     ],
 )

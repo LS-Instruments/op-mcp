@@ -1,11 +1,17 @@
-"""Empty answers to form reads (#424). Network-free.
+"""Empty answers to form reads and to creates (#424). Network-free.
 
 The HTTP layer is faked with aioresponses, so the real client, gateways and
-tools run, and only OpenProject's answer is made up. As the maintainers
-decided on #424, OpenProject's forms are reads that go over POST (a dry run
-that saves nothing). An empty answer to one is the same Internal error naming
-OPENPROJECT_URL as an empty answer to a GET, and never says that a change
-may have been made.
+tools run, and only OpenProject's answer is made up. Both cases were decided
+by the maintainers on #424:
+
+- A: OpenProject's forms are reads that go over POST (a dry run that saves
+  nothing). An empty answer to one is the same Internal error naming
+  OPENPROJECT_URL as an empty answer to a GET, and never says that a change
+  may have been made.
+- B: OpenProject answers every create with the item it created. A create
+  whose success answer holds no item is an Internal error that says the item
+  may have been created and how to check, before retrying (as after_write
+  does), never "Work package #None created successfully".
 """
 
 import re
@@ -15,6 +21,7 @@ from aioresponses import aioresponses
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.client import OpenProjectClient, UnreadableAnswer
+from openproject_mcp.tool_errors import OpError, require_created
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"
@@ -172,3 +179,221 @@ async def test_create_work_package_with_an_empty_form(client, http, tool_text):
     assert "OPENPROJECT_URL" in text
     assert "before retrying" not in text
     assert _posts(http) == [f"{API}/work_packages/form"]
+
+
+# --- B: creates ---------------------------------------------------------------
+
+# Every create tool: (tool, arguments, the create's URL, the other answers
+# it needs, the start of the error after "Internal error: ", the check).
+CREATES = [
+    pytest.param(
+        "create_work_package",
+        {"project_id": 1, "subject": 'Fix "it"', "type_id": 2},
+        f"{API}/work_packages",
+        {f"{API}/work_packages/form": {"payload": {"_links": {}}}},
+        "OpenProject may have created a work package in project #1",
+        'Look for it with search_work_packages (query="Fix \\"it\\"", project_id=1)',
+        id="create_work_package",
+    ),
+    pytest.param(
+        "add_work_package_comment",
+        {"work_package_id": 5, "comment": "Done"},
+        f"{API}/work_packages/5/activities",
+        {},
+        "OpenProject may have posted the comment on work package #5",
+        "Look for it with list_work_package_activities (work_package_id=5)",
+        id="add_work_package_comment",
+    ),
+    pytest.param(
+        "create_time_entry",
+        {
+            "work_package_id": 5,
+            "hours": 1.5,
+            "spent_on": "2026-12-01",
+            "activity_id": 3,
+        },
+        f"{API}/time_entries",
+        {},
+        "OpenProject may have logged the time on work package #5",
+        "Look for it with list_time_entries (work_package_id=5)",
+        id="create_time_entry",
+    ),
+    pytest.param(
+        "create_version",
+        {"project_id": 4, "name": "1.0"},
+        f"{API}/versions",
+        {},
+        'OpenProject may have created version "1.0" in project #4',
+        "Look for it with list_versions (project_id=4)",
+        id="create_version",
+    ),
+    pytest.param(
+        "create_work_package_relation",
+        {"from_id": 5, "to_id": 6, "type": "relates"},
+        f"{API}/work_packages/5/relations",
+        {},
+        "OpenProject may have created the relation between work packages #5 and #6",
+        "Look for it with list_work_package_relations (work_package_id=5)",
+        id="create_work_package_relation",
+    ),
+    pytest.param(
+        "upload_attachment",
+        {"work_package_id": 7},
+        f"{API}/work_packages/7/attachments",
+        {},
+        'OpenProject may have attached "notes.txt" to work package #7',
+        "Look for it with list_attachments (work_package_id=7)",
+        id="upload_attachment",
+    ),
+    pytest.param(
+        "create_news",
+        {"project_id": 4, "title": "T", "summary": "S", "description": "D"},
+        f"{API}/news",
+        {},
+        "OpenProject may have created a news entry in project #4",
+        "Look for it with list_news (project_id=4)",
+        id="create_news",
+    ),
+    pytest.param(
+        "create_membership",
+        {"project_id": 4, "user_id": 9, "role_ids": [3]},
+        f"{API}/memberships",
+        {},
+        "OpenProject may have added user #9 to project #4",
+        "Look for it with list_memberships (project_id=4)",
+        id="create_membership",
+    ),
+    pytest.param(
+        "create_membership",
+        {"project_id": 4, "group_id": 8, "role_ids": [3]},
+        f"{API}/memberships",
+        {},
+        "OpenProject may have added group #8 to project #4",
+        "Look for it with list_memberships (project_id=4)",
+        id="create_membership-group",
+    ),
+    pytest.param(
+        "create_project",
+        {"name": "Optics", "identifier": "optics"},
+        f"{API}/projects",
+        {},
+        'OpenProject may have created the project "optics"',
+        'Check it with get_project (project_id="optics")',
+        id="create_project",
+    ),
+]
+
+
+async def _create(tool_text, client, http, tmp_path, tool, arguments, url, others):
+    """Call ``tool`` with its other requests answered; the error's text."""
+    for other, payload in others.items():
+        http.post(other, payload=payload)
+    if tool == "upload_attachment":
+        local = tmp_path / "notes.txt"
+        local.write_text("notes")
+        arguments = {**arguments, "file_path": str(local)}
+    with pytest.raises(ToolError) as exc:
+        await tool_text(tool, client, **arguments)
+    return str(exc.value)
+
+
+@pytest.mark.parametrize("status,body", EMPTY)
+@pytest.mark.parametrize("tool,arguments,url,others,done,check", CREATES)
+async def test_a_create_answered_with_nothing_may_have_created_it(
+    client,
+    http,
+    tool_text,
+    tmp_path,
+    tool,
+    arguments,
+    url,
+    others,
+    done,
+    check,
+    status,
+    body,
+):
+    """Not "#None created successfully": an Internal error that says the item
+    may exist and how to see it, so that a retry doesn't create it twice."""
+    http.post(url, status=status, body=body)
+    text = await _create(
+        tool_text, client, http, tmp_path, tool, arguments, url, others
+    )
+    assert text == (
+        f"Internal error: {done}, but its answer was empty. {check} before retrying."
+    )
+    assert _posts(http)[-1] == url  # nothing more after the create
+
+
+@pytest.mark.parametrize("tool,arguments,url,others,done,check", CREATES)
+async def test_a_create_answered_without_an_id_may_have_created_it(
+    client, http, tool_text, tmp_path, tool, arguments, url, others, done, check
+):
+    """A JSON object without the item's ID holds no item either."""
+    http.post(url, status=201, payload={"_type": "Unknown", "name": "x"})
+    text = await _create(
+        tool_text, client, http, tmp_path, tool, arguments, url, others
+    )
+    assert text == (
+        f"Internal error: {done}, but its answer has no ID. {check} before retrying."
+    )
+
+
+async def test_no_status_is_set_on_a_work_package_that_came_back_empty(
+    client, http, tool_text
+):
+    """create_work_package sets status_id with an update of the new work
+    package; without its ID there is nothing to update."""
+    http.post(f"{API}/work_packages/form", payload={"payload": {"_links": {}}})
+    http.post(f"{API}/work_packages", status=201, body="")
+    with pytest.raises(ToolError, match="may have created a work package"):
+        await tool_text(
+            "create_work_package",
+            client,
+            project_id=1,
+            subject="S",
+            type_id=2,
+            status_id=7,
+        )
+    assert not [key for key in http.requests if key[0] == "PATCH"]
+
+
+async def test_a_created_item_is_reported_as_before(client, http, tool_text):
+    http.post(
+        f"{API}/versions",
+        status=201,
+        payload={"id": 31, "name": "1.0", "status": "open"},
+    )
+    text = await tool_text("create_version", client, project_id=4, name="1.0")
+    assert "**ID**: #31" in text
+
+
+# --- require_created ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("answer", [{"id": 12}, {"id": 12, "name": "x"}])
+def test_require_created_gives_the_id(answer):
+    assert require_created(answer, "created x", "Check it") == 12
+
+
+@pytest.mark.parametrize(
+    "answer,what",
+    [
+        ({}, "was empty"),
+        (None, "was empty"),
+        ([], "was empty"),
+        ({"name": "x"}, "has no ID"),
+        ({"id": None}, "has no ID"),
+        ({"id": "12"}, "has no ID"),
+        ({"id": True}, "has no ID"),  # bool is an int in Python
+        ([{"id": 12}], "has no ID"),
+    ],
+)
+def test_require_created_refuses_an_answer_without_an_item(answer, what):
+    with pytest.raises(OpError) as exc:
+        require_created(answer, "created x in project #1", "Check it with y")
+    assert exc.value.category == "Internal error"
+    assert str(exc.value) == (
+        f"Internal error: OpenProject may have created x in project #1, but its "
+        f"answer {what}. Check it with y before retrying."
+    )

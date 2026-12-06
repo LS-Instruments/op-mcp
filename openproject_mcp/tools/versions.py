@@ -1,5 +1,6 @@
 """Version/milestone management tools."""
 
+import json
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -9,6 +10,7 @@ from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.params import ADDITIVE, READ_ONLY
 from openproject_mcp.registry import Area
+from openproject_mcp.tool_errors import require_created
 from openproject_mcp.utils.formatting import format_success
 
 AREA = Area("versions", "Versions")
@@ -121,10 +123,15 @@ async def create_version(
         data["status"] = status
 
     result = await client.create_version(project_id, data)
+    version_id = require_created(
+        result,
+        f"created version {json.dumps(name)} in project #{project_id}",
+        f"Look for it with list_versions (project_id={project_id})",
+    )
 
     text = format_success("Version created successfully!\n\n")
     text += f"**Name**: {result.get('name', 'N/A')}\n"
-    text += f"**ID**: #{result.get('id', 'N/A')}\n"
+    text += f"**ID**: #{version_id}\n"
 
     if result.get("description", {}).get("raw"):
         text += f"**Description**: {result['description']['raw']}\n"

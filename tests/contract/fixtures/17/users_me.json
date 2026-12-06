@@ -2,41 +2,42 @@
  "body": {
   "_links": {
    "lock": {
-    "href": "/api/v3/users/1/lock",
+    "href": "/api/v3/users/4/lock",
     "method": "post",
-    "title": "Set lock on "
+    "title": "Set lock on admin"
    },
    "memberships": {
-    "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D",
+    "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D",
     "title": "Memberships"
    },
    "self": {
-    "href": "/api/v3/users/1",
-    "title": "System"
+    "href": "/api/v3/users/4",
+    "title": "OpenProject Admin"
    },
    "showUser": {
-    "href": "/users/1",
+    "href": "/users/4",
     "type": "text/html"
    },
    "updateImmediately": {
-    "href": "/api/v3/users/1",
+    "href": "/api/v3/users/4",
     "method": "patch",
-    "title": "Update "
+    "title": "Update admin"
    }
   },
   "_type": "User",
   "admin": true,
-  "avatar": null,
-  "createdAt": "2026-12-06T09:40:06.506Z",
-  "firstName": "",
-  "id": 1,
+  "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
+  "createdAt": "2026-12-06T13:44:57.827Z",
+  "email": "admin@example.net",
+  "firstName": "OpenProject",
+  "id": 4,
   "identityUrl": null,
-  "language": "",
-  "lastName": "System",
-  "login": "",
-  "name": "System",
+  "language": "en",
+  "lastName": "Admin",
+  "login": "admin",
+  "name": "OpenProject Admin",
   "status": "active",
-  "updatedAt": "2026-12-06T09:40:06.506Z"
+  "updatedAt": "2026-12-06T13:44:57.827Z"
  },
  "coreVersion": "17.9.10",
  "status": 200

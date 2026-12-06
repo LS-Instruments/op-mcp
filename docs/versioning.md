@@ -191,7 +191,7 @@ on (ADR 0001, decision 4). The interface is:
 - **The command:** `op-mcp` with `--transport stdio` (the default) or
   `--transport http`, `--host`, `--port`, `--env-file`, `--version` and
   `--help`. Over HTTP, MCP is served as streamable HTTP at `/mcp`, by default
-  on `0.0.0.0:8000`; `--host` and `--port` win over `MCP_HTTP_HOST` and
+  on `127.0.0.1:8000`; `--host` and `--port` win over `MCP_HTTP_HOST` and
   `MCP_HTTP_PORT`, port `0` picks a free port, and an empty host listens on
   every interface, IPv4 and IPv6. (SSE was removed in 2.0.0.)
 - **Settings,** from the environment and one settings file (`--env-file`,
@@ -200,29 +200,47 @@ on (ADR 0001, decision 4). The interface is:
   `OPENPROJECT_PROXY`, `LOG_LEVEL`, `MCP_API_KEYS`,
   `MCP_ALLOW_UNAUTHENTICATED`, `MCP_ALLOWED_HOSTS`, `MCP_HTTP_HOST`,
   `MCP_HTTP_PORT` and `OP_MCP_FILES_DIR`, with the meanings, defaults and
-  accepted values the README gives (`MCP_ALLOWED_HOSTS` is checked, and
-  applied to the HTTP transport from #280). The settings file sets op-mcp's
+  accepted values the README gives. The settings file sets op-mcp's
   settings only: it is not copied into the process environment, and a
   warning names any other variable it holds. Every setting is checked when `op-mcp`
   starts, on every transport (`--host` and `--port` too), and when the entry
   point's server object is first used: an invalid value stops it with a
   message naming the variable, never its value. Without `MCP_API_KEYS`,
   `op-mcp` refuses to serve HTTP unless `MCP_ALLOW_UNAUTHENTICATED=1`.
+  Listening on any address other than loopback (`127.0.0.0/8`, `::1`,
+  `localhost`; the empty host is every interface), it refuses to serve HTTP
+  without `MCP_ALLOWED_HOSTS`. `MCP_ALLOWED_HOSTS` is a comma-separated list
+  of host names, IP addresses and `*.`-patterns (`*.example.com`), or `*`,
+  which turns the Host check off and leaves the Origin check on.
   `FASTMCP_SERVER_AUTH` is not supported: set without `MCP_API_KEYS`, it
   makes `op-mcp` refuse to serve HTTP, even with
   `MCP_ALLOW_UNAUTHENTICATED=1`.
-- **Over HTTP:** clients send their key as `Authorization: Bearer <key>` or
+- **Over HTTP:** every request, `/health` included, is checked before the
+  client key:
+  - its `Host` (the port aside; `X-Forwarded-Host` is not read) must be
+    `localhost`, `127.0.0.1`, `::1`, the address the request arrived on, or
+    a name in `MCP_ALLOWED_HOSTS`, otherwise 421;
+  - its `Origin`, when it has one, must be its own (`scheme://Host`), or a
+    loopback origin on a loopback `Host`, otherwise 403. Under
+    `MCP_ALLOWED_HOSTS=*`, a request whose `Host` only `*` allows gets 403
+    for any `Origin`.
+
+  Then clients send their key as `Authorization: Bearer <key>` or
   `X-API-Key: <key>`; a missing or wrong key gets 401. `GET` and `HEAD
-  /health` answer 200 with `{"status": "ok"}`, without a key.
+  /health` answer 200 with `{"status": "ok"}`, without a key. `/mcp` is
+  stateless: the server assigns no `Mcp-Session-Id` and needs none, and
+  `GET` and `DELETE /mcp` answer 405.
 - **The Docker image** `ghcr.io/ls-instruments/op-mcp`: tags `X.Y.Z`, `X.Y`,
   `X` and `latest` for final releases, and only `X.Y.ZrcN` for a release
   candidate (see *Pre-releases* below); `linux/amd64` and
   `linux/arm64`; it runs as UID and GID 10001, serves `--transport http` on
-  port 8000 (`MCP_HTTP_PORT`), and its healthcheck calls `/health`.
+  port 8000 (`MCP_HTTP_PORT`) of every interface (`MCP_HTTP_HOST=0.0.0.0`,
+  so it needs `MCP_ALLOWED_HOSTS`), and its healthcheck calls `/health`.
 - **The embedding entry point:** the server object `openproject_mcp.server:mcp`,
-  with its tools, its instructions and the client-key check. How it is served
-  (FastMCP's `fastmcp run`, FastMCP Cloud, `mcp.http_app()`) is outside the
-  contract.
+  with its tools, its instructions and the client-key check. The Host and
+  Origin checks and stateless HTTP are `op-mcp`'s, not the object's. How it
+  is served (FastMCP's `fastmcp run`, FastMCP Cloud, `mcp.http_app()`) is
+  outside the contract.
 - **The MCP protocol revisions served:** today `2024-11-05`, `2025-03-26`,
   `2025-06-18` and `2025-11-25` through the `initialize` handshake, and
   `2026-07-28` without one. See *Set upstream* below.
@@ -242,13 +260,13 @@ on (ADR 0001, decision 4). The interface is:
 lines, of the startup line and of error messages; new image tags.
 
 *Set upstream, so not covered:* behaviour that the MCP SDK or FastMCP decide,
-and that op-mcp passes on: which protocol revisions are served, how long an
-idle HTTP session lives (today 30 minutes) and how many sessions may be open
-(today 10,000), and FastMCP's own `FASTMCP_*` settings (other than
-`FASTMCP_SERVER_AUTH`, which op-mcp refuses, above). FastMCP reads those
-itself, from the environment and from `.env` in the current directory;
-`--env-file` doesn't reach them. When an op-mcp release
-changes any of them, its release notes name the change.
+and that op-mcp passes on: which protocol revisions are served, the bodies
+and headers of the 405 answers, and FastMCP's own `FASTMCP_*` settings (other
+than `FASTMCP_SERVER_AUTH`, which op-mcp refuses, above; none of them makes
+`op-mcp` keep HTTP sessions or changes its Host and Origin checks). FastMCP
+reads those itself, from the environment and from `.env` in the current
+directory; `--env-file` doesn't reach them. When an op-mcp release changes
+any of them, its release notes name the change.
 
 ## The plugin and the skill
 

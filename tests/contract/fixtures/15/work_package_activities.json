@@ -12,7 +12,7 @@
        "method": "patch"
       },
       "user": {
-       "href": "/api/v3/users/1"
+       "href": "/api/v3/users/4"
       },
       "workPackage": {
        "href": "/api/v3/work_packages/37",
@@ -25,7 +25,7 @@
       "html": "<p class=\"op-uc-p\">Contract <strong>comment</strong></p>",
       "raw": "Contract **comment**"
      },
-     "createdAt": "2026-12-06T09:40:30.124Z",
+     "createdAt": "2026-12-06T13:45:54.304Z",
      "details": [
       {
        "format": "custom",
@@ -34,8 +34,8 @@
       },
       {
        "format": "custom",
-       "html": "<strong>Project</strong> set to <i>contract-1b8c7e03</i>",
-       "raw": "Project set to contract-1b8c7e03"
+       "html": "<strong>Project</strong> set to <i>contract-32a20c6c</i>",
+       "raw": "Project set to contract-32a20c6c"
       },
       {
        "format": "custom",
@@ -54,8 +54,8 @@
       },
       {
        "format": "custom",
-       "html": "<strong>Author</strong> set to <i>System</i>",
-       "raw": "Author set to System"
+       "html": "<strong>Author</strong> set to <i>OpenProject Admin</i>",
+       "raw": "Author set to OpenProject Admin"
       },
       {
        "format": "custom",
@@ -74,17 +74,17 @@
       },
       {
        "format": "custom",
-       "html": "<strong>File</strong> <a href=\"http://127.0.0.1:54597/api/v3/attachments/4/content\">contract-notes.md</a> added as attachment",
-       "raw": "File contract-notes.md added as attachment"
+       "html": "<strong>File</strong> <a href=\"http://127.0.0.1:39573/api/v3/attachments/3/content\">contract.txt</a> added as attachment",
+       "raw": "File contract.txt added as attachment"
       },
       {
        "format": "custom",
-       "html": "<strong>File</strong> <a href=\"http://127.0.0.1:54597/api/v3/attachments/3/content\">contract.txt</a> added as attachment",
-       "raw": "File contract.txt added as attachment"
+       "html": "<strong>File</strong> <a href=\"http://127.0.0.1:39573/api/v3/attachments/4/content\">contract-notes.md</a> added as attachment",
+       "raw": "File contract-notes.md added as attachment"
       }
      ],
      "id": 49,
-     "updatedAt": "2026-12-06T09:41:07.784Z",
+     "updatedAt": "2026-12-06T13:47:18.490Z",
      "version": 1
     },
     {
@@ -97,7 +97,7 @@
        "method": "patch"
       },
       "user": {
-       "href": "/api/v3/users/1"
+       "href": "/api/v3/users/4"
       },
       "workPackage": {
        "href": "/api/v3/work_packages/37",
@@ -110,10 +110,10 @@
       "html": "<p class=\"op-uc-p\">Contract internal comment</p>",
       "raw": "Contract internal comment"
      },
-     "createdAt": "2026-12-06T09:41:07.822Z",
+     "createdAt": "2026-12-06T13:47:18.580Z",
      "details": [],
      "id": 71,
-     "updatedAt": "2026-12-06T09:41:07.822Z",
+     "updatedAt": "2026-12-06T13:47:18.580Z",
      "version": 2
     }
    ]

@@ -22,7 +22,7 @@
        "method": "patch"
       },
       "user": {
-       "href": "/api/v3/users/1"
+       "href": "/api/v3/users/4"
       },
       "workPackage": {
        "href": "/api/v3/work_packages/38",
@@ -35,7 +35,7 @@
       "html": "<p class=\"op-uc-p\">Contract <strong>comment</strong></p>",
       "raw": "Contract **comment**"
      },
-     "createdAt": "2026-12-06T09:41:19.342Z",
+     "createdAt": "2026-12-06T13:45:58.957Z",
      "details": [
       {
        "format": "custom",
@@ -44,8 +44,8 @@
       },
       {
        "format": "custom",
-       "html": "<strong>Project</strong> set to <i>contract-7b468068</i>",
-       "raw": "Project set to contract-7b468068"
+       "html": "<strong>Project</strong> set to <i>contract-1003ff3a</i>",
+       "raw": "Project set to contract-1003ff3a"
       },
       {
        "format": "custom",
@@ -64,8 +64,8 @@
       },
       {
        "format": "custom",
-       "html": "<strong>Author</strong> set to <i>System</i>",
-       "raw": "Author set to System"
+       "html": "<strong>Author</strong> set to <i>OpenProject Admin</i>",
+       "raw": "Author set to OpenProject Admin"
       },
       {
        "format": "custom",
@@ -84,18 +84,18 @@
       },
       {
        "format": "custom",
-       "html": "<strong>File</strong> <a target=\"_blank\" href=\"http://127.0.0.1:39455/api/v3/attachments/3/content\">contract.txt</a> added as attachment",
+       "html": "<strong>File</strong> <a target=\"_blank\" href=\"http://127.0.0.1:40455/api/v3/attachments/3/content\">contract.txt</a> added as attachment",
        "raw": "File contract.txt added as attachment"
       },
       {
        "format": "custom",
-       "html": "<strong>File</strong> <a target=\"_blank\" href=\"http://127.0.0.1:39455/api/v3/attachments/4/content\">contract-notes.md</a> added as attachment",
+       "html": "<strong>File</strong> <a target=\"_blank\" href=\"http://127.0.0.1:40455/api/v3/attachments/4/content\">contract-notes.md</a> added as attachment",
        "raw": "File contract-notes.md added as attachment"
       }
      ],
      "id": 60,
      "internal": false,
-     "updatedAt": "2026-12-06T09:43:54.586Z",
+     "updatedAt": "2026-12-06T13:48:41.789Z",
      "version": 1
     }
    ]

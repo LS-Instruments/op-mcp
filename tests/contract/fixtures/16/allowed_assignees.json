@@ -7,7 +7,7 @@
       "lock": {
        "href": "/api/v3/users/6/lock",
        "method": "post",
-       "title": "Set lock on contract-7b8c1811"
+       "title": "Set lock on contract-4b21266a"
       },
       "memberships": {
        "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D",
@@ -24,30 +24,30 @@
       "updateImmediately": {
        "href": "/api/v3/users/6",
        "method": "patch",
-       "title": "Update contract-7b8c1811"
+       "title": "Update contract-4b21266a"
       }
      },
      "_type": "User",
      "admin": false,
-     "avatar": "http://gravatar.com/avatar/25e079333d5fb14f6f1f348307fb9220?default=404&secure=false",
-     "createdAt": "2026-12-06T09:41:49.890Z",
-     "email": "contract-7b8c1811@example.test",
+     "avatar": "http://gravatar.com/avatar/bc8ad875262354b0f2808af8e71d6636?default=404&secure=false",
+     "createdAt": "2026-12-06T13:48:54.201Z",
+     "email": "contract-4b21266a@example.test",
      "firstName": "Contract",
      "id": 6,
      "identityUrl": null,
      "language": "en",
      "lastName": "Fixture",
-     "login": "contract-7b8c1811",
+     "login": "contract-4b21266a",
      "name": "Contract Fixture",
      "status": "active",
-     "updatedAt": "2026-12-06T09:41:49.890Z"
+     "updatedAt": "2026-12-06T13:48:54.201Z"
     },
     {
      "_links": {
       "lock": {
        "href": "/api/v3/users/5/lock",
        "method": "post",
-       "title": "Set lock on mcp-user-c0e4591b"
+       "title": "Set lock on mcp-user-97a40041"
       },
       "memberships": {
        "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D",
@@ -64,23 +64,23 @@
       "updateImmediately": {
        "href": "/api/v3/users/5",
        "method": "patch",
-       "title": "Update mcp-user-c0e4591b"
+       "title": "Update mcp-user-97a40041"
       }
      },
      "_type": "User",
      "admin": false,
-     "avatar": "http://gravatar.com/avatar/beb9664fced03d662f2dcba2bd1f8d90?default=404&secure=false",
-     "createdAt": "2026-12-06T09:41:23.439Z",
-     "email": "mcp-user-c0e4591b@example.test",
+     "avatar": "http://gravatar.com/avatar/577d1d4ae31dbfafa2476d32117ca055?default=404&secure=false",
+     "createdAt": "2026-12-06T13:48:32.301Z",
+     "email": "mcp-user-97a40041@example.test",
      "firstName": "MCP",
      "id": 5,
      "identityUrl": null,
      "language": "en",
      "lastName": "Test User",
-     "login": "mcp-user-c0e4591b",
+     "login": "mcp-user-97a40041",
      "name": "MCP Test User",
      "status": "active",
-     "updatedAt": "2026-12-06T09:41:23.439Z"
+     "updatedAt": "2026-12-06T13:48:32.301Z"
     }
    ]
   },

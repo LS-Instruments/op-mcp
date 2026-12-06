@@ -270,7 +270,8 @@ def test_today_lower_case_http_address_names_are_ignored(runs, env, tmp_path, so
     env.setenv("MCP_API_KEYS", "k1:Alice")
     _set(env, tmp_path, source, {"mcp_http_host": "127.0.0.1", "mcp_http_port": "9000"})
     cli.main(["--transport", "http"])
-    assert (runs[0]["host"], runs[0]["port"]) == ("0.0.0.0", 8000)
+    # The defaults; loopback from 2.0 (#280).
+    assert (runs[0]["host"], runs[0]["port"]) == ("127.0.0.1", 8000)
 
 
 @POSIX_NAMES
@@ -438,6 +439,7 @@ def test_today_an_http_host_with_a_scheme_path_or_port_is_refused(
 @pytest.mark.parametrize("host", ["::", "::1", "fe80::1%lo0", "localhost", "10.0.0.5"])
 def test_today_ip_addresses_and_names_are_http_hosts(runs, env, host):
     env.setenv("MCP_API_KEYS", "k1:Alice")
+    env.setenv("MCP_ALLOWED_HOSTS", "mcp.example.com")  # off loopback (#280)
     env.setenv("MCP_HTTP_HOST", host)
     cli.main(["--transport", "http"])
     assert runs[0]["host"] == host
@@ -446,12 +448,17 @@ def test_today_ip_addresses_and_names_are_http_hosts(runs, env, host):
 @pytest.mark.parametrize("source", ["environment", "file"])
 def test_today_an_empty_http_host_reaches_run(runs, env, tmp_path, capsys, source):
     """ "" is not replaced by the default: uvicorn then listens on every
-    interface, IPv4 and IPv6."""
+    interface, IPv4 and IPv6 (so it needs MCP_ALLOWED_HOSTS, #280)."""
     env.setenv("MCP_API_KEYS", "k1:Alice")
-    _set(env, tmp_path, source, {"MCP_HTTP_HOST": ""})
+    _set(
+        env,
+        tmp_path,
+        source,
+        {"MCP_HTTP_HOST": "", "MCP_ALLOWED_HOSTS": "mcp.example.com"},
+    )
     cli.main(["--transport", "http"])
     assert runs[0]["host"] == ""
-    assert "(http) on :8000;" in capsys.readouterr().err
+    assert "(http, stateless) on :8000;" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("variable", [None, "10.0.0.5"])
@@ -459,6 +466,7 @@ def test_today_an_empty_host_flag_means_every_interface(runs, env, variable):
     """--host "" is given, like MCP_HTTP_HOST="": every interface, IPv4 and
     IPv6 (before #279 it was ignored for MCP_HTTP_HOST, or 0.0.0.0)."""
     env.setenv("MCP_API_KEYS", "k1:Alice")
+    env.setenv("MCP_ALLOWED_HOSTS", "mcp.example.com")  # off loopback (#280)
     if variable is not None:
         env.setenv("MCP_HTTP_HOST", variable)
     cli.main(["--transport", "http", "--host", ""])

@@ -37,7 +37,7 @@
    },
    "self": {
     "href": "/api/v3/projects/7",
-    "title": "contract-visible-e6542fcb"
+    "title": "contract-visible-278b66ea"
    },
    "status": {
     "href": null
@@ -55,7 +55,7 @@
   },
   "_type": "Project",
   "active": true,
-  "createdAt": "2026-12-06T09:42:12.000Z",
+  "createdAt": "2026-12-06T13:48:04.692Z",
   "description": {
    "format": "markdown",
    "html": "",
@@ -63,15 +63,15 @@
   },
   "favorited": false,
   "id": 7,
-  "identifier": "contract-visible-e6542fcb",
-  "name": "contract-visible-e6542fcb",
+  "identifier": "contract-visible-278b66ea",
+  "name": "contract-visible-278b66ea",
   "public": false,
   "statusExplanation": {
    "format": "markdown",
    "html": "",
    "raw": ""
   },
-  "updatedAt": "2026-12-06T09:42:12.017Z"
+  "updatedAt": "2026-12-06T13:48:04.713Z"
  },
  "coreVersion": "18.0.1",
  "status": 200

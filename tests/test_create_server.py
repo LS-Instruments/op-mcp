@@ -131,6 +131,69 @@ async def test_the_lifespan_serves_the_client_from_a_factory(monkeypatch):
         assert (await session.call_tool("factory", {})).content[0].text == "ok"
 
 
+async def test_a_restart_keeps_the_servers_own_credentials(monkeypatch):
+    # The second start reuses the process-wide client the first one built;
+    # its default is still the settings' credentials, not a placeholder.
+    monkeypatch.setattr(server, "_client", None)
+    app = server.create_server(_settings())
+    seen = []
+
+    @app.tool
+    async def factory() -> str:
+        clients = get_context().lifespan_context["clients"]
+        seen.append((clients.default, clients.get(clients.default)))
+        return "ok"
+
+    for _ in range(2):
+        async with Client(app) as session:
+            await session.call_tool("factory", {})
+    own = server.credentials_from(_settings())
+    assert [credentials for credentials, _ in seen] == [own, own]
+    assert seen[0][1] is seen[1][1] is server._client
+    await server._client.aclose()
+
+
+async def test_an_injected_process_client_has_a_placeholder_default(monkeypatch):
+    # set_client's client: op-mcp doesn't know its credentials.
+    monkeypatch.setattr(server, "_client", None)
+    server._build_process_client(_settings())  # credentials known
+    injected = _Client()
+    server.set_client(injected)  # type: ignore[arg-type]
+    app = server.create_server(_settings())
+
+    @app.tool
+    async def factory() -> str:
+        clients = get_context().lifespan_context["clients"]
+        assert clients.get(clients.default) is injected
+        assert clients.default.url == ""
+        return "ok"
+
+    async with Client(app) as session:
+        assert (await session.call_tool("factory", {})).content[0].text == "ok"
+    assert injected.closed  # the server closes the process-wide client
+
+
+async def test_a_start_after_get_client_keeps_the_servers_own_credentials(
+    monkeypatch,
+):
+    # The process-wide client built outside a server (deps.get_client outside
+    # a request, embedding code) still records the server's own credentials.
+    monkeypatch.setattr(server, "_client", None)
+    monkeypatch.setattr(server, "get_settings", _settings)
+    first = server.get_client()
+    app = server.create_server(_settings())
+
+    @app.tool
+    async def factory() -> str:
+        clients = get_context().lifespan_context["clients"]
+        assert clients.default == server.credentials_from(_settings())
+        assert clients.get(clients.default) is first
+        return "ok"
+
+    async with Client(app) as session:
+        assert (await session.call_tool("factory", {})).content[0].text == "ok"
+
+
 def test_the_startup_log_hides_the_urls_passwords(caplog):
     settings = Settings(
         _env_file=None,

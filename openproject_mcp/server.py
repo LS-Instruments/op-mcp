@@ -48,6 +48,12 @@ logger = logging.getLogger(__name__)
 # request, while the tool modules still call get_client() (#274).
 _client: OpenProjectClient | None = None
 
+# The credentials op-mcp built a process-wide client from, with that client, so
+# a later start that reuses it still knows the server's own credentials
+# (ClientFactory.default). An injected client (set_client, or a test patching
+# _client) has none known.
+_built: tuple[OpenProjectClient, Credentials] | None = None
+
 
 def credentials_from(settings: Settings) -> Credentials:
     """The server's own OpenProject credentials, from its settings."""
@@ -70,11 +76,25 @@ def create_client(settings: Settings | None = None) -> OpenProjectClient:
     return client
 
 
+def _build_process_client(settings: Settings) -> OpenProjectClient:
+    """A new process-wide client from ``settings``, its credentials recorded."""
+    global _client, _built
+    _client = create_client(settings)
+    _built = (_client, credentials_from(settings))
+    return _client
+
+
+def _credentials_of(client: OpenProjectClient) -> Credentials | None:
+    """The credentials op-mcp built ``client`` from, if it built it."""
+    if _built is not None and _built[0] is client:
+        return _built[1]
+    return None
+
+
 def get_client() -> OpenProjectClient:
     """The process-wide OpenProject client (created on first use)."""
-    global _client
     if _client is None:
-        _client = create_client()
+        return _build_process_client(get_settings())
     return _client
 
 
@@ -112,12 +132,18 @@ def create_server(
         if client is not None:
             clients = ClientFactory.serving(client)
         elif _client is not None:  # set_client, or an earlier start (#274)
-            clients = ClientFactory.serving(_client, owned=True)
+            # The credentials it was built from, when op-mcp built it; a
+            # placeholder for an injected client, whose credentials are unknown.
+            known = _credentials_of(_client)
+            clients = (
+                ClientFactory(known, _client)
+                if known is not None
+                else ClientFactory.serving(_client, owned=True)
+            )
         else:
             current = settings or get_settings()
             logging.getLogger().setLevel(current.log_level)
-            created = create_client(current)
-            set_client(created)
+            created = _build_process_client(current)
             clients = ClientFactory(credentials_from(current), created)
         try:
             yield {"clients": clients}

@@ -101,7 +101,8 @@ class ClientFactory:
 
     @property
     def default(self) -> Credentials:
-        """The server's own credentials."""
+        """The server's own credentials (a placeholder in a factory ``serving``
+        an injected client, whose credentials it doesn't know)."""
         return self._default
 
     def get(self, credentials: Credentials) -> OpenProjectClient:

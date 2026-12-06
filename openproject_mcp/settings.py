@@ -36,7 +36,8 @@ def use_env_file(path: Path | None) -> None:
 
     The file is also loaded into ``os.environ`` (without overriding real
     variables), for the settings read outside this class: MCP_API_KEYS,
-    MCP_HTTP_HOST/PORT, MCP_ALLOW_UNAUTHENTICATED, LOG_LEVEL at import.
+    MCP_HTTP_HOST/PORT, MCP_ALLOW_UNAUTHENTICATED, MCP_ALLOWED_HOSTS,
+    LOG_LEVEL at import.
     """
     global _env_file
     _env_file = path

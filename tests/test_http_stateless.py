@@ -135,7 +135,7 @@ def served(monkeypatch):
 
 
 def test_op_mcp_serves_http_statelessly():
-    assert cli.http_app_options() == {"stateless_http": True}
+    assert cli.http_app_options()["stateless_http"] is True
 
 
 def test_initialize_assigns_no_session(served):

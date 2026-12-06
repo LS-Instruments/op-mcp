@@ -10,18 +10,31 @@ win over the file.
 
 The network transport (http, MCP's streamable HTTP) requires client API keys
 (MCP_API_KEYS) and refuses to start without them unless
-MCP_ALLOW_UNAUTHENTICATED=1 (see auth.py). It is stateless from 2.0 (#280):
-no Mcp-Session-Id, and GET and DELETE /mcp answer 405. The older SSE
-transport was removed in 2.0 (#281): the MCP specification deprecated it in
-2025-03-26.
+MCP_ALLOW_UNAUTHENTICATED=1 (see auth.py). From 2.0 (#280) it listens on
+127.0.0.1 by default, is stateless (no Mcp-Session-Id; GET and DELETE /mcp
+answer 405), and checks the Host and Origin of every request (http_guard.py).
+Listening on any other address, it refuses to start without MCP_ALLOWED_HOSTS,
+the names clients reach it by. The older SSE transport was removed in 2.0
+(#281): the MCP specification deprecated it in 2025-03-26.
 """
 
 import argparse
 import os
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 
+from starlette.middleware import Middleware
+
+from openproject_mcp.http_guard import (
+    ALLOWED_HOSTS_ENV,
+    ANY_HOST,
+    AllowedHostsError,
+    HostOriginGuard,
+    allowed_hosts,
+    is_loopback,
+)
 from openproject_mcp.settings import use_env_file
 from openproject_mcp.version import __version__
 
@@ -56,7 +69,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--host",
         help="--transport http: address to listen on (default: $MCP_HTTP_HOST "
-        "or 0.0.0.0).",
+        "or 127.0.0.1). Any other than loopback needs MCP_ALLOWED_HOSTS.",
     )
     parser.add_argument(
         "--port",
@@ -87,23 +100,63 @@ def _chosen_env_file(path: Path | None) -> Path | None:
 def _network_options(host: str | None, port: int | None) -> dict[str, Any]:
     """host/port for mcp.run over http, with the documented defaults."""
     return {
-        "host": host or os.getenv("MCP_HTTP_HOST", "0.0.0.0"),
+        "host": host or os.getenv("MCP_HTTP_HOST", "127.0.0.1"),
         "port": port or int(os.getenv("MCP_HTTP_PORT", "8000")),
     }
 
 
-def http_app_options() -> dict[str, Any]:
+def http_app_options(hosts: Sequence[str] = ()) -> dict[str, Any]:
     """How op-mcp serves its HTTP app: the arguments it passes to mcp.run(),
     which hands them to mcp.http_app(). Tests build the app with them, so it
-    is configured as the one served.
+    is configured as the one served. ``hosts``: MCP_ALLOWED_HOSTS, parsed.
 
     Stateless (ADR 0001, decision 2; #280): op-mcp keeps nothing between
     requests that needs a session, so the server assigns no Mcp-Session-Id,
     keeps no per-session state, and needs no session affinity behind a load
-    balancer. Passed explicitly, so FASTMCP_STATELESS_HTTP (in the environment
-    or a .env file) can't turn sessions back on.
+    balancer.
+
+    Host and Origin checked by op-mcp's own guard (http_guard.py), not
+    fastmcp's, which can't give ``*`` the meaning the maintainers chose.
+
+    Both passed explicitly, so FastMCP's own settings (FASTMCP_STATELESS_HTTP,
+    FASTMCP_HTTP_HOST_ORIGIN_PROTECTION, FASTMCP_HTTP_ALLOWED_HOSTS and
+    FASTMCP_HTTP_ALLOWED_ORIGINS, in the environment or a .env file) change
+    neither: fastmcp's guard stays off, and op-mcp's doesn't read them.
     """
-    return {"stateless_http": True}
+    return {
+        "stateless_http": True,
+        "host_origin_protection": False,
+        "middleware": [Middleware(HostOriginGuard, allowed_hosts=tuple(hosts))],
+    }
+
+
+def _hosts_for(bind: str) -> tuple[str, ...]:
+    """MCP_ALLOWED_HOSTS for a server listening on ``bind``.
+
+    Raises:
+        SystemExit: when the setting is malformed, or empty while ``bind``
+            isn't loopback (#280, decision A1): the names clients use must be
+            listed before anyone outside this machine can reach the server.
+    """
+    try:
+        hosts = allowed_hosts()
+    except AllowedHostsError as exc:
+        raise SystemExit(f"Refusing to start: {exc}.") from None
+    if not hosts and not is_loopback(bind):
+        raise SystemExit(
+            f"Refusing to start: listening on {bind or 'every interface'} needs "
+            f"{ALLOWED_HOSTS_ENV}, the host names clients use to reach this server "
+            f"(e.g. {ALLOWED_HOSTS_ENV}=mcp.example.com); requests for other "
+            "names get 421."
+        )
+    return hosts
+
+
+def _describe(hosts: Sequence[str]) -> str:
+    """The allowed hosts, for the startup line."""
+    if ANY_HOST in hosts:
+        return "any (Host not checked; Origin checked)"
+    return ", ".join([*hosts, "localhost", "127.0.0.1", "::1"])
 
 
 def serve(
@@ -135,13 +188,15 @@ def serve(
     # allowed): the server would reject every request.
     authentication = require_network_auth()
     options = _network_options(host, port)
+    hosts = _hosts_for(options["host"])
     print(
         f"🚀 OpenProject MCP server {__version__} ({transport}, stateless) on "
         f"{options['host']}:{options['port']}; "
-        f"authentication: {authentication or 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}",
+        f"authentication: {authentication or 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}; "
+        f"allowed hosts: {_describe(hosts)}",
         file=sys.stderr,
     )
-    mcp.run(transport=transport, **options, **http_app_options())
+    mcp.run(transport=transport, **options, **http_app_options(hosts))
     return 0
 
 

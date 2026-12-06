@@ -164,17 +164,33 @@ on (ADR 0001, decision 4). The interface is:
 - **The command:** `op-mcp` with `--transport stdio` (the default) or
   `--transport http`, `--host`, `--port`, `--env-file`, `--version` and
   `--help`. Over HTTP, MCP is served as streamable HTTP at `/mcp`, by default
-  on `0.0.0.0:8000`. (SSE was removed in 2.0.0.)
+  on `127.0.0.1:8000`. (SSE was removed in 2.0.0.)
 - **Settings,** from the environment and one settings file (`--env-file`,
   otherwise `.env` in the current directory; the environment wins):
   `OPENPROJECT_URL`, `OPENPROJECT_API_KEY`, `OPENPROJECT_PROXY`, `LOG_LEVEL`,
   `MCP_API_KEYS`, `MCP_ALLOW_UNAUTHENTICATED`, `MCP_HTTP_HOST`,
-  `MCP_HTTP_PORT` and `OP_MCP_FILES_DIR`, with the meanings and defaults the
-  README gives. Without `MCP_API_KEYS`, `op-mcp` refuses to serve HTTP unless
-  `MCP_ALLOW_UNAUTHENTICATED=1`. `FASTMCP_SERVER_AUTH` is not supported: set
-  without `MCP_API_KEYS`, it makes `op-mcp` refuse to serve HTTP, even with
+  `MCP_HTTP_PORT`, `MCP_ALLOWED_HOSTS` and `OP_MCP_FILES_DIR`, with the
+  meanings and defaults the README gives. Without `MCP_API_KEYS`, `op-mcp`
+  refuses to serve HTTP unless `MCP_ALLOW_UNAUTHENTICATED=1`. Listening on
+  any address other than loopback (`127.0.0.0/8`, `::1`, `localhost`), it
+  refuses to serve HTTP without `MCP_ALLOWED_HOSTS`, and with a malformed one
+  on any address. `MCP_ALLOWED_HOSTS` is a comma-separated list of host
+  names, IP addresses and `*.`-patterns (`*.example.com`), or `*`, which
+  turns the Host check off and leaves the Origin check on.
+  `FASTMCP_SERVER_AUTH` is not supported: set without `MCP_API_KEYS`, it
+  makes `op-mcp` refuse to serve HTTP, even with
   `MCP_ALLOW_UNAUTHENTICATED=1`.
-- **Over HTTP:** clients send their key as `Authorization: Bearer <key>` or
+- **Over HTTP:** every request, `/health` included, is checked before the
+  client key:
+  - its `Host` (the port aside; `X-Forwarded-Host` is not read) must be
+    `localhost`, `127.0.0.1`, `::1`, the address the request arrived on, or
+    a name in `MCP_ALLOWED_HOSTS`, otherwise 421;
+  - its `Origin`, when it has one, must be its own (`scheme://Host`), or a
+    loopback origin on a loopback `Host`, otherwise 403. Under
+    `MCP_ALLOWED_HOSTS=*`, a request whose `Host` only `*` allows gets 403
+    for any `Origin`.
+
+  Then clients send their key as `Authorization: Bearer <key>` or
   `X-API-Key: <key>`; a missing or wrong key gets 401. `GET` and `HEAD
   /health` answer 200 with `{"status": "ok"}`, without a key. `/mcp` is
   stateless: the server assigns no `Mcp-Session-Id` and needs none, and
@@ -182,11 +198,13 @@ on (ADR 0001, decision 4). The interface is:
 - **The Docker image** `ghcr.io/ls-instruments/op-mcp`: tags `X.Y.Z` for every
   release and `X.Y`, `X` and `latest` for final ones; `linux/amd64` and
   `linux/arm64`; it runs as UID and GID 10001, serves `--transport http` on
-  port 8000 (`MCP_HTTP_PORT`), and its healthcheck calls `/health`.
+  port 8000 (`MCP_HTTP_PORT`) of every interface (`MCP_HTTP_HOST=0.0.0.0`,
+  so it needs `MCP_ALLOWED_HOSTS`), and its healthcheck calls `/health`.
 - **The embedding entry point:** the server object `openproject_mcp.server:mcp`,
-  with its tools, its instructions and the client-key check. How it is served
-  (FastMCP's `fastmcp run`, FastMCP Cloud, `mcp.http_app()`) is outside the
-  contract.
+  with its tools, its instructions and the client-key check. The Host and
+  Origin checks and stateless HTTP are `op-mcp`'s, not the object's. How it
+  is served (FastMCP's `fastmcp run`, FastMCP Cloud, `mcp.http_app()`) is
+  outside the contract.
 - **The MCP protocol revisions served:** today `2024-11-05`, `2025-03-26`,
   `2025-06-18` and `2025-11-25` through the `initialize` handshake, and
   `2026-07-28` without one. See *Set upstream* below.
@@ -209,8 +227,8 @@ lines, of the startup line and of error messages; new image tags.
 and that op-mcp passes on: which protocol revisions are served, the bodies
 and headers of the 405 answers, and FastMCP's own `FASTMCP_*` settings (other
 than `FASTMCP_SERVER_AUTH`, which op-mcp refuses, above; none of them makes
-`op-mcp` keep HTTP sessions). When an op-mcp release changes any of them, its
-release notes name the change.
+`op-mcp` keep HTTP sessions or changes its Host and Origin checks). When an
+op-mcp release changes any of them, its release notes name the change.
 
 ## The plugin and the skill
 

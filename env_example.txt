@@ -21,9 +21,14 @@ LOG_LEVEL=INFO
 # Optional: 1 runs the HTTP transport without client keys, on purpose
 # MCP_ALLOW_UNAUTHENTICATED=1
 
-# Optional: default address for --transport http
+# Optional: default address for --transport http (default 127.0.0.1:8000);
+# any address other than loopback also needs MCP_ALLOWED_HOSTS
 # MCP_HTTP_HOST=0.0.0.0
 # MCP_HTTP_PORT=8000
+
+# HTTP off loopback: the host names clients use to reach the server
+# (comma-separated; names, IP addresses or *.example.com); other names get 421
+# MCP_ALLOWED_HOSTS=mcp.example.com
 
 # Optional: the one directory the attachment tools may read from and write to
 # over HTTP; also confines them over stdio when set

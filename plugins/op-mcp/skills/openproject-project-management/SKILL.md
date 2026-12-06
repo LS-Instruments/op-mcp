@@ -246,8 +246,13 @@ How to make common changes:
   - list its successors with `list_work_package_relations`, and call it on
     each successor too, whether or not it moves: an answer shows only the
     relations of the item it was called for, so the successor's own answer
-    shows its other predecessors and each relation's lag. Take those
-    predecessors' dates from `list_work_packages`;
+    shows its other predecessors and each relation's lag. When the walk
+    goes on from that successor, the same answer lists its successors:
+    don't call it again. Read those predecessors' dates with
+    `get_work_package`: a predecessor can be closed or in another project,
+    which `list_work_packages` hides by default or doesn't list. One
+    `list_work_packages(project_id, active_only=false)`, paged, will do
+    when they are all in that project;
   - read each item the walk reaches with `get_work_package`, for its
     scheduling mode (the list tools don't show it) and its parent.
     Stop at one scheduled manually: nothing moves through it;

@@ -2,7 +2,9 @@
 
 The text carries every fact the structured content carries (ADR 0006, #395):
 the IDs of the entry, its project and its author, each labelled as an ID;
-the summary OpenProject published, shortened only in a list, which says so;
+the summary OpenProject published, shortened only in a list, which says so,
+and printed there on one line, so a line break in it can't start a line
+that reads as another entry's (#419);
 the creation time to the millisecond in a detail and to the day in a list;
 and, in a list, where its page is in the whole list and how many entries
 that holds, an empty page past the end included, and whether it is the
@@ -37,7 +39,7 @@ from openproject_mcp.results.news import (
     UpdatedNews,
 )
 
-# A list shows this much of each summary.
+# A list shows this much of each summary, on one line.
 SUMMARY_PREVIEW = 150
 NOUN = "news entries"
 SINGULAR = "news entry"
@@ -59,6 +61,15 @@ def _date(text: str | None) -> str:
     """createdAt's date, as a list shows it ("2025-12-11" of
     "2025-12-11T10:30:45.123Z"); "Unknown" without createdAt."""
     return "Unknown" if text is None else text.split("T")[0]
+
+
+def _preview(summary: str) -> str:
+    """A summary as a list shows it: its lines joined with single spaces, as
+    the work-package excerpts are (tools/work_packages.py ``_excerpt``), then
+    its first ``SUMMARY_PREVIEW`` characters and "..." if it is longer. A
+    detail and the confirmations print it as OpenProject sent it."""
+    flat = " ".join(summary.split())
+    return flat if len(flat) <= SUMMARY_PREVIEW else flat[:SUMMARY_PREVIEW] + "..."
 
 
 def _entry(result: NewsEntry) -> str:
@@ -100,10 +111,7 @@ def _(result: NewsList) -> str:
         text += f"   📁 Project: {project}\n"
         text += f"   👤 Author: {author}\n"
         text += f"   📅 Created: {_date(news.created_at_text)}\n"
-        if news.summary:
-            summary = news.summary
-            if len(summary) > SUMMARY_PREVIEW:
-                summary = summary[:SUMMARY_PREVIEW] + "..."
+        if news.summary and (summary := _preview(news.summary)):
             text += f"   📝 {summary}\n"
         text += "\n"
     return text + footer + notices_block(result.notices)

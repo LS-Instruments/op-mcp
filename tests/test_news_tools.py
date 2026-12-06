@@ -319,6 +319,12 @@ ENTRIES = {
     "long-summary": _news(summary="A" * 200),
     "150-summary": _news(summary="B" * 150),
     "151-summary": _news(summary="C" * 151),
+    # Line breaks (LF, CRLF, a lone CR) and tabs, which a list joins (#419).
+    "multiline-summary": _news(summary="First line\nSecond line\n\n- a point"),
+    "crlf-summary": _news(summary="First line\r\nSecond line\rThird line\r\n"),
+    "tab-summary": _news(summary="Owner:\tJane\t\tTeam:  Platform"),
+    "long-multiline-summary": _news(summary="Line of text.\n" * 20),
+    "blank-summary": _news(summary=" \n\t "),
     "no-time": _without("createdAt"),
     "offset-time": _news(createdAt="2025-12-11T23:59:59.999+01:00"),
     "untitled-links": _news(
@@ -541,6 +547,52 @@ def test_only_a_list_shortens_a_summary_and_says_so():
         assert "..." not in text
 
 
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "Line one\n**Other news** (ID: 9)\n   📁 Project: Elsewhere (ID: 8)",
+        "Line one\r\n**Other news** (ID: 9)\r\n\tindented",
+        "Line one\r**Other news** (ID: 9)",
+        "Line one\u2028**Other news** (ID: 9)",
+    ],
+    ids=["LF", "CRLF", "CR", "line separator"],
+)
+def test_a_list_keeps_each_entry_on_its_own_lines(summary):
+    """A summary's line breaks and tabs become single spaces in a list, so
+    its second line can't read as another entry (#419); get_news and the
+    confirmations print it as OpenProject sent it."""
+    window = {"_embedded": {"elements": [_news(1, summary=summary), _news(2)]}}
+    listed = render(news_mapping.news_list(window, 0))
+    flat = " ".join(summary.split())
+    assert f"   📝 {flat}\n" in listed
+    assert "\t" not in listed and "\r" not in listed and "\u2028" not in listed
+    # Every line is a title, an indented line of its entry, blank, or the
+    # footer.
+    for line in listed.splitlines():
+        assert (
+            line == ""
+            or line.startswith(("📰 News List", "   ", "📄 **Pagination**"))
+            or line in ("**Test News** (ID: 1)", "**Test News** (ID: 2)")
+        ), (line, listed)
+    for result in (
+        news_mapping.news_entry(_news(summary=summary)),
+        news_mapping.created_news(_news(summary=summary)),
+        news_mapping.updated_news(_news(summary=summary)),
+    ):
+        assert result.summary == summary
+        assert f"## Summary\n\n{summary}\n\n" in render(result)
+
+
+def test_a_list_joins_a_summary_s_lines_before_it_cuts_it():
+    """The 150 characters are those of the joined summary (#419)."""
+    summary = ("Word " * 10 + "\r\n\t") * 5
+    window = {"_embedded": {"elements": [_news(summary=summary)]}}
+    listed = render(news_mapping.news_list(window, 0))
+    flat = " ".join(summary.split())
+    assert len(flat) > 150
+    assert f"   📝 {flat[:150]}...\n" in listed
+
+
 # --- the confirmations -------------------------------------------------------
 
 
@@ -566,7 +618,8 @@ def test_a_confirmation_states_the_published_entry(hal):
 
 def _assert_item_facts(item, text):
     """Every published fact of a list item is in ``text``, as a list states
-    it: the IDs labelled, the date, the summary (shortened, saying so)."""
+    it: the IDs labelled, the date, the summary (on one line, shortened,
+    saying so)."""
     project = _reference_line(item.project_link, item.project, "Unknown Project")
     author = _reference_line(item.author_link, item.author, "Unknown Author")
     date = (
@@ -580,8 +633,8 @@ def _assert_item_facts(item, text):
         f"   👤 Author: {author}\n"
         f"   📅 Created: {date}\n"
     )
-    if item.summary:
-        summary = item.summary
+    summary = " ".join((item.summary or "").split())
+    if summary:
         if len(summary) > 150:
             summary = summary[:150] + "..."
         lines += f"   📝 {summary}\n"

@@ -152,7 +152,8 @@ async def list_work_packages(
         IdList,
         Field(
             description="Only these statuses (IDs; see list_statuses). Replaces "
-            "active_only and the open-only condition of overdue_only"
+            "active_only and the open-only condition of overdue_only; an empty "
+            "list means every status"
         ),
     ] = None,
     version_ids: Annotated[
@@ -294,7 +295,7 @@ async def list_work_packages(
         priority_ids: Priority IDs, as a list
         type_ids: Type IDs, as a list
         status_ids: Status IDs, as a list (replaces active_only, and the
-            open-only condition of overdue_only)
+            open-only condition of overdue_only; [] means every status)
         version_ids: Version IDs, as a list
         due_before: Due on or before this date (YYYY-MM-DD)
         due_after: Due on or after this date (YYYY-MM-DD)

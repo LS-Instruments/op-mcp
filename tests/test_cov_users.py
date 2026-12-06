@@ -37,10 +37,10 @@ def contract_body(major, name):
 # A role as OpenProject 15-18 send it: no permissions (#352; the recorded
 # tests/contract/fixtures/<major>/role.json).
 ROLE = {
-    "_links": {"self": {"href": "/api/v3/roles/3", "title": "Project admin"}},
+    "_links": {"self": {"href": "/api/v3/roles/3", "title": "Member"}},
     "_type": "Role",
     "id": 3,
-    "name": "Project admin",
+    "name": "Member",
 }
 
 
@@ -266,7 +266,7 @@ async def test_get_role_shows_name_and_kind(use):
     ]
     assert text == (
         "✅ **Role #3**\n\n"
-        "**Name**: Project admin\n"
+        "**Name**: Member\n"
         "**Kind**: project role: use it in create_membership and update_membership\n"
     )
 

@@ -19,6 +19,7 @@ from openproject_mcp.results.news import (
 from openproject_mcp.services import news as news_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
+    after_write,
     invalid_input,
     tool_error,
 )
@@ -122,7 +123,21 @@ async def create_news(
         # Create news
         news = await client.create_news(data)
 
-        return news_mapping.created_news(news, summary_given=summary)
+        try:
+            return news_mapping.created_news(news, summary_given=summary)
+        except Exception as e:
+            # OpenProject created it: say so, so that a retry doesn't
+            # publish it twice.
+            news_id = news.get("id")
+            if isinstance(news_id, int):
+                raise after_write(
+                    e, f"created news entry #{news_id}", "Check it with get_news"
+                ) from e
+            raise after_write(
+                e,
+                f"created a news entry in project #{project_id}",
+                f"Look for it with list_news (project_id={project_id})",
+            ) from e
 
     except Exception as e:
         raise tool_error(e, f"Failed to create news: {str(e)}") from e
@@ -186,7 +201,12 @@ async def update_news(
         # Update news
         news = await client.update_news(news_id, data)
 
-        return news_mapping.updated_news(news, summary_changed=summary is not None)
+        try:
+            return news_mapping.updated_news(news, summary_changed=summary is not None)
+        except Exception as e:
+            raise after_write(
+                e, f"updated news entry #{news_id}", "Check it with get_news"
+            ) from e
 
     except Exception as e:
         raise tool_error(e, f"Failed to update news: {str(e)}") from e

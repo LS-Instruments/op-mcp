@@ -164,6 +164,49 @@ def test_an_op_error_carries_its_category_and_log_level(category, level):
     assert logging.getLevelName(error.log_level) == level
 
 
+def test_after_a_write_the_error_says_it_happened():
+    """A write OpenProject applied, whose answer op-mcp couldn't read: still
+    "Internal error" (#275), but the message tells the caller to check
+    before retrying (#277, Q6)."""
+    import logging
+
+    error = te.after_write(
+        _pydantic_error(), "created news entry #12", "Check it with get_news"
+    )
+    assert isinstance(error, te.OpError)
+    assert error.category == te.INTERNAL_ERROR
+    assert logging.getLevelName(error.log_level) == "ERROR"
+    assert str(error) == (
+        "Internal error: OpenProject created news entry #12, but op-mcp "
+        "couldn't read its answer (id: Input should be a valid integer, unable "
+        "to parse string as an integer). Check it with get_news before retrying."
+    )
+
+
+@pytest.mark.parametrize(
+    "exc, reason",
+    [
+        (KeyError("title"), "KeyError: 'title'"),
+        (
+            ValueError("Invalid isoformat string: 'soon'"),
+            "ValueError: Invalid isoformat string: 'soon'",
+        ),
+        (RuntimeError(), "RuntimeError"),
+    ],
+)
+def test_after_a_write_the_reason_is_on_one_line(exc, reason):
+    error = te.after_write(exc, "deleted attachment #3", "Check list_attachments")
+    assert str(error) == (
+        "Internal error: OpenProject deleted attachment #3, but op-mcp couldn't "
+        f"read its answer ({reason}). Check list_attachments before retrying."
+    )
+    # Whatever the exception: an op-mcp fault, never the caller's.
+    invalid = te.after_write(
+        InvalidArgument("x"), "updated news entry #1", "Check it with get_news"
+    )
+    assert invalid.category == te.INTERNAL_ERROR
+
+
 def test_to_tool_error_categorises_the_exception_the_tool_raised():
     error = te.to_tool_error(OpenProjectAPIError(404, "gone"), "Failed to get it")
     assert str(error) == "Not found: Failed to get it: gone"

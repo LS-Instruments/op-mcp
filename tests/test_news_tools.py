@@ -23,6 +23,7 @@ import pytest
 from pydantic import ValidationError
 from tool_args import validate_args
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.presentation import render
 from openproject_mcp.results import Notice, Page, Ref, SentLink
@@ -746,6 +747,104 @@ async def test_delete_news(call_tool):
     assert _text(result) == "✅ News entry #5 has been permanently deleted."
     assert result.structured_content == {"id": 5}
     assert client.calls == [("delete_news", (5,), {})]
+
+
+class _Answering(_FakeClient):
+    """Writes that OpenProject applies, answered with ``answer``."""
+
+    def __init__(self, answer):
+        super().__init__()
+        self.answer = answer
+
+    async def create_news(self, data):
+        await super().create_news(data)
+        return self.answer
+
+    async def update_news(self, news_id, data):
+        await super().update_news(news_id, data)
+        return self.answer
+
+
+@pytest.mark.parametrize(
+    "name, arguments, answer, message",
+    [
+        pytest.param(
+            "create_news",
+            _VALID_CREATE,
+            {"id": 12, "title": None},
+            "OpenProject created news entry #12, but op-mcp couldn't read its "
+            "answer (title: Input should be a valid string). Check it with "
+            "get_news before retrying.",
+            id="create",
+        ),
+        pytest.param(
+            "create_news",
+            _VALID_CREATE,
+            {"title": "No ID"},
+            "OpenProject created a news entry in project #1, but op-mcp "
+            "couldn't read its answer (KeyError: 'id'). Look for it with "
+            "list_news (project_id=1) before retrying.",
+            id="create-without-id",
+        ),
+        pytest.param(
+            "update_news",
+            {"news_id": 5, "title": "t"},
+            {"id": 5},
+            "OpenProject updated news entry #5, but op-mcp couldn't read its "
+            "answer (KeyError: 'title'). Check it with get_news before retrying.",
+            id="update",
+        ),
+        pytest.param(
+            "update_news",
+            {"news_id": 5, "title": "t"},
+            _news(5, createdAt="yesterday"),
+            "OpenProject updated news entry #5, but op-mcp couldn't read its "
+            "answer (ValueError: Invalid isoformat string: 'yesterday'). Check "
+            "it with get_news before retrying.",
+            id="update-bad-time",
+        ),
+    ],
+)
+async def test_an_answer_that_cant_be_read_says_the_write_happened(
+    call_tool, name, arguments, answer, message
+):
+    """OpenProject applied the write and answered 2xx, but op-mcp can't map
+    the answer: an internal error, which says what was written and how to
+    check it, so that a retry doesn't write it twice (#277, Q6)."""
+    client = _Answering(answer)
+
+    result = await call_tool(name, arguments, client)
+
+    assert result.is_error
+    assert result.structured_content is None
+    assert result.content[0].text == f"Internal error: {message}"
+    assert [call[0] for call in client.calls] == [name]
+
+
+@pytest.mark.parametrize(
+    "name, arguments, prefix",
+    [
+        pytest.param(
+            "create_news", _VALID_CREATE, "Failed to create news", id="create"
+        ),
+        pytest.param(
+            "update_news",
+            {"news_id": 5, "title": "t"},
+            "Failed to update news",
+            id="update",
+        ),
+    ],
+)
+async def test_a_write_openproject_refused_keeps_its_error(
+    call_tool, name, arguments, prefix
+):
+    """A failed request wrote nothing: its category and text, as before."""
+    refused = OpenProjectAPIError(422, "Title can't be blank.")
+
+    result = await call_tool(name, arguments, _FakeClient(error=refused))
+
+    assert result.is_error
+    assert result.content[0].text == (f"Invalid input: {prefix}: Title can't be blank.")
 
 
 @pytest.mark.parametrize(

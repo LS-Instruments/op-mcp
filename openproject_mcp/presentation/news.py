@@ -2,7 +2,10 @@
 
 The text is the one the news tools wrote before they returned result models
 (``utils.formatting.format_news_list`` and ``format_news_detail``, and the
-tools' own lines): tests/test_news_tools.py compares the two.
+tools' own lines): tests/test_news_tools.py compares the two. The detail's
+links are rebuilt from IDs, because the result keeps no hrefs: for a news
+entry in a program or portfolio (17+), or on an instance under a path prefix,
+they differ from the hrefs the formatter printed but read the same resources.
 """
 
 from datetime import datetime

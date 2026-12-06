@@ -449,7 +449,13 @@ def test_a_real_news_entry_maps_every_field(version):
     assert entry.description == news["description"]["raw"] == "Contract **body**"
     project = news["_links"]["project"]
     assert entry.project is not None
-    assert f"/api/v3/projects/{entry.project.id}" == project["href"]
+    # A program or portfolio (17+) links as /api/v3/programs/N or
+    # /api/v3/portfolios/N, and a path prefix may come before /api/v3.
+    workspace = re.fullmatch(
+        r"(?:/[^/]+)*/api/v3/(?:projects|programs|portfolios)/(\d+)", project["href"]
+    )
+    assert workspace is not None, project["href"]
+    assert entry.project.id == int(workspace[1])
     assert entry.project.name == project["title"]
     assert entry.author is not None and entry.author.id is not None
     assert entry.author.name == news["_links"]["author"]["title"]
@@ -458,7 +464,10 @@ def test_a_real_news_entry_maps_every_field(version):
 
 def test_the_news_text_of_real_responses_is_todays(version):
     """The renderers write what the formatters wrote for the same response,
-    including the hrefs they rebuild from IDs (#319)."""
+    including the hrefs they rebuild from IDs (#319). The recorder publishes
+    the news in a plain project; in a program or portfolio the project link
+    would differ (tests/test_news_tools.py,
+    ``test_where_the_detail_differs_from_today``)."""
     news = load(version, "news")["body"]
     assert render(news_mapping.news_entry(news)) == format_news_detail(news)
     collection = normalize_collection(load(version, "news_collection")["body"])

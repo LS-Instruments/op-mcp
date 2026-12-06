@@ -9,8 +9,10 @@ validates every result against the tool's listed output schema.
 Before they returned result models, the news tools wrote their Markdown with
 ``utils.formatting``'s ``format_news_list`` and ``format_news_detail`` and
 lines of their own. The renderers write the same text, byte for byte
-(``test_*_is_todays``), except for data OpenProject doesn't send for news
-(``test_where_the_detail_differs_from_today``).
+(``test_*_is_todays``), except in get_news's detail for data OpenProject
+doesn't send for news and for the two links the renderer rebuilds from IDs:
+a news entry in a program or portfolio (17+) and an instance under a path
+prefix (``test_where_the_detail_differs_from_today``).
 """
 
 import inspect
@@ -353,14 +355,53 @@ def test_the_detail_shows_every_part():
             [("10:30:45Z\n", "10:30:45\n")],
             id="no-milliseconds",
         ),
+        pytest.param(
+            _news(
+                _links=_links(
+                    project={"href": "/api/v3/programs/1", "title": "My Program"}
+                )
+            ),
+            [("(/api/v3/programs/1)", "(/api/v3/projects/1)")],
+            id="in-a-program",
+        ),
+        pytest.param(
+            _news(
+                _links=_links(
+                    project={"href": "/api/v3/portfolios/1", "title": "My Portfolio"}
+                )
+            ),
+            [("(/api/v3/portfolios/1)", "(/api/v3/projects/1)")],
+            id="in-a-portfolio",
+        ),
+        pytest.param(
+            _news(
+                _links=_links(
+                    self={"href": "/op/api/v3/news/1"},
+                    project={"href": "/op/api/v3/projects/1", "title": "My Project"},
+                )
+            ),
+            [
+                ("(/op/api/v3/news/1)", "(/api/v3/news/1)"),
+                ("(/op/api/v3/projects/1)", "(/api/v3/projects/1)"),
+            ],
+            id="under-a-path-prefix",
+        ),
     ],
 )
 def test_where_the_detail_differs_from_today(hal, changes):
-    """Data OpenProject doesn't send for news: it always sends the self and
-    project links, a project the API key can see (news needs it), and
-    timestamps with milliseconds. The formatter printed what it got; the
-    renderer has the model, which keeps no hrefs or link titles of hidden
-    resources."""
+    """The formatter printed what it got; the renderer has the model, which
+    keeps no hrefs (ADR 0002 part 5) or link titles of hidden resources, and
+    rebuilds the two links from IDs.
+
+    - Data OpenProject doesn't send for news: it always sends the self and
+      project links, a project the API key can see (news needs it), and
+      timestamps with milliseconds.
+    - Hrefs OpenProject does send that the rebuilt links don't match: from
+      17, a news entry in a program or portfolio links its workspace as
+      ``/api/v3/programs/N`` or ``/api/v3/portfolios/N`` (checked on 17.9.8);
+      an instance served under a path prefix puts it before ``/api/v3``. The
+      renderer writes ``/api/v3/news/N`` and ``/api/v3/projects/N``, which
+      read the same entry and workspace there."""
     today = format_news_detail(hal)
     expected = today
     for old, new in changes:

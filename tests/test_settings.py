@@ -375,6 +375,9 @@ def test_allowed_hosts_are_a_comma_list(clean_env, value, hosts):
         ("*example.com", "entry 1 is not a host name"),
         ("mcp.example.com*", "entry 1 is not a host name"),
         ("*.", "entry 1 is not a host name"),
+        ("a.*.example.com", "entry 1 is not a host name"),
+        ("*.*.example.com", "entry 1 is not a host name"),
+        ("ok.example,foo.*.example", "entry 2 is not a host name"),
     ],
 )
 def test_allowed_hosts_refused(clean_env, value, reason):
@@ -433,6 +436,24 @@ def test_no_secret_reaches_an_error(clean_env):
     assert "OPENPROJECT_PROXY (must be" in message
 
 
+def test_a_proxy_password_is_neither_logged_nor_shown(clean_env, caplog):
+    """OPENPROJECT_PROXY may carry credentials: the logs and repr show the
+    proxy without them."""
+    from openproject_mcp.server import create_client
+
+    clean_env.setenv("OPENPROJECT_URL", "https://op.example.com")
+    clean_env.setenv("OPENPROJECT_API_KEY", "op-key")
+    clean_env.setenv("OPENPROJECT_PROXY", "http://alice:pr0xy-pass@192.0.2.5:3128")
+    loaded = load_settings(Settings, env_file=None)
+    assert "pr0xy-pass" not in repr(loaded)
+    with caplog.at_level(logging.INFO):
+        client = create_client(loaded)
+    assert client.proxy == "http://alice:pr0xy-pass@192.0.2.5:3128"
+    assert "(proxy: http://192.0.2.5:3128)" in caplog.text
+    assert "Using proxy: http://192.0.2.5:3128" in caplog.text
+    assert "pr0xy-pass" not in caplog.text and "alice" not in caplog.text
+
+
 def test_the_files_dir_is_resolved_at_start_up(clean_env, tmp_path, monkeypatch):
     (tmp_path / "files").mkdir()
     monkeypatch.chdir(tmp_path)
@@ -445,27 +466,42 @@ def test_the_files_dir_is_resolved_at_start_up(clean_env, tmp_path, monkeypatch)
 
 def test_the_warning_names_other_variables_never_values(tmp_path, caplog):
     """The settings file sets op-mcp's settings only (#279): what else it
-    holds is named, a line that isn't NAME=value only counted (a key pasted
-    on a line of its own would otherwise be logged as a name)."""
+    holds is named, any other line only counted. A key pasted on a line of
+    its own would otherwise be logged as a name: a hex key reads as a name
+    without a value, a padded base64 key as a name with the value "="."""
     from openproject_mcp.settings import warn_about_other_variables
 
+    pasted = (
+        "9f8e7d6c5b4a-pasted-api-token",
+        "abcdef0123456789abcdef0123456789",
+        "abcDEFghi==",
+        "QmFzZTY0VG9rZW4=",
+        "ABCDEF0123==",
+        "FEDCBA9876543210",
+    )
     env_file = tmp_path / "op-mcp.env"
     env_file.write_text(
         "OPENPROJECT_URL=https://op.example\n"
-        "9f8e7d6c5b4a-pasted-api-token\n"
-        'export SSL_CERT_FILE="/etc/ssl/corp-ca.pem"\n'
+        + "".join(f"{line}\n" for line in pasted)
+        + 'export SSL_CERT_FILE="/etc/ssl/corp-ca.pem"\n'
         "openproject_api_key=lower-case-secret\n"
         "FASTMCP_CHECK_FOR_UPDATES=off\n"
+        "EMPTY_ONE=\n"
     )
     with caplog.at_level(logging.WARNING, logger="openproject_mcp.settings"):
         warn_about_other_variables(env_file)
     assert (
-        "op-mcp doesn't read FASTMCP_CHECK_FOR_UPDATES, SSL_CERT_FILE, "
+        "op-mcp doesn't read EMPTY_ONE, FASTMCP_CHECK_FOR_UPDATES, SSL_CERT_FILE, "
         f"openproject_api_key in {env_file}" in caplog.text
     )
-    assert f"1 line(s) in {env_file} are not NAME=value" in caplog.text
-    for secret in ("pasted-api-token", "corp-ca.pem", "lower-case-secret", "off\n"):
+    assert (
+        f"{len(pasted)} line(s) in {env_file} are not NAME=value with an "
+        "upper-case NAME" in caplog.text
+    )
+    for secret in ("corp-ca.pem", "lower-case-secret", "off\n"):
         assert secret not in caplog.text
+    for line in pasted:
+        assert line.rstrip("=")[:10] not in caplog.text
 
 
 def test_the_warning_leaves_fastmcp_names_to_fastmcp_in_its_env_file(

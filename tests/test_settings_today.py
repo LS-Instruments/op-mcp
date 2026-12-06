@@ -388,8 +388,10 @@ def test_today_an_empty_http_port_is_the_default(runs, env, value):
     "variables,args,name",
     [
         ({"MCP_HTTP_PORT": "70000"}, [], "MCP_HTTP_PORT"),
+        ({"MCP_HTTP_PORT": "65536"}, [], "MCP_HTTP_PORT"),
         ({"MCP_HTTP_PORT": "-1"}, [], "MCP_HTTP_PORT"),
         ({}, ["--port", "70000"], "--port"),
+        ({}, ["--port", "65536"], "--port"),
         ({}, ["--port", "-1"], "--port"),
     ],
 )
@@ -529,6 +531,13 @@ def test_today_a_missing_files_dir_is_refused_at_start_up(
     """Before 2.0 the server started, and each file call failed."""
     env.setenv("MCP_API_KEYS", "k1:Alice")
     env.setenv("OP_MCP_FILES_DIR", str(tmp_path / "files"))
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--transport", transport])
+    assert str(caught.value).startswith(
+        "op-mcp: invalid settings: OP_MCP_FILES_DIR (is not a directory)"
+    )
+    # A home directory that can't be found: the same line, not a traceback.
+    env.setenv("OP_MCP_FILES_DIR", "~nosuchuser-op-mcp/files")
     with pytest.raises(SystemExit) as caught:
         cli.main(["--transport", transport])
     assert str(caught.value).startswith(
@@ -683,8 +692,12 @@ def test_today_the_entry_point_does_not_copy_the_current_directorys_env_file(
     tmp_path,
 ):
     """./.env stays out of os.environ (before 2.0 it was copied at import),
-    and the settings in it still decide the entry point's authentication."""
+    through the entry point's start-up, where its lifespan reads the
+    OpenProject settings, and the settings in it still decide the entry
+    point's authentication."""
     (tmp_path / ".env").write_text(
+        "OPENPROJECT_URL=https://op.example.com\n"
+        "OPENPROJECT_API_KEY=file-key\n"
         "FORWARDED_ALLOW_IPS=10.9.9.9\n"
         "FASTMCP_CHECK_FOR_UPDATES=off\n"
         f"SSL_CERT_DIR={tmp_path}\n"
@@ -694,13 +707,18 @@ def test_today_the_entry_point_does_not_copy_the_current_directorys_env_file(
     )
     (tmp_path / "files").mkdir()  # it must exist (#279)
     probe = (
-        "import json, os\n"
+        "import asyncio, json, os\n"
+        "import fastmcp\n"
         "import openproject_mcp.server as s\n"
+        "async def start():\n"
+        "    async with fastmcp.Client(s.mcp):  # runs the lifespan\n"
+        "        return s.get_client().base_url\n"
+        "base_url = asyncio.run(start())\n"
         "names = ['FORWARDED_ALLOW_IPS', 'FASTMCP_CHECK_FOR_UPDATES',\n"
         "         'SSL_CERT_DIR', 'WEB_CONCURRENCY', 'MCP_ALLOW_UNAUTHENTICATED',\n"
-        "         'OP_MCP_FILES_DIR']\n"
+        "         'OP_MCP_FILES_DIR', 'OPENPROJECT_URL', 'OPENPROJECT_API_KEY']\n"
         "print(json.dumps({'environ': {n: os.environ.get(n) for n in names},\n"
-        "                  'auth': repr(s.mcp.auth)}))\n"
+        "                  'auth': repr(s.mcp.auth), 'base_url': base_url}))\n"
     )
     result = _python(probe, tmp_path, WEB_CONCURRENCY="1", LOG_LEVEL="WARNING")
     assert result.returncode == 0, result.stderr
@@ -713,8 +731,11 @@ def test_today_the_entry_point_does_not_copy_the_current_directorys_env_file(
             "WEB_CONCURRENCY": "1",
             "MCP_ALLOW_UNAUTHENTICATED": None,
             "OP_MCP_FILES_DIR": None,
+            "OPENPROJECT_URL": None,
+            "OPENPROJECT_API_KEY": None,
         },
         "auth": "None",
+        "base_url": "https://op.example.com",  # read from the file
     }
     assert (
         "op-mcp doesn't read FORWARDED_ALLOW_IPS, SSL_CERT_DIR, WEB_CONCURRENCY in .env"

@@ -257,7 +257,10 @@ class ServerSettings(_Base):
         # directory op-mcp starts in.
         if value is None:
             return None
-        directory = value.expanduser()
+        try:
+            directory = value.expanduser()
+        except RuntimeError:  # ~name of an unknown user
+            raise ValueError("is not a directory") from None
         if not directory.is_dir():
             raise ValueError("is not a directory")
         return directory.resolve()
@@ -306,7 +309,10 @@ class OpenProjectSettings(_Base):
 
     openproject_url: str = Field(validation_alias="OPENPROJECT_URL")
     openproject_api_key: SecretStr = Field(validation_alias="OPENPROJECT_API_KEY")
-    openproject_proxy: str | None = Field(None, validation_alias="OPENPROJECT_PROXY")
+    # May carry a password: kept out of repr, and logged without it.
+    openproject_proxy: str | None = Field(
+        None, validation_alias="OPENPROJECT_PROXY", repr=False
+    )
 
     @field_validator("openproject_url")
     @classmethod
@@ -424,7 +430,10 @@ def files_dir_outside_a_request() -> Path | None:
     return load_settings(_FilesDirSetting).op_mcp_files_dir
 
 
-_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# A name the warning may log: upper case, the convention for variables. A
+# padded base64 key pasted on a line of its own reads as NAME=value
+# ("abcDEF==" is abcDEF="="), so a mixed-case "name" may be a secret.
+_LOGGABLE_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 
 
 def warn_about_other_variables(env_file: Path | None) -> None:
@@ -432,8 +441,9 @@ def warn_about_other_variables(env_file: Path | None) -> None:
     op-mcp's settings: the file sets op-mcp's settings only, and is not
     copied into the process environment, so no other program sees them.
 
-    Names only, never values. A line that isn't NAME=value (a key pasted on
-    a line of its own, say) is only counted: its "name" may be a secret.
+    Names only, never values. Only an upper-case NAME=value is named (or one
+    of op-mcp's own names in the wrong case); any other line is only
+    counted, because its "name" may be a key pasted on a line of its own.
     FASTMCP_* names are left out for .env in the current directory, which
     FastMCP reads itself.
     """
@@ -446,19 +456,22 @@ def warn_about_other_variables(env_file: Path | None) -> None:
     ).env_vars
     ours = {str(field.validation_alias) for field in Settings.model_fields.values()}
     fastmcp_reads_it = env_file.resolve() == (Path.cwd() / ".env").resolve()
+
+    def is_a_name(name: str, value: str | None) -> bool:
+        return (
+            value is not None
+            # "NAME==": the "=" of a padded key, not a value.
+            and not (value and value.strip("=") == "")
+            and bool(_LOGGABLE_NAME.fullmatch(name) or name.upper() in ours)
+        )
+
+    named = [name for name, value in entries.items() if is_a_name(name, value)]
     others = sorted(
         name
-        for name, value in entries.items()
-        if value is not None
-        and _NAME.fullmatch(name)
-        and name not in ours
-        and not (fastmcp_reads_it and name.startswith("FASTMCP_"))
+        for name in named
+        if name not in ours and not (fastmcp_reads_it and name.startswith("FASTMCP_"))
     )
-    unreadable = sum(
-        1
-        for name, value in entries.items()
-        if value is None or not _NAME.fullmatch(name)
-    )
+    unreadable = len(entries) - len(named)
     if others:
         logger.warning(
             "op-mcp doesn't read %s in %s: the settings file sets op-mcp's "
@@ -469,7 +482,8 @@ def warn_about_other_variables(env_file: Path | None) -> None:
         )
     if unreadable:
         logger.warning(
-            "%d line(s) in %s are not NAME=value and were ignored.",
+            "%d line(s) in %s are not NAME=value with an upper-case NAME and "
+            "were ignored (not named: one may be a pasted key).",
             unreadable,
             env_file,
         )

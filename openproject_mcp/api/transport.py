@@ -14,7 +14,7 @@ import ssl
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import aiohttp
 from multidict import CIMultiDict
@@ -41,6 +41,15 @@ def normalize_collection(result: dict[str, Any]) -> dict[str, Any]:
     elif "elements" not in embedded:
         embedded["elements"] = []
     return result
+
+
+def without_credentials(url: str) -> str:
+    """``url`` without its user name and password, for logs: a proxy URL may
+    carry them (OPENPROJECT_PROXY)."""
+    parts = urlsplit(url)
+    if "@" not in parts.netloc:
+        return url
+    return parts._replace(netloc=parts.netloc.rpartition("@")[2]).geturl()
 
 
 @dataclass
@@ -89,7 +98,7 @@ class Transport:
 
         logger.info(f"OpenProject Client initialized for: {self.base_url}")
         if self.proxy:
-            logger.info(f"Using proxy: {self.proxy}")
+            logger.info("Using proxy: %s", without_credentials(self.proxy))
 
     def _encode_api_key(self) -> str:
         """Encode API key for Basic Auth"""

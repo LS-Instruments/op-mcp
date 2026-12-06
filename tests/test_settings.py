@@ -134,6 +134,15 @@ def test_invalid_values_are_rejected_without_leaking_the_key(clean_env, url, key
             "http://op.example:8080/openproject",
             ("cut at /my",),
         ),
+        # IPv6, in brackets.
+        ("[::1]:8080", "https://[::1]:8080", ("added https://",)),
+        (
+            "https://[2001:db8::1]:8443/projects/x",
+            "https://[2001:db8::1]:8443",
+            ("cut at /projects",),
+        ),
+        # A scheme in upper case (1.x refused it).
+        ("HTTPS://op.example/", "https://op.example", ()),
         # Only whole segments are page paths.
         ("https://op.example/myprojects/", "https://op.example/myprojects", ()),
         ("https://op.example/?jump=x", "https://op.example", ("dropped the query",)),
@@ -154,6 +163,32 @@ def test_the_address_is_read_as_users_paste_it(clean_env, given, used, changes):
     assert settings.openproject_url == used
     assert settings.openproject_url_changes == changes
     assert openproject_address(given) == (used, changes)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https:///projects",
+        "https://:8080",
+        "//op.example",
+        "::1",
+        "ftp://u:s3cret-pw@op.example",
+        "https://u:s3cret-pw@op.example:99999",
+        "https://u:s3cret-pw@/projects",
+        "https://u:s3cret-pw@op example",
+    ],
+)
+def test_a_refused_address_stays_out_of_the_message(clean_env, url):
+    """An address without a host, or that can't be one, stops op-mcp; the
+    message names the variable but never holds the value or its password."""
+    clean_env.setenv("OPENPROJECT_URL", url)
+    clean_env.setenv("OPENPROJECT_API_KEY", "k")
+    with pytest.raises(ConfigurationError) as exc:
+        load_settings(Settings, env_file=None)
+    message = str(exc.value)
+    assert "OPENPROJECT_URL" in message
+    assert url not in message
+    assert "s3cret-pw" not in message
 
 
 def test_the_address_changes_are_kept_for_settings_given_by_name():

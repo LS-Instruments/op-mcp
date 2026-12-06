@@ -13,7 +13,7 @@ container) don't.
 from typing import Any
 
 import pytest
-from agent_evals import checks, plan, snapshot
+from agent_evals import checks, opapi, plan, snapshot
 from agent_evals.opapi import Api
 
 pytestmark = pytest.mark.integration
@@ -85,6 +85,21 @@ def test_extending_a2_moves_what_the_case_expects(api, seeded):
 
 def test_deleting_phase_b(api, seeded):
     project_id, ids, seed = seeded
+    # As the skill's "Delete" recipe says (#385): first the follows relations
+    # between items that both go. Before 16.0, OpenProject fails the delete
+    # otherwise (409, OpenProject bug 63831).
+    inside = {ids[k] for k in ("B", "B1", "B2", "B3")}
+    removed = []
+    involved = [{"involved": {"operator": "=", "values": [str(ids["B3"])]}}]
+    for relation in api.elements("/relations", involved):
+        ends = {
+            opapi.link_id(relation, "from"),
+            opapi.link_id(relation, "to"),
+        }
+        if ends <= inside:
+            api.delete(f"/relations/{relation['id']}")
+            removed.append(relation["id"])
+    assert len(removed) == 1, "B3 follows B2: the one relation inside B"
     api.delete(f"/work_packages/{ids['B']}")
     _patch(api, ids["MS1"], {"description": {"raw": "Fixed date: 2027-03-26."}})
     assert _failed(checks.delete_checks(seed, snapshot.take(api, project_id))) == []

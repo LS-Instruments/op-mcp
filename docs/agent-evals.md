@@ -164,12 +164,18 @@ The runs never reach a real OpenProject or the released op-mcp:
 uv run python scripts/run_evals.py --runs 3 --ablation with-without \
   --max-cost-usd 30 --concurrency 2
 uv run python scripts/run_evals.py --case status-report --runs 1 --max-cost-usd 3
+uv run python scripts/run_evals.py --case 'delete-*' --case rerun-no-duplicates
 ```
 
 It runs the suite twice: on the `with-skill` stage (the skill and the test
 server) and on the `server-only` stage (the test server, no skill;
-`--no-server-only` skips it). Options it passes to `claude plugin eval`:
-`--case`, `--runs` (default 3), `--ablation` (default `with-without`),
+`--no-server-only` skips it). `--case` (repeatable) is a glob on the case
+name: the runner stages only the cases some `--case` matches (all without
+one) and prints their names. It doesn't pass `--case` on, because
+`claude plugin eval` takes a single `--case` and silently keeps the last
+of several. A glob that matches no case stops the runner before anything
+runs. Options it passes to `claude plugin eval`:
+`--runs` (default 3), `--ablation` (default `with-without`),
 `--concurrency` (default 1), `--model` (default `sonnet`), `--judge-model`,
 `--threshold` (default 0, so a low score doesn't fail the command) and
 `--max-cost-usd` (default 15), a ceiling for both stages together: the
@@ -184,9 +190,15 @@ prompts. Afterwards the runner deletes the runs' projects one at a time
 `op-eval-` identifier there. After each stage it copies each run's
 `op-eval/` files (`checks.txt`, `calls.jsonl`, `seed.json`, `state.json`,
 `run.json`, and `error.txt` if the relay failed) into the results
-directory. It reads them only from inside the run directory, never through
-a symbolic link; a run it can't copy (a full disk, say) is reported on the
-progress output and skipped, and the suite goes on.
+directory. They are in the agent's working directory: `sealed/home/cwd/`
+in the run directory (Claude Code 2.1.311 and later, where the harness
+seals a kept run directory: `sealed/` mode 000, the run directory
+read-only; it doesn't on Windows or when it runs as root), `home/cwd/` in
+older versions and where the harness doesn't seal. It reads them only from
+inside the run directory, never through a symbolic link (the run directory
+itself included), and opens a sealed directory for reading only after
+checking it is a directory of the run; a run it can't copy (a full disk,
+say) is reported on the progress output and skipped, and the suite goes on.
 Then it deletes the staged plugins and the run directories
 `claude plugin eval` kept: those are in `/tmp/e-*` on macOS
 (elsewhere in the runner's temporary directory), and the runner finds each

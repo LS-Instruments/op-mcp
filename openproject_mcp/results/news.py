@@ -1,11 +1,18 @@
 """The results of the news tools (tools/news.py).
 
-The hidden fields (``Field(exclude=True)``) hold what OpenProject sent that
-the Markdown prints and the payload doesn't carry: the links' hrefs and
-titles, the creation time as written and, for create_news, the summary the
-call gave. They keep the text the one the tools wrote before they returned
-result models, byte for byte (maintainer decision of 2026-12-06 on #277),
-and are never in the payload or the schema.
+The hidden fields (``Field(exclude=True)``) hold what OpenProject sent, in
+the form the Markdown prints it, whose facts the payload carries in its own
+form: the project and author links (their titles name them) and the
+creation time as written, which a list's date prints (ADR 0004's "sent"
+kind). They are never in the payload or the schema. They were added to keep
+the text the one the tools wrote before they returned result models, byte
+for byte (maintainer decision of 2026-12-06 on #277); that text has since
+changed, and ADR 0006, Q8 keeps them until their line is rewritten. News's
+parity text pull request (#395; ADR 0006, Q4 and Q8) dropped the summary
+create_news was given and update_news's summary flag: the confirmations
+print the published entry. It also dropped the entry's self link, which
+only get_news's "View in OpenProject" section printed (maintainers'
+decision of 2026-12-06 on #367).
 """
 
 from datetime import datetime
@@ -31,10 +38,6 @@ class NewsItem(ResultModel):
     )
     created_at: datetime | None = Field(
         description="When it was published; null if OpenProject sends no time."
-    )
-    self_link: SentLink | None = Field(
-        exclude=True,
-        description="The entry's self link as sent; null without one. Not sent.",
     )
     project_link: SentLink | None = Field(
         exclude=True,
@@ -69,21 +72,9 @@ class NewsList(ResultModel):
 class CreatedNews(NewsEntry):
     """The news entry create_news published."""
 
-    summary_given: str = Field(
-        exclude=True,
-        description="The summary the call gave: the text shows its first 100 "
-        "characters. Not sent.",
-    )
-
 
 class UpdatedNews(NewsEntry):
     """The news entry update_news changed, as it is now."""
-
-    summary_changed: bool = Field(
-        exclude=True,
-        description="Whether the call changed the summary: the text shows it "
-        "then. Not sent.",
-    )
 
 
 class DeletedNews(ResultModel):

@@ -1,20 +1,34 @@
 """The Markdown of the news results (tools/news.py).
 
-The text is the one the news tools wrote before they returned result models
-(``utils.formatting.format_news_list`` and ``format_news_detail``, and the
-tools' own lines), byte for byte for what OpenProject sends:
-tests/test_news_tools.py and the contract tests compare the two. The
-project's and author's names, the creation time and the links are printed
-from the hidden fields (``results/news.py``), which hold them as OpenProject
-sent them: a program's or portfolio's href (17+), a path prefix, an
-undisclosed project and a time without milliseconds read as they did. Only
-JSON OpenProject doesn't send, such as a null title, reads differently
-(``test_where_the_text_still_differs``).
+The text carries every fact the structured content carries (ADR 0006, #395):
+the IDs of the entry, its project and its author, each labelled as an ID;
+the summary OpenProject published, shortened only in a list, which says so;
+the creation time to the millisecond in a detail and to the day in a list;
+and, in a list, where its page is in the whole list and how many entries
+that holds, an empty page past the end included, and whether it is the
+whole list. A detail prints the description as OpenProject sent it, as 1.x
+did (maintainers' decision of 2026-12-06 on #367: a heading of its own that
+clashes with the tool's "## Description" is accepted). The create and
+update confirmations show the entry as get_news does.
+
+No result links to OpenProject: get_news's "View in OpenProject" section,
+which linked API paths, was dropped (the same decision; the IDs carry the
+facts, and web links for every area are #414).
+
+Some lines still print ADR 0004's hidden fields (``results/news.py``): the
+project's and author's names are the links' titles, an undisclosed
+project's included; and a list's date is createdAt's as sent. ADR 0006, Q8
+keeps them until their line is rewritten.
 """
 
 from openproject_mcp.presentation.base import render
-from openproject_mcp.presentation.common import notices_block, pagination_footer
-from openproject_mcp.results import SentLink
+from openproject_mcp.presentation.common import (
+    notices_block,
+    pagination_footer,
+    sent_time,
+    truncation_warning,
+)
+from openproject_mcp.results import Ref, SentLink
 from openproject_mcp.results.news import (
     CreatedNews,
     DeletedNews,
@@ -25,6 +39,7 @@ from openproject_mcp.results.news import (
 
 # A list shows this much of each summary.
 SUMMARY_PREVIEW = 150
+NOUN = "news entries"
 
 
 def _name(link: SentLink | None, unknown: str) -> str:
@@ -32,80 +47,80 @@ def _name(link: SentLink | None, unknown: str) -> str:
     return link.title if link is not None and link.title is not None else unknown
 
 
-def _created(text: str | None, *, with_time: bool) -> str:
-    """createdAt as the text shows it: its date ("2025-12-11") and, with the
-    time, its time of day up to a fraction ("10:30:45" of
-    "2025-12-11T10:30:45.123Z", "10:30:45Z" of "2025-12-11T10:30:45Z").
-    "Unknown" without createdAt; an empty one shows as it is."""
-    if text is None:
-        return "Unknown"
-    if not text or text == "Unknown":
-        return text
-    date, *rest = text.split("T")
-    if not with_time:
-        return date
-    return f"{date} {rest[0].split('.')[0] if rest else ''}"
+def _reference(link: SentLink | None, ref: Ref | None, unknown: str) -> str:
+    """A project or author: its name, and its ID when the reference has one
+    ("Platform (ID: 7302)")."""
+    name = _name(link, unknown)
+    return f"{name} (ID: {ref.id})" if ref is not None and ref.id is not None else name
+
+
+def _date(text: str | None) -> str:
+    """createdAt's date, as a list shows it ("2025-12-11" of
+    "2025-12-11T10:30:45.123Z"); "Unknown" without createdAt."""
+    return "Unknown" if text is None else text.split("T")[0]
+
+
+def _entry(result: NewsEntry) -> str:
+    """A news entry with its content, as get_news and the create and update
+    confirmations show it."""
+    project = _reference(result.project_link, result.project, "Unknown Project")
+    author = _reference(result.author_link, result.author, "Unknown Author")
+    created = sent_time(result.created_at) if result.created_at else "Unknown"
+    text = f"📰 News Entry #{result.id}\n\n# {result.title}\n\n"
+    text += f"**Project**: {project}\n"
+    text += f"**Author**: {author}\n"
+    text += f"**Created**: {created}\n\n"
+    if result.summary:
+        text += f"## Summary\n\n{result.summary}\n\n"
+    if result.description:
+        text += f"## Description\n\n{result.description}\n\n"
+    return text
 
 
 @render.register
 def _(result: NewsList) -> str:
+    footer = pagination_footer(result.page, NOUN, say_complete=True)
     if not result.items:
-        return "✅ No news entries found."
+        # An empty list, or an empty page of a longer one: the footer says
+        # where the page is and how many entries the list holds in all.
+        head = (
+            "✅ No news entries on this page.\n"
+            if footer
+            else "✅ No news entries found."
+        )
+        return head + footer + notices_block(result.notices)
     count = len(result.items)
     text = f"📰 News List ({count} item{'s' if count != 1 else ''}):\n\n"
+    text += truncation_warning(result.page, NOUN)
     for news in result.items:
-        text += f"**{news.id}. {news.title}**\n"
-        text += f"   📁 Project: {_name(news.project_link, 'Unknown Project')}\n"
-        text += f"   👤 Author: {_name(news.author_link, 'Unknown Author')}\n"
-        text += f"   📅 Created: {_created(news.created_at_text, with_time=False)}\n"
+        project = _reference(news.project_link, news.project, "Unknown Project")
+        author = _reference(news.author_link, news.author, "Unknown Author")
+        text += f"**{news.title}** (ID: {news.id})\n"
+        text += f"   📁 Project: {project}\n"
+        text += f"   👤 Author: {author}\n"
+        text += f"   📅 Created: {_date(news.created_at_text)}\n"
         if news.summary:
             summary = news.summary
             if len(summary) > SUMMARY_PREVIEW:
                 summary = summary[:SUMMARY_PREVIEW] + "..."
             text += f"   📝 {summary}\n"
         text += "\n"
-    return (
-        text
-        + pagination_footer(result.page, "news entries")
-        + notices_block(result.notices)
-    )
+    return text + footer + notices_block(result.notices)
 
 
 @render.register
 def _(result: NewsEntry) -> str:
-    text = f"📰 News Entry #{result.id}\n\n# {result.title}\n\n"
-    text += f"**Project**: {_name(result.project_link, 'Unknown Project')}\n"
-    text += f"**Author**: {_name(result.author_link, 'Unknown Author')}\n"
-    text += f"**Created**: {_created(result.created_at_text, with_time=True)}\n\n"
-    if result.summary:
-        text += f"## Summary\n\n{result.summary}\n\n"
-    if result.description:
-        text += f"## Description\n\n{result.description}\n\n"
-    text += "---\n**Links**:\n"
-    if result.self_link is not None:
-        text += f"- [View in OpenProject]({result.self_link.href})\n"
-    if result.project_link is not None:
-        text += f"- [Project]({result.project_link.href})\n"
-    return text
+    return _entry(result)
 
 
 @render.register
 def _(result: CreatedNews) -> str:
-    return (
-        "✅ News entry created successfully!"
-        f"\n\n**ID**: {result.id}"
-        f"\n**Title**: {result.title}"
-        f"\n**Summary**: {result.summary_given[:100]}..."
-    )
+    return "✅ News entry created successfully!\n\n" + _entry(result)
 
 
 @render.register
 def _(result: UpdatedNews) -> str:
-    text = f"✅ News entry #{result.id} updated successfully!"
-    text += f"\n\n**Title**: {result.title}"
-    if result.summary_changed:
-        text += f"\n**Summary**: {(result.summary or '')[:100]}..."
-    return text
+    return f"✅ News entry #{result.id} updated successfully!\n\n" + _entry(result)
 
 
 @render.register

@@ -86,12 +86,9 @@ def test_the_sent_link_check_sees_a_sent_link():
 # an area's migration (#277); after #277's closing pull request they may only
 # be removed (ADR 0004, D3). Flags may still be added.
 HIDDEN = {
-    "news.NewsItem.self_link": "sent",
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
-    "news.CreatedNews.summary_given": "echoed",
-    "news.UpdatedNews.summary_changed": "flag",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."
@@ -131,7 +128,7 @@ def listed_hidden(model: type[ResultModel]) -> set[str]:
 
 def test_the_listed_hidden_fields_are_found():
     """``listed_hidden`` finds a hidden field where it is inherited too."""
-    assert {"self_link", "summary_changed"} <= listed_hidden(UpdatedNews)
+    assert {"project_link", "created_at_text"} <= listed_hidden(UpdatedNews)
 
 
 def test_hidden_fields_are_listed():
@@ -162,9 +159,9 @@ def test_the_hidden_fields_are_found():
     """``hidden_fields`` names a field where it is declared, not where it is
     inherited (NewsEntry, CreatedNews, UpdatedNews inherit NewsItem's)."""
     found = hidden_fields()
-    assert "news.NewsItem.self_link" in found
-    assert "news.NewsEntry.self_link" not in found
-    assert "news.CreatedNews.self_link" not in found
+    assert "news.NewsItem.project_link" in found
+    assert "news.NewsEntry.project_link" not in found
+    assert "news.CreatedNews.project_link" not in found
 
 
 BANNED_NAMES = {

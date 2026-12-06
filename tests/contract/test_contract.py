@@ -28,13 +28,10 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
-    format_news_detail,
-    format_news_list,
     format_project_list,
     format_work_package_detail,
     format_work_package_list,
 )
-from openproject_mcp.utils.paging import pagination_footer
 
 
 def load(version: str, name: str):
@@ -686,20 +683,51 @@ def test_a_real_news_entry_maps_every_field(version):
     assert entry.created_at == datetime.fromisoformat(news["createdAt"])
 
 
-def test_the_news_text_of_real_responses_is_todays(version):
-    """The renderers write what the formatters wrote for the same response,
-    byte for byte, its hrefs included (#319, #277). The recorder publishes
-    the news in a plain project; tests/test_news_tools.py checks a program's
-    and a portfolio's links, and a path prefix."""
+def test_the_news_text_of_real_responses_states_every_fact(version):
+    """The text of a recorded entry and list gives what the JSON gives
+    (ADR 0006, #395): the IDs, labelled; the names; createdAt as
+    OpenProject sent it in the detail, its date in the list; the content;
+    and that the list is whole. It prints no link to OpenProject, whose API
+    paths the 1.x text printed (maintainers' decision of 2026-12-06 on #367).
+    The recorder publishes the news in a plain project; tests/test_news_tools.py
+    checks a program's and a portfolio's links, and a path prefix."""
     news = load(version, "news")["body"]
-    assert render(news_mapping.news_entry(news)) == format_news_detail(news)
+    links = news["_links"]
+    project_id = news_mapping.news_entry(news).project.id
+    author_id = news_mapping.news_entry(news).author.id
+    text = render(news_mapping.news_entry(news))
+    for line in (
+        f"📰 News Entry #{news['id']}\n\n# {news['title']}\n",
+        f"**Project**: {links['project']['title']} (ID: {project_id})\n",
+        f"**Author**: {links['author']['title']} (ID: {author_id})\n",
+        f"**Created**: {news['createdAt']}\n",
+        f"## Summary\n\n{news['summary']}\n",
+        f"## Description\n\n{news['description']['raw']}\n",
+    ):
+        assert line in text, (line, text)
+    assert "/api/v3" not in text, text
     collection = normalize_collection(load(version, "news_collection")["body"])
     elements = collection["_embedded"]["elements"]
     assert elements, "the recorded project has a news entry"
-    today = format_news_list(elements) + pagination_footer(
-        0, len(elements), collection["total"], "news entries"
+    assert collection["total"] == len(elements)
+    listed = render(news_mapping.news_list(collection, 0))
+    for element, item in zip(
+        elements, news_mapping.news_list(collection, 0).items, strict=True
+    ):
+        assert item.project is not None and item.author is not None
+        entry = (
+            f"**{element['title']}** (ID: {element['id']})\n"
+            f"   📁 Project: {element['_links']['project']['title']} "
+            f"(ID: {item.project.id})\n"
+            f"   👤 Author: {element['_links']['author']['title']} "
+            f"(ID: {item.author.id})\n"
+            f"   📅 Created: {element['createdAt'][:10]}\n"
+        )
+        assert entry in listed, (entry, listed)
+    assert listed.endswith(
+        f"Showing 1-{len(elements)} of {len(elements)} news entries total: "
+        "the whole list\n"
     )
-    assert render(news_mapping.news_list(collection, 0)) == today
 
 
 # --- Sprints (17.3+; 15 and 16 have no recordings and skip) ----------------

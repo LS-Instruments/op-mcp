@@ -37,11 +37,12 @@ The checks (ADR 0006, Q6):
   (``tests/result_samples.py``): every published value of a sample is in its
   text, an ``id`` reads as one, and a value the text shortens says so. It
   covers the nulls and shapes the recordings lack, and the values a call
-  gives (``summary_given``), which the recordings tie to the response.
+  gives, which the recordings tie to the response.
 - ``ellipsis_findings``: "..." follows only a value that was shortened,
   also written after a space or an opening bracket (" ...", " (...)").
 - ``list_piece_findings``, (v): every list renderer prints the shared
-  ``notices_block``, ``truncation_warning`` and ``pagination_footer``.
+  ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
+  footer's statement of a complete list included.
 - ``shared_piece_findings``: what the shared pieces leave unsaid; their own
   hand-written tests are in ``tests/test_parity.py``.
 - ``description_findings`` (Q9): tool and parameter descriptions, the server
@@ -632,7 +633,7 @@ def ellipsis_findings(
     text shows whole, followed by an ellipsis (also after a space or an
     opening bracket: " ...", " (...)"), says it was cut when it wasn't.
     Every string of the samples counts, hidden ones too, since the text may
-    print those (create_news's ``summary_given``)."""
+    print those (a link's title)."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
@@ -671,9 +672,12 @@ def list_piece_findings(
 ) -> None:
     """(v): every list model's renderer prints the shared pieces. Its first
     sample with items is rendered with a notice, with a page cut as
-    ``page_of_fetch_all`` cuts it, and as a page past the first with a next
-    page, so the footer must give both offsets; the text must hold
-    what ``notices_block``, ``truncation_warning`` and ``pagination_footer``
+    ``page_of_fetch_all`` cuts it, as a page past the first with a next
+    page, so the footer must give both offsets, as a first page that holds
+    the whole list, which the footer must say (#368: ``say_complete``,
+    "complete list"), and as an empty page past the end, which must still
+    give the total ("past the end"); the text must hold what
+    ``notices_block``, ``truncation_warning`` and ``pagination_footer``
     write for them (apart from the list's noun)."""
     samples = list(samples)
     for model in models:
@@ -702,6 +706,22 @@ def list_piece_findings(
             next_offset=20 + count,
             truncated=False,
         )
+        complete = Page(
+            offset=0,
+            count=count,
+            total=count,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        )
+        past = Page(
+            offset=count + 40,
+            count=0,
+            total=count,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        )
         cases: list[tuple[str, dict[str, Any], list[str]]] = [
             (
                 "notices[].message",
@@ -718,6 +738,16 @@ def list_piece_findings(
                 {"page": more, "notices": []},
                 _parts(pagination_footer(more, _NOUN)),
             ),
+            (
+                "complete list",
+                {"page": complete, "notices": []},
+                _parts(pagination_footer(complete, _NOUN, say_complete=True)),
+            ),
+            (
+                "past the end",
+                {"items": [], "page": past, "notices": []},
+                _parts(pagination_footer(past, _NOUN)),
+            ),
         ]
         for where, update, parts in cases:
             text = render(sample.model_copy(update=update))
@@ -732,8 +762,10 @@ def list_piece_findings(
 
 def shared_piece_findings(findings: Findings) -> None:
     """What the shared pieces leave unsaid for a page whose state they don't
-    print: a list whose first page holds every item gets no footer, so the
-    text can't tell "complete" from "may be more" (#368)."""
+    print: by default a list whose first page holds every item gets no
+    footer, so the text can't tell "complete" from "may be more" (#368). A
+    renderer that passes ``say_complete=True`` states it, which
+    ``list_piece_findings`` asks of every list."""
     complete = Page(
         offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
     )

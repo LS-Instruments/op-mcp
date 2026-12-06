@@ -610,7 +610,54 @@ def test_the_sample_checks_find_what_the_text_leaves_out():
         ("list_probes", "items[].kind", NOT_IN_TEXT),
         ("list_probes", "notices[].message", NOT_IN_TEXT),
         ("list_probes", "page.truncated", NOT_IN_TEXT),
+        # its footer doesn't say_complete
+        ("list_probes", "complete list", NOT_IN_TEXT),
     }
+
+
+class _QuietList(ResultModel):
+    """A probe list whose text says nothing about an empty page."""
+
+    items: list[_Probe] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+
+
+@render.register
+def _(result: _QuietList) -> str:
+    if not result.items:
+        return "Nothing found."
+    text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
+    return (
+        truncation_warning(result.page, "probes")
+        + text
+        + pagination_footer(result.page, "probes", say_complete=True)
+        + notices_block(result.notices)
+    )
+
+
+def test_an_empty_page_past_the_end_must_give_the_total():
+    """A renderer that says "nothing found" for any empty page tells a client
+    that reads only the text that the list is empty, while the page gives
+    its total (#395)."""
+    probe = _Probe(
+        id=7301, name="Seven", owner_id=7302, kind="alpha", self_href="/p/7301"
+    )
+    quiet = _QuietList(
+        items=[probe],
+        page=Page(
+            offset=0,
+            count=1,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    )
+    findings = Findings()
+    list_piece_findings(findings, [_QuietList], [quiet], {_QuietList: ["list_quiet"]})
+    assert findings.keys() == {("list_quiet", "past the end", NOT_IN_TEXT)}
 
 
 class _Short(ResultModel):
@@ -754,17 +801,69 @@ def test_the_footer_states_where_the_page_is(name, says, never):
         assert part not in footer, (name, footer)
 
 
+COMPLETE = Page(
+    offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
+)
+
+
 def test_the_footer_of_a_complete_list_is_a_known_gap():
-    """A complete first page gets no footer today (#368): GAPS lists it, and
-    the check fails once the footer states it, until the entry goes."""
-    complete = Page(
-        offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
-    )
-    assert pagination_footer(complete, "entries") == ""
+    """By default a complete first page gets no footer (#368): GAPS lists
+    it, and the check fails once the default states it, until the entry
+    goes."""
+    assert pagination_footer(COMPLETE, "entries") == ""
     findings = Findings()
     shared_piece_findings(findings)
     assert ("pagination_footer", "complete list", NOT_IN_TEXT) in GAPS
     assert ("pagination_footer", "complete list", NOT_IN_TEXT) in findings
+
+
+def test_the_footer_says_a_list_is_complete_when_asked():
+    """With say_complete, a first page that holds the whole list says so,
+    with its total (#368); every other page reads as without it."""
+    assert pagination_footer(COMPLETE, "entries", say_complete=True) == (
+        "\n📄 **Pagination**: Showing 1-3 of 3 entries total: the whole list\n"
+    )
+    for name, page in PAGES.items():
+        assert pagination_footer(page, "entries", say_complete=True) == (
+            pagination_footer(page, "entries")
+        ), name
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        # empty: the renderer says there is nothing
+        Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        # no total: whether it is complete isn't known
+        Page(
+            offset=0,
+            count=3,
+            total=None,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        # a lower bound: there may be more
+        Page(
+            offset=0,
+            count=3,
+            total=3,
+            total_exact=False,
+            next_offset=None,
+            truncated=False,
+        ),
+    ],
+    ids=["empty", "no total", "lower bound"],
+)
+def test_the_footer_claims_no_complete_list_it_cant_vouch_for(page):
+    assert pagination_footer(page, "entries", say_complete=True) == ""
 
 
 def test_the_warning_states_the_cut():
@@ -809,9 +908,10 @@ def test_every_list_model_has_a_sample_with_items():
 
 
 def test_the_samples_hold_the_cases_the_recordings_hide():
-    """ADR 0006, Recommendation: a notice, a page cut as page_of_fetch_all
-    cuts it, a create whose given summary differs from the stored one, and
-    an update with a summary it didn't change."""
+    """ADR 0006, Recommendation: a notice, and a page cut as
+    page_of_fetch_all cuts it. The create and update results no longer hold
+    the summary the call gave or whether it changed it (#395): their text
+    prints the published summary, so no sample can hide an echoed one."""
     from openproject_mcp.results.news import CreatedNews, NewsList, UpdatedNews
 
     assert any(isinstance(s, NewsList) and s.notices for s in SAMPLES)
@@ -822,13 +922,10 @@ def test_the_samples_hold_the_cases_the_recordings_hide():
         and s.next_offset is None
         for s in SAMPLES
     )
-    assert any(
-        isinstance(s, CreatedNews) and s.summary_given != s.summary for s in SAMPLES
-    )
-    assert any(
-        isinstance(s, UpdatedNews) and s.summary and not s.summary_changed
-        for s in SAMPLES
-    )
+    assert "summary_given" not in CreatedNews.model_fields
+    assert "summary_changed" not in UpdatedNews.model_fields
+    assert any(isinstance(s, CreatedNews) and s.summary for s in SAMPLES)
+    assert any(isinstance(s, UpdatedNews) and s.summary for s in SAMPLES)
 
 
 # --- descriptions, instructions and the skill are form-neutral (Q9) --------------------------

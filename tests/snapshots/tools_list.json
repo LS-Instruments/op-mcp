@@ -2711,7 +2711,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List news entries (project announcements), a page at a time.",
+    "description": "List news entries (project announcements), a page at a time.\n\nEach answer says which entries of the whole list it holds and how many\nthere are in all, and gives the offset of the next page when there is\none; an answer that holds the whole list says so.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2719,7 +2719,7 @@
       "properties": {
         "offset": {
           "default": 0,
-          "description": "0-based index of the first entry to show; the result's page.next_offset (the footer, in the text) gives the offset of the next page",
+          "description": "0-based index of the first entry to show; each answer gives the offset of the next page when there is one",
           "minimum": 0,
           "type": "integer"
         },

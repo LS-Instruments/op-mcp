@@ -133,9 +133,10 @@ async def create_news(
         return news_mapping.created_news(news, summary_given=summary)
     except Exception as e:
         # OpenProject created it: say so, so that a retry doesn't publish it
-        # twice. The answer may not even be a JSON object.
+        # twice. The answer may not even be a JSON object, and its ID may not
+        # be a number (bool is an int in Python).
         news_id = news.get("id") if isinstance(news, Mapping) else None
-        if isinstance(news_id, int):
+        if isinstance(news_id, int) and not isinstance(news_id, bool):
             raise after_write(
                 e, f"created news entry #{news_id}", "Check it with get_news"
             ) from e

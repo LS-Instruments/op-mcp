@@ -790,6 +790,15 @@ class _Answering(_FakeClient):
         pytest.param(
             "create_news",
             _VALID_CREATE,
+            {"id": True, "title": None},
+            "OpenProject created a news entry in project #1, but op-mcp "
+            "couldn't read its answer (title: Input should be a valid string). "
+            "Look for it with list_news (project_id=1) before retrying.",
+            id="create-bool-id",
+        ),
+        pytest.param(
+            "create_news",
+            _VALID_CREATE,
             None,
             "OpenProject created a news entry in project #1, but op-mcp "
             "couldn't read its answer (AttributeError: 'NoneType' object has no "

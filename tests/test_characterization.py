@@ -15,7 +15,6 @@ from openproject_mcp.tools import projects as pj
 from openproject_mcp.tools import time_entries as te
 from openproject_mcp.tools import users as us
 from openproject_mcp.tools import versions as vs
-from openproject_mcp.tools import work_packages as wp
 
 
 class _FakeClient:
@@ -58,8 +57,9 @@ class _FakeClient:
 @pytest.fixture(autouse=True)
 def fake_client(monkeypatch):
     client = _FakeClient()
-    for module in (wp, pj, us, te, vs):
+    for module in (pj, us, te, vs):
         monkeypatch.setattr(module, "get_client", lambda: client)
+    return client
 
 
 EXPECTED = {
@@ -75,13 +75,18 @@ EXPECTED = {
 }
 
 
+# The tools called over MCP (tool_text), with their arguments.
+ARGUMENTS = {
+    "list_work_packages": {"project_id": 98},
+    "list_statuses": {},
+    "list_types": {},
+    "list_priorities": {},
+}
+
+# The tools called directly, until their area takes the client (#274).
 CALLS = {
-    "list_work_packages": lambda: wp.list_work_packages(project_id=98),
     "list_projects": lambda: pj.list_projects(),
     "get_project": lambda: pj.get_project(project_id=98),
-    "list_statuses": lambda: wp.list_statuses(),
-    "list_types": lambda: wp.list_types(),
-    "list_priorities": lambda: wp.list_priorities(),
     "list_users": lambda: us.list_users(),
     "list_time_entries": lambda: te.list_time_entries(),
     "list_versions": lambda: vs.list_versions(project_id=98),
@@ -89,5 +94,9 @@ CALLS = {
 
 
 @pytest.mark.parametrize("tool", sorted(EXPECTED))
-async def test_tool_output_is_unchanged(tool):
-    assert await CALLS[tool]() == EXPECTED[tool]
+async def test_tool_output_is_unchanged(tool, fake_client, tool_text):
+    if tool in ARGUMENTS:
+        text = await tool_text(tool, fake_client, **ARGUMENTS[tool])
+    else:
+        text = await CALLS[tool]()
+    assert text == EXPECTED[tool]

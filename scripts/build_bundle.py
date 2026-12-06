@@ -39,6 +39,14 @@ into op-mcp.mcpb, which the Release workflow attaches to the GitHub release.
         Desktop builds that hung inflating a larger entry
         (anthropics/claude-code#67865), except uv.lock (see ARCHIVE_LIMIT).
 
+    uv run python scripts/build_bundle.py --start DIR
+        Starts the unpacked bundle in DIR as Claude Desktop does: the command
+        and arguments of its manifest's mcp_config, with ${__dirname} as DIR
+        (uv installs its environment on the first start). Checks that it
+        prints its version, completes an MCP handshake and lists its tools
+        (scripts/mcp_stdio_smoke.py), and, in its environment, the
+        --check-installed below. No OpenProject is needed.
+
     uv run --directory DIR python scripts/build_bundle.py --check-installed DIR
         Run in the bundle's own environment, as Claude Desktop runs it: checks
         that it runs the Python of DIR/.python-version, and op-mcp and every
@@ -53,6 +61,7 @@ import argparse
 import functools
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -335,6 +344,7 @@ def check_installed(directory: Path) -> list[str]:
     problems = []
     python = (directory / ".python-version").read_text(encoding="utf-8").strip()
     running = f"{sys.version_info.major}.{sys.version_info.minor}"
+    print(f"python: {sys.version.split()[0]} ({sys.executable})")
     if running != python:
         problems.append(f"runs Python {running}, not {python}")
     locked = locked_versions((directory / "uv.lock").read_text(encoding="utf-8"))
@@ -347,6 +357,66 @@ def check_installed(directory: Path) -> list[str]:
                 f"{name} {version} installed, uv.lock has {locked.get(name, 'none')}"
             )
     return problems
+
+
+def server_command(directory: Path) -> list[str]:
+    """The command Claude Desktop runs for the bundle in `directory`: its
+    manifest's mcp_config, with ${__dirname} filled in."""
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    config = manifest["server"]["mcp_config"]
+    return [
+        word.replace("${__dirname}", str(directory))
+        for word in [config["command"], *config.get("args", [])]
+    ]
+
+
+def bundled_version(directory: Path) -> str:
+    """The op-mcp version the bundle in `directory` installs."""
+    pyproject = tomllib.loads((directory / "pyproject.toml").read_text("utf-8"))
+    (requirement,) = pyproject["project"]["dependencies"]
+    name, equals, version = requirement.partition("==")
+    if name.strip() != PROJECT or not equals:
+        raise BundleError(f"the bundle requires {requirement!r}, not op-mcp==<version>")
+    return version.strip()
+
+
+def start(directory: Path) -> None:
+    """Start the bundle in `directory` as Claude Desktop does, and check it."""
+    directory = directory.resolve()
+    command = server_command(directory)
+    # By its full path: the same uv for each start, whatever PATH the
+    # bundle's environment sets for the handshake.
+    command[0] = shutil.which(command[0]) or command[0]
+    version = bundled_version(directory)
+    uv = shutil.which("uv")
+    if uv is None:
+        raise BundleError("uv: not found on PATH")
+
+    # Desktop starts it outside any virtual environment: not in this
+    # script's, which `uv run` announces in VIRTUAL_ENV.
+    env = {name: value for name, value in os.environ.items() if name != "VIRTUAL_ENV"}
+
+    def run(what: str, words: list[str]) -> str:
+        print(f"{what}: {' '.join(words)}", flush=True)
+        result = subprocess.run(
+            words, capture_output=True, text=True, check=False, env=env
+        )
+        sys.stdout.write(result.stdout)
+        sys.stderr.write(result.stderr)
+        if result.returncode:
+            raise BundleError(f"{what} failed (exit {result.returncode})")
+        return result.stdout
+
+    printed = run("first start", [*command, "--version"]).strip()
+    if printed != f"op-mcp {version}":
+        raise BundleError(f"the bundle prints {printed!r}, not 'op-mcp {version}'")
+    in_bundle = [uv, "run", "--directory", str(directory), "python"]
+    smoke = Path(__file__).with_name("mcp_stdio_smoke.py")
+    run(
+        "handshake",
+        [*in_bundle, str(smoke), "--expect-version", version, "--", *command],
+    )
+    run("environment", [*in_bundle, __file__, "--check-installed", str(directory)])
 
 
 def _report(problems: list[str], what: str) -> int:
@@ -368,8 +438,13 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser.add_argument("--no-lock", action="store_true", help="write the files only")
     parser.add_argument("--check-archive", type=Path, metavar="FILE")
     parser.add_argument("--check-installed", type=Path, metavar="DIR")
+    parser.add_argument("--start", type=Path, metavar="DIR")
     args = parser.parse_args(argv)
     try:
+        if args.start is not None:
+            start(args.start)
+            print(f"{args.start}: started as Claude Desktop starts it")
+            return 0
         if args.check_installed is not None:
             return _report(
                 check_installed(args.check_installed), "The bundle's environment"

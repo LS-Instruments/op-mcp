@@ -499,3 +499,56 @@ def test_another_python_or_version_fails(tmp_path):
     problems = "\n".join(build_bundle.check_installed(directory))
     assert "not 3.99" in problems
     assert "pytest" in problems and "uv.lock has 0." in problems
+
+
+# --- starting it as Claude Desktop does -------------------------------------------
+
+
+def test_the_server_command_is_the_manifests(built):
+    """The command and arguments of mcp_config, ${__dirname} filled in."""
+    entry = _manifest()["server"]["entry_point"]
+    assert build_bundle.server_command(built) == [
+        "uv",
+        "run",
+        "--directory",
+        str(built),
+        entry,
+    ]
+    assert build_bundle.bundled_version(built) == "2.0.0"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a POSIX shell script as uv")
+def test_start_runs_the_bundle_three_ways(built, tmp_path, monkeypatch, capsys):
+    """The first start (--version, where uv installs the environment), the
+    handshake and the environment check, each through `uv run` in the
+    bundle's folder, outside this test's virtual environment."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "uv.log"
+    fake = bin_dir / "uv"
+    fake.write_text(
+        "#!/bin/sh\n"
+        f'echo "$* VIRTUAL_ENV=${{VIRTUAL_ENV:-unset}}" >> "{log}"\n'
+        'case "$*" in *--version) [ "$*" = "${*%--expect-version*}" ] '
+        '&& echo "op-mcp ${VERSION:-2.0.0}" ;; esac\n'
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("VIRTUAL_ENV", str(tmp_path / "venv"))
+    assert build_bundle.main(["--start", str(built)]) == 0
+    calls = log.read_text().splitlines()
+    assert len(calls) == 3
+    assert calls[0].startswith(
+        f"run --directory {built.resolve()} src/op_mcp_bundle.py --version"
+    )
+    # The server command names uv by its full path.
+    assert (
+        f"mcp_stdio_smoke.py --expect-version 2.0.0 -- {fake} run --directory"
+        in calls[1]
+    )
+    assert f"--check-installed {built.resolve()}" in calls[2]
+    assert all(call.endswith("VIRTUAL_ENV=unset") for call in calls)
+
+    monkeypatch.setenv("VERSION", "1.1.0")
+    assert build_bundle.main(["--start", str(built)]) == 2
+    assert "prints 'op-mcp 1.1.0', not 'op-mcp 2.0.0'" in capsys.readouterr().err

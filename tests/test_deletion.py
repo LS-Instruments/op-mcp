@@ -6,12 +6,11 @@ from test_rescheduling import FakeOpenProject, _rel, _wp
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.services import deletion, rescheduling
-from openproject_mcp.tools import work_packages as wp_tools
 
 
 class WithTime(FakeOpenProject):
     """Also time entries, filtered like OpenProject 16+ (entity_type/entity_id),
-    or like 14-15 (work_package) when ``old``."""
+    or like 15 (work_package) when ``old``."""
 
     def __init__(self, *args, entries=(), old=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -161,11 +160,10 @@ async def test_singular_wording():
     assert "lost" not in text
 
 
-async def test_delete_work_package_answer(monkeypatch):
+async def test_delete_work_package_answer(tool_text):
     op = tree()
-    monkeypatch.setattr(wp_tools, "get_client", lambda: op)
 
-    text = await wp_tools.delete_work_package.fn(work_package_id=1)
+    text = await tool_text("delete_work_package", op, work_package_id=1)
 
     assert text.startswith("✅ Work package #1 deleted successfully\n" + EXPECTED)
     # The deleted subtree is not "rescheduled"; 9 went back to manual.
@@ -176,13 +174,12 @@ async def test_delete_work_package_answer(monkeypatch):
     assert ("delete", 1) in op.requests
 
 
-async def test_descendants_kept_by_openproject(monkeypatch):
+async def test_descendants_kept_by_openproject(tool_text):
     """17.7+ keep the descendants the key may not delete (#182 review): 3 is
     in project 2, so OpenProject keeps it, without a parent, and 4 under it.
     Neither is listed as deleted, nor are their relations and time, and the
     rescheduling check covers them."""
     op = tree(build_project=2)
-    monkeypatch.setattr(wp_tools, "get_client", lambda: op)
 
     original = op.delete_work_package
 
@@ -192,7 +189,7 @@ async def test_descendants_kept_by_openproject(monkeypatch):
         return done
 
     op.delete_work_package = delete_and_reschedule
-    text = await wp_tools.delete_work_package.fn(work_package_id=1)
+    text = await tool_text("delete_work_package", op, work_package_id=1)
 
     assert text == (
         "✅ Work package #1 deleted successfully\n"
@@ -269,11 +266,10 @@ async def test_a_failed_check_after_the_delete_is_a_warning():
     ) in text
 
 
-async def test_delete_does_not_read_twice(monkeypatch):
+async def test_delete_does_not_read_twice():
     """rescheduling.watch reuses what collect read: for a lone work package
     without relations, the watch makes no request of its own."""
     op = tree()
-    monkeypatch.setattr(wp_tools, "get_client", lambda: op)
     found = await deletion.collect(op, 11)
     found.relations = []
     op.relations = []

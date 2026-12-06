@@ -1,0 +1,161 @@
+{
+ "body": {
+  "_embedded": {
+   "author": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/4/lock",
+      "method": "post",
+      "title": "Set lock on admin"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
+     },
+     "showUser": {
+      "href": "/users/4",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/4",
+      "method": "patch",
+      "title": "Update admin"
+     }
+    },
+    "_type": "User",
+    "admin": true,
+    "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
+    "createdAt": "2026-12-06T13:45:18.724Z",
+    "email": "admin@example.net",
+    "firstName": "OpenProject",
+    "id": 4,
+    "identityUrl": null,
+    "language": "en",
+    "lastName": "Admin",
+    "login": "admin",
+    "name": "OpenProject Admin",
+    "status": "active",
+    "updatedAt": "2026-12-06T13:45:18.724Z"
+   },
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "favor": {
+      "href": "/api/v3/workspaces/3/favorite",
+      "method": "post"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-a407d499"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T13:46:28.656Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 3,
+    "identifier": "contract-a407d499",
+    "name": "contract-a407d499",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T13:46:28.859Z"
+   }
+  },
+  "_links": {
+   "author": {
+    "href": "/api/v3/users/4",
+    "title": "OpenProject Admin"
+   },
+   "delete": {
+    "href": "/api/v3/news/3",
+    "method": "delete"
+   },
+   "project": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-a407d499"
+   },
+   "self": {
+    "href": "/api/v3/news/3",
+    "title": "Contract fixture"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/news/3",
+    "method": "patch"
+   }
+  },
+  "_type": "News",
+  "createdAt": "2026-12-06T13:46:30.870Z",
+  "description": {
+   "format": "markdown",
+   "html": "<p class=\"op-uc-p\">Contract <strong>body</strong></p>",
+   "raw": "Contract **body**"
+  },
+  "id": 3,
+  "summary": "Contract summary",
+  "title": "Contract fixture",
+  "updatedAt": "2026-12-06T13:46:30.870Z"
+ },
+ "coreVersion": "18.0.1",
+ "status": 201
+}

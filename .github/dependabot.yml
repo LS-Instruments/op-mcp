@@ -1,0 +1,119 @@
+# Dependabot version updates (#271; ADR 0001, section 6 and decision 10).
+#
+# Weekly pull requests that keep what op-mcp is built and tested with
+# current. Commit types follow release-please-config.json: `build(deps)`
+# (shown as "Packaging" in the changelog, and released) for what ships in the
+# package or the image; `ci(deps)` and `chore(deps)` (hidden, not released)
+# for CI and developer tools. Dependabot alerts and security updates are
+# turned on in the repository settings; security updates take the same
+# commit types (a `security` entry in the changelog is written by hand).
+#
+# Version updates wait 7 days after a release (cooldown), so a release that
+# is withdrawn or found compromised in its first days isn't proposed;
+# security updates don't wait. zizmor's dependabot-cooldown audit asks for
+# at least 7.
+#
+# The audit gates (.github/workflows/audit.yml) run on each of these pull
+# requests, as on any change to the dependencies or the workflows.
+
+version: 2
+
+updates:
+  # uv.lock, direct and indirect dependencies, inside the ranges in
+  # pyproject.toml: lockfile-only never edits a range, so a release past an
+  # upper bound (fastmcp <5, ...) is left out. Moving a range is a change of
+  # its own (docs/versioning.md, "Dependencies").
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    versioning-strategy: "lockfile-only"
+    allow:
+      - dependency-type: "all"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    labels: ["area:distribution"]
+    groups:
+      lock-refresh:
+        applies-to: version-updates
+        patterns: ["*"]
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # The Python and uv base images, by tag and digest. Python stays on the
+  # supported minor version (.python-version): moving to the next one is a
+  # change of its own (#207).
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    labels: ["area:distribution"]
+
+  # The actions, pinned by commit SHA. Minor and patch updates together; a
+  # new major version on its own.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels: ["area:distribution"]
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
+
+  # The npm packages CI runs: the Claude Code whose validator checks the
+  # plugin and the MCP conformance suite (#276), in ci.yml, the Lighthouse
+  # that checks the landing page (#346), in pages.yml, and the mcpb CLI that
+  # validates and packs the Claude Desktop extension (#203; ADR 0007, Q4), in
+  # release.yml, ci.yml and install-smoke.yml. One entry for all: Dependabot
+  # takes one entry per ecosystem and directory set. The suite is a
+  # prerelease (0.2.0-alpha.N); Dependabot proposes the next ones on that
+  # line and a final release. A conformance bump regenerates its expected
+  # failures in the same pull request (CONTRIBUTING.md, Tests). mcpb's open
+  # advisories, which only an mcpb release can fix: .github/mcpb/README.md.
+  - package-ecosystem: "npm"
+    directories:
+      - "/.github/plugin-validator"
+      - "/.github/conformance"
+      - "/.github/lighthouse"
+      - "/.github/mcpb"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels: ["area:distribution"]
+
+  # The ruff hook, kept on the ruff minor version pyproject.toml allows.
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels: ["area:distribution"]

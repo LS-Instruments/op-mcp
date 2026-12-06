@@ -7,7 +7,6 @@ layer, so they are network-free.
 """
 
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.tools import time_entries as te
 
 
 class _CaptureClient:
@@ -19,23 +18,32 @@ class _CaptureClient:
         return {"id": 1, "hours": "PT2H", "spentOn": "2026-09-01", "_embedded": {}}
 
 
-async def test_tool_passes_user_id(monkeypatch):
+async def test_tool_passes_user_id(tool_text):
     fake = _CaptureClient()
-    monkeypatch.setattr(te, "get_client", lambda: fake)
 
-    await te.create_time_entry.fn(
-        work_package_id=1, hours=2, spent_on="2026-09-01", activity_id=3, user_id=58
+    await tool_text(
+        "create_time_entry",
+        fake,
+        work_package_id=1,
+        hours=2,
+        spent_on="2026-09-01",
+        activity_id=3,
+        user_id=58,
     )
 
     assert fake.calls[0]["user_id"] == 58
 
 
-async def test_tool_omits_user_id_when_not_set(monkeypatch):
+async def test_tool_omits_user_id_when_not_set(tool_text):
     fake = _CaptureClient()
-    monkeypatch.setattr(te, "get_client", lambda: fake)
 
-    await te.create_time_entry.fn(
-        work_package_id=1, hours=2, spent_on="2026-09-01", activity_id=3
+    await tool_text(
+        "create_time_entry",
+        fake,
+        work_package_id=1,
+        hours=2,
+        spent_on="2026-09-01",
+        activity_id=3,
     )
 
     assert "user_id" not in fake.calls[0]

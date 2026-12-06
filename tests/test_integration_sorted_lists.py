@@ -21,12 +21,6 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    list_work_packages,
-    update_work_package,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -49,8 +43,9 @@ def created(openproject_target):
     return []  # the IDs a test creates; each test deletes them in its finally
 
 
-async def _create(target, marker, label, ids, due_date=None, **fields):
-    text = await create_work_package.fn(
+async def _create(op_tool, target, marker, label, ids, due_date=None, **fields):
+    text = await op_tool(
+        "create_work_package",
         project_id=target.project_id,
         subject=f"{marker} {label}",
         type_id=target.type_id,
@@ -84,24 +79,31 @@ async def _set_due(wp_id: int, due_date: str) -> None:
     assert saved.get("dueDate") == due_date, saved
 
 
-async def _cleanup(ids):
+async def _cleanup(op_tool, ids):
     for wp_id in ids:
-        await delete_work_package.fn(work_package_id=wp_id)
+        await op_tool("delete_work_package", work_package_id=wp_id)
 
 
 def _today():
     return datetime.now(UTC).date()  # the disposable server runs in UTC
 
 
-async def test_overdue_page_holds_the_most_overdue(openproject_target, created):
+async def test_overdue_page_holds_the_most_overdue(
+    openproject_target, created, op_tool
+):
     marker = f"sort-overdue-{secrets.token_hex(3)}"
     try:
         for days in (10, 1, 30):  # created out of order on purpose
             due = (_today() - timedelta(days=days)).isoformat()
-            await _create(openproject_target, marker, f"d{days}", created, due_date=due)
+            await _create(
+                op_tool, openproject_target, marker, f"d{days}", created, due_date=due
+            )
         # No sort_by: overdue_only sorts by due date, oldest (most overdue) first.
-        text = await list_work_packages.fn(
-            project_id=openproject_target.project_id, overdue_only=True, page_size=2
+        text = await op_tool(
+            "list_work_packages",
+            project_id=openproject_target.project_id,
+            overdue_only=True,
+            page_size=2,
         )
         assert _listed(text, marker) == ["d30", "d10"], text
         # Days overdue count from the MCP server's today, like the tool does.
@@ -112,38 +114,48 @@ async def test_overdue_page_holds_the_most_overdue(openproject_target, created):
             assert f"Due: {due} ⚠️ **{shown} days overdue**" in text, text
         assert "offset=2" in text, text  # the cut is announced, with the next page
     finally:
-        await _cleanup(created)
+        await _cleanup(op_tool, created)
 
 
-async def test_due_soon_page_holds_the_soonest(openproject_target, created):
+async def test_due_soon_page_holds_the_soonest(openproject_target, created, op_tool):
     marker = f"sort-soon-{secrets.token_hex(3)}"
     try:
         for days in (2, 5, 1):  # created out of order on purpose
             due = (_today() + timedelta(days=days)).isoformat()
-            await _create(openproject_target, marker, f"d{days}", created, due_date=due)
+            await _create(
+                op_tool, openproject_target, marker, f"d{days}", created, due_date=due
+            )
         # No sort_by: due_within_days sorts by due date, soonest first.
-        text = await list_work_packages.fn(
-            project_id=openproject_target.project_id, due_within_days=7, page_size=2
+        text = await op_tool(
+            "list_work_packages",
+            project_id=openproject_target.project_id,
+            due_within_days=7,
+            page_size=2,
         )
         assert _listed(text, marker) == ["d1", "d2"], text
         if date.today() == _today():  # days left count from the MCP server's today
             assert "Due tomorrow" in text and "Due in 2 days" in text, text
     finally:
-        await _cleanup(created)
+        await _cleanup(op_tool, created)
 
 
 async def test_nearly_complete_page_holds_the_most_complete(
-    openproject_target, created
+    openproject_target,
+    created,
+    op_tool,
 ):
     marker = f"sort-complete-{secrets.token_hex(3)}"
     try:
         for pct in (90, 85, 95):  # created out of order on purpose
-            wp_id = await _create(openproject_target, marker, f"p{pct}", created)
-            updated = await update_work_package.fn(
-                work_package_id=wp_id, percentage_done=pct
+            wp_id = await _create(
+                op_tool, openproject_target, marker, f"p{pct}", created
+            )
+            updated = await op_tool(
+                "update_work_package", work_package_id=wp_id, percentage_done=pct
             )
             assert "updated successfully" in updated.lower(), updated
-        text = await list_work_packages.fn(
+        text = await op_tool(
+            "list_work_packages",
             project_id=openproject_target.project_id,
             percentage_done_min=80,
             sort_by="-percentage_done",
@@ -151,10 +163,10 @@ async def test_nearly_complete_page_holds_the_most_complete(
         )
         assert _listed(text, marker) == ["p95", "p90"], text
     finally:
-        await _cleanup(created)
+        await _cleanup(op_tool, created)
 
 
-async def test_priority_sort_both_ways(openproject_target, created):
+async def test_priority_sort_both_ways(openproject_target, created, op_tool):
     """'-priority' puts the highest priority first, 'priority' the lowest."""
     priorities = (await get_client().get_priorities())["_embedded"]["elements"]
     by_position = sorted(priorities, key=lambda p: p["position"])
@@ -167,6 +179,7 @@ async def test_priority_sort_both_ways(openproject_target, created):
     try:
         for label, priority in (("mid", middle), ("high", highest), ("low", lowest)):
             await _create(
+                op_tool,
                 openproject_target,
                 marker,
                 label,
@@ -180,9 +193,9 @@ async def test_priority_sort_both_ways(openproject_target, created):
             "due_before": due,
             "page_size": 2,
         }
-        descending = await list_work_packages.fn(sort_by="-priority", **window)
+        descending = await op_tool("list_work_packages", sort_by="-priority", **window)
         assert _listed(descending, marker) == ["high", "mid"], descending
-        ascending = await list_work_packages.fn(sort_by="priority", **window)
+        ascending = await op_tool("list_work_packages", sort_by="priority", **window)
         assert _listed(ascending, marker) == ["low", "mid"], ascending
     finally:
-        await _cleanup(created)
+        await _cleanup(op_tool, created)

@@ -3,7 +3,8 @@
 - Booleans read "Yes"/"No", never Python's True/False
   (get_work_package_allowed_values on scheduleManually).
 - search_work_packages and list_work_package_children print one header, not
-  their own title plus "Found N work package(s)".
+  their own title plus a second "Found N work package(s)" line; the title
+  says "Found N work package(s)" like every work package list (#233).
 - A 404 asks the caller to check the ID (an MCP caller has no URL) and keeps
   the "Not found:" category.
 
@@ -17,15 +18,6 @@ import uuid
 import pytest
 from fastmcp.exceptions import ToolError
 
-from openproject_mcp.tools.hierarchy import list_work_package_children
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    get_work_package,
-    get_work_package_allowed_values,
-    search_work_packages,
-)
-
 pytestmark = pytest.mark.integration
 
 
@@ -36,13 +28,14 @@ def _wp_id(text: str) -> int:
 
 
 @pytest.fixture
-async def family(openproject_target):
+async def family(openproject_target, op_tool):
     """(parent_id, [child ids], marker): a parent with two children, deleted afterwards."""
     marker = f"polish-{uuid.uuid4().hex[:8]}"
     created: list[int] = []
 
     async def create(subject: str, **kwargs: object) -> int:
-        text = await create_work_package.fn(
+        text = await op_tool(
+            "create_work_package",
             project_id=openproject_target.project_id,
             subject=f"[{marker}] {subject}",
             type_id=openproject_target.type_id,
@@ -56,42 +49,45 @@ async def family(openproject_target):
     yield parent, children, marker
     for wp_id in reversed(created):
         with contextlib.suppress(Exception):
-            await delete_work_package.fn(wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)
 
 
-async def test_allowed_values_show_booleans_as_yes_no(family):
+async def test_allowed_values_show_booleans_as_yes_no(family, op_tool):
     parent, _, _ = family
-    text = await get_work_package_allowed_values.fn(
-        work_package_id=parent, fields=["scheduleManually"]
+    text = await op_tool(
+        "get_work_package_allowed_values",
+        work_package_id=parent,
+        fields=["scheduleManually"],
     )
     assert re.search(r"\(`scheduleManually`\): (Yes|No)\b", text), text
     assert "True" not in text and "False" not in text, text
 
 
-async def test_children_list_has_one_header(family):
+async def test_children_list_has_one_header(family, op_tool):
     parent, children, _ = family
-    text = await list_work_package_children.fn(work_package_id=parent)
+    text = await op_tool("list_work_package_children", work_package_id=parent)
     assert text.startswith(
-        f"✅ **Children of Work Package #{parent}**: 2 work package(s)\n\n### "
+        f"✅ **Children of Work Package #{parent}**: Found 2 work package(s)\n\n### "
     ), text
-    assert "Found" not in text, text
+    assert text.count("Found") == 1, text
     for child in children:
         assert f"#{child}:" in text, text
 
 
-async def test_search_has_one_header(family):
+async def test_search_has_one_header(family, op_tool):
     _, _, marker = family
-    text = await search_work_packages.fn(query=marker)
+    text = await op_tool("search_work_packages", query=marker)
     assert text.startswith(
         f"🔍 **Search Results for '{marker}'**: Found 3 work package(s)\n\n### "
     ), text
     assert text.count("Found") == 1, text
 
 
-async def test_not_found_asks_to_check_the_id(openproject_target):
+async def test_not_found_asks_to_check_the_id(openproject_target, op_tool):
     with pytest.raises(ToolError) as caught:
-        await get_work_package.fn(work_package_id=99_999_999)
+        await op_tool("get_work_package", work_package_id=99_999_999)
     text = str(caught.value)
     assert text.startswith("Not found: "), text
     assert "Check the ID" in text, text
-    assert "URL" not in text, text
+    # It names the OPENPROJECT_URL setting (#203), but never asks for a URL.
+    assert "URL" not in text.replace("OPENPROJECT_URL", ""), text

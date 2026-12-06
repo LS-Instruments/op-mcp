@@ -1,0 +1,363 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "ancestors": [
+       {
+        "href": "urn:openproject-org:api:v3:undisclosed",
+        "title": "Undisclosed - The ancestor is invisible because of lacking permissions."
+       }
+      ],
+      "categories": {
+       "href": "/api/v3/workspaces/7/categories"
+      },
+      "createWorkPackage": {
+       "href": "/api/v3/workspaces/7/work_packages/form",
+       "method": "post"
+      },
+      "createWorkPackageImmediately": {
+       "href": "/api/v3/workspaces/7/work_packages",
+       "method": "post"
+      },
+      "favor": {
+       "href": "/api/v3/workspaces/7/favorite",
+       "method": "post"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%227%22%5D%7D%7D%5D"
+      },
+      "parent": {
+       "href": "urn:openproject-org:api:v3:undisclosed",
+       "title": "Undisclosed - The parent is invisible because of lacking permissions."
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%227%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/workspaces/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/7",
+       "title": "contract-visible-278b66ea"
+      },
+      "status": {
+       "href": null
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/workspaces/7/types"
+      },
+      "versions": {
+       "href": "/api/v3/workspaces/7/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/workspaces/7/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-06T13:48:04.692Z",
+     "description": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "favorited": false,
+     "id": 7,
+     "identifier": "contract-visible-278b66ea",
+     "name": "contract-visible-278b66ea",
+     "public": false,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "updatedAt": "2026-12-06T13:48:04.713Z"
+    },
+    {
+     "_links": {
+      "ancestors": [
+       {
+        "href": "/api/v3/projects/3",
+        "title": "contract-a407d499"
+       }
+      ],
+      "categories": {
+       "href": "/api/v3/workspaces/5/categories"
+      },
+      "favor": {
+       "href": "/api/v3/workspaces/5/favorite",
+       "method": "post"
+      },
+      "parent": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-a407d499"
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/workspaces/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/5",
+       "title": "contract-sub-278b66ea (edited)"
+      },
+      "status": {
+       "href": null
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/workspaces/5/types"
+      },
+      "versions": {
+       "href": "/api/v3/workspaces/5/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/workspaces/5/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-06T13:48:04.343Z",
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">Contract <strong>project</strong></p>\n<p class=\"op-uc-p\">Second paragraph</p>",
+      "raw": "Contract **project**\n\nSecond paragraph"
+     },
+     "favorited": false,
+     "id": 5,
+     "identifier": "contract-sub-278b66ea",
+     "name": "contract-sub-278b66ea (edited)",
+     "public": true,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "updatedAt": "2026-12-06T13:48:04.460Z"
+    },
+    {
+     "_links": {
+      "ancestors": [],
+      "categories": {
+       "href": "/api/v3/workspaces/3/categories"
+      },
+      "createWorkPackage": {
+       "href": "/api/v3/workspaces/3/work_packages/form",
+       "method": "post"
+      },
+      "createWorkPackageImmediately": {
+       "href": "/api/v3/workspaces/3/work_packages",
+       "method": "post"
+      },
+      "favor": {
+       "href": "/api/v3/workspaces/3/favorite",
+       "method": "post"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+      },
+      "parent": {
+       "href": null
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/workspaces/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-a407d499"
+      },
+      "status": {
+       "href": null
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/workspaces/3/types"
+      },
+      "versions": {
+       "href": "/api/v3/workspaces/3/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/workspaces/3/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-06T13:46:28.656Z",
+     "description": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "favorited": false,
+     "id": 3,
+     "identifier": "contract-a407d499",
+     "name": "contract-a407d499",
+     "public": false,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "updatedAt": "2026-12-06T13:48:04.372Z"
+    },
+    {
+     "_links": {
+      "ancestors": [],
+      "categories": {
+       "href": "/api/v3/workspaces/2/categories"
+      },
+      "favor": {
+       "href": "/api/v3/workspaces/2/favorite",
+       "method": "post"
+      },
+      "parent": {
+       "href": null
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%222%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/workspaces/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/2",
+       "title": "Scrum project"
+      },
+      "status": {
+       "href": "/api/v3/project_statuses/on_track",
+       "title": "On track"
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/workspaces/2/types"
+      },
+      "versions": {
+       "href": "/api/v3/workspaces/2/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/workspaces/2/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-06T13:45:21.475Z",
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">This is a short summary of the goals of this demo Scrum project.</p>",
+      "raw": "This is a short summary of the goals of this demo Scrum project."
+     },
+     "favorited": false,
+     "id": 2,
+     "identifier": "your-scrum-project",
+     "name": "Scrum project",
+     "public": true,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">All tasks are on schedule. The people involved know their tasks. The system is completely set up.</p>",
+      "raw": "All tasks are on schedule. The people involved know their tasks. The system is completely set up."
+     },
+     "updatedAt": "2026-12-06T13:48:04.713Z"
+    },
+    {
+     "_links": {
+      "ancestors": [],
+      "categories": {
+       "href": "/api/v3/workspaces/1/categories"
+      },
+      "favor": {
+       "href": "/api/v3/workspaces/1/favorite",
+       "method": "post"
+      },
+      "parent": {
+       "href": null
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/workspaces/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/1",
+       "title": "Demo project"
+      },
+      "status": {
+       "href": "/api/v3/project_statuses/on_track",
+       "title": "On track"
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/workspaces/1/types"
+      },
+      "versions": {
+       "href": "/api/v3/workspaces/1/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/workspaces/1/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-06T13:45:19.173Z",
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">This is a short summary of the goals of this demo project.</p>",
+      "raw": "This is a short summary of the goals of this demo project."
+     },
+     "favorited": false,
+     "id": 1,
+     "identifier": "demo-project",
+     "name": "Demo project",
+     "public": true,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">All tasks are on schedule. The people involved know their tasks. The system is completely set up.</p>",
+      "raw": "All tasks are on schedule. The people involved know their tasks. The system is completely set up."
+     },
+     "updatedAt": "2026-12-06T13:48:04.713Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/projects?filters=%5B%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/projects?filters=%5B%5D&offset=%7Boffset%7D&pageSize=5",
+    "templated": true
+   },
+   "representations": [
+    {
+     "href": "/projects.csv?filters=%5B%5D&offset=1&pageSize=5",
+     "identifier": "csv",
+     "title": "CSV",
+     "type": "text/csv"
+    },
+    {
+     "href": "/projects.xls?filters=%5B%5D&offset=1&pageSize=5",
+     "identifier": "xls",
+     "title": "XLS",
+     "type": "application/vnd.ms-excel"
+    }
+   ],
+   "self": {
+    "href": "/api/v3/projects?filters=%5B%5D&offset=1&pageSize=5"
+   }
+  },
+  "_type": "Collection",
+  "count": 5,
+  "offset": 1,
+  "pageSize": 5,
+  "total": 5
+ },
+ "coreVersion": "18.0.1",
+ "status": 200
+}

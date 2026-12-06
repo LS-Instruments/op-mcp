@@ -1,0 +1,45 @@
+{
+ "body": {
+  "_links": {
+   "configuration": {
+    "href": "/api/v3/configuration"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships"
+   },
+   "priorities": {
+    "href": "/api/v3/priorities"
+   },
+   "relations": {
+    "href": "/api/v3/relations"
+   },
+   "self": {
+    "href": "/api/v3"
+   },
+   "statuses": {
+    "href": "/api/v3/statuses"
+   },
+   "time_entries": {
+    "href": "/api/v3/time_entries"
+   },
+   "types": {
+    "href": "/api/v3/types"
+   },
+   "user": {
+    "href": "/api/v3/users/4",
+    "title": "OpenProject Admin"
+   },
+   "userPreferences": {
+    "href": "/api/v3/users/4/preferences"
+   },
+   "workPackages": {
+    "href": "/api/v3/work_packages"
+   }
+  },
+  "_type": "Root",
+  "coreVersion": "18.0.1",
+  "instanceName": "OpenProject"
+ },
+ "coreVersion": "18.0.1",
+ "status": 200
+}

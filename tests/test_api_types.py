@@ -2,7 +2,7 @@
 
 TypedDicts are annotations only, so nothing checks them at runtime. This test
 does: every field a type declares, when present in a response recorded from
-OpenProject 14-17 (tests/contract/fixtures), must hold a value of the declared
+OpenProject 15-18 (tests/contract/fixtures), must hold a value of the declared
 type. A wrong annotation (say, percentageDone declared str) fails here.
 """
 
@@ -82,6 +82,10 @@ CASES = [
     ("project", t.Project),
     ("projects_collection", t.Collection[t.Project]),
     ("users_me", t.User),
+    ("news", t.News),
+    ("news_created", t.News),
+    ("news_updated", t.News),
+    ("news_collection", t.Collection[t.News]),
 ]
 
 

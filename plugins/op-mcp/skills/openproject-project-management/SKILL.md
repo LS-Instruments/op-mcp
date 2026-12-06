@@ -2,9 +2,9 @@
 name: openproject-project-management
 description: Project management in OpenProject through the OpenProject MCP server (op-mcp). Use when the user wants to turn a plan into phases, tasks, milestones and dependencies in OpenProject, load or update a plan, create a project, re-parent or restructure work packages, add or remove dependencies, delete work, log time, plan sprints or versions, add members, post project news, check status or write a status report. Load it before calling any of the server's write tools, because it sets a propose-before-write and verify-after-write discipline and the order of calls that keeps dates right. Use it even when the user doesn't say "OpenProject" but is planning or tracking project work that belongs in their OpenProject instance.
 license: MIT
-compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance.
+compatibility: Needs the op-mcp MCP server, the same version as this skill, connected to an OpenProject instance. OpenProject 18 and later also has its own MCP server; if it is connected as well, or instead, see the section Which server.
 metadata:
-  version: "1.0.2"  # x-release-please-version
+  version: "1.1.0"  # x-release-please-version
 ---
 
 # OpenProject project management
@@ -14,7 +14,8 @@ OpenProject MCP server (op-mcp). Tools are named here without a prefix, e.g.
 `create_work_package`. Depending on how the server was installed, a client
 lists them with a prefix, such as `mcp__<server>__create_work_package` or
 `mcp__plugin_<plugin>_<server>__create_work_package`: they are the same
-tools.
+tools. If OpenProject's own MCP server is connected too, or instead, read
+the section Which server, near the end, before the first call.
 
 The server's own instructions, which every MCP client receives, describe what
 OpenProject does by itself: how it stores relations, when it reschedules work
@@ -34,9 +35,10 @@ to find and awkward to undo.
 2. **Verify after you write.** Read the result back (work packages,
    children, relations, dates, scheduling mode) and check that it matches the
    plan. Report what changed with IDs, **including what OpenProject changed on
-   its own**: the write answers list the fields it set and the other work
-   packages it rescheduled. If a side effect breaks the plan (a fixed date
-   moved), propose the fix as a new change set; don't correct it silently.
+   its own**: op-mcp's write answers list the fields it set and the other
+   work packages it rescheduled. If a side effect breaks the plan (a fixed
+   date moved), propose the fix as a new change set; don't correct it
+   silently.
 
 **Destructive actions** (any delete, and closing work) go in a change set of
 their own, confirmed on its own. Besides the destructive rows, it holds only
@@ -167,9 +169,9 @@ set that later dates are placeholders.
   direction (From and To).
 - `get_work_package` on every milestone and pinned item: its date and
   scheduling mode show whether the pin held.
-- The write answers: compare every field OpenProject set and every work
-  package it rescheduled with the plan. If an answer says it couldn't check
-  what OpenProject changed, nothing is listed: read the dates yourself
+- op-mcp's write answers: compare every field OpenProject set and every
+  work package it rescheduled with the plan. If an answer says it couldn't
+  check what OpenProject changed, nothing is listed: read the dates yourself
   (`get_work_package` on the successors and the parent).
 
 Report the IDs created, every side effect, and anything that doesn't match
@@ -189,8 +191,11 @@ is missing, show the empty change set and say so.
 
 ## Change work
 
-1. Restate the request as concrete operations, with the description edits and
-   date pins they imply.
+1. Read each item you change with `get_work_package`: its parent, dates,
+   scheduling mode and description (the list tools show neither parent nor
+   description). The change set's "before" comes from that read. Restate
+   the request as concrete operations, with the description edits and date
+   pins they imply.
 2. **Check allowed values first** when changing status, type, project,
    assignee or version: `get_work_package_allowed_values(work_package_id,
    status_id=..., type_id=..., project_id=...)` previews the change without
@@ -200,14 +205,56 @@ is missing, show the empty change set and say so.
 How to make common changes:
 
 - **Re-parent**: `update_work_package(work_package_id, parent_id=<new
-  parent>)`; to make it top-level, `clear=["parent"]`.
+  parent>)`; to make it top-level, `clear=["parent"]`. First read the new
+  parent's relations with `list_work_package_relations`, and those of the
+  parents above it that are scheduled automatically. If none of them
+  follows a work package with dates, a child without dates keeps none and
+  changes neither parent's dates. If one does, a child without dates gets a
+  start date after that predecessor, and a due date too if it kept a
+  duration (its dates were cleared); a child scheduled automatically can
+  move to that date. A child with dates, or one that just got them, can
+  change the dates of each parent scheduled automatically, the old one and
+  the new. From OpenProject 15 on, a new parent still in manual scheduling,
+  with no other child and no predecessor, switches to automatic. List both
+  parents' dates, and the child's, in the side effects, even when they
+  don't change.
 - **Empty a field**: name it in `clear` (`assignee`, `parent`, `version`,
   `start_date`, `due_date`, `description`). A parameter left out is left
   unchanged; it never empties a field.
 - **Change a relation's type or direction**: delete it and create a new one.
   `update_work_package_relation` changes only `lag` and `description`.
-- **Move a date in a chain**: moving a predecessor moves its successors. List
-  the expected moves in the change set and check them in the answer.
+- **Move a date in a chain**: a successor scheduled automatically starts
+  the first working day after its latest predecessor finishes, each
+  relation's lag (in working days) added, and keeps its duration. So it
+  moves, earlier or later, when the item you change is or becomes that
+  latest predecessor, and stays while another predecessor still finishes
+  later. A successor scheduled manually keeps its dates. A parent scheduled
+  automatically spans its children, and its successors move with it; a
+  successor that moves takes its children scheduled automatically with it.
+  List every item that moves, parents and children included, with its
+  expected dates before → after, and each that stays (scheduled manually,
+  or held by a later predecessor); check them in the answer. The instance's
+  non-working days and a work package's working-days setting aren't shown,
+  so the new dates are expected ones. If an item's new due date, plus the
+  relation's lag, reaches or passes the start of a successor scheduled
+  manually, the dependency no longer holds: OpenProject neither moves that
+  successor nor warns. Say so in the change set, with both dates, and offer
+  the options (move the pinned date, unpin it, or shorten or reorder the
+  chain) without choosing one: the user's choice is a change set of its
+  own. To find these items, walk before proposing, from the item you change
+  and from each item that moves in turn, until no new item comes up:
+  - list its successors with `list_work_package_relations`. The same
+    answers show each successor's other predecessors and each relation's
+    lag; take those predecessors' dates from `list_work_packages`;
+  - read each item the walk reaches with `get_work_package`, for its
+    scheduling mode (the list tools don't show it) and its parent.
+    Stop at one scheduled manually: nothing moves through it;
+  - read the parent of each item that moves, and each parent above it: one
+    scheduled automatically moves, so walk on from it;
+  - list the children of each successor that moves with
+    `list_work_package_children`: those scheduled automatically move with
+    it, and their children with them;
+  - don't guess the mode or leave it to check after the write.
 - **Unpin**: `update_work_package(work_package_id, schedule_manually=false)`
   lets the item follow its predecessors again. It can move to the date they
   allow: say so in the change set, and read its dates in the answer. A work
@@ -226,8 +273,25 @@ everything that will go, item by item:
   with it, and every relation of the deleted items. Before asking, walk the
   tree with `list_work_package_children`, run `list_work_package_relations`
   on each item that goes and `list_time_entries(work_package_id)` on each, and
-  name them all. Put the description edits of surviving items that mention
-  those dependencies, and any pins they need, in the same change set.
+  name them all, with "no time logged" for each item without time, the
+  deleted parent included. Then read with `get_work_package` each surviving
+  item at the other end of those relations, and any other whose description
+  may name an item that goes: the list tools show no descriptions. That
+  read also shows each survivor's scheduling mode: say for each whether it
+  keeps its dates. One that loses only successors keeps them, as does one
+  scheduled manually, and one that loses its last predecessor, which can
+  switch back to manual with the dates it has. One scheduled automatically
+  that keeps other predecessors may move to the date they allow. Read the
+  work package you delete with `get_work_package` for its parent, and read
+  that parent and each above it: one scheduled automatically takes its
+  dates from the children it keeps. From each item that may move, parents
+  included, walk on as in "Move a date in a chain", and list what moves
+  with its expected dates before → after. Put an
+  edit of each description that names an item that goes, and any pins the
+  survivors need, in the same change set. When one item that goes follows
+  another that goes, delete that relation first with
+  `delete_work_package_relation` (it goes anyway): OpenProject before 16
+  fails the delete otherwise.
 - **A relation**: the successor loses a predecessor; if it was the last one,
   it can go back to manual scheduling with the dates it has at that moment.
   Update a description that lists the dependency in the same change set.
@@ -310,8 +374,49 @@ Never say "listed above" unless it is.
 - **Progress filters**: `percentage_done_min` and `percentage_done_max` skip
   work whose progress was never set, so `percentage_done_max=0` may miss
   untouched work. Use statuses for "not started".
-- **Failed calls**: the error starts with a category such as "Not found" or
-  "Invalid input". Read it, fix the call, and don't retry blindly.
+- **Failed calls**: op-mcp's error starts with a category such as "Not
+  found" or "Invalid input" (the call itself is wrong). Read it, fix the
+  call, and don't retry blindly. "Internal error" is a fault of op-mcp, not
+  of the call: report it instead of trying other values. After an "Internal
+  error" on a write, check whether the change was made (get or list it)
+  before retrying: OpenProject may have applied it.
+
+## Which server
+
+OpenProject 18 and later has its own MCP server, built into OpenProject.
+Twelve of its tools have the same names as op-mcp's, with other parameters
+and answers. The tool names in this skill and its references are op-mcp's.
+Tell the servers apart by their other tools: op-mcp's has `test_connection`
+and `list_work_package_children`; OpenProject's has neither, but has tools
+to search labels and to read a work package's form.
+
+- **Both connected:** make the calls this skill names with op-mcp's tools:
+  the steps above rely on op-mcp's answers. Use OpenProject's own server
+  only for what op-mcp has no tool for, such as labels and custom fields,
+  and say which server you used.
+- **Only OpenProject's own server:** the two hard rules, the core model, the
+  order of calls and the change-set and report formats still apply. Map each
+  call to its tools by their descriptions, and expect these differences:
+  - it sends no server instructions: what this skill says OpenProject does
+    by itself (successors moving, a parent taking its children's dates) is
+    all you have, so read dates back instead of assuming them;
+  - its write answers don't list what OpenProject changed on its own: after
+    every write that can move dates, read back the successors, the parent
+    and the children;
+  - it has no list of children and no parent filter: read the parent with
+    its `search_work_packages` at the full level of detail and follow the
+    `children` links;
+  - its updates need the work package's current lock version: read the work
+    package first; on a conflict, read it again and re-send only the fields
+    you are changing, and if someone else changed one of them, ask the user
+    before overwriting it;
+  - a call that fails in OpenProject (not found, invalid, a stale lock
+    version) is not flagged as an error: it returns an ordinary result with
+    an `error` field holding OpenProject's message, without op-mcp's
+    categories. Check every answer for it before you treat a write as done;
+  - it can't create, change or delete projects, create versions, delete
+    work packages, manage memberships, news or attachments, or read sprints
+    and the backlog: say so instead of working around it.
 
 ## References
 

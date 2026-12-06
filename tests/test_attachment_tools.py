@@ -105,66 +105,59 @@ def test_looks_like_text(file_name, content_type, expected):
     assert _looks_like_text(file_name, content_type) is expected
 
 
-async def test_download_returns_text_inline(monkeypatch):
-    monkeypatch.setattr(
-        attachments, "get_client", lambda: _Client(b"hello", "a.md", "text/markdown")
-    )
-    result = await attachments.download_attachment.fn(attachment_id=1)
+async def test_download_returns_text_inline(tool_text):
+    client = _Client(b"hello", "a.md", "text/markdown")
+    result = await tool_text("download_attachment", client, attachment_id=1)
     assert result == "✅ **a.md** (text/markdown, 5 bytes):\n\nhello"
 
 
-async def test_download_truncates_long_text(monkeypatch):
-    monkeypatch.setattr(attachments, "get_client", lambda: _Client(b"abcdefghij"))
-    result = await attachments.download_attachment.fn(
-        attachment_id=1, max_inline_chars=4
+async def test_download_truncates_long_text(tool_text):
+    client = _Client(b"abcdefghij")
+    result = await tool_text(
+        "download_attachment", client, attachment_id=1, max_inline_chars=4
     )
     assert result.endswith("abcd\n\n... [truncated, 10 bytes total]")
 
 
-async def test_download_binary_asks_for_save_path(monkeypatch):
-    monkeypatch.setattr(
-        attachments,
-        "get_client",
-        lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"),
-    )
+async def test_download_binary_asks_for_save_path(tool_text):
+    client = _Client(b"%PDF", "doc.pdf", "application/pdf")
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await attachments.download_attachment.fn(attachment_id=1)
+        await tool_text("download_attachment", client, attachment_id=1)
     message = str(caught.value)
     assert "binary" in message and "save_path" in message
 
 
-async def test_download_saves_into_directory(monkeypatch, tmp_path):
-    monkeypatch.setattr(
-        attachments,
-        "get_client",
-        lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"),
-    )
-    result = await attachments.download_attachment.fn(
-        attachment_id=1, save_path=str(tmp_path)
+async def test_download_saves_into_directory(tool_text, tmp_path):
+    client = _Client(b"%PDF", "doc.pdf", "application/pdf")
+    result = await tool_text(
+        "download_attachment", client, attachment_id=1, save_path=str(tmp_path)
     )
     assert (tmp_path / "doc.pdf").read_bytes() == b"%PDF"
     assert str(tmp_path / "doc.pdf") in result
 
 
-async def test_upload_missing_file(monkeypatch, tmp_path):
+async def test_upload_missing_file(tool_text, tmp_path):
     client = _Client()
-    monkeypatch.setattr(attachments, "get_client", lambda: client)
     missing = tmp_path / "nope.txt"
     with pytest.raises(ToolError, match=r"^Not found: ") as caught:
-        await attachments.upload_attachment.fn(
-            work_package_id=7, file_path=str(missing)
+        await tool_text(
+            "upload_attachment", client, work_package_id=7, file_path=str(missing)
         )
     assert f"File not found: {missing}" in str(caught.value)
     assert client.uploads == []
 
 
-async def test_upload_sends_file(monkeypatch, tmp_path):
+async def test_upload_sends_file(tool_text, tmp_path):
     client = _Client()
-    monkeypatch.setattr(attachments, "get_client", lambda: client)
     local = tmp_path / "local.txt"
     local.write_bytes(b"data")
-    result = await attachments.upload_attachment.fn(
-        work_package_id=7, file_path=str(local), file_name="notes.csv", description="d"
+    result = await tool_text(
+        "upload_attachment",
+        client,
+        work_package_id=7,
+        file_path=str(local),
+        file_name="notes.csv",
+        description="d",
     )
     assert "uploaded successfully" in result
     assert client.uploads == [
@@ -187,36 +180,31 @@ def home(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("save_path", ["~", "~/doc.pdf"])
-async def test_download_expands_the_home_directory(monkeypatch, home, save_path):
+async def test_download_expands_the_home_directory(tool_text, home, save_path):
     """A path starting with ~ means the home directory, not a folder named "~" (#117)."""
-    monkeypatch.setattr(
-        attachments,
-        "get_client",
-        lambda: _Client(b"%PDF", "doc.pdf", "application/pdf"),
-    )
-    result = await attachments.download_attachment.fn(
-        attachment_id=1, save_path=save_path
+    client = _Client(b"%PDF", "doc.pdf", "application/pdf")
+    result = await tool_text(
+        "download_attachment", client, attachment_id=1, save_path=save_path
     )
     assert (home / "doc.pdf").read_bytes() == b"%PDF"
     assert str(home / "doc.pdf") in result
 
 
-async def test_upload_expands_the_home_directory(monkeypatch, home):
+async def test_upload_expands_the_home_directory(tool_text, home):
     client = _Client()
-    monkeypatch.setattr(attachments, "get_client", lambda: client)
     (home / "report.txt").write_bytes(b"data")
-    result = await attachments.upload_attachment.fn(
-        work_package_id=7, file_path="~/report.txt"
+    result = await tool_text(
+        "upload_attachment", client, work_package_id=7, file_path="~/report.txt"
     )
     assert "uploaded successfully" in result, result
     assert client.uploads[0]["file_content"] == b"data"
     assert client.uploads[0]["file_name"] == "report.txt"
 
 
-async def test_upload_missing_file_names_the_expanded_path(monkeypatch, home):
-    monkeypatch.setattr(attachments, "get_client", lambda: _Client())
+async def test_upload_missing_file_names_the_expanded_path(tool_text, home):
+    client = _Client()
     with pytest.raises(ToolError, match=r"^Not found: ") as caught:
-        await attachments.upload_attachment.fn(
-            work_package_id=7, file_path="~/nope.txt"
+        await tool_text(
+            "upload_attachment", client, work_package_id=7, file_path="~/nope.txt"
         )
     assert f"File not found: {home / 'nope.txt'}" in str(caught.value)

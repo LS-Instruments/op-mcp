@@ -1,0 +1,72 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/1",
+       "title": "Task"
+      }
+     },
+     "_type": "Type",
+     "color": "#1A67A3",
+     "createdAt": "2026-12-06T13:45:16.995Z",
+     "description": null,
+     "id": 1,
+     "isDefault": true,
+     "isMilestone": false,
+     "name": "Task",
+     "position": 1,
+     "updatedAt": "2026-12-06T13:45:16.995Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/2",
+       "title": "Milestone"
+      }
+     },
+     "_type": "Type",
+     "color": "#35C53F",
+     "createdAt": "2026-12-06T13:45:17.046Z",
+     "description": null,
+     "id": 2,
+     "isDefault": true,
+     "isMilestone": true,
+     "name": "Milestone",
+     "position": 2,
+     "updatedAt": "2026-12-06T13:45:17.046Z"
+    },
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/types/3",
+       "title": "Summary task"
+      }
+     },
+     "_type": "Type",
+     "color": "#FF922B",
+     "createdAt": "2026-12-06T13:45:17.074Z",
+     "description": null,
+     "id": 3,
+     "isDefault": true,
+     "isMilestone": false,
+     "name": "Summary task",
+     "position": 3,
+     "updatedAt": "2026-12-06T13:45:17.074Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/workspaces/3/types"
+   }
+  },
+  "_type": "Collection",
+  "count": 3,
+  "total": 3
+ },
+ "coreVersion": "18.0.1",
+ "status": 200
+}

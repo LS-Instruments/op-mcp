@@ -10,11 +10,12 @@ import asyncio
 import base64
 import json
 import logging
+import re
 import ssl
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit, urlunsplit
 
 import aiohttp
 from multidict import CIMultiDict
@@ -23,6 +24,7 @@ from openproject_mcp.api.errors import (
     Conflict,
     OpenProjectAPIError,
     TransportError,
+    UnreadableAnswer,
     error_details,
 )
 from openproject_mcp.version import __version__  # single source: pyproject.toml
@@ -33,6 +35,27 @@ DEFAULT_TIMEOUT = 30  # seconds per API request
 ATTACHMENT_TIMEOUT = 120  # seconds for attachment downloads/uploads
 
 
+def without_userinfo(url: str | None) -> str | None:
+    """``url`` without its userinfo, to log or show it:
+    ``http://u:pw@proxy:3128`` -> ``http://proxy:3128``."""
+    if not url:
+        return url
+    parts = urlsplit(url)
+    if "@" not in parts.netloc:
+        return url
+    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
+# The userinfo of any URL in a text: "https://u:pw@host" -> "https://host".
+_USERINFO = re.compile(r"(?<=://)[^/\s?#]*@")
+
+
+def without_userinfo_in(text: str) -> str:
+    """``text`` with the userinfo of every URL in it removed, e.g. an
+    aiohttp error message that quotes the request URL."""
+    return _USERINFO.sub("", text)
+
+
 def normalize_collection(result: dict[str, Any]) -> dict[str, Any]:
     """Make sure a collection response has ``_embedded.elements`` (a list)."""
     embedded = result.get("_embedded")
@@ -41,6 +64,102 @@ def normalize_collection(result: dict[str, Any]) -> dict[str, Any]:
     elif "elements" not in embedded:
         embedded["elements"] = []
     return result
+
+
+# Hints for 401 and 403 (#285). With op-mcp's Basic ``apikey:`` login,
+# OpenProject 15-18 answer every rejected key the same way (401,
+# Unauthenticated, "You did not provide the correct credentials."): a wrong,
+# revoked or deleted key, an expired one (API tokens expire from OpenProject
+# 18.0), a locked user, API tokens switched off. So the hint names them all.
+# op-mcp can't tell how it was installed, so the hint names both places the
+# key is set (ADR 0007, Q11): the setting, and the settings of the Claude
+# Desktop extension (bundle/manifest.json, its "OpenProject API token" field).
+AUTHENTICATION_FAILED_HINT = (
+    "Authentication failed: OpenProject did not accept the API key. It may be "
+    "wrong, revoked or expired (API tokens can expire from OpenProject 18), its "
+    "user may be locked, or API tokens may be disabled on this instance; "
+    "OpenProject answers all of these the same way. A new API token can be "
+    "created in OpenProject under My account > Access tokens, and set as "
+    "op-mcp's API key: OPENPROJECT_API_KEY, or, for the op-mcp extension in "
+    'Claude Desktop, its "OpenProject API token" in the extension\'s settings.'
+)
+MISSING_PERMISSION_HINT = "Access denied. The user lacks required permissions."
+# OPENPROJECT_URL as the setting and the extension's field (ADR 0007, Q11), for
+# the hints that suspect the address: it is cut at five page paths only
+# (settings.OPENPROJECT_PAGE_PATHS), so it can still hold another page's path
+# (#203, decided on the issue, comment 7462552971).
+_ADDRESS_SETTING = (
+    'OPENPROJECT_URL (for the op-mcp extension in Claude Desktop, its "OpenProject '
+    'address")'
+)
+NOT_FOUND_HINT = (
+    "Resource not found. Check the ID, and that this account can see it. If "
+    f"every call answers this way, check {_ADDRESS_SETTING}: it may hold a page's "
+    "path after OpenProject's address."
+)
+
+_AUTH_PARAM = re.compile(r'([A-Za-z_][\w-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,"]+))')
+_MAX_SERVER_TEXT = 200  # characters of a server-supplied description to quote
+
+
+def _challenge_params(headers: Mapping[str, str] | None) -> dict[str, str]:
+    """The auth-params of a response's WWW-Authenticate header(s).
+
+    OpenProject's OAuth/OIDC answers carry RFC 6750 parameters there, e.g.
+    ``Bearer realm="OpenProject API", scope="api_v3", error="insufficient_scope"``.
+    The first value of each parameter wins; values are cut to a sane length.
+    """
+    if not headers:
+        return {}
+    getall = getattr(headers, "getall", None)
+    values = getall("WWW-Authenticate", []) if getall else []
+    if not values and headers.get("WWW-Authenticate"):
+        values = [headers["WWW-Authenticate"]]
+    params: dict[str, str] = {}
+    for value in values:
+        for name, quoted, token in _AUTH_PARAM.findall(value):
+            text = quoted.replace('\\"', '"') if quoted else token
+            params.setdefault(name.lower(), text.strip()[:_MAX_SERVER_TEXT])
+    return params
+
+
+def _auth_hint(
+    status: int, error: Any, headers: Mapping[str, str] | None
+) -> str | None:
+    """The hint for a 401 or 403 when OpenProject said more than the status.
+
+    - 403 ``insufficient_scope`` (an OAuth or OIDC token without the scope the
+      API needs; OpenProject answers 403 with errorIdentifier Unauthenticated,
+      not MissingPermission): names the scope OpenProject asks for.
+    - 401 with an ``error_description`` (e.g. "The user account is locked",
+      sent to Bearer logins): OpenProject's own reason, which is more specific
+      than the generic hint.
+
+    OpenProject's ``error_description``, when it sends one, is quoted in both.
+
+    None means: use the generic hint for the status.
+    """
+    if status not in (401, 403):
+        return None
+    params = _challenge_params(headers)
+    identifier = ""
+    if isinstance(error, dict):
+        identifier = str(error.get("errorIdentifier") or "").rsplit(":", 1)[-1]
+    description = params.get("error_description")
+    reason = f" OpenProject's reason: {description}" if description else ""
+    if status == 403 and (
+        params.get("error") == "insufficient_scope" or identifier == "Unauthenticated"
+    ):
+        scope = params.get("scope")
+        lacks = f'the scope "{scope}"' if scope else "a scope"
+        return (
+            f"Access denied: the token lacks {lacks} that OpenProject requires "
+            "for this request. This is a token scope error, not a missing "
+            f"permission of the user.{reason}"
+        )
+    if status == 401 and description:
+        return f"Authentication failed.{reason}"
+    return None
 
 
 @dataclass
@@ -87,9 +206,12 @@ class Transport:
         self._session: aiohttp.ClientSession | None = None
         self._session_loop: asyncio.AbstractEventLoop | None = None
 
-        logger.info(f"OpenProject Client initialized for: {self.base_url}")
+        # Never the userinfo of the URLs: a proxy's password (#282).
+        logger.info(
+            "OpenProject Client initialized for: %s", without_userinfo(self.base_url)
+        )
         if self.proxy:
-            logger.info(f"Using proxy: {self.proxy}")
+            logger.info("Using proxy: %s", without_userinfo(self.proxy))
 
     def _encode_api_key(self) -> str:
         """Encode API key for Basic Auth"""
@@ -115,32 +237,83 @@ class Transport:
         """
         url = f"{self.base_url}/api/v3{endpoint}"
 
-        logger.debug(f"API Request: {method} {url}")
+        logger.debug("API Request: %s %s", method, without_userinfo(url))
         if data:
             logger.debug(f"Request body: {json.dumps(data, indent=2)}")
 
         response = await self._send(method, url, headers=self.headers, json=data)
         logger.debug(f"Response status: {response.status}")
-        return self._parse_json_response(response)
+        return self._parse_json_response(response, method, url)
 
-    def _parse_json_response(self, response: _HTTPResponse) -> dict[str, Any]:
-        """JSON body of a response, or OpenProjectAPIError for status >= 400."""
+    def _parse_json_response(
+        self, response: _HTTPResponse, method: str, url: str
+    ) -> dict[str, Any]:
+        """The JSON object a response holds.
+
+        An error status (>= 400) raises its OpenProjectAPIError. Any other
+        body must be a JSON object, as every answer of OpenProject's API is;
+        one that isn't, such as an HTML sign-in or error page from an address
+        that isn't OpenProject's API, raises UnreadableAnswer instead of
+        reading as an empty result (#203). An empty body is ``{}`` for a write
+        or a delete (a delete's 204 No Content), but UnreadableAnswer for a
+        GET: OpenProject answers every read with a resource or a collection
+        (#203, decided on the issue, comment 7463750055).
+        """
         text = response.text
-        try:
-            response_json = json.loads(text) if text else {}
-        except json.JSONDecodeError:
-            logger.error(f"Invalid JSON response: {text[:200]}...")
-            response_json = {}
         if response.status >= 400:
-            raise self._api_error(response.status, text)
-        return response_json
+            raise self._api_error(response.status, text, response.headers)
+        if not text.strip():
+            if method.upper() == "GET":
+                raise self._unreadable_answer(response, method, url, empty=True)
+            return {}
+        try:
+            response_json = json.loads(text)
+        except json.JSONDecodeError:
+            response_json = None
+        if isinstance(response_json, dict):
+            return response_json
+        logger.debug("Answer that isn't a JSON object: %s...", text[:200])
+        raise self._unreadable_answer(response, method, url)
 
-    def _api_error(self, status: int, response_text: str) -> OpenProjectAPIError:
+    @staticmethod
+    def _unreadable_answer(
+        response: _HTTPResponse, method: str, url: str, *, empty: bool = False
+    ) -> UnreadableAnswer:
+        """The error for a success answer that isn't a JSON object, or
+        (``empty``) for a read's empty answer. A write may have been applied
+        all the same, so it says to check first."""
+        content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
+        kind = f"HTTP {response.status}, {content_type or 'no content type'}"
+        # The address it went to, without a query (filters) or credentials.
+        where = without_userinfo(urlunsplit(urlsplit(url)._replace(query="")))
+        what = (
+            "is empty, where OpenProject answers with JSON"
+            if empty
+            else "isn't OpenProject's JSON, as from a sign-in or error page"
+        )
+        message = (
+            f"The answer to {method} {where} ({kind}) {what}. Check "
+            f"{_ADDRESS_SETTING}: it should be OpenProject's address, such as "
+            "https://openproject.example.com."
+        )
+        if method.upper() != "GET":
+            message += (
+                " OpenProject may have applied the change all the same: check "
+                "before retrying."
+            )
+        return UnreadableAnswer(message)
+
+    def _api_error(
+        self,
+        status: int,
+        response_text: str,
+        headers: Mapping[str, str] | None = None,
+    ) -> OpenProjectAPIError:
         """The typed error for an error response: readable message plus the
         error objects (identifier, attribute) OpenProject sent."""
         return OpenProjectAPIError(
             status,
-            self._format_error_message(status, response_text),
+            self._format_error_message(status, response_text, headers),
             error_details(response_text),
         )
 
@@ -231,9 +404,12 @@ class Transport:
                     await response.read(),
                 )
         except (TimeoutError, aiohttp.ClientError) as e:
-            reason = str(e) or type(e).__name__  # a timeout has no message
+            # A timeout has no message; aiohttp's may quote the URL.
+            reason = without_userinfo_in(str(e) or type(e).__name__)
             logger.error(f"Network error: {reason}")
-            raise TransportError(f"Network error accessing {url}: {reason}") from e
+            raise TransportError(
+                f"Network error accessing {without_userinfo(url)}: {reason}"
+            ) from e
 
     @staticmethod
     def _describe_api_error(error: dict[str, Any]) -> str:
@@ -248,7 +424,12 @@ class Transport:
             extras.append(f"attribute: {details['attribute']}")
         return f"{message} [{', '.join(extras)}]" if extras else message
 
-    def _format_error_message(self, status: int, response_text: str) -> str:
+    def _format_error_message(
+        self,
+        status: int,
+        response_text: str,
+        headers: Mapping[str, str] | None = None,
+    ) -> str:
         """Format error message based on HTTP status code.
 
         OpenProject returns errors as JSON (``message``, ``errorIdentifier``,
@@ -258,6 +439,9 @@ class Transport:
         together with the error identifier and attribute, so callers can still
         match on them (e.g. ``PropertyIsReadOnly`` / ``percentageDone``).
         Non-JSON bodies are passed through as-is.
+
+        A hint for the status follows. For 401 and 403 it depends on what
+        OpenProject said: see _auth_hint.
         """
         try:
             error = json.loads(response_text) if response_text else None
@@ -278,10 +462,14 @@ class Transport:
         else:
             base_msg = f"API Error {status}: {response_text}"
 
+        auth_hint = _auth_hint(status, error, headers)
+        if auth_hint:
+            return f"{base_msg}\n\n{auth_hint}"
+
         error_hints = {
-            401: "Authentication failed. Please check your API key.",
-            403: "Access denied. The user lacks required permissions.",
-            404: "Resource not found. Check the ID, and that this account can see it.",
+            401: AUTHENTICATION_FAILED_HINT,
+            403: MISSING_PERMISSION_HINT,
+            404: NOT_FOUND_HINT,
             407: "Proxy authentication required.",
             409: "Conflict: the resource was changed by someone else in the "
             "meantime (stale lockVersion). Re-read it and retry.",

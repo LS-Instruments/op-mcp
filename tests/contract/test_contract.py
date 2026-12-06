@@ -9,24 +9,29 @@ shows up here rather than in production.
 
 import json
 import re
-from pathlib import Path
+from datetime import datetime
 
 import pytest
+import result_cases
+from fastmcp import Client
+from jsonschema import Draft202012Validator
+from result_cases import FIXTURES, RESULT_CASES, VERSIONS, tools_by_name
 
+import openproject_mcp.server as server
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
+from openproject_mcp.mapping import news as news_mapping
+from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
+from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.tools import connection, users, work_packages
+from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
     format_project_list,
     format_work_package_detail,
     format_work_package_list,
 )
-
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
-VERSIONS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
 
 
 def load(version: str, name: str):
@@ -55,6 +60,32 @@ def test_recorded_version_matches_directory(version):
     assert compat.parse_version(root["body"]["coreVersion"])[0] == int(version)
 
 
+def _timestamps(value):
+    """Every ``…At`` string in a recorded response (createdAt, updatedAt...)."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key.endswith("At") and isinstance(item, str):
+                yield item
+            else:
+                yield from _timestamps(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _timestamps(item)
+
+
+def test_every_recorded_time_is_printed_as_sent(version):
+    """OpenProject sends every timestamp as ``utc.iso8601(3)``, which
+    ``sent_time`` writes back: the text needs no hidden copy (#277, Q2)."""
+    sent = [
+        value
+        for path in sorted((FIXTURES / version).glob("*.json"))
+        for value in _timestamps(json.loads(path.read_text()))
+    ]
+    assert sent
+    for value in sent:
+        assert sent_time(timestamp_of(value)) == value
+
+
 # --- formatting real resources -------------------------------------------------
 
 
@@ -69,7 +100,7 @@ def test_work_package_detail(version):
     assert (
         "**Assignee**: Unassigned" in text
     )  # fresh work package: assignee href null (#77)
-    # A top-level work package: parent href null on 14-17.
+    # A top-level work package: parent href null on 15-18.
     assert "**Parent**: none (top-level, or one you can't see)\n" in text
 
 
@@ -89,6 +120,130 @@ def test_work_package_list(version):
     assert "  Progress: not set\n" in text
 
 
+class _WorkPackagesClient:
+    """Answers every work package query with one recorded collection as its
+    first page (and nothing after it), its total raised to ``total``: the
+    server has more than the page."""
+
+    def __init__(self, version, fixture, total=None):
+        self.core_version = load(version, "work_package")["coreVersion"]
+        self.body = json.loads(json.dumps(load(version, fixture)["body"]))
+        self.returned = len(self.body["_embedded"]["elements"])
+        if total is not None:
+            self.body["total"] = total
+
+    async def test_connection(self):
+        return {"coreVersion": self.core_version}
+
+    async def _page(self, offset=1, **kwargs):
+        body = json.loads(json.dumps(self.body))
+        if offset != 1:
+            body["_embedded"]["elements"] = []
+        return normalize_collection(body)
+
+    async def get_work_packages(self, **kwargs):
+        return await self._page(**kwargs)
+
+    async def list_work_package_children(self, **kwargs):
+        return await self._page(**kwargs)
+
+
+WORK_PACKAGE_LISTS = [
+    ("list_work_packages", "work_packages_collection", {}, "✅ "),
+    (
+        "list_work_packages",
+        "work_packages_overdue_collection",
+        {"overdue_only": True},
+        "✅ ",
+    ),
+    (
+        "search_work_packages",
+        "work_packages_search_collection",
+        {"query": "Contract"},
+        "🔍 **Search Results for 'Contract'**: ",
+    ),
+    (
+        "list_work_package_children",
+        "work_package_children_collection",
+        {"work_package_id": 1},
+        "✅ **Children of Work Package #1**: ",
+    ),
+    (
+        "list_sprint_work_packages",
+        "sprint_work_packages_collection",
+        {"sprint_id": 1},
+        "📋 **Sprint #1 Work Packages**: ",
+    ),
+    (
+        "list_backlog_work_packages",
+        "backlog_work_packages_collection",
+        {"project_id": 1},
+        "📥 **Product Backlog — Project #1**: ",
+    ),
+]
+
+
+@pytest.mark.parametrize("total", [None, 60], ids=["one page", "more pages"])
+@pytest.mark.parametrize(
+    "tool, fixture, arguments, title",
+    WORK_PACKAGE_LISTS,
+    ids=[f"{case[0]} {case[1]}" for case in WORK_PACKAGE_LISTS],
+)
+async def test_work_package_list_header_counts_the_whole_result(
+    version, tool_text, tool, fixture, arguments, title, total
+):
+    """Every work package list's header says "Found N work package(s)", N
+    the total OpenProject reports, not the size of the page (#233): a
+    recorded page, with more on the server than the page holds."""
+    client = _WorkPackagesClient(version, fixture, total)
+    shown = client.returned
+    text = await tool_text(tool, client, page_size=shown, **arguments)
+    expected = total or shown
+    assert text.startswith(f"{title}Found {expected} work package(s)"), text
+    assert text.count("Found") == 1, text
+    assert text.count("\n### ") == shown, text
+    if total:
+        assert f"of {total}" in text, text  # the footer: the page is a part
+
+
+PAGED_WORK_PACKAGE_LISTS = [
+    case
+    for case in WORK_PACKAGE_LISTS
+    if case[0]
+    in {"list_work_packages", "search_work_packages", "list_work_package_children"}
+]
+
+
+@pytest.mark.parametrize(
+    "tool, fixture, arguments, title",
+    PAGED_WORK_PACKAGE_LISTS,
+    ids=[f"{case[0]} {case[1]}" for case in PAGED_WORK_PACKAGE_LISTS],
+)
+async def test_work_package_list_page_past_the_end_keeps_the_total(
+    version, tool_text, tool, fixture, arguments, title
+):
+    """An offset past the end of a result of 45 isn't an empty result: the
+    header gives the 45 and the footer says the page is past the end (#233)."""
+    client = _WorkPackagesClient(version, fixture, total=45)
+    text = await tool_text(tool, client, offset=60, page_size=20, **arguments)
+    assert text.startswith(f"{title}Found 45 work package(s)\n"), text
+    assert "offset 60 is past the end (45 total)" in text, text
+    assert "\n### " not in text, text
+
+
+async def test_list_work_packages_header_says_at_least_when_not_all_were_checked(
+    version, tool_text
+):
+    """no_parent_only checks the rows itself; when it stops before the end the
+    total is a lower bound, and the header says so (#233)."""
+    client = _WorkPackagesClient(version, "work_packages_collection", total=60)
+    assert client.returned == 1  # a top-level work package
+    text = await tool_text(
+        "list_work_packages", client, no_parent_only=True, page_size=1
+    )
+    assert text.startswith("✅ Found at least 1 work package(s):\n\n### "), text
+
+
 def test_project_list_shows_identifiers(version):
     collection = load(version, "projects_collection")["body"]
     elements = normalize_collection(collection)["_embedded"]["elements"]
@@ -97,15 +252,27 @@ def test_project_list_shows_identifiers(version):
         assert f"identifier: {project['identifier']}" in text
 
 
+# No recorded membership has a placeholder-user principal: "placeholder_users"
+# rests on OpenProject's source (path_helper.rb `show :placeholder_user`, the
+# same on 15-18) and on tests/test_mapping.py.
+@pytest.mark.parametrize(
+    "fixture, kind", [("membership", "user"), ("membership_group_created", "group")]
+)
+def test_membership_principal_kind(version, fixture, kind):
+    """The member's kind from a real membership's principal link (#353)."""
+    principal = load(version, fixture)["body"]["_links"]["principal"]
+    assert principal_kind_of_href(principal["href"]) == kind
+
+
 @pytest.mark.parametrize(
     "tool,client_method,fixture",
     [
-        (work_packages.list_statuses, "get_statuses", "statuses_collection"),
-        (work_packages.list_types, "get_types", "types_collection"),
-        (work_packages.list_priorities, "get_priorities", "priorities_collection"),
+        ("list_statuses", "get_statuses", "statuses_collection"),
+        ("list_types", "get_types", "types_collection"),
+        ("list_priorities", "get_priorities", "priorities_collection"),
     ],
 )
-async def test_reference_data_tools(version, monkeypatch, tool, client_method, fixture):
+async def test_reference_data_tools(version, tool_text, tool, client_method, fixture):
     body = load(version, fixture)["body"]
 
     class _Client:
@@ -116,8 +283,7 @@ async def test_reference_data_tools(version, monkeypatch, tool, client_method, f
 
     fake = _Client()
     setattr(fake, client_method, respond)
-    monkeypatch.setattr(work_packages, "get_client", lambda: fake)
-    text = await tool.fn()
+    text = await tool_text(tool, fake)
     assert not text.startswith("❌"), text
     for element in body["_embedded"]["elements"]:
         assert element["name"] in text
@@ -136,21 +302,15 @@ class _Connected:
         return self.me
 
 
-def synthetic_real_user():
-    """A person's /users/me: not recorded (see the file's "_synthetic" note)."""
-    path = FIXTURES / "users_me_real_user.synthetic.json"
-    return json.loads(path.read_text())["body"]
-
-
-async def test_check_permissions_on_the_system_user(version, monkeypatch):
-    """The recorded harness key is OpenProject's built-in System user (#236, #249)."""
-    me = load(version, "users_me")["body"]
-    # Not told apart by type: the System user is a plain "User" on 14-17.
+async def test_check_permissions_on_the_system_user(version, tool_text):
+    """A key of OpenProject's built-in System user (#236): recorded with a
+    token minted for that user; the harness's own key is the admin's (#249)."""
+    me = load(version, "users_me_system")["body"]
+    # Not told apart by type: the System user is a plain "User" on 15-18.
     assert me["_type"] == "User"
     assert me["login"] == ""
 
-    monkeypatch.setattr(connection, "get_client", lambda: _Connected(me))
-    text = await connection.check_permissions.fn()
+    text = await tool_text("check_permissions", _Connected(me))
     assert f"**ID**: {me['id']}\n" in text  # for user_id / assignee_id = "me" (#118)
     assert me["name"] in text
     assert "**Login**: (empty)\n" in text
@@ -158,10 +318,10 @@ async def test_check_permissions_on_the_system_user(version, monkeypatch):
     assert f"\n⚠️ {SYSTEM_USER_NOTE}\n" in text
 
 
-async def test_check_permissions_on_a_real_user(monkeypatch):
-    me = synthetic_real_user()
-    monkeypatch.setattr(connection, "get_client", lambda: _Connected(me))
-    text = await connection.check_permissions.fn()
+async def test_check_permissions_on_a_real_user(version, tool_text):
+    """An ordinary person's key: the recorded non-admin member's."""
+    me = load(version, "users_me_member")["body"]
+    text = await tool_text("check_permissions", _Connected(me))
     assert f"**ID**: {me['id']}\n" in text
     assert f"**Login**: {me['login']}\n" in text
     assert "**Admin**: No" in text
@@ -169,21 +329,21 @@ async def test_check_permissions_on_a_real_user(monkeypatch):
     assert "⚠️" not in text
 
 
-async def test_connection_warns_about_the_system_user(version, monkeypatch):
-    me = load(version, "users_me")["body"]
+async def test_connection_warns_about_the_system_user(version, tool_text):
+    me = load(version, "users_me_system")["body"]
     root = load(version, "root")["body"]
-    monkeypatch.setattr(connection, "get_client", lambda: _Connected(me, root))
-    text = await connection.test_connection.fn()
+    text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
     assert text.endswith(f"\n⚠️ {SYSTEM_USER_NOTE}\n"), text
 
 
-async def test_connection_says_nothing_about_a_real_user(version, monkeypatch):
-    root = load(version, "root")["body"]
-    client = _Connected(synthetic_real_user(), root)
-    monkeypatch.setattr(connection, "get_client", lambda: client)
-    text = await connection.test_connection.fn()
+async def test_connection_says_nothing_about_a_real_user(version, tool_text):
+    # The member's /users/me with the member's own API root (no coreVersion).
+    me = load(version, "users_me_member")["body"]
+    root = load(version, "root_member")["body"]
+    text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
+    assert "not reported to this API key" in text, text
     assert "System user" not in text
 
 
@@ -214,7 +374,7 @@ def test_error_messages_keep_message_identifier_and_attribute(
         assert f"attribute: {attribute}" in message
 
 
-async def test_read_only_percentage_retry_on_the_real_error(version, monkeypatch):
+async def test_read_only_percentage_retry_on_the_real_error(version, tool_text):
     """update_work_package recognises the real 422 and retries without percentage_done."""
     recorded = load(version, "percentage_done_update_status_based")
     wp = load(version, "work_package")["body"]
@@ -233,9 +393,12 @@ async def test_read_only_percentage_retry_on_the_real_error(version, monkeypatch
                 raise error
             return wp
 
-    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.update_work_package.fn(
-        work_package_id=wp["id"], subject="x", percentage_done=50
+    text = await tool_text(
+        "update_work_package",
+        _Client(),
+        work_package_id=wp["id"],
+        subject="x",
+        percentage_done=50,
     )
     assert "updated successfully" in text.lower(), text
     assert "read-only" in text
@@ -250,7 +413,7 @@ def test_work_based_mode_accepts_percentage(version):
 # --- forms, version detection, capabilities --------------------------------------
 
 
-async def test_allowed_values_from_a_real_form(version, monkeypatch):
+async def test_allowed_values_from_a_real_form(version, tool_text):
     wp = load(version, "work_package")["body"]
     form = load(version, "work_package_form")["body"]
 
@@ -264,9 +427,8 @@ async def test_allowed_values_from_a_real_form(version, monkeypatch):
         async def get_by_href(self, href):
             return {"total": 0, "_embedded": {"elements": []}}
 
-    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.get_work_package_allowed_values.fn(
-        work_package_id=wp["id"]
+    text = await tool_text(
+        "get_work_package_allowed_values", _Client(), work_package_id=wp["id"]
     )
     assert not text.startswith("❌"), text
     assert f"**Status** (`status`): {wp['_embedded']['status']['name']}" in text
@@ -279,7 +441,7 @@ async def test_allowed_values_from_a_real_form(version, monkeypatch):
     ids=["work-based", "status-based"],
 )
 async def test_allowed_values_shows_whether_percentage_done_is_writable(
-    version, monkeypatch, form_fixture, read_only
+    version, tool_text, form_fixture, read_only
 ):
     """The form tells before writing whether % Complete is writable (#6).
 
@@ -298,9 +460,11 @@ async def test_allowed_values_shows_whether_percentage_done_is_writable(
         async def get_work_package_form(self, wp_id, changes, current=None):
             return form
 
-    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.get_work_package_allowed_values.fn(
-        work_package_id=wp["id"], fields="percentageDone"
+    text = await tool_text(
+        "get_work_package_allowed_values",
+        _Client(),
+        work_package_id=wp["id"],
+        fields="percentageDone",
     )
     line = next(row for row in text.splitlines() if "(`percentageDone`)" in row)
     assert line.startswith("**% Complete** (`percentageDone`)"), text
@@ -343,7 +507,7 @@ async def test_capabilities_from_the_real_spec(version):
 # --- roles (#196) ------------------------------------------------------------------
 
 
-async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
+async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
     """The roles filters tell project roles from built-in and global ones."""
     responses = {None: load(version, "roles_collection")}
     for name, filters in (
@@ -358,8 +522,7 @@ async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
         async def get_roles(self, filters=None):
             return normalize_collection(responses[filters]["body"])
 
-    monkeypatch.setattr(users, "get_client", lambda: _Client())
-    text = await users.list_roles.fn()
+    text = await tool_text("list_roles", _Client())
     project, _, others = text.partition("**Other roles**")
 
     assert "- **Member** (ID: " in project
@@ -397,3 +560,294 @@ async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
             if role["id"] not in special:
                 note = "not a project role: can't be given in a project"
                 assert f"{line} ({note})\n" in others, text
+
+
+async def test_get_role_shows_the_recorded_role(version, tool_text):
+    """A recorded role prints its name and kind, and nothing else: OpenProject
+    15-18 send no permissions for a role (#352)."""
+    role = load(version, "role")
+    assert role["status"] == 200
+    assert set(role["body"]) == {"_links", "_type", "id", "name"}
+    responses = {
+        encode(filters): load(version, name)["body"]
+        for name, filters in (
+            ("roles_project", user_queries.project_role_filters()),
+            ("roles_global", user_queries.global_role_filters()),
+            ("roles_builtin", user_queries.builtin_role_filters()),
+        )
+    }
+
+    class _Client:
+        async def get_role(self, role_id):
+            assert role_id == role["body"]["id"]
+            return role["body"]
+
+        async def get_roles(self, filters=None):
+            return normalize_collection(responses[filters])
+
+    text = await tool_text("get_role", _Client(), role_id=role["body"]["id"])
+    assert text == (
+        f"✅ **Role #{role['body']['id']}**\n\n"
+        f"**Name**: {role['body']['name']}\n"
+        "**Kind**: project role: use it in create_membership and update_membership\n"
+    )
+
+
+# --- time entries (#354) -----------------------------------------------------------
+
+
+def recorded_time_entries(version):
+    """The time entries of the recorded work package: the collection of the
+    work-package filter this major accepts (compat._time_entry_wp_filters)."""
+    for name in ("time_entries_by_entity", "time_entries_by_work_package"):
+        recorded = load(version, name)
+        if recorded["status"] == 200:
+            return recorded["body"]
+    pytest.fail(f"no time-entry filter recorded with 200 for OpenProject {version}")
+
+
+async def test_list_time_entries_prints_the_linked_names(version, tool_text):
+    """A time-entry collection embeds nothing (15-18): the work package, user
+    and activity lines come from each entry's links."""
+    body = recorded_time_entries(version)
+    elements = body["_embedded"]["elements"]
+    assert elements, "the recorded work package has a time entry"
+
+    class _Client:
+        async def get_time_entries(self, filters=None):
+            return normalize_collection(json.loads(json.dumps(body)))
+
+    text = await tool_text("list_time_entries", _Client())
+    for entry in elements:
+        assert "_embedded" not in entry
+        links = entry["_links"]
+        wp_id = links["workPackage"]["href"].rsplit("/", 1)[-1]
+        user_id = links["user"]["href"].rsplit("/", 1)[-1]
+        activity_id = links["activity"]["href"].rsplit("/", 1)[-1]
+        assert (
+            f"  Date: {entry['spentOn']}\n"
+            f"  Work Package: #{wp_id} {links['workPackage']['title']}\n"
+            f"  User: {links['user']['title']} (ID: {user_id})\n"
+            f"  Activity: {links['activity']['title']} (ID: {activity_id})\n"
+        ) in text, text
+        if "entity" in links:  # 16+: the same work package
+            assert links["entity"]["href"] == links["workPackage"]["href"]
+
+
+# --- results: real responses map into the published output schemas (ADR 0002) ----
+
+
+async def _output_schemas() -> dict:
+    """Each tool's output schema, as a client lists it."""
+    async with Client(server.create_server(client=object())) as client:
+        return {tool.name: tool.output_schema for tool in await client.list_tools()}
+
+
+@pytest.mark.parametrize("case", RESULT_CASES, ids=lambda case: case.name)
+async def test_recorded_responses_fit_the_published_schema(version, case):
+    """Every supported major must map into the frozen schema (#319): each tool
+    with structured output, run on recorded responses through its case in
+    the result table (tests/result_cases.py), returns a payload its listed
+    output schema accepts."""
+    bodies = {}
+    for method, fixture in case.responses.items():
+        bodies[method] = result_cases.load(version, fixture)
+        if bodies[method] is None:
+            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
+    _, payload = await result_cases.run_tool(
+        tools_by_name()[case.tool], bodies, case.arguments(bodies), fixed=case.fixed
+    )
+    schema = (await _output_schemas())[case.tool]
+    Draft202012Validator(schema).validate(payload)
+
+
+def test_a_real_news_entry_maps_every_field(version):
+    news = load(version, "news")["body"]
+    entry = news_mapping.news_entry(news)
+    assert entry.id == news["id"]
+    assert entry.title == news["title"]
+    assert entry.summary == news["summary"] == "Contract summary"
+    assert entry.description == news["description"]["raw"] == "Contract **body**"
+    project = news["_links"]["project"]
+    assert entry.project is not None
+    # A program or portfolio (17+) links as /api/v3/programs/N or
+    # /api/v3/portfolios/N, and a path prefix may come before /api/v3.
+    workspace = re.fullmatch(
+        r"(?:/[^/]+)*/api/v3/(?:projects|programs|portfolios)/(\d+)", project["href"]
+    )
+    assert workspace is not None, project["href"]
+    assert entry.project.id == int(workspace[1])
+    assert entry.project.name == project["title"]
+    assert entry.author is not None and entry.author.id is not None
+    assert entry.author.name == news["_links"]["author"]["title"]
+    assert entry.created_at == datetime.fromisoformat(news["createdAt"])
+
+
+def test_the_news_text_of_real_responses_states_every_fact(version):
+    """The text of a recorded entry and list gives what the JSON gives
+    (ADR 0006, #395): the IDs, labelled; the names; createdAt as
+    OpenProject sent it in the detail, its date in the list; the content;
+    and that the list is whole. It prints no link to OpenProject, whose API
+    paths the 1.x text printed (maintainers' decision of 2026-12-06 on #367).
+    The recorder publishes the news in a plain project; tests/test_news_tools.py
+    checks a program's and a portfolio's links, and a path prefix."""
+    news = load(version, "news")["body"]
+    links = news["_links"]
+    project_id = news_mapping.news_entry(news).project.id
+    author_id = news_mapping.news_entry(news).author.id
+    text = render(news_mapping.news_entry(news))
+    for line in (
+        f"📰 News Entry #{news['id']}\n\n# {news['title']}\n",
+        f"**Project**: {links['project']['title']} (ID: {project_id})\n",
+        f"**Author**: {links['author']['title']} (ID: {author_id})\n",
+        f"**Created**: {news['createdAt']}\n",
+        f"## Summary\n\n{news['summary']}\n",
+        f"## Description\n\n{news['description']['raw']}\n",
+    ):
+        assert line in text, (line, text)
+    assert "/api/v3" not in text, text
+    collection = normalize_collection(load(version, "news_collection")["body"])
+    elements = collection["_embedded"]["elements"]
+    assert elements, "the recorded project has a news entry"
+    assert collection["total"] == len(elements)
+    listed = render(news_mapping.news_list(collection, 0))
+    for element, item in zip(
+        elements, news_mapping.news_list(collection, 0).items, strict=True
+    ):
+        assert item.project is not None and item.author is not None
+        entry = (
+            f"**{element['title']}** (ID: {element['id']})\n"
+            f"   📁 Project: {element['_links']['project']['title']} "
+            f"(ID: {item.project.id})\n"
+            f"   👤 Author: {element['_links']['author']['title']} "
+            f"(ID: {item.author.id})\n"
+            f"   📅 Created: {element['createdAt'][:10]}\n"
+        )
+        assert entry in listed, (entry, listed)
+    noun = "news entry" if len(elements) == 1 else "news entries"
+    assert listed.endswith(
+        f"Showing 1-{len(elements)} of {len(elements)} {noun} total: the whole list\n"
+    )
+
+
+# --- Sprints (17.3+; 15 and 16 have no recordings and skip) ----------------
+
+SPRINT_STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
+# OpenProject's German titles (modules/backlogs/config/locales/crowdin/de.yml).
+GERMAN_SPRINT_STATUS = {
+    "in_planning": "In Planung",
+    "active": "Aktiv",
+    "completed": "Abgeschlossen",
+}
+
+
+def _in_german(sprint):
+    """The sprint as a German API user gets it: only the status title differs."""
+    sprint = json.loads(json.dumps(sprint))
+    status = sprint["_links"]["status"]
+    status["title"] = GERMAN_SPRINT_STATUS[
+        status["href"].removeprefix(SPRINT_STATUS_URN)
+    ]
+    return sprint
+
+
+def _recorded_sprints(version):
+    collection = load(version, "sprints_all_collection")["body"]
+    return [
+        load(version, "sprint")["body"],
+        load(version, "sprint_planned")["body"],
+        *collection["_embedded"]["elements"],
+    ]
+
+
+class _SprintsClient:
+    def __init__(self, version, sprint_list=(), work_packages=None):
+        self.core_version = load(version, "sprint")["coreVersion"]
+        self.sprint_list = list(sprint_list)
+        self.work_packages = work_packages
+
+    async def test_connection(self):
+        return {"coreVersion": self.core_version}
+
+    async def get_sprints(self, project_id=None, offset=1, page_size=25):
+        elements = self.sprint_list if offset == 1 else []
+        return normalize_collection(
+            {"_embedded": {"elements": elements}, "total": len(self.sprint_list)}
+        )
+
+    async def get_sprint(self, sprint_id):
+        return next(s for s in self.sprint_list if s["id"] == sprint_id)
+
+    async def get_work_packages(self, **kwargs):
+        return normalize_collection(json.loads(json.dumps(self.work_packages)))
+
+
+def test_sprint_status_is_read_from_the_urn(version):
+    """The recorded status links are the URN, in English and in German (#351)."""
+    for sprint in _recorded_sprints(version):
+        href = sprint["_links"]["status"]["href"]
+        assert href.startswith(SPRINT_STATUS_URN), href
+        value = href.removeprefix(SPRINT_STATUS_URN)
+        assert value in ("in_planning", "active", "completed")
+        assert sprints._sprint_status(sprint) == value
+        assert sprints._sprint_status(_in_german(sprint)) == value
+
+
+@pytest.mark.parametrize(
+    "status,shown",
+    [
+        ("active", "**Contract sprint** "),
+        ("in_planning", "**Contract sprint (planned)** "),
+    ],
+)
+async def test_list_sprints_filters_real_responses_in_german(
+    version, tool_text, status, shown
+):
+    """For a German API user the filter matched nothing (#351)."""
+    body = load(version, "sprints_all_collection")["body"]
+    german = [_in_german(s) for s in body["_embedded"]["elements"]]
+    client = _SprintsClient(version, german)
+    text = await tool_text("list_sprints", client, status=status)
+    assert "(1 shown)" in text, text
+    assert shown in text
+    assert f"  Status: {status}\n" in text
+    assert "❓" not in text
+    if status == "in_planning":
+        # The recorded sprint in planning has null dates (#357).
+        assert "Dates" not in text and "None" not in text, text
+
+    none = await tool_text("list_sprints", client, status="completed")
+    assert none == "No sprints found for all projects with status 'completed'."
+
+
+async def test_get_sprint_of_a_real_response_in_german(version, tool_text):
+    sprint = _in_german(load(version, "sprint")["body"])
+    client = _SprintsClient(version, [sprint])
+    text = await tool_text("get_sprint", client, sprint_id=sprint["id"])
+    assert f"🟢 **{sprint['name']}** (ID: {sprint['id']})\n  Status: active\n" in text
+
+
+async def test_get_sprint_in_planning_without_dates(version, tool_text):
+    """A recorded sprint in planning has null dates (#357)."""
+    sprint = load(version, "sprint_planned")["body"]
+    assert sprint["startDate"] is None and sprint["finishDate"] is None
+    client = _SprintsClient(version, [sprint])
+    text = await tool_text("get_sprint", client, sprint_id=sprint["id"])
+    assert f"📋 **{sprint['name']}** (ID: {sprint['id']})\n" in text, text
+    assert "Dates" not in text and "None" not in text, text
+
+
+async def test_sprint_work_packages_count_what_came_back(version, tool_text):
+    """A recorded page of one work package, with more on the server than the
+    requested page size, says "Showing first 1", not the page size (#351)."""
+    body = json.loads(
+        json.dumps(load(version, "sprint_work_packages_collection")["body"])
+    )
+    returned = len(body["_embedded"]["elements"])
+    assert returned == body["count"] >= 1
+    body["total"] = 60
+    client = _SprintsClient(version, work_packages=body)
+    text = await tool_text(
+        "list_sprint_work_packages", client, sprint_id=1, page_size=50
+    )
+    assert text.endswith(f"\n📄 Showing first {returned} of 60.\n"), text

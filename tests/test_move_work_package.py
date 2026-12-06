@@ -4,7 +4,6 @@ the readable OpenProject error messages it relies on. Network-free."""
 import json
 
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.tools import work_packages as wp
 
 
 class _RecordingClient(OpenProjectClient):
@@ -25,11 +24,12 @@ class _RecordingClient(OpenProjectClient):
         }
 
 
-async def test_project_id_is_sent_as_project_link(monkeypatch):
+async def test_project_id_is_sent_as_project_link(tool_text):
     client = _RecordingClient()
-    monkeypatch.setattr(wp, "get_client", lambda: client)
 
-    result = await wp.update_work_package.fn(work_package_id=7, project_id=98)
+    result = await tool_text(
+        "update_work_package", client, work_package_id=7, project_id=98
+    )
 
     method, endpoint, body = client.requests[-1]
     assert (method, endpoint) == ("PATCH", "/work_packages/7")
@@ -114,7 +114,7 @@ def test_non_json_body_is_passed_through():
     assert "Bad gateway" in msg
 
 
-async def test_read_only_retry_still_works_with_real_error_text(monkeypatch):
+async def test_read_only_retry_still_works_with_real_error_text(tool_text):
     """End to end: the real formatted 422 still triggers the percentage_done retry."""
     calls = []
 
@@ -128,10 +128,12 @@ async def test_read_only_retry_still_works_with_real_error_text(monkeypatch):
                 raise CLIENT._api_error(422, json.dumps(READ_ONLY))
             return {"id": wp_id, "subject": "S", "_embedded": {}}
 
-    monkeypatch.setattr(wp, "get_client", lambda: _Client())
-
-    result = await wp.update_work_package.fn(
-        work_package_id=1, status_id=2, percentage_done=50
+    result = await tool_text(
+        "update_work_package",
+        _Client(),
+        work_package_id=1,
+        status_id=2,
+        percentage_done=50,
     )
 
     assert "updated successfully" in result

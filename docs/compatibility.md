@@ -4,9 +4,9 @@
      client and the API specs recorded from each supported version. Do not
      edit by hand. -->
 
-**Supported OpenProject versions: 14–17**, the last four major
+**Supported OpenProject versions: 15–18**, the last four major
 versions (rolling; see [docs/versioning.md](versioning.md)).
-Every pull request that touches the server runs the integration tests against 14.6.3, 15.5.1, 16.6.10, 17.9.8.
+Every pull request that touches the server runs the integration tests against 15.5.1, 16.6.10, 17.9.10, 18.0.1.
 
 Each tool's minimum version below is derived from the code: the API endpoints
 its client methods can request (some only for certain arguments), checked
@@ -14,121 +14,153 @@ against the API spec recorded from every supported
 version, plus the minimum of any version-gated feature it needs (sprints: 17.3).
 "all" means every supported version. On an older server, a version-gated
 tool says it isn't available there instead of failing with a raw error.
+An endpoint marked "(17+; before: ...)" is requested from that version on,
+where the server offers it; older versions get the one it replaces.
 
 ## Connection and permissions
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `check_permissions` | all (14+) | `/api/v3/users/me` |  |
-| `test_connection` | all (14+) | `/api/v3`, `/api/v3/users/me` | The OpenProject version is shown only to admin API keys. |
+| `check_permissions` | all (15+) | `/api/v3/users/me` |  |
+| `test_connection` | all (15+) | `/api/v3`, `/api/v3/users/me` | The OpenProject version is shown only to admin API keys. |
 
 ## Projects
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `create_project` | all (14+) | `/api/v3/projects`, `/api/v3/projects/{id}` |  |
-| `delete_project` | all (14+) | `/api/v3/projects/{id}` |  |
-| `get_project` | all (14+) | `/api/v3/projects/{id}` |  |
-| `list_projects` | all (14+) | `/api/v3/projects` |  |
-| `update_project` | all (14+) | `/api/v3/projects/{id}` |  |
+| `create_project` | all (15+) | `/api/v3/projects`, `/api/v3/projects/{id}` |  |
+| `delete_project` | all (15+) | `/api/v3/projects/{id}` |  |
+| `get_project` | all (15+) | `/api/v3/projects/{id}` |  |
+| `list_projects` | all (15+) | `/api/v3/projects` |  |
+| `update_project` | all (15+) | `/api/v3/projects/{id}` |  |
 
 ## Work packages
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `add_work_package_comment` | all (14+) | `/api/v3/work_packages/{id}/activities` |  |
-| `create_work_package` | all (14+) | `/api/v3/work_packages`, `/api/v3/work_packages/form`, `/api/v3/work_packages/{id}` |  |
-| `delete_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
-| `get_work_package` | all (14+) | `/api/v3/work_packages/{id}` |  |
-| `get_work_package_allowed_values` | all (14+) | `/api/v3/projects/{id}/work_packages/form`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form` | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. |
-| `list_priorities` | all (14+) | `/api/v3/priorities` |  |
-| `list_statuses` | all (14+) | `/api/v3/statuses` |  |
-| `list_types` | all (14+) | `/api/v3/projects/{id}/types`, `/api/v3/types` |  |
-| `list_work_package_activities` | all (14+) | `/api/v3/work_packages/{id}/activities` |  |
-| `list_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `search_work_packages` | all (14+) | `/api/v3/projects/{id}/work_packages`, `/api/v3/work_packages` |  |
-| `update_work_package` | all (14+) | `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode, and in OpenProject 14.0–14.5; it is then skipped (see the README). |
+| `add_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` | `internal=true` needs OpenProject 16.1+: older versions would post the comment publicly, so it fails as unavailable there when op-mcp can read the server's version (admin keys) or API spec; otherwise the comment is posted and the answer warns that it is public. From then on OpenProject refuses it without its Enterprise plan or the permission to add internal comments in the project, and from 17.1 on where the project has internal comments switched off. |
+| `create_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/form`, `/api/v3/work_packages/{id}` |  |
+| `delete_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
+| `get_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
+| `get_work_package_allowed_values` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/form`, `/api/v3/workspaces/{id}/work_packages/form` (17+; before: `/api/v3/projects/{id}/work_packages/form`) | Also follows the allowed-values links in the form (e.g. `available_assignees`); the server only links what it offers. |
+| `list_priorities` | all (15+) | `/api/v3/priorities` |  |
+| `list_statuses` | all (15+) | `/api/v3/statuses` |  |
+| `list_types` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`) |  |
+| `list_work_package_activities` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` |  |
+| `list_work_packages` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/{id}`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
+| `search_work_packages` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
+| `update_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode; it is then skipped (see the README). |
 
 ## Work package hierarchy
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `list_work_package_children` | all (14+) | `/api/v3/work_packages` |  |
+| `list_work_package_children` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/{id}` |  |
 
 ## Relations
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `create_work_package_relation` | all (14+) | `/api/v3/relations`, `/api/v3/work_packages/{id}/relations` |  |
-| `delete_work_package_relation` | all (14+) | `/api/v3/relations/{id}` |  |
-| `get_work_package_relation` | all (14+) | `/api/v3/relations/{id}` |  |
-| `list_work_package_relations` | all (14+) | `/api/v3/relations` |  |
-| `update_work_package_relation` | all (14+) | `/api/v3/relations/{id}` |  |
+| `create_work_package_relation` | all (15+) | `/api/v3`, `/api/v3/relations`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/relations` |  |
+| `delete_work_package_relation` | all (15+) | `/api/v3/relations/{id}` |  |
+| `get_work_package_relation` | all (15+) | `/api/v3/relations/{id}` |  |
+| `list_work_package_relations` | all (15+) | `/api/v3`, `/api/v3/relations`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
+| `update_work_package_relation` | all (15+) | `/api/v3/relations/{id}` |  |
 
 ## Time tracking
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `create_time_entry` | all (14+) | `/api/v3/time_entries` |  |
-| `delete_time_entry` | all (14+) | `/api/v3/time_entries/{id}` |  |
-| `list_time_entries` | all (14+) | `/api/v3/time_entries` | The work package filter differs (OpenProject 14–15 vs. 16+); openproject_mcp/compat.py picks the right one. |
-| `list_time_entry_activities` | all (14+) | `/api/v3/time_entries/form` |  |
-| `update_time_entry` | all (14+) | `/api/v3/time_entries/{id}` |  |
+| `create_time_entry` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/time_entries`, `/api/v3/work_packages/{id}` |  |
+| `delete_time_entry` | all (15+) | `/api/v3/time_entries/{id}` |  |
+| `list_time_entries` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/time_entries`, `/api/v3/work_packages/{id}` | The work package filter differs (OpenProject 15 vs. 16+); openproject_mcp/compat.py picks the right one. |
+| `list_time_entry_activities` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/time_entries/form`, `/api/v3/work_packages/{id}` |  |
+| `update_time_entry` | all (15+) | `/api/v3/time_entries/{id}` |  |
 
 ## Users and roles
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `get_role` | all (14+) | `/api/v3/roles`, `/api/v3/roles/{id}` |  |
-| `get_user` | all (14+) | `/api/v3/users/{id}` |  |
-| `list_roles` | all (14+) | `/api/v3/roles` |  |
-| `list_users` | all (14+) | `/api/v3/users` |  |
+| `get_role` | all (15+) | `/api/v3/roles`, `/api/v3/roles/{id}` |  |
+| `get_user` | all (15+) | `/api/v3/users/{id}` |  |
+| `list_roles` | all (15+) | `/api/v3/roles` |  |
+| `list_users` | all (15+) | `/api/v3/users` |  |
 
 ## Memberships
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `create_membership` | all (14+) | `/api/v3/memberships` |  |
-| `delete_membership` | all (14+) | `/api/v3/memberships/{id}` |  |
-| `get_membership` | all (14+) | `/api/v3/memberships/{id}` |  |
-| `list_memberships` | all (14+) | `/api/v3/memberships` |  |
-| `update_membership` | all (14+) | `/api/v3/memberships/{id}` |  |
+| `create_membership` | all (15+) | `/api/v3/memberships` |  |
+| `delete_membership` | all (15+) | `/api/v3/memberships/{id}` |  |
+| `get_membership` | all (15+) | `/api/v3/memberships/{id}` |  |
+| `list_memberships` | all (15+) | `/api/v3/memberships` |  |
+| `update_membership` | all (15+) | `/api/v3/memberships/{id}` |  |
 
 ## Versions
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `create_version` | all (14+) | `/api/v3/versions` |  |
-| `list_versions` | all (14+) | `/api/v3/projects/{id}/versions`, `/api/v3/versions` |  |
+| `create_version` | all (15+) | `/api/v3/versions` |  |
+| `list_versions` | all (15+) | `/api/v3/spec.json`, `/api/v3/versions`, `/api/v3/workspaces/{id}/versions` (17+; before: `/api/v3/projects/{id}/versions`) |  |
 
 ## News
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `create_news` | all (14+) | `/api/v3/news` |  |
-| `delete_news` | all (14+) | `/api/v3/news/{id}` |  |
-| `get_news` | all (14+) | `/api/v3/news/{id}` |  |
-| `list_news` | all (14+) | `/api/v3/news` |  |
-| `update_news` | all (14+) | `/api/v3/news/{id}` |  |
+| `create_news` | all (15+) | `/api/v3/news` |  |
+| `delete_news` | all (15+) | `/api/v3/news/{id}` |  |
+| `get_news` | all (15+) | `/api/v3/news/{id}` |  |
+| `list_news` | all (15+) | `/api/v3/news` |  |
+| `update_news` | all (15+) | `/api/v3/news/{id}` |  |
 
 ## Attachments
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `delete_attachment` | all (14+) | `/api/v3/attachments/{id}` |  |
-| `download_attachment` | all (14+) | `/api/v3/attachments/{id}`, `/api/v3/attachments/{id}/content` | Follows a redirect to external storage when the server sends one. |
-| `get_attachment` | all (14+) | `/api/v3/attachments/{id}` |  |
-| `list_attachments` | all (14+) | `/api/v3/work_packages/{id}/attachments` |  |
-| `upload_attachment` | all (14+) | `/api/v3/work_packages/{id}/attachments` |  |
+| `delete_attachment` | all (15+) | `/api/v3/attachments/{id}` |  |
+| `download_attachment` | all (15+) | `/api/v3/attachments/{id}`, `/api/v3/attachments/{id}/content` | Follows a redirect to external storage when the server sends one. |
+| `get_attachment` | all (15+) | `/api/v3/attachments/{id}` |  |
+| `list_attachments` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
+| `upload_attachment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/attachments` |  |
 
 ## Sprints and backlog (OpenProject 17.3+)
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
 | `get_sprint` | **17.3+** | `/api/v3`, `/api/v3/spec.json`, `/api/v3/sprints/{id}` | Needs the Backlogs module in the project. |
-| `list_backlog_work_packages` | **17.3+** | `/api/v3`, `/api/v3/projects/{id}/work_packages`, `/api/v3/spec.json`, `/api/v3/work_packages` | Needs the Backlogs module in the project. |
-| `list_sprint_work_packages` | **17.3+** | `/api/v3`, `/api/v3/projects/{id}/work_packages`, `/api/v3/spec.json`, `/api/v3/work_packages` | Needs the Backlogs module in the project. |
+| `list_backlog_work_packages` | **17.3+** | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) | Needs the Backlogs module in the project. |
+| `list_sprint_work_packages` | **17.3+** | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) | Needs the Backlogs module in the project. |
 | `list_sprints` | **17.3+** | `/api/v3`, `/api/v3/projects/{id}/sprints`, `/api/v3/spec.json`, `/api/v3/sprints` | Needs the Backlogs module in the project. |
+
+## Project-based work package IDs
+
+From OpenProject 17.4 on, a work package can also be named by a
+project-based ID such as `PROJ-42`, wherever a tool takes a work package
+ID. Administrators can switch an instance to them from 17.5 on; finding a
+work package by one, or by an alias an older project identifier left,
+doesn't depend on that setting. op-mcp reads the work package once to get
+its numeric ID, and sends numeric IDs on (OpenProject doesn't accept the
+other form in filters or links). On an older server, such an ID fails as
+unavailable; numeric IDs work on every supported version.
+
+| Tool | Parameters |
+|---|---|
+| `add_work_package_comment` | `work_package_id` |
+| `create_time_entry` | `work_package_id` |
+| `create_work_package` | `parent_id` |
+| `create_work_package_relation` | `from_id`, `to_id` |
+| `delete_work_package` | `work_package_id` |
+| `get_work_package` | `work_package_id` |
+| `get_work_package_allowed_values` | `work_package_id` |
+| `list_attachments` | `work_package_id` |
+| `list_time_entries` | `work_package_id` |
+| `list_time_entry_activities` | `work_package_id` |
+| `list_work_package_activities` | `work_package_id` |
+| `list_work_package_children` | `work_package_id` |
+| `list_work_package_relations` | `work_package_id` |
+| `list_work_packages` | `parent_id` |
+| `update_work_package` | `parent_id`, `work_package_id` |
+| `upload_attachment` | `work_package_id` |
 
 ## Not covered
 

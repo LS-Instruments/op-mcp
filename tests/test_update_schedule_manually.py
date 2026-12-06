@@ -7,7 +7,6 @@ layer, so they are network-free.
 """
 
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.tools import work_packages as wp
 
 
 class _CaptureClient:
@@ -22,12 +21,15 @@ class _CaptureClient:
         return {"id": wp_id, "subject": "S", "_embedded": {}}
 
 
-async def test_tool_passes_schedule_manually(monkeypatch):
+async def test_tool_passes_schedule_manually(tool_text):
     fake = _CaptureClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.update_work_package.fn(
-        work_package_id=1, due_date="2026-08-21", schedule_manually=True
+    result = await tool_text(
+        "update_work_package",
+        fake,
+        work_package_id=1,
+        due_date="2026-08-21",
+        schedule_manually=True,
     )
 
     assert "updated successfully" in result.lower()
@@ -35,11 +37,10 @@ async def test_tool_passes_schedule_manually(monkeypatch):
     assert fake.calls[0]["dueDate"] == "2026-08-21"
 
 
-async def test_tool_omits_schedule_manually_when_not_set(monkeypatch):
+async def test_tool_omits_schedule_manually_when_not_set(tool_text):
     fake = _CaptureClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    await wp.update_work_package.fn(work_package_id=1, status_id=2)
+    await tool_text("update_work_package", fake, work_package_id=1, status_id=2)
 
     assert "schedule_manually" not in fake.calls[0]
 

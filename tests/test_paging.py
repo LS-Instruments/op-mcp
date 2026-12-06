@@ -7,8 +7,7 @@ OpenProject's ``offset`` is a 1-based page number; the tools' ``offset`` is a
 
 import pytest
 
-from openproject_mcp.tools import hierarchy, news, sprints
-from openproject_mcp.tools import work_packages as wp
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.utils.paging import (
     fetch_matching_window,
     fetch_window,
@@ -78,7 +77,7 @@ async def test_offset_past_the_end_is_empty():
 
 @pytest.mark.parametrize("offset,size", [(-1, 20), (0, 0)])
 async def test_invalid_arguments_raise(offset, size):
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidArgument):
         await fetch_window(_pager(), offset=offset, page_size=size)
 
 
@@ -100,7 +99,13 @@ class _WpClient:
         self.offsets = []
 
     async def get_work_packages(
-        self, project_id=None, filters=None, offset=None, page_size=None, sort_by=None
+        self,
+        project_id=None,
+        filters=None,
+        offset=None,
+        page_size=None,
+        sort_by=None,
+        scope="projects",
     ):
         self.offsets.append(offset)
         start = (offset - 1) * page_size
@@ -134,28 +139,25 @@ class _WpClient:
         }
 
 
-async def test_list_work_packages_second_page(monkeypatch):
+async def test_list_work_packages_second_page(tool_text):
     fake = _WpClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.list_work_packages.fn(offset=20, page_size=20)
+    result = await tool_text("list_work_packages", fake, offset=20, page_size=20)
 
     assert fake.offsets == [2]  # page 2, not page 20
     assert "Showing 21-40 of 45 total" in result
     assert "`offset=40`" in result
 
 
-async def test_search_and_children_and_news_and_sprints_use_page_numbers(monkeypatch):
+async def test_search_and_children_and_news_and_sprints_use_page_numbers(tool_text):
     fake = _WpClient()
-    for module in (wp, hierarchy, news, sprints):
-        monkeypatch.setattr(module, "get_client", lambda: fake)
 
-    await wp.search_work_packages.fn(query="x", offset=40, page_size=20)
-    await hierarchy.list_work_package_children.fn(
-        work_package_id=1, offset=20, page_size=20
+    await tool_text("search_work_packages", fake, query="x", offset=40, page_size=20)
+    await tool_text(
+        "list_work_package_children", fake, work_package_id=1, offset=20, page_size=20
     )
-    await news.list_news.fn(offset=40, page_size=20)
-    await sprints.list_sprints.fn(offset=20, page_size=20)
+    await tool_text("list_news", fake, offset=40, page_size=20)
+    await tool_text("list_sprints", fake, offset=20, page_size=20)
 
     assert fake.offsets == [3, 2, 3, 2]
 
@@ -257,5 +259,5 @@ async def test_matching_window_without_total_or_elements():
 
 @pytest.mark.parametrize("offset, size", [(-1, 10), (0, 0)])
 async def test_matching_window_invalid_arguments_raise(offset, size):
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidArgument):
         await fetch_matching_window(_pager(), _is_even, offset, size)

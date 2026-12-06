@@ -1,0 +1,78 @@
+name: Changes
+
+# Does this pull request touch the files a workflow is about? (#272)
+#
+# The audit, integration, newest-dependencies, clean-install and release
+# workflows run on every pull request, so that their result jobs can be
+# required checks in the ruleset on main: a workflow filtered by
+# `on.pull_request.paths` never starts on other pull requests, and a required
+# check that never reports blocks the merge. Each calls this workflow first,
+# skips its real jobs when nothing it is about changed (a skipped job counts
+# as passing), and ends in a result job that fails if any of its jobs failed
+# or was cancelled. CI does the same for one job, the Claude Desktop
+# extension (#203): "Claude Desktop extension result" is its required check.
+#
+# Anything but a pull request (a schedule, a manual run, a release calling
+# the audit) always runs. The release workflow calls this one on pull
+# requests only, so its publishing runs don't depend on it.
+
+on:
+  workflow_call:
+    inputs:
+      patterns:
+        description: Extended regular expressions, one per line, matched against each changed path
+        required: true
+        type: string
+    outputs:
+      run:
+        description: '"true" if the workflow should run'
+        value: ${{ jobs.match.outputs.run }}
+
+permissions:
+  contents: read
+
+jobs:
+  match:
+    name: Match
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read  # the list of changed files
+    outputs:
+      run: ${{ steps.match.outputs.run }}
+    steps:
+      - name: Changed files against the patterns
+        id: match
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          PATTERNS: ${{ inputs.patterns }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "Not a pull request ($EVENT): run."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A renamed file counts under its old path too.
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          # The API lists at most 3000 files: if it left some out, run rather
+          # than skip on an incomplete list.
+          changed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .changed_files)
+          listed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' | wc -l)
+          if [ "$listed" -lt "$changed" ]; then
+            echo "Run: the API listed $listed of the $changed changed files."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          patterns=$(printf '%s\n' "$PATTERNS" | sed '/^[[:space:]]*$/d')
+          matched=$(grep -E -f <(printf '%s\n' "$patterns") <<<"$files" || true)
+          if [ -n "$matched" ]; then
+            echo "Run: this pull request changes"
+            while IFS= read -r path; do echo "  $path"; done <<<"$matched"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skip: nothing this workflow is about changed."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi

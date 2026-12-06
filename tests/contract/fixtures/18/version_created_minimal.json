@@ -1,0 +1,130 @@
+{
+ "body": {
+  "_embedded": {
+   "definingProject": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "favor": {
+      "href": "/api/v3/workspaces/3/favorite",
+      "method": "post"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-a407d499"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T13:46:28.656Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 3,
+    "identifier": "contract-a407d499",
+    "name": "contract-a407d499",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T13:46:28.859Z"
+   }
+  },
+  "_links": {
+   "availableInProjects": {
+    "href": "/api/v3/versions/5/workspaces"
+   },
+   "definingProject": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-a407d499"
+   },
+   "delete": {
+    "href": "/api/v3/versions/5",
+    "method": "delete"
+   },
+   "schema": {
+    "href": "/api/v3/versions/schema"
+   },
+   "self": {
+    "href": "/api/v3/versions/5",
+    "title": "Contract minimal"
+   },
+   "update": {
+    "href": "/api/v3/versions/5/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/versions/5",
+    "method": "patch"
+   }
+  },
+  "_type": "Version",
+  "createdAt": "2026-12-06T13:47:00.060Z",
+  "description": {
+   "format": "plain",
+   "html": "",
+   "raw": ""
+  },
+  "endDate": null,
+  "id": 5,
+  "name": "Contract minimal",
+  "sharing": "none",
+  "startDate": null,
+  "status": "open",
+  "updatedAt": "2026-12-06T13:47:00.060Z"
+ },
+ "coreVersion": "18.0.1",
+ "status": 201
+}

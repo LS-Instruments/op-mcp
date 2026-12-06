@@ -64,14 +64,15 @@ class _ToolClient:
 
 @pytest.mark.parametrize("tool", [wp.create_work_package, wp.update_work_package])
 def test_tools_take_optional_custom_fields(tool):
-    param = inspect.signature(tool.fn).parameters["custom_fields"]
+    param = inspect.signature(tool).parameters["custom_fields"]
     assert param.default is None
 
 
-async def test_create_tool_forwards_custom_fields(monkeypatch):
+async def test_create_tool_forwards_custom_fields(tool_text):
     fake = _ToolClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
-    result = await wp.create_work_package.fn(
+    result = await tool_text(
+        "create_work_package",
+        fake,
         project_id=1,
         subject="x",
         type_id=1,
@@ -87,11 +88,13 @@ async def test_create_tool_forwards_custom_fields(monkeypatch):
     }
 
 
-async def test_update_tool_forwards_custom_fields(monkeypatch):
+async def test_update_tool_forwards_custom_fields(tool_text):
     fake = _ToolClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
-    result = await wp.update_work_package.fn(
-        work_package_id=7, custom_fields={LIST_CF: LIST_HREF}
+    result = await tool_text(
+        "update_work_package",
+        fake,
+        work_package_id=7,
+        custom_fields={LIST_CF: LIST_HREF},
     )
     assert "updated successfully" in result
     assert fake.updated == {LIST_CF: LIST_HREF}

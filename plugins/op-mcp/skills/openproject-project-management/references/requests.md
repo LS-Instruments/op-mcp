@@ -1,6 +1,7 @@
 # Example requests
 
-Requests a project manager types, with the tools that answer them. Names in
+Requests a project manager types, with the op-mcp tools that answer them
+(for OpenProject's own MCP server, see "Which server" in SKILL.md). Names in
 angle brackets are placeholders. Every write below follows the two hard rules
 in SKILL.md: propose a change set first, verify after.
 
@@ -90,8 +91,8 @@ in SKILL.md: propose a change set first, verify after.
 - "Summarise `<project>`: how many work packages are open, in progress, closed
   and overdue."
   One `list_work_packages(project_id, status_ids, page_size=1)` call per
-  status, plus one with `overdue_only`. The pagination footer gives the total; no footer
-  means 0 or 1.
+  status, plus one with `overdue_only`. Each result gives the total number
+  of matching work packages, not only the one it lists.
 - "The 5 highest-priority open work packages in `<project>`."
   `list_work_packages(project_id, sort_by="-priority", page_size=5)`.
 - "Everything assigned to me in every project, due in the next 3 days,
@@ -106,9 +107,8 @@ in SKILL.md: propose a change set first, verify after.
   `list_memberships(project_id)`, then `list_work_packages(project_id,
   assignee_id, page_size=1)` per member.
 - "Hours logged on `<project>` this month, and by `<person>`."
-  `list_time_entries` has no project filter, and its entries name the work
-  package by subject only. So list the project's work packages
-  (`list_work_packages(project_id, active_only=false)`), then call
+  `list_time_entries` has no project filter. So list the project's work
+  packages (`list_work_packages(project_id, active_only=false)`), then call
   `list_time_entries(work_package_id, from_date, to_date)` for each, adding
   `user_id` for one person.
 - "Log my time for today: #`<a>` 3 h development, #`<b>` 2 h testing."

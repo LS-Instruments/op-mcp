@@ -8,11 +8,22 @@
   only the keys a skill zip may carry.
 - The marketplace and plugin manifests are valid JSON and every path in them
   exists. CI also runs ``claude plugin validate --strict`` (ci.yml).
+- The example overlay skills in docs/examples/skills/ (#187) pass the same
+  checks, defer to the general skill by its current name, and name only
+  reserved example hosts (RFC 2606) and public services such as claude.ai: in
+  URLs, as bare hostnames and in email addresses. People's names and IDs are
+  beyond a pattern; review catches those. The examples stay out of the
+  plugin, which would install them for every user (docs/skill-overlays.md).
+- The recipe tests (tests/test_integration_skill_recipes.py, #191) stay in
+  step with the skill: every section a recipe names exists, and names every
+  tool the recipe calls.
 """
 
+import ast
 import asyncio
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -24,6 +35,21 @@ MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 PLUGINS = ROOT / "plugins"
 SKILLS = sorted(PLUGINS.glob("*/skills/*/SKILL.md"))
 SKILL_TEXTS = sorted(PLUGINS.glob("*/skills/**/*.md"))
+# Example overlays: an organisation's conventions on top of the general skill.
+EXAMPLES = ROOT / "docs" / "examples" / "skills"
+EXAMPLE_SKILLS = sorted(EXAMPLES.glob("*/SKILL.md"))
+EXAMPLE_TEXTS = sorted(EXAMPLES.glob("**/*.md"))
+GENERAL_SKILL = PLUGINS / "op-mcp" / "skills" / "openproject-project-management"
+# A hostname, with or without a scheme, or the domain of an email address.
+HOST = re.compile(
+    r"(?<![\w/.-])(?:https?://|\w+@)?((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b"
+)
+# Dotted words that are file names, not hosts.
+FILE_SUFFIXES = (".md", ".py", ".json", ".yml", ".yaml", ".toml", ".txt", ".zip")
+EXAMPLE_DOMAINS = ("example.com", "example.net", "example.org")
+EXAMPLE_TLDS = ("example", "test", "invalid")
+# Public services an overlay may name; never an organisation's own.
+PUBLIC_HOSTS = ("claude.ai",)
 
 # The keys a skill uploaded to claude.ai may have in its frontmatter.
 ALLOWED_KEYS = {
@@ -64,12 +90,20 @@ def test_there_is_a_skill():
     assert SKILLS, "no plugins/*/skills/*/SKILL.md"
 
 
-@pytest.mark.parametrize("text", SKILL_TEXTS, ids=_rel)
+def test_the_general_skill_keeps_its_name():
+    """Renaming the skill is breaking (docs/versioning.md, "The plugin and
+    the skill"; #404): overlays name it. A rename edits this test in a
+    `feat!:` change."""
+    frontmatter, _ = _split(GENERAL_SKILL / "SKILL.md")
+    assert frontmatter["name"] == "openproject-project-management"
+
+
+@pytest.mark.parametrize("text", SKILL_TEXTS + EXAMPLE_TEXTS, ids=_rel)
 def test_skill_names_only_registered_tools_and_parameters(text, registered):
     assert stale_lines(text.read_text(encoding="utf-8"), registered, _rel(text)) == []
 
 
-@pytest.mark.parametrize("skill", SKILLS, ids=_rel)
+@pytest.mark.parametrize("skill", SKILLS + EXAMPLE_SKILLS, ids=_rel)
 def test_skill_frontmatter(skill):
     frontmatter, body = _split(skill)
     assert set(frontmatter) <= ALLOWED_KEYS, set(frontmatter) - ALLOWED_KEYS
@@ -101,6 +135,65 @@ def test_skill_frontmatter(skill):
     )
 
     assert len(body.splitlines()) < MAX_BODY_LINES
+
+
+def test_there_is_an_example_overlay():
+    assert EXAMPLE_SKILLS, "no docs/examples/skills/*/SKILL.md"
+
+
+@pytest.mark.parametrize("skill", EXAMPLE_SKILLS, ids=_rel)
+def test_example_overlay_defers_to_the_general_skill(skill):
+    general, _ = _split(GENERAL_SKILL / "SKILL.md")
+    plugin = json.loads(
+        (GENERAL_SKILL.parent.parent / ".claude-plugin" / "plugin.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    frontmatter, body = _split(skill)
+    assert frontmatter["name"] not in {s.parent.name for s in SKILLS}, (
+        "an overlay needs a name of its own"
+    )
+    # It loads alongside the general skill and points to it, under the name
+    # claude.ai uses and the one the plugin gives it in Claude Code.
+    assert general["name"] in str(frontmatter["description"])
+    assert f"{plugin['name']}:{general['name']}" in body
+
+
+def _is_example_host(host: str) -> bool:
+    if host in PUBLIC_HOSTS:
+        return True
+    return host.rsplit(".", 1)[-1] in EXAMPLE_TLDS or any(
+        host == domain or host.endswith("." + domain) for domain in EXAMPLE_DOMAINS
+    )
+
+
+def _hosts(text: str) -> list[str]:
+    return [
+        host
+        for host in (h.lower() for h in HOST.findall(text))
+        if not host.endswith(FILE_SUFFIXES)
+    ]
+
+
+def test_the_host_check_sees_bare_hosts_and_addresses():
+    text = (
+        "See https://op.someorg.ch, openproject.someorg.internal or pm@someorg.ch;"
+        " SKILL.md and plugin.json are files; https://openproject.example.com."
+    )
+    hosts = _hosts(text)
+    assert hosts == [
+        "op.someorg.ch",
+        "openproject.someorg.internal",
+        "someorg.ch",
+        "openproject.example.com",
+    ]
+    assert [h for h in hosts if _is_example_host(h)] == ["openproject.example.com"]
+
+
+@pytest.mark.parametrize("text", EXAMPLE_TEXTS, ids=_rel)
+def test_example_overlay_names_only_example_hosts(text):
+    hosts = _hosts(text.read_text(encoding="utf-8"))
+    assert all(_is_example_host(h) for h in hosts), hosts
 
 
 def test_the_marketplace_lists_existing_plugins():
@@ -139,3 +232,195 @@ def test_plugin_paths_and_settings_exist(manifest):
         assert setting.get("type") and setting.get("description"), key
     for skill in (plugin / "skills").glob("*/"):
         assert (skill / "SKILL.md").is_file(), f"{_rel(skill)} has no SKILL.md"
+
+
+# --- the recipe tests and the skill (#191) ------------------------------------
+
+RECIPES = ROOT / "tests" / "test_integration_skill_recipes.py"
+PM_SKILL = PLUGINS / "op-mcp" / "skills" / "openproject-project-management"
+
+
+# A recipe names a section by a "## " heading: a document's title (#) holds the
+# whole file, and a deeper one belongs to a section it would hide.
+SECTION_LEVEL = 2
+# Implied tools: tool -> (the sections that ask for the step, where).
+Implied = dict[str, tuple[tuple[str, ...], str]]
+
+
+def _skill_sections() -> dict[str, list[tuple[int, str]]]:
+    """Heading -> its level and the text under it, to the next heading of the
+    same or a higher level, from the skill's SKILL.md and references (fenced
+    code blocks are not headings). A heading found twice has two texts."""
+    sections: dict[str, list[tuple[int, str]]] = {}
+    for path in sorted(PM_SKILL.rglob("*.md")):
+        headings: list[tuple[int, int, str]] = []
+        lines = path.read_text(encoding="utf-8").splitlines()
+        fenced = False
+        for number, line in enumerate(lines):
+            if line.startswith("```"):
+                fenced = not fenced
+            elif not fenced and (match := re.match(r"(#{1,6}) (.+)$", line)):
+                headings.append((number, len(match.group(1)), match.group(2).strip()))
+        for index, (start, level, title) in enumerate(headings):
+            end = next(
+                (n for n, lvl, _ in headings[index + 1 :] if lvl <= level), len(lines)
+            )
+            sections.setdefault(title, []).append(
+                (level, "\n".join(lines[start + 1 : end]))
+            )
+    return sections
+
+
+@dataclass
+class _Recipe:
+    name: str
+    sections: tuple[str, ...]
+    tools: set[str]
+    docstring: str
+
+    @property
+    def headings(self) -> set[str]:
+        return {reference.partition(" > ")[0] for reference in self.sections}
+
+
+def _recipes() -> tuple[list[_Recipe], Implied]:
+    """The module-level functions of the recipe tests that name skill sections
+    or call ``agent``, and the module's IMPLIED_TOOLS."""
+    tree = ast.parse(RECIPES.read_text(encoding="utf-8"))
+    implied: Implied = {}
+    recipes = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "IMPLIED_TOOLS" for t in node.targets
+        ):
+            implied = ast.literal_eval(node.value)
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        sections: tuple[str, ...] = ()
+        for decorator in node.decorator_list:
+            if (
+                isinstance(decorator, ast.Call)
+                and isinstance(decorator.func, ast.Name)
+                and decorator.func.id == "skill_section"
+            ):
+                sections = tuple(ast.literal_eval(arg) for arg in decorator.args)
+        tools = {
+            call.args[0].value
+            for call in ast.walk(node)
+            if isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "agent"
+            and call.args
+            and isinstance(call.args[0], ast.Constant)
+        }
+        if sections or tools or node.name.startswith("test_"):
+            recipes.append(
+                _Recipe(node.name, sections, tools, ast.get_docstring(node) or "")
+            )
+    return recipes, implied
+
+
+def _item_text(reference: str, item: str, text: str) -> str:
+    """The bullet ("- **Item**: ...", with its indented lines) or the
+    paragraph ("**Item** ...") that a bold item heads."""
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        bullet = line.startswith(f"- **{item}**")
+        if bullet or line.startswith(f"**{item}**"):
+            block = [line]
+            for following in lines[index + 1 :]:
+                if not following.strip() or (bullet and not following.startswith(" ")):
+                    break
+                block.append(following)
+            return "\n".join(block)
+    raise AssertionError(
+        f"{reference!r}: no bullet or paragraph starts with **{item}**"
+    )
+
+
+def _section_text(reference: str, sections: dict[str, list[tuple[int, str]]]) -> str:
+    """The text of "Heading", or of "Heading > Item": the bullet or
+    paragraph a bold item heads in it."""
+    heading, _, item = reference.partition(" > ")
+    found = sections.get(heading, [])
+    assert len(found) == 1, (
+        f"{reference!r}: {len(found)} skill sections called {heading!r}"
+    )
+    level, text = found[0]
+    assert level == SECTION_LEVEL, (
+        f"{reference!r}: {heading!r} is a level-{level} heading, not a section "
+        f"({'#' * SECTION_LEVEL} {heading})"
+    )
+    return _item_text(reference, item, text) if item else text
+
+
+def _names(tool: str, text: str) -> bool:
+    return re.search(rf"(?<![\w]){re.escape(tool)}(?![\w])", text) is not None
+
+
+def test_there_are_recipe_tests():
+    recipes, _ = _recipes()
+    assert sum(r.name.startswith("test_") for r in recipes) >= 5
+
+
+def test_each_recipe_names_existing_skill_sections():
+    sections = _skill_sections()
+    recipes, _ = _recipes()
+    for recipe in recipes:
+        assert recipe.sections, f"{recipe.name} names no skill section (skill_section)"
+        for reference in recipe.sections:
+            _section_text(reference, sections)
+        if recipe.name.startswith("test_"):
+            docstring = " ".join(recipe.docstring.split())
+            for heading in recipe.headings:
+                assert f'"{heading}"' in docstring, (
+                    f"{recipe.name}'s docstring doesn't name the section \"{heading}\""
+                )
+
+
+def test_each_recipe_calls_only_tools_its_sections_name():
+    """A tool a recipe calls is named in one of its sections (for "Heading >
+    Item", in that item), or listed in IMPLIED_TOOLS for one of its
+    sections: a step the skill asks for without naming the tool."""
+    sections = _skill_sections()
+    recipes, implied = _recipes()
+    for recipe in recipes:
+        text = "\n".join(_section_text(ref, sections) for ref in recipe.sections)
+        for tool in sorted(recipe.tools):
+            asked = set(implied.get(tool, ((), ""))[0])
+            assert _names(tool, text) or asked & recipe.headings, (
+                f"{recipe.name} calls {tool}, which its sections "
+                f"{list(recipe.sections)} don't name"
+            )
+
+
+def test_delete_a_work_package_names_the_relation_step():
+    """#385: OpenProject before 16 fails deleting an item that follows
+    another one that also goes (OpenProject bug 63831), so "Delete > A work
+    package" says to delete that relation first. The delete recipe gets
+    delete_work_package_relation through "Change work" in IMPLIED_TOOLS, so
+    the check above wouldn't notice the step going."""
+    text = _section_text("Delete > A work package", _skill_sections())
+    assert _names("delete_work_package_relation", text), (
+        '"Delete > A work package" no longer says to delete a relation between '
+        "two items that both go before the delete (#385)"
+    )
+
+
+def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
+    """Each IMPLIED_TOOLS entry is a real tool, its sections exist and don't
+    name it, and a recipe that lists one of them calls it: once the skill
+    names the tool, or no recipe needs the entry, it goes."""
+    sections = _skill_sections()
+    recipes, implied = _recipes()
+    for tool, (asked, where) in implied.items():
+        assert tool in registered.params, tool
+        assert asked and where, tool
+        for heading in asked:
+            assert not _names(tool, _section_text(heading, sections)), (
+                f"the skill's {heading!r} names {tool}: remove it from IMPLIED_TOOLS"
+            )
+        assert any(tool in r.tools and set(asked) & r.headings for r in recipes), (
+            f"no recipe that names {list(asked)} calls {tool}: "
+            "remove it from IMPLIED_TOOLS"
+        )

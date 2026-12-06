@@ -4,11 +4,12 @@ import re
 from pathlib import Path
 
 import pytest
+from aioresponses import aioresponses
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
-from openproject_mcp.client import OpenProjectAPIError
-from openproject_mcp.tools import connection, sprints
+from openproject_mcp.api.errors import TransportError
+from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
 
 
 class _Root:
@@ -47,10 +48,10 @@ def test_parse_version(text, expected):
 @pytest.mark.parametrize(
     "version,fragment",
     [
-        ("13.4.1", "older than the supported"),
-        ("14.0.0", None),
-        ("17.9.8", None),
-        ("18.0.0", "newer than the tested"),
+        ("14.6.3", "older than the supported"),
+        ("15.0.0", None),
+        ("18.0.1", None),
+        ("19.0.0", "newer than the tested"),
         (None, None),
     ],
 )
@@ -95,16 +96,16 @@ async def test_require_goes_ahead_when_version_unknown(client):
     await compat.require(client, "sprints")
 
 
-async def test_sprint_tools_report_unavailable_on_old_servers(monkeypatch):
-    monkeypatch.setattr(sprints, "get_client", lambda: _Root("15.5.1"))
-    for call in (
-        lambda: sprints.list_sprints.fn(),
-        lambda: sprints.get_sprint.fn(sprint_id=1),
-        lambda: sprints.list_sprint_work_packages.fn(sprint_id=1),
-        lambda: sprints.list_backlog_work_packages.fn(project_id=1),
+async def test_sprint_tools_report_unavailable_on_old_servers(tool_text):
+    client = _Root("15.5.1")
+    for name, arguments in (
+        ("list_sprints", {}),
+        ("get_sprint", {"sprint_id": 1}),
+        ("list_sprint_work_packages", {"sprint_id": 1}),
+        ("list_backlog_work_packages", {"project_id": 1}),
     ):
         with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-            await call()
+            await tool_text(name, client, **arguments)
         assert "need OpenProject 17.3 or later; this server runs 15.5.1" in str(
             caught.value
         )
@@ -118,14 +119,24 @@ async def test_sprint_tools_report_unavailable_on_old_servers(monkeypatch):
         (None, "not reported to this API key"),
     ],
 )
-async def test_connection_reports_version_and_support(monkeypatch, version, expected):
+async def test_connection_reports_version_and_support(tool_text, version, expected):
     client = _Root(version)
-    monkeypatch.setattr(connection, "get_client", lambda: client)
-    result = await connection.test_connection.fn()
+    result = await tool_text("test_connection", client)
     assert result.startswith("✅")
     assert expected in result
     assert await compat.server_version(client) == version  # remembered, no extra call
     assert client.calls == 1
+
+
+async def test_connection_failure_keeps_its_category(tool_text):
+    """The registration maps a failed connection test (#274): the category
+    of the client's error, and what the tool was doing."""
+    client = _Root(error=TransportError("Cannot connect to host op.test:443"))
+    with pytest.raises(
+        ToolError,
+        match=r"^Connection failed: Failed to test connection: Cannot connect",
+    ):
+        await tool_text("test_connection", client)
 
 
 def test_supported_range_matches_ci_matrix():
@@ -190,10 +201,9 @@ async def test_other_errors_not_explained():
     )
 
 
-async def test_sprint_tool_with_hidden_version(monkeypatch):
-    monkeypatch.setattr(sprints, "get_client", lambda: _Hidden())
+async def test_sprint_tool_with_hidden_version(tool_text):
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-        await sprints.list_sprints.fn()
+        await tool_text("list_sprints", _Hidden())
     assert "need OpenProject 17.3 or later" in str(caught.value)
 
 
@@ -247,6 +257,39 @@ async def test_spec_read_once_and_denial_remembered():
     assert client.spec_calls == 1
 
 
+@pytest.mark.parametrize(
+    "page,content_type",
+    [
+        ("<!DOCTYPE html><html><title>Sign in</title></html>", "text/html"),
+        ("", "application/json"),
+    ],
+    ids=["page", "empty"],
+)
+async def test_a_page_in_place_of_the_api_is_read_once(page, content_type):
+    """An address that answers with an HTML page, or with nothing (#203),
+    won't answer differently on a retry: the version and the spec are asked
+    for once per client, and every fact read from the spec is unknown, as for
+    a denial."""
+    with aioresponses() as http:
+        for path in ("", "/spec.json"):
+            http.get(
+                f"https://op.test/api/v3{path}",
+                body=page,
+                headers={"Content-Type": content_type},
+                repeat=True,
+            )
+        async with OpenProjectClient("https://op.test", "key") as client:
+            for _ in range(3):
+                await compat.require(client, "sprints")
+            assert await compat.api_paths(client) is None
+            assert await compat.lists_display_id(client) is None
+            assert await compat.lists_activity_internal(client) is None
+        sent = sorted(str(url) for (_, url) in http.requests)
+        counts = [len(calls) for calls in http.requests.values()]
+    assert sent == ["https://op.test/api/v3", "https://op.test/api/v3/spec.json"]
+    assert counts == [1, 1]
+
+
 async def test_transient_spec_failure_is_retried():
     client = _Spec(spec_error=OpenProjectAPIError(503, "x"))
     assert await compat.api_paths(client) is None
@@ -268,10 +311,9 @@ async def test_version_message_wins_when_visible():
     assert "this server runs 16.6.10" in str(exc.value)
 
 
-async def test_sprint_tool_stops_before_calling_on_spec_without_sprints(monkeypatch):
+async def test_sprint_tool_stops_before_calling_on_spec_without_sprints(tool_text):
     client = _Spec(SPEC_16)
-    monkeypatch.setattr(sprints, "get_client", lambda: client)
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-        await sprints.list_sprints.fn()
+        await tool_text("list_sprints", client)
     assert "its API doesn't offer them" in str(caught.value)
     assert client.sprint_calls == 0

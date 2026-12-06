@@ -1,0 +1,143 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "principal": {
+       "href": "/api/v3/groups/7",
+       "title": "Contract group bf4ae35b"
+      },
+      "project": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-9aa83361"
+      },
+      "roles": [
+       {
+        "href": "/api/v3/roles/4",
+        "title": "Reader"
+       }
+      ],
+      "schema": {
+       "href": "/api/v3/memberships/schema"
+      },
+      "self": {
+       "href": "/api/v3/memberships/5",
+       "title": "Contract group bf4ae35b"
+      },
+      "update": {
+       "href": "/api/v3/memberships/5/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/memberships/5",
+       "method": "patch"
+      }
+     },
+     "_type": "Membership",
+     "createdAt": "2026-12-06T13:48:54.917Z",
+     "id": 5,
+     "updatedAt": "2026-12-06T13:48:54.919Z"
+    },
+    {
+     "_links": {
+      "principal": {
+       "href": "/api/v3/users/6",
+       "title": "Contract Fixture"
+      },
+      "project": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-9aa83361"
+      },
+      "roles": [
+       {
+        "href": "/api/v3/roles/3",
+        "title": "Member"
+       },
+       {
+        "href": "/api/v3/roles/4",
+        "title": "Reader"
+       }
+      ],
+      "schema": {
+       "href": "/api/v3/memberships/schema"
+      },
+      "self": {
+       "href": "/api/v3/memberships/4",
+       "title": "Contract Fixture"
+      },
+      "update": {
+       "href": "/api/v3/memberships/4/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/memberships/4",
+       "method": "patch"
+      }
+     },
+     "_type": "Membership",
+     "createdAt": "2026-12-06T13:48:54.634Z",
+     "id": 4,
+     "updatedAt": "2026-12-06T13:48:54.825Z"
+    },
+    {
+     "_links": {
+      "principal": {
+       "href": "/api/v3/users/5",
+       "title": "MCP Test User"
+      },
+      "project": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-9aa83361"
+      },
+      "roles": [
+       {
+        "href": "/api/v3/roles/3",
+        "title": "Member"
+       }
+      ],
+      "schema": {
+       "href": "/api/v3/memberships/schema"
+      },
+      "self": {
+       "href": "/api/v3/memberships/3",
+       "title": "MCP Test User"
+      },
+      "update": {
+       "href": "/api/v3/memberships/3/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/memberships/3",
+       "method": "patch"
+      }
+     },
+     "_type": "Membership",
+     "createdAt": "2026-12-06T13:48:54.010Z",
+     "id": 3,
+     "updatedAt": "2026-12-06T13:48:54.013Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=100",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D&offset=1&pageSize=100"
+   }
+  },
+  "_type": "Collection",
+  "count": 3,
+  "offset": 1,
+  "pageSize": 100,
+  "total": 3
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

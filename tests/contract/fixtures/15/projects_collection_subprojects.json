@@ -1,0 +1,123 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "ancestors": [
+       {
+        "href": "/api/v3/projects/3",
+        "title": "contract-32a20c6c"
+       }
+      ],
+      "categories": {
+       "href": "/api/v3/projects/5/categories"
+      },
+      "createWorkPackage": {
+       "href": "/api/v3/projects/5/work_packages/form",
+       "method": "post"
+      },
+      "createWorkPackageImmediately": {
+       "href": "/api/v3/projects/5/work_packages",
+       "method": "post"
+      },
+      "delete": {
+       "href": "/api/v3/projects/5",
+       "method": "delete"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
+      },
+      "parent": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-32a20c6c"
+      },
+      "projectStorages": {
+       "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
+      },
+      "schema": {
+       "href": "/api/v3/projects/schema"
+      },
+      "self": {
+       "href": "/api/v3/projects/5",
+       "title": "contract-sub-50f86595 (edited)"
+      },
+      "status": {
+       "href": null
+      },
+      "storages": [],
+      "types": {
+       "href": "/api/v3/projects/5/types"
+      },
+      "update": {
+       "href": "/api/v3/projects/5/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/projects/5",
+       "method": "patch"
+      },
+      "versions": {
+       "href": "/api/v3/projects/5/versions"
+      },
+      "workPackages": {
+       "href": "/api/v3/projects/5/work_packages"
+      }
+     },
+     "_type": "Project",
+     "active": true,
+     "createdAt": "2026-12-06T13:46:52.922Z",
+     "description": {
+      "format": "markdown",
+      "html": "<p class=\"op-uc-p\">Contract <strong>project</strong></p>\n<p class=\"op-uc-p\">Second paragraph</p>",
+      "raw": "Contract **project**\n\nSecond paragraph"
+     },
+     "id": 5,
+     "identifier": "contract-sub-50f86595",
+     "name": "contract-sub-50f86595 (edited)",
+     "public": true,
+     "statusExplanation": {
+      "format": "markdown",
+      "html": "",
+      "raw": ""
+     },
+     "updatedAt": "2026-12-06T13:46:53.084Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22parent%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22parent%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=5",
+    "templated": true
+   },
+   "representations": [
+    {
+     "href": "/projects.csv?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22parent%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D&offset=1&pageSize=5",
+     "identifier": "csv",
+     "title": "CSV",
+     "type": "text/csv"
+    },
+    {
+     "href": "/projects.xls?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22parent%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D&offset=1&pageSize=5",
+     "identifier": "xls",
+     "title": "XLS",
+     "type": "application/vnd.ms-excel"
+    }
+   ],
+   "self": {
+    "href": "/api/v3/projects?filters=%5B%7B%22active%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22t%22%5D%7D%7D%2C%7B%22parent%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D&offset=1&pageSize=5"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "offset": 1,
+  "pageSize": 5,
+  "total": 1
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

@@ -1,0 +1,84 @@
+"""News entries (``api.types.News``) as the news tools' results.
+
+Besides the payload's fields, each result gets hidden ones
+(``results/news.py``) that only the Markdown reads: the project and author
+links and createdAt as OpenProject sent them, an undisclosed project's link
+included, whose title the text prints.
+"""
+
+from collections.abc import Mapping
+from typing import Any
+
+from openproject_mcp.api.types import Collection, News
+from openproject_mcp.mapping.base import page_of_window, ref_of_link, timestamp_of
+from openproject_mcp.results import SentLink
+from openproject_mcp.results.news import (
+    CreatedNews,
+    NewsEntry,
+    NewsItem,
+    NewsList,
+    UpdatedNews,
+)
+
+
+def _sent_link(links: Mapping[str, Any], name: str) -> SentLink | None:
+    """Link ``name`` as OpenProject sent it, for the text; None without it."""
+    link = links.get(name)
+    if link is None:
+        return None
+    return SentLink(href=link.get("href"), title=link.get("title"))
+
+
+def _item_fields(news: News) -> dict[str, Any]:
+    """What every news result has: the fields of ``NewsItem``. OpenProject
+    sends "" for an entry without a summary, which is null here."""
+    links = news.get("_links") or {}
+    created_at = news.get("createdAt")
+    return {
+        "id": news["id"],
+        "title": news["title"],
+        "summary": news.get("summary") or None,
+        "project": ref_of_link(links.get("project")),
+        "author": ref_of_link(links.get("author")),
+        "created_at": timestamp_of(created_at),
+        "project_link": _sent_link(links, "project"),
+        "author_link": _sent_link(links, "author"),
+        "created_at_text": created_at,
+    }
+
+
+def _entry_fields(news: News) -> dict[str, Any]:
+    """The fields of ``NewsEntry``: the item's and the content, null when
+    empty."""
+    description = (news.get("description") or {}).get("raw") or None
+    return {**_item_fields(news), "description": description}
+
+
+def news_item(news: News) -> NewsItem:
+    """A news entry as list_news shows it."""
+    return NewsItem(**_item_fields(news))
+
+
+def news_entry(news: News) -> NewsEntry:
+    """A news entry with its content, as get_news shows it."""
+    return NewsEntry(**_entry_fields(news))
+
+
+def news_list(result: Collection[News], offset: int) -> NewsList:
+    """The window of news entries list_news fetched from ``offset`` on."""
+    elements = (result.get("_embedded") or {}).get("elements") or []
+    return NewsList(
+        items=[news_item(news) for news in elements],
+        page=page_of_window(result, offset),
+        notices=[],
+    )
+
+
+def created_news(news: News) -> CreatedNews:
+    """The entry create_news published, as OpenProject returned it."""
+    return CreatedNews(**_entry_fields(news))
+
+
+def updated_news(news: News) -> UpdatedNews:
+    """The entry update_news changed, as OpenProject returned it."""
+    return UpdatedNews(**_entry_fields(news))

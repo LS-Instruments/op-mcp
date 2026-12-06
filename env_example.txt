@@ -1,5 +1,9 @@
 # OpenProject Configuration
-# Copy this file to .env and fill in your values
+# Copy this file to .env and fill in your values. Names are upper case;
+# every value is checked when the server starts.
+# Only op-mcp's settings belong here: the file is not copied into the process
+# environment, so variables for other programs (SSL_CERT_FILE,
+# FORWARDED_ALLOW_IPS, ...) go in the environment.
 
 # Required: Your OpenProject instance URL
 OPENPROJECT_URL=https://your-instance.openproject.com
@@ -8,23 +12,32 @@ OPENPROJECT_URL=https://your-instance.openproject.com
 # Get it from: My account (click your avatar) -> Access tokens -> + Add
 OPENPROJECT_API_KEY=your-api-key-here
 
-# Optional: HTTP proxy URL (leave empty for direct connection)
-# Example: http://proxy.company.com:8080
+# Optional: HTTP proxy, http://host[:port] or https://host[:port]
+# (leave empty for direct connection). Example: http://proxy.company.com:8080
 OPENPROJECT_PROXY=
 
-# Optional: Log level (DEBUG, INFO, WARNING, ERROR)
+# Optional: Log level (DEBUG, INFO, WARNING, ERROR, CRITICAL; any case)
 LOG_LEVEL=INFO
 
-# HTTP/SSE only: client keys for the network transports (key:Name pairs)
+# HTTP only: client keys for the HTTP transport (comma-separated key:Name pairs)
 # MCP_API_KEYS=key1:Alice,key2:Bob
 
-# Optional: 1 runs the network transports without client keys, on purpose
+# Optional: 1 runs the HTTP transport without client keys, on purpose (0 or
+# empty: off; nothing else is accepted)
 # MCP_ALLOW_UNAUTHENTICATED=1
 
-# Optional: default address for --transport http
+# Optional: default address for --transport http (--host/--port override it;
+# default 127.0.0.1:8000); the host without scheme, path or port (empty: every
+# interface, IPv4 and IPv6); the port is 0-65535, 0 picks a free port. Any
+# address other than loopback also needs MCP_ALLOWED_HOSTS
 # MCP_HTTP_HOST=0.0.0.0
 # MCP_HTTP_PORT=8000
 
+# HTTP off loopback: the host names clients use to reach the server
+# (comma-separated; names, IP addresses, * alone, or *. before a name, without
+# scheme, path or port); other names get 421
+# MCP_ALLOWED_HOSTS=mcp.example.com
+
 # Optional: the one directory the attachment tools may read from and write to
-# over HTTP/SSE; also confines them over stdio when set
+# over HTTP; also confines them over stdio when set. It must exist at start-up
 # OP_MCP_FILES_DIR=/srv/op-mcp/files

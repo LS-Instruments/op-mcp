@@ -1,0 +1,114 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "availableInProjects": {
+       "href": "/api/v3/versions/6/projects"
+      },
+      "definingProject": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-9aa83361"
+      },
+      "delete": {
+       "href": "/api/v3/versions/6",
+       "method": "delete"
+      },
+      "schema": {
+       "href": "/api/v3/versions/schema"
+      },
+      "self": {
+       "href": "/api/v3/versions/6",
+       "title": "Contract minimal"
+      },
+      "update": {
+       "href": "/api/v3/versions/6/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/versions/6",
+       "method": "patch"
+      }
+     },
+     "_type": "Version",
+     "createdAt": "2026-12-06T13:48:31.850Z",
+     "description": {
+      "format": "plain",
+      "html": "",
+      "raw": ""
+     },
+     "endDate": null,
+     "id": 6,
+     "name": "Contract minimal",
+     "sharing": "none",
+     "startDate": null,
+     "status": "open",
+     "updatedAt": "2026-12-06T13:48:31.850Z"
+    },
+    {
+     "_links": {
+      "availableInProjects": {
+       "href": "/api/v3/versions/5/projects"
+      },
+      "definingProject": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-9aa83361"
+      },
+      "delete": {
+       "href": "/api/v3/versions/5",
+       "method": "delete"
+      },
+      "schema": {
+       "href": "/api/v3/versions/schema"
+      },
+      "self": {
+       "href": "/api/v3/versions/5",
+       "title": "Contract version"
+      },
+      "update": {
+       "href": "/api/v3/versions/5/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/versions/5",
+       "method": "patch"
+      }
+     },
+     "_type": "Version",
+     "createdAt": "2026-12-06T13:48:31.812Z",
+     "description": {
+      "format": "plain",
+      "html": "<p>Contract description</p>",
+      "raw": "Contract description"
+     },
+     "endDate": "2026-12-31",
+     "id": 5,
+     "name": "Contract version",
+     "sharing": "none",
+     "startDate": "2026-01-01",
+     "status": "locked",
+     "updatedAt": "2026-12-06T13:48:31.812Z"
+    }
+   ]
+  },
+  "_links": {
+   "createVersion": {
+    "href": "/api/v3/versions/form",
+    "method": "post"
+   },
+   "createVersionImmediately": {
+    "href": "/api/v3/versions",
+    "method": "post"
+   },
+   "self": {
+    "href": "/api/v3/projects/3/versions"
+   }
+  },
+  "_type": "Collection",
+  "count": 2,
+  "total": 2
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

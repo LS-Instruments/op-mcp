@@ -29,7 +29,7 @@ stops at ``MAX_WORK_PACKAGES`` work packages or ``MAX_ROUNDS`` rounds. The
 answer then says that the list may be incomplete. Work packages the API key
 can't see are not inspected either.
 
-Only filters that exist on every supported version (14-17) are used: ``id``,
+Only filters that exist on every supported version (15-18) are used: ``id``,
 ``parent`` and ``status`` on work packages, ``involved`` on relations.
 """
 
@@ -42,6 +42,7 @@ from typing import Any
 from openproject_mcp.api.errors import NotFound, OpenProjectAPIError, ValidationError
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services.filters import Filter, encode, status, where
+from openproject_mcp.services.links import id_of_href
 
 logger = logging.getLogger(__name__)
 
@@ -142,9 +143,7 @@ def _elements(result: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def _parent_id(wp: Mapping[str, Any]) -> int | None:
-    href = ((wp.get("_links") or {}).get("parent") or {}).get("href")
-    tail = str(href or "").rstrip("/").rsplit("/", 1)[-1]
-    return int(tail) if tail.isdigit() else None
+    return id_of_href(((wp.get("_links") or {}).get("parent") or {}).get("href"))
 
 
 async def fetch(client: Any, ids: Sequence[int]) -> dict[int, dict[str, Any]]:

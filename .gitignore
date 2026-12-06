@@ -212,3 +212,15 @@ __marimo__/
 # Claude Code: agent worktrees and personal settings (CLAUDE.md is tracked)
 .claude/worktrees/
 .claude/settings.local.json
+
+# The npm packages CI installs from .github/*/package-lock.json (npm ci)
+node_modules/
+
+# Agent evals (docs/agent-evals.md): the OpenProject URL and keys and the
+# reports. Local only, never committed. evals/results/ is where a direct
+# `claude plugin eval` would write; run the suite through scripts/run_evals.py.
+.op-evals/
+evals/results/
+
+# MCP Bundles (scripts/build_bundle.py builds into build/bundle)
+*.mcpb

@@ -5,7 +5,6 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.tools import work_packages as wp
 
 # Work package 5253 as in the issue: a Bug "In development".
 CURRENT = {
@@ -113,7 +112,8 @@ class _FormClient:
         self.form_calls.append((wp_id, dict(changes)))
         return self.form
 
-    async def get_create_form(self, project_id, changes):
+    async def get_create_form(self, project_id, changes, scope="projects"):
+        assert scope == "projects"  # no spec: the path every version has
         self.create_calls.append((project_id, dict(changes)))
         return self.form
 
@@ -122,12 +122,11 @@ class _FormClient:
         return ASSIGNEES
 
 
-async def test_preview_type_change_shows_status_reset_and_transitions(monkeypatch):
+async def test_preview_type_change_shows_status_reset_and_transitions(tool_text):
     fake = _FormClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.get_work_package_allowed_values.fn(
-        work_package_id=5253, type_id=1
+    result = await tool_text(
+        "get_work_package_allowed_values", fake, work_package_id=5253, type_id=1
     )
 
     assert fake.form_calls == [(5253, {"type_id": 1})]
@@ -145,11 +144,12 @@ async def test_preview_type_change_shows_status_reset_and_transitions(monkeypatc
     assert "status: Status is invalid because no valid transition exists." in result
 
 
-async def test_custom_fields_and_unknown_field(monkeypatch):
-    monkeypatch.setattr(wp, "get_client", lambda: _FormClient())
-
-    result = await wp.get_work_package_allowed_values.fn(
-        work_package_id=5253, fields="percentageDone, bogus"
+async def test_custom_fields_and_unknown_field(tool_text):
+    result = await tool_text(
+        "get_work_package_allowed_values",
+        _FormClient(),
+        work_package_id=5253,
+        fields="percentageDone, bogus",
     )
 
     assert "**% Complete** (`percentageDone`): 50 (read-only)" in result
@@ -157,23 +157,27 @@ async def test_custom_fields_and_unknown_field(monkeypatch):
     assert "status" in result.split("Available:")[1]
 
 
-async def test_move_preview_sends_project_change(monkeypatch):
+async def test_move_preview_sends_project_change(tool_text):
     fake = _FormClient(form={"_embedded": {"payload": {}, "schema": {}}})
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.get_work_package_allowed_values.fn(
-        work_package_id=5253, project_id=12, fields="status"
+    result = await tool_text(
+        "get_work_package_allowed_values",
+        fake,
+        work_package_id=5253,
+        project_id=12,
+        fields="status",
     )
 
     assert fake.form_calls == [(5253, {"project_id": 12})]
     assert "OpenProject would accept these changes" in result
 
 
-async def test_create_form_used_without_work_package(monkeypatch):
+async def test_create_form_used_without_work_package(tool_text):
     fake = _FormClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.get_work_package_allowed_values.fn(project_id=98, type_id=1)
+    result = await tool_text(
+        "get_work_package_allowed_values", fake, project_id=98, type_id=1
+    )
 
     assert fake.create_calls == [(98, {"type_id": 1})]
     assert fake.form_calls == []
@@ -181,7 +185,7 @@ async def test_create_form_used_without_work_package(monkeypatch):
     assert "**Status** (`status`): New (ID: 1)" in result
 
 
-async def test_create_form_ignores_missing_subject(monkeypatch):
+async def test_create_form_ignores_missing_subject(tool_text):
     form = {
         "_embedded": {
             "payload": {},
@@ -191,21 +195,24 @@ async def test_create_form_ignores_missing_subject(monkeypatch):
             },
         }
     }
-    monkeypatch.setattr(wp, "get_client", lambda: _FormClient(form=form))
 
-    result = await wp.get_work_package_allowed_values.fn(project_id=98, type_id=1)
+    result = await tool_text(
+        "get_work_package_allowed_values",
+        _FormClient(form=form),
+        project_id=98,
+        type_id=1,
+    )
 
     assert "Subject can't be blank" not in result
     assert "OpenProject would accept these changes" in result
 
 
-async def test_requires_work_package_or_project(monkeypatch):
-    monkeypatch.setattr(wp, "get_client", lambda: _FormClient())
+async def test_requires_work_package_or_project(tool_text):
     with pytest.raises(ToolError, match=r"^Invalid input: "):
-        await wp.get_work_package_allowed_values.fn()
+        await tool_text("get_work_package_allowed_values", _FormClient())
 
 
-async def test_booleans_show_as_yes_no(monkeypatch):
+async def test_booleans_show_as_yes_no(tool_text):
     """Booleans read "Yes"/"No" like everywhere else, not Python's True/False (#194)."""
 
     class _BooleanForm(_FormClient):
@@ -232,10 +239,11 @@ async def test_booleans_show_as_yes_no(monkeypatch):
                 }
             }
 
-    monkeypatch.setattr(wp, "get_client", lambda: _BooleanForm())
-
-    result = await wp.get_work_package_allowed_values.fn(
-        work_package_id=5253, fields=["scheduleManually", "customField3"]
+    result = await tool_text(
+        "get_work_package_allowed_values",
+        _BooleanForm(),
+        work_package_id=5253,
+        fields=["scheduleManually", "customField3"],
     )
 
     assert (
@@ -315,11 +323,12 @@ AFTER_TYPE_CHANGE = {
 }
 
 
-async def test_type_change_reports_status_reset(monkeypatch):
+async def test_type_change_reports_status_reset(tool_text):
     fake = _UpdateClient(AFTER_TYPE_CHANGE)
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.update_work_package.fn(work_package_id=5253, type_id=1)
+    result = await tool_text(
+        "update_work_package", fake, work_package_id=5253, type_id=1
+    )
 
     assert fake.currents == [CURRENT]  # fetched once, reused for the lock version
     assert "Also changed by OpenProject (not requested)" in result
@@ -328,13 +337,12 @@ async def test_type_change_reports_status_reset(monkeypatch):
     assert "type:" not in result  # requested, so not reported
 
 
-async def test_requested_changes_are_not_reported(monkeypatch):
+async def test_requested_changes_are_not_reported(tool_text):
     after = {**AFTER_TYPE_CHANGE, "percentageDone": 50}
     fake = _UpdateClient(after)
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.update_work_package.fn(
-        work_package_id=5253, type_id=1, status_id=1
+    result = await tool_text(
+        "update_work_package", fake, work_package_id=5253, type_id=1, status_id=1
     )
 
     assert "not requested" not in result

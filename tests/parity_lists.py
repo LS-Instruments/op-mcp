@@ -1,0 +1,104 @@
+"""The reviewed lists of the parity check (ADR 0006; tests/parity.py).
+
+- ``EXEMPT``: what may stay in one form, by kind (``parity.EXEMPTION_KINDS``:
+  ADR 0004's forms, values a list abridges and says so, a notice's code and
+  field, the workspace kind; and a leaf that defines the response's shape),
+  each with the reason review approved (Q4, Q5, Q6). ADR 0004's "echoed" kind
+  is not an exemption: a value the call gave that the text echoes is a gap.
+- ``GAPS``: facts in one form only today, with what closes them (Q7). Like
+  ``PENDING`` in tests/test_tool_contract.py the list only shrinks: a fixed
+  gap that is still listed fails, and so does a new one that isn't. It is
+  empty before the 2.0.0 release pull request.
+- ``DESCRIPTIONS_ALLOWED``: what the description check (Q9) lets pass.
+
+An area's migration (#277) adds its result cases (tests/result_cases.py) and
+its entries here, in a section of its own; its parity text pull request
+removes its gaps before the next area starts (Q7 (b1)).
+
+Keys are (scope, where, effect): see tests/parity.py. Run
+``uv run pytest tests/test_parity.py`` to see what the check finds.
+"""
+
+from dataclasses import dataclass
+
+from parity import (
+    ABRIDGED,
+    NOT_IN_TEXT,
+    Exempt,
+    Gap,
+    Key,
+)
+
+EXEMPT: dict[Key, Exempt] = {
+    # every tool
+    ("*", "notices[].code", NOT_IN_TEXT): Exempt(
+        "notice", "the notice's message says what it is about in words (Q2)"
+    ),
+    ("*", "notices[].field", NOT_IN_TEXT): Exempt(
+        "notice", "the notice's message names the parameter or field (Q2)"
+    ),
+    # news. A list also joins a summary's lines (#419), which needs no
+    # entry: in a list, whitespace is layout, and the check compares a list
+    # with whitespace collapsed (maintainers' decision of 2026-12-06 on
+    # #419). Only the cut is listed.
+    ("list_news", "items[].summary", ABRIDGED): Exempt(
+        "abridged",
+        "the list joins a summary's lines with single spaces and shows its "
+        "first 150 characters and then '...' (presentation/news.py, "
+        "_preview, SUMMARY_PREVIEW); get_news gives it whole",
+    ),
+}
+
+GAPS: dict[Key, Gap] = {
+    # shared pieces
+    ("pagination_footer", "complete list", NOT_IN_TEXT): Gap(
+        "#368",
+        "by default a list whose first page holds every item gets no footer, "
+        "so the text can't tell 'complete' from 'may be more'. As the "
+        "maintainers decided on 2026-12-06 (#368), each area's text pull "
+        "request turns it on for its own lists with say_complete=True (news "
+        "since #395), in the wording 'Showing 1-3 of 3 news entries total: "
+        "the whole list', and the shared default stays as it is; the per-list "
+        "check (list_piece_findings) asks every list for it, and #368 stays "
+        "open until the last area has done so",
+    ),
+    # news: none. Its parity text pull request closed its gaps (#395, with
+    # #367's ellipsis and #368's complete list, IDs and descriptions).
+}
+
+
+@dataclass(frozen=True)
+class Allowed:
+    """Why the description check lets a reference pass:
+
+    - "value": an input value that shares its name with a result field
+      (``created_at`` as a ``sort_by`` value);
+    - "pending": about a tool that still returns ``str`` (``tool``, in
+      ``PENDING``), whose text is its only form, so "the footer" is right
+      until its area migrates (Q9); the entry fails once the tool has left
+      ``PENDING``;
+    - "issue": a reference to one form that ``issue`` makes form-neutral
+      (ADR 0006, Consequences, Work); none may be left from 2.0.0.
+    """
+
+    kind: str
+    reason: str
+    tool: str = ""
+    issue: str = ""
+
+
+ALLOWED_KINDS = ("value", "pending", "issue")
+
+DESCRIPTIONS_ALLOWED: dict[tuple[str, str], Allowed] = {
+    ("list_work_packages", "created_at"): Allowed(
+        "value", "the example's sort_by value, not the result field"
+    ),
+    ("list_work_packages sort_by", "created_at"): Allowed(
+        "value", "a sort_by value, not the result field"
+    ),
+    ("list_work_package_children offset", "footer"): Allowed(
+        "pending",
+        "the hierarchy area still returns str: the footer is its only form",
+        tool="list_work_package_children",
+    ),
+}

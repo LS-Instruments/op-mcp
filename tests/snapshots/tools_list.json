@@ -1,0 +1,4058 @@
+[
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Test the connection to the OpenProject API.\n\nReturns the connection status, the instance name, the OpenProject version\nand whether that version is supported (the last four major versions).\nOpenProject reports its version only to admin API keys. Useful for\nchecking the API key and that the server is reachable. Also warns when the\nAPI key belongs to OpenProject's built-in System user.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "test_connection",
+    "outputSchema": null,
+    "title": "Test Connection"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Show who the API key belongs to: user ID, name, email, login, status,\nand whether the user is an admin.\n\nThe ID is the connected user's: pass it as user_id or assignee_id when a\nrequest is about \"me\" (e.g. list_time_entries, list_work_packages). Also\nuseful for debugging permission problems (admin or not). Says when the key\nbelongs to OpenProject's built-in System user, an internal account that\ncan't be a project member or an assignee.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "check_permissions",
+    "outputSchema": null,
+    "title": "Check Permissions"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List work packages, with any combination of filters (all must match).\n\nThe one tool for finding work packages: overdue work (overdue_only), work\ndue soon (due_within_days), unassigned work (unassigned_only), recent work\n(created_within_days), by priority/type/status/version (IDs from\nlist_priorities, list_types, list_statuses, list_versions), nearly done\n(percentage_done_min), and more. Results are paged: offset/page_size.\n\nArgs:\n    project_id: Only this project and its subprojects (ID)\n    assignee_id: Only work assigned to this user (ignored with unassigned_only)\n    active_only: Only open work packages (default); ignored with status_ids\n        or overdue_only\n    offset: 0-based index of the first result (default 0)\n    page_size: Results per page (default 20, at most 100)\n    priority_ids: Priority IDs, as a list\n    type_ids: Type IDs, as a list\n    status_ids: Status IDs, as a list (replaces active_only, and the\n        open-only condition of overdue_only; [] means every status)\n    version_ids: Version IDs, as a list\n    due_before: Due on or before this date (YYYY-MM-DD)\n    due_after: Due on or after this date (YYYY-MM-DD)\n    due_within_days: Due from today up to N days ahead (0 = today)\n    created_after: Created on or after this date (YYYY-MM-DD)\n    created_within_days: Created in the last N days\n    updated_after: Updated on or after this date (YYYY-MM-DD)\n    unassigned_only: Only work nobody is assigned to\n    overdue_only: Only open work due before today (shows days overdue)\n    percentage_done_min: At least this % complete (0-100)\n    percentage_done_max: At most this % complete (0-100)\n    author_id: Only work created by this user\n    parent_id: Only children of this work package\n    no_parent_only: Only top-level work packages\n    sort_by: Order, e.g. \"-priority\" or \"due_date\" (see the parameter)\n\nDate filters take precedence in this order: overdue_only, then\ndue_within_days, then due_before/due_after.\n\nExamples:\n    Overdue work in project 5, most overdue first:\n        {\"project_id\": 5, \"overdue_only\": true}\n    Due in the next 7 days, assigned to user 12:\n        {\"due_within_days\": 7, \"assignee_id\": 12}\n    Nearly done (at least 80%), most complete first:\n        {\"percentage_done_min\": 80, \"sort_by\": \"-percentage_done\"}\n    Created this week, newest first:\n        {\"created_within_days\": 7, \"sort_by\": \"-created_at\"}",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "active_only": {
+          "default": true,
+          "description": "Only open work packages (default true); false includes closed ones. Ignored when status_ids or overdue_only is set",
+          "type": "boolean"
+        },
+        "assignee_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only work assigned to this user (ID; see list_users). Ignored when unassigned_only is set"
+        },
+        "author_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only work created by this user (ID; see list_users)"
+        },
+        "created_after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Created on or after this date (YYYY-MM-DD, inclusive). Ignored when created_within_days is set"
+        },
+        "created_within_days": {
+          "anyOf": [
+            {
+              "maximum": 365,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Created in the last this many days. Takes precedence over created_after"
+        },
+        "due_after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Due on or after this date (YYYY-MM-DD, inclusive). Combines with due_before into a range; ignored when overdue_only or due_within_days is set"
+        },
+        "due_before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Due on or before this date (YYYY-MM-DD, inclusive). Combines with due_after into a range; ignored when overdue_only or due_within_days is set"
+        },
+        "due_within_days": {
+          "anyOf": [
+            {
+              "maximum": 365,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Due from today up to this many days ahead, both included (0 = due today). Ignored when overdue_only is set"
+        },
+        "no_parent_only": {
+          "default": false,
+          "description": "Only top-level work packages (without a parent). Takes precedence over parent_id. OpenProject can't filter for this, so the tool reads the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound",
+          "type": "boolean"
+        },
+        "offset": {
+          "default": 0,
+          "description": "0-based index of the first result to return",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "overdue_only": {
+          "default": false,
+          "description": "Only open work due before today; the list shows the days overdue. Takes precedence over due_within_days, due_before and due_after; status_ids, if given, replaces its open-only condition",
+          "type": "boolean"
+        },
+        "page_size": {
+          "default": 20,
+          "description": "Number of results to return (1-100)",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the direct children of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Ignored when no_parent_only is set"
+        },
+        "percentage_done_max": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "At most this % complete (0-100, inclusive); not below percentage_done_min. Work packages whose progress is not set never match. OpenProject takes only one % complete filter, so for a range such as 20-80 (min above 0, max below 100, min != max) the tool applies the maximum itself, reading the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound"
+        },
+        "percentage_done_min": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "At least this % complete (0-100, inclusive). Work packages whose progress is not set never match"
+        },
+        "priority_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only these priorities (IDs; see list_priorities)"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only work packages of this project and its subprojects (ID; see list_projects). Omit for all projects you can see"
+        },
+        "sort_by": {
+          "anyOf": [
+            {
+              "enum": [
+                "due_date",
+                "-due_date",
+                "created_at",
+                "-created_at",
+                "updated_at",
+                "-updated_at",
+                "priority",
+                "-priority",
+                "percentage_done",
+                "-percentage_done"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Order of the results, applied by OpenProject before paging: due_date, created_at, updated_at, priority or percentage_done; prefix '-' for descending (e.g. '-priority' = highest priority first, '-created_at' = newest first). Default: due_date when overdue_only or due_within_days is set, otherwise OpenProject's order"
+        },
+        "status_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only these statuses (IDs; see list_statuses). Replaces active_only and the open-only condition of overdue_only; an empty list means every status"
+        },
+        "type_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only these types (IDs; see list_types)"
+        },
+        "unassigned_only": {
+          "default": false,
+          "description": "Only work nobody is assigned to. Takes precedence over assignee_id",
+          "type": "boolean"
+        },
+        "updated_after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Updated on or after this date (YYYY-MM-DD, inclusive)"
+        },
+        "version_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only these versions (IDs; see list_versions)"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_work_packages",
+    "outputSchema": null,
+    "title": "List Work Packages"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Search work packages by subject text or ID.\n\nThe search runs on the OpenProject server: a work package matches when its\nsubject contains the query or its ID equals it. Use it to find a work\npackage by name or number; use list_work_packages to filter by status,\nassignee, dates and so on. Results are paged: offset/page_size.\n\nArgs:\n    query: Text to match against the subject or ID\n    project_id: Only search this project and its subprojects (ID)\n    active_only: Only open work packages (default: True)\n    offset: 0-based index of the first result (default: 0)\n    page_size: Number of results per page (default: 20, max: 100)\n\nReturns:\n    Formatted list of matching work packages\n\nExamples:\n    Work packages whose subject contains \"login\":\n        {\"query\": \"login\"}\n    By ID:\n        {\"query\": \"123\"}",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "active_only": {
+          "default": true,
+          "description": "Only open work packages (default true); false also searches closed ones",
+          "type": "boolean"
+        },
+        "offset": {
+          "default": 0,
+          "description": "0-based index of the first result to return",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_size": {
+          "default": 20,
+          "description": "Number of results to return (1-100)",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only search this project and its subprojects (ID; see list_projects). Omit to search all projects you can see"
+        },
+        "query": {
+          "description": "Text the subject contains, or a work package ID; surrounding spaces are ignored",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "search_work_packages",
+    "outputSchema": null,
+    "title": "Search Work Packages"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Create a work package (task, bug, feature, ...) in a project.\n\nOnly project_id, subject and type_id are required; the other fields are\nleft empty or at OpenProject's defaults when omitted. The answer lists\nthe fields OpenProject filled in on its own (e.g. a child created without\ndates gets its parent's dates) and, with parent_id, the other work\npackages whose dates or scheduling mode OpenProject changed as a\nconsequence (e.g. a parent scheduled automatically takes its dates from\nits children). A milestone has a single date: give it as start_date or\ndue_date (if both are given, OpenProject keeps due_date).\n\nArgs:\n    project_id: Project to create it in.\n    subject: Title.\n    type_id: Type ID (see list_types).\n    description: Description (markdown).\n    start_date: Start date (YYYY-MM-DD).\n    due_date: Due date (YYYY-MM-DD).\n    assignee_id: Assignee user ID.\n    status_id: Status to set right after creating it (see the parameter).\n    priority_id: Priority ID.\n    version_id: Version ID.\n    parent_id: Parent work package ID.\n    custom_fields: Custom field values (see the parameter).\n\nReturns:\n    Success message with created work package ID and details",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "assignee_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Assignee (user ID; see list_users)"
+        },
+        "custom_fields": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom fields as {\"customFieldN\": value}. Text/number/date values are sent directly; list/user/version-type values use {\"href\": \"/api/v3/...\"}."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Description text (markdown)"
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Due date (YYYY-MM-DD)"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Create it as a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+)"
+        },
+        "priority_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Priority ID (see list_priorities); omitted: the default priority"
+        },
+        "project_id": {
+          "description": "Project to create it in (ID; see list_projects)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Start date (YYYY-MM-DD)"
+        },
+        "status_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Status to set after creating it (ID; see list_statuses). OpenProject creates work in its type's default status; if the workflow doesn't allow this one, the work package is still created and the answer says so"
+        },
+        "subject": {
+          "description": "Work package title/subject",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "type_id": {
+          "description": "Type ID (see list_types with this project_id for the types enabled in the project)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "version_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Version to assign it to (ID; see list_versions)"
+        }
+      },
+      "required": [
+        "project_id",
+        "subject",
+        "type_id"
+      ],
+      "type": "object"
+    },
+    "name": "create_work_package",
+    "outputSchema": null,
+    "title": "Create Work Package"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Update an existing work package: status, assignee, dates, progress and\nother fields. Only the fields you pass are changed; to empty a field, name\nit in clear. The answer shows every field set or cleared; fields OpenProject\nchanges on its own as a consequence (e.g. a type change resetting the\nstatus) are listed separately. A milestone has a single date: change it\nby passing start_date and due_date as the same day.\n\nArgs:\n    work_package_id: Work package to update.\n    subject, description, type_id, status_id, priority_id, assignee_id,\n    start_date, due_date, percentage_done, version_id, schedule_manually,\n    parent_id, custom_fields:\n    Optional fields; only provided values are applied.\n    clear: Fields to empty.\n    project_id: Moves the work package to another project (same work\n    package ID; relations and comments are kept). Its child work packages\n    move with it and stay attached. The version is cleared if it is not\n    available in the target project; check the response.\n\nNote:\n    Whether percentage_done can be written depends on the instance's\n    \"Progress calculation mode\" (OpenProject 14.6+: Administration > Work\n    packages > Progress tracking). Status-based: % Complete follows the\n    status and is read-only. Work-based (the default): it can be written,\n    and if Work is set, OpenProject adjusts Remaining work to match. If the\n    server rejects percentage_done as read-only, that field is skipped and\n    the other fields are still applied. To check first, call\n    get_work_package_allowed_values(work_package_id, fields=\"percentageDone\"):\n    it shows \"(read-only)\" when % Complete can't be written.\n\nReturns:\n    Success message with updated work package details",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "assignee_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New assignee (user ID; see list_users)"
+        },
+        "clear": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "assignee",
+                  "parent",
+                  "version",
+                  "start_date",
+                  "due_date",
+                  "description"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.)"
+        },
+        "custom_fields": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom fields as {\"customFieldN\": value}. Text/number/date values are sent directly; list/user/version-type values use {\"href\": \"/api/v3/...\"}."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New description (markdown)"
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New due date (YYYY-MM-DD)"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Make it a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; to remove the parent, use clear=['parent'])"
+        },
+        "percentage_done": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Progress percentage (0-100)"
+        },
+        "priority_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New priority ID (see list_priorities)"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...)."
+        },
+        "schedule_manually": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. From OpenProject 15 on, a predecessor added later switches it back to automatic: set it after adding the relations."
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New start date (YYYY-MM-DD)"
+        },
+        "status_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New status ID; the workflow decides which statuses are allowed (see get_work_package_allowed_values)"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New subject/title"
+        },
+        "type_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New type ID (see list_types)"
+        },
+        "version_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Version/milestone ID to assign work package to"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to update: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_work_package",
+    "outputSchema": null,
+    "title": "Update Work Package"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get the full details of a single work package by ID.\n\nUnlike list/search tools (which return summaries), this returns the full\ndescription plus project (with identifier), parent, version, assignee,\ndates, progress and lock version -- read it before updating a work package.\n\nArgs:\n    work_package_id: ID of the work package\n\nReturns:\n    Formatted work package details, or an error message",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to retrieve: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_work_package",
+    "outputSchema": null,
+    "title": "Get Work Package"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Show which values a work package's fields accept, before writing them.\n\nUses OpenProject's work package form, a dry run that saves nothing. For an\nexisting work package the allowed statuses are the workflow transitions\nfrom its current state, so this answers \"which status can I move it to?\".\n\nPass type_id / status_id / project_id to preview a change: the output shows\neach field's current value and the value OpenProject would set (a type\nchange can reset the status, for example), the allowed values in that\nstate, and the validation errors an update with these changes would get.\nUse it before update_work_package when changing type, status or project.\n\nReturns:\n    Per field: current value, value after the proposed change, and allowed\n    values as \"ID: name\"; followed by any validation errors",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "API field names to report, e.g. ['status', 'type', 'assignee', 'responsible', 'version', 'priority', 'category']. Default: status, type, priority, assignee, version."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With work_package_id: preview moving it to this project. Without: the project a new work package would be created in."
+        },
+        "status_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preview a change to this status"
+        },
+        "type_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preview a change to (or a new work package of) this type"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Existing work package to check (uses its edit form): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+). Omit to check a new work package in project_id (create form)."
+        }
+      },
+      "type": "object"
+    },
+    "name": "get_work_package_allowed_values",
+    "outputSchema": null,
+    "title": "Get Work Package Allowed Values"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Delete a work package permanently.\n\nThis cannot be undone, and OpenProject also deletes its child work\npackages (and theirs, and so on) and the time logged on them. From\nOpenProject 17.7 on it keeps the descendants you may not delete (in a\nproject where you lack that permission), and only removes their parent;\nbefore 17.7 it deletes them all, also those this API key can't see.\nCheck first with list_work_package_children and list_time_entries. The\nanswer lists what was deleted with it (the descendants you can see,\nrelations to other work packages, logged time), the descendants kept, the\nwork packages that lost a predecessor or successor, and those OpenProject\nrescheduled as a consequence.\n\nArgs:\n    work_package_id: ID of the work package to delete\n\nReturns:\n    Success or error message",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to delete: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_work_package",
+    "outputSchema": null,
+    "title": "Delete Work Package"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List work package types (e.g. Task, Bug, Milestone) with their IDs.\n\nArgs:\n    project_id: Only the types enabled in this project\n\nReturns:\n    List of work package types with IDs",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the types enabled in this project (ID; see list_projects). Omit for all types"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_types",
+    "outputSchema": null,
+    "title": "List Types"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List work package statuses (e.g. New, In progress, Closed) with their IDs.\n\nReturns:\n    List of work package statuses with IDs and properties",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "list_statuses",
+    "outputSchema": null,
+    "title": "List Statuses"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List work package priorities (e.g. Low, Normal, High) with their IDs.\n\nReturns:\n    List of work package priorities with IDs",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "list_priorities",
+    "outputSchema": null,
+    "title": "List Priorities"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Add a comment to a work package's activity, e.g. a progress update or\na note for the team.\n\nArgs:\n    work_package_id: ID of the work package to comment on\n    comment: Comment text (markdown)\n    internal: Post it as an internal comment (default: False); fails\n        where OpenProject can't store one, or reports that it was posted\n        publicly\n\nReturns:\n    Success message with the created comment details\n\nExample:\n    A progress update:\n    {\n        \"work_package_id\": 123,\n        \"comment\": \"## Progress\\n\\n- Migration done\\n- API integration started\"\n    }",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "description": "Comment text (markdown)",
+          "type": "string"
+        },
+        "internal": {
+          "default": false,
+          "description": "Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). The call fails, and nothing is posted, where op-mcp can tell OpenProject is older than 16.1, which would store it publicly (from its version or API spec; if neither can be read, the comment is posted and the answer says if it was stored publicly), and where OpenProject refuses it (it needs its Enterprise plan, the permission to add internal comments in the project and, from 17.1, internal comments enabled in the project)",
+          "type": "boolean"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to comment on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "comment"
+      ],
+      "type": "object"
+    },
+    "name": "add_work_package_comment",
+    "outputSchema": null,
+    "title": "Add Work Package Comment"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List a work package's activity history: comments, status changes and\nother field updates, with who made them and when.\n\nArgs:\n    work_package_id: ID of the work package\n\nReturns:\n    Formatted list of activities with details",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_work_package_activities",
+    "outputSchema": null,
+    "title": "List Work Package Activities"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the projects visible to the API key, all of them (not a page).\n\nEach project is shown with its numeric ID and its identifier. On\nOpenProject 17+ the list also has the portfolios and programs, marked as\nsuch. Project names are not unique (e.g. \"Tasks\" vs \"Team Tasks\"), so check the identifier\nbefore using a project, or narrow the list with name_contains. The filters\ncombine (AND). The header gives the total reported by OpenProject and warns\nif the list was cut at the safety limit.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "active_only": {
+          "default": true,
+          "description": "Only active projects (true, the default); false also lists archived ones",
+          "type": "boolean"
+        },
+        "name_contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only projects whose name or identifier contains this text (case-insensitive). Use it to resolve a project by name."
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the direct subprojects of this project (ID)"
+        },
+        "show_hierarchy": {
+          "default": false,
+          "description": "Indent subprojects under their parent. A project whose parent is not in the list is shown at the top level",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_projects",
+    "outputSchema": null,
+    "title": "List Projects"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get a project: ID, name, identifier, active, public, its parent project\n(or that it is top-level), description, and when it was created and last\nupdated. On OpenProject 17+ it may be a portfolio or program; the\nheading says so.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Numeric project ID, or the project's identifier (e.g. 'tasks'). The identifier is unique, unlike the name."
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_project",
+    "outputSchema": null,
+    "title": "Get Project"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Create a project, optionally as a subproject of another.\n\nExample:\n    {\"name\": \"New Project\", \"identifier\": \"new-project\", \"public\": false}",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Project description (Markdown). Omit for none."
+        },
+        "identifier": {
+          "description": "Unique identifier used in URLs: lowercase letters, digits, '-' and '_', starting with a letter (e.g. 'new-project')",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "description": "Project name (need not be unique)",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Create it as a subproject of this (active) project (ID). Omit for a top-level project."
+        },
+        "public": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the project is public (visible to every user). Omit for OpenProject's default."
+        }
+      },
+      "required": [
+        "name",
+        "identifier"
+      ],
+      "type": "object"
+    },
+    "name": "create_project",
+    "outputSchema": null,
+    "title": "Create Project"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Update a project. Omitted parameters stay unchanged; at least one is\nneeded.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New description (Markdown); replaces the current one"
+        },
+        "identifier": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New identifier (same rules as in create_project). Changing it changes the project's URLs."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New project name"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Move it under this parent project (ID)"
+        },
+        "project_id": {
+          "description": "ID of the project to update",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "public": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the project is public (visible to every user)"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_project",
+    "outputSchema": null,
+    "title": "Update Project"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Delete a project permanently, with its work packages and subprojects.\n\nThis cannot be undone. OpenProject may finish the deletion in the\nbackground.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "ID of the project to delete",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_project",
+    "outputSchema": null,
+    "title": "Delete Project"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List OpenProject users with their ID, email, login, status and admin flag.\n\nUse the IDs wherever a tool takes a user ID (assignee, time entries,\nmemberships). Which users are visible depends on the API key's permissions.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only users whose name contains this text. Omitted or empty: any name."
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "registered",
+                "locked",
+                "invited"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only users with this account status: active, registered (not yet activated), locked or invited. Omitted: any status."
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_users",
+    "outputSchema": null,
+    "title": "List Users"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get one user: name, email, login, status, admin flag and timestamps.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "description": "User ID (see list_users)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_user",
+    "outputSchema": null,
+    "title": "Get User"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the roles defined in OpenProject, with their IDs.\n\nProject roles come first: use their IDs as role_ids in create_membership\nand update_membership. The other roles are listed after them, each marked\nwith why it can't be given in a project: built-in (\"Non member\",\n\"Anonymous\"), global, or not a project role (e.g. roles for sharing a\nsingle work package).",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "list_roles",
+    "outputSchema": null,
+    "title": "List Roles"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get one role: its name and whether it can be given in a project membership.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "role_id": {
+          "description": "Role ID (see list_roles)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "role_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_role",
+    "outputSchema": null,
+    "title": "Get Role"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List project members and their roles: who is a member of which project.\n\nFilter by project_id for a project's members, by user_id for the projects\na user belongs to, or both. Each entry shows the member (user or group)\nwith its ID, the membership ID (for get_membership, update_membership and\ndelete_membership), the project with its ID, and the roles.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only this project's members (project ID). Omit for all projects."
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group ID works too. Omit for all members."
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_memberships",
+    "outputSchema": null,
+    "title": "List Memberships"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get a membership: its project, member (user or group), roles, and when\nit was created and last updated.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "membership_id": {
+          "description": "Membership ID (see list_memberships)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "membership_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_membership",
+    "outputSchema": null,
+    "title": "Get Membership"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Add a user or a group to a project with the given roles.\n\nExample:\n    {\n        \"project_id\": 5,\n        \"user_id\": 7,\n        \"role_ids\": [1, 3]\n    }",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ID of the group to add. Give exactly one of user_id and group_id."
+        },
+        "notification_message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom text for the notification OpenProject sends to the new member, in place of the standard one. Omit for the standard notification."
+        },
+        "project_id": {
+          "description": "ID of the project to add the member to",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "role_ids": {
+          "description": "Role IDs to give (see list_roles), e.g. [3]",
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ID of the user to add (see list_users). Give exactly one of user_id and group_id."
+        }
+      },
+      "required": [
+        "project_id",
+        "role_ids"
+      ],
+      "type": "object"
+    },
+    "name": "create_membership",
+    "outputSchema": null,
+    "title": "Create Membership"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Change a membership's roles (role_ids replaces them all).",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "membership_id": {
+          "description": "ID of the membership to update (see list_memberships)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "notification_message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom text for the notification OpenProject sends about the role change, in place of the standard one; only with role_ids."
+        },
+        "role_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The new role IDs (see list_roles); they replace the current roles. Omit to keep them."
+        }
+      },
+      "required": [
+        "membership_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_membership",
+    "outputSchema": null,
+    "title": "Update Membership"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Remove a user or group from a project by deleting its membership.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "membership_id": {
+          "description": "ID of the membership to delete (see list_memberships)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "membership_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_membership",
+    "outputSchema": null,
+    "title": "Delete Membership"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the direct children of a work package (not grandchildren), a page\nat a time.\n\nTo change a work package's parent, use update_work_package (parent_id).",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "default": 0,
+          "description": "0-based index of the first child to show; the footer gives the offset of the next page",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_size": {
+          "default": 20,
+          "description": "Number of children to show",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The parent work package: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_work_package_children",
+    "outputSchema": null,
+    "title": "List Work Package Children"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Create a relation between two work packages (A = from_id, B = to_id).\n\nRelation types, read as \"A <type> B\":\n- relates: A and B are related (no scheduling effect)\n- duplicates / duplicated: A duplicates B / A is duplicated by B\n- blocks / blocked: A blocks B / A is blocked by B\n- precedes / follows: A finishes before B starts / A starts after B finishes\n  (lag adds working days in between)\n- includes / partof: A includes B / A is part of B\n- requires / required: A requires B / A is required by B\n\nParent/child hierarchy is not a relation: set it with parent_id on\ncreate_work_package or update_work_package.\n\nOpenProject stores precedes as follows with the two ends swapped: \"A\nprecedes B\" is read back as \"B follows A\".\n\nA precedes/follows relation makes OpenProject move the successor and the\nwork packages after it; the answer lists them. From OpenProject 15 on, a\nsuccessor that had dates and was scheduled manually switches to automatic\nscheduling and moves too (14 leaves it alone). To pin the successor's\ndates, call update_work_package(schedule_manually=true) after adding its\nrelations.\n\nOpenProject allows one relation per pair of work packages, whatever its\ntype or direction. If the two are already related, the error names that\nrelation: update or delete it instead.\n\nExample:\n    {\n        \"from_id\": 123,\n        \"to_id\": 456,\n        \"type\": \"follows\",\n        \"lag\": 2,\n        \"description\": \"Wait 2 days after completion\"\n    }",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Free-text note on the relation. Omitted or empty: none."
+        },
+        "from_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the relation starts from (A in \"A <type> B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        },
+        "lag": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Working days between the predecessor's finish and the successor's start; only meaningful for precedes/follows. Omitted: OpenProject's default (no lag)."
+        },
+        "to_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the relation points to (B in \"A <type> B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        },
+        "type": {
+          "description": "How from_id relates to to_id, read as \"from_id <type> to_id\"; e.g. \"follows\": from_id starts after to_id finishes. The tool description lists every type.",
+          "enum": [
+            "relates",
+            "duplicates",
+            "duplicated",
+            "blocks",
+            "blocked",
+            "precedes",
+            "follows",
+            "includes",
+            "partof",
+            "requires",
+            "required"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "from_id",
+        "to_id",
+        "type"
+      ],
+      "type": "object"
+    },
+    "name": "create_work_package_relation",
+    "outputSchema": null,
+    "title": "Create Work Package Relation"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the relations of a work package, in both directions.\n\nShows each relation's ID, type, both work packages, lag and description.\nParent/child hierarchy is not a relation: see list_work_package_children.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+); relations from and to it are listed"
+        }
+      },
+      "required": [
+        "work_package_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_work_package_relations",
+    "outputSchema": null,
+    "title": "List Work Package Relations"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get one relation: its type, both work packages, lag and description.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "relation_id": {
+          "description": "Relation ID (see list_work_package_relations)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "relation_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_work_package_relation",
+    "outputSchema": null,
+    "title": "Get Work Package Relation"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Update the lag or description of a work package relation.\n\nAt least one of lag and description is required. The type and the two work\npackages cannot be changed: delete the relation and create a new one. A new\nlag can make OpenProject reschedule the successor; the answer lists the\nwork packages it moved.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New description; \"\" clears it. Omitted: unchanged."
+        },
+        "lag": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New lag in working days (precedes/follows only); 0 removes the lag. Omitted: unchanged."
+        },
+        "relation_id": {
+          "description": "Relation ID (see list_work_package_relations)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "relation_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_work_package_relation",
+    "outputSchema": null,
+    "title": "Update Work Package Relation"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Delete a work package relation. The two work packages are kept.\n\nDeleting a precedes/follows relation can make OpenProject reschedule the\nsuccessor (e.g. back to manual scheduling); the answer lists such changes.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "relation_id": {
+          "description": "Relation ID (see list_work_package_relations)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "relation_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_work_package_relation",
+    "outputSchema": null,
+    "title": "Delete Work Package Relation"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List time entries, optionally filtered by work package, user and dates.\n\nThe filters combine (all must match). Each entry shows its ID, hours, date,\nwork package, user, activity and comment, followed by the total hours.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "from_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only time spent on or after this date (YYYY-MM-DD, inclusive). Omitted: no lower bound."
+        },
+        "to_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only time spent on or before this date (YYYY-MM-DD, inclusive). Omitted: no upper bound."
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only time logged by this user (ID; see list_users, or check_permissions for your own). Omitted: any user."
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only time logged on this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Omitted: any work package."
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_time_entries",
+    "outputSchema": null,
+    "title": "List Time Entries"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Log time on a work package.\n\nActivity IDs differ per instance and project: get the allowed ones with\nlist_time_entry_activities(work_package_id=...).\n\nSetting user_id requires the authenticated user to hold the \"Log time for\nother users\" project permission and the target to be a project member;\notherwise OpenProject refuses with a permission or validation error.\n\nExample:\n    {\n        \"work_package_id\": 123,\n        \"hours\": 2.5,\n        \"spent_on\": \"2025-01-15\",\n        \"activity_id\": 3,\n        \"comment\": \"Implemented feature X\"\n    }",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "activity_id": {
+          "description": "Activity ID; list the allowed ones with list_time_entry_activities(work_package_id=...)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Free-text comment. Omitted or empty: none."
+        },
+        "hours": {
+          "description": "Hours spent, in decimal hours (1.5 = 1h30)",
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "spent_on": {
+          "description": "Day the time was spent (YYYY-MM-DD)",
+          "type": "string"
+        },
+        "user_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Log the time on behalf of this user (ID; see list_users). Omitted: the authenticated user. Requires the 'Log time for other users' project permission; the target user must be a project member."
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the time is logged on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "hours",
+        "spent_on",
+        "activity_id"
+      ],
+      "type": "object"
+    },
+    "name": "create_time_entry",
+    "outputSchema": null,
+    "title": "Create Time Entry"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Update a time entry's hours, date, activity or comment.\n\nAt least one field is required. The work package and the user cannot be\nchanged here.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "activity_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New activity ID (see list_time_entry_activities). Omitted: unchanged."
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New comment; \"\" clears it. Omitted: unchanged."
+        },
+        "hours": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New hours spent, in decimal hours (1.5 = 1h30). Omitted: unchanged."
+        },
+        "spent_on": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New day the time was spent (YYYY-MM-DD). Omitted: unchanged."
+        },
+        "time_entry_id": {
+          "description": "Time entry ID (see list_time_entries)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "time_entry_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_time_entry",
+    "outputSchema": null,
+    "title": "Update Time Entry"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Delete a time entry.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "time_entry_id": {
+          "description": "Time entry ID (see list_time_entries)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "time_entry_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_time_entry",
+    "outputSchema": null,
+    "title": "Delete Time Entry"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the time entry activities OpenProject allows, with their IDs.\n\nActivities are configured per instance and can be enabled per project, so\npass the work package (or project) the time will be logged on; without\neither, OpenProject usually lists none. Use the IDs as activity_id in\ncreate_time_entry and update_time_entry.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Project the time will be logged in (ID; see list_projects). Used only when work_package_id is omitted."
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Work package the time will be logged on (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; most precise). Takes precedence over project_id."
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_time_entry_activities",
+    "outputSchema": null,
+    "title": "List Time Entry Activities"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the versions (milestones, releases) available in a project.\n\nIncludes versions shared with the project by other projects; each entry\nshows its ID, description, start and end dates, status (open, locked or\nclosed) and the project that defines it. The version ID is what\nwork-package tools take as version_id.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "Project ID (see list_projects)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_versions",
+    "outputSchema": null,
+    "title": "List Versions"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Create a version (milestone, release) in a project.\n\nExample:\n    {\"project_id\": 5, \"name\": \"1.0\", \"due_date\": \"2026-03-31\"}",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Version description. Omit for none."
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Due date, i.e. the version's end date (YYYY-MM-DD). Omit to leave it unset."
+        },
+        "name": {
+          "description": "Version name, e.g. '1.0' (unique within the project)",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project that defines the version",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Start date (YYYY-MM-DD). Omit to leave it unset."
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "open",
+                "locked",
+                "closed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "open: work packages can be assigned to it; locked: no new assignments; closed: done, no new assignments. Omit for OpenProject's default (open)."
+        }
+      },
+      "required": [
+        "project_id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "name": "create_version",
+    "outputSchema": null,
+    "title": "Create Version"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List news entries (project announcements), a page at a time.\n\nEach answer says which entries of the whole list it holds and how many\nthere are in all, and gives the offset of the next page when there is\none; an answer that holds the whole list says so.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "default": 0,
+          "description": "0-based index of the first entry to show; each answer gives the offset of the next page when there is one",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_size": {
+          "default": 20,
+          "description": "Number of entries to show",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only this project's news (project ID). Omit for the news of all projects."
+        },
+        "sort_by_created": {
+          "default": true,
+          "description": "Newest first (true, the default); false uses OpenProject's default order",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_news",
+    "outputSchema": {
+      "description": "One page of news entries.",
+      "properties": {
+        "items": {
+          "description": "The news entries on this page.",
+          "items": {
+            "description": "A news entry as lists show it: without its content (see get_news).",
+            "properties": {
+              "author": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Who published it; null if OpenProject sends none."
+              },
+              "created_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it was published; null if OpenProject sends no time."
+              },
+              "id": {
+                "description": "News entry ID.",
+                "type": "integer"
+              },
+              "project": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The project it is published in; null if OpenProject sends none."
+              },
+              "summary": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Short summary shown in news lists; null when it has none."
+              },
+              "title": {
+                "description": "Headline.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "summary",
+              "project",
+              "author",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where this page sits in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
+    "title": "List News"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Publish a news entry (an announcement) in a project.\n\nNews entries are visible to everyone who can view the project's news:\nits members and, in a public project, non-members (and anonymous users if\nthe instance allows them). Needs the \"Manage news\" permission.\n\nExample:\n    {\n        \"project_id\": 1,\n        \"title\": \"Release 2.0 shipped\",\n        \"summary\": \"Version 2.0 is available\",\n        \"description\": \"## Highlights\\n\\n- Faster search\\n- New reports\"\n    }",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "description": "Main content (Markdown)",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "ID of the project to publish the news in",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "summary": {
+          "description": "Short summary shown in news lists",
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "description": "News headline",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "title",
+        "summary",
+        "description"
+      ],
+      "type": "object"
+    },
+    "name": "create_news",
+    "outputSchema": {
+      "description": "The news entry create_news published.",
+      "properties": {
+        "author": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who published it; null if OpenProject sends none."
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was published; null if OpenProject sends no time."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Main content, as raw Markdown; null when it has none."
+        },
+        "id": {
+          "description": "News entry ID.",
+          "type": "integer"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project it is published in; null if OpenProject sends none."
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Short summary shown in news lists; null when it has none."
+        },
+        "title": {
+          "description": "Headline.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "summary",
+        "project",
+        "author",
+        "created_at",
+        "description"
+      ],
+      "type": "object"
+    },
+    "title": "Create News"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get a news entry with its full content.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "news_id": {
+          "description": "News ID (see list_news)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "news_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_news",
+    "outputSchema": {
+      "description": "A news entry with its full content.",
+      "properties": {
+        "author": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who published it; null if OpenProject sends none."
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was published; null if OpenProject sends no time."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Main content, as raw Markdown; null when it has none."
+        },
+        "id": {
+          "description": "News entry ID.",
+          "type": "integer"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project it is published in; null if OpenProject sends none."
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Short summary shown in news lists; null when it has none."
+        },
+        "title": {
+          "description": "Headline.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "summary",
+        "project",
+        "author",
+        "created_at",
+        "description"
+      ],
+      "type": "object"
+    },
+    "title": "Get News"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Update a news entry. Omitted parameters stay unchanged; at least one\nis needed.\n\nNeeds the \"Manage news\" permission in the project.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New content (Markdown); replaces the current one"
+        },
+        "news_id": {
+          "description": "ID of the news entry to update (see list_news)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New summary"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New headline"
+        }
+      },
+      "required": [
+        "news_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_news",
+    "outputSchema": {
+      "description": "The news entry update_news changed, as it is now.",
+      "properties": {
+        "author": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who published it; null if OpenProject sends none."
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was published; null if OpenProject sends no time."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Main content, as raw Markdown; null when it has none."
+        },
+        "id": {
+          "description": "News entry ID.",
+          "type": "integer"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project it is published in; null if OpenProject sends none."
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Short summary shown in news lists; null when it has none."
+        },
+        "title": {
+          "description": "Headline.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "summary",
+        "project",
+        "author",
+        "created_at",
+        "description"
+      ],
+      "type": "object"
+    },
+    "title": "Update News"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Delete a news entry permanently. This cannot be undone.\n\nNeeds the \"Manage news\" permission in the project.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "news_id": {
+          "description": "ID of the news entry to delete (see list_news)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "news_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_news",
+    "outputSchema": {
+      "description": "The news entry delete_news deleted.",
+      "properties": {
+        "id": {
+          "description": "ID of the deleted news entry.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "title": "Delete News"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the attachments of a work package: ID, file name, size in bytes,\ncontent type, description, author and creation time.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_attachments",
+    "outputSchema": null,
+    "title": "List Attachments"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get an attachment's metadata (not its content; see download_attachment).",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "description": "Attachment ID (see list_attachments)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attachment_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_attachment",
+    "outputSchema": null,
+    "title": "Get Attachment"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": null,
+    "description": "Download an attachment's content.\n\nWith save_path, the file is written to disk on the machine the server runs\non. Without it, text content (e.g. .txt, .md, .csv, .json) is returned\ninline; binary content fails with a hint to re-run with save_path.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "description": "Attachment ID (see list_attachments)",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "max_inline_chars": {
+          "default": 50000,
+          "description": "Inline text longer than this many characters is cut (with a note). Ignored when save_path is given.",
+          "type": "integer"
+        },
+        "save_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. Omit to get text content inline."
+        }
+      },
+      "required": [
+        "attachment_id"
+      ],
+      "type": "object"
+    },
+    "name": "download_attachment",
+    "outputSchema": null,
+    "title": "Download Attachment"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Upload a local file as an attachment to a work package.\n\nExample:\n    {\n        \"work_package_id\": 1024,\n        \"file_path\": \"/path/to/report.pdf\",\n        \"description\": \"Monthly report\"\n    }",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Attachment description. Omit for none."
+        },
+        "file_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "File name to store it under (also used to guess the content type). Omit to use the local file's name."
+        },
+        "file_path": {
+          "description": "Path to the file to upload, on the machine the server runs on; ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only files inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package to attach the file to: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "file_path"
+      ],
+      "type": "object"
+    },
+    "name": "upload_attachment",
+    "outputSchema": null,
+    "title": "Upload Attachment"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": false,
+      "title": null
+    },
+    "description": "Delete an attachment permanently. This cannot be undone.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "description": "ID of the attachment to delete",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attachment_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_attachment",
+    "outputSchema": null,
+    "title": "Delete Attachment"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List sprints, optionally of one project and with one status.\n\nRequires the Backlogs module (OpenProject 17.3+); projects without it return\nno sprints.\n\nArgs:\n    project_id: Optional project ID. If omitted, lists all visible sprints.\n    status: Optional status filter: 'in_planning', 'active', or 'completed'.\n    offset: 0-based index of the first sprint, after the status filter\n        (default: 0).\n    page_size: Results per page (default: 25, max: 100).\n\nReturns:\n    Formatted list of sprints with status, dates, and project.\n\nExamples:\n    Active sprints in project #5: {\"project_id\": 5, \"status\": \"active\"}\n    All sprints: {}",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "offset": {
+          "default": 0,
+          "description": "0-based index of the first sprint to return (counted after the status filter); the result says which offset is next.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_size": {
+          "default": 25,
+          "description": "Maximum sprints to return (1-100).",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only sprints of this project (ID; see list_projects). Omitted: every sprint you can see."
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "in_planning",
+                "active",
+                "completed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only sprints with this status. Case is ignored, and spaces or hyphens count as underscores ('In planning' = 'in-planning' = 'in_planning'). Omitted: every status."
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_sprints",
+    "outputSchema": null,
+    "title": "List Sprints"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "Get details of a single sprint by ID.\n\nArgs:\n    sprint_id: Sprint ID (see list_sprints).\n\nReturns:\n    Full sprint details including status, dates, and project.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "sprint_id": {
+          "description": "Sprint ID (see list_sprints).",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sprint_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_sprint",
+    "outputSchema": null,
+    "title": "Get Sprint"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the work packages assigned to a sprint.\n\nArgs:\n    sprint_id: Sprint ID (see list_sprints).\n    project_id: Optional project ID to narrow the search.\n    active_only: If True, only open (non-closed) work packages\n        (default: False).\n    page_size: Maximum work packages returned (default: 50, max: 100).\n\nReturns:\n    Formatted list of the sprint's work packages.",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "active_only": {
+          "default": false,
+          "description": "True: only open work packages (status not closed). False: open and closed.",
+          "type": "boolean"
+        },
+        "page_size": {
+          "default": 50,
+          "description": "Maximum work packages to return (1-100). Only the first page is returned; the result says when there are more.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only work packages of this project and its subprojects (ID; see list_projects). Omitted: every project."
+        },
+        "sprint_id": {
+          "description": "Sprint ID (see list_sprints).",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sprint_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_sprint_work_packages",
+    "outputSchema": null,
+    "title": "List Sprint Work Packages"
+  },
+  {
+    "_meta": {
+      "fastmcp": {
+        "tags": []
+      }
+    },
+    "annotations": {
+      "destructiveHint": null,
+      "idempotentHint": null,
+      "openWorldHint": null,
+      "readOnlyHint": true,
+      "title": null
+    },
+    "description": "List the work packages in a project's product backlog (in no sprint).\n\nArgs:\n    project_id: Project ID to list the backlog for.\n    type_ids: Type IDs, as a list (e.g. [3, 4]).\n    priority_ids: Priority IDs, as a list (e.g. [3, 4]).\n    active_only: If True, only open work packages (default: True).\n    page_size: Maximum work packages returned (default: 50, max: 100).\n\nReturns:\n    Formatted backlog list (work packages with no sprint).",
+    "execution": null,
+    "icons": null,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "active_only": {
+          "default": true,
+          "description": "True: only open work packages (status not closed). False: open and closed.",
+          "type": "boolean"
+        },
+        "page_size": {
+          "default": 50,
+          "description": "Maximum work packages to return (1-100). Only the first page is returned; the result says when there are more.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "priority_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only these priorities (IDs; see list_priorities). Omitted or empty: every priority."
+        },
+        "project_id": {
+          "description": "Project whose backlog to list (ID; see list_projects).",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "type_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only these types (IDs; see list_types). Omitted or empty: every type."
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    },
+    "name": "list_backlog_work_packages",
+    "outputSchema": null,
+    "title": "List Backlog Work Packages"
+  }
+]

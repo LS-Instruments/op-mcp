@@ -26,16 +26,6 @@ import pytest
 from openproject_mcp.api.errors import NotFound
 from openproject_mcp.server import get_client
 from openproject_mcp.services.rescheduling import ScheduleState, describe
-from openproject_mcp.tools.relations import (
-    create_work_package_relation,
-    delete_work_package_relation,
-)
-from openproject_mcp.tools.time_entries import create_time_entry
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    update_work_package,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -86,11 +76,12 @@ def assert_report_matches(
 
 
 @pytest.fixture
-async def new_wp(openproject_target):
+async def new_wp(openproject_target, op_tool):
     created: list[int] = []
 
     async def create(subject: str, **kwargs: Any) -> int:
-        text = await create_work_package.fn(
+        text = await op_tool(
+            "create_work_package",
             project_id=openproject_target.project_id,
             subject=f"[resched] {subject}",
             type_id=openproject_target.type_id,
@@ -102,10 +93,10 @@ async def new_wp(openproject_target):
     yield create
     for wp_id in reversed(created):
         with contextlib.suppress(Exception):  # best-effort cleanup
-            await delete_work_package.fn(work_package_id=wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)
 
 
-async def test_chain_with_dates(new_wp):
+async def test_chain_with_dates(new_wp, op_tool):
     a = await new_wp("A", start_date="2027-01-04", due_date="2027-01-08")
     b = await new_wp("B", start_date="2027-01-04", due_date="2027-01-06")
     c = await new_wp("C", start_date="2027-01-04", due_date="2027-01-05")
@@ -113,12 +104,16 @@ async def test_chain_with_dates(new_wp):
 
     # C follows B: C can't start before B ends.
     before = await _schedules(chain)
-    answer = await create_work_package_relation.fn(from_id=c, to_id=b, type="follows")
+    answer = await op_tool(
+        "create_work_package_relation", from_id=c, to_id=b, type="follows"
+    )
     assert_report_matches(answer, before, await _schedules(chain))
 
     # B follows A: B moves after A, and C after B.
     before = await _schedules(chain)
-    answer = await create_work_package_relation.fn(from_id=b, to_id=a, type="follows")
+    answer = await op_tool(
+        "create_work_package_relation", from_id=b, to_id=a, type="follows"
+    )
     after = await _schedules(chain)
     assert_report_matches(answer, before, after)
     relation_ab = _id(answer.split("**ID**", 1)[1])
@@ -126,8 +121,11 @@ async def test_chain_with_dates(new_wp):
 
     # Moving A a month later pushes B and C (now scheduled automatically).
     before = await _schedules(chain)
-    answer = await update_work_package.fn(
-        work_package_id=a, start_date="2027-02-01", due_date="2027-02-05"
+    answer = await op_tool(
+        "update_work_package",
+        work_package_id=a,
+        start_date="2027-02-01",
+        due_date="2027-02-05",
     )
     after = await _schedules(chain)
     lines = assert_report_matches(answer, before, after, exclude=(a,))
@@ -138,29 +136,36 @@ async def test_chain_with_dates(new_wp):
 
     # Removing "B follows A" frees B (16+ switch it to manual scheduling).
     before = await _schedules(chain)
-    answer = await delete_work_package_relation.fn(relation_id=relation_ab)
+    answer = await op_tool("delete_work_package_relation", relation_id=relation_ab)
     assert_report_matches(answer, before, await _schedules(chain))
 
 
-async def test_chain_without_dates(new_wp, openproject_target):
+async def test_chain_without_dates(new_wp, openproject_target, op_tool):
     a = await new_wp("A")
     b = await new_wp("B")
     c = await new_wp("C")
     chain = [a, b, c]
 
     before = await _schedules(chain)
-    answer = await create_work_package_relation.fn(from_id=b, to_id=a, type="follows")
+    answer = await op_tool(
+        "create_work_package_relation", from_id=b, to_id=a, type="follows"
+    )
     assert_report_matches(answer, before, await _schedules(chain))
 
     # "B precedes C" is stored as "C follows B"; C is the successor.
     before = await _schedules(chain)
-    answer = await create_work_package_relation.fn(from_id=b, to_id=c, type="precedes")
+    answer = await op_tool(
+        "create_work_package_relation", from_id=b, to_id=c, type="precedes"
+    )
     assert_report_matches(answer, before, await _schedules(chain))
 
     # Giving A dates schedules B and C after it.
     before = await _schedules(chain)
-    answer = await update_work_package.fn(
-        work_package_id=a, start_date="2027-03-01", due_date="2027-03-03"
+    answer = await op_tool(
+        "update_work_package",
+        work_package_id=a,
+        start_date="2027-03-01",
+        due_date="2027-03-03",
     )
     after = await _schedules(chain)
     lines = assert_report_matches(answer, before, after, exclude=(a,))
@@ -172,13 +177,15 @@ async def test_chain_without_dates(new_wp, openproject_target):
         assert after[c].start_date and after[c].start_date > "2027-03-03"
 
 
-async def test_parent_dates_follow_a_child(new_wp):
+async def test_parent_dates_follow_a_child(new_wp, op_tool):
     """A parent scheduled from its children moves when a child does."""
     parent = await new_wp("parent")
     child = await new_wp("child", start_date="2027-04-05", due_date="2027-04-07")
 
     before = await _schedules([parent, child])
-    answer = await update_work_package.fn(work_package_id=child, parent_id=parent)
+    answer = await op_tool(
+        "update_work_package", work_package_id=child, parent_id=parent
+    )
     after = await _schedules([parent, child])
     assert_report_matches(answer, before, after, exclude=(child,))
     # A parent scheduled automatically takes its dates from its children (17.9
@@ -190,8 +197,11 @@ async def test_parent_dates_follow_a_child(new_wp):
         assert after[parent].due_date == "2027-04-07"
 
     before = after
-    answer = await update_work_package.fn(
-        work_package_id=child, start_date="2027-04-12", due_date="2027-04-14"
+    answer = await op_tool(
+        "update_work_package",
+        work_package_id=child,
+        start_date="2027-04-12",
+        due_date="2027-04-14",
     )
     after = await _schedules([parent, child])
     lines = assert_report_matches(answer, before, after, exclude=(child,))
@@ -202,24 +212,22 @@ async def test_parent_dates_follow_a_child(new_wp):
         assert lines == {}, answer
 
 
-async def test_create_child_reports_the_parent(new_wp, openproject_target):
+async def test_create_child_reports_the_parent(new_wp, openproject_target, op_tool):
     """Creating a dated child under a dateless parent changes the parent's
     schedule, and the create answer says so, as a direct read of the parent
     shows it (#176).
 
-    The parent is left at the scheduling mode OpenProject creates it with.
-    14 creates it scheduled automatically, so it takes the child's dates. 15
-    and later create it scheduled manually and switch it to automatic when it
-    gets its first child, so it takes them too. Forcing it to manual on 14
-    would test nothing: 14 never switches a parent back, and a manual parent
-    keeps its own dates."""
+    The parent is left at the scheduling mode OpenProject creates it with:
+    15-18 create it scheduled manually and switch it to automatic when it gets
+    its first child, so it takes the child's dates."""
     grandparent = await new_wp("grandparent")
     parent = await new_wp("parent", parent_id=grandparent)
     ancestors = [grandparent, parent]
 
     before = await _schedules(ancestors)
     assert before[parent].start_date is None and before[parent].due_date is None
-    answer = await create_work_package.fn(
+    answer = await op_tool(
+        "create_work_package",
         project_id=openproject_target.project_id,
         subject="[resched] child",
         type_id=openproject_target.type_id,
@@ -231,26 +239,27 @@ async def test_create_child_reports_the_parent(new_wp, openproject_target):
     after = await _schedules(ancestors)
     lines = assert_report_matches(answer, before, after, exclude=(child,))
     assert child not in lines, answer
-    # 14: the automatic parent follows its child. 15-17: the manual parent
-    # is switched to automatic and follows it.
+    # The manual parent is switched to automatic and follows its child; the
+    # grandparent takes the child's dates too.
     assert parent in lines, answer
-    if (openproject_target.core_version or "").startswith("17."):
-        # Checked on 17.9.8: the parent and the grandparent take the child's
-        # dates and are scheduled automatically from then on.
-        for wp_id in ancestors:
-            assert after[wp_id].start_date == "2027-05-03", after[wp_id]
-            assert after[wp_id].due_date == "2027-05-07", after[wp_id]
-        assert before[parent].manual is True and after[parent].manual is False
-        assert "scheduling manual → automatic" in lines[parent], answer
-        assert set(lines) == set(ancestors), answer
+    for wp_id in ancestors:
+        assert after[wp_id].start_date == "2027-05-03", after[wp_id]
+        assert after[wp_id].due_date == "2027-05-07", after[wp_id]
+    assert before[parent].manual is True and after[parent].manual is False
+    assert "scheduling manual → automatic" in lines[parent], answer
+    assert set(lines) == set(ancestors), answer
 
 
-async def test_no_report_for_other_fields(new_wp):
+async def test_no_report_for_other_fields(new_wp, op_tool):
     """Updates that can't move other work packages don't check for it."""
     a = await new_wp("A", start_date="2027-01-04", due_date="2027-01-08")
-    answer = await update_work_package.fn(work_package_id=a, subject="[resched] A2")
+    answer = await op_tool(
+        "update_work_package", work_package_id=a, subject="[resched] A2"
+    )
     assert "🔁" not in answer and "schedule changed" not in answer, answer
-    answer = await update_work_package.fn(work_package_id=a, due_date="2027-01-11")
+    answer = await op_tool(
+        "update_work_package", work_package_id=a, due_date="2027-01-11"
+    )
     assert "No other work package's schedule changed: none depend on it" in answer
 
 
@@ -276,7 +285,7 @@ async def _gone(path: str) -> bool:
     return False
 
 
-async def test_delete_lists_what_goes_with_it(new_wp):
+async def test_delete_lists_what_goes_with_it(new_wp, op_tool):
     parent = await new_wp("P")
     k1 = await new_wp(
         "K1", parent_id=parent, start_date="2027-05-03", due_date="2027-05-05"
@@ -290,28 +299,34 @@ async def test_delete_lists_what_goes_with_it(new_wp):
     # O follows K1 (O is pushed after K1); K21 relates to O2; K1 relates to K2.
     follows = _id(
         (
-            await create_work_package_relation.fn(
-                from_id=outside, to_id=k1, type="follows"
+            await op_tool(
+                "create_work_package_relation",
+                from_id=outside,
+                to_id=k1,
+                type="follows",
             )
         ).split("**ID**", 1)[1]
     )
     relates = _id(
         (
-            await create_work_package_relation.fn(
-                from_id=k21, to_id=other, type="relates"
+            await op_tool(
+                "create_work_package_relation", from_id=k21, to_id=other, type="relates"
             )
         ).split("**ID**", 1)[1]
     )
     inner = _id(
         (
-            await create_work_package_relation.fn(from_id=k1, to_id=k2, type="relates")
+            await op_tool(
+                "create_work_package_relation", from_id=k1, to_id=k2, type="relates"
+            )
         ).split("**ID**", 1)[1]
     )
     activity = await _activity(k21)
     entry = None
     if activity is not None:
         entry = _id(
-            await create_time_entry.fn(
+            await op_tool(
+                "create_time_entry",
                 work_package_id=k21,
                 hours=1.5,
                 spent_on="2026-12-01",
@@ -320,7 +335,7 @@ async def test_delete_lists_what_goes_with_it(new_wp):
         )
 
     before = await _schedules([outside, other])
-    answer = await delete_work_package.fn(work_package_id=parent)
+    answer = await op_tool("delete_work_package", work_package_id=parent)
     after = await _schedules([outside, other])
 
     assert answer.startswith(f"✅ Work package #{parent} deleted successfully\n"), (
@@ -357,15 +372,18 @@ async def test_delete_lists_what_goes_with_it(new_wp):
         assert await _gone(f"/time_entries/{entry}"), entry
 
 
-async def test_delete_a_lone_work_package(new_wp):
+async def test_delete_a_lone_work_package(new_wp, op_tool):
     lone = await new_wp("lone")
-    answer = await delete_work_package.fn(work_package_id=lone)
+    answer = await op_tool("delete_work_package", work_package_id=lone)
     assert "Nothing else was deleted with it" in answer, answer
     assert "none depend on it" in answer, answer
 
 
 async def test_delete_keeps_descendants_it_may_not_delete(
-    new_wp, openproject_instance, openproject_target, monkeypatch
+    new_wp,
+    openproject_instance,
+    openproject_target,
+    op_tool,
 ):
     """17.7+ keep the descendants the API key may not delete, detached.
 
@@ -382,7 +400,6 @@ async def test_delete_keeps_descendants_it_may_not_delete(
     )
     if version < (17, 7):
         pytest.skip("OpenProject before 17.7 deletes every descendant")
-    import openproject_mcp.server as server
     from openproject_mcp.client import OpenProjectClient
 
     roles = {
@@ -435,9 +452,8 @@ async def test_delete_keeps_descendants_it_may_not_delete(
     )["id"]
 
     as_user = OpenProjectClient(openproject_instance.url, user["api_key"])
-    monkeypatch.setattr(server, "_client", as_user)
     try:
-        answer = await delete_work_package.fn(work_package_id=parent)
+        answer = await op_tool("delete_work_package", as_user, work_package_id=parent)
         # What OpenProject did, read as admin.
         d_status = openproject_instance.call("GET", f"/work_packages/{d}")[0]
         c_now = openproject_instance.request("GET", f"/work_packages/{c}")

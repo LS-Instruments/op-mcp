@@ -39,6 +39,25 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   # options: Todo f75ad846, In Progress 47fc9ee4, Done 98236657
   ```
 
+- **Mirror it into the issue's own status**, the one GitHub shows on the
+  issue page. It isn't synced with the project: project Todo → issue
+  **Todo**, In Progress → **In progress** (**In review** while its pull
+  request is open), Done comes with closing. Never set Done, Not planned or
+  Duplicate on an open issue: that closes it.
+
+  ```bash
+  gh issue view <N> -R LS-Instruments/op-mcp --json id -q .id          # the issue's node id
+  gh api graphql -f query='mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){issue{number}}}' \
+    -f i=<issue node id> -f s=<status>
+  # statuses: Todo IS_kgAD, In progress IS_kgAE, In review IS_kgAI
+  # (all: repository.planningStatuses in the GraphQL API)
+  ```
+
+- Keep `Closes #N` in pull request descriptions, never in commit messages:
+  release-please copies it into the release pull request, and the project's
+  "Pull request linked to issue" workflow then moves the closed issue back
+  to In Progress. After a release, check its issues are still Done.
+
 ## Merging and releasing
 
 - Merge pull requests with a merge commit and an **empty body**:
@@ -57,6 +76,22 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
 `--python`, because uv chooses its interpreter before it reads
 `requires-python`.
 
+## Architecture decisions
+
+- A change that needs an architecture decision record (CONTRIBUTING.md,
+  "Architecture decisions") doesn't start without an *Accepted* one. Don't
+  start an issue labelled `needs-adr`. When a task turns out to need a record,
+  stop and say so; offer to draft it. Carrying out a decision of an accepted
+  record needs no new one.
+- Draft records with status *Proposed*, from `docs/adr/template.md`. Evaluate
+  every technology an option adopts, or keeps and depends on, from primary
+  sources: the version in use, the latest release, the declared range, its
+  support horizon, the alternatives. Check
+  the facts with an independent reviewer before handing the record over.
+- **Never decide for the maintainers.** Don't write the *Decision* section,
+  set *Accepted* or *Rejected*, or merge the record until the maintainers have
+  given each decision; ask for them, then record them as given.
+
 ## Adding tools
 
 - To add a tool or an OpenProject resource, follow `/add-tool`
@@ -66,10 +101,12 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
 
 ## Reviewing
 
-- Review changes to tools, gateways or services with the `mcp-reviewer`
-  agent (`.claude/agents/mcp-reviewer.md`) for the contract and consistency
-  checks a general code review doesn't know: layering, the error contract,
-  annotations, version gating, generated docs, semver. Verify each finding
+- Review changes to tools, gateways, services, the dependencies, the
+  Dockerfile, `.python-version`, the release workflow or configuration, or
+  `docs/versioning.md` with the `mcp-reviewer` agent (`.claude/agents/mcp-reviewer.md`) for the contract
+  and consistency checks a general code review doesn't know: layering, the
+  error contract, annotations, version gating, generated docs, semver,
+  architecture decision records. Verify each finding
   before acting on it (ENGINEERING.md, "Engineering practices" 4).
 - `tests/test_docs_links.py` fails if an agent or command named here is
   renamed or deleted: update this file in the same change.
@@ -85,6 +122,9 @@ or to the docs. Every `uvx` / `uv tool` example pins it with
   little, keep **one** container and share it:
   - run `OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_KEEP=1 uv run pytest -m integration …`;
   - each test session gets its own scratch project;
+  - a session deletes its projects one at a time, but not in step with the
+    other sessions: a 403 `MissingPermission` in your scratch project can
+    come from another session's cleanup archiving it (#334);
   - leave the other OpenProject versions to CI;
   - never stop or remove a kept container another session may be using.
 

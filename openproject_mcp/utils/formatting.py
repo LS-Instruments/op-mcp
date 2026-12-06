@@ -3,15 +3,10 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-
-def yes_no(value: Any) -> str:
-    """A boolean as the output shows it everywhere: "Yes" or "No" (#194)."""
-    return "Yes" if value else "No"
-
-
-def display_value(value: Any) -> str:
-    """A plain API value as text; booleans as "Yes"/"No", not Python's True/False."""
-    return yes_no(value) if isinstance(value, bool) else str(value)
+# Shared with the renderers; defined in presentation, where they stay when this
+# module goes (ADR 0002, part 2).
+from openproject_mcp.presentation.common import display_value as display_value
+from openproject_mcp.presentation.common import yes_no as yes_no
 
 
 def assignee_label(links: Mapping[str, Any]) -> str:
@@ -26,11 +21,29 @@ def assignee_label(links: Mapping[str, Any]) -> str:
     return assignee.get("title") or "Unknown"
 
 
+def version_links(links: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """A work package's version links, from its ``_links``, each version once.
+
+    Up to OpenProject 17.6 it is the ``version`` link. 17.7 adds
+    ``targetVersions``, a list, next to it; from 17.8 the list replaces
+    ``version`` while the work_package_multiple_versions setting is on, its
+    default, and with the setting off ``version`` repeats the first of the
+    list (#161, #350).
+    """
+    seen: set[str] = set()
+    result = []
+    for link in [links.get("version"), *(links.get("targetVersions") or [])]:
+        if isinstance(link, Mapping) and link.get("href") and link["href"] not in seen:
+            seen.add(link["href"])
+            result.append(link)
+    return result
+
+
 def is_milestone(wp: Mapping[str, Any]) -> bool:
     """Whether a work package is a milestone.
 
     A milestone has a single ``date`` instead of ``startDate``/``dueDate``
-    (OpenProject 14-17 render one or the other); the embedded type says so
+    (OpenProject 15-18 render one or the other); the embedded type says so
     too, when it is embedded.
     """
     if "date" in wp and "startDate" not in wp and "dueDate" not in wp:
@@ -85,9 +98,36 @@ def scheduling_mode(wp: Mapping[str, Any]) -> str | None:
     return "automatic (its dates follow its predecessors and children)"
 
 
+# OpenProject 17+ has three kinds of workspace, all listed by /projects and
+# read through /projects/{id} (#270). Each has its own _type and self href.
+WORKSPACE_KINDS = {"Project": "project", "Program": "program", "Portfolio": "portfolio"}
+
+
+def workspace_kind_of_href(href: str | None) -> str:
+    """ "portfolio" or "program" for a link to one ("/api/v3/portfolios/5"), else "project"."""
+    for kind in ("portfolio", "program"):
+        if f"/api/v3/{kind}s/" in (href or ""):
+            return kind
+    return "project"
+
+
+def workspace_kind(project: Mapping[str, Any]) -> str:
+    """ "project", "program" or "portfolio"; always "project" before OpenProject 17."""
+    kind = WORKSPACE_KINDS.get(str(project.get("_type")))
+    if kind:
+        return kind
+    self_link = (project.get("_links") or {}).get("self") or {}
+    return workspace_kind_of_href(self_link.get("href"))
+
+
 def format_project_label(project: Mapping[str, Any]) -> str:
-    """One-line project label: bold name plus ID and identifier."""
-    label = f"**{project.get('name', 'Unnamed')}** (ID: {project.get('id')}"
+    """One-line project label: bold name plus ID and identifier, and the kind
+    of workspace if it isn't a project (a portfolio or program, 17+)."""
+    kind = workspace_kind(project)
+    label = f"**{project.get('name', 'Unnamed')}** ("
+    if kind != "project":
+        label += f"{kind}, "
+    label += f"ID: {project.get('id')}"
     if project.get("identifier"):
         label += f", identifier: {project['identifier']}"
     return label + ")"
@@ -144,11 +184,24 @@ def format_project_list(
     return text
 
 
+def found_work_packages(total: int, at_least: bool = False) -> str:
+    """The count every work package list's header gives: "Found N work
+    package(s)", N the size of the whole result, not of the page shown (#233).
+
+    Args:
+        total: Work packages that match, as OpenProject reports them
+        at_least: ``total`` is a lower bound (not every row was checked)
+    """
+    return f"Found {'at least ' if at_least else ''}{total} work package(s)"
+
+
 def format_work_package_list(
     work_packages: Sequence[Mapping[str, Any]],
     show_days_overdue: bool = False,
     show_days_until: bool = False,
     heading: str | None = None,
+    total: int | None = None,
+    at_least: bool = False,
 ) -> str:
     """Format work package list with embedded data and prominent status display.
 
@@ -159,15 +212,27 @@ def format_work_package_list(
         heading: First line of the list, replacing the default
             "✅ Found N work package(s):", for a tool with a title of its own
             (one header, not two: #194)
+        total: N in the default heading: the size of the whole result, of
+            which work_packages may be one page (#233); default
+            len(work_packages)
+        at_least: ``total`` is a lower bound: "Found at least N"
 
     Returns:
-        Formatted markdown string with enhanced status visibility
+        Formatted markdown string with enhanced status visibility. With no
+        work packages: "No work packages found." when the whole result is
+        empty, else (a page past the end) the heading alone, without rows;
+        the caller's pagination footer says where the page is (#233).
     """
     if not work_packages:
-        return "No work packages found."
+        if not total:
+            return "No work packages found."
+        if heading is None:
+            heading = f"✅ {found_work_packages(total, at_least)}"
+        return f"{heading}\n"
 
     if heading is None:
-        heading = f"✅ Found {len(work_packages)} work package(s):"
+        count = len(work_packages) if total is None else total
+        heading = f"✅ {found_work_packages(count, at_least)}:"
     text = f"{heading}\n\n"
     for wp in work_packages:
         wp_id = wp.get("id", "N/A")
@@ -244,7 +309,7 @@ def format_work_package_list(
         text += f"  Assignee: {assignee_label(links)}\n"
         # Every entry, so a list filtered or sorted by progress shows the
         # values that matched (#237). The collection elements carry
-        # percentageDone (null when unset) on 14-17: no extra request.
+        # percentageDone (null when unset) on 15-18: no extra request.
         text += f"  Progress: {progress_label(wp.get('percentageDone'))}\n"
 
         # Date fields with enhanced display for overdue/due soon. A milestone
@@ -288,7 +353,13 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
     Returns:
         Formatted markdown string
     """
-    text = f"✅ Work Package #{wp.get('id')}\n\n"
+    # displayId (17.4+) is the numeric ID as text, unless the instance uses
+    # project-based IDs ("PROJ-42", #283): then it leads, with the number.
+    display_id = wp.get("displayId")
+    if display_id and str(display_id) != str(wp.get("id")):
+        text = f"✅ Work Package {display_id} (#{wp.get('id')})\n\n"
+    else:
+        text = f"✅ Work Package #{wp.get('id')}\n\n"
     text += f"**Subject**: {wp.get('subject', 'No title')}\n\n"
 
     # Extract data from both _embedded and _links
@@ -329,15 +400,11 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
         )
     else:
         text += "**Parent**: none (top-level, or one you can't see)\n"
-    # OpenProject 17.9+ has targetVersions (a list) instead of version (#161).
-    version_links = [links["version"]] if links.get("version") else []
-    version_links += list(links.get("targetVersions") or [])
-    for version_link in version_links:
-        if version_link.get("href"):
-            text += (
-                f"**Version**: {version_link.get('title', 'Unknown')} "
-                f"(ID: {_id_from_href(version_link['href'])})\n"
-            )
+    for version_link in version_links(links):
+        text += (
+            f"**Version**: {version_link.get('title', 'Unknown')} "
+            f"(ID: {_id_from_href(version_link['href'])})\n"
+        )
 
     # Dates: a milestone's single date shows as "Date" (#174)
     for label, _, value in date_fields(wp):
@@ -372,76 +439,6 @@ def _id_from_href(href: str) -> str:
     return str(href).rstrip("/").split("/")[-1]
 
 
-def format_user_list(users: Sequence[Mapping[str, Any]]) -> str:
-    """Format user list.
-
-    Args:
-        users: List of user dictionaries from API
-
-    Returns:
-        Formatted markdown string
-    """
-    if not users:
-        return "No users found."
-
-    text = f"✅ Found {len(users)} user(s):\n\n"
-    for user in users:
-        text += f"- **{user.get('name', 'Unknown')}** (ID: {user.get('id')})\n"
-        if user.get("email"):
-            text += f"  Email: {user['email']}\n"
-        if user.get("login"):
-            text += f"  Login: {user['login']}\n"
-        text += (
-            f"  Status: {'Active' if user.get('status') == 'active' else 'Inactive'}\n"
-        )
-        text += "\n"
-    return text
-
-
-def format_time_entry_list(time_entries: Sequence[Mapping[str, Any]]) -> str:
-    """Format time entry list.
-
-    Args:
-        time_entries: List of time entry dictionaries from API
-
-    Returns:
-        Formatted markdown string
-    """
-    if not time_entries:
-        return "No time entries found."
-
-    text = f"✅ Found {len(time_entries)} time entr{'y' if len(time_entries) == 1 else 'ies'}:\n\n"
-    for entry in time_entries:
-        text += f"- **{entry.get('hours', 'N/A')}** on {entry.get('spentOn', 'N/A')}\n"
-
-        # Extract embedded data
-        embedded = entry.get("_embedded", {})
-        if "workPackage" in embedded:
-            wp = embedded["workPackage"]
-            text += (
-                f"  Work Package: {wp.get('subject', 'Unknown')} (#{wp.get('id')})\n"
-            )
-        if "activity" in embedded:
-            activity = embedded["activity"]
-            text += f"  Activity: {activity.get('name', 'Unknown')}\n"
-        if "user" in embedded:
-            user = embedded["user"]
-            text += f"  User: {user.get('name', 'Unknown')}\n"
-
-        # Comment
-        if entry.get("comment"):
-            comment = entry["comment"]
-            if isinstance(comment, dict):
-                comment_text = comment.get("raw", "")[:100]
-            else:
-                comment_text = str(comment)[:100]
-            if comment_text:
-                text += f"  Comment: {comment_text}...\n"
-
-        text += "\n"
-    return text
-
-
 def format_success(message: str) -> str:
     """Format success message consistently.
 
@@ -452,118 +449,3 @@ def format_success(message: str) -> str:
         Formatted success string with ✅ prefix
     """
     return f"✅ {message}"
-
-
-def format_news_list(news_items: Sequence[Mapping[str, Any]]) -> str:
-    """Format news list with project, author, and dates.
-
-    Args:
-        news_items: List of news dictionaries from API
-
-    Returns:
-        Formatted markdown string
-    """
-    if not news_items:
-        return "No news entries found."
-
-    text = f"📰 News List ({len(news_items)} item{'s' if len(news_items) != 1 else ''}):\n\n"
-
-    for news in news_items:
-        news_id = news.get("id", "N/A")
-        title = news.get("title", "No title")
-        summary = news.get("summary", "")
-        created_at = news.get("createdAt", "Unknown")
-
-        # Format date to be more readable (YYYY-MM-DD)
-        if created_at and created_at != "Unknown":
-            try:
-                created_date = created_at.split("T")[0]
-            except AttributeError:
-                created_date = created_at
-        else:
-            created_date = created_at
-
-        # Extract project and author from _links
-        links = news.get("_links", {})
-        project_name = links.get("project", {}).get("title", "Unknown Project")
-        author_name = links.get("author", {}).get("title", "Unknown Author")
-
-        # Build formatted entry
-        text += f"**{news_id}. {title}**\n"
-        text += f"   📁 Project: {project_name}\n"
-        text += f"   👤 Author: {author_name}\n"
-        text += f"   📅 Created: {created_date}\n"
-
-        if summary:
-            # Truncate summary if too long
-            summary_preview = summary[:150] + "..." if len(summary) > 150 else summary
-            text += f"   📝 {summary_preview}\n"
-
-        text += "\n"
-
-    return text
-
-
-def format_news_detail(news_item: Mapping[str, Any]) -> str:
-    """Format detailed news entry with full content.
-
-    Args:
-        news_item: News dictionary from API
-
-    Returns:
-        Formatted markdown string
-    """
-    text = f"📰 News Entry #{news_item.get('id')}\n\n"
-
-    # Title
-    title = news_item.get("title", "No title")
-    text += f"# {title}\n\n"
-
-    # Metadata
-    links = news_item.get("_links", {})
-    project_name = links.get("project", {}).get("title", "Unknown Project")
-    author_name = links.get("author", {}).get("title", "Unknown Author")
-    created_at = news_item.get("createdAt", "Unknown")
-
-    # Format date
-    if created_at and created_at != "Unknown":
-        try:
-            created_date = created_at.split("T")[0]
-            created_time = (
-                created_at.split("T")[1].split(".")[0] if "T" in created_at else ""
-            )
-            created_display = f"{created_date} {created_time}"
-        except AttributeError, IndexError:
-            created_display = created_at
-    else:
-        created_display = created_at
-
-    text += f"**Project**: {project_name}\n"
-    text += f"**Author**: {author_name}\n"
-    text += f"**Created**: {created_display}\n\n"
-
-    # Summary
-    summary = news_item.get("summary", "")
-    if summary:
-        text += f"## Summary\n\n{summary}\n\n"
-
-    # Description (full content with markdown)
-    description = news_item.get("description", {})
-    if description:
-        if isinstance(description, dict):
-            desc_text = description.get("raw", "")
-        else:
-            desc_text = str(description)
-
-        if desc_text:
-            text += f"## Description\n\n{desc_text}\n\n"
-
-    # Links section
-    text += "---\n"
-    text += "**Links**:\n"
-    if "self" in links:
-        text += f"- [View in OpenProject]({links['self'].get('href', '#')})\n"
-    if "project" in links:
-        text += f"- [Project]({links['project'].get('href', '#')})\n"
-
-    return text

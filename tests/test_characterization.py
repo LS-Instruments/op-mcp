@@ -11,12 +11,6 @@ the same PR, so the change is visible in review.
 import pytest
 from fixtures import hal
 
-from openproject_mcp.tools import projects as pj
-from openproject_mcp.tools import time_entries as te
-from openproject_mcp.tools import users as us
-from openproject_mcp.tools import versions as vs
-from openproject_mcp.tools import work_packages as wp
-
 
 class _FakeClient:
     async def get_work_packages(self, **kwargs):
@@ -39,7 +33,7 @@ class _FakeClient:
     async def get_statuses(self):
         return hal.collection(hal.STATUSES)
 
-    async def get_types(self, project_id=None):
+    async def get_types(self, project_id=None, scope="projects"):
         return hal.collection(hal.TYPES)
 
     async def get_priorities(self):
@@ -51,15 +45,8 @@ class _FakeClient:
     async def get_time_entries(self, filters=None):
         return hal.collection(hal.TIME_ENTRIES)
 
-    async def get_versions(self, project_id=None):
+    async def get_versions(self, project_id=None, scope="projects"):
         return hal.collection(hal.VERSIONS)
-
-
-@pytest.fixture(autouse=True)
-def fake_client(monkeypatch):
-    client = _FakeClient()
-    for module in (wp, pj, us, te, vs):
-        monkeypatch.setattr(module, "get_client", lambda: client)
 
 
 EXPECTED = {
@@ -70,24 +57,26 @@ EXPECTED = {
     "list_types": "✅ **Available Work Package Types:**\n\n- **Task** (ID: 1)\n  ✓ Default type\n- **Milestone** (ID: 2)\n  ✓ Milestone\n",
     "list_priorities": "✅ **Available Work Package Priorities:**\n\n- **Low** (ID: 7)\n  Position: 1\n  ✓ Active\n- **Normal** (ID: 8)\n  Position: 2\n  ✓ Default priority\n  ✓ Active\n",
     "list_users": "✅ **Found 2 user(s):**\n\n- **Ada Lovelace** (ID: 3)\n  Email: ada@example.test\n  Login: ada\n  Status: active\n  ✓ Administrator\n\n- **Alan Turing** (ID: 4)\n  Email: alan@example.test\n  Login: alan\n  Status: locked\n\n",
-    "list_time_entries": "✅ **Found 2 time entries:**\n\n**Time Entry #501**\n  Hours: 1.5\n  Date: 2026-11-03\n  Work Package: Calibrate laser module\n  User: Ada Lovelace\n  Activity: Development\n  Comment: Alignment\n\n**Time Entry #502**\n  Hours: 2.0\n  Date: 2026-11-04\n  Work Package: Calibrate laser module\n  User: Alan Turing\n  Activity: Testing\n\n**Total Hours**: 3.5\n",
+    "list_time_entries": "✅ **Found 2 time entries:**\n\n**Time Entry #501**\n  Hours: 1.5\n  Date: 2026-11-03\n  Work Package: #101 Calibrate laser module\n  User: Ada Lovelace (ID: 3)\n  Activity: Development (ID: 2)\n  Comment: Alignment\n\n**Time Entry #502**\n  Hours: 2.0\n  Date: 2026-11-04\n  Work Package: #101 Calibrate laser module\n  User: Alan Turing (ID: 4)\n  Activity: Testing (ID: 3)\n\n**Total Hours**: 3.5\n",
     "list_versions": "✅ **Versions for Project #98 (1):**\n\n**Version 1** (ID: 181)\n  Description: First release\n  Start: 2026-01-01\n  End: 2026-12-31\n  Status: open\n  Project: CS Tasks\n\n",  # defining project, from _links (#148)
 }
 
 
-CALLS = {
-    "list_work_packages": lambda: wp.list_work_packages.fn(project_id=98),
-    "list_projects": lambda: pj.list_projects.fn(),
-    "get_project": lambda: pj.get_project.fn(project_id=98),
-    "list_statuses": lambda: wp.list_statuses.fn(),
-    "list_types": lambda: wp.list_types.fn(),
-    "list_priorities": lambda: wp.list_priorities.fn(),
-    "list_users": lambda: us.list_users.fn(),
-    "list_time_entries": lambda: te.list_time_entries.fn(),
-    "list_versions": lambda: vs.list_versions.fn(project_id=98),
+# The arguments of each call; the tool gets _FakeClient as its OpenProject
+# client and is called over MCP, so the text is the one a client sees.
+ARGUMENTS = {
+    "list_work_packages": {"project_id": 98},
+    "list_projects": {},
+    "get_project": {"project_id": 98},
+    "list_statuses": {},
+    "list_types": {},
+    "list_priorities": {},
+    "list_users": {},
+    "list_time_entries": {},
+    "list_versions": {"project_id": 98},
 }
 
 
 @pytest.mark.parametrize("tool", sorted(EXPECTED))
-async def test_tool_output_is_unchanged(tool):
-    assert await CALLS[tool]() == EXPECTED[tool]
+async def test_tool_output_is_unchanged(tool_text, tool):
+    assert await tool_text(tool, _FakeClient(), **ARGUMENTS[tool]) == EXPECTED[tool]

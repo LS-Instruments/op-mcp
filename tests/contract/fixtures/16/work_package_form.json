@@ -19,7 +19,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-cbbbeb30"
+      "title": "contract-9aa83361"
      },
      "projectPhase": {
       "href": null,
@@ -615,13 +615,13 @@
         },
         "_type": "Type",
         "color": "#1A67A3",
-        "createdAt": "2026-12-01T21:13:43.204Z",
+        "createdAt": "2026-12-06T13:47:10.624Z",
         "id": 1,
         "isDefault": true,
         "isMilestone": false,
         "name": "Task",
         "position": 1,
-        "updatedAt": "2026-12-01T21:13:43.204Z"
+        "updatedAt": "2026-12-06T13:47:10.624Z"
        },
        {
         "_links": {
@@ -632,13 +632,13 @@
         },
         "_type": "Type",
         "color": "#35C53F",
-        "createdAt": "2026-12-01T21:13:43.210Z",
+        "createdAt": "2026-12-06T13:47:10.631Z",
         "id": 2,
         "isDefault": true,
         "isMilestone": true,
         "name": "Milestone",
         "position": 2,
-        "updatedAt": "2026-12-01T21:13:43.210Z"
+        "updatedAt": "2026-12-06T13:47:10.631Z"
        },
        {
         "_links": {
@@ -649,13 +649,13 @@
         },
         "_type": "Type",
         "color": "#FF922B",
-        "createdAt": "2026-12-01T21:13:43.215Z",
+        "createdAt": "2026-12-06T13:47:10.636Z",
         "id": 3,
         "isDefault": true,
         "isMilestone": false,
         "name": "Summary task",
         "position": 3,
-        "updatedAt": "2026-12-01T21:13:43.215Z"
+        "updatedAt": "2026-12-06T13:47:10.636Z"
        }
       ]
      },
@@ -692,10 +692,108 @@
     },
     "version": {
      "_embedded": {
-      "allowedValues": []
+      "allowedValues": [
+       {
+        "_links": {
+         "availableInProjects": {
+          "href": "/api/v3/versions/6/projects"
+         },
+         "definingProject": {
+          "href": "/api/v3/projects/3",
+          "title": "contract-9aa83361"
+         },
+         "delete": {
+          "href": "/api/v3/versions/6",
+          "method": "delete"
+         },
+         "schema": {
+          "href": "/api/v3/versions/schema"
+         },
+         "self": {
+          "href": "/api/v3/versions/6",
+          "title": "Contract minimal"
+         },
+         "update": {
+          "href": "/api/v3/versions/6/form",
+          "method": "post"
+         },
+         "updateImmediately": {
+          "href": "/api/v3/versions/6",
+          "method": "patch"
+         }
+        },
+        "_type": "Version",
+        "createdAt": "2026-12-06T13:48:31.850Z",
+        "description": {
+         "format": "plain",
+         "html": "",
+         "raw": ""
+        },
+        "endDate": null,
+        "id": 6,
+        "name": "Contract minimal",
+        "sharing": "none",
+        "startDate": null,
+        "status": "open",
+        "updatedAt": "2026-12-06T13:48:31.850Z"
+       },
+       {
+        "_links": {
+         "availableInProjects": {
+          "href": "/api/v3/versions/7/projects"
+         },
+         "definingProject": {
+          "href": "/api/v3/projects/4",
+          "title": "contract-hidden-755075f7"
+         },
+         "delete": {
+          "href": "/api/v3/versions/7",
+          "method": "delete"
+         },
+         "schema": {
+          "href": "/api/v3/versions/schema"
+         },
+         "self": {
+          "href": "/api/v3/versions/7",
+          "title": "Contract shared"
+         },
+         "update": {
+          "href": "/api/v3/versions/7/form",
+          "method": "post"
+         },
+         "updateImmediately": {
+          "href": "/api/v3/versions/7",
+          "method": "patch"
+         }
+        },
+        "_type": "Version",
+        "createdAt": "2026-12-06T13:48:32.090Z",
+        "description": {
+         "format": "plain",
+         "html": "",
+         "raw": ""
+        },
+        "endDate": null,
+        "id": 7,
+        "name": "Contract shared",
+        "sharing": "system",
+        "startDate": null,
+        "status": "open",
+        "updatedAt": "2026-12-06T13:48:32.090Z"
+       }
+      ]
      },
      "_links": {
-      "allowedValues": []
+      "allowedValues": [
+       {
+        "href": "/api/v3/versions/6",
+        "title": "Contract minimal"
+       },
+       {
+        "href": "/api/v3/versions/7",
+        "title": "Contract shared"
+       }
+      ]
      },
      "attributeGroup": "Details",
      "hasDefault": false,

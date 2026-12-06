@@ -18,7 +18,7 @@ below them), and ``format_deleted`` lists what was deleted and what was kept,
 with the work packages outside that lost a predecessor or a successor.
 
 Uses the same version-independent queries as services/rescheduling.py, and
-compat for the time entry filter (it differs between 14-15 and 16+).
+compat for the time entry filter (it differs between 15 and 16+).
 """
 
 import logging
@@ -29,6 +29,7 @@ from typing import Any
 from openproject_mcp import compat
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling
+from openproject_mcp.services.links import id_of_href
 from openproject_mcp.utils.durations import hours_to_float
 
 logger = logging.getLogger(__name__)
@@ -108,13 +109,8 @@ class Subtree:
         return sum(hours for wp_id, hours in self.entries if wp_id not in kept)
 
 
-def _href_id(href: Any) -> int | None:
-    tail = str(href or "").rstrip("/").rsplit("/", 1)[-1]
-    return int(tail) if tail.isdigit() else None
-
-
 def _parent_of(wp: Mapping[str, Any]) -> int | None:
-    return _href_id(((wp.get("_links") or {}).get("parent") or {}).get("href"))
+    return id_of_href(((wp.get("_links") or {}).get("parent") or {}).get("href"))
 
 
 def _project(wp: Mapping[str, Any]) -> str | None:
@@ -124,10 +120,10 @@ def _project(wp: Mapping[str, Any]) -> str | None:
 
 def _entry_work_package(entry: Mapping[str, Any]) -> int | None:
     links = entry.get("_links") or {}
-    for name in ("workPackage", "entity"):  # 14-17; entity on 16+
+    for name in ("workPackage", "entity"):  # 15-17, entity on 16+; 18 not checked
         href = (links.get(name) or {}).get("href")
         if "/work_packages/" in str(href or ""):
-            return _href_id(href)
+            return id_of_href(href)
     return None
 
 
@@ -157,16 +153,23 @@ async def _time(client: Any, ids: Sequence[int], found: Subtree) -> None:
         found.unread_entries += max(int(result.get("total") or 0) - len(entries), 0)
 
 
-async def collect(client: Any, work_package_id: int) -> Subtree:
+async def collect(
+    client: Any, work_package_id: int, work_package: Mapping[str, Any] | None = None
+) -> Subtree:
     """Read the work package, its descendants, their relations and logged time.
+
+    ``work_package`` is the work package when the caller has just read it
+    (e.g. to resolve a project-based ID, #283): it isn't read again.
 
     Never raises: a failed read is kept in ``Subtree.error``, and the delete
     goes ahead as before.
     """
     found = Subtree(work_package_id)
     try:
-        found.work_packages[work_package_id] = await client.get_work_package(
-            work_package_id
+        found.work_packages[work_package_id] = (
+            dict(work_package)
+            if work_package is not None
+            else await client.get_work_package(work_package_id)
         )
         await _descendants(client, work_package_id, found)
         found.relations = await rescheduling.relations_of(client, sorted(found.ids))

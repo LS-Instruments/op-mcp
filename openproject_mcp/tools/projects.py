@@ -5,8 +5,11 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import id_of_href
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
-from openproject_mcp.server import get_client, mcp
+from openproject_mcp.registry import Area
 from openproject_mcp.services import projects as project_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -20,11 +23,15 @@ from openproject_mcp.utils.formatting import (
     format_project_list,
     format_success,
     project_list_header,
+    workspace_kind,
+    workspace_kind_of_href,
     yes_no,
 )
 
+AREA = Area("projects", "Projects")
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+
+@AREA.tool(annotations=READ_ONLY)
 async def list_projects(
     active_only: Annotated[
         bool,
@@ -51,60 +58,53 @@ async def list_projects(
         int | None,
         Field(gt=0, description="Only the direct subprojects of this project (ID)"),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """List the projects visible to the API key, all of them (not a page).
 
-    Each project is shown with its numeric ID and its identifier. Project names
-    are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
+    Each project is shown with its numeric ID and its identifier. On
+    OpenProject 17+ the list also has the portfolios and programs, marked as
+    such. Project names are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
     before using a project, or narrow the list with name_contains. The filters
     combine (AND). The header gives the total reported by OpenProject and warns
     if the list was cut at the safety limit.
     """
-    try:
-        client = get_client()
+    filters = encode(
+        project_queries.list_filters(active_only, name_contains, parent_id)
+    )
 
-        filters = encode(
-            project_queries.list_filters(active_only, name_contains, parent_id)
-        )
+    result = await client.get_all_projects(filters)
+    projects = result.get("_embedded", {}).get("elements", [])
+    total = result.get("total", len(projects))
 
-        result = await client.get_all_projects(filters)
-        projects = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", len(projects))
+    if not show_hierarchy:
+        return format_project_list(projects, total=total)
 
-        if not show_hierarchy:
-            return format_project_list(projects, total=total)
-
-        return _format_project_hierarchy(projects, total=total)
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list projects: {e}") from e
+    return _format_project_hierarchy(projects, total=total)
 
 
 def _parent_id(project: Mapping[str, Any]) -> int | None:
     """Return the parent project ID from a project's _links, or None."""
-    href = (project.get("_links", {}).get("parent") or {}).get("href")
-    if not href:
-        return None
-    try:
-        return int(href.rstrip("/").split("/")[-1])
-    except ValueError:
-        return None
+    return id_of_href((project.get("_links", {}).get("parent") or {}).get("href"))
 
 
 def _parent_label(project: Mapping[str, Any]) -> str:
-    """The parent project as "<name> (#id)", or what to say instead (#178).
+    """The parent as "<name> (#id)" ("<name> (<kind> #id)" for a portfolio or
+    program, 17+), or what to say instead (#178).
 
     The parent link has no href for a top-level project; for a parent the
-    API key can't see, OpenProject (14-17) sends an "undisclosed" URN.
+    API key can't see, OpenProject (15-17; 18 not checked) sends an "undisclosed" URN.
     """
     link = project.get("_links", {}).get("parent") or {}
     href = link.get("href")
     if not href:
-        return "none (top-level project)"
+        return f"none (top-level {workspace_kind(project)})"
     parent_id = _parent_id(project)
     if parent_id is None:
         return "a project you can't see (undisclosed)"
-    return f"{link.get('title') or 'Unknown'} (#{parent_id})"
+    kind = workspace_kind_of_href(href)
+    number = f"#{parent_id}" if kind == "project" else f"{kind} #{parent_id}"
+    return f"{link.get('title') or 'Unknown'} ({number})"
 
 
 def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> str:
@@ -147,7 +147,8 @@ def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> 
         )
         parent_id = _parent_id(project)
         if indent == 0 and parent_id is not None:
-            text += f"{prefix}  Parent: project {parent_id} (not in this list)\n"
+            kind = workspace_kind_of_href(project["_links"]["parent"]["href"])
+            text += f"{prefix}  Parent: {kind} {parent_id} (not in this list)\n"
         for child in children_map.get(project.get("id"), []):
             text += format_tree(child, indent + 1)
         return text
@@ -159,7 +160,7 @@ def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> 
     return text
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def get_project(
     project_id: Annotated[
         int | str,
@@ -168,46 +169,58 @@ async def get_project(
             "(e.g. 'tasks'). The identifier is unique, unlike the name."
         ),
     ],
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Get a project: ID, name, identifier, active, public, its parent project
     (or that it is top-level), description, and when it was created and last
-    updated."""
-    try:
-        if isinstance(project_id, str):
-            project_id = project_id.strip()
-            if not project_id or "/" in project_id:
-                raise invalid_input(f"invalid project ID or identifier: {project_id!r}")
-            if project_id.isdigit():
-                project_id = int(project_id)
+    updated. On OpenProject 17+ it may be a portfolio or program; the
+    heading says so."""
+    if isinstance(project_id, str):
+        project_id = project_id.strip()
+        if not project_id or "/" in project_id:
+            raise invalid_input(f"invalid project ID or identifier: {project_id!r}")
+        try:
+            project_id.encode()
+        except UnicodeEncodeError:
+            # A lone surrogate can't go into the URL (#275).
+            raise invalid_input(
+                f"invalid project ID or identifier: {project_id!r}"
+            ) from None
+        # isdigit() alone is true for '²', which int() refuses (#275).
+        digits = project_id
+        if digits.isascii() and digits.isdigit():
+            try:
+                project_id = int(digits)
+            except ValueError:  # over sys.int_max_str_digits: int() raises
+                raise invalid_input(
+                    f"invalid project ID: {digits[:20]}... has {len(digits)} digits"
+                ) from None
 
-        client = get_client()
-        project = await client.get_project(project_id)
+    project = await client.get_project(project_id)
 
-        text = f"✅ Project #{project.get('id')}\n\n"
-        text += f"**Name**: {project.get('name', 'Unknown')}\n"
-        text += f"**Identifier**: {project.get('identifier', 'N/A')}\n"
-        text += f"**Status**: {'Active' if project.get('active') else 'Inactive'}\n"
-        text += f"**Public**: {yes_no(project.get('public'))}\n"
-        text += f"**Parent**: {_parent_label(project)}\n"
+    kind = workspace_kind(project).capitalize()
+    text = f"✅ {kind} #{project.get('id')}\n\n"
+    text += f"**Name**: {project.get('name', 'Unknown')}\n"
+    text += f"**Identifier**: {project.get('identifier', 'N/A')}\n"
+    text += f"**Status**: {'Active' if project.get('active') else 'Inactive'}\n"
+    text += f"**Public**: {yes_no(project.get('public'))}\n"
+    text += f"**Parent**: {_parent_label(project)}\n"
 
-        if project.get("description"):
-            desc = project["description"]
-            desc_text = desc.get("raw", "") if isinstance(desc, dict) else str(desc)
-            if desc_text:
-                text += f"\n**Description**:\n{desc_text}\n"
+    if project.get("description"):
+        desc = project["description"]
+        desc_text = desc.get("raw", "") if isinstance(desc, dict) else str(desc)
+        if desc_text:
+            text += f"\n**Description**:\n{desc_text}\n"
 
-        if project.get("createdAt"):
-            text += f"\n**Created**: {project['createdAt']}\n"
-        if project.get("updatedAt"):
-            text += f"**Updated**: {project['updatedAt']}\n"
+    if project.get("createdAt"):
+        text += f"\n**Created**: {project['createdAt']}\n"
+    if project.get("updatedAt"):
+        text += f"**Updated**: {project['updatedAt']}\n"
 
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to get project: {e}") from e
+    return text
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def create_project(
     name: Annotated[
         str,
@@ -245,55 +258,50 @@ async def create_project(
             gt=0,
         ),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Create a project, optionally as a subproject of another.
 
     Example:
         {"name": "New Project", "identifier": "new-project", "public": false}
     """
-    try:
-        client = get_client()
+    data: dict[str, Any] = {
+        "name": name,
+        "identifier": identifier,
+    }
 
-        data: dict[str, Any] = {
-            "name": name,
-            "identifier": identifier,
-        }
+    if description is not None:
+        data["description"] = description
+    if public is not None:
+        data["public"] = public
+    if parent_id is not None:
+        # Checked first, so a missing or archived parent is named as such
+        # rather than as a failed create.
+        try:
+            parent = await client.get_project(parent_id)
+        except Exception as e:
+            raise tool_error(
+                e, f"Parent project #{parent_id} not found or inaccessible: {e}"
+            ) from e
+        if not parent.get("active", False):
+            raise invalid_input(f"Parent project #{parent_id} is not active")
+        data["parent_id"] = parent_id
 
-        if description is not None:
-            data["description"] = description
-        if public is not None:
-            data["public"] = public
-        if parent_id is not None:
-            try:
-                parent = await client.get_project(parent_id)
-            except Exception as e:
-                raise tool_error(
-                    e, f"Parent project #{parent_id} not found or inaccessible: {e}"
-                ) from e
-            if not parent.get("active", False):
-                raise invalid_input(f"Parent project #{parent_id} is not active")
-            data["parent_id"] = parent_id
+    result = await client.create_project(data)
 
-        result = await client.create_project(data)
+    text = format_success("Project created successfully!\n\n")
+    text += f"**Name**: {result.get('name', 'N/A')}\n"
+    text += f"**ID**: #{result.get('id', 'N/A')}\n"
+    text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
+    text += f"**Public**: {yes_no(result.get('public'))}\n"
+    text += f"**Active**: {yes_no(result.get('active', True))}\n"
+    if parent_id is not None:
+        text += f"**Parent project**: {parent.get('name', 'N/A')} (ID: #{parent_id})\n"
 
-        text = format_success("Project created successfully!\n\n")
-        text += f"**Name**: {result.get('name', 'N/A')}\n"
-        text += f"**ID**: #{result.get('id', 'N/A')}\n"
-        text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
-        text += f"**Public**: {yes_no(result.get('public'))}\n"
-        text += f"**Active**: {yes_no(result.get('active', True))}\n"
-        if parent_id is not None:
-            text += (
-                f"**Parent project**: {parent.get('name', 'N/A')} (ID: #{parent_id})\n"
-            )
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to create project: {str(e)}") from e
+    return text
 
 
-@mcp.tool(output_schema=None)
+@AREA.tool(annotations=None)
 async def update_project(
     project_id: Annotated[int, Field(description="ID of the project to update", gt=0)],
     name: Annotated[
@@ -321,60 +329,49 @@ async def update_project(
         int | None,
         Field(description="Move it under this parent project (ID)", gt=0),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Update a project. Omitted parameters stay unchanged; at least one is
     needed."""
-    try:
-        client = get_client()
+    update_data: dict[str, Any] = {}
 
-        update_data: dict[str, Any] = {}
+    if name is not None:
+        update_data["name"] = name
+    if identifier is not None:
+        update_data["identifier"] = identifier
+    if description is not None:
+        update_data["description"] = description
+    if public is not None:
+        update_data["public"] = public
+    if parent_id is not None:
+        update_data["parent_id"] = parent_id
 
-        if name is not None:
-            update_data["name"] = name
-        if identifier is not None:
-            update_data["identifier"] = identifier
-        if description is not None:
-            update_data["description"] = description
-        if public is not None:
-            update_data["public"] = public
-        if parent_id is not None:
-            update_data["parent_id"] = parent_id
+    if not update_data:
+        raise invalid_input("No fields provided to update")
 
-        if not update_data:
-            raise invalid_input("No fields provided to update")
+    result = await client.update_project(project_id, update_data)
 
-        result = await client.update_project(project_id, update_data)
+    text = format_success(f"Project #{project_id} updated successfully!\n\n")
+    text += f"**Name**: {result.get('name', 'N/A')}\n"
+    text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
+    text += f"**Public**: {yes_no(result.get('public'))}\n"
+    text += f"**Active**: {yes_no(result.get('active', True))}\n"
 
-        text = format_success(f"Project #{project_id} updated successfully!\n\n")
-        text += f"**Name**: {result.get('name', 'N/A')}\n"
-        text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
-        text += f"**Public**: {yes_no(result.get('public'))}\n"
-        text += f"**Active**: {yes_no(result.get('active', True))}\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to update project: {str(e)}") from e
+    return text
 
 
-@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE)
 async def delete_project(
     project_id: Annotated[int, Field(gt=0, description="ID of the project to delete")],
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Delete a project permanently, with its work packages and subprojects.
 
     This cannot be undone. OpenProject may finish the deletion in the
     background.
     """
-    try:
-        client = get_client()
+    success = await client.delete_project(project_id)
 
-        success = await client.delete_project(project_id)
-
-        if success:
-            return format_success(f"Project #{project_id} deleted successfully")
-        else:
-            raise failure(OPENPROJECT_ERROR, f"Failed to delete project #{project_id}")
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to delete project: {str(e)}") from e
+    if success:
+        return format_success(f"Project #{project_id} deleted successfully")
+    raise failure(OPENPROJECT_ERROR, f"Failed to delete project #{project_id}")

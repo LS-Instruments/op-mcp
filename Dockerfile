@@ -9,15 +9,15 @@
 # Clients connect to http://<host>:8000/mcp with "Authorization: Bearer key1".
 # GET /health is the liveness probe (no key needed). See README.md, "Docker".
 
-# Python and uv are pinned; the dependencies come from uv.lock. The Python
-# minor version is the one in .python-version (tests/test_python_version.py).
-ARG PYTHON_IMAGE=python:3.14.10-slim-trixie
-ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.24
-
-FROM ${UV_IMAGE} AS uv
+# Python and uv are pinned by tag and digest, written out on every FROM line
+# so that Dependabot can update them (it doesn't read ARGs); the dependencies
+# come from uv.lock. The Python minor version is the one in .python-version
+# (tests/test_python_version.py), and both python lines name the same image
+# (tests/test_supply_chain.py).
+FROM ghcr.io/astral-sh/uv:0.11.24@sha256:99ea34acedc870ba4ad11a1f540a1c04267c9f30aadc465a94406f52dfda2c36 AS uv
 
 # --- build: resolve the locked dependencies and install the package into a venv
-FROM ${PYTHON_IMAGE} AS build
+FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/op-mcp \
     UV_PYTHON_DOWNLOADS=never \
@@ -36,7 +36,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
 # --- runtime: the venv and a non-root user, nothing else
-FROM ${PYTHON_IMAGE}
+FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 LABEL org.opencontainers.image.title="op-mcp" \
       org.opencontainers.image.description="OpenProject MCP server (HTTP transport)" \
       org.opencontainers.image.source="https://github.com/LS-Instruments/op-mcp" \
@@ -47,6 +47,10 @@ RUN groupadd --system --gid 10001 op-mcp \
  && useradd --system --uid 10001 --gid op-mcp --no-create-home \
       --home-dir /nonexistent --shell /usr/sbin/nologin op-mcp
 COPY --from=build /opt/op-mcp /opt/op-mcp
+# Every interface: a published port reaches the container on its own address,
+# not on loopback. So op-mcp refuses to start until MCP_ALLOWED_HOSTS names the
+# hosts clients use (#280); the image sets no default, which would either let
+# every name in or refuse every name but localhost.
 ENV PATH=/opt/op-mcp/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     MCP_HTTP_HOST=0.0.0.0 \
@@ -57,6 +61,7 @@ WORKDIR /app
 USER 10001:10001
 EXPOSE 8000
 # Liveness only: does not contact OpenProject (see openproject_mcp/health.py).
+# Host 127.0.0.1 is always allowed, whatever MCP_ALLOWED_HOSTS lists.
 # Follows MCP_HTTP_PORT, so change the port with that variable, not --port.
 # Ignores http_proxy & co. (ProxyHandler({})): the probe is local, and a
 # corporate proxy set in the container must not make a working server unhealthy.

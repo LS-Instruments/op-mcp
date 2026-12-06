@@ -10,10 +10,8 @@ each at 0%, 50% and 90%, then checks which of them each percentage_done range
 returns. OpenProject's percentageDone filter (>=, <=) leaves out work packages
 whose progress is null, even for 0-100, so the answer must say so. It keeps
 only the last of two percentageDone filters, so a range with both bounds
-(20-80, 50-50) must still return only what lies inside it (#228). Whether
-"not set" is null depends on the version (15+ keeps it null until someone sets
-it; 14.x may store 0), so the expectations follow what the server reports for
-the untouched work package rather than its version. Cleans up what it creates.
+(20-80, 50-50) must still return only what lies inside it (#228). "Not set"
+is null: 15-18 keep it null until someone sets it. Cleans up what it creates.
 """
 
 import re
@@ -22,12 +20,6 @@ import secrets
 import pytest
 
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    list_work_packages,
-    update_work_package,
-)
 from openproject_mcp.utils.formatting import progress_label
 
 pytestmark = pytest.mark.integration
@@ -57,13 +49,15 @@ def _progress(text: str, marker: str) -> dict:
     return shown
 
 
-async def test_percentage_filters_and_unset_progress(openproject_target):
+async def test_percentage_filters_and_unset_progress(openproject_target, op_tool):
     marker = f"pct-filter-{secrets.token_hex(3)}"
     pid, tid = openproject_target.project_id, openproject_target.type_id
     created = []
 
     async def listed(**filters) -> tuple[set, str]:
-        text = await list_work_packages.fn(project_id=pid, page_size=100, **filters)
+        text = await op_tool(
+            "list_work_packages", project_id=pid, page_size=100, **filters
+        )
         return _listed(text, marker), text
 
     try:
@@ -73,14 +67,19 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
             ("half", 50),
             ("most", 90),
         ):
-            text = await create_work_package.fn(
-                project_id=pid, subject=f"{marker} {label}", type_id=tid
+            text = await op_tool(
+                "create_work_package",
+                project_id=pid,
+                subject=f"{marker} {label}",
+                type_id=tid,
             )
             assert "created successfully" in text.lower(), text
             created.append(_wp_id(text))
             if pct is not None:
-                text = await update_work_package.fn(
-                    work_package_id=created[-1], percentage_done=pct
+                text = await op_tool(
+                    "update_work_package",
+                    work_package_id=created[-1],
+                    percentage_done=pct,
                 )
                 assert "updated successfully" in text.lower(), text
 
@@ -92,9 +91,9 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
         }
         assert stored["zero"] == 0 and stored["half"] == 50, stored
         assert stored["most"] == 90, stored
-        # 15+ keeps untouched progress null; 14.x may store 0 (then it is 0%).
-        assert stored["unset"] in (None, 0), stored
-        at_zero = {"zero"} | ({"unset"} if stored["unset"] == 0 else set())
+        # 15-18 keep untouched progress null.
+        assert stored["unset"] is None, stored
+        at_zero = {"zero"}
 
         everything, text = await listed()
         assert everything == {"unset", "zero", "half", "most"}, text
@@ -125,4 +124,4 @@ async def test_percentage_filters_and_unset_progress(openproject_target):
             assert UNSET_NOTE in text, (filters, text)
     finally:
         for wp_id in created:
-            await delete_work_package.fn(work_package_id=wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)

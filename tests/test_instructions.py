@@ -62,13 +62,14 @@ def test_instructions_list_every_failure_category():
         assert category in INSTRUCTIONS, category
 
 
-async def test_clients_receive_the_instructions(monkeypatch):
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+async def test_clients_receive_the_instructions(monkeypatch, mode):
     class _Unused:
         async def aclose(self) -> None:
             pass
 
     # An injected client, so the lifespan doesn't read settings.
     monkeypatch.setattr(server, "_client", _Unused())
-    async with Client(server.mcp) as client:
-        result = client.initialize_result
-    assert result.instructions == INSTRUCTIONS
+    async with Client(server.mcp, mode=mode) as client:
+        instructions = client.instructions
+    assert instructions == INSTRUCTIONS

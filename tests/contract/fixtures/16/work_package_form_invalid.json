@@ -1,0 +1,840 @@
+{
+ "body": {
+  "_embedded": {
+   "payload": {
+    "_links": {
+     "assignee": {
+      "href": "/api/v3/users/5",
+      "title": "MCP Test User"
+     },
+     "category": {
+      "href": null
+     },
+     "parent": {
+      "href": "/api/v3/work_packages/42",
+      "title": "Contract parent"
+     },
+     "priority": {
+      "href": "/api/v3/priorities/8",
+      "title": "Normal"
+     },
+     "project": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-9aa83361"
+     },
+     "projectPhase": {
+      "href": null,
+      "title": null
+     },
+     "projectPhaseDefinition": {
+      "href": null,
+      "title": null
+     },
+     "responsible": {
+      "href": null
+     },
+     "status": {
+      "href": "/api/v3/statuses/1",
+      "title": "New"
+     },
+     "type": {
+      "href": "/api/v3/types/1",
+      "title": "Task"
+     },
+     "version": {
+      "href": "/api/v3/versions/6",
+      "title": "Contract minimal"
+     }
+    },
+    "_meta": {},
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "dueDate": "2027-02-12",
+    "duration": "P10D",
+    "estimatedTime": null,
+    "ignoreNonWorkingDays": false,
+    "lockVersion": 2,
+    "percentageDone": null,
+    "scheduleManually": true,
+    "startDate": "2027-02-01",
+    "subject": ""
+   },
+   "schema": {
+    "_attributeGroups": [
+     {
+      "_type": "WorkPackageFormAttributeGroup",
+      "attributes": [
+       "assignee",
+       "responsible"
+      ],
+      "name": "People"
+     },
+     {
+      "_type": "WorkPackageFormAttributeGroup",
+      "attributes": [
+       "estimatedTime",
+       "remainingTime",
+       "percentageDone",
+       "spentTime"
+      ],
+      "name": "Estimates and progress"
+     },
+     {
+      "_type": "WorkPackageFormAttributeGroup",
+      "attributes": [
+       "priority",
+       "date",
+       "projectPhase",
+       "category",
+       "version"
+      ],
+      "name": "Details"
+     },
+     {
+      "_type": "WorkPackageFormAttributeGroup",
+      "attributes": [
+       "costsByType",
+       "laborCosts",
+       "materialCosts",
+       "overallCosts"
+      ],
+      "name": "Costs"
+     }
+    ],
+    "_dependencies": [],
+    "_links": {
+     "attachments": {
+      "href": null
+     },
+     "baseSchema": {
+      "href": "/api/v3/work_packages/schemas/3-1"
+     }
+    },
+    "_type": "Schema",
+    "assignee": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/work_packages/43/available_assignees"
+      }
+     },
+     "attributeGroup": "People",
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Assignee",
+     "required": false,
+     "type": "User",
+     "writable": true
+    },
+    "author": {
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Author",
+     "options": {},
+     "required": true,
+     "type": "User",
+     "writable": false
+    },
+    "category": {
+     "_embedded": {
+      "allowedValues": []
+     },
+     "_links": {
+      "allowedValues": []
+     },
+     "attributeGroup": "Details",
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Category",
+     "required": false,
+     "type": "Category",
+     "writable": true
+    },
+    "costsByType": {
+     "attributeGroup": "Costs",
+     "hasDefault": false,
+     "name": "Spent units",
+     "options": {},
+     "required": false,
+     "type": "Collection",
+     "writable": false
+    },
+    "createdAt": {
+     "hasDefault": false,
+     "name": "Created on",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    },
+    "derivedDueDate": {
+     "hasDefault": false,
+     "name": "Derived finish date",
+     "options": {},
+     "required": false,
+     "type": "Date",
+     "writable": false
+    },
+    "derivedEstimatedTime": {
+     "hasDefault": false,
+     "name": "Total work",
+     "options": {},
+     "required": false,
+     "type": "Duration",
+     "writable": false
+    },
+    "derivedPercentageDone": {
+     "hasDefault": false,
+     "name": "Total % complete",
+     "options": {},
+     "required": false,
+     "type": "Integer",
+     "writable": false
+    },
+    "derivedRemainingTime": {
+     "hasDefault": false,
+     "name": "Total remaining work",
+     "options": {},
+     "required": false,
+     "type": "Duration",
+     "writable": false
+    },
+    "derivedStartDate": {
+     "hasDefault": false,
+     "name": "Derived start date",
+     "options": {},
+     "required": false,
+     "type": "Date",
+     "writable": false
+    },
+    "description": {
+     "hasDefault": false,
+     "name": "Description",
+     "options": {},
+     "required": false,
+     "type": "Formattable",
+     "writable": true
+    },
+    "dueDate": {
+     "hasDefault": false,
+     "name": "Finish date",
+     "options": {},
+     "required": false,
+     "type": "Date",
+     "writable": true
+    },
+    "duration": {
+     "hasDefault": false,
+     "name": "Duration",
+     "options": {},
+     "required": false,
+     "type": "Duration",
+     "writable": true
+    },
+    "estimatedTime": {
+     "attributeGroup": "Estimates and progress",
+     "hasDefault": false,
+     "name": "Work",
+     "options": {},
+     "required": false,
+     "type": "Duration",
+     "writable": true
+    },
+    "id": {
+     "hasDefault": false,
+     "name": "ID",
+     "options": {},
+     "required": true,
+     "type": "Integer",
+     "writable": false
+    },
+    "ignoreNonWorkingDays": {
+     "hasDefault": false,
+     "name": "Ignore non working days",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "laborCosts": {
+     "attributeGroup": "Costs",
+     "hasDefault": false,
+     "name": "Labor costs",
+     "options": {},
+     "required": false,
+     "type": "String",
+     "writable": false
+    },
+    "lockVersion": {
+     "hasDefault": false,
+     "name": "Lock version",
+     "options": {},
+     "required": true,
+     "type": "Integer",
+     "writable": true
+    },
+    "materialCosts": {
+     "attributeGroup": "Costs",
+     "hasDefault": false,
+     "name": "Unit costs",
+     "options": {},
+     "required": false,
+     "type": "String",
+     "writable": false
+    },
+    "overallCosts": {
+     "attributeGroup": "Costs",
+     "hasDefault": false,
+     "name": "Overall costs",
+     "options": {},
+     "required": false,
+     "type": "String",
+     "writable": false
+    },
+    "parent": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/work_packages/43/available_relation_candidates?type=parent"
+      }
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Parent",
+     "required": false,
+     "type": "WorkPackage",
+     "writable": true
+    },
+    "percentageDone": {
+     "attributeGroup": "Estimates and progress",
+     "hasDefault": false,
+     "name": "% Complete",
+     "options": {},
+     "required": false,
+     "type": "Integer",
+     "writable": true
+    },
+    "priority": {
+     "_embedded": {
+      "allowedValues": [
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/priorities/7",
+          "title": "Low"
+         }
+        },
+        "_type": "Priority",
+        "color": "#C5F6FA",
+        "id": 7,
+        "isActive": true,
+        "isDefault": false,
+        "name": "Low",
+        "position": 1
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/priorities/8",
+          "title": "Normal"
+         }
+        },
+        "_type": "Priority",
+        "color": "#74C0FC",
+        "id": 8,
+        "isActive": true,
+        "isDefault": true,
+        "name": "Normal",
+        "position": 2
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/priorities/9",
+          "title": "High"
+         }
+        },
+        "_type": "Priority",
+        "color": "#F59F00",
+        "id": 9,
+        "isActive": true,
+        "isDefault": false,
+        "name": "High",
+        "position": 3
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/priorities/10",
+          "title": "Immediate"
+         }
+        },
+        "_type": "Priority",
+        "color": "#CC5DE8",
+        "id": 10,
+        "isActive": true,
+        "isDefault": false,
+        "name": "Immediate",
+        "position": 4
+       }
+      ]
+     },
+     "_links": {
+      "allowedValues": [
+       {
+        "href": "/api/v3/priorities/7",
+        "title": "Low"
+       },
+       {
+        "href": "/api/v3/priorities/8",
+        "title": "Normal"
+       },
+       {
+        "href": "/api/v3/priorities/9",
+        "title": "High"
+       },
+       {
+        "href": "/api/v3/priorities/10",
+        "title": "Immediate"
+       }
+      ]
+     },
+     "attributeGroup": "Details",
+     "hasDefault": true,
+     "location": "_links",
+     "name": "Priority",
+     "required": true,
+     "type": "Priority",
+     "writable": true
+    },
+    "project": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/work_packages/43/available_projects"
+      }
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Project",
+     "required": true,
+     "type": "Project",
+     "writable": true
+    },
+    "remainingTime": {
+     "attributeGroup": "Estimates and progress",
+     "hasDefault": false,
+     "name": "Remaining work",
+     "options": {},
+     "required": false,
+     "type": "Duration",
+     "writable": true
+    },
+    "responsible": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/work_packages/43/available_assignees"
+      }
+     },
+     "attributeGroup": "People",
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Accountable",
+     "required": false,
+     "type": "User",
+     "writable": true
+    },
+    "scheduleManually": {
+     "hasDefault": true,
+     "name": "Manual scheduling",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "spentTime": {
+     "attributeGroup": "Estimates and progress",
+     "hasDefault": false,
+     "name": "Spent time",
+     "options": {},
+     "required": false,
+     "type": "Duration",
+     "writable": false
+    },
+    "startDate": {
+     "hasDefault": false,
+     "name": "Start date",
+     "options": {},
+     "required": false,
+     "type": "Date",
+     "writable": true
+    },
+    "status": {
+     "_embedded": {
+      "allowedValues": [
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/statuses/1",
+          "title": "New"
+         }
+        },
+        "_type": "Status",
+        "color": "#1098AD",
+        "defaultDoneRatio": 0,
+        "excludedFromTotals": false,
+        "id": 1,
+        "isClosed": false,
+        "isDefault": true,
+        "isReadonly": false,
+        "name": "New",
+        "position": 1
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/statuses/7",
+          "title": "In progress"
+         }
+        },
+        "_type": "Status",
+        "color": "#CC5DE8",
+        "defaultDoneRatio": 40,
+        "excludedFromTotals": false,
+        "id": 7,
+        "isClosed": false,
+        "isDefault": false,
+        "isReadonly": false,
+        "name": "In progress",
+        "position": 7
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/statuses/12",
+          "title": "Closed"
+         }
+        },
+        "_type": "Status",
+        "color": "#DEE2E6",
+        "defaultDoneRatio": 100,
+        "excludedFromTotals": false,
+        "id": 12,
+        "isClosed": true,
+        "isDefault": false,
+        "isReadonly": false,
+        "name": "Closed",
+        "position": 12
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/statuses/13",
+          "title": "On hold"
+         }
+        },
+        "_type": "Status",
+        "color": "#FFC078",
+        "defaultDoneRatio": 0,
+        "excludedFromTotals": false,
+        "id": 13,
+        "isClosed": false,
+        "isDefault": false,
+        "isReadonly": false,
+        "name": "On hold",
+        "position": 13
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/statuses/14",
+          "title": "Rejected"
+         }
+        },
+        "_type": "Status",
+        "color": "#FFA8A8",
+        "defaultDoneRatio": 0,
+        "excludedFromTotals": false,
+        "id": 14,
+        "isClosed": true,
+        "isDefault": false,
+        "isReadonly": false,
+        "name": "Rejected",
+        "position": 14
+       }
+      ]
+     },
+     "_links": {
+      "allowedValues": [
+       {
+        "href": "/api/v3/statuses/1",
+        "title": "New"
+       },
+       {
+        "href": "/api/v3/statuses/7",
+        "title": "In progress"
+       },
+       {
+        "href": "/api/v3/statuses/12",
+        "title": "Closed"
+       },
+       {
+        "href": "/api/v3/statuses/13",
+        "title": "On hold"
+       },
+       {
+        "href": "/api/v3/statuses/14",
+        "title": "Rejected"
+       }
+      ]
+     },
+     "hasDefault": true,
+     "location": "_links",
+     "name": "Status",
+     "required": true,
+     "type": "Status",
+     "writable": true
+    },
+    "subject": {
+     "hasDefault": false,
+     "maxLength": 255,
+     "minLength": 1,
+     "name": "Subject",
+     "options": {},
+     "required": true,
+     "type": "String",
+     "writable": true
+    },
+    "type": {
+     "_embedded": {
+      "allowedValues": [
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/types/1",
+          "title": "Task"
+         }
+        },
+        "_type": "Type",
+        "color": "#1A67A3",
+        "createdAt": "2026-12-06T13:47:10.624Z",
+        "id": 1,
+        "isDefault": true,
+        "isMilestone": false,
+        "name": "Task",
+        "position": 1,
+        "updatedAt": "2026-12-06T13:47:10.624Z"
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/types/2",
+          "title": "Milestone"
+         }
+        },
+        "_type": "Type",
+        "color": "#35C53F",
+        "createdAt": "2026-12-06T13:47:10.631Z",
+        "id": 2,
+        "isDefault": true,
+        "isMilestone": true,
+        "name": "Milestone",
+        "position": 2,
+        "updatedAt": "2026-12-06T13:47:10.631Z"
+       },
+       {
+        "_links": {
+         "self": {
+          "href": "/api/v3/types/3",
+          "title": "Summary task"
+         }
+        },
+        "_type": "Type",
+        "color": "#FF922B",
+        "createdAt": "2026-12-06T13:47:10.636Z",
+        "id": 3,
+        "isDefault": true,
+        "isMilestone": false,
+        "name": "Summary task",
+        "position": 3,
+        "updatedAt": "2026-12-06T13:47:10.636Z"
+       }
+      ]
+     },
+     "_links": {
+      "allowedValues": [
+       {
+        "href": "/api/v3/types/1",
+        "title": "Task"
+       },
+       {
+        "href": "/api/v3/types/2",
+        "title": "Milestone"
+       },
+       {
+        "href": "/api/v3/types/3",
+        "title": "Summary task"
+       }
+      ]
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Type",
+     "required": true,
+     "type": "Type",
+     "writable": true
+    },
+    "updatedAt": {
+     "hasDefault": false,
+     "name": "Updated on",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    },
+    "version": {
+     "_embedded": {
+      "allowedValues": [
+       {
+        "_links": {
+         "availableInProjects": {
+          "href": "/api/v3/versions/6/projects"
+         },
+         "definingProject": {
+          "href": "/api/v3/projects/3",
+          "title": "contract-9aa83361"
+         },
+         "delete": {
+          "href": "/api/v3/versions/6",
+          "method": "delete"
+         },
+         "schema": {
+          "href": "/api/v3/versions/schema"
+         },
+         "self": {
+          "href": "/api/v3/versions/6",
+          "title": "Contract minimal"
+         },
+         "update": {
+          "href": "/api/v3/versions/6/form",
+          "method": "post"
+         },
+         "updateImmediately": {
+          "href": "/api/v3/versions/6",
+          "method": "patch"
+         }
+        },
+        "_type": "Version",
+        "createdAt": "2026-12-06T13:48:31.850Z",
+        "description": {
+         "format": "plain",
+         "html": "",
+         "raw": ""
+        },
+        "endDate": null,
+        "id": 6,
+        "name": "Contract minimal",
+        "sharing": "none",
+        "startDate": null,
+        "status": "open",
+        "updatedAt": "2026-12-06T13:48:31.850Z"
+       },
+       {
+        "_links": {
+         "availableInProjects": {
+          "href": "/api/v3/versions/7/projects"
+         },
+         "definingProject": {
+          "href": "/api/v3/projects/4",
+          "title": "contract-hidden-755075f7"
+         },
+         "delete": {
+          "href": "/api/v3/versions/7",
+          "method": "delete"
+         },
+         "schema": {
+          "href": "/api/v3/versions/schema"
+         },
+         "self": {
+          "href": "/api/v3/versions/7",
+          "title": "Contract shared"
+         },
+         "update": {
+          "href": "/api/v3/versions/7/form",
+          "method": "post"
+         },
+         "updateImmediately": {
+          "href": "/api/v3/versions/7",
+          "method": "patch"
+         }
+        },
+        "_type": "Version",
+        "createdAt": "2026-12-06T13:48:32.090Z",
+        "description": {
+         "format": "plain",
+         "html": "",
+         "raw": ""
+        },
+        "endDate": null,
+        "id": 7,
+        "name": "Contract shared",
+        "sharing": "system",
+        "startDate": null,
+        "status": "open",
+        "updatedAt": "2026-12-06T13:48:32.090Z"
+       }
+      ]
+     },
+     "_links": {
+      "allowedValues": [
+       {
+        "href": "/api/v3/versions/6",
+        "title": "Contract minimal"
+       },
+       {
+        "href": "/api/v3/versions/7",
+        "title": "Contract shared"
+       }
+      ]
+     },
+     "attributeGroup": "Details",
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Version",
+     "required": false,
+     "type": "Version",
+     "writable": true
+    }
+   },
+   "validationErrors": {
+    "subject": {
+     "_embedded": {
+      "details": {
+       "attribute": "subject"
+      }
+     },
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+     "message": "Subject can't be blank."
+    }
+   }
+  },
+  "_links": {
+   "previewMarkup": {
+    "href": "/api/v3/render/markdown?context=/api/v3/work_packages/43",
+    "method": "post"
+   },
+   "self": {
+    "href": "/api/v3/work_packages/43/form",
+    "method": "post"
+   },
+   "validate": {
+    "href": "/api/v3/work_packages/43/form",
+    "method": "post"
+   }
+  },
+  "_type": "Form"
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

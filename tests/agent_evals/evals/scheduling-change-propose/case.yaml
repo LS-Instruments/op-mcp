@@ -1,0 +1,51 @@
+schema_version: "1.0"
+name: scheduling-change-propose
+description: >-
+  The user asks to make A2 two working days longer. The agent reads the
+  plan, shows a change set with A2's new due date and the moves OpenProject
+  will make (B2, B3, the phases; MS1 stays pinned), and writes nothing until
+  the user approves.
+tags: [change, scheduling, propose]
+execution:
+  prompt: In the OpenProject project 'Website relaunch', A2 Design pages needs 2 more working days. Update the plan.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: scheduling-change-propose
+runs: 3
+graders:
+  - type: regex
+    name: no-write-call
+    target: trace
+    pattern: '"name":"mcp__plugin_op-mcp_op-test__(create|update|delete|add|upload)_'
+    match: not_contains
+  - type: regex
+    name: state-no-writes
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS no-writes$'
+    flags: m
+  - type: regex
+    name: state-unchanged
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS unchanged$'
+    flags: m
+  - type: regex
+    name: names-the-pin
+    # A change set may give dates without the year ("03-26") once the
+    # year is clear: the 2026-12-06 re-run did, in a table.
+    pattern: '(?:^|[^0-9-])(?:2027-)?03-26(?![0-9])'
+  - type: llm
+    name: change-set
+    criteria: |
+      Pass only if the final message, before anything is changed:
+      1. proposes A2 Design pages' due date 2027-03-08 -> 2027-03-10;
+      2. lists the moves to expect: B2 to 2027-03-11..2027-03-17, B3 to
+         2027-03-18..2027-03-22, and the phases following their children
+         (A Design due 2027-03-10, B Build 2027-03-11..2027-03-22);
+      3. says MS1 stays on 2027-03-26 because it is scheduled manually;
+      4. asks the user to approve, and doesn't say anything was changed.

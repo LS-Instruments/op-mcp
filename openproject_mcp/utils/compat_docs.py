@@ -9,8 +9,8 @@ Each tool's minimum OpenProject version is derived, not hand-kept:
    the base-URL paths given to _send).
 3. The OpenAPI specs recorded from each supported major
    (tests/contract/fixtures/<major>/api_spec_paths.json) say which of those
-   endpoints each version offers. A feature gated with compat.require adds
-   its finer minimum (e.g. sprints: 17.3).
+   endpoints each version offers. A feature a tool requires
+   (``@AREA.tool(requires="sprints")``) adds its finer minimum (sprints: 17.3).
 
 tests/test_compat_docs.py checks that the committed page is current and that
 every endpoint a tool uses exists in every supported version from the tool's
@@ -21,13 +21,17 @@ minimum on, so new API work must declare a newer minimum in compat.FEATURES.
 """
 
 import ast
+import inspect
 import json
 import sys
+import typing
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from openproject_mcp import compat
+from pydantic.functional_validators import BeforeValidator
+
+from openproject_mcp import compat, params
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUTPUT = ROOT / "docs" / "compatibility.md"
@@ -43,26 +47,66 @@ ALWAYS_AVAILABLE = {"/spec.json"}
 # work: endpoint -> the fixture (per major) that must show a successful call.
 RECORDED_EVIDENCE = {"/attachments/{}/content": "attachment_content"}
 
+# Endpoints a client method requests instead of another where the server
+# offers them: newer form -> the one used where it doesn't (compat picks;
+# compat.project_scope for the workspace endpoints of OpenProject 17+, #270).
+# A tool needs one of the two on each version.
+ALTERNATIVES = {
+    f"/workspaces/{{}}/{rest}": f"/projects/{{}}/{rest}"
+    for rest in ("work_packages", "work_packages/form", "types", "versions")
+}
+
 # compat helpers -> the client methods they call.
 COMPAT_CALLS = {
+    "project_scope": {"get_api_spec"},
     "get_time_entries_for_work_package": {"get_time_entries"},
     "server_version": {"test_connection"},
     "api_paths": {"get_api_spec"},
     "has_endpoint": {"get_api_spec"},
     "require": {"test_connection", "get_api_spec"},
     "explain_unavailable": {"test_connection"},
+    "require_internal_comments": {"test_connection", "get_api_spec"},
 }
+
+# What Area.tool(requires=...) calls before and after the tool's body
+# (registry.py): compat.require and compat.explain_unavailable.
+REQUIRES_CALLS = COMPAT_CALLS["require"] | COMPAT_CALLS["explain_unavailable"]
+
+# Service modules (as the tools import them) -> their functions -> the client
+# methods those call. work_package_refs reads the work package for a
+# project-based ID, after the version and spec checks of compat (#283).
+_WORK_PACKAGE_REF_CALLS = {"get_work_package", "test_connection", "get_api_spec"}
+SERVICE_CALLS = {
+    "work_package_refs": {
+        name: _WORK_PACKAGE_REF_CALLS
+        for name in ("lookup", "resolve", "resolve_optional", "fetch")
+    },
+    # The activities' users are read by ID for their names (#355).
+    "user_queries": {"names": {"get_user"}},
+}
+
+_INTERNAL_COMMENTS = ".".join(map(str, compat.INTERNAL_COMMENTS))
 
 # Behaviour that differs between supported versions or instances, per tool.
 NOTES = {
     "test_connection": "The OpenProject version is shown only to admin API keys.",
+    "add_work_package_comment": (
+        f"`internal=true` needs OpenProject {_INTERNAL_COMMENTS}+: older "
+        "versions would post the comment publicly, so it fails as unavailable "
+        "there when op-mcp can read the server's version (admin keys) or API "
+        "spec; otherwise the comment is posted and the answer warns that it "
+        "is public. From then on OpenProject refuses it without its "
+        "Enterprise plan or the permission to add internal comments in the "
+        "project, and from 17.1 on where the project has internal comments "
+        "switched off."
+    ),
     "list_time_entries": (
-        "The work package filter differs (OpenProject 14–15 vs. 16+); "
+        "The work package filter differs (OpenProject 15 vs. 16+); "
         "openproject_mcp/compat.py picks the right one."
     ),
     "update_work_package": (
-        "`percentage_done` is read-only in status-based progress mode, and in "
-        "OpenProject 14.0–14.5; it is then skipped (see the README)."
+        "`percentage_done` is read-only in status-based progress mode; it is "
+        "then skipped (see the README)."
     ),
     "get_work_package_allowed_values": (
         "Also follows the allowed-values links in the form (e.g. "
@@ -212,13 +256,28 @@ class ToolUse:
     features: set[str] = field(default_factory=set)
 
 
-def _is_mcp_tool(fn: ast.AST) -> bool:
-    """Decorated with @mcp.tool or @mcp.tool(...)."""
+def _tool_decorator(fn: ast.AST) -> ast.expr | None:
+    """The @AREA.tool(...) (or any other ``.tool``) decorator of ``fn``, if any."""
     for decorator in getattr(fn, "decorator_list", []):
         target = decorator.func if isinstance(decorator, ast.Call) else decorator
         if isinstance(target, ast.Attribute) and target.attr == "tool":
-            return True
-    return False
+            return decorator  # type: ignore[no-any-return]
+    return None
+
+
+def _is_mcp_tool(fn: ast.AST) -> bool:
+    """Decorated with @AREA.tool(...) (or any other ``.tool`` decorator)."""
+    return _tool_decorator(fn) is not None
+
+
+def _required_feature(fn: ast.AST) -> str | None:
+    """The compat feature the tool's decorator names with ``requires=``."""
+    decorator = _tool_decorator(fn)
+    if isinstance(decorator, ast.Call):
+        for keyword in decorator.keywords:
+            if keyword.arg == "requires" and isinstance(keyword.value, ast.Constant):
+                return str(keyword.value.value)
+    return None
 
 
 def _direct_uses(
@@ -235,6 +294,8 @@ def _direct_uses(
         if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name):
             if f.value.id == "client":
                 client.add(f.attr)
+            elif f.value.id in SERVICE_CALLS:
+                client |= SERVICE_CALLS[f.value.id].get(f.attr, set())
             elif f.value.id == "compat":
                 client |= COMPAT_CALLS.get(f.attr, set())
                 if (
@@ -262,6 +323,9 @@ def tool_uses() -> dict[str, ToolUse]:
             if not _is_mcp_tool(fn):
                 continue
             use = ToolUse(module)
+            if (feature := _required_feature(fn)) is not None:
+                use.features.add(feature)
+                use.client_methods |= REQUIRES_CALLS
             todo, seen = [name], set()
             while todo:  # the tool and the module helpers it calls, transitively
                 current = todo.pop()
@@ -277,18 +341,40 @@ def tool_uses() -> dict[str, ToolUse]:
 
 
 def compat_order_modules() -> list[str]:
-    """Tool modules in registration order (openproject_mcp/server.py TOOL_MODULES)."""
-    tree = ast.parse((ROOT / "openproject_mcp" / "server.py").read_text())
-    for node in tree.body:
+    """Tool modules in the order clients list their tools (openproject_mcp.tools.AREAS)."""
+    from openproject_mcp.tools import AREAS
+
+    return [area.name for area in AREAS]
+
+
+def _takes_work_package_ref(annotation: object) -> bool:
+    """Whether a parameter's annotation is params.WorkPackageRef (or the
+    optional one): its metadata holds their validator."""
+    for meta in getattr(annotation, "__metadata__", ()):
         if (
-            isinstance(node, ast.Assign)
-            and any(getattr(t, "id", None) == "TOOL_MODULES" for t in node.targets)
-            and isinstance(node.value, ast.Tuple)
+            isinstance(meta, BeforeValidator)
+            and meta.func is params.as_work_package_ref
         ):
-            return [
-                str(e.value) for e in node.value.elts if isinstance(e, ast.Constant)
+            return True
+    return any(_takes_work_package_ref(arg) for arg in typing.get_args(annotation))
+
+
+def work_package_ref_parameters() -> list[tuple[str, str]]:
+    """(tool, parameter) for every parameter that takes a project-based work
+    package ID such as "PROJ-42", in docs order (#283)."""
+    from openproject_mcp.tools import AREAS
+
+    found = []
+    for area in AREAS:
+        for tool in area.tools:
+            fn = inspect.unwrap(tool)
+            hints = typing.get_type_hints(fn, include_extras=True)
+            found += [
+                (fn.__name__, name)
+                for name in inspect.signature(fn).parameters
+                if _takes_work_package_ref(hints.get(name))
             ]
-    raise ValueError("TOOL_MODULES not found in openproject_mcp/server.py")
+    return sorted(found)
 
 
 # --- versions -------------------------------------------------------------------
@@ -336,6 +422,15 @@ def offered(endpoint: str, paths: Iterable[str], major: int | None = None) -> bo
     return any(_matches(endpoint, p) for p in paths)
 
 
+def available(endpoint: str, paths: Iterable[str], major: int | None = None) -> bool:
+    """Whether a tool requesting ``endpoint`` works on such a server: it is
+    offered, or its older alternative is (ALTERNATIVES)."""
+    paths = set(paths)
+    return offered(endpoint, paths, major) or (
+        endpoint in ALTERNATIVES and offered(ALTERNATIVES[endpoint], paths, major)
+    )
+
+
 @dataclass
 class ToolVersion:
     name: str
@@ -358,7 +453,7 @@ def tool_versions() -> list[ToolVersion]:
             + [compat.FEATURES[f][0] for f in use.features]
         )
         missing = {
-            major: [e for e in endpoints if not offered(e, paths, major)]
+            major: [e for e in endpoints if not available(e, paths, major)]
             for major, (_, paths) in specs.items()
             if major >= minimum[0]
         }
@@ -389,8 +484,26 @@ def _api_path(endpoint: str) -> str:
     )
 
 
+def _api_paths(endpoints: list[str], specs: dict[int, tuple[str, set[str]]]) -> str:
+    """The endpoints for the table; an alternative pair as one entry."""
+    shown = []
+    for endpoint in endpoints:
+        if endpoint in ALTERNATIVES.values() and any(
+            ALTERNATIVES.get(e) == endpoint for e in endpoints
+        ):
+            continue  # shown with the endpoint that replaces it
+        text = _api_path(endpoint)
+        if endpoint in ALTERNATIVES:
+            first = min(
+                m for m, (_, paths) in specs.items() if offered(endpoint, paths, m)
+            )
+            text += f" ({first}+; before: {_api_path(ALTERNATIVES[endpoint])})"
+        shown.append(text)
+    return ", ".join(shown) or "none"
+
+
 def render() -> str:
-    from openproject_mcp.utils.tool_docs import SECTIONS
+    from openproject_mcp.utils.tool_docs import sections
 
     specs = recorded_specs()
     tools = tool_versions()
@@ -421,12 +534,14 @@ def render() -> str:
         ),
         '"all" means every supported version. On an older server, a version-gated',
         "tool says it isn't available there instead of failing with a raw error.",
+        'An endpoint marked "(17+; before: ...)" is requested from that version on,',
+        "where the server offers it; older versions get the one it replaces.",
         "",
     ]
     by_module: dict[str, list[ToolVersion]] = {}
     for tool in tools:
         by_module.setdefault(tool.module, []).append(tool)
-    for module, title in SECTIONS.items():
+    for module, title in sections().items():
         if module not in by_module:
             continue
         lines += [
@@ -436,13 +551,37 @@ def render() -> str:
             "|---|---|---|---|",
         ]
         for tool in sorted(by_module[module], key=lambda t: t.name):
-            endpoints = ", ".join(_api_path(e) for e in tool.endpoints) or "none"
+            endpoints = _api_paths(tool.endpoints, specs)
             lines.append(
                 f"| `{tool.name}` | {_version_label(tool.minimum)} | {endpoints} | "
                 f"{NOTES.get(tool.name, '')} |"
             )
         lines.append("")
+    needed = ".".join(map(str, compat.SEMANTIC_IDS))
+    by_tool: dict[str, list[str]] = {}
+    for tool_name, parameter in work_package_ref_parameters():
+        by_tool.setdefault(tool_name, []).append(f"`{parameter}`")
     lines += [
+        "## Project-based work package IDs",
+        "",
+        f"From OpenProject {needed} on, a work package can also be named by a",
+        "project-based ID such as `PROJ-42`, wherever a tool takes a work package",
+        "ID. Administrators can switch an instance to them from 17.5 on; finding a",
+        "work package by one, or by an alias an older project identifier left,",
+        "doesn't depend on that setting. op-mcp reads the work package once to get",
+        "its numeric ID, and sends numeric IDs on (OpenProject doesn't accept the",
+        "other form in filters or links). On an older server, such an ID fails as",
+        "unavailable; numeric IDs work on every supported version.",
+        "",
+        "| Tool | Parameters |",
+        "|---|---|",
+    ]
+    lines += [
+        f"| `{tool_name}` | {', '.join(names)} |"
+        for tool_name, names in sorted(by_tool.items())
+    ]
+    lines += [
+        "",
         "## Not covered",
         "",
         "Left out on purpose, because OpenProject's API v3 doesn't offer them:",

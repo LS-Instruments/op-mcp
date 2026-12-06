@@ -1,0 +1,480 @@
+{
+ "body": {
+  "_embedded": {
+   "activity": {
+    "_links": {
+     "projects": [
+      {
+       "href": "/api/v3/projects/contract-9aa83361",
+       "title": "contract-9aa83361"
+      },
+      {
+       "href": "/api/v3/projects/contract-sub-d650c104",
+       "title": "contract-sub-d650c104 (edited)"
+      },
+      {
+       "href": "/api/v3/projects/contract-hidden-755075f7",
+       "title": "contract-hidden-755075f7"
+      },
+      {
+       "href": "/api/v3/projects/contract-hidden-d650c104",
+       "title": "contract-hidden-d650c104"
+      },
+      {
+       "href": "/api/v3/projects/contract-visible-d650c104",
+       "title": "contract-visible-d650c104"
+      }
+     ],
+     "self": {
+      "href": "/api/v3/time_entries/activities/1",
+      "title": "Management"
+     }
+    },
+    "_type": "TimeEntriesActivity",
+    "default": true,
+    "id": 1,
+    "name": "Management",
+    "position": 1
+   },
+   "entity": {
+    "_links": {
+     "activities": {
+      "href": "/api/v3/work_packages/37/activities"
+     },
+     "addAttachment": {
+      "href": "/api/v3/work_packages/37/attachments",
+      "method": "post"
+     },
+     "addChild": {
+      "href": "/api/v3/projects/contract-9aa83361/work_packages",
+      "method": "post",
+      "title": "Add child of Contract fixture (edited)"
+     },
+     "addComment": {
+      "href": "/api/v3/work_packages/37/activities",
+      "method": "post",
+      "title": "Add comment"
+     },
+     "addFileLink": {
+      "href": "/api/v3/work_packages/37/file_links",
+      "method": "post"
+     },
+     "addRelation": {
+      "href": "/api/v3/work_packages/37/relations",
+      "method": "post",
+      "title": "Add relation"
+     },
+     "addWatcher": {
+      "href": "/api/v3/work_packages/37/watchers",
+      "method": "post",
+      "payload": {
+       "user": {
+        "href": "/api/v3/users/{user_id}"
+       }
+      },
+      "templated": true
+     },
+     "ancestors": [],
+     "assignee": {
+      "href": null
+     },
+     "atom": {
+      "href": "/work_packages/37.atom",
+      "title": "Atom feed",
+      "type": "application/rss+xml"
+     },
+     "attachments": {
+      "href": "/api/v3/work_packages/37/attachments"
+     },
+     "author": {
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
+     },
+     "availableRelationCandidates": {
+      "href": "/api/v3/work_packages/37/available_relation_candidates",
+      "title": "Potential work packages to relate to"
+     },
+     "availableWatchers": {
+      "href": "/api/v3/work_packages/37/available_watchers"
+     },
+     "category": {
+      "href": null
+     },
+     "changeParent": {
+      "href": "/api/v3/work_packages/37",
+      "method": "patch",
+      "title": "Change parent of Contract fixture (edited)"
+     },
+     "configureForm": {
+      "href": "/types/1/form_configuration/edit",
+      "title": "Configure form",
+      "type": "text/html"
+     },
+     "copy": {
+      "href": "/work_packages/37/copy",
+      "title": "Copy work package 'Contract fixture (edited)'",
+      "type": "text/html"
+     },
+     "costsByType": {
+      "href": "/api/v3/work_packages/37/summarized_costs_by_type"
+     },
+     "customActions": [],
+     "customFields": {
+      "href": "/projects/contract-9aa83361/settings/custom_fields",
+      "title": "Custom fields",
+      "type": "text/html"
+     },
+     "delete": {
+      "href": "/api/v3/work_packages/37",
+      "method": "delete"
+     },
+     "fileLinks": {
+      "href": "/api/v3/work_packages/37/file_links"
+     },
+     "generate_pdf": {
+      "href": "/work_packages/37/generate_pdf_dialog",
+      "title": "Generate PDF",
+      "type": "text/vnd.turbo-stream.html"
+     },
+     "github_pull_requests": {
+      "href": "/api/v3/work_packages/37/github_pull_requests",
+      "title": "GitHub pull requests"
+     },
+     "gitlab_issues": {
+      "href": "/api/v3/work_packages/37/gitlab_issues",
+      "title": "Gitlab Issues"
+     },
+     "gitlab_merge_requests": {
+      "href": "/api/v3/work_packages/37/gitlab_merge_requests",
+      "title": "Gitlab merge requests"
+     },
+     "logCosts": {
+      "href": "/work_packages/37/cost_entries/new",
+      "title": "Log costs on Contract fixture (edited)",
+      "type": "text/html"
+     },
+     "logTime": {
+      "href": "/api/v3/time_entries",
+      "title": "Log time on work package 'Contract fixture (edited)'"
+     },
+     "meetings": {
+      "href": "/work_packages/37/tabs/meetings",
+      "title": "meetings"
+     },
+     "move": {
+      "href": "/work_packages/37/move/new",
+      "title": "Move work package 'Contract fixture (edited)'",
+      "type": "text/html"
+     },
+     "parent": {
+      "href": null,
+      "title": null
+     },
+     "pdf": {
+      "href": "/work_packages/37.pdf",
+      "title": "Export as PDF",
+      "type": "application/pdf"
+     },
+     "previewMarkup": {
+      "href": "/api/v3/render/markdown?context=/api/v3/work_packages/37",
+      "method": "post"
+     },
+     "priority": {
+      "href": "/api/v3/priorities/8",
+      "title": "Normal"
+     },
+     "project": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-9aa83361"
+     },
+     "projectPhaseDefinition": {
+      "href": null,
+      "title": null
+     },
+     "relations": {
+      "href": "/api/v3/work_packages/37/relations"
+     },
+     "removeWatcher": {
+      "href": "/api/v3/work_packages/37/watchers/{user_id}",
+      "method": "delete",
+      "templated": true
+     },
+     "responsible": {
+      "href": null
+     },
+     "schema": {
+      "href": "/api/v3/work_packages/schemas/3-1"
+     },
+     "self": {
+      "href": "/api/v3/work_packages/37",
+      "title": "Contract fixture (edited)"
+     },
+     "showCosts": {
+      "href": "/projects/3/cost_reports?fields%5B%5D=WorkPackageId&operators%5BWorkPackageId%5D=%3D&set_filter=1&values%5BWorkPackageId%5D=37",
+      "title": "Show cost entries",
+      "type": "text/html"
+     },
+     "status": {
+      "href": "/api/v3/statuses/1",
+      "title": "New"
+     },
+     "timeEntries": {
+      "href": "/api/v3/time_entries?filters=%5B%7B%22entity_type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity_id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2237%22%5D%7D%7D%5D",
+      "title": "Time entries"
+     },
+     "type": {
+      "href": "/api/v3/types/1",
+      "title": "Task"
+     },
+     "unwatch": {
+      "href": "/api/v3/work_packages/37/watchers/4",
+      "method": "delete"
+     },
+     "update": {
+      "href": "/api/v3/work_packages/37/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/work_packages/37",
+      "method": "patch"
+     },
+     "version": {
+      "href": null
+     },
+     "watchers": {
+      "href": "/api/v3/work_packages/37/watchers"
+     }
+    },
+    "_type": "WorkPackage",
+    "createdAt": "2026-12-06T13:48:07.759Z",
+    "derivedDueDate": null,
+    "derivedEstimatedTime": null,
+    "derivedPercentageDone": null,
+    "derivedRemainingTime": null,
+    "derivedStartDate": null,
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "dueDate": null,
+    "duration": null,
+    "estimatedTime": null,
+    "id": 37,
+    "ignoreNonWorkingDays": false,
+    "laborCosts": "0.00 EUR",
+    "lockVersion": 2,
+    "materialCosts": "0.00 EUR",
+    "overallCosts": "0.00 EUR",
+    "percentageDone": 0,
+    "scheduleManually": true,
+    "spentTime": "PT2H",
+    "startDate": null,
+    "subject": "Contract fixture (edited)",
+    "updatedAt": "2026-12-06T13:49:24.905Z"
+   },
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/projects/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/projects/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/projects/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/projects/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-9aa83361"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/projects/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/projects/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/projects/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T13:48:07.162Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "id": 3,
+    "identifier": "contract-9aa83361",
+    "name": "contract-9aa83361",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T13:49:01.953Z"
+   },
+   "user": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/4/lock",
+      "method": "post",
+      "title": "Set lock on admin"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
+     },
+     "showUser": {
+      "href": "/users/4",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/4",
+      "method": "patch",
+      "title": "Update admin"
+     }
+    },
+    "_type": "User",
+    "admin": true,
+    "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
+    "createdAt": "2026-12-06T13:47:12.285Z",
+    "email": "admin@example.net",
+    "firstName": "OpenProject",
+    "id": 4,
+    "identityUrl": null,
+    "language": "en",
+    "lastName": "Admin",
+    "login": "admin",
+    "name": "OpenProject Admin",
+    "status": "active",
+    "updatedAt": "2026-12-06T13:47:12.285Z"
+   },
+   "workPackage": {
+    "assigned_to_id": null,
+    "author_id": 4,
+    "budget_id": null,
+    "category_id": null,
+    "created_at": "2026-12-06T13:48:07.759Z",
+    "derived_done_ratio": null,
+    "derived_estimated_hours": null,
+    "derived_remaining_hours": null,
+    "description": null,
+    "done_ratio": 0,
+    "due_date": null,
+    "duration": null,
+    "estimated_hours": null,
+    "id": 37,
+    "ignore_non_working_days": false,
+    "lock_version": 2,
+    "parent_id": null,
+    "position": 1,
+    "priority_id": 8,
+    "project_id": 3,
+    "project_phase_definition_id": null,
+    "remaining_hours": null,
+    "responsible_id": null,
+    "schedule_manually": true,
+    "start_date": null,
+    "status_id": 1,
+    "story_points": null,
+    "subject": "Contract fixture (edited)",
+    "type_id": 1,
+    "updated_at": "2026-12-06T13:49:24.905Z",
+    "version_id": null
+   }
+  },
+  "_links": {
+   "activity": {
+    "href": "/api/v3/time_entries/activities/1",
+    "title": "Management"
+   },
+   "delete": {
+    "href": "/api/v3/time_entries/2",
+    "method": "delete"
+   },
+   "entity": {
+    "href": "/api/v3/work_packages/37",
+    "title": "Contract fixture (edited)"
+   },
+   "project": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-9aa83361"
+   },
+   "schema": {
+    "href": "/api/v3/time_entries/schema"
+   },
+   "self": {
+    "href": "/api/v3/time_entries/2"
+   },
+   "update": {
+    "href": "/api/v3/time_entries/2/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/time_entries/2",
+    "method": "patch"
+   },
+   "user": {
+    "href": "/api/v3/users/4",
+    "title": "OpenProject Admin"
+   },
+   "workPackage": {
+    "href": "/api/v3/work_packages/37",
+    "title": "Contract fixture (edited)"
+   }
+  },
+  "_type": "TimeEntry",
+  "comment": {
+   "format": "plain",
+   "html": "",
+   "raw": ""
+  },
+  "createdAt": "2026-12-06T13:49:25.373Z",
+  "hours": null,
+  "id": 2,
+  "ongoing": true,
+  "spentOn": "2026-11-03",
+  "updatedAt": "2026-12-06T13:49:25.373Z"
+ },
+ "coreVersion": "16.6.10",
+ "status": 201
+}

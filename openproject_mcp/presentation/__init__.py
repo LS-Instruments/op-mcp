@@ -1,0 +1,35 @@
+"""The Markdown text of the results (ADR 0002, part 2).
+
+One renderer per result model, registered on ``render`` (a
+``functools.singledispatch`` function), and the pieces they share. The
+registration helper (``registry.Area.tool``) renders what a tool returns;
+tools don't call ``render`` themselves. Presentation imports only
+``openproject_mcp.results`` (``tests/test_layers.py``).
+
+Each area's renderers go in a module of their own here, which this package
+imports, so importing it registers every renderer before any tool is
+registered: the helper refuses a tool whose result model has none.
+"""
+
+# An area's module registers its renderers when imported.
+from openproject_mcp.presentation import news as news
+from openproject_mcp.presentation.base import has_renderer, render
+from openproject_mcp.presentation.common import (
+    display_value,
+    notices_block,
+    pagination_footer,
+    sent_time,
+    truncation_warning,
+    yes_no,
+)
+
+__all__ = [
+    "display_value",
+    "has_renderer",
+    "notices_block",
+    "pagination_footer",
+    "render",
+    "sent_time",
+    "truncation_warning",
+    "yes_no",
+]

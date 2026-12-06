@@ -1,13 +1,10 @@
 """Users, roles and the current user's permissions. Part of OpenProjectClient (issue #35)."""
 
-import logging
 from typing import Any, cast
 from urllib.parse import quote
 
 from openproject_mcp.api.transport import Transport, normalize_collection
 from openproject_mcp.api.types import Collection, User
-
-logger = logging.getLogger(__name__)
 
 
 class UsersGateway(Transport):
@@ -46,17 +43,17 @@ class UsersGateway(Transport):
 
     async def check_permissions(self) -> User:
         """
-        Check user permissions and capabilities.
+        The user the API key belongs to (GET /users/me).
+
+        A failed request raises, like every other call, so the tool reports
+        it with its category (Access denied for a wrong key, Internal error
+        naming OPENPROJECT_URL for a page in place of the API or an empty
+        answer, #203).
 
         Returns:
             Dict: User information including permissions
         """
-        try:
-            # Get current user info which includes permissions
-            return cast(User, await self._request("GET", "/users/me"))
-        except Exception as e:
-            logger.error(f"Failed to check permissions: {e}")
-            return cast(User, {})
+        return cast(User, await self._request("GET", "/users/me"))
 
     async def get_roles(self, filters: str | None = None) -> dict[str, Any]:
         """

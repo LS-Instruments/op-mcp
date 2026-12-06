@@ -11,13 +11,13 @@
      },
      "_type": "Type",
      "color": "#1A67A3",
-     "createdAt": "2026-12-01T21:13:46.581Z",
+     "createdAt": "2026-12-06T13:44:56.183Z",
      "id": 1,
      "isDefault": true,
      "isMilestone": false,
      "name": "Task",
      "position": 1,
-     "updatedAt": "2026-12-01T21:13:46.581Z"
+     "updatedAt": "2026-12-06T13:44:56.183Z"
     },
     {
      "_links": {
@@ -28,13 +28,13 @@
      },
      "_type": "Type",
      "color": "#35C53F",
-     "createdAt": "2026-12-01T21:13:46.613Z",
+     "createdAt": "2026-12-06T13:44:56.217Z",
      "id": 2,
      "isDefault": true,
      "isMilestone": true,
      "name": "Milestone",
      "position": 2,
-     "updatedAt": "2026-12-01T21:13:46.613Z"
+     "updatedAt": "2026-12-06T13:44:56.217Z"
     },
     {
      "_links": {
@@ -45,13 +45,13 @@
      },
      "_type": "Type",
      "color": "#FF922B",
-     "createdAt": "2026-12-01T21:13:46.623Z",
+     "createdAt": "2026-12-06T13:44:56.229Z",
      "id": 3,
      "isDefault": true,
      "isMilestone": false,
      "name": "Summary task",
      "position": 3,
-     "updatedAt": "2026-12-01T21:13:46.623Z"
+     "updatedAt": "2026-12-06T13:44:56.229Z"
     },
     {
      "_links": {
@@ -62,13 +62,13 @@
      },
      "_type": "Type",
      "color": "#5C7CFA",
-     "createdAt": "2026-12-01T21:13:46.640Z",
+     "createdAt": "2026-12-06T13:44:56.247Z",
      "id": 4,
      "isDefault": false,
      "isMilestone": false,
      "name": "Feature",
      "position": 4,
-     "updatedAt": "2026-12-01T21:13:46.640Z"
+     "updatedAt": "2026-12-06T13:44:56.247Z"
     },
     {
      "_links": {
@@ -79,13 +79,13 @@
      },
      "_type": "Type",
      "color": "#845EF7",
-     "createdAt": "2026-12-01T21:13:46.644Z",
+     "createdAt": "2026-12-06T13:44:56.253Z",
      "id": 5,
      "isDefault": false,
      "isMilestone": false,
      "name": "Epic",
      "position": 5,
-     "updatedAt": "2026-12-01T21:13:46.644Z"
+     "updatedAt": "2026-12-06T13:44:56.253Z"
     },
     {
      "_links": {
@@ -96,13 +96,13 @@
      },
      "_type": "Type",
      "color": "#00B0F0",
-     "createdAt": "2026-12-01T21:13:46.648Z",
+     "createdAt": "2026-12-06T13:44:56.258Z",
      "id": 6,
      "isDefault": false,
      "isMilestone": false,
      "name": "User story",
      "position": 6,
-     "updatedAt": "2026-12-01T21:13:46.648Z"
+     "updatedAt": "2026-12-06T13:44:56.258Z"
     },
     {
      "_links": {
@@ -113,13 +113,13 @@
      },
      "_type": "Type",
      "color": "#F03E3E",
-     "createdAt": "2026-12-01T21:13:46.652Z",
+     "createdAt": "2026-12-06T13:44:56.263Z",
      "id": 7,
      "isDefault": false,
      "isMilestone": false,
      "name": "Bug",
      "position": 7,
-     "updatedAt": "2026-12-01T21:13:46.652Z"
+     "updatedAt": "2026-12-06T13:44:56.263Z"
     }
    ]
   },
@@ -132,6 +132,6 @@
   "count": 7,
   "total": 7
  },
- "coreVersion": "17.9.8",
+ "coreVersion": "17.9.10",
  "status": 200
 }

@@ -1,0 +1,33 @@
+{
+ "body": {
+  "_links": {
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D",
+    "title": "Memberships"
+   },
+   "self": {
+    "href": "/api/v3/users/5",
+    "title": "MCP Test User"
+   },
+   "showUser": {
+    "href": "/users/5",
+    "type": "text/html"
+   }
+  },
+  "_type": "User",
+  "avatar": "http://gravatar.com/avatar/a812c35a9fb9b8a343b662ad9a2b73c6?default=404&secure=false",
+  "createdAt": "2026-12-06T13:46:26.134Z",
+  "email": "mcp-user-c4336fc8@example.test",
+  "firstName": "MCP",
+  "id": 5,
+  "identityUrl": null,
+  "language": "en",
+  "lastName": "Test User",
+  "login": "mcp-user-c4336fc8",
+  "name": "MCP Test User",
+  "status": "active",
+  "updatedAt": "2026-12-06T13:46:26.134Z"
+ },
+ "coreVersion": "17.9.10",
+ "status": 200
+}

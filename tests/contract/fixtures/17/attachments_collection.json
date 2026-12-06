@@ -1,0 +1,102 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "container": {
+       "href": "/api/v3/work_packages/38",
+       "title": "Contract fixture (edited)"
+      },
+      "delete": {
+       "href": "/api/v3/attachments/4",
+       "method": "delete"
+      },
+      "downloadLocation": {
+       "href": "/api/v3/attachments/4/content"
+      },
+      "self": {
+       "href": "/api/v3/attachments/4",
+       "title": "contract-notes.md"
+      },
+      "staticDownloadLocation": {
+       "href": "/api/v3/attachments/4/content"
+      }
+     },
+     "_type": "Attachment",
+     "contentType": "text/plain",
+     "createdAt": "2026-12-06T13:48:41.616Z",
+     "description": {
+      "format": "plain",
+      "html": "<p>Contract attachment description</p>",
+      "raw": "Contract attachment description"
+     },
+     "digest": {
+      "algorithm": "md5",
+      "hash": "bf9824b270a7c7eeb39aee1976a11897"
+     },
+     "fileName": "contract-notes.md",
+     "fileSize": 17,
+     "id": 4,
+     "status": "uploaded"
+    },
+    {
+     "_links": {
+      "author": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "container": {
+       "href": "/api/v3/work_packages/38",
+       "title": "Contract fixture (edited)"
+      },
+      "delete": {
+       "href": "/api/v3/attachments/3",
+       "method": "delete"
+      },
+      "downloadLocation": {
+       "href": "/api/v3/attachments/3/content"
+      },
+      "self": {
+       "href": "/api/v3/attachments/3",
+       "title": "contract.txt"
+      },
+      "staticDownloadLocation": {
+       "href": "/api/v3/attachments/3/content"
+      }
+     },
+     "_type": "Attachment",
+     "contentType": "text/plain",
+     "createdAt": "2026-12-06T13:48:41.462Z",
+     "description": {
+      "format": "plain",
+      "html": "",
+      "raw": ""
+     },
+     "digest": {
+      "algorithm": "md5",
+      "hash": "e3f71a067e09fbd516613ab9a06702bd"
+     },
+     "fileName": "contract.txt",
+     "fileSize": 28,
+     "id": 3,
+     "status": "uploaded"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/work_packages/38/attachments"
+   }
+  },
+  "_type": "Collection",
+  "count": 2,
+  "total": 2
+ },
+ "coreVersion": "17.9.10",
+ "status": 200
+}

@@ -1,0 +1,235 @@
+{
+ "body": {
+  "_embedded": {
+   "payload": {
+    "_links": {
+     "activity": {
+      "href": null
+     },
+     "entity": {
+      "href": null
+     },
+     "project": {
+      "href": null
+     },
+     "user": {
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
+     }
+    },
+    "comment": {
+     "format": "plain",
+     "html": "",
+     "raw": ""
+    },
+    "hours": null,
+    "ongoing": false,
+    "spentOn": null
+   },
+   "schema": {
+    "_dependencies": [],
+    "_links": {},
+    "_type": "Schema",
+    "activity": {
+     "_embedded": {
+      "allowedValues": []
+     },
+     "_links": {
+      "allowedValues": []
+     },
+     "hasDefault": true,
+     "location": "_links",
+     "name": "Activity",
+     "required": false,
+     "type": "TimeEntriesActivity",
+     "writable": true
+    },
+    "comment": {
+     "hasDefault": false,
+     "name": "Comment",
+     "options": {},
+     "required": false,
+     "type": "Formattable",
+     "writable": true
+    },
+    "createdAt": {
+     "hasDefault": false,
+     "name": "Created on",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    },
+    "endTime": {
+     "hasDefault": false,
+     "name": "Finish time",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    },
+    "entity": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/time_entries/available_work_packages"
+      }
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Logged for",
+     "required": true,
+     "type": "Entity",
+     "writable": true
+    },
+    "hours": {
+     "hasDefault": false,
+     "name": "Hours",
+     "options": {},
+     "required": true,
+     "type": "Duration",
+     "writable": true
+    },
+    "id": {
+     "hasDefault": false,
+     "name": "ID",
+     "options": {},
+     "required": true,
+     "type": "Integer",
+     "writable": false
+    },
+    "ongoing": {
+     "hasDefault": false,
+     "name": "Ongoing",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "project": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/time_entries/available_projects"
+      }
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Project",
+     "required": false,
+     "type": "Project",
+     "writable": true
+    },
+    "spentOn": {
+     "hasDefault": false,
+     "name": "Date",
+     "options": {},
+     "required": true,
+     "type": "Date",
+     "writable": true
+    },
+    "startTime": {
+     "hasDefault": false,
+     "name": "Start time",
+     "options": {},
+     "required": false,
+     "type": "DateTime",
+     "writable": false
+    },
+    "updatedAt": {
+     "hasDefault": false,
+     "name": "Updated on",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    },
+    "user": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/principals?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%21%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%2C%7B%22type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22User%22%5D%7D%7D%2C%7B%22member%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5Bnull%5D%7D%7D%5D"
+      }
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "User",
+     "required": true,
+     "type": "User",
+     "writable": true
+    }
+   },
+   "validationErrors": {
+    "entity": {
+     "_embedded": {
+      "details": {
+       "attribute": "entity"
+      }
+     },
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+     "message": "Logged for can't be blank."
+    },
+    "hours": {
+     "_embedded": {
+      "details": {
+       "attribute": "hours"
+      }
+     },
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+     "message": "can't be blank."
+    },
+    "project": {
+     "_embedded": {
+      "errors": [
+       {
+        "_embedded": {
+         "details": {
+          "attribute": "project"
+         }
+        },
+        "_type": "Error",
+        "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+        "message": "Project can't be blank."
+       },
+       {
+        "_embedded": {
+         "details": {
+          "attribute": "project"
+         }
+        },
+        "_type": "Error",
+        "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+        "message": "Project is invalid."
+       }
+      ]
+     },
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:MultipleErrors",
+     "message": "Multiple field constraints have been violated."
+    },
+    "spentOn": {
+     "_embedded": {
+      "details": {
+       "attribute": "spentOn"
+      }
+     },
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+     "message": "can't be blank."
+    }
+   }
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/time_entries/form",
+    "method": "post"
+   },
+   "validate": {
+    "href": "/api/v3/time_entries/form",
+    "method": "post"
+   }
+  },
+  "_type": "Form"
+ },
+ "coreVersion": "17.9.10",
+ "status": 200
+}

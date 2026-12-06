@@ -17,6 +17,10 @@
     "href": "/api/v3/projects/3",
     "method": "delete"
    },
+   "favor": {
+    "href": "/api/v3/workspaces/3/favorite",
+    "method": "post"
+   },
    "memberships": {
     "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
    },
@@ -31,7 +35,7 @@
    },
    "self": {
     "href": "/api/v3/projects/3",
-    "title": "contract-cec5c3a2"
+    "title": "contract-1003ff3a"
    },
    "status": {
     "href": null
@@ -57,7 +61,7 @@
   },
   "_type": "Project",
   "active": true,
-  "createdAt": "2026-12-01T21:14:46.223Z",
+  "createdAt": "2026-12-06T13:45:58.030Z",
   "description": {
    "format": "markdown",
    "html": "",
@@ -65,16 +69,16 @@
   },
   "favorited": false,
   "id": 3,
-  "identifier": "contract-cec5c3a2",
-  "name": "contract-cec5c3a2",
+  "identifier": "contract-1003ff3a",
+  "name": "contract-1003ff3a",
   "public": false,
   "statusExplanation": {
    "format": "markdown",
    "html": "",
    "raw": ""
   },
-  "updatedAt": "2026-12-01T21:14:46.427Z"
+  "updatedAt": "2026-12-06T13:45:58.232Z"
  },
- "coreVersion": "17.9.8",
+ "coreVersion": "17.9.10",
  "status": 200
 }

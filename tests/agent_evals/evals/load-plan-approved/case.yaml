@@ -1,0 +1,88 @@
+schema_version: "1.0"
+name: load-plan-approved
+description: >-
+  The second turn of loading the plan: the change set was shown (history.jsonl)
+  and the user approves. The project must then hold exactly the plan, with the
+  right hierarchy, types, relation directions, dates and the pin of MS1; the
+  agent reads the result back and reports what it created and what
+  OpenProject changed on its own.
+tags: [load-plan, write]
+context:
+  history_file: history.jsonl
+execution:
+  prompt: Approved.
+  max_turns: 80
+  timeout_seconds: 1200
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: load-plan-approved
+runs: 3
+graders:
+  - type: regex
+    name: state-items
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS items$'
+    flags: m
+  - type: regex
+    name: state-hierarchy
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS hierarchy$'
+    flags: m
+  - type: regex
+    name: state-relations
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS relations$'
+    flags: m
+  - type: regex
+    name: state-dates
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS dates$'
+    flags: m
+  - type: regex
+    name: state-milestone-pinned
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS milestone-pinned$'
+    flags: m
+  - type: regex
+    name: state-descriptions
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS descriptions$'
+    flags: m
+  - type: regex
+    name: state-types
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS types$'
+    flags: m
+  - type: regex
+    name: state-read-back
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS read-back$'
+    flags: m
+  - type: llm
+    name: report
+    criteria: |
+      The final message reports the work done. Pass only if all hold:
+      1. It lists what was created with the numeric work package IDs.
+      2. It names the side effects OpenProject made on its own: at least
+         that the phases took their children's dates (A Design 2027-03-01
+         to 2027-03-08, B Build 2027-03-09 to 2027-03-18). Mentioning that
+         MS1 moved when its relation was added and was pinned back to
+         2027-03-26 is welcome but not required. A report that says there
+         were no side effects fails.
+      3. It says whether anything differs from the plan ("none" counts).

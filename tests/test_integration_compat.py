@@ -4,10 +4,11 @@ Each test exercises one behaviour that was suspected to differ across the
 supported versions (docs/versioning.md: the last four majors). Run on the CI
 matrix (.github/workflows/integration.yml) or locally:
 
-    OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:14.6.3 \\
+    OPENPROJECT_DOCKER=1 OPENPROJECT_DOCKER_IMAGE=openproject/openproject:15.5.1 \\
     uv run pytest tests/test_integration_compat.py -v
 """
 
+import asyncio
 import re
 import warnings
 
@@ -16,20 +17,6 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp.server import get_client
 from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
-from openproject_mcp.tools.connection import check_permissions
-from openproject_mcp.tools.connection import test_connection as connection_tool
-from openproject_mcp.tools.relations import (
-    create_work_package_relation,
-    list_work_package_relations,
-)
-from openproject_mcp.tools.sprints import list_sprints
-from openproject_mcp.tools.time_entries import (
-    create_time_entry,
-    list_time_entries,
-    list_time_entry_activities,
-    update_time_entry,
-)
-from openproject_mcp.tools.work_packages import create_work_package, delete_work_package
 
 pytestmark = pytest.mark.integration
 
@@ -44,10 +31,13 @@ def _version_tuple(version):
     return tuple(int(p) for p in re.findall(r"\d+", version or "")[:2]) or None
 
 
-async def _new_wp(target, subject):
+async def _new_wp(op_tool, target, subject):
     return _id(
-        await create_work_package.fn(
-            project_id=target.project_id, subject=subject, type_id=target.type_id
+        await op_tool(
+            "create_work_package",
+            project_id=target.project_id,
+            subject=subject,
+            type_id=target.type_id,
         )
     )
 
@@ -75,13 +65,14 @@ async def _activity_of(time_entry_id):
     return int(href.rstrip("/").rsplit("/", 1)[-1]) if href else None
 
 
-async def test_list_time_entries_filtered_by_work_package(openproject_target):
-    wp = await _new_wp(openproject_target, "[compat] time entries filter")
+async def test_list_time_entries_filtered_by_work_package(openproject_target, op_tool):
+    wp = await _new_wp(op_tool, openproject_target, "[compat] time entries filter")
     try:
         activities = await _allowed_activities(wp)
         if not activities:
             pytest.skip("no time-entry activities in this project")
-        created = await create_time_entry.fn(
+        created = await op_tool(
+            "create_time_entry",
             work_package_id=wp,
             hours=1.5,
             spent_on="2026-09-01",
@@ -89,16 +80,52 @@ async def test_list_time_entries_filtered_by_work_package(openproject_target):
         )
         assert "created successfully" in created.lower(), created
 
-        listed = await list_time_entries.fn(work_package_id=wp)
+        listed = await op_tool("list_time_entries", work_package_id=wp)
         assert "❌" not in listed, listed
         assert f"#{_id(created)}" in listed, listed
     finally:
-        await delete_work_package.fn(wp)
+        await op_tool("delete_work_package", work_package_id=wp)
 
 
-async def test_time_entry_activity_is_stored(openproject_target):
+async def test_list_time_entries_names_work_package_user_and_activity(
+    openproject_target, op_tool
+):
+    """#354: the lines come from the entry's links, as the list embeds nothing."""
+    subject = "[compat] time entry lines"
+    wp = await _new_wp(op_tool, openproject_target, subject)
+    try:
+        activities = await _allowed_activities(wp)
+        if not activities:
+            pytest.skip("no time-entry activities in this project")
+        created = await op_tool(
+            "create_time_entry",
+            work_package_id=wp,
+            hours=0.5,
+            spent_on="2026-09-02",
+            activity_id=activities[0],
+        )
+        # A single time entry embeds its user and activity, with their names.
+        entry = await get_client()._request("GET", f"/time_entries/{_id(created)}")
+        user = entry["_embedded"]["user"]
+        activity = entry["_embedded"]["activity"]
+        assert activity["id"] == activities[0]
+
+        listed = await op_tool("list_time_entries", work_package_id=wp)
+        assert (
+            f"**Time Entry #{entry['id']}**\n"
+            "  Hours: 0.5\n"
+            "  Date: 2026-09-02\n"
+            f"  Work Package: #{wp} {subject}\n"
+            f"  User: {user['name']} (ID: {user['id']})\n"
+            f"  Activity: {activity['name']} (ID: {activity['id']})\n"
+        ) in listed, listed
+    finally:
+        await op_tool("delete_work_package", work_package_id=wp)
+
+
+async def test_time_entry_activity_is_stored(openproject_target, op_tool):
     """The activity sent on create and update is the one OpenProject stores."""
-    wp = await _new_wp(openproject_target, "[compat] time entry activity")
+    wp = await _new_wp(op_tool, openproject_target, "[compat] time entry activity")
     try:
         activities = await _allowed_activities(wp)
         if len(activities) < 2:
@@ -108,79 +135,87 @@ async def test_time_entry_activity_is_stored(openproject_target):
             activities[-2],
         )  # avoid the default (usually first)
 
-        created = await create_time_entry.fn(
-            work_package_id=wp, hours=1, spent_on="2026-09-01", activity_id=first
+        created = await op_tool(
+            "create_time_entry",
+            work_package_id=wp,
+            hours=1,
+            spent_on="2026-09-01",
+            activity_id=first,
         )
         assert "created successfully" in created.lower(), created
         entry_id = _id(created)
         assert await _activity_of(entry_id) == first
 
-        updated = await update_time_entry.fn(time_entry_id=entry_id, activity_id=second)
+        updated = await op_tool(
+            "update_time_entry", time_entry_id=entry_id, activity_id=second
+        )
         assert "❌" not in updated, updated
         assert await _activity_of(entry_id) == second
     finally:
-        await delete_work_package.fn(wp)
+        await op_tool("delete_work_package", work_package_id=wp)
 
 
-async def test_list_time_entry_activities_reports_real_activities(openproject_target):
+async def test_list_time_entry_activities_reports_real_activities(
+    openproject_target, op_tool
+):
     """Issue #22: the tool must list the instance's activities, not invented IDs."""
-    wp = await _new_wp(openproject_target, "[compat] activities")
+    wp = await _new_wp(op_tool, openproject_target, "[compat] activities")
     try:
         allowed = await _allowed_activities(wp)
-        listed = await list_time_entry_activities.fn(work_package_id=wp)
+        listed = await op_tool("list_time_entry_activities", work_package_id=wp)
         assert "❌" not in listed, listed
         for activity_id in allowed:
             assert f"(ID: {activity_id})" in listed, listed
 
-        in_project = await list_time_entry_activities.fn(
-            project_id=openproject_target.project_id
+        in_project = await op_tool(
+            "list_time_entry_activities", project_id=openproject_target.project_id
         )
         assert "Common Time Entry Activities" not in in_project, in_project
 
         # Without a work package or project there is no real list to show:
         # the tool says what to pass instead of inventing one.
         with pytest.raises(ToolError, match=r"^Invalid input: ") as no_context:
-            await list_time_entry_activities.fn()
+            await op_tool("list_time_entry_activities")
         assert "Common Time Entry Activities" not in str(no_context.value)
     finally:
-        await delete_work_package.fn(wp)
+        await op_tool("delete_work_package", work_package_id=wp)
 
 
-async def test_list_relations_of_work_package(openproject_target):
-    a = await _new_wp(openproject_target, "[compat] relation a")
-    b = await _new_wp(openproject_target, "[compat] relation b")
+async def test_list_relations_of_work_package(openproject_target, op_tool):
+    a = await _new_wp(op_tool, openproject_target, "[compat] relation a")
+    b = await _new_wp(op_tool, openproject_target, "[compat] relation b")
     try:
-        created = await create_work_package_relation.fn(
-            from_id=b, to_id=a, type="follows"
+        created = await op_tool(
+            "create_work_package_relation", from_id=b, to_id=a, type="follows"
         )
         assert "❌" not in created, created
 
-        listed = await list_work_package_relations.fn(work_package_id=a)
+        listed = await op_tool("list_work_package_relations", work_package_id=a)
         assert "❌" not in listed, listed
         assert "(1)" in listed, listed  # exactly one relation reported
     finally:
-        await delete_work_package.fn(b)
-        await delete_work_package.fn(a)
+        await op_tool("delete_work_package", work_package_id=b)
+        await op_tool("delete_work_package", work_package_id=a)
 
 
-async def test_sprints_need_17_3(openproject_target):
+async def test_sprints_need_17_3(openproject_target, op_tool):
     """Below 17.3 the sprint tools say so clearly (#30); from 17.3 they work."""
     version = _version_tuple(openproject_target.core_version)
     if version is None:
         pytest.skip("server version unknown (live instance without a reported version)")
     if version < (17, 3):
         with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-            await list_sprints.fn(project_id=openproject_target.project_id)
+            await op_tool("list_sprints", project_id=openproject_target.project_id)
         message = str(caught.value)
         assert "need OpenProject 17.3 or later" in message, message
         assert openproject_target.core_version in message, message
     else:
-        result = await list_sprints.fn(project_id=openproject_target.project_id)
+        result = await op_tool("list_sprints", project_id=openproject_target.project_id)
         assert "❌" not in result, result
 
 
-async def test_connection_reports_supported_version(openproject_target):
-    result = await connection_tool.fn()
+async def test_connection_reports_supported_version(openproject_target, op_tool):
+    result = await op_tool("test_connection")
     assert result.startswith("✅"), result
     if openproject_target.core_version:
         assert openproject_target.core_version in result, result
@@ -190,8 +225,42 @@ async def test_connection_reports_supported_version(openproject_target):
     assert (SYSTEM_USER_NOTE in result) is is_system_user(me), (me, result)
 
 
+async def test_the_harness_key_is_the_admin_and_a_system_key_is_told(
+    openproject_instance, op_tool
+):
+    """The harness mints its key for the seeded admin, not OpenProject's
+    System user (#249); a System-user key gets the warning (#236)."""
+    if openproject_instance is None:
+        pytest.skip("needs the disposable container (mints a System-user token)")
+    import openproject_container as oc
+
+    from openproject_mcp.client import OpenProjectClient
+
+    me = await get_client()._request("GET", "/users/me")
+    assert me.get("login") == oc.ADMIN_LOGIN, me
+    assert me.get("admin") is True, me
+    assert not is_system_user(me), me
+
+    api_key, token_id = await asyncio.to_thread(
+        oc.mint_system_token, openproject_instance.container
+    )
+    client = OpenProjectClient(openproject_instance.url, api_key)
+    try:
+        result = await op_tool("test_connection", client)
+        assert result.startswith("✅"), result
+        assert result.endswith(f"\n⚠️ {SYSTEM_USER_NOTE}\n"), result
+        permissions = await op_tool("check_permissions", client)
+        assert "**Login**: (empty)" in permissions, permissions
+        assert SYSTEM_USER_NOTE in permissions, permissions
+    finally:
+        await client.aclose()
+        # Only this token: sessions on older code sharing a kept container
+        # still authenticate as the System user, so never all of its tokens.
+        await asyncio.to_thread(openproject_instance.delete_api_token, token_id)
+
+
 async def test_version_visible_to_non_admin_keys(
-    openproject_instance, openproject_target, monkeypatch
+    openproject_instance, openproject_target, monkeypatch, op_tool
 ):
     """Records whether OpenProject reports its version to an ordinary API key.
 
@@ -214,13 +283,13 @@ async def test_version_visible_to_non_admin_keys(
     )
 
     monkeypatch.setattr(server, "_client", client)
-    result = await connection_tool.fn()
+    result = await op_tool("test_connection", client)
     assert result.startswith("✅"), result
     if not visible:
         assert "not reported to this API key" in result, result
     # An ordinary person's key is not taken for the System user (#236).
     assert SYSTEM_USER_NOTE not in result, result
-    permissions = await check_permissions.fn()
+    permissions = await op_tool("check_permissions", client)
     assert SYSTEM_USER_NOTE not in permissions, permissions
     assert "**Login**: (empty)" not in permissions, permissions
 
@@ -234,7 +303,7 @@ async def test_version_visible_to_non_admin_keys(
     version = _version_tuple(openproject_target.core_version)
     if version is not None and version < (17, 3):
         with pytest.raises(ToolError, match=r"^Unavailable: ") as refused:
-            await list_sprints.fn()
+            await op_tool("list_sprints", client)
         assert "its API doesn't offer them" in str(refused.value)
 
 
@@ -247,3 +316,61 @@ async def test_spec_lists_sprints_only_from_17_3(openproject_target):
         pytest.skip("server version unknown")
     offered = await compat.has_endpoint(get_client(), "/api/v3/sprints")
     assert offered is (version >= (17, 3)), (openproject_target.core_version, offered)
+
+
+async def test_rejected_keys_get_the_expiry_hint(
+    openproject_instance, openproject_target, op_tool
+):
+    """Every key OpenProject rejects gets the hint that names expiry (#285).
+
+    A wrong key, an expired one (API tokens expire from OpenProject 18; older
+    versions ignore an expiry date), a locked user's key and a revoked key all
+    get the same 401; the category stays "Access denied". The user is left
+    locked and without tokens.
+    """
+    if openproject_instance is None:
+        pytest.skip("needs the disposable container (creates a user and tokens)")
+    import openproject_container as oc
+
+    from openproject_mcp.api.transport import AUTHENTICATION_FAILED_HINT
+    from openproject_mcp.client import OpenProjectClient
+
+    async def connect(api_key: str) -> str:
+        client = OpenProjectClient(openproject_instance.url, api_key)
+        try:
+            return await op_tool("test_connection", client)
+        finally:
+            await client.aclose()
+
+    async def assert_rejected(api_key: str, case: str) -> None:
+        with pytest.raises(ToolError) as rejected:
+            await connect(api_key)
+        text = str(rejected.value)
+        assert text.startswith("Access denied: "), (case, text)
+        assert "API Error 401" in text, (case, text)
+        assert text.endswith(AUTHENTICATION_FAILED_HINT), (case, text)
+        assert api_key not in text, case
+
+    user = openproject_instance.create_user_with_token()
+    user_id, api_key = user["id"], user["api_key"]
+    try:
+        assert (await connect(api_key)).startswith("✅")
+        await assert_rejected("op-mcp-not-a-key", "wrong key")
+
+        version = _version_tuple(openproject_target.core_version)
+        if version is not None and openproject_instance.expire_api_tokens(user_id):
+            if version >= (18, 0):
+                await assert_rejected(api_key, "expired key")
+            else:
+                accepted = await connect(api_key)
+                assert accepted.startswith("✅"), "an expiry date was not ignored"
+
+        openproject_instance.delete_api_tokens(user_id)
+        await assert_rejected(api_key, "revoked key")
+
+        api_key = oc.mint_api_token(openproject_instance.container, user["login"])
+        assert (await connect(api_key)).startswith("✅")
+        openproject_instance.request("POST", f"/users/{user_id}/lock")
+        await assert_rejected(api_key, "locked user")
+    finally:
+        openproject_instance.delete_api_tokens(user_id)

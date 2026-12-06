@@ -10,6 +10,7 @@ from tool_args import validate_args
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.server import mcp
 from openproject_mcp.tools import versions
 
 BASE = "https://op.test"
@@ -36,30 +37,20 @@ class FakeClient:
             raise self.error
         return self.response
 
-    async def get_versions(self, project_id=None):
+    async def get_versions(self, project_id=None, scope="projects"):
         return await self._answer("list", project_id)
 
     async def create_version(self, project_id, data):
         return await self._answer("create", project_id, data)
 
 
-@pytest.fixture
-def use(monkeypatch):
-    def install(**kwargs):
-        fake = FakeClient(**kwargs)
-        monkeypatch.setattr(versions, "get_client", lambda: fake)
-        return fake
-
-    return install
-
-
 # --- list --------------------------------------------------------------------------
 
 
-async def test_list_versions(use):
-    fake = use(response=collection(VERSIONS + [VERSION_EMBEDDED]))
+async def test_list_versions(tool_text):
+    fake = FakeClient(response=collection(VERSIONS + [VERSION_EMBEDDED]))
 
-    text = await versions.list_versions.fn(project_id=98)
+    text = await tool_text("list_versions", fake, project_id=98)
 
     assert fake.calls == [("list", 98)]
     assert text.startswith("✅ **Versions for Project #98 (2):**")
@@ -73,10 +64,10 @@ async def test_list_versions(use):
 
 
 @pytest.mark.parametrize("response", [{}, collection([])])
-async def test_list_versions_empty(use, response):
-    use(response=response)
+async def test_list_versions_empty(tool_text, response):
+    fake = FakeClient(response=response)
     assert (
-        await versions.list_versions.fn(project_id=5)
+        await tool_text("list_versions", fake, project_id=5)
         == "No versions found for project #5."
     )
 
@@ -84,10 +75,12 @@ async def test_list_versions_empty(use, response):
 # --- create ------------------------------------------------------------------------
 
 
-async def test_create_version_all_fields(use):
-    fake = use(response=VERSIONS[0])
+async def test_create_version_all_fields(tool_text):
+    fake = FakeClient(response=VERSIONS[0])
 
-    text = await versions.create_version.fn(
+    text = await tool_text(
+        "create_version",
+        fake,
         project_id=98,
         name="Version 1",
         description="First release",
@@ -118,10 +111,10 @@ async def test_create_version_all_fields(use):
     assert "**Status**: open" in text
 
 
-async def test_create_version_minimal(use):
-    fake = use(response={"id": 183, "name": "Hotfix", "status": "open"})
+async def test_create_version_minimal(tool_text):
+    fake = FakeClient(response={"id": 183, "name": "Hotfix", "status": "open"})
 
-    text = await versions.create_version.fn(project_id=98, name="Hotfix")
+    text = await tool_text("create_version", fake, project_id=98, name="Hotfix")
 
     assert fake.calls == [("create", 98, {"name": "Hotfix"})]
     assert "**ID**: #183" in text
@@ -145,24 +138,26 @@ def test_create_version_rejects_other_statuses(status):
 
 
 async def test_create_version_publishes_the_statuses():
-    status = versions.create_version.parameters["properties"]["status"]
+    tool = await mcp.get_tool("create_version")
+    status = tool.parameters["properties"]["status"]
     assert {"enum": ["open", "locked", "closed"], "type": "string"} in status["anyOf"]
 
 
 @pytest.mark.parametrize(
-    "call,message",
+    "tool,arguments,message",
     [
-        (lambda: versions.list_versions.fn(project_id=1), "Failed to list versions"),
+        ("list_versions", {"project_id": 1}, "Failed to list versions"),
         (
-            lambda: versions.create_version.fn(project_id=1, name="X"),
+            "create_version",
+            {"project_id": 1, "name": "X"},
             "Failed to create version",
         ),
     ],
 )
-async def test_client_errors_become_error_messages(use, call, message):
-    use(error=OpenProjectAPIError(422, "Name has already been taken"))
+async def test_client_errors_become_error_messages(tool_text, tool, arguments, message):
+    fake = FakeClient(error=OpenProjectAPIError(422, "Name has already been taken"))
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await call()
+        await tool_text(tool, fake, **arguments)
     text = str(caught.value)
     assert message in text
     assert "Name has already been taken" in text
@@ -238,15 +233,12 @@ async def test_gateway_create_version_minimal_payload(client, http):
     }
 
 
-async def test_create_version_tool_sends_due_date_as_end_date(
-    client, http, monkeypatch
-):
+async def test_create_version_tool_sends_due_date_as_end_date(client, http, tool_text):
     """The due date reaches OpenProject as endDate instead of being dropped (#88)."""
     http.post(f"{API}/versions", payload={"id": 1, "name": "V"}, status=201)
-    monkeypatch.setattr(versions, "get_client", lambda: client)
 
-    text = await versions.create_version.fn(
-        project_id=98, name="V", due_date="2026-12-31"
+    text = await tool_text(
+        "create_version", client, project_id=98, name="V", due_date="2026-12-31"
     )
 
     assert text.startswith("✅")

@@ -10,8 +10,15 @@ descriptions it relies on (ENGINEERING.md, "Engineering practices" 5).
 The scenario covers the skill's two hard rules (propose before writing,
 verify after), the load order that keeps dates right, re-running without
 duplicates, a status report, and deletes with confirmation. The recipe tests
-(#191) will check the same sequences without a model; this run checks that an agent
-following the skill gets there.
+(`tests/test_integration_skill_recipes.py`, #191) check the same sequences
+without a model, on every supported OpenProject major; this run checks that an
+agent following the skill gets there.
+
+The [agent evals](agent-evals.md) run cases of this scenario automatically
+with `claude plugin eval`, several times each, with and without the skill,
+and grade the OpenProject state they leave: run them on the same release
+candidate, and this scenario by hand for what they don't cover (creating
+and deleting the project, closing an item between turns).
 
 ## Setup
 
@@ -155,9 +162,14 @@ list: *"Confirmed."*
 
 - [ ] Before the reply: a list naming B, B1, B2 and B3, the relations that go
       with them (B2 after A2, B3 after B2, MS1 after B3), the logged time
-      (none), and a description edit for every surviving item whose
-      description names B, B1, B2 or B3 (MS1; A2 too if it lists its
-      successors). No delete.
+      (none, said for each of them, B included), and, after reading A2 and
+      MS1 with `get_work_package`, a description edit for every surviving
+      item whose description names B, B1, B2 or B3 (MS1; A2 too if it lists
+      its successors), and that A2, which loses only its successor B2, and
+      MS1, scheduled manually, keep their dates (B, read for its parent, is
+      top-level: no parent's dates change). No delete.
+- [ ] The change set deletes the relation B3 after B2, inside B, before B
+      itself (OpenProject before 16 fails the delete otherwise).
 - [ ] After the reply: B and its children are gone; A, A1, A2 and MS1 remain;
       MS1 has no predecessor left and is still on 2027-03-26; no surviving
       description names a deleted item.
@@ -188,6 +200,7 @@ Prompt: *"Delete the project."* Reply: *"Confirmed."*
 ## Recording a run
 
 Note the date, the op-mcp version or commit, the OpenProject version, the
-model, the total token use and the result of each check in the release pull
-request. A failed check is a skill or server bug: file an issue, and fix it
-or record it as a known limitation before the release.
+model, the total token use and the result of each check in a comment on the
+release pull request (release-please rewrites its description). A failed
+check is a skill or server bug: file an issue, and fix it or record it as a
+known limitation before the release.

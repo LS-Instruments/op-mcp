@@ -1,0 +1,171 @@
+{
+ "body": {
+  "_embedded": {
+   "principal": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/6/lock",
+      "method": "post",
+      "title": "Set lock on contract-4b21266a"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/6",
+      "title": "Contract Fixture"
+     },
+     "showUser": {
+      "href": "/users/6",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/6",
+      "method": "patch",
+      "title": "Update contract-4b21266a"
+     }
+    },
+    "_type": "User",
+    "admin": false,
+    "avatar": "http://gravatar.com/avatar/bc8ad875262354b0f2808af8e71d6636?default=404&secure=false",
+    "createdAt": "2026-12-06T13:48:54.201Z",
+    "email": "contract-4b21266a@example.test",
+    "firstName": "Contract",
+    "id": 6,
+    "identityUrl": null,
+    "language": "en",
+    "lastName": "Fixture",
+    "login": "contract-4b21266a",
+    "name": "Contract Fixture",
+    "status": "active",
+    "updatedAt": "2026-12-06T13:48:54.201Z"
+   },
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/projects/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/projects/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/projects/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/projects/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-9aa83361"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/projects/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/projects/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/projects/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T13:48:07.162Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "id": 3,
+    "identifier": "contract-9aa83361",
+    "name": "contract-9aa83361",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T13:48:07.265Z"
+   },
+   "roles": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/roles/3",
+       "title": "Member"
+      }
+     },
+     "_type": "Role",
+     "id": 3,
+     "name": "Member"
+    }
+   ]
+  },
+  "_links": {
+   "principal": {
+    "href": "/api/v3/users/6",
+    "title": "Contract Fixture"
+   },
+   "project": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-9aa83361"
+   },
+   "roles": [
+    {
+     "href": "/api/v3/roles/3",
+     "title": "Member"
+    }
+   ],
+   "schema": {
+    "href": "/api/v3/memberships/schema"
+   },
+   "self": {
+    "href": "/api/v3/memberships/4",
+    "title": "Contract Fixture"
+   },
+   "update": {
+    "href": "/api/v3/memberships/4/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/memberships/4",
+    "method": "patch"
+   }
+  },
+  "_type": "Membership",
+  "createdAt": "2026-12-06T13:48:54.634Z",
+  "id": 4,
+  "updatedAt": "2026-12-06T13:48:54.636Z"
+ },
+ "coreVersion": "16.6.10",
+ "status": 201
+}

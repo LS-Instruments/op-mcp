@@ -6,7 +6,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError, TransportError
-from openproject_mcp.tools import relations
+from openproject_mcp.server import mcp
 
 RELATION = {
     "_type": "Relation",
@@ -60,23 +60,46 @@ class FakeClient:
 
 
 @pytest.fixture
-def use(monkeypatch):
+def fakes():
+    """The fake clients a test installed, the last one in use."""
+    return []
+
+
+@pytest.fixture
+def use(fakes):
+    """Install a new fake client: the relation tools ``call`` makes use it."""
+
     def install(**kwargs):
         fake = FakeClient(**kwargs)
-        monkeypatch.setattr(relations, "get_client", lambda: fake)
+        fakes.append(fake)
         return fake
 
     return install
 
 
+@pytest.fixture
+def call(tool_text, fakes):
+    """Call a relation tool over MCP with the fake client last installed."""
+
+    async def run(name, **arguments):
+        return await tool_text(name, fakes[-1], **arguments)
+
+    return run
+
+
 # --- create ------------------------------------------------------------------------
 
 
-async def test_create_sends_all_fields_and_formats_result(use):
+async def test_create_sends_all_fields_and_formats_result(use, call):
     fake = use(response=RELATION)
 
-    text = await relations.create_work_package_relation.fn(
-        from_id=2, to_id=1, type="follows", lag=2, description="Wait for calibration"
+    text = await call(
+        "create_work_package_relation",
+        from_id=2,
+        to_id=1,
+        type="follows",
+        lag=2,
+        description="Wait for calibration",
     )
 
     assert fake.calls == [
@@ -100,11 +123,11 @@ async def test_create_sends_all_fields_and_formats_result(use):
     assert "**Description**: Wait for calibration" in text
 
 
-async def test_create_minimal_omits_optional_fields(use):
+async def test_create_minimal_omits_optional_fields(use, call):
     fake = use(response={"id": 5, "type": "relates"})
 
-    text = await relations.create_work_package_relation.fn(
-        from_id=3, to_id=4, type="relates"
+    text = await call(
+        "create_work_package_relation", from_id=3, to_id=4, type="relates"
     )
 
     assert fake.calls == [("create", {"from_id": 3, "to_id": 4, "type": "relates"})]
@@ -113,11 +136,11 @@ async def test_create_minimal_omits_optional_fields(use):
     assert "**Lag**" not in text and "**Description**" not in text
 
 
-async def test_create_keeps_zero_lag(use):
+async def test_create_keeps_zero_lag(use, call):
     fake = use(response={"id": 5, "type": "precedes", "lag": 0})
 
-    text = await relations.create_work_package_relation.fn(
-        from_id=3, to_id=4, type="precedes", lag=0
+    text = await call(
+        "create_work_package_relation", from_id=3, to_id=4, type="precedes", lag=0
     )
 
     assert fake.calls[0][1]["lag"] == 0
@@ -137,24 +160,24 @@ LAG_CASES = [
 ]
 
 
-async def _answers(use, lag_field):
+async def _answers(use, call, lag_field):
     rel = {"id": 12, "type": "follows", **lag_field}
     use(response=rel)
-    created = await relations.create_work_package_relation.fn(
-        from_id=1, to_id=2, type="follows"
+    created = await call(
+        "create_work_package_relation", from_id=1, to_id=2, type="follows"
     )
-    got = await relations.get_work_package_relation.fn(relation_id=12)
-    updated = await relations.update_work_package_relation.fn(
-        relation_id=12, description="d"
+    got = await call("get_work_package_relation", relation_id=12)
+    updated = await call(
+        "update_work_package_relation", relation_id=12, description="d"
     )
     use(response={"_embedded": {"elements": [rel]}})
-    listed = await relations.list_work_package_relations.fn(work_package_id=1)
+    listed = await call("list_work_package_relations", work_package_id=1)
     return created, got, updated, listed
 
 
 @pytest.mark.parametrize("lag_field,shown", LAG_CASES)
-async def test_lag_line_in_every_answer(use, lag_field, shown):
-    created, got, updated, listed = await _answers(use, lag_field)
+async def test_lag_line_in_every_answer(use, call, lag_field, shown):
+    created, got, updated, listed = await _answers(use, call, lag_field)
 
     for text in (created, got, updated):
         if shown is None:
@@ -167,20 +190,20 @@ async def test_lag_line_in_every_answer(use, lag_field, shown):
         assert f"  Lag: {shown}\n" in listed, listed
 
 
-async def test_update_to_zero_lag_shows_it(use):
+async def test_update_to_zero_lag_shows_it(use, call):
     """update_work_package_relation(lag=0) answers with the 0 it set (#193)."""
     use(response={"id": 77, "type": "follows", "lag": 0})
-    text = await relations.update_work_package_relation.fn(relation_id=77, lag=0)
+    text = await call("update_work_package_relation", relation_id=77, lag=0)
     assert "**Lag**: 0 days\n" in text
 
 
 # --- list --------------------------------------------------------------------------
 
 
-async def test_list_filters_by_involved_work_package(use):
+async def test_list_filters_by_involved_work_package(use, call):
     fake = use(response={"total": 1, "count": 1, "_embedded": {"elements": [RELATION]}})
 
-    text = await relations.list_work_package_relations.fn(work_package_id=2)
+    text = await call("list_work_package_relations", work_package_id=2)
 
     ((name, filters),) = fake.calls
     assert name == "list"
@@ -195,10 +218,10 @@ async def test_list_filters_by_involved_work_package(use):
     assert "⚠️" not in text
 
 
-async def test_list_relation_without_embedded_parts(use):
+async def test_list_relation_without_embedded_parts(use, call):
     use(response={"_embedded": {"elements": [{"id": 9, "type": "blocks"}]}})
 
-    text = await relations.list_work_package_relations.fn(work_package_id=4)
+    text = await call("list_work_package_relations", work_package_id=4)
 
     assert "**Relation #9**" in text
     assert "Type: blocks" in text
@@ -220,60 +243,60 @@ LINKED_RELATION = {
 }
 
 
-async def test_list_shows_linked_work_packages(use):
+async def test_list_shows_linked_work_packages(use, call):
     """The relation list doesn't embed from/to: read them from the links (#172)."""
     use(response={"_embedded": {"elements": [LINKED_RELATION]}})
 
-    text = await relations.list_work_package_relations.fn(work_package_id=39)
+    text = await call("list_work_package_relations", work_package_id=39)
 
     assert "Type: follows" in text
     assert "  From: Assemble (#40)\n" in text
     assert "  To: Order parts (#39)\n" in text
 
 
-async def test_get_and_create_show_linked_work_packages(use):
+async def test_get_and_create_show_linked_work_packages(use, call):
     use(response=LINKED_RELATION)
-    got = await relations.get_work_package_relation.fn(relation_id=10)
-    created = await relations.create_work_package_relation.fn(
-        from_id=39, to_id=40, type="relates"
+    got = await call("get_work_package_relation", relation_id=10)
+    created = await call(
+        "create_work_package_relation", from_id=39, to_id=40, type="relates"
     )
     for text in (got, created):
         assert "**From**: Assemble (#40)" in text
         assert "**To**: Order parts (#39)" in text
 
 
-async def test_link_without_title_shows_unknown(use):
+async def test_link_without_title_shows_unknown(use, call):
     rel = {
         "id": 4,
         "type": "relates",
         "_links": {"from": {"href": "/api/v3/work_packages/7"}},
     }
     use(response={"_embedded": {"elements": [rel]}})
-    text = await relations.list_work_package_relations.fn(work_package_id=7)
+    text = await call("list_work_package_relations", work_package_id=7)
     assert "  From: Unknown (#7)\n" in text
     assert "To:" not in text
 
 
 @pytest.mark.parametrize("response", [{}, {"_embedded": {"elements": []}}])
-async def test_list_empty(use, response):
+async def test_list_empty(use, call, response):
     use(response=response)
-    text = await relations.list_work_package_relations.fn(work_package_id=8)
+    text = await call("list_work_package_relations", work_package_id=8)
     assert text == "Work package #8 has no relations."
 
 
-async def test_list_warns_when_truncated(use):
+async def test_list_warns_when_truncated(use, call):
     use(response={"total": 478, "count": 1, "_embedded": {"elements": [RELATION]}})
-    text = await relations.list_work_package_relations.fn(work_package_id=2)
+    text = await call("list_work_package_relations", work_package_id=2)
     assert "⚠️ Showing 1 of 478 relations" in text
 
 
 # --- get ---------------------------------------------------------------------------
 
 
-async def test_get_formats_relation(use):
+async def test_get_formats_relation(use, call):
     fake = use(response=RELATION)
 
-    text = await relations.get_work_package_relation.fn(relation_id=77)
+    text = await call("get_work_package_relation", relation_id=77)
 
     assert fake.calls == [("get", 77)]
     assert text.startswith("✅ **Relation #77**")
@@ -283,9 +306,9 @@ async def test_get_formats_relation(use):
     assert "**Description**: Wait for calibration" in text
 
 
-async def test_get_minimal(use):
+async def test_get_minimal(use, call):
     use(response={"id": 3, "type": "relates"})
-    text = await relations.get_work_package_relation.fn(relation_id=3)
+    text = await call("get_work_package_relation", relation_id=3)
     assert "**Type**: relates" in text
     assert "**From**" not in text and "**Lag**" not in text
 
@@ -302,10 +325,10 @@ async def test_get_minimal(use):
         ({"lag": 1, "description": "x"}, {"lag": 1, "description": "x"}),
     ],
 )
-async def test_update_sends_given_fields(use, kwargs, sent):
+async def test_update_sends_given_fields(use, call, kwargs, sent):
     fake = use(response={"id": 77, "type": "follows", "lag": 3, "description": "x"})
 
-    text = await relations.update_work_package_relation.fn(relation_id=77, **kwargs)
+    text = await call("update_work_package_relation", relation_id=77, **kwargs)
 
     # A new lag can reschedule: the relation is read first to find its
     # successor (#176); this one has none to watch (no links).
@@ -318,10 +341,10 @@ async def test_update_sends_given_fields(use, kwargs, sent):
     assert "**Description**: x" in text
 
 
-async def test_update_without_fields_is_rejected_before_calling(use):
+async def test_update_without_fields_is_rejected_before_calling(use, call):
     fake = use(response={})
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await relations.update_work_package_relation.fn(relation_id=77)
+        await call("update_work_package_relation", relation_id=77)
     assert "No fields provided" in str(caught.value)
     assert fake.calls == []
 
@@ -329,23 +352,19 @@ async def test_update_without_fields_is_rejected_before_calling(use):
 # --- delete ------------------------------------------------------------------------
 
 
-async def test_delete(use):
+async def test_delete(use, call):
     fake = use(response=True)
-    text = await relations.delete_work_package_relation.fn(relation_id=12)
+    text = await call("delete_work_package_relation", relation_id=12)
     assert fake.calls == [("get", 12), ("delete", 12)]
     assert text.startswith("✅")
     assert "#12" in text
 
 
-# NOTE: fails against the #139 production change. delete_work_package_relation
-# raises the "Failed to delete relation #12" ToolError inside its try block, and
-# its `except Exception` wraps it a second time, so the client gets
-# "OpenProject error: Failed to delete relation: OpenProject error: Failed to
-# delete relation #12". Left failing on purpose; production must not double-wrap.
-async def test_delete_refused(use):
+# The refused delete is reported once, not wrapped a second time.
+async def test_delete_refused(use, call):
     fake = use(response=False)
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
-        await relations.delete_work_package_relation.fn(relation_id=12)
+        await call("delete_work_package_relation", relation_id=12)
     assert fake.calls == [("get", 12), ("delete", 12)]
     assert str(caught.value) == "OpenProject error: Failed to delete relation #12"
 
@@ -353,41 +372,40 @@ async def test_delete_refused(use):
 # --- errors ------------------------------------------------------------------------
 
 
-# NOTE: the delete case fails against the #139 production change: the `except`
-# of delete_work_package_relation always uses the "OpenProject error" category
-# instead of tool_error(), so a 404 from OpenProject is not reported as
-# "Not found" like the other relation tools do. Left failing on purpose.
 @pytest.mark.parametrize(
-    "call,message",
+    "tool,arguments,message",
     [
         (
-            lambda: relations.create_work_package_relation.fn(
-                from_id=2, to_id=1, type="follows"
-            ),
+            "create_work_package_relation",
+            {"from_id": 2, "to_id": 1, "type": "follows"},
             "Failed to create relation",
         ),
         (
-            lambda: relations.list_work_package_relations.fn(work_package_id=2),
+            "list_work_package_relations",
+            {"work_package_id": 2},
             "Failed to list relations",
         ),
         (
-            lambda: relations.get_work_package_relation.fn(relation_id=1),
+            "get_work_package_relation",
+            {"relation_id": 1},
             "Failed to get relation",
         ),
         (
-            lambda: relations.update_work_package_relation.fn(relation_id=1, lag=1),
+            "update_work_package_relation",
+            {"relation_id": 1, "lag": 1},
             "Failed to update relation",
         ),
         (
-            lambda: relations.delete_work_package_relation.fn(relation_id=1),
+            "delete_work_package_relation",
+            {"relation_id": 1},
             "Failed to delete relation",
         ),
     ],
 )
-async def test_client_errors_become_tool_errors(use, call, message):
+async def test_client_errors_become_tool_errors(use, call, tool, arguments, message):
     use(error=OpenProjectAPIError(404, "API Error 404: not found"))
     with pytest.raises(ToolError, match=r"^Not found: ") as caught:
-        await call()
+        await call(tool, **arguments)
     text = str(caught.value)
     assert message in text
     assert "API Error 404: not found" in text
@@ -421,7 +439,7 @@ def _listing(*rels):
     return {"total": len(rels), "count": len(rels), "_embedded": {"elements": rels}}
 
 
-async def test_422_names_the_existing_relation(use):
+async def test_422_names_the_existing_relation(use, call):
     # "484 follows 483" exists; creating "483 relates 484" fails.
     fake = use(
         answers={
@@ -433,8 +451,8 @@ async def test_422_names_the_existing_relation(use):
         }
     )
     with pytest.raises(ToolError) as caught:
-        await relations.create_work_package_relation.fn(
-            from_id=483, to_id=484, type="relates"
+        await call(
+            "create_work_package_relation", from_id=483, to_id=484, type="relates"
         )
 
     text = str(caught.value)
@@ -450,7 +468,7 @@ async def test_422_names_the_existing_relation(use):
     ]
 
 
-async def test_422_names_every_relation_of_the_pair_as_stored(use):
+async def test_422_names_every_relation_of_the_pair_as_stored(use, call):
     # "483 precedes 484" is stored as "484 follows 483" (#172): shown as stored.
     use(
         answers={
@@ -461,8 +479,8 @@ async def test_422_names_every_relation_of_the_pair_as_stored(use):
         }
     )
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await relations.create_work_package_relation.fn(
-            from_id=484, to_id=483, type="follows"
+        await call(
+            "create_work_package_relation", from_id=484, to_id=483, type="follows"
         )
     assert "(relation #66: #484 follows #483; relation #67: #483 blocks #484)" in str(
         caught.value
@@ -484,11 +502,13 @@ async def test_422_names_every_relation_of_the_pair_as_stored(use):
         pytest.param({}, id="empty-answer"),
     ],
 )
-async def test_422_without_a_relation_of_the_pair_keeps_the_plain_error(use, listing):
+async def test_422_without_a_relation_of_the_pair_keeps_the_plain_error(
+    use, call, listing
+):
     use(answers={"create": CIRCULAR, "list": listing})
     with pytest.raises(ToolError) as caught:
-        await relations.create_work_package_relation.fn(
-            from_id=483, to_id=484, type="follows"
+        await call(
+            "create_work_package_relation", from_id=483, to_id=484, type="follows"
         )
     assert str(caught.value) == PLAIN
 
@@ -501,11 +521,11 @@ async def test_422_without_a_relation_of_the_pair_keeps_the_plain_error(use, lis
         OpenProjectAPIError(403, "API Error 403: no"),
     ],
 )
-async def test_422_lookup_failure_keeps_the_plain_error(use, lookup_error):
+async def test_422_lookup_failure_keeps_the_plain_error(use, call, lookup_error):
     use(answers={"create": CIRCULAR, "list": lookup_error})
     with pytest.raises(ToolError) as caught:
-        await relations.create_work_package_relation.fn(
-            from_id=483, to_id=484, type="relates"
+        await call(
+            "create_work_package_relation", from_id=483, to_id=484, type="relates"
         )
     assert str(caught.value) == PLAIN
 
@@ -517,14 +537,12 @@ async def test_422_lookup_failure_keeps_the_plain_error(use, lookup_error):
         (OpenProjectAPIError(404, "API Error 404: gone"), "Not found"),
     ],
 )
-async def test_other_errors_are_not_looked_into(use, error, category):
+async def test_other_errors_are_not_looked_into(use, call, error, category):
     fake = use(
         answers={"create": error, "list": _listing(_linked(66, "follows", 2, 1))}
     )
     with pytest.raises(ToolError, match=rf"^{category}: ") as caught:
-        await relations.create_work_package_relation.fn(
-            from_id=1, to_id=2, type="relates"
-        )
+        await call("create_work_package_relation", from_id=1, to_id=2, type="relates")
     assert "already related" not in str(caught.value)
     assert [call[0] for call in fake.calls] == ["create"]
 
@@ -532,9 +550,10 @@ async def test_other_errors_are_not_looked_into(use, error, category):
 # --- schema ------------------------------------------------------------------------
 
 
-def test_relation_type_lists_the_openproject_types():
+async def test_relation_type_lists_the_openproject_types():
     """The type is an enum of the API v3 relation types, both directions (#148)."""
-    schema = relations.create_work_package_relation.parameters["properties"]["type"]
+    tool = await mcp.get_tool("create_work_package_relation")
+    schema = tool.parameters["properties"]["type"]
     assert schema["enum"] == [
         "relates",
         "duplicates",

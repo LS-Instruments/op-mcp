@@ -3,10 +3,10 @@
 ``upload_attachment(file_path)`` reads and ``download_attachment(save_path)``
 writes files on the machine the server runs on. Over stdio that is the
 user's own machine, for their own client, so any path works (``~`` included).
-Over HTTP/SSE the caller is a remote client: it must not read the server's
+Over HTTP the caller is a remote client: it must not read the server's
 files (its .env holds the OpenProject API key) or overwrite them. So:
 
-- Over HTTP/SSE, file paths are refused unless the server sets
+- Over HTTP, file paths are refused unless the server sets
   ``OP_MCP_FILES_DIR``; then they resolve inside that directory (a relative
   path is relative to it), and nothing outside it -- no ``..``, no symlink
   pointing out -- is reachable. ``~`` is not expanded.
@@ -24,8 +24,9 @@ import tempfile
 from pathlib import Path
 
 from fastmcp.exceptions import ToolError
-from fastmcp.server.dependencies import get_http_request
+from fastmcp.server.dependencies import get_context, get_http_request
 
+from openproject_mcp.settings import files_dir_outside_a_request
 from openproject_mcp.tool_errors import (
     ACCESS_DENIED,
     INTERNAL_ERROR,
@@ -33,13 +34,16 @@ from openproject_mcp.tool_errors import (
     NOT_FOUND,
     UNAVAILABLE,
     failure,
+    invalid_input,
 )
 
 FILES_DIR_ENV = "OP_MCP_FILES_DIR"
+# The lifespan context's entry for the server's OP_MCP_FILES_DIR (server.py).
+FILES_DIR_KEY = "files_dir"
 
 
 def over_network() -> bool:
-    """True while handling a tool call that came in over HTTP/SSE."""
+    """True while handling a tool call that came in over HTTP."""
     try:
         get_http_request()
     except RuntimeError:
@@ -47,11 +51,30 @@ def over_network() -> bool:
     return True
 
 
+def _files_dir_setting() -> Path | None:
+    """OP_MCP_FILES_DIR of the server handling the call: its lifespan puts
+    it in the lifespan context (server.py). A call with a context but no
+    setting in it fails rather than run unconfined."""
+    try:
+        context = get_context()
+    except RuntimeError:  # not in an MCP request: a tool function called directly
+        return files_dir_outside_a_request()
+    lifespan = context.lifespan_context
+    if not isinstance(lifespan, dict) or FILES_DIR_KEY not in lifespan:
+        raise failure(
+            INTERNAL_ERROR,
+            f"the server's {FILES_DIR_ENV} is unknown, so no files can be read or "
+            "written",
+        )
+    value: Path | None = lifespan[FILES_DIR_KEY]
+    return value
+
+
 def _files_dir() -> Path | None:
-    value = os.getenv(FILES_DIR_ENV, "").strip()
-    if not value:
+    value = _files_dir_setting()
+    if value is None:
         return None
-    base = Path(value).expanduser()
+    base = value.expanduser()
     if not base.is_dir():
         raise failure(
             UNAVAILABLE,
@@ -63,13 +86,25 @@ def _files_dir() -> Path | None:
 
 def _candidate(user_path: str) -> tuple[Path, Path | None, bool]:
     """(absolute path as given, the allowed directory or None, over network)."""
+    if "\0" in user_path:
+        # The OS refuses it with a ValueError, which would read "Internal
+        # error" (#275): the path is the caller's.
+        raise invalid_input(f"{user_path!r}: a path can't contain a NUL character")
+    try:
+        os.fsencode(user_path)
+    except UnicodeEncodeError as exc:
+        # A lone surrogate: Path.resolve() would raise the same ValueError
+        # (#275).
+        raise invalid_input(
+            f"{user_path!r}: the path can't be encoded as a file name ({exc.reason})"
+        ) from None
     network = over_network()
     base = _files_dir()
     if base is None and network:
         raise failure(
             ACCESS_DENIED,
             "local file paths are disabled when the server is reached over "
-            f"HTTP/SSE; the server's operator can allow one directory with "
+            f"HTTP; the server's operator can allow one directory with "
             f"{FILES_DIR_ENV}",
         )
     path = Path(user_path) if network else Path(os.path.expanduser(user_path))
@@ -94,7 +129,9 @@ def _os_failure(exc: OSError, path: Path) -> ToolError:
     elif isinstance(exc, PermissionError):
         category = ACCESS_DENIED
     elif isinstance(exc, IsADirectoryError | NotADirectoryError) or (
-        exc.errno == errno.ENAMETOOLONG
+        # EILSEQ: a name the file system can't store, such as an undecodable
+        # byte on macOS (#275).
+        exc.errno in (errno.ENAMETOOLONG, errno.EILSEQ)
     ):
         category = INVALID_INPUT
     else:
@@ -152,7 +189,7 @@ def read(path: Path) -> bytes:
 
 def shown(path: Path) -> str:
     """How to name a resolved path in a tool's answer: relative to
-    OP_MCP_FILES_DIR over HTTP/SSE (the server's layout stays private)."""
+    OP_MCP_FILES_DIR over HTTP (the server's layout stays private)."""
     base = _files_dir()
     if base is not None and over_network() and path.is_relative_to(base):
         return str(path.relative_to(base))

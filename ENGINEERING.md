@@ -8,6 +8,9 @@ plan:
 - [docs/versioning.md](docs/versioning.md) is the compatibility contract:
   supported OpenProject versions and semantic versioning of the tool
   interface.
+- [docs/adr/](docs/adr/README.md) holds the architecture decision records:
+  why the platform is built on what it is built on, and the options that were
+  weighed.
 - The plan (what comes next, and in which release) is on GitHub: the
   [release milestones](https://github.com/LS-Instruments/op-mcp/milestones) and the
   [op-mcp roadmap](https://github.com/orgs/LS-Instruments/projects/1) project. CONTRIBUTING.md
@@ -18,7 +21,8 @@ plan:
 op-mcp exposes the OpenProject API v3 to MCP clients. It aims to be a small,
 modern, fully typed and well-tested Python service that:
 
-- installs in one line (`uvx op-mcp`, or the published Docker image);
+- installs in one line (`uvx op-mcp`, or the published Docker image), or
+  from one file in Claude Desktop (the `op-mcp.mcpb` extension, ADR 0007);
 - works the same on every supported OpenProject version;
 - tells its caller what OpenProject actually did, so an agent can act on it
   without guessing;
@@ -28,21 +32,67 @@ modern, fully typed and well-tested Python service that:
 ## Architecture
 
 The code is layered. A tool call passes through these layers in order, from
-the network to the text the caller reads:
+the network to the answer the caller reads:
 
-1. **Transport:** one pooled HTTP session, with authentication, retries, and
-   HTTP errors mapped to typed exceptions in one place.
+1. **Transport:** one pooled HTTP session per OpenProject credentials, from
+   a client factory, with authentication, retries, and HTTP errors mapped to
+   typed exceptions in one place.
 2. **Typed API gateways:** one per OpenProject area, returning typed
-   responses.
+   responses (OpenProject's HAL shapes).
 3. **Services:** the domain logic (filters, payloads, links) as pure
    functions, testable without a server.
-4. **Thin tool adapters:** the MCP tools validate their input, call services
-   and gateways, and hand the result to presentation.
-5. **Presentation:** formatting the answer as text for people and agents.
+4. **Mappers:** pure functions from the gateways' typed responses to result
+   models.
+5. **Thin tool adapters:** the MCP tools validate their input, call the
+   services, gateways and mappers, and return a result model.
+6. **Presentation:** one renderer per result model, writing the answer as
+   Markdown text for people and agents.
 
-The tool adapters drive the work: only they call the other layers. Transport
-knows nothing of the gateways, and the gateways, services and presentation
-know nothing of the tools.
+The **result models** are the output contract
+([ADR 0002](docs/adr/0002-output-contract.md)): what each tool returns, in
+op-mcp's own names, never OpenProject's HAL. A tool sends its result model
+twice: as JSON in `structuredContent`, described by the output schema
+inferred from the model, and as the Markdown that presentation renders from
+it. The text holds no fact the JSON lacks, except as
+[ADR 0004](docs/adr/0004-render-only-hidden-fields.md) allows, because some
+clients give the model only the JSON. ADR 0004's hidden fields
+(`Field(exclude=True)`), which the schema and `structuredContent` leave out
+and only presentation reads, hold only presentation flags, and values
+OpenProject sent or the call gave in the form the text prints them, when the
+JSON or the call's own arguments carry the same fact, save the one exception
+ADR 0004 names (a program's or portfolio's kind, which `get_project` gives).
+
+The two forms carry the **same facts**
+([ADR 0006](docs/adr/0006-text-and-structured-content-parity.md)), because
+each reaches an agent alone: Claude Code gives its model only the JSON,
+Claude Desktop only the text. So the rule also runs the other way: every
+fact the JSON carries is readable in the text, IDs of references included,
+except what an exemption of ADR 0006's four kinds allows (ADR 0004's forms,
+a value a list abridges and says so, a notice's code and field, the
+workspace kind), each with its reason. A value the call gave is printed from
+the published field, not echoed. Descriptions, the server instructions and
+the skill point at neither form alone. The parity check
+(`tests/test_parity.py`) holds both directions on the recorded responses and
+the samples; what it can't see, whether a fact reads right, is for review.
+
+Who calls whom:
+
+- The tool adapters drive the work: they call the gateways, services and
+  mappers. The registration helper, not the adapter, hands what the adapter
+  returns to presentation and sends the result, so a failure while rendering
+  is reported like any other.
+- Transport knows nothing of the gateways, and the gateways, services,
+  mappers and presentation know nothing of the tools.
+- The result models import nothing else from op-mcp, so a diff in them is a
+  change to the contract, unless it touches only hidden fields. A published
+  schema can also change when a tool returns another model, or when a fastmcp
+  or pydantic upgrade generates it differently; the `tools/list` snapshot
+  (`tests/snapshots/tools_list.json`) shows every such change. The mappers
+  import only the result models, the typed responses and the compat module;
+  presentation imports only the result models (`tests/test_layers.py`).
+
+Until every area has moved to result models (#277), some tools still build
+their Markdown themselves and return it as text, with no output schema.
 
 Everything that differs between OpenProject versions lives in one compat
 module. Which file holds which layer is in CONTRIBUTING.md,
@@ -51,8 +101,10 @@ module. Which file holds which layer is in CONTRIBUTING.md,
 The server is **safe by construction**:
 
 - settings are typed and validated at start-up, and the API key is a secret
-  that never appears in logs or error messages;
-- the network transports (HTTP, SSE) refuse to start without authentication
+  that never appears in logs or error messages. Every setting is a field of
+  the one settings model (`settings.py`), read once at start-up and passed
+  down; nothing else reads the environment;
+- the network transport (HTTP) refuses to start without authentication
   unless it is switched off explicitly;
 - errors are typed: a tool that fails raises an MCP error whose message starts
   with a fixed category, never a success that says "error";
@@ -125,22 +177,33 @@ The server is **safe by construction**:
    on what it reads. Filter on the server (the filters built in `services/`)
    rather than fetching everything and filtering in Python, and avoid N+1
    requests: one request per element of a list the API could embed or filter.
-9. **Every six months, review the dependencies: new versions, end of life,
-   known vulnerabilities, and whether to move.** Nothing else catches a
-   dependency line quietly going out of support: op-mcp still required
-   fastmcp 2.x months after fastmcp stopped supporting it, and it was found
-   by chance (#262). The nightly checks only say whether the newest versions
-   still pass the tests; the lock, which CI and the Docker image use, is
-   never refreshed by itself. So each January and July:
-   - every dependency is checked: the Python packages, direct and
-     transitive, the dev tools, Python, the Docker images, GitHub Actions,
-     the pinned CI tools and the OpenProject versions;
-   - for each: is there a newer version? Is ours still supported, and until
-     when? Is there a known vulnerability? Is there an opportunity (features,
-     fixes, simpler code) or a need (end of life, security) to move?
-   - each move worth making becomes an issue, and the lock is refreshed.
+9. **Decisions that outlast a release are recorded before the work starts.**
+   Choosing or keeping a framework, a major dependency or a protocol revision,
+   setting a version cap, changing a support policy, the architecture or the
+   semver contract (the full list is in CONTRIBUTING.md, "Architecture
+   decisions") starts with an architecture decision record
+   ([docs/adr/](docs/adr/README.md)) that weighs the options and evaluates
+   every technology it adopts, or keeps and depends on: its current version,
+   support horizon and alternatives. The maintainers accept it before the work
+   starts, and it names when it is revisited. 1.0.0 shipped on an unsupported
+   framework because no such evaluation was made
+   ([ADR 0001](docs/adr/0001-platform-baseline.md)).
+10. **Every six months, review the dependencies: new versions, end of life,
+    known vulnerabilities, and whether to move.** Nothing else catches a
+    dependency line quietly going out of support: op-mcp still required
+    fastmcp 2.x months after fastmcp stopped supporting it, and it was found
+    by chance (#262). The nightly checks only say whether the newest versions
+    still pass the tests; the lock, which CI and the Docker image use, is
+    never refreshed by itself. So each January and July:
+    - every dependency is checked: the Python packages, direct and
+      transitive, the dev tools, Python, the Docker images, GitHub Actions,
+      the pinned CI tools and the OpenProject versions;
+    - for each: is there a newer version? Is ours still supported, and until
+      when? Is there a known vulnerability? Is there an opportunity (features,
+      fixes, simpler code) or a need (end of life, security) to move?
+    - each move worth making becomes an issue, and the lock is refreshed.
 
-   How: [CONTRIBUTING.md](CONTRIBUTING.md#dependency-review).
+    How: [CONTRIBUTING.md](CONTRIBUTING.md#dependency-review).
 
 ## Quality bar
 
@@ -149,7 +212,8 @@ A change is done when it keeps all of this true:
 - **Code:**
   - `ruff` and `mypy --strict` are clean, and there is no bare `except`;
   - one pooled transport with a gateway per OpenProject area, typed settings
-    and secrets, and a client that is injected, not an import-time global;
+    and secrets, and a client that is injected from a factory keyed by
+    credentials, not an import-time global;
   - a typed error taxonomy, including "feature not available on this
     version";
   - one input convention for tools: flat, annotated parameters;
@@ -168,8 +232,13 @@ A change is done when it keeps all of this true:
   - `uvx op-mcp` and `pipx install op-mcp` work, with one CLI and a
     `--transport` option;
   - a multi-stage, non-root Docker image on GHCR;
+  - a Claude Desktop extension, `op-mcp.mcpb` (ADR 0007): a `uv` MCP Bundle
+    built from `bundle/` by `scripts/build_bundle.py`, with the release's
+    pins, packed by the pinned mcpb CLI, attested, and started on Windows,
+    macOS and Linux in CI;
   - releases built and published by CI from a tag (PyPI with trusted
-    publishing, GHCR), with one source for the version and a CHANGELOG entry;
+    publishing, GHCR, and the files on the GitHub release), with one source
+    for the version and a CHANGELOG entry;
   - the tool interface follows semantic versioning, and the release notes
     state the supported OpenProject range.
 - **Documentation:**
@@ -203,7 +272,8 @@ users run, a shorter CI run, and one number in the docs.
 - Every `uvx` or `uv tool` example pins the version with `--python`, because
   uv chooses its interpreter before it reads `requires-python`.
 - `requires-python` is a floor at that version (`>=3.14`), with no upper
-  bound: with one, `pip` on a newer Python would quietly install the last
+  bound (the bundle's private `pyproject.toml`, which isn't published, pins
+  `>=3.14,<3.15` instead, ADR 0007): with one, `pip` on a newer Python would quietly install the last
   op-mcp that allowed it. On an older Python, an unpinned `pip install op-mcp`
   resolves to the last release that accepted it (1.0.2 for Pythons before
   3.14); only asking for a newer release by version fails, with a clear

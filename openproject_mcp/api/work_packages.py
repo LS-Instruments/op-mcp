@@ -7,7 +7,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from openproject_mcp.api.transport import Transport, normalize_collection
-from openproject_mcp.api.types import Collection, WorkPackage
+from openproject_mcp.api.types import Collection, ProjectScope, WorkPackage
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +22,7 @@ class WorkPackagesGateway(Transport):
         offset: int | None = None,
         page_size: int | None = None,
         sort_by: str | None = None,
+        scope: ProjectScope = "projects",
     ) -> Collection[WorkPackage]:
         """
         Retrieve work packages.
@@ -33,11 +34,14 @@ class WorkPackagesGateway(Transport):
             page_size: Optional number of results per page
             sort_by: Optional JSON-encoded sort criteria, applied by the server
                 before paging (e.g. [["dueDate", "asc"]])
+            scope: The path prefix for project_id (compat.project_scope)
 
         Returns:
             Dict: API response containing work packages
         """
-        if project_id:
+        if project_id and scope == "workspaces":
+            endpoint = f"/workspaces/{project_id}/work_packages"
+        elif project_id:
             endpoint = f"/projects/{project_id}/work_packages"
         else:
             endpoint = "/work_packages"
@@ -61,12 +65,14 @@ class WorkPackagesGateway(Transport):
 
         return cast(Collection[WorkPackage], normalize_collection(result))
 
-    async def get_work_package(self, work_package_id: int) -> WorkPackage:
+    async def get_work_package(self, work_package_id: int | str) -> WorkPackage:
         """
         Retrieve a specific work package by ID.
 
         Args:
-            work_package_id: The work package ID
+            work_package_id: The work package ID, or on OpenProject 17.4+ a
+                project-based one such as "PROJ-42" (letters, digits, "_"
+                and "-" only: params.WORK_PACKAGE_REF_PATTERN)
 
         Returns:
             Dict: Work package data
@@ -128,8 +134,8 @@ class WorkPackagesGateway(Transport):
             payload["_links"]["version"] = {
                 "href": f"/api/v3/versions/{data['version_id']}"
             }
-            # OpenProject 17.9+ has targetVersions instead (#161): the form's
-            # schema says which one this server has.
+            # OpenProject 17.8+ has targetVersions instead, by default (#161):
+            # the form's schema says which one this server has.
             schema = form.get("_embedded", {}).get("schema", {})
             _use_target_versions(payload, schema)
         if "parent_id" in data:
@@ -297,7 +303,10 @@ class WorkPackagesGateway(Transport):
         )
 
     async def get_create_form(
-        self, project_id: int | str, changes: dict[str, Any] | None = None
+        self,
+        project_id: int | str,
+        changes: dict[str, Any] | None = None,
+        scope: ProjectScope = "projects",
     ) -> dict[str, Any]:
         """
         Fetch the create form for a new work package in a project.
@@ -305,14 +314,18 @@ class WorkPackagesGateway(Transport):
         Args:
             project_id: Project ID or identifier
             changes: Proposed initial values, keyed as for update_work_package
+            scope: The path prefix for project_id (compat.project_scope)
 
         Returns:
             Dict: Form resource (see get_work_package_form)
         """
+        project = quote(str(project_id), safe="")
+        if scope == "workspaces":
+            endpoint = f"/workspaces/{project}/work_packages/form"
+        else:
+            endpoint = f"/projects/{project}/work_packages/form"
         return await self._request(
-            "POST",
-            f"/projects/{quote(str(project_id), safe='')}/work_packages/form",
-            self._build_wp_payload(changes or {}),
+            "POST", endpoint, self._build_wp_payload(changes or {})
         )
 
     async def delete_work_package(self, work_package_id: int) -> bool:
@@ -457,12 +470,14 @@ class WorkPackagesGateway(Transport):
 
 def _use_target_versions(payload: dict[str, Any], fields: Mapping[str, Any]) -> None:
     """Rewrite a ``version`` link in ``payload`` for servers whose work
-    packages have ``targetVersions`` instead (OpenProject 17.9+, #161).
+    packages have ``targetVersions`` instead (#161): OpenProject 17.8+ while
+    the work_package_multiple_versions setting is on, its default.
 
     ``fields`` is a work package's ``_links`` or a form's schema: whichever of
-    the two names it holds is the one the server knows. 17.9 accepts and
-    ignores a ``version`` link, so sending the wrong one would silently do
-    nothing.
+    the two names it holds is the one the server knows. With the setting on,
+    17.9 accepts and ignores a ``version`` link, so sending the wrong one
+    would silently do nothing. When it holds both (17.7, or 17.8+ with the
+    setting off), ``version`` is writable and stays.
     """
     links = payload.get("_links", {})
     if "version" not in links or "targetVersions" not in fields or "version" in fields:

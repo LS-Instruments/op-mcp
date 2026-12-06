@@ -1,0 +1,286 @@
+name: Audit
+
+# The supply-chain gates (#271; ADR 0001, section 6). Each job fails on what
+# it finds:
+#
+# - Accepted advisories: .github/accepted-advisories.toml is well formed and
+#   none of its entries has expired;
+# - Python dependencies: pip-audit on the locked runtime dependencies
+#   (uv.lock, as the image and `uv sync` install them), on a fresh
+#   resolution of pyproject.toml's ranges (what `uvx op-mcp` installs today),
+#   and on the plugin's pins (plugins/op-mcp/constraints.txt, the release's
+#   uv.lock, which plugin installs get until the next release, #284), failing
+#   on any known vulnerability (in the plugin's pins, a warning on a pull
+#   request that isn't the release's: it can't change them);
+# - Image scan: Grype on the image as built here, failing on a High or
+#   Critical vulnerability that has a fix (OS packages and the venv's Python
+#   packages);
+# - Workflows: zizmor's findings in the workflows, .github/dependabot.yml and
+#   .pre-commit-config.yaml.
+#
+# An advisory accepted in .github/accepted-advisories.toml, with a reason and
+# an expiry date, doesn't fail pip-audit or Grype until it expires.
+#
+# Runs on pull requests that change the dependencies, the image or the
+# workflows (it starts on every pull request, but its jobs skip unless those
+# files changed, changes.yml, so that "Audit result" can be a required check,
+# #272); in the release build before anything is published (release.yml
+# calls it); nightly, because advisories appear without a change here; and on
+# demand. A failed nightly run opens an issue, or comments on the open one.
+#
+# pip-audit and zizmor are the versions uv.lock holds for the `audit`
+# dependency group in pyproject.toml, so Dependabot's lock refresh updates
+# them.
+
+on:
+  pull_request:
+  schedule:
+    - cron: "29 4 * * *"  # nightly, 04:29 UTC
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A superseded pull request run is cancelled; every other run, the release's
+# included, has its own group.
+concurrency:
+  group: audit-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Runs on every pull request, so that "Audit result" can be a required check;
+  # the jobs below skip when nothing they are about changed (changes.yml).
+  changes:
+    name: Changes
+    uses: $/.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      patterns: |
+        ^pyproject\.toml$
+        ^uv\.lock$
+        ^\.python-version$
+        ^Dockerfile$
+        ^\.dockerignore$
+        ^\.github/workflows/
+        ^\.github/dependabot\.yml$
+        ^\.github/plugin-validator/
+        ^\.github/conformance/package(-lock)?\.json$
+        ^\.github/lighthouse/package(-lock)?\.json$
+        ^\.github/mcpb/package(-lock)?\.json$
+        ^\.pre-commit-config\.yaml$
+        ^\.github/accepted-advisories\.toml$
+        ^scripts/accepted_advisories\.py$
+        ^plugins/op-mcp/constraints\.txt$
+
+  accepted:
+    name: Accepted advisories
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: None expired
+        run: uv run --no-project scripts/accepted_advisories.py check
+
+  python:
+    name: Python dependencies
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      # Runtime dependencies only (no dev extra), with their hashes, so
+      # pip-audit checks exactly these files without installing anything.
+      # pip-audit evaluates their environment markers on this runner, so it
+      # audits what Linux (and the image) installs. --strict: a package it
+      # can't audit is a failure too.
+      #
+      # The plugin's pins (#284) are what plugin users run until the next
+      # release, which neither of those is once uv.lock moves on. They have
+      # no markers and no hashes, so pip-audit checks each pin as written
+      # (--no-deps), every platform's included: the Windows-only ones too.
+      # op-mcp's own pin is left out: in the release build it isn't on PyPI
+      # yet, and --strict would fail on it. Skipped while they are 1.x's:
+      # 1.1.0's set has fastmcp and diskcache advisories, which 2.0.0 drops
+      # (fastmcp 4), and nobody gets these pins before 2.0.0 (the release
+      # branch is at v1.1.0, whose file pins only op-mcp).
+      - name: The locked and the fresh dependencies, and the plugin's
+        id: sets
+        run: |
+          python=$(tr -d '[:space:]' < .python-version)
+          uv export --frozen --no-dev --no-emit-project --format requirements.txt \
+            -o "$RUNNER_TEMP/locked.txt"
+          uv pip compile --python "$python" --universal --resolution highest \
+            --generate-hashes pyproject.toml -o "$RUNNER_TEMP/fresh.txt"
+          if grep -q '^# Dependencies pinned for op-mcp 1\.' plugins/op-mcp/constraints.txt; then
+            echo "::notice::The plugin's pins are 1.1.0's: audited from 2.0.0 on."
+            echo "plugin=false" >> "$GITHUB_OUTPUT"
+          else
+            grep -v '^op-mcp==' plugins/op-mcp/constraints.txt > "$RUNNER_TEMP/plugin.txt"
+            echo "plugin=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A finding in the plugin's pins fails the job nightly, on demand and in
+      # the release build (so a release can't publish vulnerable pins), and on
+      # the release pull request, which regenerates them. On any other pull
+      # request it is a warning: that pull request can't change the pins
+      # (scripts/plugin_constraints.py --check holds them to the last
+      # release's uv.lock), so failing it would block the very lock refresh
+      # that fixes the advisory. Like install-smoke.yml's plugin step.
+      - name: pip-audit
+        env:
+          PLUGIN: ${{ steps.sets.outputs.plugin }}
+          PLUGIN_BLOCKS: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'release-please--') }}
+        run: |
+          mapfile -t accepted < <(uv run --no-project scripts/accepted_advisories.py pip-audit-args)
+          status=0
+          for which in locked fresh; do
+            echo "::group::pip-audit: $which"
+            uv run --frozen --only-group audit pip-audit -r "$RUNNER_TEMP/$which.txt" \
+              --require-hashes --disable-pip --strict --progress-spinner off \
+              --desc on --aliases on "${accepted[@]}" || status=1
+            echo "::endgroup::"
+          done
+          if [ "$PLUGIN" = true ]; then
+            echo "::group::pip-audit: plugin"
+            if ! uv run --frozen --only-group audit pip-audit -r "$RUNNER_TEMP/plugin.txt" \
+              --no-deps --disable-pip --strict --progress-spinner off \
+              --desc on --aliases on "${accepted[@]}"; then
+              if [ "$PLUGIN_BLOCKS" = true ]; then
+                status=1
+              else
+                message="pip-audit found a vulnerability in the plugin's pins (plugins/op-mcp/constraints.txt). This pull request can't change them: fix uv.lock here, and the next release pull request pins the fix."
+                echo "::warning title=Plugin's pins::$message"
+                printf '### Plugin pins: not blocking\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+            echo "::endgroup::"
+          fi
+          exit "$status"
+
+  image:
+    name: Image scan
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3.12.0
+
+      # Built from scratch, as released; loaded for the scan, never pushed.
+      - name: Build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6.19.2
+        with:
+          context: .
+          load: true
+          tags: op-mcp:audit
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: Accepted advisories for Grype
+        run: uv run --no-project scripts/accepted_advisories.py grype-config > "$RUNNER_TEMP/grype.yaml"
+
+      - name: Scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6  # v7.4.3
+        with:
+          image: op-mcp:audit
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+          config: ${{ runner.temp }}/grype.yaml
+
+  workflows:
+    name: Workflows
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      # The token lets zizmor's online audits look up the pinned actions
+      # (impostor commits, known-vulnerable versions).
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --frozen --only-group audit zizmor --format github .
+
+  report:
+    name: Open an issue
+    needs: [accepted, python, image, workflows]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          title="Nightly audit failed"
+          failed=$(jq -r 'to_entries[] | select(.value.result == "failure") | "- " + .key' <<<"$RESULTS")
+          body=$(printf 'The nightly audit on main failed: %s\n\nFailed jobs:\n%s\n\nFix the cause, or accept the advisory in .github/accepted-advisories.toml with a reason and an expiry date.\n' "$RUN" "$failed")
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | first | .number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body" --label area:distribution
+          fi
+
+  # The required check: fails if a job above failed or was cancelled; passes
+  # when they passed, or were skipped because nothing they are about changed.
+  result:
+    name: Audit result
+    needs: [changes, accepted, python, image, workflows]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null

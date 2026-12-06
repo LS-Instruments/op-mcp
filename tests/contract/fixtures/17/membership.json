@@ -1,0 +1,176 @@
+{
+ "body": {
+  "_embedded": {
+   "principal": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/6/lock",
+      "method": "post",
+      "title": "Set lock on contract-ac34eaf0"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/6",
+      "title": "Contract Fixture"
+     },
+     "showUser": {
+      "href": "/users/6",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/6",
+      "method": "patch",
+      "title": "Update contract-ac34eaf0"
+     }
+    },
+    "_type": "User",
+    "admin": false,
+    "avatar": "http://gravatar.com/avatar/f4c6fc54a0e17628f57c70402a664ab2?default=404&secure=false",
+    "createdAt": "2026-12-06T13:46:51.432Z",
+    "email": "contract-ac34eaf0@example.test",
+    "firstName": "Contract",
+    "id": 6,
+    "identityUrl": null,
+    "language": "en",
+    "lastName": "Fixture",
+    "login": "contract-ac34eaf0",
+    "name": "Contract Fixture",
+    "status": "active",
+    "updatedAt": "2026-12-06T13:46:51.432Z"
+   },
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "favor": {
+      "href": "/api/v3/workspaces/3/favorite",
+      "method": "post"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-1003ff3a"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T13:45:58.030Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 3,
+    "identifier": "contract-1003ff3a",
+    "name": "contract-1003ff3a",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T13:45:58.232Z"
+   },
+   "roles": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/roles/3",
+       "title": "Member"
+      }
+     },
+     "_type": "Role",
+     "id": 3,
+     "name": "Member"
+    }
+   ]
+  },
+  "_links": {
+   "principal": {
+    "href": "/api/v3/users/6",
+    "title": "Contract Fixture"
+   },
+   "project": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-1003ff3a"
+   },
+   "roles": [
+    {
+     "href": "/api/v3/roles/3",
+     "title": "Member"
+    }
+   ],
+   "schema": {
+    "href": "/api/v3/memberships/schema"
+   },
+   "self": {
+    "href": "/api/v3/memberships/4",
+    "title": "Contract Fixture"
+   },
+   "update": {
+    "href": "/api/v3/memberships/4/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/memberships/4",
+    "method": "patch"
+   }
+  },
+  "_type": "Membership",
+  "createdAt": "2026-12-06T13:46:51.838Z",
+  "id": 4,
+  "updatedAt": "2026-12-06T13:46:51.840Z"
+ },
+ "coreVersion": "17.9.10",
+ "status": 200
+}

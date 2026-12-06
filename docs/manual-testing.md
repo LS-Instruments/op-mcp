@@ -12,6 +12,29 @@ explains how to run them.
 Replace the IDs below with real project, work package, user and sprint IDs
 from your instance. Use a test project: several prompts change data.
 
+## 0. The Claude Desktop extension
+
+On a release candidate, install its `op-mcp.mcpb` (README, "Claude Desktop
+and Cowork") on Windows 11 and macOS, in place of any manual `openproject`
+entry, and check, in Chat and in Cowork (#374 has the full list):
+
+- **The dialog:** the two fields, "OpenProject address" and "OpenProject API
+  token", with their descriptions; the token masked. Paste a page address
+  such as `https://<your instance>/projects/<project>/work_packages`: the
+  tools must still work, and Desktop's log for the extension must show
+  `OPENPROJECT_URL is read as https://<your instance> (cut at /projects)`,
+  and never the token.
+- **The tools:** named `mcp__op-mcp__<tool>`, each listed once. Then run the
+  sections below with them.
+- **The Python:** the patch release it runs, from Desktop's log or the
+  `.venv/pyvenv.cfg` in the extension's folder. Without a uv of your own,
+  Desktop's uv installs 3.14.0; with one, the latest 3.14.
+- **A wrong token:** change it in the extension's settings. The next call
+  fails with `Access denied: ...`, and the hint names both
+  `OPENPROJECT_API_KEY` and the extension's "OpenProject API token" setting.
+- **An update:** install the candidate over the last release's extension;
+  the settings are kept or asked for again, and the tools keep their names.
+
 ## 1. Connection and permissions
 
 ```text
@@ -201,7 +224,7 @@ The two file paths behave differently by transport:
 - Over stdio (Claude Desktop, Claude Code), `~` is expanded, so
   `Download attachment 88 to ~/Downloads` works. Any path is allowed unless
   the server sets `OP_MCP_FILES_DIR`, which confines paths as below.
-- Over HTTP/SSE, `~` is not expanded and file paths are refused unless the
+- Over HTTP, `~` is not expanded and file paths are refused unless the
   server sets `OP_MCP_FILES_DIR`. Then only paths inside that directory work,
   and a relative path is relative to it.
 
@@ -265,8 +288,13 @@ item.
   `openproject_mcp/utils/paging.py`).
 - **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the
   safety limit and how to narrow it (`truncation_warning`, or
-  `project_list_header` for projects). A ⚠️ alone doesn't mean a cut list: an
-  overdue listing marks each item `⚠️ **N days overdue**`.
+  `project_list_header` for projects). A tool that filters on its own side
+  after fetching (`list_work_packages` with its client-side filters,
+  `list_sprints` with `status`) says instead `⚠️ Only the first N of M ...
+  were checked ...`: the count it gives is a lower bound, and the pagination
+  footer then reads `of at least N` instead of `of N total`. A ⚠️ alone
+  doesn't mean a cut list: an overdue listing marks each item
+  `⚠️ **N days overdue**`.
 - **Sprint and backlog lists:** `list_sprint_work_packages` and
   `list_backlog_work_packages` return at most `page_size` items (default 50)
   and take no `offset`; a cut list ends with `📄 Showing first N of M.`. Raise
@@ -286,5 +314,8 @@ item.
    them up with `list_time_entry_activities`.
 5. **Permissions:** news, memberships and logging time for others need project
    permissions.
+6. **Claude Desktop extension:** macOS (Apple Silicon) and Windows only; on
+   Linux, in third-party deployments of Desktop, and where an organisation's
+   allowlist blocks extension files, configure op-mcp by hand (README).
 
 Found a bug? [Open an issue](https://github.com/LS-Instruments/op-mcp/issues).

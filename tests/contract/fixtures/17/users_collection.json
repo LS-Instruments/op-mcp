@@ -1,0 +1,148 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "lock": {
+       "href": "/api/v3/users/6/lock",
+       "method": "post",
+       "title": "Set lock on contract-ac34eaf0"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D",
+       "title": "Memberships"
+      },
+      "self": {
+       "href": "/api/v3/users/6",
+       "title": "Contract Fixture"
+      },
+      "showUser": {
+       "href": "/users/6",
+       "type": "text/html"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/users/6",
+       "method": "patch",
+       "title": "Update contract-ac34eaf0"
+      }
+     },
+     "_type": "User",
+     "admin": false,
+     "avatar": "http://gravatar.com/avatar/f4c6fc54a0e17628f57c70402a664ab2?default=404&secure=false",
+     "createdAt": "2026-12-06T13:46:51.432Z",
+     "email": "contract-ac34eaf0@example.test",
+     "firstName": "Contract",
+     "id": 6,
+     "identityUrl": null,
+     "language": "en",
+     "lastName": "Fixture",
+     "login": "contract-ac34eaf0",
+     "name": "Contract Fixture",
+     "status": "active",
+     "updatedAt": "2026-12-06T13:46:51.432Z"
+    },
+    {
+     "_links": {
+      "lock": {
+       "href": "/api/v3/users/5/lock",
+       "method": "post",
+       "title": "Set lock on mcp-user-c4336fc8"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D",
+       "title": "Memberships"
+      },
+      "self": {
+       "href": "/api/v3/users/5",
+       "title": "MCP Test User"
+      },
+      "showUser": {
+       "href": "/users/5",
+       "type": "text/html"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/users/5",
+       "method": "patch",
+       "title": "Update mcp-user-c4336fc8"
+      }
+     },
+     "_type": "User",
+     "admin": false,
+     "avatar": "http://gravatar.com/avatar/a812c35a9fb9b8a343b662ad9a2b73c6?default=404&secure=false",
+     "createdAt": "2026-12-06T13:46:26.134Z",
+     "email": "mcp-user-c4336fc8@example.test",
+     "firstName": "MCP",
+     "id": 5,
+     "identityUrl": null,
+     "language": "en",
+     "lastName": "Test User",
+     "login": "mcp-user-c4336fc8",
+     "name": "MCP Test User",
+     "status": "active",
+     "updatedAt": "2026-12-06T13:46:26.134Z"
+    },
+    {
+     "_links": {
+      "lock": {
+       "href": "/api/v3/users/4/lock",
+       "method": "post",
+       "title": "Set lock on admin"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D",
+       "title": "Memberships"
+      },
+      "self": {
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
+      },
+      "showUser": {
+       "href": "/users/4",
+       "type": "text/html"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/users/4",
+       "method": "patch",
+       "title": "Update admin"
+      }
+     },
+     "_type": "User",
+     "admin": true,
+     "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
+     "createdAt": "2026-12-06T13:44:57.827Z",
+     "email": "admin@example.net",
+     "firstName": "OpenProject",
+     "id": 4,
+     "identityUrl": null,
+     "language": "en",
+     "lastName": "Admin",
+     "login": "admin",
+     "name": "OpenProject Admin",
+     "status": "active",
+     "updatedAt": "2026-12-06T13:44:57.827Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/users?filters=%5B%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/users?filters=%5B%5D&offset=%7Boffset%7D&pageSize=100",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/users?filters=%5B%5D&offset=1&pageSize=100"
+   }
+  },
+  "_type": "Collection",
+  "count": 3,
+  "offset": 1,
+  "pageSize": 100,
+  "total": 3
+ },
+ "coreVersion": "17.9.10",
+ "status": 200
+}

@@ -17,11 +17,17 @@ jobs:
   lint:
     name: Lint and type check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      # The whole history and the tags, for the output-schema and plugin
+      # checks below.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       # No python-version: uv reads .python-version (the one supported Python).
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: true
 
@@ -40,14 +46,44 @@ jobs:
       - name: Mypy
         run: uv run mypy
 
+      # Blocking: each tool's output schema against the last release tag's
+      # (#321; ADR 0002, D2). A breaking change fails unless a commit of the
+      # pull request marks it (feat!: or a BREAKING CHANGE: footer). Pull
+      # requests only: what reaches main has passed it.
+      - name: Output schemas against the last release
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run python scripts/schema_compat.py --base "$BASE_SHA"
+
+      # Blocking: plugins/op-mcp/constraints.txt pins the dependencies in the
+      # uv.lock of the version it names (#284; ADR 0001, decision 7): the
+      # tag's for a released version, so main keeps the released set while
+      # uv.lock moves on; this tree's on the release pull request, which
+      # fails here until they are pinned (CONTRIBUTING.md, "Releasing").
+      # Pull requests and pushes alike.
+      - name: The plugin's dependencies are its release's uv.lock
+        run: uv run python scripts/plugin_constraints.py --check
+
   # One supported Python (#207): the one in .python-version, which uv reads.
   test:
     name: Unit tests
     runs-on: ubuntu-latest
+    # A hung MCP session or subprocess fails the job instead of holding the
+    # runner for GitHub's six-hour default.
+    timeout-minutes: 15
+    env:
+      # fastmcp's deprecated camelCase aliases on the mcp types (inputSchema
+      # beside input_schema) off, so code that reads them fails now rather
+      # than when fastmcp removes them (#276). tests/conftest.py sets the same
+      # for local runs.
+      FASTMCP_MCP_CAMELCASE_COMPAT: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: true
 
@@ -59,6 +95,7 @@ jobs:
       # without OPENPROJECT_SMOKE=1 and real credentials. Fails below the
       # coverage floor in pyproject.toml ([tool.coverage.report] fail_under).
       - name: Run tests with coverage
+        id: coverage
         run: >
           uv run pytest
           --cov=openproject_mcp
@@ -66,23 +103,43 @@ jobs:
           --cov-report=xml
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: coverage-xml
           path: coverage.xml
           retention-days: 14
 
+      # The run above is in the current protocol era (the in-memory client's
+      # auto mode, 2026-07-28); this one is in the legacy era, the 2025-11-25
+      # initialize handshake that older clients use (#276). It runs when the
+      # first one failed too, so one job reports both, but not when setup
+      # failed and the first one never ran.
+      - name: Run tests in the legacy era (2025-11-25 handshake)
+        if: (success() || failure()) && steps.coverage.outcome != 'skipped'
+        run: uv run pytest --mcp-era legacy -p no:cacheprovider -q
+
+      # The size of tools/list, tool by tool, in the run's summary (#322). It
+      # measures only, so it never fails the job: the budgets come with #292.
+      # Like the legacy-era run, it is skipped when setup failed.
+      - name: Report the size of tools/list
+        if: (success() || failure()) && steps.coverage.outcome != 'skipped'
+        continue-on-error: true
+        run: uv run python -m openproject_mcp.utils.tool_sizes >> "$GITHUB_STEP_SUMMARY"
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3.12.0
 
       # The image as users build it, loaded into the runner's Docker for the checks.
       - name: Build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6.19.2
         with:
           context: .
           load: true
@@ -91,9 +148,10 @@ jobs:
           cache-to: type=gha,mode=max
 
       # No python-version: uv reads .python-version (the one supported Python).
-      - uses: astral-sh/setup-uv@v6
+      # No cache in a job that builds the image (zizmor: cache-poisoning).
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
-          enable-cache: true
+          enable-cache: false
 
       - name: Install dependencies
         run: uv sync --locked --extra dev
@@ -105,23 +163,179 @@ jobs:
         run: uv run pytest tests/test_docker_image.py -v
 
   # The marketplace and the plugin as Claude Code reads them (#186), with the
-  # validator of a pinned Claude Code: it needs no account or API key.
+  # validator of a pinned Claude Code: it needs no account or API key. The pin
+  # is .github/plugin-validator/package.json (and its lockfile), which
+  # Dependabot updates (#271).
   # tests/test_skill.py checks the rest (the skills' tool names, frontmatter).
   plugin:
     name: Claude plugin
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
-      CLAUDE_CODE: "@anthropic-ai/claude-code@2.1.311"
       DISABLE_AUTOUPDATER: "1"
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
         with:
           node-version: 22
 
+      - name: Install the pinned Claude Code
+        run: npm ci --prefix .github/plugin-validator --no-audit --no-fund
+
       - name: Validate the marketplace and the plugin
         run: |
-          npx --yes "$CLAUDE_CODE" plugin validate --strict .
-          npx --yes "$CLAUDE_CODE" plugin validate --strict plugins/op-mcp
+          claude=.github/plugin-validator/node_modules/.bin/claude
+          "$claude" --version
+          "$claude" plugin validate --strict .
+          "$claude" plugin validate --strict plugins/op-mcp
+
+  # Does this pull request change the Claude Desktop extension, or what
+  # scripts/build_bundle.py reads to write it (the version in pyproject.toml,
+  # .python-version, the pins and their reader)? Anything but a pull request
+  # always checks it (changes.yml).
+  bundle-changes:
+    name: Bundle changes
+    uses: $/.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      patterns: |
+        ^bundle/
+        ^scripts/build_bundle\.py$
+        ^scripts/plugin_constraints\.py$
+        ^plugins/op-mcp/constraints\.txt$
+        ^pyproject\.toml$
+        ^\.python-version$
+        ^\.github/mcpb/
+        ^\.github/workflows/(ci|changes)\.yml$
+
+  # The Claude Desktop extension's template (#203; ADR 0007): bundle/, and
+  # the bundle scripts/build_bundle.py writes from it, validated and packed
+  # by the pinned mcpb CLI (.github/mcpb/, its package.json and lockfile,
+  # which Dependabot updates), on Node 26. Without its uv.lock (--no-lock,
+  # no network): the release builds the real one, and install-smoke.yml
+  # installs and starts it. tests/test_build_bundle.py checks the rest.
+  bundle:
+    name: Claude Desktop extension
+    needs: bundle-changes
+    if: needs.bundle-changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: 26
+
+      # --ignore-scripts: the CLI and its dependencies need no install script.
+      - name: Install the pinned mcpb CLI
+        run: npm ci --prefix .github/mcpb --ignore-scripts --no-audit --no-fund
+
+      - name: Validate the template
+        run: .github/mcpb/node_modules/.bin/mcpb validate bundle/manifest.json
+
+      # The script reads only the standard library for these: --no-project.
+      - name: Build, validate and pack the bundle
+        run: |
+          mcpb=.github/mcpb/node_modules/.bin/mcpb
+          out="$RUNNER_TEMP/bundle"
+          uv run --no-project python scripts/build_bundle.py --no-lock --out "$out"
+          "$mcpb" validate "$out/manifest.json"
+          "$mcpb" pack "$out" "$RUNNER_TEMP/op-mcp.mcpb"
+          uv run --no-project python scripts/build_bundle.py \
+            --check-archive "$RUNNER_TEMP/op-mcp.mcpb" --out "$out"
+
+  # The extension's required check on main (#203, decided on the issue:
+  # https://github.com/LS-Instruments/op-mcp/issues/203#issuecomment-7462552971),
+  # like "Release result". The extension job runs only when what the bundle
+  # is built from changed, and it would be skipped, which counts as passing,
+  # if "Bundle changes" failed, so it can't be the required check itself.
+  # This one always reports: it passes when both jobs passed or were skipped,
+  # and fails when either failed or was cancelled.
+  bundle-result:
+    name: Claude Desktop extension result
+    needs:
+      - bundle-changes
+      - bundle
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null
+
+  # The official MCP conformance suite against op-mcp, at each protocol
+  # revision it serves (#276). scripts/conformance.py starts op-mcp from its
+  # command line on 127.0.0.1, without client authentication and without an
+  # OpenProject, and runs the suite pinned in .github/conformance/ (its
+  # package.json and lockfile, which Dependabot updates) against it with the
+  # revision's expected failures. A failure the baseline doesn't list, an entry
+  # that no longer fails, or a scenario that wrote no result fails the step.
+  # The script's own time limits fit inside each step's timeout-minutes, and
+  # the steps' inside the job's.
+  # Informational for now: it isn't in the required checks
+  # (.github/rulesets/main.json). It has no job-level if, needs or strategy, so
+  # it can become one.
+  conformance:
+    name: MCP conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        timeout-minutes: 5
+        run: uv sync --locked
+
+      # --ignore-scripts: the suite and its dependencies need no install script.
+      - name: Install the pinned conformance suite
+        timeout-minutes: 3
+        run: npm ci --prefix .github/conformance --ignore-scripts --no-audit --no-fund
+
+      - name: Conformance at 2025-11-25 (the legacy era)
+        id: legacy
+        timeout-minutes: 4
+        run: uv run --locked python scripts/conformance.py run --spec-version 2025-11-25 --out "$RUNNER_TEMP/conformance"
+
+      # Also when the legacy era failed, so one run reports both; not when
+      # setup failed and the first one never ran.
+      - name: Conformance at 2026-07-28 (the current era)
+        if: (success() || failure()) && steps.legacy.outcome != 'skipped'
+        timeout-minutes: 4
+        run: uv run --locked python scripts/conformance.py run --spec-version 2026-07-28 --out "$RUNNER_TEMP/conformance"
+
+      # Each scenario's checks.json and op-mcp's log, to read a failure.
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: conformance
+          path: ${{ runner.temp }}/conformance
+          retention-days: 14
+          if-no-files-found: ignore

@@ -2,24 +2,31 @@
 comment on them, and list the types, statuses and priorities they use."""
 
 import contextlib
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
+from openproject_mcp import compat
 from openproject_mcp.api.types import Collection, WorkPackage
-from openproject_mcp.client import ValidationError
+from openproject_mcp.arguments import InvalidArgument
+from openproject_mcp.client import OpenProjectClient, ValidationError
+from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import id_of_href
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
     READ_ONLY,
     IdList,
     NameList,
+    OptionalWorkPackageRef,
+    WorkPackageRef,
     as_list,
 )
-from openproject_mcp.server import get_client, mcp
-from openproject_mcp.services import deletion, rescheduling
+from openproject_mcp.registry import Area
+from openproject_mcp.services import deletion, rescheduling, work_package_refs
+from openproject_mcp.services import users as user_queries
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -35,14 +42,18 @@ from openproject_mcp.utils.formatting import (
     format_success,
     format_work_package_detail,
     format_work_package_list,
+    found_work_packages,
     is_milestone,
     scheduling_mode,
+    version_links,
 )
 from openproject_mcp.utils.paging import (
     fetch_matching_window,
     fetch_window,
     pagination_footer,
 )
+
+AREA = Area("work_packages", "Work packages")
 
 # All tools take explicit (flat) parameters rather than one wrapped Pydantic
 # model: that gives a self-describing schema, and avoids the opaque object
@@ -103,7 +114,7 @@ _CLEARED_KEYS: dict[str, str] = {
 }
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def list_work_packages(
     project_id: Annotated[
         int | None,
@@ -148,7 +159,8 @@ async def list_work_packages(
         IdList,
         Field(
             description="Only these statuses (IDs; see list_statuses). Replaces "
-            "active_only and the open-only condition of overdue_only"
+            "active_only and the open-only condition of overdue_only; an empty "
+            "list means every status"
         ),
     ] = None,
     version_ids: Annotated[
@@ -245,10 +257,10 @@ async def list_work_packages(
         ),
     ] = None,
     parent_id: Annotated[
-        int | None,
+        OptionalWorkPackageRef,
         Field(
-            gt=0,
-            description="Only the direct children of this work package (ID). "
+            description="Only the direct children of this work package (ID, "
+            "or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). "
             "Ignored when no_parent_only is set",
         ),
     ] = None,
@@ -271,6 +283,7 @@ async def list_work_packages(
             "due_within_days is set, otherwise OpenProject's order",
         ),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """List work packages, with any combination of filters (all must match).
 
@@ -290,7 +303,7 @@ async def list_work_packages(
         priority_ids: Priority IDs, as a list
         type_ids: Type IDs, as a list
         status_ids: Status IDs, as a list (replaces active_only, and the
-            open-only condition of overdue_only)
+            open-only condition of overdue_only; [] means every status)
         version_ids: Version IDs, as a list
         due_before: Due on or before this date (YYYY-MM-DD)
         due_after: Due on or after this date (YYYY-MM-DD)
@@ -320,130 +333,134 @@ async def list_work_packages(
         Created this week, newest first:
             {"created_within_days": 7, "sort_by": "-created_at"}
     """
+    today = date.today()
+    dated = overdue_only or due_within_days is not None
+    parent = (
+        None
+        if no_parent_only
+        else await work_package_refs.resolve_optional(client, parent_id)
+    )
+
     try:
-        client = get_client()
-        today = date.today()
-        dated = overdue_only or due_within_days is not None
+        order = wp_queries.sort_order(sort_by or ("due_date" if dated else None))
+        filters = encode(
+            wp_queries.list_filters(
+                active_only=active_only,
+                status_ids=status_ids,
+                overdue_only=overdue_only,
+                assignee_id=assignee_id,
+                unassigned_only=unassigned_only,
+                priority_ids=priority_ids,
+                type_ids=type_ids,
+                version_ids=version_ids,
+                due_before=due_before,
+                due_after=due_after,
+                due_within_days=due_within_days,
+                created_after=created_after,
+                created_within_days=created_within_days,
+                updated_after=updated_after,
+                today=today,
+                percentage_done_min=percentage_done_min,
+                percentage_done_max=percentage_done_max,
+                author_id=author_id,
+                parent_id=parent,
+                no_parent_only=no_parent_only,
+            )
+        )
+        at_most_max = wp_queries.percentage_check(
+            percentage_done_min, percentage_done_max
+        )
+    except InvalidArgument as e:
+        raise invalid_input(str(e)) from e
 
-        try:
-            order = wp_queries.sort_order(sort_by or ("due_date" if dated else None))
-            filters = encode(
-                wp_queries.list_filters(
-                    active_only=active_only,
-                    status_ids=status_ids,
-                    overdue_only=overdue_only,
-                    assignee_id=assignee_id,
-                    unassigned_only=unassigned_only,
-                    priority_ids=priority_ids,
-                    type_ids=type_ids,
-                    version_ids=version_ids,
-                    due_before=due_before,
-                    due_after=due_after,
-                    due_within_days=due_within_days,
-                    created_after=created_after,
-                    created_within_days=created_within_days,
-                    updated_after=updated_after,
-                    today=today,
-                    percentage_done_min=percentage_done_min,
-                    percentage_done_max=percentage_done_max,
-                    author_id=author_id,
-                    parent_id=parent_id,
-                    no_parent_only=no_parent_only,
+    # Validate pagination parameters
+    if offset < 0:
+        raise invalid_input("offset must be >= 0")
+    if page_size < 1 or page_size > 100:
+        raise invalid_input("page_size must be between 1 and 100")
+
+    scope = await compat.project_scope(client) if project_id else "projects"
+
+    def fetch_page(page: int, size: int) -> Awaitable[Collection[WorkPackage]]:
+        return client.get_work_packages(
+            project_id=project_id,
+            filters=filters,
+            offset=page,
+            page_size=size,
+            sort_by=order,
+            scope=scope,
+        )
+
+    # Conditions OpenProject can't apply, kept here while paging: "no
+    # parent" (#173), and the maximum of a percentage range, since only
+    # one percentageDone filter can be sent (#228).
+    checks: list[tuple[str, Callable[[Mapping[str, Any]], bool]]] = []
+    if no_parent_only:
+        checks.append(("for a parent", wp_queries.is_top_level))
+    if at_most_max is not None:
+        checks.append(("against percentage_done_max", at_most_max))
+
+    scan_note = ""
+    at_least = False
+    if checks:
+        # Page over the rows that pass every check only. The scan stops
+        # once this page is full, so the total may be a lower bound.
+        window = await fetch_matching_window(
+            fetch_page,
+            lambda row: all(check(row) for _, check in checks),
+            offset,
+            page_size,
+        )
+        work_packages = window.elements
+        total = window.total
+        at_least = not window.complete
+        if window.capped:
+            checked = " and ".join(what for what, _ in checks)
+            kind = " ".join(
+                part
+                for part, used in (
+                    ("top-level ones", no_parent_only),
+                    ("in the percentage range", at_most_max is not None),
                 )
+                if used
             )
-            at_most_max = wp_queries.percentage_check(
-                percentage_done_min, percentage_done_max
+            scan_note = (
+                f"\n⚠️ Only the first {window.scanned} of {window.server_total} "
+                f"matching work packages were checked {checked} (safety "
+                f"limit), so there are at least {total} {kind}. Narrow "
+                "the other filters (project_id, type_ids, ...) to see them all.\n"
             )
-        except ValueError as e:
-            raise tool_error(e, str(e)) from e
+    else:
+        result = await fetch_window(fetch_page, offset, page_size)
+        work_packages = result.get("_embedded", {}).get("elements", [])
+        total = result.get("total", len(work_packages))
 
-        # Validate pagination parameters
-        if offset < 0:
-            raise invalid_input("offset must be >= 0")
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
+    # The header counts the whole result, not this page (#233).
+    if overdue_only:
+        text = format_work_package_list(
+            _with_days(work_packages, "_days_overdue", lambda due: (today - due).days),
+            show_days_overdue=True,
+            total=total,
+            at_least=at_least,
+        )
+    elif due_within_days is not None:
+        text = format_work_package_list(
+            _with_days(work_packages, "_days_until", lambda due: (due - today).days),
+            show_days_until=True,
+            total=total,
+            at_least=at_least,
+        )
+    else:
+        text = format_work_package_list(work_packages, total=total, at_least=at_least)
 
-        def fetch_page(page: int, size: int) -> Awaitable[Collection[WorkPackage]]:
-            return client.get_work_packages(
-                project_id=project_id,
-                filters=filters,
-                offset=page,
-                page_size=size,
-                sort_by=order,
-            )
+    text += pagination_footer(offset, len(work_packages), total, at_least=at_least)
+    if percentage_done_min is not None or percentage_done_max is not None:
+        text += UNSET_PROGRESS_NOTE
 
-        # Conditions OpenProject can't apply, kept here while paging: "no
-        # parent" (#173), and the maximum of a percentage range, since only
-        # one percentageDone filter can be sent (#228).
-        checks: list[tuple[str, Callable[[Mapping[str, Any]], bool]]] = []
-        if no_parent_only:
-            checks.append(("for a parent", wp_queries.is_top_level))
-        if at_most_max is not None:
-            checks.append(("against percentage_done_max", at_most_max))
-
-        scan_note = ""
-        at_least = False
-        if checks:
-            # Page over the rows that pass every check only. The scan stops
-            # once this page is full, so the total may be a lower bound.
-            window = await fetch_matching_window(
-                fetch_page,
-                lambda row: all(check(row) for _, check in checks),
-                offset,
-                page_size,
-            )
-            work_packages = window.elements
-            total = window.total
-            at_least = not window.complete
-            if window.capped:
-                checked = " and ".join(what for what, _ in checks)
-                kind = " ".join(
-                    part
-                    for part, used in (
-                        ("top-level ones", no_parent_only),
-                        ("in the percentage range", at_most_max is not None),
-                    )
-                    if used
-                )
-                scan_note = (
-                    f"\n⚠️ Only the first {window.scanned} of {window.server_total} "
-                    f"matching work packages were checked {checked} (safety "
-                    f"limit), so there are at least {total} {kind}. Narrow "
-                    "the other filters (project_id, type_ids, ...) to see them all.\n"
-                )
-        else:
-            result = await fetch_window(fetch_page, offset, page_size)
-            work_packages = result.get("_embedded", {}).get("elements", [])
-            total = result.get("total", len(work_packages))
-
-        if overdue_only:
-            text = format_work_package_list(
-                _with_days(
-                    work_packages, "_days_overdue", lambda due: (today - due).days
-                ),
-                show_days_overdue=True,
-            )
-        elif due_within_days is not None:
-            text = format_work_package_list(
-                _with_days(
-                    work_packages, "_days_until", lambda due: (due - today).days
-                ),
-                show_days_until=True,
-            )
-        else:
-            text = format_work_package_list(work_packages)
-
-        text += pagination_footer(offset, len(work_packages), total, at_least=at_least)
-        if percentage_done_min is not None or percentage_done_max is not None:
-            text += UNSET_PROGRESS_NOTE
-
-        return text + scan_note
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list work packages: {str(e)}") from e
+    return text + scan_note
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY)
 async def search_work_packages(
     query: Annotated[
         str,
@@ -476,6 +493,7 @@ async def search_work_packages(
         int,
         Field(ge=1, le=100, description="Number of results to return (1-100)"),
     ] = 20,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Search work packages by subject text or ID.
 
@@ -500,55 +518,57 @@ async def search_work_packages(
         By ID:
             {"query": "123"}
     """
-    try:
-        client = get_client()
+    # Validate input
+    if not query or not query.strip():
+        raise invalid_input("Search query cannot be empty")
 
-        # Validate input
-        if not query or not query.strip():
-            raise invalid_input("Search query cannot be empty")
+    filters = encode(wp_queries.search_filters(query, active_only))
 
-        filters = encode(wp_queries.search_filters(query, active_only))
+    # Validate pagination parameters
+    if offset < 0:
+        raise invalid_input("offset must be >= 0")
+    if page_size < 1 or page_size > 100:
+        raise invalid_input("page_size must be between 1 and 100")
 
-        # Validate pagination parameters
-        if offset < 0:
-            raise invalid_input("offset must be >= 0")
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
+    scope = await compat.project_scope(client) if project_id else "projects"
+    result = await fetch_window(
+        lambda page, size: client.get_work_packages(
+            project_id=project_id,
+            filters=filters,
+            offset=page,
+            page_size=size,
+            scope=scope,
+        ),
+        offset,
+        page_size,
+    )
 
-        result = await fetch_window(
-            lambda page, size: client.get_work_packages(
-                project_id=project_id, filters=filters, offset=page, page_size=size
-            ),
-            offset,
-            page_size,
-        )
+    work_packages = result.get("_embedded", {}).get("elements", [])
+    total = result.get("total", len(work_packages))
 
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", len(work_packages))
-
-        # Format response with search context
-        if not work_packages:
-            text = f"🔍 No work packages found matching '{query}'"
-            if project_id:
-                text += f" in project #{project_id}"
-            if active_only:
-                text += " (active only)"
-            return text
-
-        text = format_work_package_list(
-            work_packages,
-            heading=f"🔍 **Search Results for '{query}'**: Found {total} work package(s)",
-        )
-
-        text += pagination_footer(offset, len(work_packages), total)
-
+    # Format response with search context. An empty page past the end of a
+    # non-empty result isn't "no match": the header gives the total and the
+    # footer says where the page is (#233).
+    if not work_packages and not total:
+        text = f"🔍 No work packages found matching '{query}'"
+        if project_id:
+            text += f" in project #{project_id}"
+        if active_only:
+            text += " (active only)"
         return text
 
-    except Exception as e:
-        raise tool_error(e, f"Failed to search work packages: {str(e)}") from e
+    text = format_work_package_list(
+        work_packages,
+        heading=f"🔍 **Search Results for '{query}'**: {found_work_packages(total)}",
+        total=total,
+    )
+
+    text += pagination_footer(offset, len(work_packages), total)
+
+    return text
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE)
 async def create_work_package(
     project_id: Annotated[
         int,
@@ -602,8 +622,11 @@ async def create_work_package(
         Field(gt=0, description="Version to assign it to (ID; see list_versions)"),
     ] = None,
     parent_id: Annotated[
-        int | None,
-        Field(gt=0, description="Create it as a child of this work package (ID)"),
+        OptionalWorkPackageRef,
+        Field(
+            description="Create it as a child of this work package (ID, or a "
+            "project-based ID such as 'PROJ-42' on OpenProject 17.4+)"
+        ),
     ] = None,
     custom_fields: Annotated[
         dict[str, Any] | None,
@@ -615,6 +638,7 @@ async def create_work_package(
             )
         ),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Create a work package (task, bug, feature, ...) in a project.
 
@@ -644,79 +668,78 @@ async def create_work_package(
     Returns:
         Success message with created work package ID and details
     """
-    try:
-        client = get_client()
+    # Build data dict for API
+    data = {
+        "project": project_id,
+        "subject": subject,
+        "type": type_id,
+    }
 
-        # Build data dict for API
-        data = {
-            "project": project_id,
-            "subject": subject,
-            "type": type_id,
-        }
+    # Add optional fields
+    if description:
+        data["description"] = description
+    if priority_id:
+        data["priority_id"] = priority_id
+    if assignee_id:
+        data["assignee_id"] = assignee_id
+    if version_id:
+        data["version_id"] = version_id
 
-        # Add optional fields
-        if description:
-            data["description"] = description
-        if priority_id:
-            data["priority_id"] = priority_id
-        if assignee_id:
-            data["assignee_id"] = assignee_id
-        if version_id:
-            data["version_id"] = version_id
+    # Add date fields (use camelCase for API)
+    if start_date:
+        data["startDate"] = start_date
+    if due_date:
+        data["dueDate"] = due_date
 
-        # Add date fields (use camelCase for API)
-        if start_date:
-            data["startDate"] = start_date
-        if due_date:
-            data["dueDate"] = due_date
+    # OpenProject doesn't resolve a project-based ID in the parent link.
+    parent = await work_package_refs.resolve_optional(client, parent_id)
+    if parent is not None:
+        data["parent_id"] = parent
 
-        if parent_id is not None:
-            data["parent_id"] = parent_id
+    # Merge custom fields (customFieldN) into the payload data
+    if custom_fields:
+        for key, value in custom_fields.items():
+            data[key] = value
 
-        # Merge custom fields (customFieldN) into the payload data
-        if custom_fields:
-            for key, value in custom_fields.items():
-                data[key] = value
+    # A new child can make OpenProject reschedule its parent chain (#176).
+    knock_on = await rescheduling.watch_create(client, parent)
 
-        # A new child can make OpenProject reschedule its parent chain (#176).
-        knock_on = await rescheduling.watch_create(client, parent_id)
+    # Create work package
+    result = await client.create_work_package(data)
 
-        # Create work package
-        result = await client.create_work_package(data)
-
-        # OpenProject creates work packages in their type's default status: set
-        # the requested one with an update. If the workflow refuses it, the
-        # work package exists anyway; say so rather than fail (#143).
-        status_note = ""
-        status_href = result.get("_links", {}).get("status", {}).get("href")
-        if status_id is not None and _href_id(status_href) != str(status_id):
-            try:
-                result = await client.update_work_package(
-                    int(result["id"]), {"status_id": status_id}, current=result
-                )
-            except Exception as e:
-                status_note = (
-                    f"\n⚠️ Created, but the status could not be set to #{status_id}: "
-                    f"{e}\n"
-                )
-
-        created_id = result.get("id")
-        return (
-            _create_answer(result, data)
-            + status_note
-            + await rescheduling.report(
-                client, knock_on, [created_id] if isinstance(created_id, int) else []
+    # OpenProject creates work packages in their type's default status: set
+    # the requested one with an update. If the workflow refuses it, the
+    # work package exists anyway; say so rather than fail (#143).
+    status_note = ""
+    status_href = result.get("_links", {}).get("status", {}).get("href")
+    if status_id is not None and _href_id(status_href) != str(status_id):
+        try:
+            result = await client.update_work_package(
+                int(result["id"]), {"status_id": status_id}, current=result
             )
+        except Exception as e:
+            status_note = (
+                f"\n⚠️ Created, but the status could not be set to #{status_id}: {e}\n"
+            )
+
+    created_id = result.get("id")
+    return (
+        _create_answer(result, data)
+        + status_note
+        + await rescheduling.report(
+            client, knock_on, [created_id] if isinstance(created_id, int) else []
         )
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to create work package: {str(e)}") from e
+    )
 
 
-@mcp.tool(output_schema=None)
+@AREA.tool(annotations=None)
 async def update_work_package(
     work_package_id: Annotated[
-        int, Field(gt=0, description="Work package ID to update")
+        WorkPackageRef,
+        Field(
+            description="Work package to update: its ID, or a project-based ID "
+            "such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
     subject: Annotated[
         str | None,
@@ -768,11 +791,11 @@ async def update_work_package(
         ),
     ] = None,
     parent_id: Annotated[
-        int | None,
+        OptionalWorkPackageRef,
         Field(
-            gt=0,
-            description="Make it a child of this work package (to remove the "
-            "parent, use clear=['parent'])",
+            description="Make it a child of this work package (ID, or a "
+            "project-based ID such as 'PROJ-42' on OpenProject 17.4+; to remove "
+            "the parent, use clear=['parent'])",
         ),
     ] = None,
     clear: Annotated[
@@ -804,6 +827,7 @@ async def update_work_package(
             )
         ),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Update an existing work package: status, assignee, dates, progress and
     other fields. Only the fields you pass are changed; to empty a field, name
@@ -838,111 +862,103 @@ async def update_work_package(
     Returns:
         Success message with updated work package details
     """
+    # Build data dict for API (only include provided fields)
+    data: dict[str, Any] = {}
+
+    if subject is not None:
+        data["subject"] = subject
+    if description is not None:
+        data["description"] = description
+    if type_id is not None:
+        data["type_id"] = type_id
+    if status_id is not None:
+        data["status_id"] = status_id
+    if priority_id is not None:
+        data["priority_id"] = priority_id
+    if assignee_id is not None:
+        data["assignee_id"] = assignee_id
+    if percentage_done is not None:
+        data["percentage_done"] = percentage_done
+    if version_id is not None:
+        data["version_id"] = version_id
+    if schedule_manually is not None:
+        data["schedule_manually"] = schedule_manually
+    if project_id is not None:
+        data["project_id"] = project_id
+    if parent_id is not None:
+        data["parent_id"] = parent_id
+
+    # Add date fields (use camelCase for API)
+    if start_date is not None:
+        data["startDate"] = start_date
+    if due_date is not None:
+        data["dueDate"] = due_date
+
+    # Fields to empty: the API's null for each (None clears a link)
+    for name in clear or []:
+        key = _CLEARED_KEYS[name]
+        if key in data:
+            raise invalid_input(f"'{name}' is both set and in clear")
+        data[key] = None
+
+    # Merge custom fields (customFieldN) into the payload data
+    if custom_fields:
+        for key, value in custom_fields.items():
+            data[key] = value
+
+    if not data:
+        raise invalid_input("No fields provided to update")
+
+    # OpenProject doesn't resolve a project-based ID in the parent link.
+    if data.get("parent_id") is not None:
+        data["parent_id"] = await work_package_refs.resolve(client, data["parent_id"])
+
+    # Update work package. percentage_done (percentageDone) is read-only on some
+    # OpenProject instances (progress is derived from status). If the API rejects
+    # it as read-only, drop that field and retry once so the rest of the update
+    # still applies rather than failing the whole request.
+    # Fetch once: the lock version for the PATCH, and the "before" state for
+    # reporting fields OpenProject changed on its own (see _unrequested_changes).
+    wp_id, current = await work_package_refs.fetch(client, work_package_id)
+    requested_keys = set(data)
+    knock_on = await rescheduling.watch_update(client, wp_id, data, current)
+
+    readonly_note = ""
     try:
-        client = get_client()
-
-        # Build data dict for API (only include provided fields)
-        data: dict[str, Any] = {}
-
-        if subject is not None:
-            data["subject"] = subject
-        if description is not None:
-            data["description"] = description
-        if type_id is not None:
-            data["type_id"] = type_id
-        if status_id is not None:
-            data["status_id"] = status_id
-        if priority_id is not None:
-            data["priority_id"] = priority_id
-        if assignee_id is not None:
-            data["assignee_id"] = assignee_id
-        if percentage_done is not None:
-            data["percentage_done"] = percentage_done
-        if version_id is not None:
-            data["version_id"] = version_id
-        if schedule_manually is not None:
-            data["schedule_manually"] = schedule_manually
-        if project_id is not None:
-            data["project_id"] = project_id
-        if parent_id is not None:
-            data["parent_id"] = parent_id
-
-        # Add date fields (use camelCase for API)
-        if start_date is not None:
-            data["startDate"] = start_date
-        if due_date is not None:
-            data["dueDate"] = due_date
-
-        # Fields to empty: the API's null for each (None clears a link)
-        for name in clear or []:
-            key = _CLEARED_KEYS[name]
-            if key in data:
-                raise invalid_input(f"'{name}' is both set and in clear")
-            data[key] = None
-
-        # Merge custom fields (customFieldN) into the payload data
-        if custom_fields:
-            for key, value in custom_fields.items():
-                data[key] = value
-
+        result = await client.update_work_package(wp_id, data, current=current)
+    except ValidationError as exc:
+        # The 422 carries the stable v3 error identifier and the API attribute
+        # (checked on OpenProject 15-18), not just a localizable message.
+        if percentage_done is None or not exc.has(
+            "PropertyIsReadOnly", "percentageDone"
+        ):
+            hint = _milestone_dates_hint(current, data, exc)
+            if hint:
+                reason = str(exc).rstrip()
+                if not reason.endswith((".", "!", "?", "]")):
+                    reason += "."
+                raise tool_error(
+                    exc, f"Failed to update work package: {reason} {hint}"
+                ) from exc
+            raise
+        data.pop("percentage_done", None)
         if not data:
-            raise invalid_input("No fields provided to update")
-
-        # Update work package. percentage_done (percentageDone) is read-only on some
-        # OpenProject instances (progress is derived from status). If the API rejects
-        # it as read-only, drop that field and retry once so the rest of the update
-        # still applies rather than failing the whole request.
-        # Fetch once: the lock version for the PATCH, and the "before" state for
-        # reporting fields OpenProject changed on its own (see _unrequested_changes).
-        current = await client.get_work_package(work_package_id)
-        requested_keys = set(data)
-        knock_on = await rescheduling.watch_update(
-            client, work_package_id, data, current
+            raise tool_error(
+                exc,
+                "percentage_done is read-only on this OpenProject instance "
+                "(progress is derived from status), and no other fields were "
+                "provided to update.",
+            ) from exc
+        result = await client.update_work_package(wp_id, data, current=current)
+        readonly_note = (
+            "\n⚠️ percentage_done is read-only on this instance and was "
+            "skipped; the other fields were updated."
         )
 
-        readonly_note = ""
-        try:
-            result = await client.update_work_package(
-                work_package_id, data, current=current
-            )
-        except ValidationError as exc:
-            # The 422 carries the stable v3 error identifier and the API attribute
-            # (checked on OpenProject 14-17), not just a localizable message.
-            if percentage_done is None or not exc.has(
-                "PropertyIsReadOnly", "percentageDone"
-            ):
-                hint = _milestone_dates_hint(current, data, exc)
-                if hint:
-                    reason = str(exc).rstrip()
-                    if not reason.endswith((".", "!", "?", "]")):
-                        reason += "."
-                    raise tool_error(
-                        exc, f"Failed to update work package: {reason} {hint}"
-                    ) from exc
-                raise
-            data.pop("percentage_done", None)
-            if not data:
-                raise tool_error(
-                    exc,
-                    "percentage_done is read-only on this OpenProject instance "
-                    "(progress is derived from status), and no other fields were "
-                    "provided to update.",
-                ) from exc
-            result = await client.update_work_package(
-                work_package_id, data, current=current
-            )
-            readonly_note = (
-                "\n⚠️ percentage_done is read-only on this instance and was "
-                "skipped; the other fields were updated."
-            )
-
-        text = _update_answer(current, result, data, requested_keys, readonly_note)
-        # Other work packages OpenProject moved as a consequence (#176).
-        text += await rescheduling.report(client, knock_on, {work_package_id})
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to update work package: {str(e)}") from e
+    text = _update_answer(current, result, data, requested_keys, readonly_note)
+    # Other work packages OpenProject moved as a consequence (#176).
+    text += await rescheduling.report(client, knock_on, {wp_id})
+    return text
 
 
 # --- create/update answers ---------------------------------------------------
@@ -968,16 +984,9 @@ def _description(wp: Mapping[str, Any]) -> str:
 
 
 def _version_value(wp: Mapping[str, Any]) -> str | None:
-    """The version(s), from ``version`` or, on 17.9+, ``targetVersions`` (#161)."""
-    links = wp.get("_links") or {}
-    version_links = [links["version"]] if links.get("version") else []
-    version_links += list(links.get("targetVersions") or [])
-    values = [
-        f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
-        for v in version_links
-        if isinstance(v, dict) and v.get("href")
-    ]
-    return ", ".join(values) or None
+    """The version(s), each once, from ``version`` and ``targetVersions``
+    (``version_links``; #161, #350)."""
+    return _links_value(version_links(wp.get("_links") or {}))
 
 
 def _parent_value(wp: Mapping[str, Any]) -> str | None:
@@ -1034,7 +1043,7 @@ def _work_package_lines(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
     if "description" in data:
         show("Description", _excerpt(_description(wp)), "description")
     for key in sorted(k for k in data if k.startswith("customField")):
-        show(key, _custom_field_value(wp, key), key)
+        show(key, _link_value(wp, key), key)
     return "\n".join(lines) + "\n"
 
 
@@ -1054,32 +1063,10 @@ def _is_empty(value: Any) -> bool:
     return False
 
 
-def _custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
-    """Display value of a custom field on a work package, or None if empty.
-
-    Besides the plain values and single links ``_link_value`` reads, a
-    multi-value field (list, user, version, hierarchy) is a list of links
-    under ``_links``, and a long-text field is formattable ({"raw": ...}),
-    as on OpenProject 14-17.
-    """
-    link = (wp.get("_links") or {}).get(key)
-    if isinstance(link, list):
-        values = [
-            f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
-            for v in link
-            if isinstance(v, dict) and v.get("href")
-        ]
-        return ", ".join(values) or None
-    value = wp.get(key)
-    if isinstance(value, dict) and "raw" in value:
-        return _excerpt(str(value.get("raw") or "")) or None
-    return _link_value(wp, key)
-
-
 def _milestone_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
     """What became of start_date/due_date on a milestone, or "" (#174).
 
-    A milestone has one date. On create, OpenProject (14-17) stores the due
+    A milestone has one date. On create, OpenProject (15-18) stores the due
     date, or else the start date, as that date; on update it accepts them
     only as the same day.
     """
@@ -1130,7 +1117,7 @@ def _schedule_mode_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
 
 # The API attributes a rejected milestone date change is reported on: the
 # milestone check names dueDate (not_start_date), the duration check duration
-# (WorkPackages::BaseContract, OpenProject 14-17).
+# (WorkPackages::BaseContract, seen on 14-17; 18 not checked).
 _DATE_ERROR_ATTRIBUTES = frozenset({"startDate", "dueDate", "date", "duration"})
 
 
@@ -1168,7 +1155,7 @@ _CREATE_DEFAULT_LINKS = {
 def _set_on_create(wp: Mapping[str, Any], data: Mapping[str, Any]) -> list[str]:
     """Fields OpenProject filled in on a new work package that the call didn't set.
 
-    E.g. a child created without dates gets its parent's dates (14-17), and a
+    E.g. a child created without dates gets its parent's dates (15-18), and a
     type with a description template fills in the description.
     """
     asked = set(data)
@@ -1242,6 +1229,14 @@ _TRACKED_LINK_FIELDS = {
     "assignee": "assignee_id",
     "responsible": None,
     "version": "version_id",
+    # OpenProject 17.7+ also has a list of target versions; from 17.8 it
+    # replaces `version` while the work_package_multiple_versions setting is
+    # on, its default (#161, #350).
+    "targetVersions": "version_id",
+    # On a project move, 17.9+ also drops the observed-in versions the new
+    # project can't use (WorkPackages::SetAttributesService). No parameter
+    # sets them, so any change is unrequested (#350).
+    "observedInVersions": None,
     "project": "project_id",
     "parent": "parent_id",
 }
@@ -1253,6 +1248,36 @@ _TRACKED_PLAIN_FIELDS: dict[str, tuple[str, ...]] = {
     "percentageDone": ("percentage_done",),
     "scheduleManually": ("schedule_manually",),
 }
+
+
+def _hrefs(link: Any) -> list[str]:
+    """The targets of a link or a list of links, sorted: a list's order is no change."""
+    links = link if isinstance(link, list) else [link]
+    return sorted(
+        str(v["href"]) for v in links if isinstance(v, dict) and v.get("href")
+    )
+
+
+def _differs(before: Mapping[str, Any], after: Mapping[str, Any], field: str) -> bool:
+    """Whether a field differs between two work packages or form payloads.
+
+    Decided on what the field holds, not on how it prints: a link or a list
+    of links on its targets (``_hrefs``, so a list's order is no change),
+    formatted text on its raw text, anything else on its value. Text that
+    differs only past the excerpt, or in its spacing, differs.
+    """
+    before_links = before.get("_links") or {}
+    after_links = after.get("_links") or {}
+    if field in before_links or field in after_links:
+        return _hrefs(before_links.get(field)) != _hrefs(after_links.get(field))
+
+    def value(resource: Mapping[str, Any]) -> Any:
+        raw = resource.get(field)
+        if isinstance(raw, dict):
+            raw = raw.get("raw")
+        return None if raw == "" else raw
+
+    return bool(value(before) != value(after))
 
 
 def _unrequested_changes(
@@ -1269,15 +1294,26 @@ def _unrequested_changes(
     changes = []
     before_links = before.get("_links") or {}
     after_links = after.get("_links") or {}
+    old_links: Any
+    new_links: Any
     for field, key in _TRACKED_LINK_FIELDS.items():
         if key in requested or field not in after_links:
             continue
-        old_href = (before_links.get(field) or {}).get("href")
-        new_href = (after_links.get(field) or {}).get("href")
-        if old_href != new_href:
-            old = _link_value(before, field) or "none"
-            new = _link_value(after, field) or "none"
-            changes.append(f"{field}: {old} → {new}")
+        if field == "version" and "targetVersions" in after_links:
+            continue  # reported once, with targetVersions (#350)
+        if field in ("version", "targetVersions"):
+            # OpenProject 17.7, and 17.8+ with the multiple-versions setting
+            # off, send both links: each version counts once (#350).
+            old_links, new_links = (
+                version_links(before_links),
+                version_links(after_links),
+            )
+            old, new = _version_value(before), _version_value(after)
+        else:
+            old_links, new_links = before_links.get(field), after_links.get(field)
+            old, new = _link_value(before, field), _link_value(after, field)
+        if _hrefs(old_links) != _hrefs(new_links):
+            changes.append(f"{field}: {old or 'none'} → {new or 'none'}")
     for field, keys in _TRACKED_PLAIN_FIELDS.items():
         if requested.intersection(keys) or field not in after:
             continue
@@ -1291,11 +1327,16 @@ def _unrequested_changes(
     return changes
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, failing="get work package #{work_package_id}")
 async def get_work_package(
     work_package_id: Annotated[
-        int, Field(gt=0, description="Work package ID to retrieve")
+        WorkPackageRef,
+        Field(
+            description="Work package to retrieve: its ID, or a project-based "
+            "ID such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Get the full details of a single work package by ID.
 
@@ -1309,14 +1350,8 @@ async def get_work_package(
     Returns:
         Formatted work package details, or an error message
     """
-    try:
-        client = get_client()
-        wp = await client.get_work_package(work_package_id)
-        return format_work_package_detail(wp)
-    except Exception as e:
-        raise tool_error(
-            e, f"Failed to get work package #{work_package_id}: {str(e)}"
-        ) from e
+    _, wp = await work_package_refs.fetch(client, work_package_id)
+    return format_work_package_detail(wp)
 
 
 DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "version"]
@@ -1327,17 +1362,45 @@ def _href_id(href: str | None) -> str:
     return str(href).rstrip("/").split("/")[-1] if href else ""
 
 
+def _links_value(links: Iterable[Any]) -> str | None:
+    """A list of links as "title (ID: n), ...", or None if it has none."""
+    values = [
+        f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
+        for v in links
+        if isinstance(v, dict) and v.get("href")
+    ]
+    return ", ".join(values) or None
+
+
 def _link_value(resource: Mapping[str, Any], field: str) -> str | None:
-    """Display value of a field on a work package or form payload, or None if unset."""
+    """Display value of a field on a work package or form payload, or None if unset.
+
+    A link prints as "title (ID: n)"; a list of links (``targetVersions``,
+    OpenProject 17.7+, or a multi-value custom field) as its items. Text, plain
+    or formatted ({"raw": ...}), prints on one line, cut by ``_excerpt``: the
+    rule depends on the value only, not on the field's kind (#350).
+
+    A multi-value custom field (list, user, version, hierarchy) is a list of
+    links under ``_links``, and a long-text one is formattable ({"raw": ...}):
+    seen on 17.9.8, and the same in the 15.5.1, 16.6.10, 17.9.10 and 18.0.1
+    source (API::V3::Utilities::CustomFieldInjector).
+    """
     link = (resource.get("_links") or {}).get(field)
     if isinstance(link, dict):
         if not link.get("href"):
             return None
         return f"{link.get('title') or '?'} (ID: {_href_id(link['href'])})"
-    if field in resource and not isinstance(resource[field], dict):
-        value = resource[field]
-        return None if value is None else display_value(value)
-    return None
+    if isinstance(link, list):
+        return _links_value(link)
+    value = resource.get(field)
+    if isinstance(value, dict):
+        # Formatted text; any other object has no display value.
+        value = value.get("raw")
+        if not isinstance(value, str):
+            return None
+    if isinstance(value, str):
+        return _excerpt(value) or None
+    return None if value is None else display_value(value)
 
 
 def _describe_error(error: dict[str, Any]) -> list[str]:
@@ -1350,6 +1413,28 @@ def _describe_error(error: dict[str, Any]) -> list[str]:
     return [f"{message} (attribute: {attribute})" if attribute else message]
 
 
+# Where an allowed value carries its name when not in "name", by its _type,
+# on OpenProject 15-18 (#356).
+_ALLOWED_VALUE_NAME_KEYS = {
+    "CustomOption": "value",  # list custom fields
+    "WorkPackage": "subject",  # parent candidates
+    "Budget": "subject",
+    "HierarchyItem": "label",  # hierarchy and weighted item list custom fields
+}
+
+
+def _allowed_value_name(value: Mapping[str, Any]) -> str | None:
+    """The name of an allowed value, or None if it has none.
+
+    A resource carries it in the property its _type names (``name`` for every
+    other kind: users, groups, placeholder users, projects, versions, statuses,
+    types, priorities, categories, sprints...); a link carries it as its title.
+    """
+    key = _ALLOWED_VALUE_NAME_KEYS.get(str(value.get("_type")), "name")
+    name = value.get(key) or value.get("title")
+    return str(name) if name else None
+
+
 async def _allowed_values(
     client: Any, field_schema: dict[str, Any]
 ) -> tuple[list[tuple[str, str]], int] | None:
@@ -1357,23 +1442,21 @@ async def _allowed_values(
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
         return [
-            (str(v.get("id", "")), v.get("name") or v.get("title") or "?")
-            for v in embedded
+            (str(v.get("id", "")), _allowed_value_name(v) or "?") for v in embedded
         ], len(embedded)
 
     linked = (field_schema.get("_links") or {}).get("allowedValues")
     if isinstance(linked, list):
-        return [(_href_id(v.get("href")), v.get("title") or "?") for v in linked], len(
-            linked
-        )
+        return [
+            (_href_id(v.get("href")), _allowed_value_name(v) or "?") for v in linked
+        ], len(linked)
     if isinstance(linked, dict) and linked.get("href"):
         href = linked["href"]
         href += ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
         collection = await client.get_by_href(href)
         elements = (collection.get("_embedded") or {}).get("elements") or []
         values = [
-            (str(v.get("id", "")), v.get("name") or v.get("title") or "?")
-            for v in elements
+            (str(v.get("id", "")), _allowed_value_name(v) or "?") for v in elements
         ]
         return values, collection.get("total", len(values))
 
@@ -1383,14 +1466,15 @@ async def _allowed_values(
     return None
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, failing="get allowed values")
 async def get_work_package_allowed_values(
     work_package_id: Annotated[
-        int | None,
+        OptionalWorkPackageRef,
         Field(
-            gt=0,
-            description="Existing work package to check (uses its edit form). "
-            "Omit to check a new work package in project_id (create form).",
+            description="Existing work package to check (uses its edit form): "
+            "its ID, or a project-based ID such as 'PROJ-42' (OpenProject "
+            "17.4+). Omit to check a new work package in project_id (create "
+            "form).",
         ),
     ] = None,
     project_id: Annotated[
@@ -1418,6 +1502,7 @@ async def get_work_package_allowed_values(
             "Default: status, type, priority, assignee, version."
         ),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Show which values a work package's fields accept, before writing them.
 
@@ -1435,129 +1520,127 @@ async def get_work_package_allowed_values(
         Per field: current value, value after the proposed change, and allowed
         values as "ID: name"; followed by any validation errors
     """
-    try:
-        if work_package_id is None and project_id is None:
-            raise invalid_input(
-                "Provide work_package_id, or project_id for a new work package"
-            )
-
-        client = get_client()
-        changes: dict[str, Any] = {}
-        if type_id is not None:
-            changes["type_id"] = type_id
-        if status_id is not None:
-            changes["status_id"] = status_id
-
-        current: WorkPackage | None = None
-        if work_package_id is not None:
-            if project_id is not None:
-                changes["project_id"] = project_id
-            current = await client.get_work_package(work_package_id)
-            form = await client.get_work_package_form(
-                work_package_id, changes, current=current
-            )
-            text = f"✅ Allowed values for work package #{work_package_id}"
-        else:
-            assert project_id is not None  # checked above: one of the two is given
-            form = await client.get_create_form(project_id, changes)
-            text = f"✅ Allowed values for a new work package in project {project_id}"
-
-        if changes:
-            text += " with proposed changes: " + ", ".join(
-                f"{k}={v}" for k, v in changes.items()
-            )
-        text += "\n(dry run, nothing was saved)\n\n"
-
-        embedded = form.get("_embedded") or {}
-        schema = embedded.get("schema") or {}
-        payload = embedded.get("payload") or {}
-
-        requested = (
-            [f.strip() for f in as_list(fields) if f.strip()]
-            if fields
-            else DEFAULT_ALLOWED_VALUE_FIELDS
+    if work_package_id is None and project_id is None:
+        raise invalid_input(
+            "Provide work_package_id, or project_id for a new work package"
         )
-        unknown = []
-        for field in requested:
-            if field == "version" and "version" not in schema:
-                field = "targetVersions"  # OpenProject 17.9+ (#161)
-            field_schema = schema.get(field)
-            if not isinstance(field_schema, dict):
-                unknown.append(field)
-                continue
 
-            label = field_schema.get("name") or field
-            # The form payload only carries writable fields; a field missing
-            # from it is unchanged, not unset.
-            in_payload = field in (payload.get("_links") or {}) or field in payload
-            after = _link_value(payload, field) or "none"
-            line = f"**{label}** (`{field}`)"
-            if current is not None:
-                before = _link_value(current, field) or "none"
-                line += f": {before}"
-                if in_payload and after != before:
-                    line += f" → **{after}** after the change"
-                    if field == "status":
-                        # Observed on OpenProject 17: the allowed statuses are
-                        # the transitions from the *saved* status.
-                        line += (
-                            " (allowed statuses below are the transitions from the "
-                            "saved status; re-check after the update)"
-                        )
-            else:
-                line += f": {after}"
-            if field_schema.get("writable") is False:
-                line += " (read-only)"
-            text += line + "\n"
+    changes: dict[str, Any] = {}
+    if type_id is not None:
+        changes["type_id"] = type_id
+    if status_id is not None:
+        changes["status_id"] = status_id
 
-            allowed = await _allowed_values(client, field_schema)
-            if allowed is None:
-                text += "  Allowed: any value\n"
-                continue
-            values, total = allowed
-            if not values:
-                text += "  Allowed: none\n"
-                continue
-            shown = values[:ALLOWED_VALUES_LIMIT]
-            count = (
-                f"{len(shown)} of {total}" if total > len(shown) else str(len(shown))
-            )
-            listed = ", ".join(f"{vid}: {name}" if vid else name for vid, name in shown)
-            text += f"  Allowed ({count}): {listed}\n"
+    current: WorkPackage | None = None
+    if work_package_id is not None:
+        if project_id is not None:
+            changes["project_id"] = project_id
+        wp_id, current = await work_package_refs.fetch(client, work_package_id)
+        form = await client.get_work_package_form(wp_id, changes, current=current)
+        text = f"✅ Allowed values for work package #{wp_id}"
+    else:
+        assert project_id is not None  # checked above: one of the two is given
+        form = await client.get_create_form(
+            project_id, changes, scope=await compat.project_scope(client)
+        )
+        text = f"✅ Allowed values for a new work package in project {project_id}"
 
-        if unknown:
-            known = sorted(
-                k
-                for k, v in schema.items()
-                if isinstance(v, dict) and "type" in v and not k.startswith("_")
-            )
-            text += f"\n⚠️ Unknown field(s): {', '.join(unknown)}. Available: {', '.join(known)}\n"
+    if changes:
+        text += " with proposed changes: " + ", ".join(
+            f"{k}={v}" for k, v in changes.items()
+        )
+    text += "\n(dry run, nothing was saved)\n\n"
 
-        errors = dict(embedded.get("validationErrors") or {})
-        if work_package_id is None:
-            # A create-form preview has no subject yet; that error is noise.
-            errors.pop("subject", None)
-        if errors:
-            text += "\n⚠️ Validation errors (an update with these changes would be rejected):\n"
-            for field, error in errors.items():
-                for message in _describe_error(
-                    error if isinstance(error, dict) else {}
-                ):
-                    text += f"  - {field}: {message}\n"
-        elif changes:
-            text += "\nNo validation errors: OpenProject would accept these changes.\n"
+    embedded = form.get("_embedded") or {}
+    schema = embedded.get("schema") or {}
+    payload = embedded.get("payload") or {}
 
-        return text
+    requested = (
+        [f.strip() for f in as_list(fields) if f.strip()]
+        if fields
+        else DEFAULT_ALLOWED_VALUE_FIELDS
+    )
+    unknown = []
+    for field in requested:
+        if field == "version" and "version" not in schema:
+            field = "targetVersions"  # OpenProject 17.8+, by default (#161)
+        field_schema = schema.get(field)
+        if not isinstance(field_schema, dict):
+            unknown.append(field)
+            continue
 
-    except Exception as e:
-        raise tool_error(e, f"Failed to get allowed values: {str(e)}") from e
+        label = field_schema.get("name") or field
+        # The form payload only carries writable fields; a field missing
+        # from it is unchanged, not unset.
+        in_payload = field in (payload.get("_links") or {}) or field in payload
+        after = _link_value(payload, field) or "none"
+        line = f"**{label}** (`{field}`)"
+        if current is not None:
+            before = _link_value(current, field) or "none"
+            line += f": {before}"
+            if in_payload and _differs(current, payload, field):
+                line += f" → **{after}** after the change"
+                if field == "status":
+                    # Observed on OpenProject 17: the allowed statuses are
+                    # the transitions from the *saved* status.
+                    line += (
+                        " (allowed statuses below are the transitions from the "
+                        "saved status; re-check after the update)"
+                    )
+        else:
+            line += f": {after}"
+        if field_schema.get("writable") is False:
+            line += " (read-only)"
+        text += line + "\n"
+
+        allowed = await _allowed_values(client, field_schema)
+        if allowed is None:
+            text += "  Allowed: any value\n"
+            continue
+        values, total = allowed
+        if not values:
+            text += "  Allowed: none\n"
+            continue
+        shown = values[:ALLOWED_VALUES_LIMIT]
+        count = f"{len(shown)} of {total}" if total > len(shown) else str(len(shown))
+        listed = ", ".join(f"{vid}: {name}" if vid else name for vid, name in shown)
+        text += f"  Allowed ({count}): {listed}\n"
+
+    if unknown:
+        known = sorted(
+            k
+            for k, v in schema.items()
+            if isinstance(v, dict) and "type" in v and not k.startswith("_")
+        )
+        text += f"\n⚠️ Unknown field(s): {', '.join(unknown)}. Available: {', '.join(known)}\n"
+
+    errors = dict(embedded.get("validationErrors") or {})
+    if work_package_id is None:
+        # A create-form preview has no subject yet; that error is noise.
+        errors.pop("subject", None)
+    if errors:
+        text += (
+            "\n⚠️ Validation errors (an update with these changes would be rejected):\n"
+        )
+        for field, error in errors.items():
+            for message in _describe_error(error if isinstance(error, dict) else {}):
+                text += f"  - {field}: {message}\n"
+    elif changes:
+        text += "\nNo validation errors: OpenProject would accept these changes.\n"
+
+    return text
 
 
-@mcp.tool(output_schema=None, annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE)
 async def delete_work_package(
     work_package_id: Annotated[
-        int, Field(gt=0, description="ID of the work package to delete")
+        WorkPackageRef,
+        Field(
+            description="Work package to delete: its ID, or a project-based ID "
+            "such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Delete a work package permanently.
 
@@ -1578,38 +1661,27 @@ async def delete_work_package(
     Returns:
         Success or error message
     """
-    try:
-        client = get_client()
+    # Read first what OpenProject deletes with it (#177), and the schedule
+    # of the work packages it may reschedule (#176).
+    wp_id, read = await work_package_refs.lookup(client, work_package_id)
+    subtree = await deletion.collect(client, wp_id, work_package=read)
+    knock_on = await rescheduling.watch(client, [wp_id], known=deletion.known(subtree))
+    success = await client.delete_work_package(wp_id)
 
-        # Read first what OpenProject deletes with it (#177), and the schedule
-        # of the work packages it may reschedule (#176).
-        subtree = await deletion.collect(client, work_package_id)
-        knock_on = await rescheduling.watch(
-            client, [work_package_id], known=deletion.known(subtree)
+    if success:
+        # Which descendants OpenProject kept (17.7+), so that they are
+        # neither listed as deleted nor left out of the rescheduling check.
+        await deletion.settle(client, subtree)
+        return (
+            format_success(f"Work package #{wp_id} deleted successfully\n")
+            + deletion.format_deleted(subtree)
+            + await rescheduling.report(client, knock_on, subtree.deleted_ids)
         )
-        success = await client.delete_work_package(work_package_id)
-
-        if success:
-            # Which descendants OpenProject kept (17.7+), so that they are
-            # neither listed as deleted nor left out of the rescheduling check.
-            await deletion.settle(client, subtree)
-            return (
-                format_success(
-                    f"Work package #{work_package_id} deleted successfully\n"
-                )
-                + deletion.format_deleted(subtree)
-                + await rescheduling.report(client, knock_on, subtree.deleted_ids)
-            )
-        else:
-            raise failure(
-                OPENPROJECT_ERROR, f"Failed to delete work package #{work_package_id}"
-            )
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to delete work package: {str(e)}") from e
+    else:
+        raise failure(OPENPROJECT_ERROR, f"Failed to delete work package #{wp_id}")
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, failing="list work package types")
 async def list_types(
     project_id: Annotated[
         int | None,
@@ -1619,6 +1691,7 @@ async def list_types(
             "list_projects). Omit for all types",
         ),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """List work package types (e.g. Task, Bug, Milestone) with their IDs.
 
@@ -1628,95 +1701,84 @@ async def list_types(
     Returns:
         List of work package types with IDs
     """
-    try:
-        client = get_client()
+    scope = await compat.project_scope(client) if project_id else "projects"
+    result = await client.get_types(project_id, scope=scope)
+    types = result.get("_embedded", {}).get("elements", [])
 
-        result = await client.get_types(project_id)
-        types = result.get("_embedded", {}).get("elements", [])
+    if not types:
+        return "No work package types found."
 
-        if not types:
-            return "No work package types found."
+    text = "✅ **Available Work Package Types:**\n\n"
+    for type_item in types:
+        text += f"- **{type_item.get('name', 'Unnamed')}** (ID: {type_item.get('id', 'N/A')})\n"
+        if type_item.get("isDefault"):
+            text += "  ✓ Default type\n"
+        if type_item.get("isMilestone"):
+            text += "  ✓ Milestone\n"
 
-        text = "✅ **Available Work Package Types:**\n\n"
-        for type_item in types:
-            text += f"- **{type_item.get('name', 'Unnamed')}** (ID: {type_item.get('id', 'N/A')})\n"
-            if type_item.get("isDefault"):
-                text += "  ✓ Default type\n"
-            if type_item.get("isMilestone"):
-                text += "  ✓ Milestone\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list work package types: {str(e)}") from e
+    return text
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
-async def list_statuses() -> str:
+@AREA.tool(annotations=READ_ONLY, failing="list work package statuses")
+async def list_statuses(client: OpenProjectClient = CLIENT) -> str:
     """List work package statuses (e.g. New, In progress, Closed) with their IDs.
 
     Returns:
         List of work package statuses with IDs and properties
     """
-    try:
-        client = get_client()
+    result = await client.get_statuses()
+    statuses = result.get("_embedded", {}).get("elements", [])
 
-        result = await client.get_statuses()
-        statuses = result.get("_embedded", {}).get("elements", [])
+    if not statuses:
+        return "No statuses found."
 
-        if not statuses:
-            return "No statuses found."
+    text = "✅ **Available Work Package Statuses:**\n\n"
+    for status in statuses:
+        text += (
+            f"- **{status.get('name', 'Unnamed')}** (ID: {status.get('id', 'N/A')})\n"
+        )
+        text += f"  Position: {status.get('position', 'N/A')}\n"
+        if status.get("isDefault"):
+            text += "  ✓ Default status\n"
+        if status.get("isClosed"):
+            text += "  ✓ Closed status\n"
 
-        text = "✅ **Available Work Package Statuses:**\n\n"
-        for status in statuses:
-            text += f"- **{status.get('name', 'Unnamed')}** (ID: {status.get('id', 'N/A')})\n"
-            text += f"  Position: {status.get('position', 'N/A')}\n"
-            if status.get("isDefault"):
-                text += "  ✓ Default status\n"
-            if status.get("isClosed"):
-                text += "  ✓ Closed status\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list work package statuses: {str(e)}") from e
+    return text
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
-async def list_priorities() -> str:
+@AREA.tool(annotations=READ_ONLY, failing="list work package priorities")
+async def list_priorities(client: OpenProjectClient = CLIENT) -> str:
     """List work package priorities (e.g. Low, Normal, High) with their IDs.
 
     Returns:
         List of work package priorities with IDs
     """
-    try:
-        client = get_client()
+    result = await client.get_priorities()
+    priorities = result.get("_embedded", {}).get("elements", [])
 
-        result = await client.get_priorities()
-        priorities = result.get("_embedded", {}).get("elements", [])
+    if not priorities:
+        return "No priorities found."
 
-        if not priorities:
-            return "No priorities found."
+    text = "✅ **Available Work Package Priorities:**\n\n"
+    for priority in priorities:
+        text += f"- **{priority.get('name', 'Unnamed')}** (ID: {priority.get('id', 'N/A')})\n"
+        text += f"  Position: {priority.get('position', 'N/A')}\n"
+        if priority.get("isDefault"):
+            text += "  ✓ Default priority\n"
+        if priority.get("isActive"):
+            text += "  ✓ Active\n"
 
-        text = "✅ **Available Work Package Priorities:**\n\n"
-        for priority in priorities:
-            text += f"- **{priority.get('name', 'Unnamed')}** (ID: {priority.get('id', 'N/A')})\n"
-            text += f"  Position: {priority.get('position', 'N/A')}\n"
-            if priority.get("isDefault"):
-                text += "  ✓ Default priority\n"
-            if priority.get("isActive"):
-                text += "  ✓ Active\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list work package priorities: {str(e)}") from e
+    return text
 
 
-@mcp.tool(output_schema=None, annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE, failing="add comment")
 async def add_work_package_comment(
     work_package_id: Annotated[
-        int, Field(gt=0, description="ID of the work package to comment on")
+        WorkPackageRef,
+        Field(
+            description="Work package to comment on: its ID, or a project-based "
+            "ID such as 'PROJ-42' (OpenProject 17.4+)"
+        ),
     ],
     comment: Annotated[str, Field(description="Comment text (markdown)")],
     internal: Annotated[
@@ -1724,10 +1786,17 @@ async def add_work_package_comment(
         Field(
             description="Post it as an internal comment, visible only to users "
             "allowed to see internal comments (default false: visible to "
-            "everyone who can see the work package). OpenProject may reject "
-            "it where internal comments are not enabled",
+            "everyone who can see the work package). The call fails, and "
+            "nothing is posted, where op-mcp can tell OpenProject is older "
+            "than 16.1, which would store it publicly (from its version or API "
+            "spec; if neither can be read, the comment is posted and the "
+            "answer says if it was stored publicly), and where OpenProject "
+            "refuses it (it needs its Enterprise plan, the permission to add "
+            "internal comments in the project and, from 17.1, internal "
+            "comments enabled in the project)",
         ),
     ] = False,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Add a comment to a work package's activity, e.g. a progress update or
     a note for the team.
@@ -1735,7 +1804,9 @@ async def add_work_package_comment(
     Args:
         work_package_id: ID of the work package to comment on
         comment: Comment text (markdown)
-        internal: Post it as an internal comment (default: False)
+        internal: Post it as an internal comment (default: False); fails
+            where OpenProject can't store one, or reports that it was posted
+            publicly
 
     Returns:
         Success message with the created comment details
@@ -1747,42 +1818,83 @@ async def add_work_package_comment(
             "comment": "## Progress\\n\\n- Migration done\\n- API integration started"
         }
     """
-    try:
-        client = get_client()
+    if internal:
+        # Before 16.1 OpenProject ignores "internal" and posts the comment
+        # for everyone to see (#349): refuse first where that is known.
+        await compat.require_internal_comments(client)
+    wp_id = await work_package_refs.resolve(client, work_package_id)
+    result = await client.add_work_package_comment(
+        work_package_id=wp_id, comment=comment, internal=internal
+    )
 
-        result = await client.add_work_package_comment(
-            work_package_id=work_package_id, comment=comment, internal=internal
+    activity_id = result.get("id", "N/A")
+    comment_data = result.get("comment", {})
+    comment_raw = comment_data.get("raw", comment)
+    # What OpenProject stored, never the argument: an older server whose
+    # version and spec couldn't be read answers without "internal".
+    stored_internal = result.get("internal") is True
+
+    text = format_success(f"Comment added to work package #{wp_id} successfully!\n\n")
+    if internal and not stored_internal:
+        text += (
+            "⚠️ The comment was posted publicly: OpenProject didn't store it "
+            "as internal (internal comments need OpenProject "
+            f"{'.'.join(map(str, compat.INTERNAL_COMMENTS))} or later), so "
+            "everyone who can see the work package can read it.\n\n"
         )
+    text += f"**Activity ID**: {activity_id}\n"
+    text += f"**Internal**: {'Yes' if stored_internal else 'No'}\n"
+    text += (
+        f"**Comment**: {comment_raw[:200]}{'...' if len(comment_raw) > 200 else ''}\n"
+    )
 
-        activity_id = result.get("id", "N/A")
-        comment_data = result.get("comment", {})
-        comment_raw = comment_data.get("raw", comment)
+    # Show author info if available
+    links = result.get("_links", {})
+    user_link = links.get("user") or {}
+    if user_link:
+        # A failed lookup leaves "Unknown" (user_queries.names): the comment
+        # is posted, and a reported failure would invite posting it twice.
+        names = await user_queries.names(client, _untitled_user_ids([result]))
+        text += f"**Posted by**: {_user_name(user_link, names)}\n"
 
-        text = format_success(
-            f"Comment added to work package #{work_package_id} successfully!\n\n"
-        )
-        text += f"**Activity ID**: {activity_id}\n"
-        text += f"**Internal**: {'Yes' if internal else 'No'}\n"
-        text += f"**Comment**: {comment_raw[:200]}{'...' if len(comment_raw) > 200 else ''}\n"
+    if result.get("createdAt"):
+        text += f"**Created**: {result['createdAt']}\n"
 
-        # Show author info if available
-        links = result.get("_links", {})
-        user_link = links.get("user", {})
-        if user_link:
-            text += f"**Posted by**: {user_link.get('title', 'Unknown')}\n"
-
-        if result.get("createdAt"):
-            text += f"**Created**: {result['createdAt']}\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to add comment: {str(e)}") from e
+    return text
 
 
-@mcp.tool(output_schema=None, annotations=READ_ONLY)
+def _untitled_user_ids(activities: Iterable[Mapping[str, Any]]) -> list[int]:
+    """The users of these activities whose link has no title: on 15-18, all
+    of them (OpenProject links an activity's user by its href alone, #355)."""
+    ids = []
+    for activity in activities:
+        link = (activity.get("_links") or {}).get("user") or {}
+        user_id = None if link.get("title") else id_of_href(link.get("href"))
+        if user_id is not None:
+            ids.append(user_id)
+    return ids
+
+
+def _user_name(link: Mapping[str, Any], names: Mapping[int, str]) -> str:
+    """Who made an activity: the user link's title, else the name looked up
+    (user_queries.names), else "Unknown" (no link, or a user the API key
+    can't see)."""
+    if link.get("title"):
+        return str(link["title"])
+    user_id = id_of_href(link.get("href"))
+    return names.get(user_id, "Unknown") if user_id is not None else "Unknown"
+
+
+@AREA.tool(annotations=READ_ONLY, failing="list activities")
 async def list_work_package_activities(
-    work_package_id: Annotated[int, Field(gt=0, description="Work package ID")],
+    work_package_id: Annotated[
+        WorkPackageRef,
+        Field(
+            description="Work package ID, or a project-based ID such as "
+            "'PROJ-42' (OpenProject 17.4+)"
+        ),
+    ],
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """List a work package's activity history: comments, status changes and
     other field updates, with who made them and when.
@@ -1793,64 +1905,57 @@ async def list_work_package_activities(
     Returns:
         Formatted list of activities with details
     """
-    try:
-        client = get_client()
+    wp_id = await work_package_refs.resolve(client, work_package_id)
+    result = await client.get_work_package_activities(wp_id)
+    activities = result.get("_embedded", {}).get("elements", [])
 
-        result = await client.get_work_package_activities(work_package_id)
-        activities = result.get("_embedded", {}).get("elements", [])
+    if not activities:
+        return f"No activities found for work package #{wp_id}."
 
-        if not activities:
-            return f"No activities found for work package #{work_package_id}."
+    text = format_success(f"Work Package #{wp_id} Activities ({len(activities)}):\n\n")
+    names = await user_queries.names(client, _untitled_user_ids(activities))
 
-        text = format_success(
-            f"Work Package #{work_package_id} Activities ({len(activities)}):\n\n"
-        )
+    for activity in activities:
+        activity_id = activity.get("id", "N/A")
+        activity_type = activity.get("_type", "Activity")
+        created_at = activity.get("createdAt", "Unknown")
 
-        for activity in activities:
-            activity_id = activity.get("id", "N/A")
-            activity_type = activity.get("_type", "Activity")
-            created_at = activity.get("createdAt", "Unknown")
+        # Get user from _links
+        links = activity.get("_links", {})
+        user_name = _user_name(links.get("user") or {}, names)
 
-            # Get user from _links
-            links = activity.get("_links", {})
-            user_link = links.get("user", {})
-            user_name = user_link.get("title", "Unknown")
+        text += f"**Activity #{activity_id}** - {activity_type}\n"
+        text += f"  By: {user_name}\n"
+        text += f"  Date: {created_at}\n"
 
-            text += f"**Activity #{activity_id}** - {activity_type}\n"
-            text += f"  By: {user_name}\n"
-            text += f"  Date: {created_at}\n"
+        # Show comment if available
+        comment_data = activity.get("comment", {})
+        if comment_data:
+            comment_raw = comment_data.get("raw", "")
+            if comment_raw:
+                # Truncate long comments
+                comment_preview = comment_raw[:150]
+                if len(comment_raw) > 150:
+                    comment_preview += "..."
+                text += f"  Comment: {comment_preview}\n"
 
-            # Show comment if available
-            comment_data = activity.get("comment", {})
-            if comment_data:
-                comment_raw = comment_data.get("raw", "")
-                if comment_raw:
-                    # Truncate long comments
-                    comment_preview = comment_raw[:150]
-                    if len(comment_raw) > 150:
-                        comment_preview += "..."
-                    text += f"  Comment: {comment_preview}\n"
+        # Show if internal
+        if activity.get("internal"):
+            text += "  🔒 Internal comment\n"
 
-            # Show if internal
-            if activity.get("internal"):
-                text += "  🔒 Internal comment\n"
+        # Show details of changes (if available). In API v3 each detail is a
+        # Formattable ({"format", "raw", "html"}); show its plain text (#93).
+        details = activity.get("details") or []
+        if details:
+            text += "  Changes:\n"
+            for detail in details[:3]:  # Show max 3 changes
+                if isinstance(detail, dict):
+                    detail = detail.get("raw") or ""
+                if detail:
+                    text += f"    - {detail}\n"
+            if len(details) > 3:
+                text += f"    - ... and {len(details) - 3} more\n"
 
-            # Show details of changes (if available). In API v3 each detail is a
-            # Formattable ({"format", "raw", "html"}); show its plain text (#93).
-            details = activity.get("details") or []
-            if details:
-                text += "  Changes:\n"
-                for detail in details[:3]:  # Show max 3 changes
-                    if isinstance(detail, dict):
-                        detail = detail.get("raw") or ""
-                    if detail:
-                        text += f"    - {detail}\n"
-                if len(details) > 3:
-                    text += f"    - ... and {len(details) - 3} more\n"
+        text += "\n"
 
-            text += "\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list activities: {str(e)}") from e
+    return text

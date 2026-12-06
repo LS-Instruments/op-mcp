@@ -1,0 +1,182 @@
+{
+ "body": {
+  "_embedded": {
+   "parent": {
+    "_links": {
+     "ancestors": [
+      {
+       "href": "/api/v3/portfolios/9",
+       "title": "contract-portfolio-b8f52e6b"
+      }
+     ],
+     "categories": {
+      "href": "/api/v3/workspaces/10/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/10/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/10/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/10",
+      "method": "delete"
+     },
+     "favor": {
+      "href": "/api/v3/workspaces/10/favorite",
+      "method": "post"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2210%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": "/api/v3/portfolios/9",
+      "title": "contract-portfolio-b8f52e6b"
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2210%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/programs/10",
+      "title": "contract-program-b8f52e6b"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/10/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/10/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/10",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/10/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/10/work_packages"
+     }
+    },
+    "_type": "Program",
+    "active": true,
+    "createdAt": "2026-12-06T13:47:50.884Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 10,
+    "identifier": "contract-program-b8f52e6b",
+    "name": "contract-program-b8f52e6b",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T13:48:15.767Z"
+   }
+  },
+  "_links": {
+   "ancestors": [
+    {
+     "href": "/api/v3/portfolios/9",
+     "title": "contract-portfolio-b8f52e6b"
+    },
+    {
+     "href": "/api/v3/programs/10",
+     "title": "contract-program-b8f52e6b"
+    }
+   ],
+   "categories": {
+    "href": "/api/v3/workspaces/11/categories"
+   },
+   "createWorkPackage": {
+    "href": "/api/v3/workspaces/11/work_packages/form",
+    "method": "post"
+   },
+   "createWorkPackageImmediately": {
+    "href": "/api/v3/workspaces/11/work_packages",
+    "method": "post"
+   },
+   "delete": {
+    "href": "/api/v3/projects/11",
+    "method": "delete"
+   },
+   "favor": {
+    "href": "/api/v3/workspaces/11/favorite",
+    "method": "post"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2211%22%5D%7D%7D%5D"
+   },
+   "parent": {
+    "href": "/api/v3/programs/10",
+    "title": "contract-program-b8f52e6b"
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2211%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/workspaces/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/11",
+    "title": "contract-in-program-b8f52e6b"
+   },
+   "status": {
+    "href": null
+   },
+   "storages": [],
+   "types": {
+    "href": "/api/v3/workspaces/11/types"
+   },
+   "update": {
+    "href": "/api/v3/projects/11/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/projects/11",
+    "method": "patch"
+   },
+   "versions": {
+    "href": "/api/v3/workspaces/11/versions"
+   },
+   "workPackages": {
+    "href": "/api/v3/workspaces/11/work_packages"
+   }
+  },
+  "_type": "Project",
+  "active": true,
+  "createdAt": "2026-12-06T13:48:15.748Z",
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "favorited": false,
+  "id": 11,
+  "identifier": "contract-in-program-b8f52e6b",
+  "name": "contract-in-program-b8f52e6b",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "updatedAt": "2026-12-06T13:48:15.767Z"
+ },
+ "coreVersion": "17.9.10",
+ "status": 201
+}

@@ -1,14 +1,16 @@
 """Work package queries: tool parameters -> OpenProject filters (issue #43).
 
 Pure functions, no I/O: the tools call them, send the result to the client
-(``filters.encode``) and format the response. Invalid combinations raise
-ValueError with a message for the user.
+(``filters.encode``) and format the response. A value the caller got wrong
+raises ``InvalidArgument`` (a ``ValueError``) with a message for the caller:
+the tool reports it as "Invalid input" (#275).
 """
 
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
 
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.services.filters import (
     OPEN,
     OVERDUE,
@@ -39,7 +41,7 @@ def sort_order(sort_by: str | None) -> str | None:
         return None
     field = SORT_FIELDS.get(sort_by.removeprefix("-"))
     if field is None:
-        raise ValueError(
+        raise InvalidArgument(
             f"sort_by must be one of {', '.join(SORT_FIELDS)} (prefix - to reverse)"
         )
     return order_by((field, "desc" if sort_by.startswith("-") else "asc"))
@@ -75,10 +77,10 @@ def _percentage_split(
         ("percentage_done_max", maximum),
     ):
         if value is not None and not 0 <= value <= 100:
-            raise ValueError(f"{name} must be between 0 and 100")
+            raise InvalidArgument(f"{name} must be between 0 and 100")
     if minimum is not None and maximum is not None:
         if minimum > maximum:
-            raise ValueError(
+            raise InvalidArgument(
                 "percentage_done_min cannot be greater than percentage_done_max"
             )
         if minimum == maximum:
@@ -103,7 +105,7 @@ def percentage_check(
     Not None only when both bounds are given and OpenProject can't apply
     both (see _percentage_split): then list_filters sends ``>= minimum`` and
     the rows must also pass this test (progress at most ``maximum``).
-    Raises ValueError for invalid bounds, like list_filters.
+    Raises InvalidArgument for invalid bounds, like list_filters.
     """
     _, limit = _percentage_split(minimum, maximum)
     if limit is None:
@@ -141,8 +143,10 @@ def list_filters(
 ) -> list[Filter]:
     """Filters for list_work_packages.
 
-    Precedence: status_ids over overdue_only over active_only (blank
-    status_ids sends no status filter); unassigned_only over assignee_id;
+    Precedence: status_ids over overdue_only over active_only. Given but
+    empty (``[]``, or a blank string such as ``" , "``), status_ids sends no
+    status filter at all; None (omitted) leaves the choice to overdue_only and
+    active_only (#314). unassigned_only over assignee_id;
     overdue_only over due_within_days over due_before/due_after;
     created_within_days over created_after; no_parent_only over parent_id.
     ``today`` (default: today) anchors due_within_days.
@@ -152,7 +156,7 @@ def list_filters(
     Likewise, a percentage range sends at most one percentageDone filter;
     the caller keeps the rows that pass percentage_check, if it isn't None.
     """
-    if status_ids:
+    if status_ids is not None:
         status_filter = any_of("status", status_ids)
     elif overdue_only:
         status_filter = OPEN
@@ -210,11 +214,11 @@ def is_top_level(work_package: Mapping[str, Any]) -> bool:
 
     list_work_packages(no_parent_only=True) keeps only these rows itself,
     because OpenProject can't filter for them (#173): its ``parent`` filter
-    accepts only ``=`` and ``!`` on every supported version (14-17, checked
+    accepts only ``=`` and ``!`` on every supported version (15-18, checked
     in the server's filter schema and source), not ``!*`` ("none"), and
     ``!`` means "parent is not one of these", which also keeps children of
     any other parent. OpenProject renders a parent the caller can't see as a
-    link without href (14-17), so its children count as top-level here.
+    link without href (15-18), so its children count as top-level here.
     """
     parent = (work_package.get("_links") or {}).get("parent") or {}
     return not parent.get("href")

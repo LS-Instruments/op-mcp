@@ -9,17 +9,14 @@ the server.
 import inspect
 
 import pytest
-from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from pydantic import BaseModel
 
 import openproject_mcp.server as server
-from openproject_mcp.tools import news as news_module
-from openproject_mcp.tools import time_entries as te
 
 
 async def _tools():
-    return await server.mcp.get_tools()
+    return {t.name: t for t in await server.mcp.list_tools()}
 
 
 async def test_no_tool_takes_a_pydantic_model():
@@ -57,8 +54,8 @@ async def test_flattened_schema_lists_the_fields():
     assert "user_id" in schema["properties"]
 
 
-async def test_invalid_arguments_are_rejected_over_mcp():
-    async with Client(server.mcp) as client:
+async def test_invalid_arguments_are_rejected_over_mcp(mcp_session):
+    async with mcp_session() as client:
         with pytest.raises(ToolError) as exc:
             await client.call_tool(
                 "create_news",
@@ -67,7 +64,7 @@ async def test_invalid_arguments_are_rejected_over_mcp():
     assert "project_id" in str(exc.value)
 
 
-async def test_flat_arguments_work_over_mcp(monkeypatch):
+async def test_flat_arguments_work_over_mcp(mcp_session):
     class _Client:
         async def create_time_entry(self, data):
             return {"id": 7, "hours": "PT1H", "_embedded": {}}
@@ -76,9 +73,7 @@ async def test_flat_arguments_work_over_mcp(monkeypatch):
             return {"id": 9, "title": data["title"]}
 
     fake = _Client()
-    monkeypatch.setattr(te, "get_client", lambda: fake)
-    monkeypatch.setattr(news_module, "get_client", lambda: fake)
-    async with Client(server.mcp) as client:
+    async with mcp_session(fake) as client:
         entry = await client.call_tool(
             "create_time_entry",
             {
@@ -93,4 +88,4 @@ async def test_flat_arguments_work_over_mcp(monkeypatch):
             {"project_id": 1, "title": "T", "summary": "S", "description": "D"},
         )
     assert "created successfully" in entry.content[0].text.lower()
-    assert "**ID**: 9" in news.content[0].text
+    assert "📰 News Entry #9" in news.content[0].text

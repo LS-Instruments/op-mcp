@@ -1,0 +1,98 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "lock": {
+       "href": "/api/v3/users/6/lock",
+       "method": "post",
+       "title": "Set lock on contract-8fdaf661"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D",
+       "title": "Memberships"
+      },
+      "self": {
+       "href": "/api/v3/users/6",
+       "title": "Contract Fixture"
+      },
+      "showUser": {
+       "href": "/users/6",
+       "type": "text/html"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/users/6",
+       "method": "patch",
+       "title": "Update contract-8fdaf661"
+      }
+     },
+     "_type": "User",
+     "admin": false,
+     "avatar": "http://gravatar.com/avatar/f0631ad65a6a9db9d36c2baf6af7293b?default=404&secure=false",
+     "createdAt": "2026-12-06T13:46:43.370Z",
+     "email": "contract-8fdaf661@example.test",
+     "firstName": "Contract",
+     "id": 6,
+     "identityUrl": null,
+     "language": "en",
+     "lastName": "Fixture",
+     "login": "contract-8fdaf661",
+     "name": "Contract Fixture",
+     "status": "active",
+     "updatedAt": "2026-12-06T13:46:43.370Z"
+    },
+    {
+     "_links": {
+      "lock": {
+       "href": "/api/v3/users/5/lock",
+       "method": "post",
+       "title": "Set lock on mcp-user-a29ee2cc"
+      },
+      "memberships": {
+       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D",
+       "title": "Memberships"
+      },
+      "self": {
+       "href": "/api/v3/users/5",
+       "title": "MCP Test User"
+      },
+      "showUser": {
+       "href": "/users/5",
+       "type": "text/html"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/users/5",
+       "method": "patch",
+       "title": "Update mcp-user-a29ee2cc"
+      }
+     },
+     "_type": "User",
+     "admin": false,
+     "avatar": "http://gravatar.com/avatar/50d27679c0fe736efa836fc19d24a060?default=404&secure=false",
+     "createdAt": "2026-12-06T13:46:19.478Z",
+     "email": "mcp-user-a29ee2cc@example.test",
+     "firstName": "MCP",
+     "id": 5,
+     "identityUrl": null,
+     "language": "en",
+     "lastName": "Test User",
+     "login": "mcp-user-a29ee2cc",
+     "name": "MCP Test User",
+     "status": "active",
+     "updatedAt": "2026-12-06T13:46:19.478Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/principals?filters=%5B%5D"
+   }
+  },
+  "_type": "Collection",
+  "count": 2,
+  "total": 2
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

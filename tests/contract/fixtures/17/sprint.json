@@ -1,0 +1,111 @@
+{
+ "body": {
+  "_embedded": {
+   "definingWorkspace": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "favor": {
+      "href": "/api/v3/workspaces/3/favorite",
+      "method": "post"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-1003ff3a"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T13:45:58.030Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 3,
+    "identifier": "contract-1003ff3a",
+    "name": "contract-1003ff3a",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T13:45:58.232Z"
+   }
+  },
+  "_links": {
+   "definingWorkspace": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-1003ff3a"
+   },
+   "self": {
+    "href": "/api/v3/sprints/2",
+    "title": "Contract sprint"
+   },
+   "status": {
+    "href": "urn:openproject-org:api:v3:sprints:status:active",
+    "title": "Active"
+   }
+  },
+  "_type": "Sprint",
+  "completedAt": null,
+  "createdAt": "2026-12-06T13:47:23.414Z",
+  "finishDate": "2026-02-13",
+  "id": 2,
+  "name": "Contract sprint",
+  "startDate": "2026-02-02",
+  "startedAt": null,
+  "updatedAt": "2026-12-06T13:47:23.414Z"
+ },
+ "coreVersion": "17.9.10",
+ "status": 200
+}

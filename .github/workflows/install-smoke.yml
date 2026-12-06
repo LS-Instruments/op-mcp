@@ -13,10 +13,31 @@ name: Clean install
 #   3.15). Its install steps may fail without failing the job, so its check
 #   stays green; a failure shows as a warning and in the job summary.
 #
-# On pull requests, both also install the wheel built from the pull request.
+# On pull requests, both also install the wheel built from the pull request,
+# even when the steps that install from PyPI fail (#234).
+#
+# pinned also installs op-mcp as the Claude Code plugin does (#284):
+# `uvx --python <.python-version> --constraints plugins/op-mcp/constraints.txt
+# op-mcp`, with the pins on main, when they are for the newest release on
+# PyPI; and, on the release pull request, the pull request's wheel with the
+# pins it adds.
+# bundle and bundle-start build the Claude Desktop extension (#203; ADR 0007)
+# of the newest release on PyPI, as the Release workflow builds it, when the
+# plugin's pins on this branch are that release's (the bundle is pinned from
+# them), and start it on each runner as Claude Desktop does: `uv run
+# --directory <the unpacked bundle> src/op_mcp_bundle.py`, with no --python
+# (scripts/build_bundle.py --start). They check that it runs the Python of
+# its .python-version and op-mcp and every package at the version in its
+# uv.lock, once as is and once with a user's uv configuration that ignores
+# locked versions (`upgrade = true`): Desktop runs the user's own uv, which
+# reads it, and the bundle's constraints must hold anyway. A start that
+# re-locked uv.lock to other versions fails, checked against the lock as
+# shipped.
+#
 # Runs nightly (new dependency releases can break a published version), on
 # demand, and on pull requests that change the dependencies or the supported
-# Python. release-please's release pull requests always change pyproject.toml
+# Python; on other pull requests its jobs skip (changes.yml), so that "Clean
+# install result" can be a required check (#272). release-please's release pull requests always change pyproject.toml
 # and uv.lock, so they are covered (close and reopen one to start its checks,
 # see CONTRIBUTING.md, "Releasing").
 
@@ -25,12 +46,6 @@ on:
     - cron: "41 4 * * *"  # nightly, 04:41 UTC
   workflow_dispatch:
   pull_request:
-    paths:
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".python-version"
-      - "scripts/mcp_stdio_smoke.py"
-      - ".github/workflows/install-smoke.yml"
 
 permissions:
   contents: read
@@ -49,8 +64,31 @@ defaults:
     shell: bash
 
 jobs:
+  # Runs on every pull request, so that "Clean install result" can be a required check;
+  # the jobs below skip when nothing they are about changed (changes.yml).
+  changes:
+    name: Changes
+    uses: $/.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      patterns: |
+        ^pyproject\.toml$
+        ^uv\.lock$
+        ^\.python-version$
+        ^scripts/mcp_stdio_smoke\.py$
+        ^plugins/op-mcp/constraints\.txt$
+        ^bundle/
+        ^scripts/build_bundle\.py$
+        ^scripts/plugin_constraints\.py$
+        ^\.github/mcpb/
+        ^\.github/workflows/(install-smoke|changes)\.yml$
+
   install:
     name: ${{ matrix.os }} (${{ matrix.python }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -61,35 +99,46 @@ jobs:
     env:
       MODE: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
       # No python-version and no cache: like a first install.
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: false
+
+      # Separate from the PyPI lookup below: the steps that test the pull
+      # request's wheel need it even when PyPI fails.
+      - name: Which Python
+        id: python
+        run: |
+          pinned=$(tr -d '[:space:]' < .python-version)
+          if [ "$MODE" = pinned ]; then args="--python $pinned"; else args=""; fi
+          echo "Python: ${args:-the one uv picks}"
+          echo "args=$args" >> "$GITHUB_OUTPUT"
 
       - name: What to install
         id: what
         run: |
-          pinned=$(tr -d '[:space:]' < .python-version)
           latest=$(curl -fsSL https://pypi.org/pypi/op-mcp/json | jq -r .info.version)
-          if [ "$MODE" = pinned ]; then args="--python $pinned"; else args=""; fi
-          echo "Python: ${args:-the one uv picks}; op-mcp on PyPI: $latest"
-          {
-            echo "python-args=$args"
-            echo "latest=$latest"
-          } >> "$GITHUB_OUTPUT"
+          echo "op-mcp on PyPI: $latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
       # Outside the checkout, so no project file (.python-version, uv.lock)
       # influences uvx: the users' situation.
       - name: op-mcp from PyPI
         id: pypi
         # Step level, not job level: a job with continue-on-error still shows
-        # a failed check. uv-default is informational (see the top).
-        continue-on-error: ${{ matrix.python == 'uv-default' }}
+        # a failed check. uv-default is informational (see the top). So is
+        # this step on a pull request: what it installs is already published,
+        # and a pull request can't change it, so its failure mustn't block the
+        # pull request that fixes it ("Clean install result" is required,
+        # #272). The nightly run still fails on it.
+        continue-on-error: ${{ matrix.python == 'uv-default' || github.event_name == 'pull_request' }}
         working-directory: ${{ runner.temp }}
         env:
-          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          PYTHON_ARGS: ${{ steps.python.outputs.args }}
           VERSION: ${{ steps.what.outputs.latest }}
           SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
         run: |
@@ -102,20 +151,57 @@ jobs:
           python=$(grep "^python:" "$RUNNER_TEMP/pypi.log" | cut -d " " -f2)
           echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from PyPI on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
 
+      # The plugin's command (plugin.json), with the pins on this branch, when
+      # they are the newest release's: what a plugin install gets today.
+      # pinned only: the plugin always passes --python. Like the step above,
+      # a pull request can't change what it installs.
+      - name: op-mcp from PyPI, as the plugin installs it
+        if: matrix.python == 'pinned'
+        id: plugin
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHON_ARGS: ${{ steps.python.outputs.args }}
+          VERSION: ${{ steps.what.outputs.latest }}
+          CONSTRAINTS: ${{ github.workspace }}/plugins/op-mcp/constraints.txt
+          SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
+        run: |
+          stamp=$(tr -d '\r' < "$CONSTRAINTS" | sed -n 's/^# Dependencies pinned for op-mcp \(.*\), from uv\.lock:$/\1/p')
+          if [ "$stamp" != "$VERSION" ]; then
+            echo "The plugin's pins are for op-mcp ${stamp:-none}, not $VERSION, the newest on PyPI: skipped."
+            exit 0
+          fi
+          # shellcheck disable=SC2086  # PYTHON_ARGS is two words here
+          got=$(uvx --isolated $PYTHON_ARGS --constraints "$CONSTRAINTS" op-mcp --version | tr -d '\r')
+          echo "$got"
+          test "$got" = "op-mcp $VERSION"
+          # shellcheck disable=SC2086
+          uvx --isolated $PYTHON_ARGS --constraints "$CONSTRAINTS" --from op-mcp python "$SCRIPT" --expect-version "$VERSION" | tee "$RUNNER_TEMP/plugin.log"
+          python=$(grep "^python:" "$RUNNER_TEMP/plugin.log" | cut -d " " -f2)
+          echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from PyPI with the plugin's pins on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
+
+      # The pull request's own wheel is tested whatever happened to the PyPI
+      # steps above (#234): !cancelled() runs a step after a failed one too.
+      # The failure is still reported: a failed PyPI lookup fails the job, and
+      # "Report a failure" below warns about it, or about a failed install.
       - name: Build the wheel
-        if: github.event_name == 'pull_request'
+        if: >-
+          ${{ !cancelled() && github.event_name == 'pull_request'
+          && steps.python.outcome == 'success' }}
         id: wheel
         run: |
           uv build --wheel --out-dir "$RUNNER_TEMP/dist"
           echo "version=$(uv version --short)" >> "$GITHUB_OUTPUT"
 
       - name: op-mcp from this pull request's wheel
-        if: github.event_name == 'pull_request'
+        if: >-
+          !cancelled() && github.event_name == 'pull_request' &&
+          steps.python.outcome == 'success' && steps.wheel.outcome == 'success'
         id: pr
         continue-on-error: ${{ matrix.python == 'uv-default' }}
         working-directory: ${{ runner.temp }}
         env:
-          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          PYTHON_ARGS: ${{ steps.python.outputs.args }}
           VERSION: ${{ steps.wheel.outputs.version }}
           SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
         run: |
@@ -129,12 +215,193 @@ jobs:
           python=$(grep "^python:" "$RUNNER_TEMP/wheel.log" | cut -d " " -f2)
           echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from this pull request on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
 
+      # On the release pull request, the wheel with the pins it adds, as the
+      # plugin will install the release (#284). Before they are pinned the
+      # file names the last release and can't install this version: skipped
+      # then ("Lint and type check" and "Unit tests" fail on it instead).
+      - name: op-mcp from this pull request's wheel, as the plugin installs it
+        if: >-
+          !cancelled() && github.event_name == 'pull_request' && matrix.python == 'pinned' &&
+          startsWith(github.head_ref, 'release-please--') &&
+          steps.python.outcome == 'success' && steps.wheel.outcome == 'success'
+        id: pr-plugin
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHON_ARGS: ${{ steps.python.outputs.args }}
+          VERSION: ${{ steps.wheel.outputs.version }}
+          CONSTRAINTS: ${{ github.workspace }}/plugins/op-mcp/constraints.txt
+          SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
+        run: |
+          stamp=$(tr -d '\r' < "$CONSTRAINTS" | sed -n 's/^# Dependencies pinned for op-mcp \(.*\), from uv\.lock:$/\1/p')
+          if [ "$stamp" != "$VERSION" ]; then
+            echo "::notice::The plugin's dependencies aren't pinned for $VERSION yet (CONTRIBUTING.md, Releasing): skipped."
+            exit 0
+          fi
+          wheel=$(ls dist/*.whl)
+          # shellcheck disable=SC2086
+          got=$(uvx --isolated $PYTHON_ARGS --constraints "$CONSTRAINTS" --from "$wheel" op-mcp --version | tr -d '\r')
+          echo "$got"
+          test "$got" = "op-mcp $VERSION"
+          # shellcheck disable=SC2086
+          uvx --isolated $PYTHON_ARGS --constraints "$CONSTRAINTS" --from "$wheel" python "$SCRIPT" --expect-version "$VERSION" | tee "$RUNNER_TEMP/pr-plugin.log"
+          python=$(grep "^python:" "$RUNNER_TEMP/pr-plugin.log" | cut -d " " -f2)
+          echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from this pull request with its plugin pins on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
+
       # A failed step with continue-on-error has outcome 'failure' but
       # conclusion 'success', so failure() alone misses the uv-default ones.
       - name: Report a failure
-        if: failure() || steps.pypi.outcome == 'failure' || steps.pr.outcome == 'failure'
+        if: >-
+          failure() || steps.pypi.outcome == 'failure' || steps.pr.outcome == 'failure' ||
+          steps.plugin.outcome == 'failure'
+        env:
+          WHAT: ${{ steps.what.outcome }}
+          PYPI: ${{ steps.pypi.outcome }}
+          PLUGIN: ${{ steps.plugin.outcome }}
+          PR: ${{ steps.pr.outcome }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "- $RUNNER_OS, $MODE: **failed**, see the log" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$MODE" = uv-default ]; then
-            echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp without --python fails (informational; the README pins the Python)."
+          # A failed lookup installs nothing from PyPI: say so, rather than
+          # warn about an install that never ran.
+          if [ "$WHAT" = failure ]; then
+            echo "::warning title=The PyPI lookup failed::On $RUNNER_OS, the newest op-mcp version couldn't be read from PyPI (network or PyPI outage), so nothing was installed from PyPI."
           fi
+          if [ "$MODE" = uv-default ]; then
+            if [ "$PYPI" = failure ] || [ "$PR" = failure ]; then
+              echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp on uv's default Python (no --python) fails (informational; the README pins the Python)."
+            fi
+          elif [ "$PYPI" = failure ] && [ "$EVENT" = pull_request ]; then
+            echo "::warning title=The newest op-mcp on PyPI no longer installs::On $RUNNER_OS, the published op-mcp fails to install or start; only a new release fixes it (this pull request's wheel is checked separately)."
+          elif [ "$PLUGIN" = failure ] && [ "$EVENT" = pull_request ]; then
+            echo "::warning title=The plugin's install of the newest op-mcp fails::On $RUNNER_OS, op-mcp with the plugin's pins fails to install or start; only a new release fixes it."
+          fi
+
+  # The extension of the newest release, built as the Release workflow
+  # builds it: from PyPI, with this branch's bundle/ and pins. Skipped while
+  # the pins (or pyproject.toml) name another version: on a release pull
+  # request, the Release workflow's dry run builds the new version's bundle
+  # from its wheel instead.
+  bundle:
+    name: Bundle
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      built: ${{ steps.what.outputs.built }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # the release's tag, whose uv.lock the bundle's is checked against
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: What to build
+        id: what
+        run: |
+          latest=$(curl -fsSL https://pypi.org/pypi/op-mcp/json | jq -r .info.version)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)
+          stamp=$(tr -d '\r' < plugins/op-mcp/constraints.txt | sed -n 's/^# Dependencies pinned for op-mcp \(.*\), from uv\.lock:$/\1/p')
+          echo "op-mcp on PyPI: $latest; pyproject.toml: $version; the plugin's pins: ${stamp:-none}"
+          if [ "$version" != "$latest" ] || [ "$stamp" != "$latest" ]; then
+            echo "::notice::This branch isn't the newest release's ($latest): the bundle isn't built."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        if: steps.what.outputs.built == 'true'
+        with:
+          node-version: 26
+
+      # --ignore-scripts: the CLI and its dependencies need no install script.
+      - name: Install the pinned mcpb CLI
+        if: steps.what.outputs.built == 'true'
+        run: npm ci --prefix .github/mcpb --ignore-scripts --no-audit --no-fund
+
+      - name: Build, validate and pack the bundle
+        if: steps.what.outputs.built == 'true'
+        run: |
+          mcpb=.github/mcpb/node_modules/.bin/mcpb
+          out="$RUNNER_TEMP/bundle"
+          uv run --no-project python scripts/build_bundle.py --out "$out"
+          "$mcpb" validate "$out/manifest.json"
+          mkdir -p bundle-dist
+          "$mcpb" pack "$out" bundle-dist/op-mcp.mcpb
+          uv run --no-project python scripts/build_bundle.py \
+            --check-archive bundle-dist/op-mcp.mcpb --out "$out"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: steps.what.outputs.built == 'true'
+        with:
+          name: bundle
+          path: bundle-dist/op-mcp.mcpb
+          if-no-files-found: error
+          retention-days: 3
+
+  # The bundle started as Claude Desktop starts it, on each runner: the first
+  # start installs Python and the packages (no Python on the runner is used,
+  # UV_PYTHON_PREFERENCE above).
+  bundle-start:
+    name: Bundle on ${{ matrix.os }} (${{ matrix.uv }})
+    needs: bundle
+    if: needs.bundle.outputs.built == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        uv: [as-is, user-config]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: bundle
+          path: ${{ runner.temp }}/bundle-dist
+
+      # A user's uv.toml (UV_CONFIG_FILE stands in for it): ignore the
+      # versions in uv.lock. The bundle's constraint-dependencies must still
+      # install every package at its pinned version.
+      - name: A user's uv configuration
+        if: matrix.uv == 'user-config'
+        run: |
+          printf 'upgrade = true\n' > "$RUNNER_TEMP/uv.toml"
+          echo "UV_CONFIG_FILE=$RUNNER_TEMP/uv.toml" >> "$GITHUB_ENV"
+
+      - name: Start it as Claude Desktop does
+        env:
+          UV: ${{ matrix.uv }}
+        run: |
+          unpacked="$RUNNER_TEMP/unpacked"
+          uv run --no-project python -m zipfile -e "$RUNNER_TEMP/bundle-dist/op-mcp.mcpb" "$unpacked"
+          uv run --no-project python scripts/build_bundle.py --start "$unpacked" | tee "$RUNNER_TEMP/start.log"
+          python=$(grep "^python:" "$RUNNER_TEMP/start.log" | tail -n 1 | cut -d " " -f2)
+          echo "- $RUNNER_OS, $UV: the bundle started on Python $python with its pinned versions: ok" >> "$GITHUB_STEP_SUMMARY"
+
+  # The required check: fails if a job above failed or was cancelled; passes
+  # when they passed, or were skipped because nothing they are about changed.
+  result:
+    name: Clean install result
+    needs: [changes, install, bundle, bundle-start]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null

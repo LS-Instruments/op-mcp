@@ -25,17 +25,21 @@
    "types": {
     "href": "/api/v3/types"
    },
+   "user": {
+    "href": "/api/v3/users/4",
+    "title": "OpenProject Admin"
+   },
    "userPreferences": {
-    "href": "/api/v3/users/1/preferences"
+    "href": "/api/v3/users/4/preferences"
    },
    "workPackages": {
     "href": "/api/v3/work_packages"
    }
   },
   "_type": "Root",
-  "coreVersion": "17.9.8",
+  "coreVersion": "17.9.10",
   "instanceName": "OpenProject"
  },
- "coreVersion": "17.9.8",
+ "coreVersion": "17.9.10",
  "status": 200
 }

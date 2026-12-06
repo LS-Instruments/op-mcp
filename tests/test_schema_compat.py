@@ -1069,6 +1069,21 @@ def test_a_schema_correction_is_stale_once_released(repo, capsys):
     assert "t: name (#7): against the release, the check reports no made" in out
 
 
+def test_a_stale_schema_correction_fails_even_with_allow_breaking(repo, capsys):
+    _git(repo, "checkout", "-q", "main")
+    _snapshot(repo, t=obj(id=INT, name=NULLABLE_STR), u=None)
+    _corrections(repo, "name")
+    _commit(repo, "fix(t): name may be null on OpenProject 16")
+    _git(repo, "tag", "v2.0.1")
+    _git(repo, "checkout", "-q", "-b", "next")
+    _snapshot(repo, t=obj(name=NULLABLE_STR), u=None)
+    _commit(repo, "feat(t)!: drop id")
+    assert _run(repo, "--allow-breaking") == 1
+    out = capsys.readouterr().out
+    assert "allowed by --allow-breaking" in out
+    assert "Failed: 1 stale schema correction(s)" in out
+
+
 def test_a_released_schema_correction_doesnt_pass_a_later_widening(repo, capsys):
     _git(repo, "checkout", "-q", "main")
     _snapshot(repo, t=obj(id=INT, name=NULLABLE_STR), u=None)
@@ -1112,6 +1127,19 @@ def test_a_schema_correction_doesnt_pass_a_later_widening_before_the_release(
         "maxLength removed; type integer added"
     ) in out
     assert "this branch introduces 2" in out
+    assert "Failed: no commit" in out
+
+
+def test_a_schema_correction_with_a_narrowing_passes_nothing(repo, capsys):
+    narrowed = {"type": ["string", "null"], "maxLength": 5}
+    _snapshot(repo, t=obj(id=INT, name=narrowed), u=None)
+    _corrections(repo, "name")
+    _commit(repo, "fix(t): name may be null on OpenProject 16")
+    assert _run(repo) == 1
+    out = capsys.readouterr().out
+    assert "breaking      name: made nullable" in out
+    assert "that pass nothing (ADR 0003):" in out
+    assert "t: name (#7): the field also accepts less than in the release" in out
     assert "Failed: no commit" in out
 
 

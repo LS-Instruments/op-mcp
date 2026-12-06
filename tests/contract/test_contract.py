@@ -405,7 +405,7 @@ async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
                 assert f"{line} ({note})\n" in others, text
 
 
-async def test_get_role_shows_the_recorded_role(version, monkeypatch):
+async def test_get_role_shows_the_recorded_role(version, tool_text):
     """A recorded role prints its name and kind, and nothing else: OpenProject
     15-18 send no permissions for a role (#352)."""
     role = load(version, "role")
@@ -428,8 +428,7 @@ async def test_get_role_shows_the_recorded_role(version, monkeypatch):
         async def get_roles(self, filters=None):
             return normalize_collection(responses[filters])
 
-    monkeypatch.setattr(users, "get_client", lambda: _Client())
-    text = await users.get_role(role_id=role["body"]["id"])
+    text = await tool_text("get_role", _Client(), role_id=role["body"]["id"])
     assert text == (
         f"✅ **Role #{role['body']['id']}**\n\n"
         f"**Name**: {role['body']['name']}\n"

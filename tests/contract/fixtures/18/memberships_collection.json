@@ -1,0 +1,97 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "principal": {
+       "href": "/api/v3/users/6",
+       "title": "Contract Fixture"
+      },
+      "project": {
+       "href": null
+      },
+      "roles": [
+       {
+        "href": "/api/v3/roles/11",
+        "title": "Staff and projects manager"
+       }
+      ],
+      "schema": {
+       "href": "/api/v3/memberships/schema"
+      },
+      "self": {
+       "href": "/api/v3/memberships/6",
+       "title": "Contract Fixture"
+      }
+     },
+     "_type": "Membership",
+     "createdAt": "2026-12-06T09:41:39.493Z",
+     "id": 6,
+     "updatedAt": "2026-12-06T09:41:39.494Z"
+    },
+    {
+     "_links": {
+      "principal": {
+       "href": "/api/v3/users/6",
+       "title": "Contract Fixture"
+      },
+      "project": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-555a0cf2"
+      },
+      "roles": [
+       {
+        "href": "/api/v3/roles/4",
+        "title": "Reader"
+       },
+       {
+        "href": "/api/v3/roles/3",
+        "title": "Member"
+       }
+      ],
+      "schema": {
+       "href": "/api/v3/memberships/schema"
+      },
+      "self": {
+       "href": "/api/v3/memberships/4",
+       "title": "Contract Fixture"
+      },
+      "update": {
+       "href": "/api/v3/memberships/4/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/memberships/4",
+       "method": "patch"
+      }
+     },
+     "_type": "Membership",
+     "createdAt": "2026-12-06T09:41:39.320Z",
+     "id": 4,
+     "updatedAt": "2026-12-06T09:41:39.395Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=100",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D&offset=1&pageSize=100"
+   }
+  },
+  "_type": "Collection",
+  "count": 2,
+  "offset": 1,
+  "pageSize": 100,
+  "total": 2
+ },
+ "coreVersion": "18.0.1",
+ "status": 200
+}

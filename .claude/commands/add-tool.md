@@ -76,7 +76,8 @@ per pull request.
        names, notice codes) are `str` with the known values in the
        description, never `enum`; `Literal` only for sets that can't grow;
      - dates are `date`, timestamps `datetime` named `*_at`, durations
-       `float` hours named `*_hours`, formattable text its raw Markdown;
+       `float` hours named `*_hours` (except as ADR 0005 allows),
+       formattable text its raw Markdown;
      - data that depends on the OpenProject version is nullable, with "null
        before OpenProject X" in its description;
      - custom fields are `custom_fields: list[...]` of `{key, name, value}`,

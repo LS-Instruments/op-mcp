@@ -175,7 +175,7 @@ breaking change). Read the sections that apply to the change.
      where OpenProject 15–18 guarantee it; vocabularies are `str` with the
      known values in the description, never `enum` (`Literal` only for sets
      that can't grow); `date`, `datetime` named `*_at`, `float` hours named
-     `*_hours`; version-dependent fields nullable with "null before
+     `*_hours` (except as ADR 0005 allows); version-dependent fields nullable with "null before
      OpenProject X"; `custom_fields` as a list, never dynamic keys; no
      recursion, `dict` or `Any`; every field described; lists are
      `{items, page, notices}` with the shared `Page` and `Notice`. Flag a

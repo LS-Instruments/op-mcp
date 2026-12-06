@@ -1,0 +1,164 @@
+{
+ "body": {
+  "_embedded": {
+   "parent": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-555a0cf2"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T09:41:10.609Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 3,
+    "identifier": "contract-555a0cf2",
+    "name": "contract-555a0cf2",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T09:42:11.686Z"
+   }
+  },
+  "_links": {
+   "ancestors": [
+    {
+     "href": "/api/v3/projects/3",
+     "title": "contract-555a0cf2"
+    }
+   ],
+   "categories": {
+    "href": "/api/v3/workspaces/5/categories"
+   },
+   "createWorkPackage": {
+    "href": "/api/v3/workspaces/5/work_packages/form",
+    "method": "post"
+   },
+   "createWorkPackageImmediately": {
+    "href": "/api/v3/workspaces/5/work_packages",
+    "method": "post"
+   },
+   "delete": {
+    "href": "/api/v3/projects/5",
+    "method": "delete"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
+   },
+   "parent": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-555a0cf2"
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%225%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/workspaces/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/5",
+    "title": "contract-sub-e6542fcb"
+   },
+   "status": {
+    "href": null
+   },
+   "storages": [],
+   "types": {
+    "href": "/api/v3/workspaces/5/types"
+   },
+   "update": {
+    "href": "/api/v3/projects/5/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/projects/5",
+    "method": "patch"
+   },
+   "versions": {
+    "href": "/api/v3/workspaces/5/versions"
+   },
+   "workPackages": {
+    "href": "/api/v3/workspaces/5/work_packages"
+   }
+  },
+  "_type": "Project",
+  "active": true,
+  "createdAt": "2026-12-06T09:42:11.656Z",
+  "description": {
+   "format": "markdown",
+   "html": "<p class=\"op-uc-p\">Contract <strong>project</strong></p>\n<p class=\"op-uc-p\">Second paragraph</p>",
+   "raw": "Contract **project**\n\nSecond paragraph"
+  },
+  "favorited": false,
+  "id": 5,
+  "identifier": "contract-sub-e6542fcb",
+  "name": "contract-sub-e6542fcb",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "updatedAt": "2026-12-06T09:42:11.686Z"
+ },
+ "coreVersion": "18.0.1",
+ "status": 201
+}

@@ -42,7 +42,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "",
-    "createdAt": "2026-12-01T21:13:32.841Z",
+    "createdAt": "2026-12-06T09:39:52.061Z",
     "firstName": "",
     "id": 1,
     "identityUrl": null,
@@ -51,7 +51,7 @@
     "login": "",
     "name": "System",
     "status": "active",
-    "updatedAt": "2026-12-01T21:13:32.841Z"
+    "updatedAt": "2026-12-06T09:39:52.061Z"
    },
    "costsByType": {
     "_embedded": {
@@ -114,7 +114,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-6a594c0a"
+      "title": "contract-1b8c7e03"
      },
      "status": {
       "href": null
@@ -140,22 +140,22 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-01T21:14:14.795Z",
+    "createdAt": "2026-12-06T09:40:29.784Z",
     "description": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
     "id": 3,
-    "identifier": "contract-6a594c0a",
-    "name": "contract-6a594c0a",
+    "identifier": "contract-1b8c7e03",
+    "name": "contract-1b8c7e03",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-01T21:14:14.898Z"
+    "updatedAt": "2026-12-06T09:40:29.860Z"
    },
    "relations": {
     "_embedded": {
@@ -197,13 +197,13 @@
     },
     "_type": "Type",
     "color": "#1A67A3",
-    "createdAt": "2026-12-01T21:13:33.518Z",
+    "createdAt": "2026-12-06T09:39:52.595Z",
     "id": 1,
     "isDefault": true,
     "isMilestone": false,
     "name": "Task",
     "position": 1,
-    "updatedAt": "2026-12-01T21:13:33.518Z"
+    "updatedAt": "2026-12-06T09:39:52.595Z"
    }
   },
   "_links": {
@@ -215,7 +215,7 @@
     "method": "post"
    },
    "addChild": {
-    "href": "/api/v3/projects/contract-6a594c0a/work_packages",
+    "href": "/api/v3/projects/contract-1b8c7e03/work_packages",
     "method": "post",
     "title": "Add child of Contract fixture"
    },
@@ -289,7 +289,7 @@
    },
    "customActions": [],
    "customFields": {
-    "href": "/projects/contract-6a594c0a/settings/custom_fields",
+    "href": "/projects/contract-1b8c7e03/settings/custom_fields",
     "title": "Custom fields",
     "type": "text/html"
    },
@@ -354,7 +354,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-6a594c0a"
+    "title": "contract-1b8c7e03"
    },
    "relations": {
     "href": "/api/v3/work_packages/37/relations"
@@ -411,7 +411,7 @@
    }
   },
   "_type": "WorkPackage",
-  "createdAt": "2026-12-01T21:14:15.285Z",
+  "createdAt": "2026-12-06T09:40:30.124Z",
   "derivedDueDate": null,
   "derivedEstimatedTime": null,
   "derivedPercentageDone": null,
@@ -436,7 +436,7 @@
   "spentTime": "PT0S",
   "startDate": null,
   "subject": "Contract fixture",
-  "updatedAt": "2026-12-01T21:14:15.360Z"
+  "updatedAt": "2026-12-06T09:40:30.181Z"
  },
  "coreVersion": "15.5.1",
  "status": 200

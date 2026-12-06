@@ -25,6 +25,20 @@ VERSION_EMBEDDED = {
 }
 
 
+# A version as OpenProject answers a create with no description and no
+# dates: it always sends the status, the description (empty) and the defining
+# project.
+HOTFIX = {
+    "id": 183,
+    "name": "Hotfix",
+    "status": "open",
+    "description": {"format": "plain", "raw": "", "html": ""},
+    "startDate": None,
+    "endDate": None,
+    "_links": {"definingProject": {"href": "/api/v3/projects/98", "title": "CS Tasks"}},
+}
+
+
 class FakeClient:
     def __init__(self, response=None, error=None):
         self.response = response
@@ -112,7 +126,7 @@ async def test_create_version_all_fields(tool_text):
 
 
 async def test_create_version_minimal(tool_text):
-    fake = FakeClient(response={"id": 183, "name": "Hotfix", "status": "open"})
+    fake = FakeClient(response=HOTFIX)
 
     text = await tool_text("create_version", fake, project_id=98, name="Hotfix")
 
@@ -235,12 +249,14 @@ async def test_gateway_create_version_minimal_payload(client, http):
 
 async def test_create_version_tool_sends_due_date_as_end_date(client, http, tool_text):
     """The due date reaches OpenProject as endDate instead of being dropped (#88)."""
-    http.post(f"{API}/versions", payload={"id": 1, "name": "V"}, status=201)
+    created = {"id": 1, "name": "V", "status": "open", "endDate": "2026-12-31"}
+    http.post(f"{API}/versions", payload=created, status=201)
 
     text = await tool_text(
         "create_version", client, project_id=98, name="V", due_date="2026-12-31"
     )
 
     assert text.startswith("✅")
+    assert "**End Date**: 2026-12-31\n" in text
     ((_, _, kwargs),) = _calls(http)
     assert kwargs["json"].get("endDate") == "2026-12-31"

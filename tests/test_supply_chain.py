@@ -64,13 +64,33 @@ def _dependabot() -> dict[str, dict]:
     return {update["package-ecosystem"]: update for update in config["updates"]}
 
 
+def _dependabot_entries() -> list[dict]:
+    config = yaml.safe_load(
+        (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    )
+    return config["updates"]
+
+
+def test_dependabot_has_one_entry_per_ecosystem():
+    """_dependabot() keys the entries by ecosystem: a second entry would hide
+    the first from the tests here. More directories go in `directories`."""
+    ecosystems = [update["package-ecosystem"] for update in _dependabot_entries()]
+    assert len(ecosystems) == len(set(ecosystems))
+
+
 def test_dependabot_updates_every_pinned_ecosystem():
-    """uv.lock, the base images, the actions, the Claude Code that validates
-    the plugin (.github/plugin-validator) and the pre-commit hooks."""
+    """uv.lock, the base images, the actions, the npm packages CI runs (the
+    Claude Code that validates the plugin, .github/plugin-validator, and the
+    MCP conformance suite, .github/conformance) and the pre-commit hooks."""
     updates = _dependabot()
     assert set(updates) == {"uv", "docker", "github-actions", "npm", "pre-commit"}
-    assert updates["npm"]["directory"] == "/.github/plugin-validator"
-    assert (ROOT / ".github" / "plugin-validator" / "package-lock.json").is_file()
+    npm = updates["npm"]
+    assert "directory" not in npm
+    assert npm["directories"] == ["/.github/plugin-validator", "/.github/conformance"]
+    lockfiles = {path.parent for path in (ROOT / ".github").glob("*/package-lock.json")}
+    assert lockfiles == {
+        ROOT / directory.lstrip("/") for directory in npm["directories"]
+    }
 
 
 def test_dependabot_refreshes_the_lock_inside_the_ranges():

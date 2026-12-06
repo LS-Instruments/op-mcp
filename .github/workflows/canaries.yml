@@ -14,6 +14,9 @@ name: Canaries
 #   newer than every revision the MCP SDK in uv.lock serves;
 # - OpenProject releases: a major newer than the integration matrix, or a
 #   release of a major in it newer than the version the matrix runs.
+# - the MCP conformance suite: a release newer than the pin in
+#   .github/conformance/package.json that Dependabot doesn't propose (a
+#   prerelease on another line than the pin's, #276).
 #
 # Each finding opens an issue ("Canary: ..."), or comments on the open one,
 # when what it reports changes (scripts/canaries.py, report). A release past
@@ -224,9 +227,43 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "findings=$(jq -cs . "$RUNNER_TEMP/findings.jsonl")" >> "$GITHUB_OUTPUT"
 
+  conformance:
+    name: MCP conformance suite releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      findings: ${{ steps.releases.outputs.findings }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: Releases newer than the pin that Dependabot doesn't propose
+        id: releases
+        env:
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          curl --fail --silent --show-error --location --max-time 60 --retry 3 \
+            https://registry.npmjs.org/@modelcontextprotocol%2fconformance \
+            > "$RUNNER_TEMP/registry.json"
+          uv run --no-project scripts/canaries.py conformance \
+            < "$RUNNER_TEMP/registry.json" > "$RUNNER_TEMP/findings.jsonl"
+          {
+            echo "### MCP conformance suite"
+            echo
+            echo "npm dist-tags: $(jq -c '."dist-tags"' "$RUNNER_TEMP/registry.json")"
+            echo
+            jq -r '"- " + .title + " (" + .state + ")"' "$RUNNER_TEMP/findings.jsonl"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "findings=$(jq -cs . "$RUNNER_TEMP/findings.jsonl")" >> "$GITHUB_OUTPUT"
+
   report:
     name: Open or update the issues
-    needs: [caps, spec, openproject]
+    needs: [caps, spec, openproject, conformance]
     # Also when a canary failed: the others' findings still count.
     if: >-
       always() && github.event_name != 'pull_request' &&
@@ -251,8 +288,9 @@ jobs:
           CAPS: ${{ needs.caps.outputs.findings }}
           SPEC: ${{ needs.spec.outputs.findings }}
           OPENPROJECT: ${{ needs.openproject.outputs.findings }}
+          CONFORMANCE: ${{ needs.conformance.outputs.findings }}
         run: |
-          for findings in "${CAPS:-[]}" "${SPEC:-[]}" "${OPENPROJECT:-[]}"; do
+          for findings in "${CAPS:-[]}" "${SPEC:-[]}" "${OPENPROJECT:-[]}" "${CONFORMANCE:-[]}"; do
             jq -c '.[]' <<<"$findings"
           done \
             | uv run --no-project scripts/canaries.py report

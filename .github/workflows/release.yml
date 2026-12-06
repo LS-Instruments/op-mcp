@@ -559,6 +559,8 @@ jobs:
       (needs.plan.outputs.publish != 'true' && needs.pypi.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      uv: ${{ steps.uv.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
@@ -570,6 +572,12 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: false
+
+      # The uv that locks the bundle, before any of the CLI's code runs:
+      # bundle-verify locks it again with the same one.
+      - name: The uv that locks the bundle
+        id: uv
+        run: echo "version=$(uv --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
 
       # Node 26 (ADR 0001, section 2). zizmor's cache-poisoning finding is
       # wrong here: setup-node v4 caches only when `cache:` is set, and it
@@ -648,13 +656,91 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # The bundle checked again where no code of the mcpb CLI's packages ran:
+  # built anew from the tag, uv.lock included, with the uv the bundle job
+  # used, and compared with the archive byte for byte, with the same manifest
+  # checks. Code from those packages could change both the archive and the
+  # tree the bundle job compares it with; it can't change this build. No
+  # Node, no npm, no signing token. A new file on PyPI for a pinned version
+  # between the two builds makes the locks differ: a false failure, never a
+  # false pass.
+  bundle-verify:
+    name: Check the bundle against a build of its own
+    needs: [plan, build, bundle]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # From the job that ran the CLI: only a version number gets through.
+      - name: The uv the bundle was locked with
+        id: uv
+        env:
+          UV_VERSION: ${{ needs.bundle.outputs.uv }}
+        run: |
+          if [[ ! "$UV_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The bundle job's uv version '$UV_VERSION' is not X.Y.Z."
+            exit 1
+          fi
+          echo "version=$UV_VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.tag }}
+          fetch-depth: 0  # the tags: a released version's pins are checked against its tag's uv.lock
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+          version: ${{ steps.uv.outputs.version }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: bundle
+          path: bundle-dist/
+
+      # A run that publishes builds a tagged version: op-mcp from PyPI, which
+      # the bundle job already found there.
+      - name: Build the bundle again
+        run: |
+          out="$RUNNER_TEMP/bundle"
+          for attempt in 1 2 3; do
+            if uv run --locked python scripts/build_bundle.py --out "$out"; then
+              exit 0
+            fi
+            echo "Attempt $attempt failed; trying again in 30 seconds."
+            sleep 30
+          done
+          exit 1
+
+      - name: The archive is this build
+        run: |
+          uv run --locked python scripts/build_bundle.py \
+            --check-archive bundle-dist/op-mcp.mcpb --out "$RUNNER_TEMP/bundle"
+
+      # The same step as the bundle job's (tests/test_release_candidates.py).
+      - name: The bundle is this version's
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)rc([1-9][0-9]*)$ ]]; then
+            semver="${BASH_REMATCH[1]}-rc.${BASH_REMATCH[2]}"
+          else
+            semver="$VERSION"
+          fi
+          unzip -p bundle-dist/op-mcp.mcpb manifest.json > "$RUNNER_TEMP/manifest.json"
+          jq -e --arg version "$semver" \
+            '.version == $version and .name == "op-mcp" and (.user_config.openproject_url | has("default") | not)' \
+            "$RUNNER_TEMP/manifest.json"
+
   # A GitHub artifact attestation of op-mcp.mcpb (ADR 0007, Q5: the bundle
   # is unsigned, since mcpb's signing doesn't work end to end), verifiable
   # with `gh attestation verify` (README). In a job of its own, so that the
-  # job that runs the mcpb CLI never holds the signing token.
+  # job that runs the mcpb CLI never holds the signing token, and only once
+  # bundle-verify has checked the archive against a build of its own.
   bundle-attest:
     name: Attest the bundle
-    needs: [plan, bundle]
+    needs: [plan, bundle, bundle-verify]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -805,6 +891,7 @@ jobs:
       - pypi
       - ghcr
       - bundle
+      - bundle-verify
       - bundle-attest
       - make-public
     if: always()

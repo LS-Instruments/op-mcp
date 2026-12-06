@@ -415,6 +415,48 @@ def test_the_bundle_is_attested_by_a_job_that_doesnt_run_the_cli():
     assert WORKFLOW["permissions"] == {"contents": "read"}
 
 
+def test_the_bundle_is_checked_again_where_the_cli_never_ran():
+    """bundle-verify builds the bundle anew from the tag, with the uv the
+    bundle job locked it with, and compares the archive with it before
+    bundle-attest signs it: no Node, no npm, no token of its own."""
+    verify = JOBS["bundle-verify"]
+    assert verify["if"] == "needs.plan.outputs.publish == 'true'"
+    assert "bundle" in verify["needs"]
+    assert "permissions" not in verify  # the workflow's: contents: read
+    steps = verify["steps"]
+    assert not any(
+        "mcpb/node_modules" in step.get("run", "")
+        or "npm" in step.get("run", "")
+        or step.get("uses", "").startswith("actions/setup-node@")
+        for step in steps
+    )
+    (setup_uv,) = [s for s in steps if s.get("uses", "").startswith("astral-sh/")]
+    assert setup_uv["with"]["version"] == "${{ steps.uv.outputs.version }}"
+    assert JOBS["bundle"]["outputs"]["uv"] == "${{ steps.uv.outputs.version }}"
+    (checkout,) = [
+        s for s in steps if s.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert checkout["with"]["ref"] == "${{ needs.plan.outputs.tag }}"
+    rebuild = _step("bundle-verify", "Build the bundle again")["run"]
+    assert "scripts/build_bundle.py --out" in rebuild and "--find-links" not in rebuild
+    assert (
+        "--check-archive" in _step("bundle-verify", "The archive is this build")["run"]
+    )
+    name = "The bundle is this version's"
+    assert _step("bundle-verify", name) == _step("bundle", name)
+    assert "bundle-verify" in JOBS["bundle-attest"]["needs"]
+
+
+@pytest.mark.parametrize("version", ["0.11.24", "1.0.0"])
+def test_the_verify_job_takes_only_a_uv_version(version, tmp_path):
+    name = "The uv the bundle was locked with"
+    ran = _run("bundle-verify", name, tmp_path, UV_VERSION=version)
+    assert ran.status == 0 and ran.outputs == {"version": version}
+    for wrong in ("", "latest", "0.11.24; curl example.test", "0.11"):
+        ran = _run("bundle-verify", name, tmp_path, UV_VERSION=wrong)
+        assert ran.status != 0 and ran.outputs == {}, wrong
+
+
 def test_the_bundle_is_attached_under_one_name():
     step = _step(
         "make-public", "Attach the wheel, the sdist, the skill zip and the bundle"

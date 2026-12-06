@@ -850,7 +850,8 @@ on their own.
    attestation; the amd64 image is checked again right before the push, from
    the same build), builds the Claude Desktop extension once the version is
    on PyPI (`scripts/build_bundle.py`, packed by the pinned mcpb CLI in
-   `.github/mcpb/`, checked, started once and attested), attaches the wheel,
+   `.github/mcpb/`, checked, started once, checked again against a build of
+   its own in a job where the CLI never ran, and attested), attaches the wheel,
    the sdist, the skill zip (`openproject-project-management.zip`, for
    claude.ai) and the extension (`op-mcp.mcpb`, the same name for every
    release) to the release, fast-forwards the `release` branch to the tag,

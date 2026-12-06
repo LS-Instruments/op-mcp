@@ -277,11 +277,13 @@ always match. Users get them from the `release` branch, which moves only to
 the tags of final releases.
 
 - *Breaking:* renaming the plugin, its marketplace, its MCP server
-  (`openproject`, part of every tool's name: `mcp__plugin_op-mcp_openproject__…`)
-  or its settings (`openproject_url`, `openproject_api_key`); making a new
-  setting required.
-- *Not breaking:* the skill's text, like a tool description; new optional
-  settings; a newer server, which arrives with the plugin's version.
+  (`openproject`, part of every tool's name: `mcp__plugin_op-mcp_openproject__…`),
+  its settings (`openproject_url`, `openproject_api_key`) or the skill
+  (`openproject-project-management`, which organisations' overlay skills
+  name: [skill overlays](skill-overlays.md)); making a new setting required.
+- *Not breaking:* the skill's text and how it is organised, like a tool
+  description; new optional settings; a newer server, which arrives with the
+  plugin's version.
 
 ## Dependencies
 

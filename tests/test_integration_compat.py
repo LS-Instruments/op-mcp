@@ -87,6 +87,42 @@ async def test_list_time_entries_filtered_by_work_package(openproject_target, op
         await op_tool("delete_work_package", work_package_id=wp)
 
 
+async def test_list_time_entries_names_work_package_user_and_activity(
+    openproject_target, op_tool
+):
+    """#354: the lines come from the entry's links, as the list embeds nothing."""
+    subject = "[compat] time entry lines"
+    wp = await _new_wp(op_tool, openproject_target, subject)
+    try:
+        activities = await _allowed_activities(wp)
+        if not activities:
+            pytest.skip("no time-entry activities in this project")
+        created = await op_tool(
+            "create_time_entry",
+            work_package_id=wp,
+            hours=0.5,
+            spent_on="2026-09-02",
+            activity_id=activities[0],
+        )
+        # A single time entry embeds its user and activity, with their names.
+        entry = await get_client()._request("GET", f"/time_entries/{_id(created)}")
+        user = entry["_embedded"]["user"]
+        activity = entry["_embedded"]["activity"]
+        assert activity["id"] == activities[0]
+
+        listed = await op_tool("list_time_entries", work_package_id=wp)
+        assert (
+            f"**Time Entry #{entry['id']}**\n"
+            "  Hours: 0.5\n"
+            "  Date: 2026-09-02\n"
+            f"  Work Package: #{wp} {subject}\n"
+            f"  User: {user['name']} (ID: {user['id']})\n"
+            f"  Activity: {activity['name']} (ID: {activity['id']})\n"
+        ) in listed, listed
+    finally:
+        await op_tool("delete_work_package", work_package_id=wp)
+
+
 async def test_time_entry_activity_is_stored(openproject_target, op_tool):
     """The activity sent on create and update is the one OpenProject stores."""
     wp = await _new_wp(op_tool, openproject_target, "[compat] time entry activity")

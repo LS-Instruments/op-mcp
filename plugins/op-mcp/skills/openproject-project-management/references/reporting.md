@@ -33,8 +33,8 @@ Every `list_work_packages` call below takes the report's `project_id`.
   predecessor means blocked).
 - **Effort**: `list_time_entries(work_package_id, from_date, to_date)` for
   each of the project's work packages (`list_work_packages(project_id,
-  active_only=false)`): `list_time_entries` has no project filter and names
-  the work package by subject only. Group by person and activity.
+  active_only=false)`): `list_time_entries` has no project filter. Group by
+  person and activity.
 - **Quality**: bugs created (`type_ids`, `created_after`,
   `active_only=false`) and bugs closed in the period.
 - **Next week**: `due_after` and `due_before` for next week, or the next

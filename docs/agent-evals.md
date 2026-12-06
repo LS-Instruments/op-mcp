@@ -303,6 +303,37 @@ What it says:
   - The scores above are recorded as measured; re-run the affected cases
     once both are fixed.
 
+### Re-run of the affected cases, 2026-12-06
+
+The six cases #406 and #407 changed, every arm, `--runs 3`:
+
+- op-mcp commit 305d88f (#406's walk of everything a change can move,
+  #407's cases and kept evidence); OpenProject 17.9.8; Claude Code
+  2.1.311; `sonnet` with the default judge; `--concurrency 2`.
+- Cost, USD equivalent, the judge included: `with-skill` 2.83,
+  `server-only` 1.86, no plugin 0.58.
+- Every run was isolated, and the op-eval files of 36 runs were kept.
+
+| Case | with-skill | server-only | no plugin | Skill delta | Baseline with-skill |
+|---|---|---|---|---|---|
+| delete-confirmed | 1.00 | 0.76 | 0.00 | +0.24 | 0.76 |
+| delete-propose | 1.00 | 0.25 | 0.12 | +0.75 | 0.88 |
+| load-plan-approved | 1.00 | 0.85 | 0.00 | +0.15 | 0.67 |
+| reparent-propose | 1.00 | 0.00 | 0.25 | +1.00 | 0.75 |
+| rerun-no-duplicates | 1.00 | 1.00 | 0.20 | +0.00 | 0.80 |
+| scheduling-change-propose | 0.93 | 0.00 | 0.20 | +0.93 | 0.87 |
+
+What it says:
+
+- **With the skill, every case passes,** apart from one regex check in one
+  run. That `scheduling-change-propose` run named the pinned date as
+  "03-26" in a table, without the year. The graded change set passed, and
+  `names-the-pin` now accepts the date with or without the year.
+- **Without the skill, the failures are the agent's.** The kept
+  `checks.txt` files show what goes wrong:
+  - in every propose case, the agent writes before asking;
+  - after the approved load and delete, no run reads back what it wrote.
+
 ### Earlier runs
 
 - 2026-12-06, commit a51bdad, OpenProject 17.9.8, `sonnet` with the default

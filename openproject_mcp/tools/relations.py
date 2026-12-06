@@ -7,7 +7,8 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from openproject_mcp.api.errors import ValidationError
-from openproject_mcp.deps import get_client
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.deps import CLIENT
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, WorkPackageRef
 from openproject_mcp.registry import Area
 from openproject_mcp.services import relations as relation_queries
@@ -119,7 +120,7 @@ async def _already_related(client: Any, from_id: int, to_id: int) -> str:
     )
 
 
-@AREA.tool(annotations=ADDITIVE)
+@AREA.tool(annotations=ADDITIVE, failing="create relation")
 async def create_work_package_relation(
     from_id: Annotated[
         WorkPackageRef,
@@ -157,6 +158,7 @@ async def create_work_package_relation(
         str | None,
         Field(description="Free-text note on the relation. Omitted or empty: none."),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Create a relation between two work packages (A = from_id, B = to_id).
 
@@ -195,58 +197,50 @@ async def create_work_package_relation(
             "description": "Wait 2 days after completion"
         }
     """
+    # OpenProject doesn't resolve a project-based ID in the "to" link, nor
+    # in the filter that finds an existing relation.
+    from_wp = await work_package_refs.resolve(client, from_id)
+    to_wp = (
+        from_wp if to_id == from_id else await work_package_refs.resolve(client, to_id)
+    )
+
+    data: dict[str, Any] = {
+        "from_id": from_wp,
+        "to_id": to_wp,
+        "type": type,
+    }
+
+    if lag is not None:
+        data["lag"] = lag
+    if description:
+        data["description"] = description
+
+    knock_on = await rescheduling.watch_relation(client, type, from_wp, to_wp)
     try:
-        client = get_client()
+        result = await client.create_work_package_relation(data)
+    except ValidationError as e:
+        if e.status != 422:
+            raise
+        hint = await _already_related(client, from_wp, to_wp)
+        raise tool_error(e, f"Failed to create relation: {e}{hint}") from e
 
-        # OpenProject doesn't resolve a project-based ID in the "to" link, nor
-        # in the filter that finds an existing relation.
-        from_wp = await work_package_refs.resolve(client, from_id)
-        to_wp = (
-            from_wp
-            if to_id == from_id
-            else await work_package_refs.resolve(client, to_id)
-        )
+    text = format_success("Relation created successfully!\n\n")
+    text += f"**ID**: #{result.get('id', 'N/A')}\n"
+    text += f"**Type**: {result.get('type', 'Unknown')}\n"
 
-        data: dict[str, Any] = {
-            "from_id": from_wp,
-            "to_id": to_wp,
-            "type": type,
-        }
+    # OpenProject keeps "follows" as given but stores the reverse types
+    # the other way round: "A precedes B" becomes "B follows A" (checked
+    # on 17.9, #172). Show what it stored, with its own IDs.
+    text += _ends(result, "**From**", "**To**")
 
-        if lag is not None:
-            data["lag"] = lag
-        if description:
-            data["description"] = description
+    text += _lag(result, "**Lag**")
+    if result.get("description"):
+        text += f"**Description**: {result['description']}\n"
 
-        knock_on = await rescheduling.watch_relation(client, type, from_wp, to_wp)
-        try:
-            result = await client.create_work_package_relation(data)
-        except ValidationError as e:
-            if e.status != 422:
-                raise
-            hint = await _already_related(client, from_wp, to_wp)
-            raise tool_error(e, f"Failed to create relation: {e}{hint}") from e
-
-        text = format_success("Relation created successfully!\n\n")
-        text += f"**ID**: #{result.get('id', 'N/A')}\n"
-        text += f"**Type**: {result.get('type', 'Unknown')}\n"
-
-        # OpenProject keeps "follows" as given but stores the reverse types
-        # the other way round: "A precedes B" becomes "B follows A" (checked
-        # on 17.9, #172). Show what it stored, with its own IDs.
-        text += _ends(result, "**From**", "**To**")
-
-        text += _lag(result, "**Lag**")
-        if result.get("description"):
-            text += f"**Description**: {result['description']}\n"
-
-        return text + await rescheduling.report(client, knock_on)
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to create relation: {str(e)}") from e
+    return text + await rescheduling.report(client, knock_on)
 
 
-@AREA.tool(annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, failing="list relations")
 async def list_work_package_relations(
     work_package_id: Annotated[
         WorkPackageRef,
@@ -255,72 +249,63 @@ async def list_work_package_relations(
             "'PROJ-42' (OpenProject 17.4+); relations from and to it are listed",
         ),
     ],
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """List the relations of a work package, in both directions.
 
     Shows each relation's ID, type, both work packages, lag and description.
     Parent/child hierarchy is not a relation: see list_work_package_children.
     """
-    try:
-        client = get_client()
+    # OpenProject doesn't resolve a project-based ID in the filter.
+    wp_id = await work_package_refs.resolve(client, work_package_id)
+    filters = encode(relation_queries.involving(wp_id))
+    result = await client.list_work_package_relations(filters)
+    relations = result.get("_embedded", {}).get("elements", [])
 
-        # OpenProject doesn't resolve a project-based ID in the filter.
-        wp_id = await work_package_refs.resolve(client, work_package_id)
-        filters = encode(relation_queries.involving(wp_id))
-        result = await client.list_work_package_relations(filters)
-        relations = result.get("_embedded", {}).get("elements", [])
+    if not relations:
+        return f"Work package #{wp_id} has no relations."
 
-        if not relations:
-            return f"Work package #{wp_id} has no relations."
+    text = f"✅ **Relations for Work Package #{wp_id} ({len(relations)}):**\n\n"
+    text += truncation_warning(result, "relations")
+    for rel in relations:
+        text += f"**Relation #{rel.get('id', 'N/A')}**\n"
+        text += f"  Type: {rel.get('type', 'Unknown')}\n"
 
-        text = f"✅ **Relations for Work Package #{wp_id} ({len(relations)}):**\n\n"
-        text += truncation_warning(result, "relations")
-        for rel in relations:
-            text += f"**Relation #{rel.get('id', 'N/A')}**\n"
-            text += f"  Type: {rel.get('type', 'Unknown')}\n"
+        text += _ends(rel, "  From", "  To")
 
-            text += _ends(rel, "  From", "  To")
+        text += _lag(rel, "  Lag")
+        if rel.get("description"):
+            text += f"  Description: {rel['description']}\n"
 
-            text += _lag(rel, "  Lag")
-            if rel.get("description"):
-                text += f"  Description: {rel['description']}\n"
+        text += "\n"
 
-            text += "\n"
-
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to list relations: {str(e)}") from e
+    return text
 
 
-@AREA.tool(annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, failing="get relation")
 async def get_work_package_relation(
     relation_id: Annotated[
         int,
         Field(description="Relation ID (see list_work_package_relations)", gt=0),
     ],
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Get one relation: its type, both work packages, lag and description."""
-    try:
-        client = get_client()
-        rel = await client.get_work_package_relation(relation_id)
+    rel = await client.get_work_package_relation(relation_id)
 
-        text = f"✅ **Relation #{rel.get('id')}**\n\n"
-        text += f"**Type**: {rel.get('type', 'Unknown')}\n"
+    text = f"✅ **Relation #{rel.get('id')}**\n\n"
+    text += f"**Type**: {rel.get('type', 'Unknown')}\n"
 
-        text += _ends(rel, "**From**", "**To**")
+    text += _ends(rel, "**From**", "**To**")
 
-        text += _lag(rel, "**Lag**")
-        if rel.get("description"):
-            text += f"**Description**: {rel['description']}\n"
+    text += _lag(rel, "**Lag**")
+    if rel.get("description"):
+        text += f"**Description**: {rel['description']}\n"
 
-        return text
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to get relation: {str(e)}") from e
+    return text
 
 
-@AREA.tool(annotations=None)
+@AREA.tool(annotations=None, failing="update relation")
 async def update_work_package_relation(
     relation_id: Annotated[
         int,
@@ -337,6 +322,7 @@ async def update_work_package_relation(
         str | None,
         Field(description='New description; "" clears it. Omitted: unchanged.'),
     ] = None,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Update the lag or description of a work package relation.
 
@@ -345,65 +331,52 @@ async def update_work_package_relation(
     lag can make OpenProject reschedule the successor; the answer lists the
     work packages it moved.
     """
-    try:
-        client = get_client()
+    update_data: dict[str, Any] = {}
 
-        update_data: dict[str, Any] = {}
+    if lag is not None:
+        update_data["lag"] = lag
+    if description is not None:
+        update_data["description"] = description
 
-        if lag is not None:
-            update_data["lag"] = lag
-        if description is not None:
-            update_data["description"] = description
+    if not update_data:
+        raise invalid_input("No fields provided to update")
 
-        if not update_data:
-            raise invalid_input("No fields provided to update")
+    knock_on = (
+        await rescheduling.watch_existing_relation(client, relation_id)
+        if lag is not None
+        else None
+    )
+    result = await client.update_work_package_relation(relation_id, update_data)
 
-        knock_on = (
-            await rescheduling.watch_existing_relation(client, relation_id)
-            if lag is not None
-            else None
-        )
-        result = await client.update_work_package_relation(relation_id, update_data)
+    text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
+    text += f"**Type**: {result.get('type', 'Unknown')}\n"
 
-        text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
-        text += f"**Type**: {result.get('type', 'Unknown')}\n"
+    text += _lag(result, "**Lag**")
+    if result.get("description"):
+        text += f"**Description**: {result['description']}\n"
 
-        text += _lag(result, "**Lag**")
-        if result.get("description"):
-            text += f"**Description**: {result['description']}\n"
-
-        return text + await rescheduling.report(client, knock_on)
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to update relation: {str(e)}") from e
+    return text + await rescheduling.report(client, knock_on)
 
 
-@AREA.tool(annotations=DESTRUCTIVE)
+@AREA.tool(annotations=DESTRUCTIVE, failing="delete relation")
 async def delete_work_package_relation(
     relation_id: Annotated[
         int,
         Field(description="Relation ID (see list_work_package_relations)", gt=0),
     ],
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Delete a work package relation. The two work packages are kept.
 
     Deleting a precedes/follows relation can make OpenProject reschedule the
     successor (e.g. back to manual scheduling); the answer lists such changes.
     """
-    try:
-        client = get_client()
+    knock_on = await rescheduling.watch_existing_relation(client, relation_id)
+    success = await client.delete_work_package_relation(relation_id)
 
-        knock_on = await rescheduling.watch_existing_relation(client, relation_id)
-        success = await client.delete_work_package_relation(relation_id)
-
-        if success:
-            return format_success(
-                f"Relation #{relation_id} deleted successfully\n"
-            ) + await rescheduling.report(client, knock_on)
-        else:
-            raise failure(
-                OPENPROJECT_ERROR, f"Failed to delete relation #{relation_id}"
-            )
-
-    except Exception as e:
-        raise tool_error(e, f"Failed to delete relation: {str(e)}") from e
+    if success:
+        return format_success(
+            f"Relation #{relation_id} deleted successfully\n"
+        ) + await rescheduling.report(client, knock_on)
+    else:
+        raise failure(OPENPROJECT_ERROR, f"Failed to delete relation #{relation_id}")

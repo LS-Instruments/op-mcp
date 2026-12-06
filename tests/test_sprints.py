@@ -103,7 +103,7 @@ def test_norm_status(label, expected):
         (_sprint(1, "S", "active"), "active"),
         (_sprint(1, "S", "in_planning"), "in_planning"),
         (_sprint(1, "S", "completed"), "completed"),
-        # The title follows the API user's language; the URN doesn't (#351).
+        # The title is translated; the URN isn't (#351).
         (_sprint(1, "S", "in_planning", _GERMAN["in_planning"]), "in_planning"),
         (_sprint(1, "S", "active", _GERMAN["active"]), "active"),
         (_sprint(1, "S", "completed", _GERMAN["completed"]), "completed"),
@@ -146,6 +146,18 @@ def test_format_sprint_in_german():
 def test_format_sprint_without_project_or_dates():
     assert (
         _format_sprint({"id": 3, "name": "Bare"})
+        == "❓ **Bare** (ID: 3)\n  Status: unknown\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "links",
+    [None, {"definingWorkspace": None}, {"status": None, "definingWorkspace": None}],
+)
+def test_format_sprint_with_null_links(links):
+    """_format_sprint accepts every input _sprint_status does."""
+    assert (
+        _format_sprint({"id": 3, "name": "Bare", "_links": links})
         == "❓ **Bare** (ID: 3)\n  Status: unknown\n"
     )
 

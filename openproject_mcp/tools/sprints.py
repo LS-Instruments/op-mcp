@@ -49,8 +49,9 @@ def _status_arg(value: Any) -> Any:
 
 
 # OpenProject 17.3+ links a sprint's status as this URN followed by its value
-# (in_planning, active or completed). The link's title is translated into the
-# API user's language, so the status is read from the href.
+# (in_planning, active or completed). The link's title is translated (into the
+# API user's language, else the request's Accept-Language, else the instance's
+# default language), so the status is read from the href.
 _STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
 
 
@@ -75,7 +76,9 @@ def _format_sprint(sprint: dict[str, Any]) -> str:
     icon = _STATUS_ICONS.get(status, "❓")
     start = sprint.get("startDate", "—")
     finish = sprint.get("finishDate", "—")
-    project = sprint.get("_links", {}).get("definingWorkspace", {}).get("title", "")
+    project = ((sprint.get("_links") or {}).get("definingWorkspace") or {}).get(
+        "title", ""
+    )
 
     text = f"{icon} **{name}** (ID: {sid})\n"
     text += f"  Status: {status}\n"

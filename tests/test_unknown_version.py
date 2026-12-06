@@ -18,11 +18,14 @@ from openproject_mcp.tools import connection, sprints
 
 # Values a server could send that name no version op-mcp can read. The git
 # hash starts with a letter but holds digits, which the old parser read as
-# version 1.2.3; "18.x" and "18" have no minor version to gate features on. A
-# part longer than int() reads (4300 digits) made the old parser raise
-# ValueError.
+# version 1.2.3; "16.x", "17", "18.x" and "18" have no minor version to gate
+# features on (the old parser read "16.x" and "17" as below 17.3, and the gates
+# refused from the version instead of asking the spec). A part longer than
+# int() reads (4300 digits) made the old parser raise ValueError.
 UNREADABLE = [
     "dev",
+    "16.x",
+    "17",
     "18.x",
     "18",
     "a1b2c3d4e",
@@ -241,4 +244,6 @@ async def test_a_refused_project_based_id_is_explained_as_for_a_hidden_version(
 
 @pytest.mark.parametrize("version", UNREADABLE)
 async def test_the_workspace_scope_ignores_the_version(version):
+    """Not a #359 guard: project_scope never reads the version, and this checks
+    it stays that way."""
     assert await compat.project_scope(_Server(version)) == "projects"

@@ -615,6 +615,51 @@ def test_the_sample_checks_find_what_the_text_leaves_out():
     }
 
 
+class _QuietList(ResultModel):
+    """A probe list whose text says nothing about an empty page."""
+
+    items: list[_Probe] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+
+
+@render.register
+def _(result: _QuietList) -> str:
+    if not result.items:
+        return "Nothing found."
+    text = "".join(f"- {item.name} (ID: {item.id})\n" for item in result.items)
+    return (
+        truncation_warning(result.page, "probes")
+        + text
+        + pagination_footer(result.page, "probes", say_complete=True)
+        + notices_block(result.notices)
+    )
+
+
+def test_an_empty_page_past_the_end_must_give_the_total():
+    """A renderer that says "nothing found" for any empty page tells a client
+    that reads only the text that the list is empty, while the page gives
+    its total (#395)."""
+    probe = _Probe(
+        id=7301, name="Seven", owner_id=7302, kind="alpha", self_href="/p/7301"
+    )
+    quiet = _QuietList(
+        items=[probe],
+        page=Page(
+            offset=0,
+            count=1,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    )
+    findings = Findings()
+    list_piece_findings(findings, [_QuietList], [quiet], {_QuietList: ["list_quiet"]})
+    assert findings.keys() == {("list_quiet", "past the end", NOT_IN_TEXT)}
+
+
 class _Short(ResultModel):
     """A result whose text shortens its name."""
 

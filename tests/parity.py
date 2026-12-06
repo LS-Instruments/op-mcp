@@ -673,11 +673,12 @@ def list_piece_findings(
     """(v): every list model's renderer prints the shared pieces. Its first
     sample with items is rendered with a notice, with a page cut as
     ``page_of_fetch_all`` cuts it, as a page past the first with a next
-    page, so the footer must give both offsets, and as a first page that
-    holds the whole list, which the footer must say (#368: ``say_complete``,
-    "complete list"); the text must hold what ``notices_block``,
-    ``truncation_warning`` and ``pagination_footer`` write for them (apart
-    from the list's noun)."""
+    page, so the footer must give both offsets, as a first page that holds
+    the whole list, which the footer must say (#368: ``say_complete``,
+    "complete list"), and as an empty page past the end, which must still
+    give the total ("past the end"); the text must hold what
+    ``notices_block``, ``truncation_warning`` and ``pagination_footer``
+    write for them (apart from the list's noun)."""
     samples = list(samples)
     for model in models:
         if not is_list(model):
@@ -713,6 +714,14 @@ def list_piece_findings(
             next_offset=None,
             truncated=False,
         )
+        past = Page(
+            offset=count + 40,
+            count=0,
+            total=count,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        )
         cases: list[tuple[str, dict[str, Any], list[str]]] = [
             (
                 "notices[].message",
@@ -733,6 +742,11 @@ def list_piece_findings(
                 "complete list",
                 {"page": complete, "notices": []},
                 _parts(pagination_footer(complete, _NOUN, say_complete=True)),
+            ),
+            (
+                "past the end",
+                {"items": [], "page": past, "notices": []},
+                _parts(pagination_footer(past, _NOUN)),
             ),
         ]
         for where, update, parts in cases:

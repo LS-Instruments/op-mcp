@@ -862,14 +862,14 @@ async def test_an_answer_that_cant_be_read_says_the_write_happened(
     ],
 )
 async def test_an_answer_that_cant_be_read_keeps_the_mapping_error_as_cause(
-    monkeypatch, name, arguments, answer, cause
+    name, arguments, answer, cause
 ):
     """The traceback shows where the answer failed to map: the OpError's
     cause is the mapping error, not the OpError itself."""
-    monkeypatch.setattr(news_module, "get_client", lambda: _Answering(answer))
+    tool = getattr(news_module, name)
 
     with pytest.raises(OpError) as raised:
-        await getattr(news_module, name)(**arguments)
+        await tool(**arguments, client=_Answering(answer))
 
     assert raised.value.__cause__ is not raised.value
     assert isinstance(raised.value.__cause__, cause)

@@ -14,7 +14,6 @@ from pydantic import BaseModel
 
 import openproject_mcp.server as server
 from openproject_mcp.tools import news as news_module
-from openproject_mcp.tools import time_entries as te
 
 
 async def _tools():
@@ -75,9 +74,8 @@ async def test_flat_arguments_work_over_mcp(mcp_session, monkeypatch):
             return {"id": 9, "title": data["title"]}
 
     fake = _Client()
-    monkeypatch.setattr(te, "get_client", lambda: fake)
     monkeypatch.setattr(news_module, "get_client", lambda: fake)
-    async with mcp_session() as client:
+    async with mcp_session(fake) as client:
         entry = await client.call_tool(
             "create_time_entry",
             {

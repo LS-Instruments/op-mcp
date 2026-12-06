@@ -41,10 +41,6 @@ import pytest
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.relations import (
-    create_work_package_relation,
-    update_work_package_relation,
-)
 from openproject_mcp.tools.work_packages import (
     create_work_package,
     delete_work_package,
@@ -286,11 +282,11 @@ async def test_status_id_on_create_allowed_and_refused(openproject_target, as_me
 
 
 @integration
-async def test_precedes_is_stored_as_follows_the_other_way_round(new_wp):
+async def test_precedes_is_stored_as_follows_the_other_way_round(op_tool, new_wp):
     a = await new_wp("precedes a")
     b = await new_wp("precedes b")
 
-    await create_work_package_relation(from_id=a, to_id=b, type="precedes")
+    await op_tool("create_work_package_relation", from_id=a, to_id=b, type="precedes")
 
     stored = await _only_relation(a, b)
     # "a precedes b" is stored as "b follows a".
@@ -302,21 +298,23 @@ async def test_precedes_is_stored_as_follows_the_other_way_round(new_wp):
 
 
 @integration
-async def test_lag_on_create_and_update(openproject_target, new_wp):
+async def test_lag_on_create_and_update(op_tool, openproject_target, new_wp):
     a = await new_wp("lag predecessor")
     await _set_dates(a, PRED_START, PRED_DUE)
     b = await new_wp("lag successor")  # no dates: scheduled from a
 
-    await create_work_package_relation(from_id=b, to_id=a, type="follows", lag=2)
+    await op_tool(
+        "create_work_package_relation", from_id=b, to_id=a, type="follows", lag=2
+    )
     relation = await _only_relation(a, b)
     assert relation["lag"] == 2, relation
     start_lag_2 = (await _read(b)).get("startDate")
 
-    await update_work_package_relation(relation_id=relation["id"], lag=5)
+    await op_tool("update_work_package_relation", relation_id=relation["id"], lag=5)
     assert (await get_client().get_work_package_relation(relation["id"]))["lag"] == 5
     start_lag_5 = (await _read(b)).get("startDate")
 
-    await update_work_package_relation(relation_id=relation["id"], lag=0)
+    await op_tool("update_work_package_relation", relation_id=relation["id"], lag=0)
     stored = await get_client().get_work_package_relation(relation["id"])
     assert stored.get("lag") in (0, None), stored  # 0 removes the lag
 
@@ -332,7 +330,7 @@ async def test_lag_on_create_and_update(openproject_target, new_wp):
 
 @integration
 async def test_dateless_work_package_switches_to_automatic_with_predecessor(
-    openproject_target, new_wp
+    op_tool, openproject_target, new_wp
 ):
     a = await new_wp("predecessor")
     await _set_dates(a, PRED_START, PRED_DUE)
@@ -340,7 +338,7 @@ async def test_dateless_work_package_switches_to_automatic_with_predecessor(
     before = await _read(b)
     assert (before.get("startDate"), before.get("dueDate")) == (None, None)
 
-    await create_work_package_relation(from_id=b, to_id=a, type="follows")
+    await op_tool("create_work_package_relation", from_id=b, to_id=a, type="follows")
     after = await _read(b)
 
     # Whatever else differs, a successor never starts before its predecessor
@@ -360,7 +358,7 @@ async def test_dateless_work_package_switches_to_automatic_with_predecessor(
 
 @integration
 async def test_manual_dated_work_package_switches_to_automatic_with_predecessor(
-    openproject_target, new_wp
+    op_tool, openproject_target, new_wp
 ):
     """The server instructions (#183): a new predecessor switches even a
     dated, manually scheduled successor to automatic and moves it."""
@@ -373,7 +371,7 @@ async def test_manual_dated_work_package_switches_to_automatic_with_predecessor(
     before = await _read(b)
     assert before.get("scheduleManually") is True, before.get("scheduleManually")
 
-    await create_work_package_relation(from_id=b, to_id=a, type="follows")
+    await op_tool("create_work_package_relation", from_id=b, to_id=a, type="follows")
     after = await _read(b)
 
     # Automatic, moved after Friday. _set_dates ignores non-working days, so B

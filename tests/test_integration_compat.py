@@ -18,17 +18,7 @@ from openproject_mcp.server import get_client
 from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
 from openproject_mcp.tools.connection import check_permissions
 from openproject_mcp.tools.connection import test_connection as connection_tool
-from openproject_mcp.tools.relations import (
-    create_work_package_relation,
-    list_work_package_relations,
-)
 from openproject_mcp.tools.sprints import list_sprints
-from openproject_mcp.tools.time_entries import (
-    create_time_entry,
-    list_time_entries,
-    list_time_entry_activities,
-    update_time_entry,
-)
 from openproject_mcp.tools.work_packages import create_work_package, delete_work_package
 
 pytestmark = pytest.mark.integration
@@ -75,13 +65,14 @@ async def _activity_of(time_entry_id):
     return int(href.rstrip("/").rsplit("/", 1)[-1]) if href else None
 
 
-async def test_list_time_entries_filtered_by_work_package(openproject_target):
+async def test_list_time_entries_filtered_by_work_package(op_tool, openproject_target):
     wp = await _new_wp(openproject_target, "[compat] time entries filter")
     try:
         activities = await _allowed_activities(wp)
         if not activities:
             pytest.skip("no time-entry activities in this project")
-        created = await create_time_entry(
+        created = await op_tool(
+            "create_time_entry",
             work_package_id=wp,
             hours=1.5,
             spent_on="2026-09-01",
@@ -89,14 +80,14 @@ async def test_list_time_entries_filtered_by_work_package(openproject_target):
         )
         assert "created successfully" in created.lower(), created
 
-        listed = await list_time_entries(work_package_id=wp)
+        listed = await op_tool("list_time_entries", work_package_id=wp)
         assert "❌" not in listed, listed
         assert f"#{_id(created)}" in listed, listed
     finally:
         await delete_work_package(wp)
 
 
-async def test_time_entry_activity_is_stored(openproject_target):
+async def test_time_entry_activity_is_stored(op_tool, openproject_target):
     """The activity sent on create and update is the one OpenProject stores."""
     wp = await _new_wp(openproject_target, "[compat] time entry activity")
     try:
@@ -108,52 +99,62 @@ async def test_time_entry_activity_is_stored(openproject_target):
             activities[-2],
         )  # avoid the default (usually first)
 
-        created = await create_time_entry(
-            work_package_id=wp, hours=1, spent_on="2026-09-01", activity_id=first
+        created = await op_tool(
+            "create_time_entry",
+            work_package_id=wp,
+            hours=1,
+            spent_on="2026-09-01",
+            activity_id=first,
         )
         assert "created successfully" in created.lower(), created
         entry_id = _id(created)
         assert await _activity_of(entry_id) == first
 
-        updated = await update_time_entry(time_entry_id=entry_id, activity_id=second)
+        updated = await op_tool(
+            "update_time_entry", time_entry_id=entry_id, activity_id=second
+        )
         assert "❌" not in updated, updated
         assert await _activity_of(entry_id) == second
     finally:
         await delete_work_package(wp)
 
 
-async def test_list_time_entry_activities_reports_real_activities(openproject_target):
+async def test_list_time_entry_activities_reports_real_activities(
+    op_tool, openproject_target
+):
     """Issue #22: the tool must list the instance's activities, not invented IDs."""
     wp = await _new_wp(openproject_target, "[compat] activities")
     try:
         allowed = await _allowed_activities(wp)
-        listed = await list_time_entry_activities(work_package_id=wp)
+        listed = await op_tool("list_time_entry_activities", work_package_id=wp)
         assert "❌" not in listed, listed
         for activity_id in allowed:
             assert f"(ID: {activity_id})" in listed, listed
 
-        in_project = await list_time_entry_activities(
-            project_id=openproject_target.project_id
+        in_project = await op_tool(
+            "list_time_entry_activities", project_id=openproject_target.project_id
         )
         assert "Common Time Entry Activities" not in in_project, in_project
 
         # Without a work package or project there is no real list to show:
         # the tool says what to pass instead of inventing one.
         with pytest.raises(ToolError, match=r"^Invalid input: ") as no_context:
-            await list_time_entry_activities()
+            await op_tool("list_time_entry_activities")
         assert "Common Time Entry Activities" not in str(no_context.value)
     finally:
         await delete_work_package(wp)
 
 
-async def test_list_relations_of_work_package(openproject_target):
+async def test_list_relations_of_work_package(op_tool, openproject_target):
     a = await _new_wp(openproject_target, "[compat] relation a")
     b = await _new_wp(openproject_target, "[compat] relation b")
     try:
-        created = await create_work_package_relation(from_id=b, to_id=a, type="follows")
+        created = await op_tool(
+            "create_work_package_relation", from_id=b, to_id=a, type="follows"
+        )
         assert "❌" not in created, created
 
-        listed = await list_work_package_relations(work_package_id=a)
+        listed = await op_tool("list_work_package_relations", work_package_id=a)
         assert "❌" not in listed, listed
         assert "(1)" in listed, listed  # exactly one relation reported
     finally:

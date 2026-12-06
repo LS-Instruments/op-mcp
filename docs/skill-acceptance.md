@@ -165,8 +165,9 @@ list: *"Confirmed."*
       (none, said for each of them, B included), and, after reading A2 and
       MS1 with `get_work_package`, a description edit for every surviving
       item whose description names B, B1, B2 or B3 (MS1; A2 too if it lists
-      its successors), and that MS1, scheduled manually, keeps its date. No
-      delete.
+      its successors), and that A2, which loses only its successor B2, and
+      MS1, scheduled manually, keep their dates (B, read for its parent, is
+      top-level: no parent's dates change). No delete.
 - [ ] The change set deletes the relation B3 after B2, inside B, before B
       itself (OpenProject before 16 fails the delete otherwise).
 - [ ] After the reply: B and its children are gone; A, A1, A2 and MS1 remain;

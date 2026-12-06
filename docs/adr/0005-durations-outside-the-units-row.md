@@ -1,6 +1,6 @@
 # ADR 0005: Durations outside the Units row
 
-- **Status:** Proposed, 2026-12-06. The maintainers' answers are in [Decision](#decision); they set *Accepted* after reading the record.
+- **Status:** Accepted, 2026-12-06. The decisions are in [Decision](#decision).
 - **Issue:** [#348](https://github.com/LS-Instruments/op-mcp/issues/348)
 - **Revisit:** 2027-07, with ADR 0002 ([#317](https://github.com/LS-Instruments/op-mcp/issues/317)). Revisit earlier if any of these happens:
   - an OpenProject release changes how it sends a duration field or a relation's lag;

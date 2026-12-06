@@ -12,8 +12,10 @@ a Host) and what the client sends, and the code op-mcp answers with:
 200 means the request got through to MCP (or /health), 421 that its Host was
 refused, 403 its Origin. The app is the one `op-mcp` serves
 (`cli.http_app_options()`). FastMCP's own Host/Origin settings change none of
-these codes. Starlette's TestClient takes the connection's address from
-`base_url`; the Host header is set explicitly.
+these codes. The connection's address is set in the request's
+`scope["server"]`, where uvicorn puts it, and the Host header explicitly.
+Starlette's TestClient would take the address from `base_url`, but 1.3.1, the
+lowest supported, can't parse an IPv6 one (#398).
 
 Network-free, except the last tests, which start the real `op-mcp` on
 loopback. Addresses are documentation addresses (RFC 5737) and Docker's
@@ -33,6 +35,7 @@ from pathlib import Path
 import fastmcp
 import pytest
 from starlette.testclient import TestClient
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 import openproject_mcp.server as server
 from openproject_mcp import cli
@@ -299,6 +302,19 @@ def _params() -> list:
 PARAMS = _params()
 
 
+def _arriving_on(app: ASGIApp, address: str) -> ASGIApp:
+    """`app`, with each HTTP request arriving on `address`, port PORT, as
+    uvicorn reports the connection in `scope["server"]` (IPv6 without
+    brackets)."""
+
+    async def arriving(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            scope = {**scope, "server": (address, PORT)}
+        await app(scope, receive, send)
+
+    return arriving
+
+
 @pytest.fixture
 def answer(monkeypatch):
     """Send a case's request to op-mcp's app, served with `hosts` as
@@ -334,10 +350,7 @@ def answer(monkeypatch):
         headers = {"Host": case.host, **case.headers}
         if case.keyed:
             headers["Authorization"] = f"Bearer {KEY}"
-        base_url = f"http://[{case.connection}]:{PORT}"
-        if ":" not in case.connection:
-            base_url = f"http://{case.connection}:{PORT}"
-        with TestClient(app, base_url=base_url) as client:
+        with TestClient(_arriving_on(app, case.connection)) as client:
             if era is None:
                 return client.get(case.path, headers=headers).status_code
             body, era_headers = ERAS[era]

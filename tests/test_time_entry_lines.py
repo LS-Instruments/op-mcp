@@ -10,7 +10,6 @@ its href. The contract tests run the tool on the recorded collections.
 import pytest
 
 from openproject_mcp.mapping import UNDISCLOSED
-from openproject_mcp.tools import time_entries
 
 WORK_PACKAGE = {"href": "/api/v3/work_packages/37", "title": "Align optics"}
 USER = {"href": "/api/v3/users/5", "title": "Ada Lovelace"}
@@ -29,10 +28,8 @@ def _entry(**links):
     return {"id": 9, "hours": "PT1H", "spentOn": "2026-11-03", "_links": links}
 
 
-async def _listed(monkeypatch, entry) -> str:
-    client = _Client([entry])
-    monkeypatch.setattr(time_entries, "get_client", lambda: client)
-    return await time_entries.list_time_entries()
+async def _listed(tool_text, entry) -> str:
+    return await tool_text("list_time_entries", _Client([entry]))
 
 
 def _lines(text: str) -> list[str]:
@@ -53,20 +50,20 @@ def _lines(text: str) -> list[str]:
     ],
     ids=["15", "16", "17.5-18"],
 )
-async def test_the_lines_come_from_the_links(monkeypatch, links):
+async def test_the_lines_come_from_the_links(tool_text, links):
     entry = _entry(**links, user=USER, activity=ACTIVITY)
-    assert _lines(await _listed(monkeypatch, entry)) == [
+    assert _lines(await _listed(tool_text, entry)) == [
         "  Work Package: #37 Align optics",
         "  User: Ada Lovelace (ID: 5)",
         "  Activity: Development (ID: 2)",
     ]
 
 
-async def test_the_entity_stands_in_for_a_missing_work_package_link(monkeypatch):
+async def test_the_entity_stands_in_for_a_missing_work_package_link(tool_text):
     # The workPackage link is deprecated on 16+: should it go, the entity
     # names the work package.
     entry = _entry(entity={**WORK_PACKAGE, "displayId": "37"})
-    assert _lines(await _listed(monkeypatch, entry)) == [
+    assert _lines(await _listed(tool_text, entry)) == [
         "  Work Package: #37 Align optics"
     ]
 
@@ -98,46 +95,46 @@ async def test_the_entity_stands_in_for_a_missing_work_package_link(monkeypatch)
         "title-only",
     ],
 )
-async def test_no_work_package_line_without_a_work_package(monkeypatch, links):
-    text = await _listed(monkeypatch, _entry(**links))
+async def test_no_work_package_line_without_a_work_package(tool_text, links):
+    text = await _listed(tool_text, _entry(**links))
     assert "Work Package:" not in text
     assert _lines(text) == []
 
 
-async def test_no_line_for_a_missing_or_null_user_or_activity(monkeypatch):
+async def test_no_line_for_a_missing_or_null_user_or_activity(tool_text):
     # The activity is optional: OpenProject sends a null href without one.
     entry = _entry(workPackage=WORK_PACKAGE, activity={"href": None})
-    assert _lines(await _listed(monkeypatch, entry)) == [
+    assert _lines(await _listed(tool_text, entry)) == [
         "  Work Package: #37 Align optics"
     ]
 
 
-async def test_an_undisclosed_work_package(monkeypatch):
+async def test_an_undisclosed_work_package(tool_text):
     # 17.6+: a work package the API key can't see is the undisclosed URN, whose
     # title explains that and is not the subject (earlier versions send its
     # href and subject).
     undisclosed = {"href": UNDISCLOSED, "title": "Undisclosed - not visible"}
     entry = _entry(entity=undisclosed, workPackage=undisclosed, user=USER)
-    assert _lines(await _listed(monkeypatch, entry)) == [
+    assert _lines(await _listed(tool_text, entry)) == [
         "  Work Package: one you can't see (undisclosed)",
         "  User: Ada Lovelace (ID: 5)",
     ]
 
 
-async def test_links_without_titles(monkeypatch):
+async def test_links_without_titles(tool_text):
     entry = _entry(
         workPackage={"href": "/api/v3/work_packages/37"},
         user={"href": "/api/v3/users/5"},
         activity={"href": "/api/v3/time_entries/activities/2", "title": ""},
     )
-    assert _lines(await _listed(monkeypatch, entry)) == [
+    assert _lines(await _listed(tool_text, entry)) == [
         "  Work Package: #37",
         "  User: Unknown (ID: 5)",
         "  Activity: Unknown (ID: 2)",
     ]
 
 
-async def test_the_work_package_is_read_from_the_path_segment(monkeypatch):
+async def test_the_work_package_is_read_from_the_path_segment(tool_text):
     # An instance served under a path: the ID is the href's last segment, and
     # only the segment before it says what the entity is.
     entry = _entry(
@@ -147,26 +144,26 @@ async def test_the_work_package_is_read_from_the_path_segment(monkeypatch):
         },
         user={"href": "/op/api/v3/users/5", "title": "Ada Lovelace"},
     )
-    assert _lines(await _listed(monkeypatch, entry)) == ["  User: Ada Lovelace (ID: 5)"]
+    assert _lines(await _listed(tool_text, entry)) == ["  User: Ada Lovelace (ID: 5)"]
 
 
-async def test_an_entity_work_package_under_an_instance_path(monkeypatch):
+async def test_an_entity_work_package_under_an_instance_path(tool_text):
     # The href's prefix doesn't matter: only the segment before the ID does.
     entry = _entry(
         entity={"href": "/op/api/v3/work_packages/37", "title": "Align optics"}
     )
-    assert _lines(await _listed(monkeypatch, entry)) == [
+    assert _lines(await _listed(tool_text, entry)) == [
         "  Work Package: #37 Align optics"
     ]
 
 
-async def test_a_link_whose_href_gives_no_id(monkeypatch):
+async def test_a_link_whose_href_gives_no_id(tool_text):
     # Only the undisclosed URN means one the API key can't see: any other href
     # that doesn't end in an ID gives the name alone, or no line without one.
     entry = _entry(
         workPackage={"href": "/api/v3/work_packages/PROJ-42", "title": "Align optics"},
         user={"href": "/api/v3/users/me"},
     )
-    text = await _listed(monkeypatch, entry)
+    text = await _listed(tool_text, entry)
     assert "undisclosed" not in text
     assert _lines(text) == ["  Work Package: Align optics"]

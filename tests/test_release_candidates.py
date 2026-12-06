@@ -576,6 +576,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)  # CI's own
     root = tmp_path / "repo"
     root.mkdir()
     _copy(root)
@@ -865,27 +866,70 @@ def test_the_dry_run_counts_main_as_it_is_now(repo: Path):
         _check_final(_published(f"v{RC}"))
 
 
+def _no_candidate(repo: Path) -> None:
+    _git(repo, "tag", "-d", f"v{RC}")
+    _final(repo)
+
+
+def _unpublished_candidate(repo: Path) -> None:
+    _final(repo)
+    _candidate(repo, "2.0.0rc2")
+    _git(repo, "switch", "-q", "main")
+
+
+def _candidate_from_a_later_commit(repo: Path) -> None:
+    _git(repo, "switch", "-q", "main")
+    _git(repo, "tag", "-d", f"v{RC}")
+    older = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, "docs: later on main", "later.txt")
+    _publish_main(repo)
+    _candidate(repo, RC)
+    _git(repo, "switch", "-q", "--detach", older)
+
+
 @pytest.mark.parametrize(
     ("setup", "warning"),
     [
         (lambda repo: _final(repo, "fix: late"), "new release candidate"),
-        (lambda repo: (_final(repo), _candidate(repo, "2.0.0rc2")), "v2.0.0rc2"),
+        (_no_candidate, "has no release candidate"),
+        (_unpublished_candidate, "v2.0.0rc2"),
+        (_candidate_from_a_later_commit, "not in the history"),
     ],
-    ids=["releasable-change", "unpublished-candidate"],
+    ids=["releasable-change", "no-candidate", "unpublished-candidate", "later-base"],
 )
 def test_publishing_a_final_only_warns_about_its_candidate(
-    repo: Path, setup, warning: str, capsys
+    repo: Path, setup, warning: str, capsys, monkeypatch, tmp_path: Path
 ):
     """When the release pull request was merged on a stale check, its tag
     exists and no candidate can follow it: refusing would lose the version."""
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     _candidate(repo, RC)
     setup(repo)
-    _git(repo, "switch", "-q", "main")
     capsys.readouterr()  # set_version's output
     _check_final(_published(f"v{RC}", final=True), publish=True)
     captured = capsys.readouterr()
     assert captured.out.startswith("::warning::Published anyway")
     assert warning in captured.err
+    assert summary.read_text().startswith("> [!WARNING]\n> Published anyway")
+    assert warning in summary.read_text()
+
+
+@pytest.mark.parametrize(
+    "error", ["gh: Server Error (HTTP 502)", "gh: Forbidden (HTTP 403)"]
+)
+def test_publishing_a_final_fails_closed_on_the_release_lookup(
+    repo: Path, error: str, capsys
+):
+    """A lookup that failed decides nothing: it refuses, not warns, and a
+    re-run of the failed jobs can pass."""
+    _candidate(repo, RC)
+    _final(repo)
+    capsys.readouterr()
+    with pytest.raises(release_checks.Refused, match="Could not read") as refused:
+        _check_final(FakeGitHub(error=error), publish=True)
+    assert not isinstance(refused.value, release_checks.NotCovered)
+    assert "::warning::" not in capsys.readouterr().out
 
 
 def test_a_dry_run_of_a_released_version_checks_nothing(repo: Path):

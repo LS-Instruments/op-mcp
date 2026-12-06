@@ -771,7 +771,9 @@ on their own.
    `main` as they are then. Never merge while a newer candidate is tagged but
    not published. Once the release is merged, its tag exists for good and no
    candidate can follow it, so the run that publishes it only warns about a
-   missing candidate or a change since it, and publishes.
+   missing candidate or a change since it, and publishes. A failure to read
+   the tags or releases still fails that run, since it decides nothing: re-run
+   its failed jobs (step 6).
 6. **If a check or a publish job fails**, the release stays a draft and
    nothing is public that shouldn't be. Fix the cause, then either re-run the
    failed jobs, or run the Release workflow on the tag (Actions → Release →

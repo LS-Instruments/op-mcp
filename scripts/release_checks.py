@@ -38,9 +38,12 @@ The last two points are the release pull request's: its dry run (a final
 version not released yet) refuses them, counting the commits of `main` as
 it is at the run too, since a re-run keeps the pull request's old merge
 commit. That check is only as fresh as its last run: re-run it right before
-merging. When the final is published they are only reported, as a warning:
-by then release-please has made its tag, which can't be deleted, and a
-candidate can't follow it, so a refusal would lose the version for good.
+merging. When the final is published they are only reported, as a warning
+(also in the run's summary): by then release-please has made its tag, which
+can't be deleted, and a candidate can't follow it, so a refusal would lose
+the version for good. A failure to read the tags, the releases or the
+history still fails that run: it decides nothing, and re-running the failed
+jobs once the cause is fixed loses nothing.
 A dry run of a version already released checks nothing.
 
 These checks catch mistakes; they don't limit who can publish: a run on a tag
@@ -72,6 +75,11 @@ BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE:", re.M)
 
 class Refused(Exception):
     """The run must not build or publish this version; the message says why."""
+
+
+class NotCovered(Refused):
+    """No release candidate covers this final. Once the final's tag exists this
+    can't change, so publishing it only warns; anything else still refuses."""
 
 
 # gh api: (exit status, stdout, stderr)
@@ -244,16 +252,21 @@ def check_final(version: str, *, publish: bool, repo: str, gh: Gh) -> None:
         raise Refused(f"v{version} is not a commit of main: only main is released.")
     try:
         _check_candidate_covers(version, repo=repo, gh=gh)
-    except Refused as missed:
+    except NotCovered as missed:
         # Its tag exists already and no candidate can follow it: refusing
         # would lose the version. The release pull request's dry run is the
-        # gate; this says that it was passed stale.
+        # gate; this says that it was passed stale. A lookup that failed is
+        # no NotCovered: it still refuses, and a re-run can pass.
         message = (
             f"Published anyway (its tag v{version} exists; refusing would lose "
             f"the version), but the release pull request's check was stale: {missed}"
         )
         print(f"::warning::{message.splitlines()[0]}")
         print(message, file=sys.stderr)
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            quoted = "".join(f"> {line}\n" for line in message.splitlines())
+            with open(summary, "a", encoding="utf-8") as out:
+                out.write(f"> [!WARNING]\n{quoted}")
 
 
 def _check_candidate_covers(
@@ -266,19 +279,19 @@ def _check_candidate_covers(
         if match and final_of(tag[1:]) == version:
             numbers.append(int(match[4]))
     if not numbers:
-        raise Refused(
+        raise NotCovered(
             f"{version} has no release candidate: every release is tested as "
             f"v{version}rcN first (CONTRIBUTING.md, Releasing)."
         )
     last = f"v{version}rc{max(numbers)}"
     if not published_prerelease(repo, last, gh):
-        raise Refused(
+        raise NotCovered(
             f"{last}, the last release candidate, has no published prerelease: "
             "publish it, or make the next one."
         )
     base = _single_parent(f"{last}^{{commit}}")
     if not _is_ancestor(base, "HEAD"):
-        raise Refused(f"{last}'s base {base} is not in the history of {version}.")
+        raise NotCovered(f"{last}'s base {base} is not in the history of {version}.")
     tips = ["HEAD", also] if also else ["HEAD"]
     log = _git("log", "--no-merges", "--format=%H%x1f%B%x1e", *tips, f"^{base}")
     counted = []
@@ -290,7 +303,7 @@ def _check_candidate_covers(
         if releasable(message):
             counted.append(f"{sha[:12]} {message.splitlines()[0] if message else ''}")
     if counted:
-        raise Refused(
+        raise NotCovered(
             f"main has releasable changes since {last} was made (from {base[:12]}); "
             f"make a new release candidate first:\n" + "\n".join(counted)
         )

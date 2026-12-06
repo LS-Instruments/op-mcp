@@ -1,0 +1,6 @@
+# Never in the bundle, besides what mcpb pack leaves out itself. The built
+# bundle (scripts/build_bundle.py) holds only the files it writes; these are
+# a precaution against an environment or caches left in it.
+.venv/
+__pycache__/
+*.pyc

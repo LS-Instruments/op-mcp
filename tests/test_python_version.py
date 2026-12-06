@@ -1275,13 +1275,15 @@ def test_the_checks_cover_every_workflow_and_the_scripts_ci_runs():
 def test_no_other_python_version_file():
     """uv reads the nearest .python-version (or .python-versions) up from the
     working directory: another one would override the root's for a job that
-    runs below it."""
+    runs below it. The bundle's (ADR 0007, Q2) is the one other: it pins the
+    Python Claude Desktop's uv picks, and holds the root's version."""
     found = [
         path.relative_to(ROOT).as_posix()
         for path in _repo_files(ROOT)
         if path.name in {".python-version", ".python-versions"}
     ]
-    assert found == [".python-version"]
+    assert found == [".python-version", "bundle/.python-version"]
+    assert _read(ROOT / "bundle" / ".python-version").strip() == PYTHON
 
 
 def _walk(directory: Path, skip: set[str]) -> Iterator[Path]:

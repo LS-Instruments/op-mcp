@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.api.errors import OpenProjectError
 from openproject_mcp.services.filters import Filter, compact, where
 
 
@@ -73,11 +73,15 @@ async def names(client: Any, user_ids: Iterable[int]) -> dict[int, str]:
     """The names of these users, by ID: one GET /users/{id} per distinct ID,
     at most ``NAME_LOOKUPS`` at the same time.
 
-    A user the API key can't see has no entry: OpenProject answers 404 from
-    16.6.2 on (403 is taken the same way), and shows every user to every key
-    before. The built-in users have names of their own ("System", "Deleted
-    user", in the key's language) where the key can see them. Other errors
-    are raised.
+    A user whose lookup fails has no entry, and the caller prints "Unknown".
+    The names only label activities already read, so a lookup never fails the
+    call (like tools/users.py ``_role_kinds``), and one failure costs only that
+    user's name. A lookup fails for a user the API key can't see (OpenProject
+    answers 404 from 16.6.2 on; 403 is taken the same way; before 16.6.2 every
+    key sees every user), or on its own (a 5xx, a timeout). Since no lookup
+    raises an OpenProjectError, ``gather`` never stops part-way with lookups
+    still running. The built-in users have names of their own ("System", and
+    "Deleted user" in the key's language) where the key can see them.
     """
     gate = asyncio.Semaphore(NAME_LOOKUPS)
 
@@ -85,10 +89,8 @@ async def names(client: Any, user_ids: Iterable[int]) -> dict[int, str]:
         async with gate:
             try:
                 user = await client.get_user(user_id)
-            except OpenProjectAPIError as exc:
-                if exc.status in (403, 404):
-                    return None
-                raise
+            except OpenProjectError:
+                return None
         name = user.get("name")
         return name if isinstance(name, str) and name else None
 

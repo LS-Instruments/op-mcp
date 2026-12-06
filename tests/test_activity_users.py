@@ -4,7 +4,8 @@ OpenProject links an activity's user with its href alone, on every supported
 version (the recorded work_package_activities and activity_comment_created
 responses below). list_work_package_activities and add_work_package_comment
 look each distinct user up once (services/users.py ``names``) and print the
-name; a user the API key can't see keeps the "Unknown" they printed before.
+name; a user the API key can't see, or whose lookup fails, keeps the "Unknown"
+they printed before, and a lookup never fails the call.
 """
 
 import asyncio
@@ -12,9 +13,8 @@ import json
 from pathlib import Path
 
 import pytest
-from fastmcp.exceptions import ToolError
 
-from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.api.errors import OpenProjectAPIError, TransportError
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.tools import work_packages as wp
 
@@ -145,8 +145,8 @@ async def test_a_user_the_key_cant_see_stays_unknown(monkeypatch, hidden):
 
 
 async def test_the_system_user_is_named_as_openproject_names_it(monkeypatch):
-    # An admin key reads the System user ("System"); any other key gets 404
-    # from 16.6.2 on, and "Unknown" (the 404 case above).
+    # A key that can see every user reads the System user ("System"); a key
+    # that can't gets 404 from 16.6.2 on, and "Unknown" (the 404 case above).
     fake = _Client([_activity(1, SYSTEM)])
     assert _by_lines(await _activities(monkeypatch, fake)) == ["  By: System"]
 
@@ -167,12 +167,30 @@ async def test_a_titled_link_is_used_without_a_lookup(monkeypatch):
     assert fake.user_reads == []
 
 
-async def test_other_errors_of_a_lookup_fail_the_call(monkeypatch):
+FAILED_LOOKUPS = {
+    ADA: OpenProjectAPIError(500, "Server error"),
+    ALAN: TransportError("Request timed out"),
+    HIDDEN: _user(HIDDEN, "Grace Hopper"),
+}
+
+
+async def test_a_failed_lookup_leaves_its_user_unknown_and_lists_the_rest(
+    monkeypatch,
+):
+    # The names only label activities already read: a 5xx or a timeout on one
+    # user costs that user's name, not the listing or the other names.
     fake = _Client(
-        [_activity(1, ADA)], users={ADA: OpenProjectAPIError(500, "Server error")}
+        [_activity(1, ADA), _activity(2, HIDDEN), _activity(3, ALAN)],
+        users=FAILED_LOOKUPS,
     )
-    with pytest.raises(ToolError, match="Server error"):
-        await _activities(monkeypatch, fake)
+    text = await _activities(monkeypatch, fake)
+    assert text.startswith("✅ Work Package #42 Activities (3):")
+    assert sorted(fake.user_reads) == sorted([ADA, ALAN, HIDDEN])
+    assert _by_lines(text) == [
+        "  By: Unknown",
+        "  By: Grace Hopper",
+        "  By: Unknown",
+    ]
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -210,6 +228,7 @@ async def test_the_comment_answer_names_who_posted_it(monkeypatch, version):
 async def test_the_comment_answer_keeps_unknown_for_a_hidden_poster(monkeypatch):
     fake = _Client(comment=_activity(9, GONE))
     assert "**Posted by**: Unknown\n" in await _comment(monkeypatch, fake)
+    assert fake.user_reads == [GONE]
 
 
 async def test_a_failed_lookup_doesnt_report_a_posted_comment_as_failed(monkeypatch):
@@ -220,6 +239,7 @@ async def test_a_failed_lookup_doesnt_report_a_posted_comment_as_failed(monkeypa
     text = await _comment(monkeypatch, fake)
     assert text.startswith("✅ Comment added to work package #42")
     assert "**Posted by**: Unknown\n" in text
+    assert fake.user_reads == [ADA]
 
 
 # --- services.users.names ---------------------------------------------------------------
@@ -238,6 +258,27 @@ async def test_names_of_nobody_reads_nothing():
     fake = _Client()
     assert await user_queries.names(fake, []) == {}
     assert fake.user_reads == []
+
+
+async def test_names_skips_a_user_whose_lookup_fails():
+    fake = _Client(users=FAILED_LOOKUPS)
+    found = await user_queries.names(fake, [ADA, ALAN, HIDDEN])
+    assert found == {HIDDEN: "Grace Hopper"}
+    assert sorted(fake.user_reads) == sorted([ADA, ALAN, HIDDEN])
+
+
+async def test_a_failed_lookup_leaves_no_lookup_running():
+    # One user fails among many: names() returns only once every lookup is
+    # done, so none goes on after it.
+    users = {i: _user(i, f"User {i}") for i in range(1, 21)}
+    users[1] = OpenProjectAPIError(500, "Server error")
+    fake = _Client(users=users)
+    found = await user_queries.names(fake, users)
+    reads = len(fake.user_reads)
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert len(fake.user_reads) == reads == len(users)
+    assert found == {i: f"User {i}" for i in range(2, 21)}
 
 
 async def test_names_skips_a_user_without_a_name():

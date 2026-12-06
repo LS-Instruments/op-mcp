@@ -11,7 +11,7 @@ from pydantic import Field
 from openproject_mcp import compat
 from openproject_mcp.api.types import Collection, WorkPackage
 from openproject_mcp.arguments import InvalidArgument
-from openproject_mcp.client import OpenProjectError, ValidationError
+from openproject_mcp.client import ValidationError
 from openproject_mcp.deps import get_client
 from openproject_mcp.mapping import id_of_href
 from openproject_mcp.params import (
@@ -1813,12 +1813,9 @@ async def add_work_package_comment(
         links = result.get("_links", {})
         user_link = links.get("user") or {}
         if user_link:
-            # The comment is posted: a failed name lookup mustn't report it as
-            # failed (a retry would post it twice).
-            try:
-                names = await user_queries.names(client, _untitled_user_ids([result]))
-            except OpenProjectError:
-                names = {}
+            # A failed lookup leaves "Unknown" (user_queries.names): the comment
+            # is posted, and a reported failure would invite posting it twice.
+            names = await user_queries.names(client, _untitled_user_ids([result]))
             text += f"**Posted by**: {_user_name(user_link, names)}\n"
 
         if result.get("createdAt"):

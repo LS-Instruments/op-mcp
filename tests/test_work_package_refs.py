@@ -532,6 +532,20 @@ async def test_a_400_from_a_new_server_stays_what_it_is():
     assert not isinstance(caught.value, compat.FeatureUnavailable)
 
 
+async def test_a_422_with_version_and_spec_unknown_stays_what_it_is():
+    """Only a 400 reads as an older server: a 422 is ValidationError too, but
+    OpenProject before 17.4 doesn't answer it."""
+    fake = FakeClient(
+        version=None,
+        spec={},
+        missing=OpenProjectAPIError(422, "x"),
+    )
+    with pytest.raises(OpenProjectAPIError, match="x") as caught:
+        await work_package_refs.resolve(fake, SEMANTIC)
+    assert caught.value.status == 422
+    assert not isinstance(caught.value, compat.FeatureUnavailable)
+
+
 async def test_other_errors_pass_unchanged():
     fake = FakeClient(missing=OpenProjectAPIError(500, "boom"))
     with pytest.raises(OpenProjectAPIError, match="boom"):

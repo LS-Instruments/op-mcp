@@ -1637,7 +1637,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "Get one role: its name, whether it can be given in a project membership\nand, when OpenProject includes them, up to 10 of its permissions.",
+    "description": "Get one role: its name and whether it can be given in a project membership.",
     "execution": null,
     "icons": null,
     "inputSchema": {

@@ -209,8 +209,19 @@ def no_files_dir(monkeypatch):
             {"attachment_id": 1, "save_path": "/tmp/a\x00b"},
             "a path can't contain a NUL character",
         ),
+        (
+            # A lone surrogate passes the schema of an unconstrained str.
+            "download_attachment",
+            {"attachment_id": 1, "save_path": "/tmp/a\ud800b"},
+            "the path can't be encoded as a file name",
+        ),
     ],
-    ids=["percentage-range", "upload-nul-path", "download-nul-path"],
+    ids=[
+        "percentage-range",
+        "upload-nul-path",
+        "download-nul-path",
+        "download-surrogate-path",
+    ],
 )
 async def test_values_op_mcp_checks_are_invalid_input(
     call_tool,

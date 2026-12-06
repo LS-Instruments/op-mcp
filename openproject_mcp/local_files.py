@@ -68,6 +68,14 @@ def _candidate(user_path: str) -> tuple[Path, Path | None, bool]:
         # The OS refuses it with a ValueError, which would read "Internal
         # error" (#275): the path is the caller's.
         raise invalid_input(f"{user_path!r}: a path can't contain a NUL character")
+    try:
+        os.fsencode(user_path)
+    except UnicodeEncodeError as exc:
+        # A lone surrogate: Path.resolve() would raise the same ValueError
+        # (#275).
+        raise invalid_input(
+            f"{user_path!r}: the path can't be encoded as a file name ({exc.reason})"
+        ) from None
     network = over_network()
     base = _files_dir()
     if base is None and network:
@@ -99,7 +107,9 @@ def _os_failure(exc: OSError, path: Path) -> ToolError:
     elif isinstance(exc, PermissionError):
         category = ACCESS_DENIED
     elif isinstance(exc, IsADirectoryError | NotADirectoryError) or (
-        exc.errno == errno.ENAMETOOLONG
+        # EILSEQ: a name the file system can't store, such as an undecodable
+        # byte on macOS (#275).
+        exc.errno in (errno.ENAMETOOLONG, errno.EILSEQ)
     ):
         category = INVALID_INPUT
     else:

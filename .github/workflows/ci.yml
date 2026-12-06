@@ -193,8 +193,10 @@ jobs:
           "$claude" plugin validate --strict .
           "$claude" plugin validate --strict plugins/op-mcp
 
-  # Does this pull request change the Claude Desktop extension? Anything but
-  # a pull request always checks it (changes.yml).
+  # Does this pull request change the Claude Desktop extension, or what
+  # scripts/build_bundle.py reads to write it (the version in pyproject.toml,
+  # .python-version, the pins and their reader)? Anything but a pull request
+  # always checks it (changes.yml).
   bundle-changes:
     name: Bundle changes
     uses: $/.github/workflows/changes.yml
@@ -205,7 +207,10 @@ jobs:
       patterns: |
         ^bundle/
         ^scripts/build_bundle\.py$
+        ^scripts/plugin_constraints\.py$
         ^plugins/op-mcp/constraints\.txt$
+        ^pyproject\.toml$
+        ^\.python-version$
         ^\.github/mcpb/
         ^\.github/workflows/(ci|changes)\.yml$
 

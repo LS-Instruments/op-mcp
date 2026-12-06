@@ -11,7 +11,6 @@ the program names it as its parent.
     uv run pytest tests/test_integration_workspaces.py -m integration -v
 """
 
-import contextlib
 import re
 import secrets
 
@@ -21,7 +20,6 @@ from openproject_mcp import compat
 from openproject_mcp.server import get_client
 from openproject_mcp.tools.projects import (
     create_project,
-    delete_project,
     get_project,
     list_projects,
 )
@@ -142,6 +140,7 @@ async def test_portfolios_and_programs_are_reported_as_such(
         listed = await list_work_packages(project_id=portfolio)
         assert "No work packages found." in listed, listed
     finally:
+        # Child first, each one gone before the next: overlapping deletions
+        # can archive the project that sorts next, the scratch project (#334).
         for workspace_id in reversed(created):
-            with contextlib.suppress(Exception):
-                await delete_project(project_id=workspace_id)
+            openproject_instance.delete_project(workspace_id)

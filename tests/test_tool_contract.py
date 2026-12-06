@@ -43,9 +43,6 @@ from openproject_mcp.version import __version__
 # removes its tools, and the closing pull request empties the set.
 PENDING = frozenset(
     {
-        # connection
-        "test_connection",
-        "check_permissions",
         # work_packages
         "list_work_packages",
         "search_work_packages",

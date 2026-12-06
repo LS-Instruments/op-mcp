@@ -18,6 +18,7 @@ from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
 from openproject_mcp.results import Notice, Page, Ref, ResultModel, SentLink
+from openproject_mcp.results.connection import Connection, CurrentUser
 from openproject_mcp.results.news import (
     CreatedNews,
     DeletedNews,
@@ -27,6 +28,7 @@ from openproject_mcp.results.news import (
     UpdatedNews,
 )
 from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
+from openproject_mcp.services.users import SYSTEM_USER_NOTE
 
 # Values are distinctive (IDs such as 7301), so the parity check
 # (tests/parity.py, ADR 0006) finds each one in the text by value and not by
@@ -133,6 +135,15 @@ UNDISCLOSED_VERSION = Version(
     ),
 )
 
+# connection
+SYSTEM_USER = Notice(code="system_user", field=None, message=SYSTEM_USER_NOTE)
+UNTESTED = Notice(
+    code="version_untested",
+    field="supported",
+    message="OpenProject 19.7.501 is newer than the tested versions (15–18); "
+    "most tools should work, but this version hasn't been tested yet.",
+)
+
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
     Ref(id=None, name=None),  # one the API key can't see
@@ -222,6 +233,42 @@ SAMPLES: list[ResultModel] = [
     ),
     CreatedVersion(**VERSION.model_dump(), project_link=VERSION.project_link),
     CreatedVersion(**BARE_VERSION.model_dump(), project_link=None),
+    # connection: a supported version; a newer one, with the System user's
+    # key; and a key OpenProject doesn't tell its version
+    Connection(
+        instance_name="Example Works",
+        openproject_version="18.0.501",
+        supported=True,
+        notices=[],
+    ),
+    Connection(
+        instance_name="Example Works",
+        openproject_version="19.7.501",
+        supported=False,
+        notices=[UNTESTED, SYSTEM_USER],
+    ),
+    Connection(
+        instance_name=None, openproject_version=None, supported=None, notices=[]
+    ),
+    CurrentUser(
+        id=7501,
+        name="Ada Lovelace",
+        email="ada@example.test",
+        login="ada",
+        status="active",
+        admin=True,
+        notices=[],
+    ),
+    # The System user: an empty login, no email.
+    CurrentUser(
+        id=7502,
+        name="System",
+        email=None,
+        login="",
+        status="locked",
+        admin=False,
+        notices=[SYSTEM_USER],
+    ),
 ]
 
 

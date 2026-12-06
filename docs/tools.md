@@ -71,6 +71,21 @@ can't be a project member or an assignee.
 
 _No parameters._
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | User ID: pass it as user_id or assignee_id for a request about 'me'. |
+| `name` | string | The user's name, as OpenProject shows it. |
+| `email` | string or null | Email address; null when OpenProject sends none (the System user has none). |
+| `login` | string | Login name; empty for OpenProject's built-in System user. |
+| `status` | string | Account status: active, registered, locked or invited. |
+| `admin` | boolean | Whether the user is an administrator. |
+| `notices` | array of object | What to know about this answer. Codes: system_user (the API key belongs to OpenProject's built-in System user). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `test_connection`
 
 Test the connection to the OpenProject API.
@@ -82,6 +97,18 @@ checking the API key and that the server is reachable. Also warns when the
 API key belongs to OpenProject's built-in System user.
 
 _No parameters._
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `instance_name` | string or null | The instance's name; null when OpenProject sends none. |
+| `openproject_version` | string or null | The OpenProject version the server runs, as it reports it; null when it doesn't report it to this API key (it does to admin keys only). |
+| `supported` | boolean or null | Whether op-mcp supports that version (the last four major versions); null when the version isn't reported or can't be read. A notice says why it is false, or null for a version it can't read. |
+| `notices` | array of object | What to know about this answer. Codes: version_unsupported (older than the supported versions), version_untested (newer than the tested ones), version_unreadable (the version can't be read), system_user (the API key belongs to OpenProject's built-in System user). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ## Projects
 

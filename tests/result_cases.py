@@ -272,4 +272,26 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         _created_version(minimal=True),
         label="name only",
     ),
+    # connection: an admin's key (the version reported), a member's (not
+    # reported), and the System user's
+    *(
+        ResultCase(
+            "test_connection",
+            {"test_connection": root, "check_permissions": me},
+            label=label,
+        )
+        for label, root, me in (
+            ("admin key", "root", "users_me"),
+            ("member key", "root_member", "users_me_member"),
+            ("System user", "root", "users_me_system"),
+        )
+    ),
+    *(
+        ResultCase("check_permissions", {"check_permissions": me}, label=label)
+        for label, me in (
+            ("admin key", "users_me"),
+            ("member key", "users_me_member"),
+            ("System user", "users_me_system"),
+        )
+    ),
 )

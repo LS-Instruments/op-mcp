@@ -21,7 +21,85 @@
       "type": "object"
     },
     "name": "test_connection",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "What test_connection found: the OpenProject instance, its version and\nwhether op-mcp supports that version.",
+      "properties": {
+        "instance_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The instance's name; null when OpenProject sends none."
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: version_unsupported (older than the supported versions), version_untested (newer than the tested ones), version_unreadable (the version can't be read), system_user (the API key belongs to OpenProject's built-in System user).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "openproject_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The OpenProject version the server runs, as it reports it; null when it doesn't report it to this API key (it does to admin keys only)."
+        },
+        "supported": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether op-mcp supports that version (the last four major versions); null when the version isn't reported or can't be read. A notice says why it is false, or null for a version it can't read."
+        }
+      },
+      "required": [
+        "instance_name",
+        "openproject_version",
+        "supported",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "Test Connection"
   },
   {
@@ -46,7 +124,86 @@
       "type": "object"
     },
     "name": "check_permissions",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The user the API key belongs to (OpenProject's /users/me).",
+      "properties": {
+        "admin": {
+          "description": "Whether the user is an administrator.",
+          "type": "boolean"
+        },
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Email address; null when OpenProject sends none (the System user has none)."
+        },
+        "id": {
+          "description": "User ID: pass it as user_id or assignee_id for a request about 'me'.",
+          "type": "integer"
+        },
+        "login": {
+          "description": "Login name; empty for OpenProject's built-in System user.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The user's name, as OpenProject shows it.",
+          "type": "string"
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: system_user (the API key belongs to OpenProject's built-in System user).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "status": {
+          "description": "Account status: active, registered, locked or invited.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "login",
+        "status",
+        "admin",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "Check Permissions"
   },
   {

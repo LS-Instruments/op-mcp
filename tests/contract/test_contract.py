@@ -29,7 +29,9 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
+    format_connection,
     format_created_version,
+    format_current_user,
     format_project_list,
     format_version_list,
     format_work_package_detail,
@@ -674,6 +676,12 @@ TEXT_BEFORE = {
     ),
     "create_version": lambda bodies, arguments: format_created_version(
         bodies["create_version"]
+    ),
+    "test_connection": lambda bodies, arguments: format_connection(
+        bodies["test_connection"], bodies["check_permissions"]
+    ),
+    "check_permissions": lambda bodies, arguments: format_current_user(
+        bodies["check_permissions"]
     ),
 }
 

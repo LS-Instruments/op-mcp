@@ -1,14 +1,18 @@
 """Connection and permission checking tools."""
 
+from collections.abc import Mapping
 from typing import Any
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import connection as connection_mapping
 from openproject_mcp.params import READ_ONLY
 from openproject_mcp.registry import Area
+from openproject_mcp.results import Notice
+from openproject_mcp.results.connection import Connection, CurrentUser
+from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
 from openproject_mcp.tool_errors import OPENPROJECT_ERROR, failure
-from openproject_mcp.utils.formatting import format_connection, format_current_user
 
 AREA = Area("connection", "Connection and permissions")
 
@@ -26,8 +30,16 @@ async def _me(client: OpenProjectClient) -> Any:
         return None
 
 
+def _system_user_notices(user: Any) -> list[Notice]:
+    """The notice that the API key belongs to OpenProject's System user, when
+    ``user`` (/users/me) is that user (#236); else none."""
+    if isinstance(user, Mapping) and is_system_user(user):
+        return [Notice(code="system_user", field=None, message=SYSTEM_USER_NOTE)]
+    return []
+
+
 @AREA.tool(annotations=READ_ONLY)
-async def test_connection(client: OpenProjectClient = CLIENT) -> str:
+async def test_connection(client: OpenProjectClient = CLIENT) -> Connection:
     """Test the connection to the OpenProject API.
 
     Returns the connection status, the instance name, the OpenProject version
@@ -40,11 +52,12 @@ async def test_connection(client: OpenProjectClient = CLIENT) -> str:
     version = result.get("coreVersion") or None
     compat.remember_version(client, version)
 
-    return format_connection(result, await _me(client))
+    notices = _system_user_notices(await _me(client))
+    return connection_mapping.connection(result, notices)
 
 
 @AREA.tool(annotations=READ_ONLY)
-async def check_permissions(client: OpenProjectClient = CLIENT) -> str:
+async def check_permissions(client: OpenProjectClient = CLIENT) -> CurrentUser:
     """Show who the API key belongs to: user ID, name, email, login, status,
     and whether the user is an admin.
 
@@ -62,4 +75,4 @@ async def check_permissions(client: OpenProjectClient = CLIENT) -> str:
             "OpenProject returned no information about this API key",
         )
 
-    return format_current_user(result)
+    return connection_mapping.current_user(result, _system_user_notices(result))

@@ -57,11 +57,19 @@ SEMANTIC_IDS_LABEL = "Work package IDs like 'PROJ-42'"
 
 Version = tuple[int, ...]
 
+# OpenProject sends "MAJOR.MINOR.PATCH" (OpenProject::VERSION.to_semver); on
+# 15 and 16 a distribution may append a suffix ("16.0.0RC1", "15.5.1debian-2").
+# A value that doesn't start with MAJOR.MINOR ("dev", "18.x", a git hash) is
+# unknown, not a version: digits found further in would name a wrong one (#359).
+_VERSION = re.compile(r"\s*[vV]?([0-9]+)\.([0-9]+)(?:\.([0-9]+))?")
+
 
 def parse_version(text: str | None) -> Version | None:
     """ "17.9.8" -> (17, 9, 8); None for missing or unparseable values."""
-    numbers = re.findall(r"\d+", text or "")
-    return tuple(int(n) for n in numbers[:3]) if numbers else None
+    match = _VERSION.match(text) if isinstance(text, str) else None
+    if match is None:
+        return None
+    return tuple(int(n) for n in match.groups() if n is not None)
 
 
 _CACHE_ATTR = "_compat_cache"
@@ -188,11 +196,22 @@ def remember_version(client: Any, version: str | None) -> None:
 
 
 def support_warning(version: str | None) -> str | None:
-    """A warning when the version is outside the supported range, else None."""
-    parsed = parse_version(version)
-    if parsed is None:
+    """A warning when the version is outside the supported range or can't be
+    read, else None: in the range, or not reported (None).
+
+    A version that can't be read is unknown, not supported (#359): the
+    version-gated features treat it as a hidden one.
+    """
+    if not version:
         return None
+    parsed = parse_version(version)
     supported = f"{OLDEST_SUPPORTED_MAJOR}–{NEWEST_TESTED_MAJOR}"
+    if parsed is None:
+        return (
+            f"OpenProject's version '{version}' couldn't be read, so whether it "
+            f"is one of the supported versions ({supported}) is unknown; "
+            "version-specific checks are skipped."
+        )
     if parsed[0] < OLDEST_SUPPORTED_MAJOR:
         return (
             f"OpenProject {version} is older than the supported versions ({supported}); "
@@ -251,10 +270,15 @@ async def explain_unavailable(client: Any, feature: str, exc: Exception) -> str 
     parsed = parse_version(version)
     if parsed is not None and parsed[:2] >= minimum:
         return None  # new enough: the 404 is about the specific resource
+    why = (
+        f"Its version '{version}' couldn't be read"
+        if version and parsed is None
+        else "Its version isn't reported to this API key"
+    )
     return (
         f"{label} are not available here: they need OpenProject {needed} or later "
         "(with the Backlogs module enabled), and this server didn't provide them. "
-        "Its version isn't reported to this API key, so it couldn't be checked first."
+        f"{why}, so it couldn't be checked first."
     )
 
 

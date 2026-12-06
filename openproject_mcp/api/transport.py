@@ -100,6 +100,24 @@ NOT_FOUND_HINT = (
 
 _AUTH_PARAM = re.compile(r'([A-Za-z_][\w-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,"]+))')
 _MAX_SERVER_TEXT = 200  # characters of a server-supplied description to quote
+# An error answer that is a web page (#422): by its content type, or by how
+# it starts when a proxy sends it without one or as another type.
+_HTML_TYPES = ("text/html", "application/xhtml+xml")
+_HTML_START = re.compile(r"\s*<(?:!doctype\s+html|html)[\s>]", re.IGNORECASE)
+
+
+def _error_text(text: str, headers: Mapping[str, str] | None) -> str:
+    """What an error answer that isn't JSON says, as the error quotes it (#422,
+    decided on the issue): a web page only as its content type, never quoted;
+    any other text up to _MAX_SERVER_TEXT characters."""
+    content_type = (headers or {}).get("Content-Type", "")
+    media_type = content_type.split(";")[0].strip().lower()
+    if media_type in _HTML_TYPES or _HTML_START.match(text):
+        return f"a web page ({media_type or 'no content type'}), not OpenProject's JSON error"
+    text = text.strip()
+    if len(text) > _MAX_SERVER_TEXT:
+        return f"{text[:_MAX_SERVER_TEXT]}..."
+    return text
 
 
 def _challenge_params(headers: Mapping[str, str] | None) -> dict[str, str]:
@@ -438,7 +456,10 @@ class Transport:
         turned into readable lines that keep the server's messages verbatim
         together with the error identifier and attribute, so callers can still
         match on them (e.g. ``PropertyIsReadOnly`` / ``percentageDone``).
-        Non-JSON bodies are passed through as-is.
+        Other JSON is passed through as-is. A body that isn't JSON, such as a
+        proxy's error page, is never quoted whole (#422): a web page gives
+        only its content type, other text at most _MAX_SERVER_TEXT
+        characters (see _error_text).
 
         A hint for the status follows. For 401 and 403 it depends on what
         OpenProject said: see _auth_hint.
@@ -459,6 +480,8 @@ class Transport:
                         base_msg += f"\n  - {self._describe_api_error(sub)}"
             else:
                 base_msg = f"API Error {status}: {self._describe_api_error(error)}"
+        elif error is None and response_text:
+            base_msg = f"API Error {status}: {_error_text(response_text, headers)}"
         else:
             base_msg = f"API Error {status}: {response_text}"
 

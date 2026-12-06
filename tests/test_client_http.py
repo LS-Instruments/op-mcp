@@ -372,6 +372,91 @@ async def test_not_found_hint_names_the_address_in_one_sentence(client, http):
     assert "OPENPROJECT_URL" in second and '"OpenProject address"' in second
 
 
+# An error answer that isn't JSON (#422, decided on the issue): a web page
+# gives only the status and its content type; other text is quoted up to
+# _MAX_SERVER_TEXT characters; OpenProject's JSON errors are unchanged.
+PAGE = "<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1>nginx</body></html>"
+
+
+@pytest.mark.parametrize(
+    "content_type,body,shown",
+    [
+        ("text/html; charset=utf-8", PAGE, "text/html"),
+        ("application/xhtml+xml", PAGE, "application/xhtml+xml"),
+        ("text/plain", "\n  <HTML><head></head></HTML>", "text/plain"),  # sniffed
+        ("application/json", "<html>Bad Gateway</html>", "application/json"),
+    ],
+)
+async def test_an_error_page_gives_its_status_and_content_type_only(
+    client, http, content_type, body, shown
+):
+    headers = {"Content-Type": content_type}
+    http.get(f"{API}/work_packages/1", status=502, body=body, headers=headers)
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client._request("GET", "/work_packages/1")
+    assert exc.value.status == 502
+    assert str(exc.value) == (
+        f"API Error 502: a web page ({shown}), not OpenProject's JSON error"
+        "\n\nBad gateway. The server or proxy is not responding correctly."
+    )
+    assert exc.value.details == ()
+
+
+@pytest.mark.parametrize(
+    "body,quoted",
+    [
+        ("Service temporarily overloaded\n", "Service temporarily overloaded"),
+        ("x" * 200, "x" * 200),
+        ("y" * 201, "y" * 200 + "..."),
+        ("<?xml version='1.0'?><Error>" + "z" * 5000, None),
+    ],
+    ids=["short", "at-the-limit", "one-over", "xml"],
+)
+async def test_other_error_text_is_quoted_up_to_the_limit(client, http, body, quoted):
+    http.get(
+        f"{API}/work_packages/1",
+        status=503,
+        body=body,
+        headers={"Content-Type": "text/plain"},
+    )
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client._request("GET", "/work_packages/1")
+    first, hint = str(exc.value).split("\n\n")
+    quoted = quoted or body[:200] + "..."
+    assert first == f"API Error 503: {quoted}"
+    assert hint == "Service unavailable. The server might be under maintenance."
+
+
+async def test_other_json_is_quoted_as_before(client, http):
+    """Only an answer that isn't JSON is bounded: JSON that isn't an
+    OpenProject error passes as it did."""
+    body = json.dumps({"error": "proxy", "detail": "d" * 300})
+    http.get(f"{API}/work_packages/1", status=500, body=body)
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client._request("GET", "/work_packages/1")
+    assert str(exc.value).startswith(f"API Error 500: {body}\n\n")
+
+
+async def test_an_error_page_keeps_its_category(client, http, tool_text):
+    """The category follows the status, as before: only the text changed."""
+    from fastmcp.exceptions import ToolError
+
+    http.get(
+        f"{API}/work_packages/42",
+        status=502,
+        body=PAGE,
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(ToolError) as exc:
+        await tool_text("get_work_package", client, work_package_id=42)
+    text = str(exc.value)
+    assert text.startswith(
+        "OpenProject server error: Failed to get work package #42: API Error 502: "
+        "a web page (text/html), not OpenProject's JSON error"
+    )
+    assert "nginx" not in text and "<" not in text
+
+
 async def test_network_errors_are_reported_with_url(client, http):
     http.get(f"{API}/statuses", exception=aiohttp.ClientConnectionError("refused"))
     with pytest.raises(Exception) as exc:

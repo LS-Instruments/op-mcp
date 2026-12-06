@@ -108,9 +108,13 @@ def test_conflict_has_retry_hint():
     assert "Re-read it and retry" in msg
 
 
-def test_non_json_body_is_passed_through():
+def test_a_non_json_page_is_named_not_quoted():
+    """A proxy's page is never quoted (#422); the status's hint follows."""
     msg = CLIENT._format_error_message(502, "<html>Bad Gateway</html>")
-    assert msg.startswith("API Error 502: <html>Bad Gateway</html>")
+    assert msg.startswith(
+        "API Error 502: a web page (no content type), not OpenProject's JSON error"
+    )
+    assert "<html>" not in msg
     assert "Bad gateway" in msg
 
 

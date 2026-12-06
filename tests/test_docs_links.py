@@ -40,6 +40,7 @@ CHECKED_DOCS = [
     "CLAUDE.md",
     "README.md",
     "docs/manual-testing.md",
+    "docs/native-mcp.md",
     "docs/skill-acceptance.md",
     "plugins/op-mcp/skills/openproject-project-management/SKILL.md",
     "plugins/op-mcp/skills/openproject-project-management/references/requests.md",

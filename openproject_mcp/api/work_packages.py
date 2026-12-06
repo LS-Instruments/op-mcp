@@ -65,12 +65,14 @@ class WorkPackagesGateway(Transport):
 
         return cast(Collection[WorkPackage], normalize_collection(result))
 
-    async def get_work_package(self, work_package_id: int) -> WorkPackage:
+    async def get_work_package(self, work_package_id: int | str) -> WorkPackage:
         """
         Retrieve a specific work package by ID.
 
         Args:
-            work_package_id: The work package ID
+            work_package_id: The work package ID, or on OpenProject 17.4+ a
+                project-based one such as "PROJ-42" (letters, digits, "_"
+                and "-" only: params.WORK_PACKAGE_REF_PATTERN)
 
         Returns:
             Dict: Work package data

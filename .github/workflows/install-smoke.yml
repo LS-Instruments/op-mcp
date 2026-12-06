@@ -14,6 +14,12 @@ name: Clean install
 #   stays green; a failure shows as a warning and in the job summary.
 #
 # On pull requests, both also install the wheel built from the pull request.
+#
+# pinned also installs op-mcp as the Claude Code plugin does (#284):
+# `uvx --python <.python-version> --constraints plugins/op-mcp/constraints.txt
+# op-mcp`, with the pins on main, when they are for the newest release on
+# PyPI; and, on the release pull request, the pull request's wheel with the
+# pins it adds.
 # Runs nightly (new dependency releases can break a published version), on
 # demand, and on pull requests that change the dependencies or the supported
 # Python; on other pull requests its jobs skip (changes.yml), so that "Clean
@@ -58,6 +64,7 @@ jobs:
         ^uv\.lock$
         ^\.python-version$
         ^scripts/mcp_stdio_smoke\.py$
+        ^plugins/op-mcp/constraints\.txt$
         ^\.github/workflows/(install-smoke|changes)\.yml$
 
   install:
@@ -121,6 +128,35 @@ jobs:
           python=$(grep "^python:" "$RUNNER_TEMP/pypi.log" | cut -d " " -f2)
           echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from PyPI on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
 
+      # The plugin's command (plugin.json), with the pins on this branch, when
+      # they are the newest release's: what a plugin install gets today.
+      # pinned only: the plugin always passes --python. Like the step above,
+      # a pull request can't change what it installs.
+      - name: op-mcp from PyPI, as the plugin installs it
+        if: matrix.python == 'pinned'
+        id: plugin
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          VERSION: ${{ steps.what.outputs.latest }}
+          CONSTRAINTS: ${{ github.workspace }}/plugins/op-mcp/constraints.txt
+          SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
+        run: |
+          stamp=$(tr -d '\r' < "$CONSTRAINTS" | sed -n 's/^# Dependencies pinned for op-mcp \(.*\), from uv\.lock:$/\1/p')
+          if [ "$stamp" != "$VERSION" ]; then
+            echo "The plugin's pins are for op-mcp ${stamp:-none}, not $VERSION, the newest on PyPI: skipped."
+            exit 0
+          fi
+          # shellcheck disable=SC2086  # PYTHON_ARGS is two words here
+          got=$(uvx --isolated $PYTHON_ARGS --constraints "$CONSTRAINTS" op-mcp --version | tr -d '\r')
+          echo "$got"
+          test "$got" = "op-mcp $VERSION"
+          # shellcheck disable=SC2086
+          uvx --isolated $PYTHON_ARGS --constraints "$CONSTRAINTS" --from op-mcp python "$SCRIPT" --expect-version "$VERSION" | tee "$RUNNER_TEMP/plugin.log"
+          python=$(grep "^python:" "$RUNNER_TEMP/plugin.log" | cut -d " " -f2)
+          echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from PyPI with the plugin's pins on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build the wheel
         if: github.event_name == 'pull_request'
         id: wheel
@@ -148,12 +184,46 @@ jobs:
           python=$(grep "^python:" "$RUNNER_TEMP/wheel.log" | cut -d " " -f2)
           echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from this pull request on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
 
+      # On the release pull request, the wheel with the pins it adds, as the
+      # plugin will install the release (#284). Before they are pinned the
+      # file names the last release and can't install this version: skipped
+      # then ("Lint and type check" and "Unit tests" fail on it instead).
+      - name: op-mcp from this pull request's wheel, as the plugin installs it
+        if: >-
+          github.event_name == 'pull_request' && matrix.python == 'pinned' &&
+          startsWith(github.head_ref, 'release-please--')
+        id: pr-plugin
+        working-directory: ${{ runner.temp }}
+        env:
+          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          VERSION: ${{ steps.wheel.outputs.version }}
+          CONSTRAINTS: ${{ github.workspace }}/plugins/op-mcp/constraints.txt
+          SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
+        run: |
+          stamp=$(tr -d '\r' < "$CONSTRAINTS" | sed -n 's/^# Dependencies pinned for op-mcp \(.*\), from uv\.lock:$/\1/p')
+          if [ "$stamp" != "$VERSION" ]; then
+            echo "::notice::The plugin's dependencies aren't pinned for $VERSION yet (CONTRIBUTING.md, Releasing): skipped."
+            exit 0
+          fi
+          wheel=$(ls dist/*.whl)
+          # shellcheck disable=SC2086
+          got=$(uvx --isolated $PYTHON_ARGS --constraints "$CONSTRAINTS" --from "$wheel" op-mcp --version | tr -d '\r')
+          echo "$got"
+          test "$got" = "op-mcp $VERSION"
+          # shellcheck disable=SC2086
+          uvx --isolated $PYTHON_ARGS --constraints "$CONSTRAINTS" --from "$wheel" python "$SCRIPT" --expect-version "$VERSION" | tee "$RUNNER_TEMP/pr-plugin.log"
+          python=$(grep "^python:" "$RUNNER_TEMP/pr-plugin.log" | cut -d " " -f2)
+          echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from this pull request with its plugin pins on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
+
       # A failed step with continue-on-error has outcome 'failure' but
       # conclusion 'success', so failure() alone misses the uv-default ones.
       - name: Report a failure
-        if: failure() || steps.pypi.outcome == 'failure' || steps.pr.outcome == 'failure'
+        if: >-
+          failure() || steps.pypi.outcome == 'failure' || steps.pr.outcome == 'failure' ||
+          steps.plugin.outcome == 'failure'
         env:
           PYPI: ${{ steps.pypi.outcome }}
+          PLUGIN: ${{ steps.plugin.outcome }}
           EVENT: ${{ github.event_name }}
         run: |
           echo "- $RUNNER_OS, $MODE: **failed**, see the log" >> "$GITHUB_STEP_SUMMARY"
@@ -161,6 +231,8 @@ jobs:
             echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp without --python fails (informational; the README pins the Python)."
           elif [ "$PYPI" = failure ] && [ "$EVENT" = pull_request ]; then
             echo "::warning title=The newest op-mcp on PyPI no longer installs::On $RUNNER_OS, the published op-mcp fails to install or start; only a new release fixes it (this pull request's wheel is checked separately)."
+          elif [ "$PLUGIN" = failure ] && [ "$EVENT" = pull_request ]; then
+            echo "::warning title=The plugin's install of the newest op-mcp fails::On $RUNNER_OS, op-mcp with the plugin's pins fails to install or start; only a new release fixes it."
           fi
 
   # The required check: fails if a job above failed or was cancelled; passes

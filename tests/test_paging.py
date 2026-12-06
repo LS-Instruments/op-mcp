@@ -7,6 +7,7 @@ OpenProject's ``offset`` is a 1-based page number; the tools' ``offset`` is a
 
 import pytest
 
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.tools import hierarchy, news, sprints
 from openproject_mcp.tools import work_packages as wp
 from openproject_mcp.utils.paging import (
@@ -78,7 +79,7 @@ async def test_offset_past_the_end_is_empty():
 
 @pytest.mark.parametrize("offset,size", [(-1, 20), (0, 0)])
 async def test_invalid_arguments_raise(offset, size):
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidArgument):
         await fetch_window(_pager(), offset=offset, page_size=size)
 
 
@@ -263,5 +264,5 @@ async def test_matching_window_without_total_or_elements():
 
 @pytest.mark.parametrize("offset, size", [(-1, 10), (0, 0)])
 async def test_matching_window_invalid_arguments_raise(offset, size):
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidArgument):
         await fetch_matching_window(_pager(), _is_even, offset, size)

@@ -129,6 +129,12 @@ breaking change). Read the sections that apply to the change.
      `openproject_mcp/tool_errors.py`; it never returns an error as text. The
      usual shape is `except Exception as e: raise tool_error(e, f"Failed to
      ...: {e}") from e`; bad input is `raise invalid_input("...")`.
+   - Only the caller's mistakes are "Invalid input": `invalid_input(...)` in
+     a tool, `InvalidArgument` (`openproject_mcp/arguments.py`) below the
+     tools, or OpenProject's 400/422. Any other exception, a plain
+     `ValueError` or a pydantic error from building a result model included,
+     is "Internal error" (#275). A check of the caller's value that raises a
+     plain `ValueError` blames op-mcp instead.
    - Code branches on the error class (`NotFound`, `Conflict`, ...) or
      `exc.has(...)`, not on message text.
    - Gateways let the typed errors from `api/errors.py` propagate; they don't

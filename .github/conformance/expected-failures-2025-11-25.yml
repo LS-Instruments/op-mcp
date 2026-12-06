@@ -1,0 +1,32 @@
+# The MCP conformance suite's expected failures for op-mcp at 2025-11-25
+# (.github/conformance/package.json pins the suite; #276).
+#
+# Written by `python scripts/conformance.py baseline`; edit only the
+# reasons. The run fails on a failure missing here and on an entry that
+# now passes: when a change fixes one, regenerate this file in the same
+# pull request (CONTRIBUTING.md, Tests).
+
+server:
+  - completion-complete:completion-complete  # not applicable: op-mcp declares no completions capability, so -32601 is the right answer
+  - dns-rebinding-protection:localhost-host-rebinding-rejected  # op-mcp: no Host/Origin check yet; #280 adds it and must remove this entry
+  - elicitation-sep1034-defaults:elicitation-sep1034-general  # fixture: needs the suite's test tool test_elicitation_sep1034_defaults, which op-mcp doesn't have; no op-mcp tool elicits
+  - elicitation-sep1330-enums:elicitation-sep1330-general  # fixture: needs the suite's test tool test_elicitation_sep1330_enums, which op-mcp doesn't have; no op-mcp tool elicits
+  - json-schema-2020-12:json-schema-2020-12-tool-found  # fixture: needs the suite's test tool json_schema_2020_12_tool, which op-mcp doesn't have
+  - prompts-get-embedded-resource:prompts-get-embedded-resource  # fixture: needs the suite's test prompt test_prompt_with_embedded_resource, which op-mcp doesn't have
+  - prompts-get-simple:prompts-get-simple  # fixture: needs the suite's test prompt test_simple_prompt, which op-mcp doesn't have
+  - prompts-get-with-args:prompts-get-with-args  # fixture: needs the suite's test prompt test_prompt_with_arguments, which op-mcp doesn't have
+  - prompts-get-with-image:prompts-get-with-image  # fixture: needs the suite's test prompt test_prompt_with_image, which op-mcp doesn't have
+  - resources-read-binary:resources-read-binary  # fixture: needs the suite's test resource test://static-binary, which op-mcp doesn't have
+  - resources-read-text:resources-read-text  # fixture: needs the suite's test resource test://static-text, which op-mcp doesn't have
+  - resources-subscribe:resources-subscribe  # not applicable: op-mcp declares resources.subscribe false at initialize, so -32601 is the right answer
+  - resources-templates-read:resources-templates-read  # fixture: needs the suite's test resource template test://template/{id}/data, which op-mcp doesn't have
+  - resources-unsubscribe:resources-unsubscribe  # not applicable: op-mcp declares resources.subscribe false at initialize, so -32601 is the right answer
+  - server-sse-polling  # fixture: needs the suite's test tool test_reconnection, which op-mcp doesn't have; its two warnings are op-mcp's: no SSE event store, so no priming event or retry field (SHOULD)
+  - tools-call-audio:tools-call-audio  # fixture: needs the suite's test tool test_audio_content, which op-mcp doesn't have
+  - tools-call-elicitation:tools-call-elicitation  # fixture: needs the suite's test tool test_elicitation, which op-mcp doesn't have; no op-mcp tool elicits
+  - tools-call-embedded-resource:tools-call-embedded-resource  # fixture: needs the suite's test tool test_embedded_resource, which op-mcp doesn't have
+  - tools-call-image:tools-call-image  # fixture: needs the suite's test tool test_image_content, which op-mcp doesn't have
+  - tools-call-mixed-content:tools-call-mixed-content  # fixture: needs the suite's test tool test_multiple_content_types, which op-mcp doesn't have
+  - tools-call-sampling:tools-call-sampling  # fixture: needs the suite's test tool test_sampling, which op-mcp doesn't have; no op-mcp tool samples
+  - tools-call-with-logging:tools-call-with-logging  # fixture: needs the suite's test tool test_tool_with_logging, which op-mcp doesn't have
+  - tools-call-with-progress:tools-call-with-progress  # fixture: needs the suite's test tool test_tool_with_progress, which op-mcp doesn't have

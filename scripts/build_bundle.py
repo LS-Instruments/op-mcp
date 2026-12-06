@@ -7,7 +7,10 @@ into op-mcp.mcpb, which the Release workflow attaches to the GitHub release.
 
     uv run python scripts/build_bundle.py [--out DIR]
         Writes the bundle's files into DIR (default build/bundle), for the
-        version in pyproject.toml:
+        version in pyproject.toml. DIR is emptied first; the script refuses
+        one whose emptying would lose anything: the checkout, a directory
+        holding it, the template, and an existing directory outside build/
+        that holds anything but an earlier build (check_out).
         - manifest.json, with that version in semver form: X.Y.Z, and
           X.Y.Z-rc.N for a release candidate X.Y.ZrcN;
         - pyproject.toml, with op-mcp==<version>, and the pins of
@@ -45,7 +48,10 @@ into op-mcp.mcpb, which the Release workflow attaches to the GitHub release.
         (uv installs its environment on the first start). Checks that it
         prints its version, completes an MCP handshake and lists its tools
         (scripts/mcp_stdio_smoke.py), and, in its environment, the
-        --check-installed below. No OpenProject is needed.
+        --check-installed below, and that the starts left uv.lock's versions
+        as they were: a start that re-locks (a user's uv configuration with
+        `upgrade = true`, and a package the pins miss) fails. No OpenProject
+        is needed.
 
     uv run --directory DIR python scripts/build_bundle.py --check-installed DIR
         Run in the bundle's own environment, as Claude Desktop runs it: checks
@@ -83,6 +89,10 @@ PROJECT = "op-mcp"
 COPIED = (".python-version", ".mcpbignore", "icon.png", "src/op_mcp_bundle.py")
 # From the repository's root: the licence of what the bundle ships.
 FROM_ROOT = ("LICENSE", "NOTICE")
+# What a build leaves in its directory: the files write() and lock() create,
+# and the environment uv creates in .venv when --start runs the bundle.
+WRITTEN = {"manifest.json", "pyproject.toml", "uv.lock", "src", *COPIED, *FROM_ROOT}
+ENVIRONMENT = ".venv"
 # What mcpb pack leaves out of the archive itself.
 NOT_PACKED = {".mcpbignore"}
 # Every entry of the archive stays under this, compressed: Desktop builds hung
@@ -205,6 +215,34 @@ def organisation_url(value: str) -> str:
     return url
 
 
+def check_out(out: Path, root: Path = ROOT) -> None:
+    """Refuse an --out whose emptying would lose anything: the checkout or a
+    directory holding it, the template or anything inside it, and an existing
+    directory that isn't an earlier build (one holding only what a build
+    leaves, WRITTEN and ENVIRONMENT). Anything below build/, which git
+    ignores, may be emptied. As scripts/build_site.py guards its own (#346)."""
+    resolved, template = out.resolve(), (root / "bundle").resolve()
+    for protected in (root.resolve(), template):
+        if protected.is_relative_to(resolved):
+            raise BundleError(f"--out {out} holds {protected}: refusing to empty it")
+    if resolved.is_relative_to(template):
+        raise BundleError(f"--out {out} is inside the template {template}")
+    if not out.exists():
+        return
+    if not out.is_dir():
+        raise BundleError(f"--out {out} is not a directory")
+    scratch = (root / "build").resolve()
+    if resolved != scratch and resolved.is_relative_to(scratch):
+        return
+    for path in out.rglob("*"):
+        name = path.relative_to(out).as_posix()
+        if name not in WRITTEN and name.partition("/")[0] != ENVIRONMENT:
+            raise BundleError(
+                f"--out {out} holds files the build doesn't write ({name}): "
+                "empty it or choose another directory"
+            )
+
+
 def write(
     out: Path,
     *,
@@ -214,6 +252,7 @@ def write(
     root: Path = ROOT,
 ) -> None:
     """The bundle's files, without uv.lock, in a new or emptied `out`."""
+    check_out(out, root)
     template = root / "bundle"
     python = (root / ".python-version").read_text(encoding="utf-8").strip()
     bundled = (template / ".python-version").read_text(encoding="utf-8").strip()
@@ -380,9 +419,24 @@ def bundled_version(directory: Path) -> str:
     return version.strip()
 
 
+def moved(shipped: dict[str, str], now: dict[str, str]) -> list[str]:
+    """The packages whose version in uv.lock differs between two readings."""
+    return [
+        f"{name}: {shipped.get(name, 'none')} -> {now.get(name, 'none')}"
+        for name in sorted(shipped.keys() | now.keys())
+        if shipped.get(name) != now.get(name)
+    ]
+
+
 def start(directory: Path) -> None:
     """Start the bundle in `directory` as Claude Desktop does, and check it."""
     directory = directory.resolve()
+    lock_file = directory / "uv.lock"
+    if not lock_file.is_file():
+        raise BundleError(f"{directory} has no uv.lock: build it first")
+    # The lock as shipped: --check-installed compares the environment with
+    # the uv.lock it finds, which a start that re-locks has rewritten.
+    shipped = locked_versions(lock_file.read_text(encoding="utf-8"))
     command = server_command(directory)
     # By its full path: the same uv for each start, whatever PATH the
     # bundle's environment sets for the handshake.
@@ -417,6 +471,13 @@ def start(directory: Path) -> None:
         [*in_bundle, str(smoke), "--expect-version", version, "--", *command],
     )
     run("environment", [*in_bundle, __file__, "--check-installed", str(directory)])
+    # By versions, not bytes: uv may rewrite the lock with the same versions.
+    changed = moved(shipped, locked_versions(lock_file.read_text(encoding="utf-8")))
+    if changed:
+        raise BundleError(
+            "the start re-locked the bundle, so its constraints didn't hold: "
+            + "; ".join(changed)
+        )
 
 
 def _report(problems: list[str], what: str) -> int:

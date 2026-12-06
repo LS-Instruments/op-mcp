@@ -30,7 +30,9 @@ name: Clean install
 # its .python-version and op-mcp and every package at the version in its
 # uv.lock, once as is and once with a user's uv configuration that ignores
 # locked versions (`upgrade = true`): Desktop runs the user's own uv, which
-# reads it, and the bundle's constraints must hold anyway.
+# reads it, and the bundle's constraints must hold anyway. A start that
+# re-locked uv.lock to other versions fails, checked against the lock as
+# shipped.
 #
 # Runs nightly (new dependency releases can break a published version), on
 # demand, and on pull requests that change the dependencies or the supported

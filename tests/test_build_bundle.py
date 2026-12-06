@@ -10,6 +10,7 @@ network: `uv lock` is left out, and the lock checks run on small locks.
 import importlib.util
 import json
 import os
+import re
 import shutil
 import struct
 import sys
@@ -224,12 +225,83 @@ def test_the_bundle_pins_the_release(tmp_path):
     )
 
 
+def _root(tmp_path: Path) -> Path:
+    """A scratch checkout with what write() reads: the template, the licence
+    files and .python-version."""
+    root = tmp_path / "root"
+    shutil.copytree(TEMPLATE, root / "bundle")
+    for name in ("LICENSE", "NOTICE", ".python-version"):
+        shutil.copyfile(ROOT / name, root / name)
+    return root
+
+
 def test_the_bundle_is_rewritten_from_scratch(tmp_path):
-    out = tmp_path / "bundle"
-    (out / "stale").mkdir(parents=True)
-    (out / "stale" / "file").write_text("left over")
-    build_bundle.write(out, version="2.0.0", constraints=_constraints("2.0.0"))
-    assert not (out / "stale").exists()
+    """Below build/, anything goes; elsewhere, an earlier build (its files
+    and the .venv a --start leaves) is emptied too."""
+    root = _root(tmp_path)
+    for out in (root / "build" / "bundle", tmp_path / "bundle"):
+        build_bundle.write(
+            out, version="2.0.0", constraints=_constraints("2.0.0"), root=root
+        )
+        (out / "uv.lock").write_text("old lock")
+        (out / ".venv" / "bin").mkdir(parents=True)
+        (out / ".venv" / "bin" / "python").write_text("")
+        build_bundle.write(
+            out, version="2.0.0", constraints=_constraints("2.0.0"), root=root
+        )
+        assert not (out / ".venv").exists() and not (out / "uv.lock").exists()
+    stale = root / "build" / "bundle" / "stale"
+    stale.mkdir()
+    (stale / "file").write_text("left over")
+    build_bundle.write(
+        root / "build" / "bundle",
+        version="2.0.0",
+        constraints=_constraints("2.0.0"),
+        root=root,
+    )
+    assert not stale.exists()
+
+
+@pytest.mark.parametrize(
+    "where,message",
+    [
+        (".", "holds"),
+        ("..", "holds"),
+        ("bundle", "holds"),
+        ("bundle/src", "is inside the template"),
+        ("README.md", "is not a directory"),
+        ("notes", "holds files the build doesn't write (notes.txt)"),
+        ("old", "holds files the build doesn't write (src/notes.txt)"),
+    ],
+)
+def test_an_out_whose_emptying_loses_anything_is_refused(tmp_path, where, message):
+    """A mistaken --out (the checkout, a directory holding it, the template,
+    a directory of someone's files) is refused before anything is deleted."""
+    root = _root(tmp_path)
+    (root / "README.md").write_text("readme")
+    (root / "notes").mkdir()
+    (root / "notes" / "notes.txt").write_text("mine")
+    (root / "old" / "src").mkdir(parents=True)
+    (root / "old" / "manifest.json").write_text("{}")
+    (root / "old" / "src" / "notes.txt").write_text("mine")
+    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    with pytest.raises(build_bundle.BundleError, match=re.escape(message)):
+        build_bundle.write(
+            root / where,
+            version="2.0.0",
+            constraints=_constraints("2.0.0"),
+            root=root,
+        )
+    assert sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == before
+
+
+def test_main_refuses_an_out_of_someone_elses_files(tmp_path, capsys):
+    out = tmp_path / "mine"
+    out.mkdir()
+    (out / "notes.txt").write_text("mine")
+    assert build_bundle.main(["--out", str(out), "--no-lock"]) == 2
+    assert "holds files the build doesn't write" in capsys.readouterr().err
+    assert (out / "notes.txt").read_text() == "mine"
 
 
 def test_the_pins_must_be_for_the_version(tmp_path):
@@ -527,11 +599,11 @@ def test_the_server_command_is_the_manifests(built):
     assert build_bundle.bundled_version(built) == "2.0.0"
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="a POSIX shell script as uv")
-def test_start_runs_the_bundle_three_ways(built, tmp_path, monkeypatch, capsys):
-    """The first start (--version, where uv installs the environment), the
-    handshake and the environment check, each through `uv run` in the
-    bundle's folder, outside this test's virtual environment."""
+def _fake_uv(built: Path, tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    """A uv on PATH that logs its arguments, prints the version on the first
+    start, and then copies $RELOCK, if set, over the bundle's uv.lock, as a
+    start that re-locks would."""
+    (built / "uv.lock").write_text(_bundle_lock(), encoding="utf-8")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "uv.log"
@@ -540,10 +612,20 @@ def test_start_runs_the_bundle_three_ways(built, tmp_path, monkeypatch, capsys):
         "#!/bin/sh\n"
         f'echo "$* VIRTUAL_ENV=${{VIRTUAL_ENV:-unset}}" >> "{log}"\n'
         'case "$*" in *--version) [ "$*" = "${*%--expect-version*}" ] '
-        '&& echo "op-mcp ${VERSION:-2.0.0}" ;; esac\n'
+        '&& echo "op-mcp ${VERSION:-2.0.0}" '
+        f'&& {{ [ -z "$RELOCK" ] || cp "$RELOCK" "{built}/uv.lock"; }} ;; esac\n'
     )
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    return fake, log
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a POSIX shell script as uv")
+def test_start_runs_the_bundle_three_ways(built, tmp_path, monkeypatch, capsys):
+    """The first start (--version, where uv installs the environment), the
+    handshake and the environment check, each through `uv run` in the
+    bundle's folder, outside this test's virtual environment."""
+    fake, log = _fake_uv(built, tmp_path, monkeypatch)
     monkeypatch.setenv("VIRTUAL_ENV", str(tmp_path / "venv"))
     assert build_bundle.main(["--start", str(built)]) == 0
     calls = log.read_text().splitlines()
@@ -562,3 +644,28 @@ def test_start_runs_the_bundle_three_ways(built, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("VERSION", "1.1.0")
     assert build_bundle.main(["--start", str(built)]) == 2
     assert "prints 'op-mcp 1.1.0', not 'op-mcp 2.0.0'" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a POSIX shell script as uv")
+def test_a_start_that_relocks_fails(built, tmp_path, monkeypatch, capsys):
+    """A start that rewrote uv.lock with other versions (a user's
+    `upgrade = true`, and a package the pins miss) fails, though the
+    environment then matches the rewritten lock; the same versions
+    rewritten pass."""
+    _fake_uv(built, tmp_path, monkeypatch)
+    relock = tmp_path / "relocked.lock"
+    relock.write_text(_bundle_lock(httpx="0.28.2"), encoding="utf-8")
+    monkeypatch.setenv("RELOCK", str(relock))
+    assert build_bundle.main(["--start", str(built)]) == 2
+    err = capsys.readouterr().err
+    assert "re-locked the bundle" in err and "httpx: 0.28.1 -> 0.28.2" in err
+
+    (built / "uv.lock").write_text(_bundle_lock(), encoding="utf-8")
+    relock.write_text("# rewritten\n" + _bundle_lock(), encoding="utf-8")
+    assert build_bundle.main(["--start", str(built)]) == 0
+
+
+def test_a_bundle_without_its_lock_is_not_started(built, capsys):
+    (built / "uv.lock").unlink()
+    assert build_bundle.main(["--start", str(built)]) == 2
+    assert "has no uv.lock" in capsys.readouterr().err

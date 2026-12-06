@@ -66,12 +66,17 @@ breaking change). Read the sections that apply to the change.
 - `openproject_mcp/services/*.py`: pure functions that build filter JSON
   (`services/filters.py`: `where`, `any_of`, `between`, `status`, `OPEN`,
   `OVERDUE`, `compact`, `encode`).
-- `openproject_mcp/tool_errors.py`: how tools fail. `tool_error(exc,
-  message)`, `invalid_input(message)` and `failure(category, message)` build a
-  `ToolError` whose first line starts with a fixed category (`Invalid input:`,
-  `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection
-  failed:`, `OpenProject server error:`, `OpenProject error:`, `Internal
-  error:`).
+- `openproject_mcp/tool_errors.py`: how tools fail, as an `OpError` (a
+  `ToolError`) whose first line starts with a fixed category (`Invalid
+  input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`,
+  `Connection failed:`, `OpenProject server error:`, `OpenProject error:`,
+  `Internal error:`). `category_of` maps an exception to its category;
+  `Area.tool`'s wrapper (`registry.py`) reports whatever a tool body raises
+  that way, as "Failed to <failing>: ..." (`to_tool_error`), and the
+  `ErrorCategories` middleware what fails outside the body (arguments the
+  schema rejects). `invalid_input(message)`, `failure(category, message)`,
+  `after_write(exc, done, check)` and `tool_error(exc, message)` build one in
+  a tool; it passes the wrapper unchanged.
 - `openproject_mcp/params.py`: shared parameter types (`IdList`, `NameList`)
   and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`.
 - `openproject_mcp/compat.py`: version and endpoint detection for the
@@ -141,10 +146,19 @@ breaking change). Read the sections that apply to the change.
      gateways; the helper, not the tool, calls `render`.
 
 3. **Errors** (CONTRIBUTING.md, "Failures are raised, not returned")
-   - A tool that can't do what it was asked **raises** a `ToolError` from
-     `openproject_mcp/tool_errors.py`; it never returns an error as text. The
-     usual shape is `except Exception as e: raise tool_error(e, f"Failed to
-     ...: {e}") from e`; bad input is `raise invalid_input("...")`.
+   - A tool that can't do what it was asked **raises**; it never returns an
+     error as text. It lets exceptions propagate: the wrapper reports them
+     with their category and "Failed to <failing>: ...". Flag a `try` that
+     only re-raises (`except Exception as e: raise tool_error(e, ...)`)
+     where `failing=` would say the same. A tool builds the error itself
+     only where no exception says what went wrong: `invalid_input(...)` for
+     a value it checks, `failure(category, ...)` for a failure without an
+     exception (a delete OpenProject didn't confirm), `after_write(...)` when
+     reading the answer fails after OpenProject applied a write (the `try`
+     covers only the mapping, as in `tools/news.py`), `tool_error(exc, ...)`
+     to give a caught error a better explanation (a hint, as in
+     `tools/relations.py`). Any other catch has a reason: a best-effort
+     extra that mustn't fail the call, or a retry.
    - Only the caller's mistakes are "Invalid input": `invalid_input(...)` in
      a tool, `InvalidArgument` (`openproject_mcp/arguments.py`) below the
      tools, or OpenProject's 400/422. Any other exception, a plain

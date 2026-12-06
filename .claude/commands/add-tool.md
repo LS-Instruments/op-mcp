@@ -199,14 +199,31 @@ per pull request.
      (`plugins/op-mcp/skills/`): `tests/test_skill.py` lists where it is
      still named.
    - **Failures are raised, not returned** (`openproject_mcp/tool_errors.py`):
-     wrap the body in `try` and end with
-     `except Exception as e: raise tool_error(e, f"Failed to ...: {e}") from e`;
-     the category (`Not found:`, `Invalid input:`, ...) follows from the
-     exception. Reject bad input with `raise invalid_input("...")`; code
-     below the tools (services, paging) raises `InvalidArgument`
-     (`openproject_mcp/arguments.py`) for a value the caller got wrong. Any
-     other exception, a plain `ValueError` included, reads "Internal error"
-     (#275). Never return an error as text.
+     let exceptions propagate; don't wrap the body in `try` to re-raise. The
+     helper's wrapper turns what the body raises, rendering included, into a
+     `ToolError` with the exception's category (`Not found:`, `Invalid
+     input:`, ...) and "Failed to <what the tool does>: <the error>"; say
+     what it does with `failing=`, which may name parameters
+     (`failing="get work package #{work_package_id}"`; the default is the
+     tool's name in words). An error built with `tool_errors` passes it
+     unchanged, without that prefix. Build one only where no exception says
+     what went wrong:
+     - `invalid_input("...")` for a value the tool checks itself; code below
+       the tools (services, paging) raises `InvalidArgument`
+       (`openproject_mcp/arguments.py`) instead;
+     - `failure(<category>, "...")` for a failure without an exception, such
+       as a delete OpenProject didn't confirm (`OPENPROJECT_ERROR`);
+     - `after_write(e, done, check)` when reading OpenProject's answer fails
+       after it applied a write: the `try` covers only the mapping, and the
+       message tells the caller to check before retrying (`tools/news.py`);
+     - `tool_error(e, "...")` to keep a caught error's category with a better
+       explanation, such as a hint added to a 422 (`tools/relations.py`).
+
+     Catch an exception only for one of these, or to carry on without what
+     failed: a best-effort extra that mustn't fail the call
+     (`tools/connection.py`), a retry without a field OpenProject refuses
+     (`tools/work_packages.py`). Any other exception, a plain `ValueError`
+     included, reads "Internal error" (#275). Never return an error as text.
    - Lists: `offset`/`page_size` with `fetch_window`
      (`openproject_mcp/utils/paging.py`) and `page_of_window(result, offset)`,
      whose `next_offset` is the paging advice the caller gets; or a fetch-all

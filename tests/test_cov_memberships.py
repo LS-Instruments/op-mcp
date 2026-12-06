@@ -197,10 +197,12 @@ async def test_list_ids_tolerate_trailing_slash(tool_text):
         ("/api/v3/principals/5", "User ID: 5"),
     ],
 )
-async def test_list_member_kind_comes_from_the_segment_before_the_id(use, href, label):
+async def test_list_member_kind_comes_from_the_segment_before_the_id(
+    tool_text, href, label
+):
     member = {"id": 7, "_links": {"principal": {"href": href, "title": "Someone"}}}
-    use(response=collection([member]))
-    text = await memberships.list_memberships()
+    fake = FakeClient(response=collection([member]))
+    text = await tool_text("list_memberships", fake)
     assert f"- **Someone** ({label}), membership ID: 7\n" in text
 
 

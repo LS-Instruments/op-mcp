@@ -12,7 +12,11 @@ from pathlib import Path
 import pytest
 from fastmcp.exceptions import ToolError
 
-from openproject_mcp.api.errors import OpenProjectAPIError, TransportError
+from openproject_mcp.api.errors import (
+    OpenProjectAPIError,
+    TransportError,
+    UnreadableAnswer,
+)
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import projects as pj
 
@@ -412,6 +416,14 @@ async def test_create_subproject_minimal_payload(tool_text):
         (
             {"project_error": OpenProjectAPIError(503, "Service Unavailable")},
             "OpenProject server error: Failed to create project: Service Unavailable",
+        ),
+        (
+            {"project_error": UnreadableAnswer("not JSON")},
+            "Internal error: Failed to create project: not JSON",
+        ),
+        (
+            {"project_error": OpenProjectAPIError(422, "Invalid")},
+            "Invalid input: Failed to create project: Invalid",
         ),
     ],
 )

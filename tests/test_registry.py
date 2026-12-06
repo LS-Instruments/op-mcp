@@ -1,8 +1,10 @@
 """Registering tools with Area.tool, and the client dependency (#274)."""
 
 import asyncio
+import gc
 import inspect
 import logging
+import warnings
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -351,6 +353,19 @@ async def test_requires_refuses_before_the_body_runs():
     )
     assert isinstance(caught.value.__cause__, FeatureUnavailable)
     assert old.sprint_calls == 0
+
+
+async def test_a_refused_call_leaves_no_coroutine_unawaited():
+    # The wrapper creates the body's coroutine before the gate refuses the
+    # call; left unawaited, Python warns when it is collected.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(OpError):
+            await GATED.tools[0](1, client=_Server("16.6.10"))
+        gc.collect()
+    assert not [w for w in caught if issubclass(w.category, RuntimeWarning)], [
+        str(w.message) for w in caught
+    ]
 
 
 async def test_requires_lets_a_new_enough_server_through():

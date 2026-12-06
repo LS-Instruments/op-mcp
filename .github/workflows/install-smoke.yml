@@ -166,7 +166,7 @@ jobs:
       # The pull request's own wheel is tested whatever happened to the PyPI
       # steps above (#234): !cancelled() runs a step after a failed one too.
       # The failure is still reported: a failed PyPI lookup fails the job, and
-      # "Report a failure" below warns about a failed install.
+      # "Report a failure" below warns about it, or about a failed install.
       - name: Build the wheel
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         id: wheel
@@ -235,13 +235,22 @@ jobs:
           failure() || steps.pypi.outcome == 'failure' || steps.pr.outcome == 'failure' ||
           steps.plugin.outcome == 'failure'
         env:
+          WHAT: ${{ steps.what.outcome }}
           PYPI: ${{ steps.pypi.outcome }}
           PLUGIN: ${{ steps.plugin.outcome }}
+          PR: ${{ steps.pr.outcome }}
           EVENT: ${{ github.event_name }}
         run: |
           echo "- $RUNNER_OS, $MODE: **failed**, see the log" >> "$GITHUB_STEP_SUMMARY"
+          # A failed lookup installs nothing from PyPI: say so, rather than
+          # warn about an install that never ran.
+          if [ "$WHAT" = failure ]; then
+            echo "::warning title=The PyPI lookup failed::On $RUNNER_OS, the newest op-mcp version couldn't be read from PyPI (network or PyPI outage), so nothing was installed from PyPI."
+          fi
           if [ "$MODE" = uv-default ]; then
-            echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp on uv's default Python (no --python) fails (informational; the README pins the Python)."
+            if [ "$PYPI" = failure ] || [ "$PR" = failure ]; then
+              echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp on uv's default Python (no --python) fails (informational; the README pins the Python)."
+            fi
           elif [ "$PYPI" = failure ] && [ "$EVENT" = pull_request ]; then
             echo "::warning title=The newest op-mcp on PyPI no longer installs::On $RUNNER_OS, the published op-mcp fails to install or start; only a new release fixes it (this pull request's wheel is checked separately)."
           elif [ "$PLUGIN" = failure ] && [ "$EVENT" = pull_request ]; then

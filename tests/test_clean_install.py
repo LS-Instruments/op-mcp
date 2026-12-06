@@ -111,3 +111,51 @@ def test_the_python_step_picks_the_python(tmp_path: Path, mode: str, args: str):
         capture_output=True,
     )
     assert output.read_text(encoding="utf-8") == f"args={args}\n"
+
+
+def _report(tmp_path: Path, **outcomes: str) -> tuple[str, str]:
+    """Run "Report a failure" in bash: its warnings, and its summary line."""
+    summary = tmp_path / "summary"
+    env = {"WHAT": "success", "PYPI": "success", "PLUGIN": "success", "PR": "skipped"}
+    env |= outcomes
+    result = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", REPORT["run"]],
+        env={
+            **env,
+            "EVENT": "pull_request",
+            "RUNNER_OS": "Linux",
+            "GITHUB_STEP_SUMMARY": str(summary),
+            "PATH": "/usr/bin:/bin",
+        },
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout, summary.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("mode", ["pinned", "uv-default"])
+def test_a_failed_lookup_is_reported_as_one(tmp_path: Path, mode: str):
+    """A failed lookup skips the PyPI installs: the warning says the lookup
+    failed, not that an install did."""
+    warnings, summary = _report(
+        tmp_path, MODE=mode, WHAT="failure", PYPI="skipped", PLUGIN="skipped"
+    )
+    assert summary == f"- Linux, {mode}: **failed**, see the log\n"
+    assert warnings.count("::warning") == 1
+    assert "::warning title=The PyPI lookup failed::" in warnings
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "warned"),
+    [
+        ({"PYPI": "failure"}, True),
+        ({"PR": "failure"}, True),
+        ({"PR": "success"}, False),  # e.g. the wheel build failed
+    ],
+)
+def test_the_uv_default_warning_needs_a_failed_install(
+    tmp_path: Path, outcomes: dict[str, str], warned: bool
+):
+    warnings, _ = _report(tmp_path, MODE="uv-default", **outcomes)
+    assert ("Install with uv's default Python fails" in warnings) is warned

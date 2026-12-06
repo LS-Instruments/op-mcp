@@ -116,21 +116,28 @@ _HTML_START = re.compile(
 _HTML_START_LOOKED_AT = 2048  # characters
 
 
+def _quoted(text: str) -> str:
+    """A server's text as an error quotes it (#422, decided on the issue):
+    without surrounding whitespace, and at most _MAX_SERVER_TEXT characters,
+    with "..." when it is cut."""
+    text = text.strip()
+    if len(text) > _MAX_SERVER_TEXT:
+        return f"{text[:_MAX_SERVER_TEXT]}..."
+    return text
+
+
 def _error_text(text: str, headers: Mapping[str, str] | None) -> str:
     """What an error answer that isn't JSON says, as the error quotes it (#422,
     decided on the issue): a web page only as its content type, never quoted;
-    any other text up to _MAX_SERVER_TEXT characters; nothing, or only
-    whitespace, as "an empty answer"."""
+    any other text as _quoted gives it; nothing, or only whitespace, as "an
+    empty answer"."""
     if not text.strip():
         return "an empty answer"
     content_type = (headers or {}).get("Content-Type", "")
     media_type = content_type.split(";")[0].strip().lower()
     if media_type in _HTML_TYPES or _HTML_START.match(text[:_HTML_START_LOOKED_AT]):
         return f"a web page ({media_type or 'no content type'}), not OpenProject's JSON error"
-    text = text.strip()
-    if len(text) > _MAX_SERVER_TEXT:
-        return f"{text[:_MAX_SERVER_TEXT]}..."
-    return text
+    return _quoted(text)
 
 
 def _challenge_params(headers: Mapping[str, str] | None) -> dict[str, str]:
@@ -480,9 +487,11 @@ class Transport:
         turned into readable lines that keep the server's messages verbatim
         together with the error identifier and attribute, so callers can still
         match on them (e.g. ``PropertyIsReadOnly`` / ``percentageDone``).
-        Other JSON is passed through as-is. A body that isn't JSON, such as a
-        proxy's error page, is never quoted whole (#422): a web page gives
-        only its content type, other text at most _MAX_SERVER_TEXT
+        No other answer is quoted whole (#422): JSON that isn't OpenProject's
+        error (a proxy's ``{"error": ...}``, an array, a storage's JSON) is
+        quoted as text, at most _MAX_SERVER_TEXT characters (see _quoted). Of
+        a body that isn't JSON, such as a proxy's error page, a web page
+        gives only its content type, other text at most _MAX_SERVER_TEXT
         characters, and no body "an empty answer" (see _error_text).
 
         A hint for the status follows. For 401 and 403 it depends on what
@@ -509,7 +518,7 @@ class Transport:
                 f"API Error {status}: {_error_text(response_text or '', headers)}"
             )
         else:
-            base_msg = f"API Error {status}: {response_text}"
+            base_msg = f"API Error {status}: {_quoted(response_text)}"
 
         auth_hint = _auth_hint(status, error, headers)
         if auth_hint:

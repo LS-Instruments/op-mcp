@@ -385,8 +385,9 @@ async def test_not_found_hint_names_the_address_in_one_sentence(client, http):
 
 
 # An error answer that isn't JSON (#422, decided on the issue): a web page
-# gives only the status and its content type; other text is quoted up to
-# _MAX_SERVER_TEXT characters; OpenProject's JSON errors are unchanged.
+# gives only the status and its content type; other text, and JSON that
+# isn't OpenProject's error, is quoted up to _MAX_SERVER_TEXT characters;
+# OpenProject's JSON errors are unchanged.
 PAGE = "<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1>nginx</body></html>"
 
 
@@ -498,14 +499,34 @@ async def test_an_empty_error_answer_says_so(
     assert rest.startswith(hint)
 
 
-async def test_other_json_is_quoted_as_before(client, http):
-    """Only an answer that isn't JSON is bounded: JSON that isn't an
-    OpenProject error passes as it did."""
-    body = json.dumps({"error": "proxy", "detail": "d" * 300})
+@pytest.mark.parametrize(
+    "body",
+    [
+        json.dumps({"error": "proxy", "detail": "d" * 300}),
+        json.dumps([{"message": "m" * 300}]),
+        json.dumps("s" * 300),
+    ],
+    ids=["object", "array", "string"],
+)
+async def test_other_json_is_cut_like_other_text(client, http, body):
+    """JSON that isn't OpenProject's error (a proxy's, a storage's) used to be
+    quoted whole, however long (#422, decided on the issue): it is cut to
+    _MAX_SERVER_TEXT characters like other text. The hint follows."""
     http.get(f"{API}/work_packages/1", status=500, body=body)
     with pytest.raises(OpenProjectAPIError) as exc:
         await client._request("GET", "/work_packages/1")
-    assert str(exc.value).startswith(f"API Error 500: {body}\n\n")
+    assert str(exc.value) == (
+        f"API Error 500: {body[:200]}..."
+        "\n\nInternal server error. Please try again later."
+    )
+
+
+async def test_short_other_json_is_quoted_whole(client, http):
+    body = '  {"error": "upstream timed out"}\n'
+    http.get(f"{API}/work_packages/1", status=504, body=body)
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client._request("GET", "/work_packages/1")
+    assert str(exc.value) == 'API Error 504: {"error": "upstream timed out"}'
 
 
 async def test_an_error_page_keeps_its_category(client, http, tool_text):

@@ -7,8 +7,11 @@ numeric IDs on, because OpenProject doesn't resolve them in filters or in
 links inside request bodies. Older servers get "Unavailable".
 """
 
+from typing import Annotated
+
 import pytest
 from fastmcp.exceptions import ToolError
+from pydantic import Field, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from tool_args import validate_args
 
@@ -187,6 +190,10 @@ def _arguments(others, tmp_path):
         (" 42 ", 42),
         ("#42", 42),
         ("042", 42),  # OpenProject would read "042" as a semantic ID: 404
+        ("+42", 42),  # pydantic's integer rules, as in 1.x
+        ("42.0", 42),
+        ("4_2", 42),
+        ("#+42", 42),
         ("PROJ-42", "PROJ-42"),
         ("#PROJ-42", "PROJ-42"),
         ("  PROJ_1-7 ", "PROJ_1-7"),
@@ -219,6 +226,10 @@ def test_a_work_package_id_is_normalised(value, expected):
         "PROJ 42",
         "PROJ-42a",
         "PROJ/42",
+        "+0",
+        "42.5",
+        "42.",
+        "1e2",
         "²",  # str.isdigit() is True, int() fails
         "４２",  # full-width digits
         "a" * 120 + "-1",
@@ -243,6 +254,31 @@ def test_every_parameter_takes_numbers_and_project_based_ids(
         arguments["file_path"] = "/tmp/f.txt"
     model = validate_args(getattr(module, tool), **arguments)
     assert getattr(model, parameter) == expected
+
+
+# What the parameters took when they were Annotated[int, Field(gt=0)] (1.x):
+# every value that passed then passes now, as the same number (#283).
+_OLD_WORK_PACKAGE_ID = TypeAdapter(Annotated[int, Field(gt=0)])
+
+
+@pytest.mark.parametrize(
+    "value",
+    [42, 42.0, "42", " 42 ", "042", "+42", "42.0", "4_2", "42\n", "00042"],
+)
+def test_every_id_the_int_parameter_took_is_still_taken(value):
+    assert params.work_package_ref(value) == _OLD_WORK_PACKAGE_ID.validate_python(value)
+
+
+@pytest.mark.parametrize("module, tool, parameter, others", PARAMETERS, ids=IDS)
+@pytest.mark.parametrize("value", ["+42", "42.0", "4_2"])
+def test_every_parameter_takes_the_lax_integer_strings(
+    module, tool, parameter, others, value
+):
+    arguments = {**others, parameter: value}
+    if "file_path" in arguments:
+        arguments["file_path"] = "/tmp/f.txt"
+    model = validate_args(getattr(module, tool), **arguments)
+    assert getattr(model, parameter) == 42
 
 
 @pytest.mark.parametrize("module, tool, parameter, others", PARAMETERS, ids=IDS)

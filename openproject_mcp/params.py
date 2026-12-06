@@ -135,15 +135,16 @@ RequiredIdList = Annotated[_NON_EMPTY_IDS, BeforeValidator(as_required_id_list)]
 # number per project ("PROJ-42"; semantic identifiers, which an administrator
 # can switch on from 17.5), and keeps the old ones as aliases, including the
 # classic lowercase project identifiers ("my-project-7"). Matching is
-# case-sensitive, so the case is kept. A string of digits is the numeric ID:
-# OpenProject reads "042" as a semantic identifier and finds nothing.
+# case-sensitive, so the case is kept. A string that pydantic reads as an
+# integer is the numeric ID, as when the parameter was an int ("042", "+42",
+# "42.0", "4_2"): OpenProject reads "042" as a semantic identifier and finds
+# nothing.
 
 # A project-based work package ID: a project identifier (letters, digits,
 # "_" and "-"; classic ones are up to 100 characters), "-" and a number.
 WORK_PACKAGE_REF_PATTERN = r"^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$"
 WORK_PACKAGE_REF_MAX_LENGTH = 120
 _WORK_PACKAGE_REF = re.compile(WORK_PACKAGE_REF_PATTERN)
-_DIGITS = re.compile("[0-9]+")
 _WORK_PACKAGE_REF_HINT = (
     "pass a work package ID: a number such as 42, or a project-based ID such "
     "as 'PROJ-42' (OpenProject 17.4+)"
@@ -160,8 +161,10 @@ def work_package_ref(value: Any) -> int | str | None:
 
     An int (not a bool) above 0 stays as it is, and so does a whole float
     (42.0 -> 42). A string loses surrounding whitespace and one leading "#";
-    then ASCII digits are the numeric ID ("042" -> 42), and a project-based
-    ID ("PROJ-42") stays a string, in its case.
+    then a string pydantic's integer rules take is the numeric ID, as it was
+    when the parameter was ``int`` in 1.x ("042", "+42", "42.0" and "4_2" are
+    42), and a project-based ID ("PROJ-42") stays a string, in its case. No
+    string is both.
     """
     if isinstance(value, bool):
         return None
@@ -172,8 +175,11 @@ def work_package_ref(value: Any) -> int | str | None:
     if not isinstance(value, str):
         return None
     text = value.strip().removeprefix("#").strip()
-    if _DIGITS.fullmatch(text):
-        number = int(text)
+    try:
+        number = _INT.validate_python(text)
+    except PydanticValidationError:
+        pass
+    else:
         return number if number > 0 else None
     if len(text) <= WORK_PACKAGE_REF_MAX_LENGTH and _WORK_PACKAGE_REF.fullmatch(text):
         return text

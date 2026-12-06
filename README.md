@@ -139,7 +139,7 @@ op-mcp reads `OPENPROJECT_URL` as users paste it, whichever way it is set (the e
 - it cuts the address at the first OpenProject page in its path, `projects`, `work_packages`, `my`, `admin` or `api` (`https://openproject.example.com/projects/demo/work_packages/42` → `https://openproject.example.com`), and drops a query, a fragment and trailing slashes;
 - it keeps any other path, for an OpenProject installed under a sub-path (`https://example.com/openproject`).
 
-An OpenProject installed under a sub-path named like one of those pages (`https://example.com/projects`) is therefore cut too, and can't be used. At start-up op-mcp logs the address it uses, and why it differs from the one set (a cut is logged as a warning); it never logs the token. An address with another scheme (`ftp://`), without a host, or with an invalid port stops the server, like any invalid setting.
+An OpenProject installed under a sub-path named like one of those pages (`https://example.com/projects`) is therefore cut too, and can't be used. At start-up op-mcp logs the address it uses, and why it differs from the one set (a cut is logged as a warning); it never logs the token. An address with another scheme (`ftp://`), without a host, with a space in its host, or with an invalid port stops the server, like any invalid setting.
 
 ### Getting an API Key
 

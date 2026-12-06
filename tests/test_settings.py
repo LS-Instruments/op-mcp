@@ -85,6 +85,10 @@ def test_missing_settings_name_the_variables(clean_env):
         ("ftp://op.example", "k"),
         ("https://", "k"),
         ("op.example:99999", "k"),
+        # A host with whitespace in it could never connect.
+        ("op example", "k"),
+        ("https://op .example/x", "k"),
+        ("op\u00a0example", "k"),
         ("https://op.example", "  "),
     ],
 )

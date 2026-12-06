@@ -354,8 +354,9 @@ def openproject_address(value: str) -> OpenProjectAddress:
     the address are kept, and never named in ``changes``.
 
     Raises:
-        ValueError: a scheme other than http or https, no host, or an invalid
-            port. The message never holds the value.
+        ValueError: a scheme other than http or https, no host, a host with
+            whitespace in it, or an invalid port. The message never holds the
+            value.
     """
     changes: list[str] = []
     value = value.strip()
@@ -369,7 +370,9 @@ def openproject_address(value: str) -> OpenProjectAddress:
         raise ValueError(_ADDRESS_FORM) from None
     if parts.scheme not in ("http", "https"):
         raise ValueError("must start with http:// or https://")
-    if not parts.hostname:
+    # A host with whitespace (a typo, a bad paste) could never connect: refuse
+    # it at start-up rather than at the first call (#279).
+    if not parts.hostname or any(c.isspace() for c in parts.hostname):
         raise ValueError(_ADDRESS_FORM)
     segments = parts.path.split("/")
     for position, segment in enumerate(segments):

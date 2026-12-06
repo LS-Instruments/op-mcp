@@ -108,7 +108,7 @@ VERSION = Version(
     project_link=SentLink(href="/api/v3/projects/7402", title="Platform"),
 )
 # A version with what can be null left so: no description, no dates, and no
-# defining project (15 and 16 leave it out when the API key can't see it).
+# defining project (15 and 16 can leave it out when the API key can't see it).
 BARE_VERSION = Version(
     id=7403,
     name="Hotfix",

@@ -162,8 +162,9 @@ UNDISCLOSED_VERSION = {
         }
     },
 }
-# A version without a defining project: 15 and 16 leave the link out for a
-# project the API key can't see.
+# A version without a defining project: 15 and 16 can leave the link out for
+# a project the API key can't see (when the version wasn't first rendered for
+# someone who can see it: they cache a version's answer for all users).
 UNLINKED_VERSION = {**HOTFIX, "id": 185, "_links": {}}
 
 LISTS = {
@@ -232,7 +233,8 @@ async def test_a_list_publishes_its_project_and_its_versions(call_tool):
 
 async def test_a_project_the_key_cant_see(call_tool):
     """17+ send the undisclosed URN: a reference without ID or name; 15 and
-    16 leave the link out: no reference. The text prints the link's title."""
+    16 may leave the link out: no reference. The text prints the link's
+    title."""
     fake = FakeClient(response=LISTS["undisclosed"])
     result = await call_tool("list_versions", {"project_id": 98}, fake)
     undisclosed, unlinked = result.structured_content["items"]

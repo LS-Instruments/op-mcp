@@ -37,8 +37,9 @@ class Version(ResultModel):
     project: Ref | None = Field(
         description="The project that defines the version (a shared version "
         "is listed in other projects too). When the API key can't see that "
-        "project, OpenProject 17 and later give it with a null id and name; 15 "
-        "and 16 leave it out, and it is null."
+        "project, OpenProject 17 and later give it with a null id and name. 15 "
+        "and 16 may still give its id and name (they cache a version's answer "
+        "for all users), or leave it out, and then it is null."
     )
     project_link: SentLink | None = Field(
         exclude=True,

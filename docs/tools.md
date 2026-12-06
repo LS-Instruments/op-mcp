@@ -691,7 +691,7 @@ Create a version (milestone, release) in a project.
 | `start_date` | string (date) or null | Start date; null when not set. |
 | `due_date` | string (date) or null | Due date, the version's end date; null when not set. |
 | `status` | string | open (work packages can be assigned to it), locked (no new assignments) or closed (done, no new assignments). |
-| `project` | object or null | The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, OpenProject 17 and later give it with a null id and name; 15 and 16 leave it out, and it is null. |
+| `project` | object or null | The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, OpenProject 17 and later give it with a null id and name. 15 and 16 may still give its id and name (they cache a version's answer for all users), or leave it out, and then it is null. |
 | `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 
@@ -720,7 +720,7 @@ work-package tools take as version_id.
 | `items[].start_date` | string (date) or null | Start date; null when not set. |
 | `items[].due_date` | string (date) or null | Due date, the version's end date; null when not set. |
 | `items[].status` | string | open (work packages can be assigned to it), locked (no new assignments) or closed (done, no new assignments). |
-| `items[].project` | object or null | The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, OpenProject 17 and later give it with a null id and name; 15 and 16 leave it out, and it is null. |
+| `items[].project` | object or null | The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, OpenProject 17 and later give it with a null id and name. 15 and 16 may still give its id and name (they cache a version's answer for all users), or leave it out, and then it is null. |
 | `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `page` | object | Where these versions sit in the whole list. |

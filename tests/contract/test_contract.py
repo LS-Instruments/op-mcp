@@ -709,9 +709,12 @@ async def test_the_text_of_a_recorded_response_is_todays(version, case):
 def test_real_versions_map_every_field(version):
     """Every recorded version maps its fields; a version shared by a project
     the member can't see keeps that project as a reference without an ID
-    (17+: the undisclosed URN). 15 and 16 still name it to that member,
-    although their source leaves the link out for a project the key can't
-    see, which is why the reference is nullable."""
+    (17+: the undisclosed URN). 15 and 16 still name it to that member: their
+    VersionRepresenter is cached with a key that leaves the user out, so the
+    skip_render that drops the link for a project the key can't see applies
+    only to whoever renders the version first, here the admin's POST. A
+    version first rendered for a user who can't see the project has no link
+    for anyone, which is why the reference is nullable."""
     body = normalize_collection(load(version, "versions_collection_member")["body"])
     for raw in body["_embedded"]["elements"]:
         mapped = versions_mapping.version_item(raw)

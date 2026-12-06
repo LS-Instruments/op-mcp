@@ -37,8 +37,10 @@ def principal_kind_of_href(href: str | None) -> str:
 
     Only that segment counts, so an instance served under a path such as
     "/groups/op/" changes nothing. A query string, a fragment and a trailing
-    "/" are ignored. Anything else (no href, an unknown segment) is "user",
-    the kind OpenProject itself falls back to.
+    "/" are ignored. Anything else (no href, the undisclosed URN, an unknown
+    segment) is "user", as the member list showed before; OpenProject itself
+    never sends those for a principal link (it links even a missing principal
+    under /users/).
     """
     segments = urlsplit(href or "").path.rstrip("/").split("/")
     segment = segments[-2] if len(segments) > 1 else ""

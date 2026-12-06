@@ -19,8 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # The whole history and the tags, for the output-schema check below.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       # No python-version: uv reads .python-version (the one supported Python).
@@ -42,6 +44,16 @@ jobs:
       # Blocking: openproject_mcp/ passes mypy --strict (#45; strict = true in pyproject.toml).
       - name: Mypy
         run: uv run mypy
+
+      # Blocking: each tool's output schema against the last release tag's
+      # (#321; ADR 0002, D2). A breaking change fails unless a commit of the
+      # pull request marks it (feat!: or a BREAKING CHANGE: footer). Pull
+      # requests only: what reaches main has passed it.
+      - name: Output schemas against the last release
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run python scripts/schema_compat.py --base "$BASE_SHA"
 
   # One supported Python (#207): the one in .python-version, which uv reads.
   test:
@@ -95,6 +107,14 @@ jobs:
       - name: Run tests in the legacy era (2025-11-25 handshake)
         if: (success() || failure()) && steps.coverage.outcome != 'skipped'
         run: uv run pytest --mcp-era legacy -p no:cacheprovider -q
+
+      # The size of tools/list, tool by tool, in the run's summary (#322). It
+      # measures only, so it never fails the job: the budgets come with #292.
+      # Like the legacy-era run, it is skipped when setup failed.
+      - name: Report the size of tools/list
+        if: (success() || failure()) && steps.coverage.outcome != 'skipped'
+        continue-on-error: true
+        run: uv run python -m openproject_mcp.utils.tool_sizes >> "$GITHUB_STEP_SUMMARY"
 
   docker:
     name: Docker image

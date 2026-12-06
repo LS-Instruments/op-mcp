@@ -115,6 +115,7 @@ uv run ruff check .                  # lint (rules in pyproject.toml)
 uv run mypy                          # strict type check of openproject_mcp/
 uv run pytest --cov=openproject_mcp              # unit tests; fails below the coverage floor
 uv run pytest --mcp-era legacy                   # again, in the legacy MCP protocol era
+uv run python scripts/schema_compat.py           # output schemas against the last release
 ```
 
 - Integration tests are skipped unless you ask for them (see below), so the
@@ -141,6 +142,16 @@ uv run pytest --mcp-era legacy                   # again, in the legacy MCP prot
   uv run python -m openproject_mcp.utils.compat_docs   # docs/compatibility.md
   ```
 
+- To see what a tool change costs in context, run the size report: the
+  characters of each tool's `tools/list` entry, its description and schemas,
+  and of the server instructions (characters are a proxy for tokens). CI's
+  *Unit tests* job adds it to the run's summary. It sets no budget yet: the
+  budgets come with #292.
+
+  ```bash
+  uv run python -m openproject_mcp.utils.tool_sizes    # Markdown; --json, --era legacy
+  ```
+
 - The coverage floor (`fail_under` in `pyproject.toml`) only goes up: when your
   tests raise coverage, you may raise the floor with them. To see what one
   module's tests leave uncovered, measure only that module and skip the floor
@@ -152,6 +163,38 @@ uv run pytest --mcp-era legacy                   # again, in the legacy MCP prot
     --cov-report=term-missing --cov-fail-under=0
   ```
 
+- **The output-schema check** (`scripts/schema_compat.py`, #321) compares
+  each tool's output schema in the `tools/list` snapshot
+  (`tests/snapshots/tools_list.json`) with the one in the last release (the
+  highest `vX.Y.Z` tag reachable from `HEAD`), by the structural rule of
+  [ADR 0002, D2](docs/adr/0002-output-contract.md): a change is not breaking
+  when every result valid under the new schema is also valid under the
+  release's. It lists every change as breaking, additive or not breaking, and
+  reports what it can't prove compatible as breaking, with the reason.
+  Changes of meaning or unit, and notice codes (values of a string field),
+  are left to review. In CI it runs on pull requests, in "Lint and type
+  check", and fails a breaking change that no commit of the pull request
+  marks: `feat!:` or `feat(<area>)!:`, or a `BREAKING CHANGE:` footer (see
+  "Releasing"). A breaking change already on `main` was marked when it
+  landed, so later pull requests don't repeat the mark; breaking the same
+  field again needs a mark of its own. Tools tagged
+  `experimental` in the release are outside the contract: their changes are
+  listed, never breaking. A schema correction under
+  [ADR 0003](docs/adr/0003-output-schema-corrections.md) passes without a mark
+  only through a reviewed entry in `.github/schema-corrections.toml` (its
+  header gives the format). The entry lists the widenings of that one field
+  it was reviewed for, as the check reports them, and passes those and
+  nothing else: any other change to the field, a later widening included,
+  still needs a mark. Once the check no longer reports a listed change
+  against the last release (the release contains the correction), the entry
+  is stale and fails the check, even with `--allow-breaking`, until it is
+  removed. Locally it needs the tags (`git fetch --tags`) and takes the merge
+  base with the `LS-Instruments/op-mcp` remote's `main` (otherwise
+  `origin/main`; choose with `--base REF`) as the start of the branch's
+  commits. `--against REF` compares with another release, and
+  `--allow-breaking` reports breaking changes without failing on them. No
+  release up to 1.1.0 has the snapshot, so until 2.0.0 every published
+  schema is additive.
 - Report a check as passing only if you ran it.
 
 ## Code layout
@@ -165,7 +208,8 @@ uv run pytest --mcp-era legacy                   # again, in the legacy MCP prot
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
 | `openproject_mcp/registry.py` | `Area.tool`, the one way to register a tool (below). |
-| `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. |
+| `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. Only the caller's mistakes are "Invalid input"; any other exception, a plain `ValueError` included, is "Internal error". |
+| `openproject_mcp/arguments.py` | `InvalidArgument`, raised by code below the tools (services, paging) for a value the caller got wrong: the tool reports it as "Invalid input". |
 | `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
 | `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |
@@ -424,7 +468,10 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   and deprecate first where you can. New tools, new optional parameters,
   widened types, descriptions and the wording or layout of text output are
   not breaking. Tools tagged `experimental` are outside this. The full list is
-  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface).
+  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface). Output
+  schemas follow the structural rule of
+  [ADR 0002, D2](docs/adr/0002-output-contract.md), which the output-schema
+  check applies (see "Checks to run locally").
 - **So does the operator interface** from 2.0.0: the `op-mcp` options and
   transports, the settings, the HTTP headers and `/health`, the Docker image
   and the entry point `openproject_mcp.server:mcp`. Removing or renaming one,

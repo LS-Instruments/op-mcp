@@ -8,7 +8,13 @@ agent can tell kinds of failure apart; the rest is a readable explanation:
     Not found: Failed to get work package #42: The requested resource could not be found.
 
 The categories are part of the interface (see the stability contract, #138);
-the explanation after the colon is not.
+the explanation after the colon is not. "Invalid input" means the request
+itself is wrong: arguments the schema rejects, a value a tool or a service
+checked (``invalid_input``, ``InvalidArgument``), or a request OpenProject
+refused as invalid (400/422). A fault of op-mcp, or a response from
+OpenProject it can't handle, is "Internal error", whatever exception class it
+is (#275): a stray ``ValueError`` or a result model that can't hold what
+OpenProject sent doesn't blame the caller.
 
 Each tool's registration (registry.py) turns whatever its body raises into an
 ``OpError``, before fastmcp logs it; ``ErrorCategories`` does the same for the
@@ -37,6 +43,7 @@ from openproject_mcp.api.errors import (
     TransportError,
     ValidationError,
 )
+from openproject_mcp.arguments import InvalidArgument
 
 INVALID_INPUT = "Invalid input"
 NOT_FOUND = "Not found"
@@ -62,8 +69,15 @@ CATEGORIES = (
 
 
 def category_of(exc: BaseException) -> str:
-    """The category for an exception a tool could not handle."""
-    if isinstance(exc, ValidationError | ValueError):
+    """The category for an exception a tool could not handle.
+
+    Only the caller's own mistakes are "Invalid input": a value op-mcp checked
+    (``InvalidArgument``) or one OpenProject refused (``ValidationError``,
+    400/422). Any other ``ValueError``, pydantic's ``ValidationError`` from
+    building a result model included, is op-mcp's fault: "Internal error"
+    (#275; arguments are validated before a tool's body runs).
+    """
+    if isinstance(exc, InvalidArgument | ValidationError):
         return INVALID_INPUT
     # Local files, from a path the caller gave (attachments). Only these
     # subclasses: connection errors are OSErrors too.
@@ -159,7 +173,10 @@ class ErrorCategories(Middleware):
 
     - arguments the tool's schema rejects (a wrong type, a value out of range,
       an unknown parameter) fail before the tool runs, with pydantic's own
-      text: "Invalid input: <parameter>: <why>" (#148);
+      text: "Invalid input: <parameter>: <why>" (#148). fastmcp validates
+      the arguments before the body runs and raises its ``ValidationError``
+      from pydantic's only for them; a pydantic error from a tool's body
+      comes as a ``_ToolBodyError`` instead, which is "Internal error" (#275);
     - anything else, such as a dependency that can't be resolved, gets the
       category of the exception the tool raised (``to_tool_error``).
 
@@ -177,7 +194,8 @@ class ErrorCategories(Middleware):
         except OpError, NotFoundError, MCPError:
             raise
         except FastMCPValidationError as exc:
-            # fastmcp wraps pydantic's error for the arguments.
+            # fastmcp wraps pydantic's error for the arguments, and only
+            # for them (a body's is a _ToolBodyError, below).
             cause = exc.__cause__
             if isinstance(cause, PydanticValidationError):
                 raise invalid_input(_schema_problems(cause)) from exc

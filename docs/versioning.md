@@ -82,6 +82,17 @@ possible, deprecation first):*
   Claude Code's agent reads that JSON in place of the Markdown it read before:
   for it, the switch is a change of text, so it is not breaking.
 
+*Error categories:* the text of a failed call starts with one of nine
+categories, listed in `openproject_mcp/tool_errors.py` and in
+[tools.md](tools.md). "Invalid input" means the request itself is wrong: the
+schema rejected an argument, op-mcp found a value or a combination of values
+it can't use, or OpenProject refused the request as invalid (400 or 422).
+Changing the call can fix it. A fault of op-mcp, or a response from
+OpenProject that op-mcp can't handle (such as a value a result model can't
+hold, below), is "Internal error". Until 2.0.0 some of those faults read
+"Invalid input" (op-mcp reported every Python `ValueError` that way); 2.0.0
+reports them as "Internal error", a documented breaking change (#275).
+
 *Output schemas* ([ADR 0002](adr/0002-output-contract.md), D2): from 2.0.0
 on, a tool's output schema is part of the contract. Until then the schemas on
 `main` can still change, because nothing is released from it before 2.0.0
@@ -92,9 +103,9 @@ shared `Page`, `Ref` and `Notice` models alike: a breaking change to one of
 those is a major change for every tool that uses it. Every field published
 in 2.0 is kept until 3.0, so a schema publishes what agents need and no more:
 adding a field later is minor, removing one is major. The structural part is
-to be checked automatically against the last release's schemas, by the
-schema-compatibility check planned before the 2.0.0 release (#321); changes of
-meaning and unit are judged in review.
+checked automatically against the last release's schemas by the
+schema-compatibility check (`scripts/schema_compat.py`, #321), which CI runs
+on every pull request; changes of meaning and unit are judged in review.
 
 *Schema corrections* ([ADR 0003](adr/0003-output-schema-corrections.md)): a
 published schema that a supported OpenProject version already violates is
@@ -116,7 +127,8 @@ to fail. All four conditions must hold:
 3. It is committed as `fix(<area>)`, and the CHANGELOG names the tool, the
    field and the OpenProject version.
 4. The schema-compatibility check (#321) still flags it, and passes it only
-   through an entry in a reviewed exception file in the repository.
+   through a reviewed entry in `.github/schema-corrections.toml` that names
+   the tool, the field and the widening.
 
 Anything else stays breaking, including a field that "should have been
 nullable" when no supported OpenProject version ever sent `null`.

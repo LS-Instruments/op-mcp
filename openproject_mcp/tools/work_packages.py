@@ -10,6 +10,7 @@ from pydantic import Field
 
 from openproject_mcp import compat
 from openproject_mcp.api.types import Collection, WorkPackage
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.client import ValidationError
 from openproject_mcp.deps import get_client
 from openproject_mcp.params import (
@@ -359,8 +360,8 @@ async def list_work_packages(
             at_most_max = wp_queries.percentage_check(
                 percentage_done_min, percentage_done_max
             )
-        except ValueError as e:
-            raise tool_error(e, str(e)) from e
+        except InvalidArgument as e:
+            raise invalid_input(str(e)) from e
 
         # Validate pagination parameters
         if offset < 0:

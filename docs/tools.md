@@ -546,8 +546,7 @@ changed here.
 
 ### `get_role`
 
-Get one role: its name, whether it can be given in a project membership
-and, when OpenProject includes them, up to 10 of its permissions.
+Get one role: its name and whether it can be given in a project membership.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|

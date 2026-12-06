@@ -70,13 +70,17 @@ def normalize_collection(result: dict[str, Any]) -> dict[str, Any]:
 # Unauthenticated, "You did not provide the correct credentials."): a wrong,
 # revoked or deleted key, an expired one (API tokens expire from OpenProject
 # 18.0), a locked user, API tokens switched off. So the hint names them all.
+# op-mcp can't tell how it was installed, so the hint names both places the
+# key is set (ADR 0007, Q11): the setting, and the settings of the Claude
+# Desktop extension (bundle/manifest.json, its "OpenProject API token" field).
 AUTHENTICATION_FAILED_HINT = (
     "Authentication failed: OpenProject did not accept the API key. It may be "
     "wrong, revoked or expired (API tokens can expire from OpenProject 18), its "
     "user may be locked, or API tokens may be disabled on this instance; "
     "OpenProject answers all of these the same way. A new API token can be "
     "created in OpenProject under My account > Access tokens, and set as "
-    "op-mcp's API key (OPENPROJECT_API_KEY)."
+    "op-mcp's API key: OPENPROJECT_API_KEY, or, for the op-mcp extension in "
+    'Claude Desktop, its "OpenProject API token" in the extension\'s settings.'
 )
 MISSING_PERMISSION_HINT = "Access denied. The user lacks required permissions."
 

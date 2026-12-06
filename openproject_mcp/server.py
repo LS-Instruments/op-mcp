@@ -14,6 +14,7 @@ from fastmcp import FastMCP
 
 from openproject_mcp.auth import server_auth
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.client_factory import ClientFactory, Credentials, build_client
 from openproject_mcp.health import HEALTH_PATH, health
 from openproject_mcp.instructions import INSTRUCTIONS
 from openproject_mcp.settings import (
@@ -47,14 +48,19 @@ logger = logging.getLogger(__name__)
 _client: OpenProjectClient | None = None
 
 
+def credentials_from(settings: Settings) -> Credentials:
+    """The server's own OpenProject credentials, from its settings."""
+    return Credentials(
+        url=settings.openproject_url,
+        api_key=settings.openproject_api_key,
+        proxy=settings.openproject_proxy,
+    )
+
+
 def create_client(settings: Settings | None = None) -> OpenProjectClient:
     """A new OpenProjectClient from the settings (environment / .env)."""
     settings = settings or get_settings()
-    client = OpenProjectClient(
-        base_url=settings.openproject_url,
-        api_key=settings.openproject_api_key.get_secret_value(),
-        proxy=settings.openproject_proxy,
-    )
+    client = build_client(credentials_from(settings))
     logger.info(
         "✅ OpenProject client ready for %s (proxy: %s)",
         settings.openproject_url,
@@ -84,7 +90,10 @@ def create_server(
     """A new op-mcp server: every tool, the error middleware, GET /health and
     the client-key check for the HTTP transport.
 
-    Its lifespan gives the tools their OpenProject client (``deps.CLIENT``):
+    Its lifespan yields the factory of the tools' OpenProject clients
+    (``{"clients": ClientFactory}``, client_factory.py), and ``deps.CLIENT``
+    gives each call the client for its credentials (``deps.request_credentials``:
+    today always the server's own). The factory's default client is:
 
     - ``client``, if given. The server doesn't close it: whoever created it
       does.
@@ -100,18 +109,19 @@ def create_server(
     @asynccontextmanager
     async def lifespan(server: FastMCP) -> AsyncIterator[dict[str, Any]]:
         if client is not None:
-            yield {"client": client}
-            return
-        if _client is None:
+            clients = ClientFactory.serving(client)
+        elif _client is not None:  # set_client, or an earlier start (#274)
+            clients = ClientFactory.serving(_client, owned=True)
+        else:
             current = settings or get_settings()
             logging.getLogger().setLevel(current.log_level)
-            set_client(create_client(current))
-        created = _client
+            created = create_client(current)
+            set_client(created)
+            clients = ClientFactory(credentials_from(current), created)
         try:
-            yield {"client": created}
+            yield {"clients": clients}
         finally:
-            if created is not None and hasattr(created, "aclose"):
-                await created.aclose()
+            await clients.aclose()
 
     server = FastMCP(
         name="op-mcp",  # serverInfo.name (#160)

@@ -1,10 +1,13 @@
 """create_server: each server is built whole, with its own client (#274)."""
 
 from fastmcp import Client
+from fastmcp.server.dependencies import get_context
+from pydantic import SecretStr
 
 import openproject_mcp.server as server
 from openproject_mcp import deps
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.client_factory import ClientFactory, Credentials
 from openproject_mcp.settings import Settings
 
 
@@ -58,7 +61,12 @@ async def test_every_server_serves_health():
 
 
 def _settings(url: str = "https://given.example") -> Settings:
-    return Settings(_env_file=None, openproject_url=url, openproject_api_key="k")
+    return Settings(
+        _env_file=None,
+        openproject_url=url,
+        openproject_api_key="k",
+        openproject_proxy=None,
+    )
 
 
 def _with_probe(app):
@@ -102,3 +110,20 @@ async def test_a_session_that_outlives_the_first_keeps_its_client(monkeypatch):
             await first.__aexit__(None, None, None)
     assert after == before == f"{id(server._client)} open"
     await server._client.aclose()  # the session the last call opened
+
+
+async def test_the_lifespan_serves_the_client_from_a_factory(monkeypatch):
+    monkeypatch.setattr(server, "_client", None)
+    app = server.create_server(_settings())
+
+    @app.tool
+    async def factory() -> str:
+        clients = get_context().lifespan_context["clients"]
+        assert isinstance(clients, ClientFactory)
+        assert clients.default == Credentials("https://given.example", SecretStr("k"))
+        assert clients.get(clients.default) is server._client
+        assert deps.request_credentials(clients) == clients.default
+        return "ok"
+
+    async with Client(app) as session:
+        assert (await session.call_tool("factory", {})).content[0].text == "ok"

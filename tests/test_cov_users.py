@@ -336,6 +336,24 @@ async def test_client_errors_become_error_messages(tool_text, tool, arguments, m
     assert "denied" in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    "error, text",
+    [
+        (
+            OpenProjectAPIError(500, ""),
+            "OpenProject server error: Failed to list users: ServerError",
+        ),
+        (ValueError(), "Internal error: Failed to list users: ValueError"),
+    ],
+)
+async def test_an_error_without_a_message_is_named_by_its_class(tool_text, error, text):
+    # Since the tools take the client (#274) the wrapper reports their errors:
+    # one with no message of its own ends with its class name, not with ": ".
+    with pytest.raises(ToolError) as caught:
+        await tool_text("list_users", FakeClient(error=error))
+    assert str(caught.value) == text
+
+
 # --- gateway (openproject_mcp/api/users.py) ----------------------------------------------------
 
 

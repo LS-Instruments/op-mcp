@@ -1,0 +1,53 @@
+{
+  "manifest_version": "0.4",
+  "name": "op-mcp",
+  "display_name": "op-mcp",
+  "version": "0.0.0",
+  "description": "OpenProject in Claude: projects, work packages, relations, time tracking, memberships, versions, news, attachments and sprints, through OpenProject's API v3. op-mcp is an independent MCP server, not OpenProject's own.",
+  "author": {
+    "name": "LS Instruments AG",
+    "url": "https://github.com/LS-Instruments"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LS-Instruments/op-mcp"
+  },
+  "homepage": "https://ls-instruments.github.io/op-mcp/",
+  "support": "https://github.com/LS-Instruments/op-mcp/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "src/op_mcp_bundle.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "src/op_mcp_bundle.py"],
+      "env": {
+        "OPENPROJECT_URL": "${user_config.openproject_url}",
+        "OPENPROJECT_API_KEY": "${user_config.openproject_api_key}"
+      }
+    }
+  },
+  "user_config": {
+    "openproject_url": {
+      "type": "string",
+      "title": "OpenProject address",
+      "description": "Your OpenProject's address, e.g. https://openproject.example.com. One copied from a project, a work package, My page, an admin or an API page is cut back to it; from any other page, enter just that address.",
+      "required": true
+    },
+    "openproject_api_key": {
+      "type": "string",
+      "title": "OpenProject API token",
+      "description": "Your personal token. To create one, open <your OpenProject address>/my/access_tokens, click + API token, give it a name such as \"Claude on my PC\" and copy it. OpenProject shows it only once.",
+      "required": true,
+      "sensitive": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32"],
+    "runtimes": {
+      "python": ">=3.14 <3.15"
+    }
+  },
+  "keywords": ["openproject", "project-management", "mcp"],
+  "license": "MIT"
+}

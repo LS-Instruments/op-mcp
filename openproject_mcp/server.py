@@ -68,9 +68,24 @@ def configure_logging(level: str) -> None:
 
 
 def create_client(settings: OpenProjectSettings | None = None) -> OpenProjectClient:
-    """A new OpenProjectClient from the settings (default: get_settings())."""
+    """A new OpenProjectClient from the settings (default: get_settings()).
+
+    Logs the address it uses (ADR 0007, Q10): when OPENPROJECT_URL was read
+    as another address (https:// added, cut at a page path), it says so, as a
+    warning when a path was cut, since a sub-path named like an OpenProject
+    page is cut too. Never with the address's credentials."""
     settings = settings or get_settings()
     client = build_client(credentials_from(settings))
+    changes = settings.openproject_url_changes
+    if changes:
+        logger.log(
+            logging.WARNING
+            if any(change.startswith("cut ") for change in changes)
+            else logging.INFO,
+            "OPENPROJECT_URL is read as %s (%s)",
+            without_userinfo(settings.openproject_url),
+            "; ".join(changes),
+        )
     logger.info(
         "✅ OpenProject client ready for %s (proxy: %s)",
         without_userinfo(settings.openproject_url),

@@ -12,6 +12,29 @@ explains how to run them.
 Replace the IDs below with real project, work package, user and sprint IDs
 from your instance. Use a test project: several prompts change data.
 
+## 0. The Claude Desktop extension
+
+On a release candidate, install its `op-mcp.mcpb` (README, "Claude Desktop
+and Cowork") on Windows 11 and macOS, in place of any manual `openproject`
+entry, and check, in Chat and in Cowork (#374 has the full list):
+
+- **The dialog:** the two fields, "OpenProject address" and "OpenProject API
+  token", with their descriptions; the token masked. Paste a page address
+  such as `https://<your instance>/projects/<project>/work_packages`: the
+  tools must still work, and Desktop's log for the extension must show
+  `OPENPROJECT_URL is read as https://<your instance> (cut at /projects)`,
+  and never the token.
+- **The tools:** named `mcp__op-mcp__<tool>`, each listed once. Then run the
+  sections below with them.
+- **The Python:** the patch release it runs, from Desktop's log or the
+  `.venv/pyvenv.cfg` in the extension's folder. Without a uv of your own,
+  Desktop's uv installs 3.14.0; with one, the latest 3.14.
+- **A wrong token:** change it in the extension's settings. The next call
+  fails with `Access denied: ...`, and the hint names both
+  `OPENPROJECT_API_KEY` and the extension's "OpenProject API token" setting.
+- **An update:** install the candidate over the last release's extension;
+  the settings are kept or asked for again, and the tools keep their names.
+
 ## 1. Connection and permissions
 
 ```text
@@ -291,5 +314,8 @@ item.
    them up with `list_time_entry_activities`.
 5. **Permissions:** news, memberships and logging time for others need project
    permissions.
+6. **Claude Desktop extension:** macOS (Apple Silicon) and Windows only; on
+   Linux, in third-party deployments of Desktop, and where an organisation's
+   allowlist blocks extension files, configure op-mcp by hand (README).
 
 Found a bug? [Open an issue](https://github.com/LS-Instruments/op-mcp/issues).

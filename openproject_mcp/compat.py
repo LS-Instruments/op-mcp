@@ -33,7 +33,12 @@ from openproject_mcp.api.types import Collection, ProjectScope, TimeEntry
 from openproject_mcp.client import (
     FeatureUnavailable as FeatureUnavailable,
 )  # re-exported
-from openproject_mcp.client import NotFound, OpenProjectAPIError, ValidationError
+from openproject_mcp.client import (
+    NotFound,
+    OpenProjectAPIError,
+    UnreadableAnswer,
+    ValidationError,
+)
 
 # Supported range (docs/versioning.md): the last four majors, rolling. Keep in step
 # with the matrix in .github/workflows/integration.yml (a unit test checks).
@@ -111,12 +116,19 @@ def _cache(client: Any) -> dict[str, Any]:
 async def server_version(client: Any) -> str | None:
     """The server's OpenProject version (``coreVersion`` of the API root), once per client.
 
-    Returns None when the server doesn't report it to this API key. A failed
-    request is not cached, so a later call can still succeed.
+    Returns None when the server doesn't report it to this API key, or when
+    the address answers with something that isn't OpenProject's JSON, or with
+    nothing (#203): the address doesn't change while the client lives, so
+    that is remembered.
+    Any other failed request is not cached, so a later call can still succeed.
     """
     cache = _cache(client)
     if "core_version" not in cache:
-        root = await client.test_connection()
+        try:
+            root = await client.test_connection()
+        except UnreadableAnswer:
+            cache["core_version"] = None
+            return None
         cache["core_version"] = root.get("coreVersion") or None
     version: str | None = cache["core_version"]
     return version
@@ -126,7 +138,8 @@ async def api_paths(client: Any) -> frozenset[str] | None:
     """The endpoint paths the server's OpenAPI spec lists, once per client.
 
     Works for non-admin keys, unlike the version. Returns None when the spec
-    can't be read: a denial (4xx) is remembered, a transient failure (5xx,
+    can't be read: a denial (4xx) or an answer that isn't JSON (a page in its
+    place, or an empty answer, #203) is remembered, a transient failure (5xx,
     network) is not, so a later call can retry.
     """
     cache = _cache(client)
@@ -137,9 +150,13 @@ async def api_paths(client: Any) -> frozenset[str] | None:
         spec = await client.get_api_spec()
     except OpenProjectAPIError as exc:
         if 400 <= exc.status < 500:
-            cache["api_paths"] = None
-            cache["work_package_display_id"] = None
-            cache["activity_internal"] = None
+            _remember_no_spec(cache)
+        return None
+    except UnreadableAnswer:
+        # A wrong address, or a proxy or sign-on page in front of spec.json:
+        # it won't change on a retry, so it is remembered like a denial (as
+        # before #203, when such a page read as {}).
+        _remember_no_spec(cache)
         return None
     except Exception:
         return None
@@ -150,6 +167,13 @@ async def api_paths(client: Any) -> frozenset[str] | None:
     cache["work_package_display_id"] = _lists_display_id(spec)
     cache["activity_internal"] = _lists_activity_internal(spec)
     return result
+
+
+def _remember_no_spec(cache: dict[str, Any]) -> None:
+    """Remember that the spec, and every fact read from it, is unknown."""
+    cache["api_paths"] = None
+    cache["work_package_display_id"] = None
+    cache["activity_internal"] = None
 
 
 def _model_lists(spec: Any, model_name: str, anchor: str, name: str) -> bool | None:

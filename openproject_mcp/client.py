@@ -17,6 +17,7 @@ from openproject_mcp.api.errors import (
     OpenProjectError,
     ServerError,
     TransportError,
+    UnreadableAnswer,
     ValidationError,
 )
 from openproject_mcp.api.memberships import MembershipsGateway
@@ -48,6 +49,7 @@ __all__ = [
     "OpenProjectError",
     "ServerError",
     "TransportError",
+    "UnreadableAnswer",
     "ValidationError",
     "OpenProjectClient",
     "Transport",

@@ -46,6 +46,17 @@ def test_completes_the_handshake_with_the_installed_server():
     assert out.stdout.rstrip().endswith("ok")
 
 
+def test_starts_the_server_with_the_command_given():
+    """The bundle's check starts the server as Claude Desktop does (#203):
+    with the command after --, not op-mcp next to this Python."""
+    out = _run(
+        "--expect-version", __version__, "--", sys.executable, "-m", "openproject_mcp"
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert f"starting: {sys.executable} -m openproject_mcp" in out.stdout
+    assert out.stdout.rstrip().endswith("ok")
+
+
 def test_fails_on_another_version():
     out = _run("--expect-version", "0.0.0")
     assert out.returncode != 0

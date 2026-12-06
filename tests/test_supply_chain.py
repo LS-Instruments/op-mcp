@@ -81,8 +81,10 @@ def test_dependabot_has_one_entry_per_ecosystem():
 def test_dependabot_updates_every_pinned_ecosystem():
     """uv.lock, the base images, the actions, the npm packages CI runs (the
     Claude Code that validates the plugin, .github/plugin-validator, the MCP
-    conformance suite, .github/conformance, and the Lighthouse that checks
-    the landing page, .github/lighthouse) and the pre-commit hooks."""
+    conformance suite, .github/conformance, the Lighthouse that checks the
+    landing page, .github/lighthouse, and the mcpb CLI that validates and
+    packs the Claude Desktop extension, .github/mcpb) and the pre-commit
+    hooks."""
     updates = _dependabot()
     assert set(updates) == {"uv", "docker", "github-actions", "npm", "pre-commit"}
     npm = updates["npm"]
@@ -91,6 +93,7 @@ def test_dependabot_updates_every_pinned_ecosystem():
         "/.github/plugin-validator",
         "/.github/conformance",
         "/.github/lighthouse",
+        "/.github/mcpb",
     ]
     lockfiles = {path.parent for path in (ROOT / ".github").glob("*/package-lock.json")}
     assert lockfiles == {
@@ -113,6 +116,28 @@ def test_the_audit_runs_when_an_npm_pin_changes():
         for name in ("package.json", "package-lock.json"):
             assert matched(f"{directory.lstrip('/')}/{name}"), (directory, name)
     assert not matched(".github/lighthouse/node_modules/lighthouse/package.json")
+
+
+def test_the_mcpb_cli_is_pinned_exactly_with_its_advisories_explained():
+    """ADR 0007, Q4: the official CLI at exactly 2.1.2, by package.json and
+    its lockfile; the reason its three open advisories are dismissed, and
+    when they are rechecked, next to the pin."""
+    folder = ROOT / ".github" / "mcpb"
+    package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
+    (pinned,) = package["dependencies"].values()
+    assert package["dependencies"] == {"@anthropic-ai/mcpb": pinned}
+    assert re.fullmatch(r"\d+\.\d+\.\d+", pinned), "an exact version, no range"
+    lock = json.loads((folder / "package-lock.json").read_text(encoding="utf-8"))
+    assert lock["packages"][""]["dependencies"] == package["dependencies"]
+    assert lock["packages"]["node_modules/@anthropic-ai/mcpb"]["version"] == pinned
+    notes = (folder / "README.md").read_text(encoding="utf-8")
+    for advisory in (
+        "GHSA-mrhx-c7xc-m3w5",
+        "GHSA-ph9p-34f9-6g65",
+        "GHSA-52f5-9888-hmc6",
+    ):
+        assert advisory in notes
+    assert "#263" in notes and "mcpb release" in notes
 
 
 def test_dependabot_refreshes_the_lock_inside_the_ranges():
@@ -290,3 +315,36 @@ def test_check_fails_on_an_expired_entry(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(advisories, "FILE", path)
     assert advisories.main(["check"]) == 1
     assert "expired on 2000-01-01" in capsys.readouterr().out
+
+
+def test_ci_runs_mcpb_on_the_supported_node():
+    """Node 26 for the mcpb CLI (ADR 0001, section 2; ADR 0007, Q4), from
+    the lockfile, without install scripts."""
+    for name in ("release.yml", "ci.yml", "install-smoke.yml"):
+        workflow = yaml.safe_load(
+            (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        )
+        jobs = [
+            job
+            for job in workflow["jobs"].values()
+            if any(
+                ".github/mcpb" in step.get("run", "") for step in job.get("steps", [])
+            )
+        ]
+        assert jobs, f"{name} doesn't run the mcpb CLI"
+        for job in jobs:
+            nodes = [
+                step["with"]["node-version"]
+                for step in job["steps"]
+                if step.get("uses", "").startswith("actions/setup-node@")
+            ]
+            assert nodes == [26], (name, nodes)
+            installs = [
+                step["run"]
+                for step in job["steps"]
+                if "npm " in step.get("run", "") and ".github/mcpb" in step["run"]
+            ]
+            assert installs and all(
+                "npm ci --prefix .github/mcpb --ignore-scripts" in run
+                for run in installs
+            ), (name, installs)

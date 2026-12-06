@@ -9,7 +9,8 @@ name: Changes
 # check that never reports blocks the merge. Each calls this workflow first,
 # skips its real jobs when nothing it is about changed (a skipped job counts
 # as passing), and ends in a result job that fails if any of its jobs failed
-# or was cancelled.
+# or was cancelled. CI does the same for one job, the Claude Desktop
+# extension (#203): "Claude Desktop extension result" is its required check.
 #
 # Anything but a pull request (a schedule, a manual run, a release calling
 # the audit) always runs. The release workflow calls this one on pull

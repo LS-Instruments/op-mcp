@@ -15,9 +15,21 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 import pytest
 from aioresponses import aioresponses
+from multidict import CIMultiDict
 
-from openproject_mcp.api.transport import without_userinfo_in
-from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
+from openproject_mcp.api.transport import (
+    NOT_FOUND_HINT,
+    Transport,
+    _HTTPResponse,
+    without_userinfo_in,
+)
+from openproject_mcp.client import (
+    OpenProjectAPIError,
+    OpenProjectClient,
+    OpenProjectError,
+    UnreadableAnswer,
+)
+from openproject_mcp.tool_errors import INTERNAL_ERROR, category_of
 from openproject_mcp.version import __version__
 
 BASE = "https://op.test"
@@ -84,11 +96,225 @@ async def test_post_sends_json_body(client, http):
     assert kwargs["json"] == {"name": "X"}
 
 
-async def test_empty_and_invalid_json_bodies_become_empty_dicts(client, http):
-    http.delete(f"{API}/news/1", status=204, body="")
-    http.get(f"{API}/broken", status=200, body="<html>not json</html>")
-    assert await client._request("DELETE", "/news/1") == {}
-    assert await client._request("GET", "/broken") == {}
+@pytest.mark.parametrize("method", ["DELETE", "POST", "PATCH", "PUT"])
+@pytest.mark.parametrize("status,body", [(204, ""), (200, "  \n")])
+async def test_an_empty_body_to_a_write_is_an_empty_dict(
+    client, http, method, status, body
+):
+    """A delete's 204 No Content, or any other write's success without a
+    body: only a read must answer with JSON (#203)."""
+    http.add(f"{API}/news/1", method, status=status, body=body)
+    assert await client._request(method, "/news/1") == {}
+
+
+@pytest.mark.parametrize("status,body", [(200, ""), (204, ""), (200, "  \n")])
+async def test_an_empty_body_to_a_read_names_the_address(client, http, status, body):
+    """OpenProject answers every GET with a resource or a collection, so an
+    empty one is an error naming the setting, not ``{}``, an empty result
+    (#203, decided on the issue, comment 7463750055)."""
+    http.get(f"{API}/projects?filters=%5B%5D", status=status, body=body)
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client._request("GET", "/projects?filters=[]")
+    text = str(exc.value)
+    assert text.startswith(f"The answer to GET {API}/projects (HTTP {status}, ")
+    assert "is empty" in text
+    assert "OPENPROJECT_URL" in text
+    assert '"OpenProject address"' in text
+    assert "filters" not in text  # the address, not the query
+    assert "before retrying" not in text  # a read changed nothing
+
+
+@pytest.mark.parametrize(
+    "call,url",
+    [
+        ("test_connection", API),
+        ("get_api_spec", f"{API}/spec.json"),
+        ("check_permissions", f"{API}/users/me"),
+        ("get_statuses", f"{API}/statuses"),
+        ("get_users", f"{API}/users?offset=1&pageSize=100"),
+    ],
+)
+async def test_every_kind_of_read_refuses_an_empty_answer(client, http, call, url):
+    """The API root, the spec, a resource, a collection and a paged one."""
+    http.get(url, status=200, body="")
+    with pytest.raises(UnreadableAnswer, match="is empty"):
+        await getattr(client, call)()
+
+
+@pytest.mark.parametrize(
+    "method,endpoint",
+    [
+        ("delete_attachment", "attachments"),
+        ("delete_membership", "memberships"),
+        ("delete_work_package_relation", "relations"),
+        ("delete_news", "news"),
+        ("delete_project", "projects"),
+        ("delete_time_entry", "time_entries"),
+        ("delete_work_package", "work_packages"),
+    ],
+)
+async def test_every_delete_takes_no_content(client, http, method, endpoint):
+    http.delete(f"{API}/{endpoint}/5", status=204, body="")
+    assert await getattr(client, method)(5) is True
+
+
+# A success answer that isn't OpenProject's JSON: the address isn't its API
+# (#203). Content type and body as a sign-in page, a proxy or a JSON array send.
+NOT_JSON = [
+    ("text/html; charset=utf-8", "<!DOCTYPE html><html><title>Sign in</title></html>"),
+    ("application/json", "<html>not json</html>"),
+    ("text/plain", "OK"),
+    ("application/json", "[1, 2]"),
+    ("application/json", '"ok"'),
+]
+
+
+@pytest.mark.parametrize("content_type,body", NOT_JSON)
+async def test_a_success_answer_that_isnt_json_names_the_address(
+    client, http, content_type, body
+):
+    """Not ``{}``, an empty result, as before #203: an error naming the
+    setting and the extension's field, the request and what came back."""
+    http.get(
+        f"{API}/projects?filters=%5B%5D",
+        status=200,
+        body=body,
+        headers={"Content-Type": content_type},
+    )
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client._request("GET", "/projects?filters=[]")
+    text = str(exc.value)
+    kind = content_type.split(";")[0]
+    assert text.startswith(f"The answer to GET {API}/projects (HTTP 200, {kind}) ")
+    assert "OPENPROJECT_URL" in text
+    assert '"OpenProject address"' in text
+    assert "filters" not in text  # the address, not the query
+    assert "before retrying" not in text  # a read changed nothing
+
+
+async def test_an_answer_that_isnt_json_has_no_body_in_the_error(client, http):
+    http.get(f"{API}/projects", status=200, body="<html>secret-page</html>")
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client._request("GET", "/projects")
+    assert "secret-page" not in str(exc.value)
+
+
+def test_an_answer_that_isnt_json_has_no_credentials_in_the_error():
+    response = _HTTPResponse(200, CIMultiDict(), b"<html></html>")
+    url = "https://u:pw@op.test/api/v3/projects?filters=x"
+    error = Transport._unreadable_answer(response, "GET", url)
+    assert str(error).startswith(
+        f"The answer to GET {API}/projects (HTTP 200, no content type) "
+    )
+    assert "pw" not in str(error)
+
+
+@pytest.mark.parametrize("method", ["POST", "PATCH", "DELETE"])
+async def test_a_write_answered_by_a_page_may_have_been_applied(client, http, method):
+    """A write's answer that isn't JSON says nothing of the write: check it
+    before retrying (the after_write rule, openproject_mcp/tool_errors.py)."""
+    http.add(
+        f"{API}/news/3",
+        method,
+        status=200,
+        body="<html>Sign in</html>",
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client._request(method, "/news/3", {"title": "x"})
+    assert str(exc.value).endswith(
+        "OpenProject may have applied the change all the same: check before retrying."
+    )
+
+
+async def test_an_upload_answered_by_a_page_is_an_error(client, http):
+    http.post(
+        f"{API}/work_packages/7/attachments",
+        status=201,
+        body="<html>Sign in</html>",
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(UnreadableAnswer, match="before retrying"):
+        await client.upload_attachment(7, b"data", "notes.txt")
+
+
+@pytest.mark.parametrize(
+    "body,content_type",
+    [("<html>Sign in</html>", "text/html"), ("", "application/json")],
+    ids=["page", "empty"],
+)
+async def test_an_answer_that_isnt_json_is_an_internal_error(
+    client, http, tool_text, body, content_type
+):
+    """A response op-mcp can't handle is "Internal error" (docs/versioning.md,
+    *Error categories*), with the tool's context: a page, or an empty answer
+    to a read."""
+    from fastmcp.exceptions import ToolError
+
+    http.get(
+        f"{API}/work_packages/42",
+        status=200,
+        body=body,
+        headers={"Content-Type": content_type},
+    )
+    with pytest.raises(ToolError) as exc:
+        await tool_text("get_work_package", client, work_package_id=42)
+    text = str(exc.value)
+    assert text.startswith("Internal error: ")
+    assert "OPENPROJECT_URL" in text
+
+
+async def test_connection_with_an_empty_answer_names_the_address(
+    client, http, tool_text
+):
+    """test_connection used to read an empty API root as a successful
+    connection with no version; it is an Internal error naming the setting
+    (#203)."""
+    from fastmcp.exceptions import ToolError
+
+    http.get(API, status=200, body="")
+    with pytest.raises(ToolError) as exc:
+        await tool_text("test_connection", client)
+    text = str(exc.value)
+    assert text.startswith("Internal error: ")
+    assert "is empty" in text
+    assert "OPENPROJECT_URL" in text
+
+
+async def test_a_write_tool_answered_by_a_page_says_to_check_first(
+    client, http, tool_text
+):
+    """create_news formerly read the page as ``{}`` and failed reading it;
+    now the request's error says the entry may exist (Internal error both
+    times)."""
+    from fastmcp.exceptions import ToolError
+
+    http.post(
+        f"{API}/news",
+        status=200,
+        body="<html>Sign in</html>",
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(ToolError) as exc:
+        await tool_text(
+            "create_news",
+            client,
+            project_id=1,
+            title="T",
+            summary="S",
+            description="D",
+        )
+    text = str(exc.value)
+    assert text.startswith("Internal error: ")
+    assert "OPENPROJECT_URL" in text
+    assert text.endswith("check before retrying.")
+
+
+def test_an_answer_that_isnt_json_is_an_openproject_error():
+    """The best-effort lookups that catch OpenProjectError (user names,
+    role kinds) skip it as they skip any other failed request."""
+    assert issubclass(UnreadableAnswer, OpenProjectError)
+    assert category_of(UnreadableAnswer("x")) == INTERNAL_ERROR
 
 
 @pytest.mark.parametrize(
@@ -124,10 +350,24 @@ async def test_not_found_hint_asks_for_the_id_not_a_url(client, http, tool_text)
         await tool_text("get_work_package", client, work_package_id=42)
     text = str(exc.value)
     assert text.startswith("Not found: ")
-    assert text.endswith(
-        "Resource not found. Check the ID, and that this account can see it."
+    assert "Resource not found. Check the ID, and that this account can see it." in (
+        text
     )
-    assert "URL" not in text
+    # The address is named only as the setting to check, never asked for.
+    assert "URL" not in text.replace("OPENPROJECT_URL", "")
+
+
+async def test_not_found_hint_names_the_address_in_one_sentence(client, http):
+    """A 404 from every call may mean OPENPROJECT_URL holds another page's
+    path, one of the five isn't cut at (#203, decided on the issue)."""
+    http.get(f"{API}/work_packages/1", status=404, body="<html>Not found</html>")
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client._request("GET", "/work_packages/1")
+    hint = str(exc.value).split("\n\n", 1)[1]
+    assert hint == NOT_FOUND_HINT
+    _, second = hint.split("can see it. ")
+    assert second.count(". ") == 0 and second.endswith(".")
+    assert "OPENPROJECT_URL" in second and '"OpenProject address"' in second
 
 
 async def test_network_errors_are_reported_with_url(client, http):
@@ -461,6 +701,14 @@ async def test_download_direct(client, http):
         "file_name": "report.pdf",
         "content_type": "application/pdf",
     }
+
+
+async def test_download_of_an_empty_file(client, http):
+    """A file's content isn't a JSON read: an empty one is downloaded as such."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", body=b"", status=200)
+    result = await client.download_attachment(5)
+    assert result["content"] == b""
 
 
 async def test_download_follows_redirect_without_credentials(client, http):

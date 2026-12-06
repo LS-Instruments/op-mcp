@@ -17,6 +17,7 @@ from openproject_mcp.api.errors import (
     TransportError,
     UnreadableAnswer,
 )
+from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import projects as pj
 
@@ -391,6 +392,43 @@ async def test_create_subproject_minimal_payload(tool_text):
     ]
 
 
+def _error_body(identifier, message):
+    return json.dumps(
+        {
+            "_type": "Error",
+            "errorIdentifier": f"urn:openproject-org:api:v3:errors:{identifier}",
+            "message": message,
+        }
+    )
+
+
+# The parent lookup's failures as the client reports them, hint included:
+# what OpenProject sends for a project the user may not see, for a rejected
+# API key and for an OAuth token without the API's scope (as in
+# tests/test_auth_error_hints.py), what a proxy sends for its login, and a 403
+# page from something in front of OpenProject.
+_HTTP = OpenProjectClient("https://op.test", "k")
+MISSING_PERMISSION = _HTTP._api_error(
+    403,
+    _error_body("MissingPermission", "You are not authorized to access this resource."),
+)
+REJECTED_KEY = _HTTP._api_error(
+    401,
+    _error_body("Unauthenticated", "You did not provide the correct credentials."),
+    {"WWW-Authenticate": 'Basic realm="OpenProject API"'},
+)
+PROXY_LOGIN = _HTTP._api_error(407, "<html>Proxy Authentication Required</html>")
+TOKEN_SCOPE = _HTTP._api_error(
+    403,
+    _error_body("Unauthenticated", "You did not provide the correct credentials."),
+    {
+        "WWW-Authenticate": 'Bearer realm="OpenProject API", scope="api_v3", '
+        'error="insufficient_scope"'
+    },
+)
+OTHER_FORBIDDEN = _HTTP._api_error(403, "<html>Forbidden</html>")
+
+
 @pytest.mark.parametrize(
     "client_kwargs, expected",
     [
@@ -404,11 +442,30 @@ async def test_create_subproject_minimal_payload(tool_text):
             "Not found: Parent project #98 not found or inaccessible: Not Found",
         ),
         (
-            {"project_error": OpenProjectAPIError(403, "Forbidden")},
-            "Access denied: Parent project #98 not found or inaccessible: Forbidden",
+            {"project_error": MISSING_PERMISSION},
+            f"Access denied: Parent project #98 not found or inaccessible: "
+            f"{MISSING_PERMISSION}",
         ),
         # Any other failure of the lookup says nothing about the parent: it is
-        # reported as a failed create, with its own category (#409).
+        # reported as a failed create, with its own category and hint (#409).
+        # A rejected key, a proxy login, a token without the API's scope, and
+        # a 403 that isn't OpenProject's MissingPermission (a proxy's page):
+        (
+            {"project_error": REJECTED_KEY},
+            f"Access denied: Failed to create project: {REJECTED_KEY}",
+        ),
+        (
+            {"project_error": PROXY_LOGIN},
+            f"Access denied: Failed to create project: {PROXY_LOGIN}",
+        ),
+        (
+            {"project_error": TOKEN_SCOPE},
+            f"Access denied: Failed to create project: {TOKEN_SCOPE}",
+        ),
+        (
+            {"project_error": OTHER_FORBIDDEN},
+            f"Access denied: Failed to create project: {OTHER_FORBIDDEN}",
+        ),
         (
             {"project_error": TransportError("Connection refused")},
             "Connection failed: Failed to create project: Connection refused",

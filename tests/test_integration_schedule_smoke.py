@@ -16,12 +16,6 @@ import re
 import pytest
 from fastmcp.exceptions import ToolError
 
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    update_work_package,
-)
-
 pytestmark = pytest.mark.integration
 
 
@@ -32,9 +26,14 @@ def _wp_id(text: str) -> int:
 
 
 async def test_schedule_manually_pins_date_past_relation(openproject_target, op_tool):
-    create = create_work_package
-    update = update_work_package
-    delete = delete_work_package
+    def create(**arguments):
+        return op_tool("create_work_package", **arguments)
+
+    def update(**arguments):
+        return op_tool("update_work_package", **arguments)
+
+    def delete(work_package_id):
+        return op_tool("delete_work_package", work_package_id=work_package_id)
 
     pid, tid = openproject_target.project_id, openproject_target.type_id
     a = _wp_id(await create(project_id=pid, subject="[sched] predecessor", type_id=tid))

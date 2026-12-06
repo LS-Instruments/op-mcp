@@ -87,14 +87,12 @@ async def test_keyword_arguments_are_the_tools_arguments(tool_text):
     ],
     ids=lambda error: type(error).__name__,
 )
-async def test_an_error_raises_what_a_direct_call_raised(tool_text, monkeypatch, error):
+async def test_an_error_raises_what_a_direct_call_raised(tool_text, error):
     """The same message, category first, so the tests' ``pytest.raises(
     ToolError, match=...)`` keep working when they move from direct calls."""
     fake = _Client(error=error)
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
     with pytest.raises(ToolError) as direct:
-        await wp.get_work_package(work_package_id=42)
-    monkeypatch.undo()
+        await wp.get_work_package(work_package_id=42, client=fake)
 
     with pytest.raises(ToolError) as over_mcp:
         await tool_text("get_work_package", fake, work_package_id=42)

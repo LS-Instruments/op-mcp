@@ -18,7 +18,6 @@ from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.tools import work_packages
 from openproject_mcp.utils.formatting import (
     format_project_list,
     format_work_package_detail,
@@ -100,12 +99,12 @@ def test_project_list_shows_identifiers(version):
 @pytest.mark.parametrize(
     "tool,client_method,fixture",
     [
-        (work_packages.list_statuses, "get_statuses", "statuses_collection"),
-        (work_packages.list_types, "get_types", "types_collection"),
-        (work_packages.list_priorities, "get_priorities", "priorities_collection"),
+        ("list_statuses", "get_statuses", "statuses_collection"),
+        ("list_types", "get_types", "types_collection"),
+        ("list_priorities", "get_priorities", "priorities_collection"),
     ],
 )
-async def test_reference_data_tools(version, monkeypatch, tool, client_method, fixture):
+async def test_reference_data_tools(version, tool_text, tool, client_method, fixture):
     body = load(version, fixture)["body"]
 
     class _Client:
@@ -116,8 +115,7 @@ async def test_reference_data_tools(version, monkeypatch, tool, client_method, f
 
     fake = _Client()
     setattr(fake, client_method, respond)
-    monkeypatch.setattr(work_packages, "get_client", lambda: fake)
-    text = await tool()
+    text = await tool_text(tool, fake)
     assert not text.startswith("❌"), text
     for element in body["_embedded"]["elements"]:
         assert element["name"] in text
@@ -210,7 +208,7 @@ def test_error_messages_keep_message_identifier_and_attribute(
         assert f"attribute: {attribute}" in message
 
 
-async def test_read_only_percentage_retry_on_the_real_error(version, monkeypatch):
+async def test_read_only_percentage_retry_on_the_real_error(version, tool_text):
     """update_work_package recognises the real 422 and retries without percentage_done."""
     recorded = load(version, "percentage_done_update_status_based")
     wp = load(version, "work_package")["body"]
@@ -229,9 +227,12 @@ async def test_read_only_percentage_retry_on_the_real_error(version, monkeypatch
                 raise error
             return wp
 
-    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.update_work_package(
-        work_package_id=wp["id"], subject="x", percentage_done=50
+    text = await tool_text(
+        "update_work_package",
+        _Client(),
+        work_package_id=wp["id"],
+        subject="x",
+        percentage_done=50,
     )
     assert "updated successfully" in text.lower(), text
     assert "read-only" in text
@@ -246,7 +247,7 @@ def test_work_based_mode_accepts_percentage(version):
 # --- forms, version detection, capabilities --------------------------------------
 
 
-async def test_allowed_values_from_a_real_form(version, monkeypatch):
+async def test_allowed_values_from_a_real_form(version, tool_text):
     wp = load(version, "work_package")["body"]
     form = load(version, "work_package_form")["body"]
 
@@ -260,8 +261,9 @@ async def test_allowed_values_from_a_real_form(version, monkeypatch):
         async def get_by_href(self, href):
             return {"total": 0, "_embedded": {"elements": []}}
 
-    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.get_work_package_allowed_values(work_package_id=wp["id"])
+    text = await tool_text(
+        "get_work_package_allowed_values", _Client(), work_package_id=wp["id"]
+    )
     assert not text.startswith("❌"), text
     assert f"**Status** (`status`): {wp['_embedded']['status']['name']}" in text
     assert "Allowed (" in text
@@ -273,7 +275,7 @@ async def test_allowed_values_from_a_real_form(version, monkeypatch):
     ids=["work-based", "status-based"],
 )
 async def test_allowed_values_shows_whether_percentage_done_is_writable(
-    version, monkeypatch, form_fixture, read_only
+    version, tool_text, form_fixture, read_only
 ):
     """The form tells before writing whether % Complete is writable (#6).
 
@@ -292,9 +294,11 @@ async def test_allowed_values_shows_whether_percentage_done_is_writable(
         async def get_work_package_form(self, wp_id, changes, current=None):
             return form
 
-    monkeypatch.setattr(work_packages, "get_client", lambda: _Client())
-    text = await work_packages.get_work_package_allowed_values(
-        work_package_id=wp["id"], fields="percentageDone"
+    text = await tool_text(
+        "get_work_package_allowed_values",
+        _Client(),
+        work_package_id=wp["id"],
+        fields="percentageDone",
     )
     line = next(row for row in text.splitlines() if "(`percentageDone`)" in row)
     assert line.startswith("**% Complete** (`percentageDone`)"), text

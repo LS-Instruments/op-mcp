@@ -42,11 +42,10 @@ class _FakeClient:
         return self.wp_data
 
 
-async def test_get_work_package_returns_full_details(monkeypatch):
+async def test_get_work_package_returns_full_details(tool_text):
     fake = _FakeClient(WP)
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.get_work_package(work_package_id=4711)
+    result = await tool_text("get_work_package", fake, work_package_id=4711)
 
     assert fake.requested == [4711]
     assert "Work Package #4711" in result
@@ -58,7 +57,7 @@ async def test_get_work_package_returns_full_details(monkeypatch):
     assert "**Lock Version**: 7" in result
 
 
-async def test_get_work_package_unset_links_are_not_shown(monkeypatch):
+async def test_get_work_package_unset_links_are_not_shown(tool_text):
     bare = {
         "id": 1,
         "subject": "Bare",
@@ -68,9 +67,8 @@ async def test_get_work_package_unset_links_are_not_shown(monkeypatch):
             "version": {"href": None},
         },
     }
-    monkeypatch.setattr(wp, "get_client", lambda: _FakeClient(bare))
 
-    result = await wp.get_work_package(work_package_id=1)
+    result = await tool_text("get_work_package", _FakeClient(bare), work_package_id=1)
 
     assert "**Assignee**: Unassigned" in result
     # Said explicitly, like get_project's parent (#175). A parent the API key
@@ -79,21 +77,18 @@ async def test_get_work_package_unset_links_are_not_shown(monkeypatch):
     assert "Version" not in result
 
 
-async def test_get_work_package_without_a_parent_link(monkeypatch):
-    monkeypatch.setattr(
-        wp, "get_client", lambda: _FakeClient({"id": 2, "subject": "S", "_links": {}})
-    )
-    result = await wp.get_work_package(work_package_id=2)
+async def test_get_work_package_without_a_parent_link(tool_text):
+    fake = _FakeClient({"id": 2, "subject": "S", "_links": {}})
+    result = await tool_text("get_work_package", fake, work_package_id=2)
     assert "**Parent**: none (top-level, or one you can't see)\n" in result
 
 
-async def test_get_work_package_missing_returns_clean_error(monkeypatch):
+async def test_get_work_package_missing_returns_clean_error(tool_text):
     # The real client's message for a 404 starts with "API Error 404: ".
     fake = _FakeClient(error=OpenProjectAPIError(404, "API Error 404: not found"))
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
     with pytest.raises(ToolError, match=r"^Not found: ") as caught:
-        await wp.get_work_package(work_package_id=999999)
+        await tool_text("get_work_package", fake, work_package_id=999999)
 
     message = str(caught.value)
     assert "#999999" in message
@@ -112,9 +107,10 @@ MILESTONE = {
 }
 
 
-async def test_get_work_package_shows_a_milestones_date(monkeypatch):
-    monkeypatch.setattr(wp, "get_client", lambda: _FakeClient(MILESTONE))
-    result = await wp.get_work_package(work_package_id=8331)
+async def test_get_work_package_shows_a_milestones_date(tool_text):
+    result = await tool_text(
+        "get_work_package", _FakeClient(MILESTONE), work_package_id=8331
+    )
     assert "**Date**: 2026-12-21\n" in result
     assert "Start Date" not in result and "Due Date" not in result
     assert (
@@ -123,11 +119,9 @@ async def test_get_work_package_shows_a_milestones_date(monkeypatch):
     ) in result
 
 
-async def test_get_work_package_shows_manual_scheduling(monkeypatch):
-    monkeypatch.setattr(
-        wp, "get_client", lambda: _FakeClient(dict(WP, scheduleManually=True))
-    )
-    result = await wp.get_work_package(work_package_id=4711)
+async def test_get_work_package_shows_manual_scheduling(tool_text):
+    fake = _FakeClient(dict(WP, scheduleManually=True))
+    result = await tool_text("get_work_package", fake, work_package_id=4711)
     assert "**Start Date**: 2026-11-01\n**Due Date**: 2026-11-30\n" in result
     assert (
         "**Scheduling mode**: manual (its dates stay as set; OpenProject may switch it to automatic when it gets a predecessor)\n"
@@ -135,9 +129,10 @@ async def test_get_work_package_shows_manual_scheduling(monkeypatch):
     )
 
 
-async def test_get_work_package_without_a_scheduling_mode_shows_none(monkeypatch):
-    monkeypatch.setattr(wp, "get_client", lambda: _FakeClient(WP))
-    assert "Scheduling mode" not in await wp.get_work_package(work_package_id=1)
+async def test_get_work_package_without_a_scheduling_mode_shows_none(tool_text):
+    assert "Scheduling mode" not in await tool_text(
+        "get_work_package", _FakeClient(WP), work_package_id=1
+    )
 
 
 def test_list_rows_show_a_milestones_date():
@@ -167,7 +162,9 @@ def test_milestone_detection():
     assert not is_milestone({})
 
 
-async def test_overdue_listing_counts_days_from_a_milestones_date(monkeypatch):
+async def test_overdue_listing_counts_days_from_a_milestones_date(
+    monkeypatch, tool_text
+):
     import datetime as dt
 
     class _Today(dt.date):
@@ -180,8 +177,7 @@ async def test_overdue_listing_counts_days_from_a_milestones_date(monkeypatch):
             return {"total": 1, "_embedded": {"elements": [MILESTONE]}}
 
     monkeypatch.setattr(wp, "date", _Today)
-    monkeypatch.setattr(wp, "get_client", lambda: _List())
-    result = await wp.list_work_packages(overdue_only=True)
+    result = await tool_text("list_work_packages", _List(), overdue_only=True)
     assert "  Date: 2026-12-21 ⚠️ **3 days overdue**\n" in result
 
 
@@ -247,7 +243,7 @@ class _Lists:
 
 
 @pytest.mark.parametrize(
-    "tool,arguments",
+    "tool, arguments",
     [
         ("list_work_packages", {}),
         ("list_work_packages", {"percentage_done_min": 0}),

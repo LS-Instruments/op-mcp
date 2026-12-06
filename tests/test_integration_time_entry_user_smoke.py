@@ -14,7 +14,6 @@ import re
 import pytest
 
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import create_work_package, delete_work_package
 
 pytestmark = pytest.mark.integration
 
@@ -25,12 +24,13 @@ def _id(text: str) -> int:
     return int(match.group(1))
 
 
-async def test_create_time_entry_attributes_to_user(op_tool, openproject_target):
+async def test_create_time_entry_attributes_to_user(openproject_target, op_tool):
     client = get_client()
     my_id = (await client._request("GET", "/users/me"))["id"]
 
     wp = _id(
-        await create_work_package(
+        await op_tool(
+            "create_work_package",
             project_id=openproject_target.project_id,
             subject="[te-user] wp",
             type_id=openproject_target.type_id,
@@ -71,4 +71,4 @@ async def test_create_time_entry_attributes_to_user(op_tool, openproject_target)
         user_href = entry.get("_links", {}).get("user", {}).get("href", "")
         assert str(my_id) in user_href, f"expected user {my_id}, got {user_href!r}"
     finally:
-        await delete_work_package(wp)
+        await op_tool("delete_work_package", work_package_id=wp)

@@ -16,7 +16,6 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp.server import get_client
 from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
-from openproject_mcp.tools.work_packages import create_work_package, delete_work_package
 
 pytestmark = pytest.mark.integration
 
@@ -31,10 +30,13 @@ def _version_tuple(version):
     return tuple(int(p) for p in re.findall(r"\d+", version or "")[:2]) or None
 
 
-async def _new_wp(target, subject):
+async def _new_wp(op_tool, target, subject):
     return _id(
-        await create_work_package(
-            project_id=target.project_id, subject=subject, type_id=target.type_id
+        await op_tool(
+            "create_work_package",
+            project_id=target.project_id,
+            subject=subject,
+            type_id=target.type_id,
         )
     )
 
@@ -62,8 +64,8 @@ async def _activity_of(time_entry_id):
     return int(href.rstrip("/").rsplit("/", 1)[-1]) if href else None
 
 
-async def test_list_time_entries_filtered_by_work_package(op_tool, openproject_target):
-    wp = await _new_wp(openproject_target, "[compat] time entries filter")
+async def test_list_time_entries_filtered_by_work_package(openproject_target, op_tool):
+    wp = await _new_wp(op_tool, openproject_target, "[compat] time entries filter")
     try:
         activities = await _allowed_activities(wp)
         if not activities:
@@ -81,12 +83,12 @@ async def test_list_time_entries_filtered_by_work_package(op_tool, openproject_t
         assert "❌" not in listed, listed
         assert f"#{_id(created)}" in listed, listed
     finally:
-        await delete_work_package(wp)
+        await op_tool("delete_work_package", work_package_id=wp)
 
 
-async def test_time_entry_activity_is_stored(op_tool, openproject_target):
+async def test_time_entry_activity_is_stored(openproject_target, op_tool):
     """The activity sent on create and update is the one OpenProject stores."""
-    wp = await _new_wp(openproject_target, "[compat] time entry activity")
+    wp = await _new_wp(op_tool, openproject_target, "[compat] time entry activity")
     try:
         activities = await _allowed_activities(wp)
         if len(activities) < 2:
@@ -113,14 +115,14 @@ async def test_time_entry_activity_is_stored(op_tool, openproject_target):
         assert "❌" not in updated, updated
         assert await _activity_of(entry_id) == second
     finally:
-        await delete_work_package(wp)
+        await op_tool("delete_work_package", work_package_id=wp)
 
 
 async def test_list_time_entry_activities_reports_real_activities(
-    op_tool, openproject_target
+    openproject_target, op_tool
 ):
     """Issue #22: the tool must list the instance's activities, not invented IDs."""
-    wp = await _new_wp(openproject_target, "[compat] activities")
+    wp = await _new_wp(op_tool, openproject_target, "[compat] activities")
     try:
         allowed = await _allowed_activities(wp)
         listed = await op_tool("list_time_entry_activities", work_package_id=wp)
@@ -139,12 +141,12 @@ async def test_list_time_entry_activities_reports_real_activities(
             await op_tool("list_time_entry_activities")
         assert "Common Time Entry Activities" not in str(no_context.value)
     finally:
-        await delete_work_package(wp)
+        await op_tool("delete_work_package", work_package_id=wp)
 
 
-async def test_list_relations_of_work_package(op_tool, openproject_target):
-    a = await _new_wp(openproject_target, "[compat] relation a")
-    b = await _new_wp(openproject_target, "[compat] relation b")
+async def test_list_relations_of_work_package(openproject_target, op_tool):
+    a = await _new_wp(op_tool, openproject_target, "[compat] relation a")
+    b = await _new_wp(op_tool, openproject_target, "[compat] relation b")
     try:
         created = await op_tool(
             "create_work_package_relation", from_id=b, to_id=a, type="follows"
@@ -155,8 +157,8 @@ async def test_list_relations_of_work_package(op_tool, openproject_target):
         assert "❌" not in listed, listed
         assert "(1)" in listed, listed  # exactly one relation reported
     finally:
-        await delete_work_package(b)
-        await delete_work_package(a)
+        await op_tool("delete_work_package", work_package_id=b)
+        await op_tool("delete_work_package", work_package_id=a)
 
 
 async def test_sprints_need_17_3(openproject_target, op_tool):

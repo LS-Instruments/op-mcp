@@ -19,12 +19,6 @@ import pytest
 
 from openproject_mcp import compat
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import (
-    get_work_package_allowed_values,
-    list_types,
-    list_work_packages,
-    search_work_packages,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -52,17 +46,21 @@ def requests_made(monkeypatch):
 
 
 async def test_project_scoped_calls_use_the_prefix_of_the_version(
-    openproject_target, requests_made, op_tool
+    openproject_target,
+    requests_made,
+    op_tool,
 ):
     major = _major(openproject_target)
     project_id = openproject_target.project_id
     prefix = "/workspaces" if major >= 17 else "/projects"
 
-    await list_work_packages(project_id=project_id)
-    await search_work_packages(query="nothing-matches-this", project_id=project_id)
-    types = await list_types(project_id=project_id)
+    await op_tool("list_work_packages", project_id=project_id)
+    await op_tool(
+        "search_work_packages", query="nothing-matches-this", project_id=project_id
+    )
+    types = await op_tool("list_types", project_id=project_id)
     await op_tool("list_versions", project_id=project_id)
-    form = await get_work_package_allowed_values(project_id=project_id)
+    form = await op_tool("get_work_package_allowed_values", project_id=project_id)
 
     assert "Task" in types, types
     assert "Allowed values for a new work package" in form, form
@@ -92,7 +90,9 @@ async def _new_project(op_tool, name: str, parent_id: int | None = None) -> int:
 
 
 async def test_portfolios_and_programs_are_reported_as_such(
-    openproject_instance, openproject_target, op_tool
+    openproject_instance,
+    openproject_target,
+    op_tool,
 ):
     if openproject_instance is None:
         pytest.skip("making a portfolio needs the container")
@@ -136,7 +136,7 @@ async def test_portfolios_and_programs_are_reported_as_such(
         assert f"**Parent**: mcp-program-{tag} (program #{program})\n" in shown, shown
 
         # Work in a portfolio is read through /workspaces like a project's.
-        listed = await list_work_packages(project_id=portfolio)
+        listed = await op_tool("list_work_packages", project_id=portfolio)
         assert "No work packages found." in listed, listed
     finally:
         for workspace_id in reversed(created):

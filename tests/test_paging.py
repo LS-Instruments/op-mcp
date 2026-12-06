@@ -8,7 +8,6 @@ OpenProject's ``offset`` is a 1-based page number; the tools' ``offset`` is a
 import pytest
 
 from openproject_mcp.arguments import InvalidArgument
-from openproject_mcp.tools import work_packages as wp
 from openproject_mcp.utils.paging import (
     fetch_matching_window,
     fetch_window,
@@ -140,11 +139,10 @@ class _WpClient:
         }
 
 
-async def test_list_work_packages_second_page(monkeypatch):
+async def test_list_work_packages_second_page(tool_text):
     fake = _WpClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.list_work_packages(offset=20, page_size=20)
+    result = await tool_text("list_work_packages", fake, offset=20, page_size=20)
 
     assert fake.offsets == [2]  # page 2, not page 20
     assert "Showing 21-40 of 45 total" in result

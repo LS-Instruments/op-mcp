@@ -355,6 +355,8 @@ OPENPROJECT_SMOKE=1 OPENPROJECT_TEST_PROJECT_ID=<id> uv run pytest -m integratio
 
 Remove a kept container with `docker rm -f op-mcp-test-18.0.1`. The harness lives in `tests/openproject_container.py` and the fixtures in `tests/conftest.py`.
 
+A kept container's admin API token is created once and cached in `$XDG_CACHE_HOME/op-mcp-test/tokens` (by default `~/.cache/op-mcp-test/tokens`), in a file only you can read, named after the container's ID; sessions that start together wait for one another instead of each creating one, and a token OpenProject no longer accepts is replaced.
+
 A kept container may be shared by several test sessions, so tests that change an instance-wide setting (such as project-based work package IDs) run only on a container the session started and removes, and are skipped on a kept one. Set `OPENPROJECT_TEST_INSTANCE_SETTINGS=1` when a kept container is yours alone, as in CI; each such test restores the setting.
 
 ### Linting and Type Checks

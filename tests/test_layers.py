@@ -105,7 +105,7 @@ def hidden_reads(source: str, names: set[str]) -> list[str]:
     """Where ``source`` reads one of ``names`` as an attribute
     (``result.self_link``) or names it in a string (``getattr(result,
     "self_link")``), with the line. A keyword argument (a tool passing
-    ``summary_given=`` to its mapper) and a local variable of the same name
+    ``flag_field=`` to its mapper) and a local variable of the same name
     don't count."""
     found = []
     for node in ast.walk(ast.parse(source)):
@@ -120,14 +120,14 @@ def test_the_hidden_read_scan_finds_reads():
     source = "\n".join(
         [
             "self_link = links.get('self')",
-            "news_mapping.created_news(news, summary_given=summary)",
-            "if result.summary_changed:",
+            "news_mapping.created_news(news, flag_field=value)",
+            "if result.flag_field:",
             "    href = getattr(result, 'self_link').href",
             "'a self_link in a sentence is fine'",
         ]
     )
-    assert hidden_reads(source, {"self_link", "summary_changed"}) == [
-        "3: .summary_changed",
+    assert hidden_reads(source, {"self_link", "flag_field"}) == [
+        "3: .flag_field",
         "4: 'self_link'",
     ]
 

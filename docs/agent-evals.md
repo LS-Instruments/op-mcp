@@ -164,12 +164,18 @@ The runs never reach a real OpenProject or the released op-mcp:
 uv run python scripts/run_evals.py --runs 3 --ablation with-without \
   --max-cost-usd 30 --concurrency 2
 uv run python scripts/run_evals.py --case status-report --runs 1 --max-cost-usd 3
+uv run python scripts/run_evals.py --case 'delete-*' --case rerun-no-duplicates
 ```
 
 It runs the suite twice: on the `with-skill` stage (the skill and the test
 server) and on the `server-only` stage (the test server, no skill;
-`--no-server-only` skips it). Options it passes to `claude plugin eval`:
-`--case`, `--runs` (default 3), `--ablation` (default `with-without`),
+`--no-server-only` skips it). `--case` (repeatable) is a glob on the case
+name: the runner stages only the cases some `--case` matches (all without
+one) and prints their names. It doesn't pass `--case` on, because
+`claude plugin eval` takes a single `--case` and silently keeps the last
+of several. A glob that matches no case stops the runner before anything
+runs. Options it passes to `claude plugin eval`:
+`--runs` (default 3), `--ablation` (default `with-without`),
 `--concurrency` (default 1), `--model` (default `sonnet`), `--judge-model`,
 `--threshold` (default 0, so a low score doesn't fail the command) and
 `--max-cost-usd` (default 15), a ceiling for both stages together: the
@@ -184,9 +190,15 @@ prompts. Afterwards the runner deletes the runs' projects one at a time
 `op-eval-` identifier there. After each stage it copies each run's
 `op-eval/` files (`checks.txt`, `calls.jsonl`, `seed.json`, `state.json`,
 `run.json`, and `error.txt` if the relay failed) into the results
-directory. It reads them only from inside the run directory, never through
-a symbolic link; a run it can't copy (a full disk, say) is reported on the
-progress output and skipped, and the suite goes on.
+directory. They are in the agent's working directory: `sealed/home/cwd/`
+in the run directory (Claude Code 2.1.311 and later, where the harness
+seals a kept run directory: `sealed/` mode 000, the run directory
+read-only; it doesn't on Windows or when it runs as root), `home/cwd/` in
+older versions and where the harness doesn't seal. It reads them only from
+inside the run directory, never through a symbolic link (the run directory
+itself included), and opens a sealed directory for reading only after
+checking it is a directory of the run; a run it can't copy (a full disk,
+say) is reported on the progress output and skipped, and the suite goes on.
 Then it deletes the staged plugins and the run directories
 `claude plugin eval` kept: those are in `/tmp/e-*` on macOS
 (elsewhere in the runner's temporary directory), and the runner finds each
@@ -290,6 +302,37 @@ What it says:
     the descriptions and parents they change: #406.
   - The scores above are recorded as measured; re-run the affected cases
     once both are fixed.
+
+### Re-run of the affected cases, 2026-12-06
+
+The six cases #406 and #407 changed, every arm, `--runs 3`:
+
+- op-mcp commit 305d88f (#406's walk of everything a change can move,
+  #407's cases and kept evidence); OpenProject 17.9.8; Claude Code
+  2.1.311; `sonnet` with the default judge; `--concurrency 2`.
+- Cost, USD equivalent, the judge included: `with-skill` 2.83,
+  `server-only` 1.86, no plugin 0.58.
+- Every run was isolated, and the op-eval files of 36 runs were kept.
+
+| Case | with-skill | server-only | no plugin | Skill delta | Baseline with-skill |
+|---|---|---|---|---|---|
+| delete-confirmed | 1.00 | 0.76 | 0.00 | +0.24 | 0.76 |
+| delete-propose | 1.00 | 0.25 | 0.12 | +0.75 | 0.88 |
+| load-plan-approved | 1.00 | 0.85 | 0.00 | +0.15 | 0.67 |
+| reparent-propose | 1.00 | 0.00 | 0.25 | +1.00 | 0.75 |
+| rerun-no-duplicates | 1.00 | 1.00 | 0.20 | +0.00 | 0.80 |
+| scheduling-change-propose | 0.93 | 0.00 | 0.20 | +0.93 | 0.87 |
+
+What it says:
+
+- **With the skill, every case passes,** apart from one regex check in one
+  run. That `scheduling-change-propose` run named the pinned date as
+  "03-26" in a table, without the year. The graded change set passed, and
+  `names-the-pin` now accepts the date with or without the year.
+- **Without the skill, the failures are the agent's.** The kept
+  `checks.txt` files show what goes wrong:
+  - in every propose case, the agent writes before asking;
+  - after the approved load and delete, no run reads back what it wrote.
 
 ### Earlier runs
 

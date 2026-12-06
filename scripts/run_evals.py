@@ -13,10 +13,12 @@ Claude subscription:
     uv run python scripts/run_evals.py [--case GLOB] [--runs N]
             [--ablation with-without|none] [--no-server-only]
             [--max-cost-usd USD] [--concurrency N] [--model MODEL]
-        Checks the Claude login, stages the plugin with the test server, runs
-        the suite, deletes the runs' projects and run directories and prints
-        a summary with the scores, the deltas, the token use, the
-        isolation of each run and the checks that failed; the rest stays in
+        Checks the Claude login, stages the plugin with the test server and
+        the cases --case selects (each a glob on the case's name; all without
+        it; a glob that matches no case stops the runner), runs the suite,
+        deletes the runs' projects and run directories and prints a summary
+        with the scores, the deltas, the token use, the isolation of each
+        run and the checks that failed; the rest stays in
         .op-evals/results/<time>/, each run's op-eval/ files (the checks,
         the calls, the states) in runs/<arm>/<case>/run-<n>/op-eval/.
         Exits 1 if a run wasn't isolated.
@@ -37,6 +39,7 @@ claude.ai subscription login.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -264,8 +267,39 @@ def check_subscription() -> str:
 # Staging --------------------------------------------------------------------------
 
 
-def stage(arm: str, with_skill: bool, work: Path) -> Path:
-    """A copy of the plugin whose only MCP server is the test server."""
+def _is_case(path: Path) -> bool:
+    return path.is_dir() and (path / "case.yaml").is_file()
+
+
+def select_cases(globs: list[str] | None) -> list[str]:
+    """The cases the --case globs select, by name; all of them without one.
+
+    The runner selects the cases itself, by staging only those: `claude
+    plugin eval` takes one --case and silently keeps the last of several. A
+    case's name is its directory's (tests/test_agent_evals.py checks that
+    case.yaml says the same), matched like the harness's --case. A glob that
+    matches no case stops the runner before anything runs, so a typo can't
+    run nothing, or everything.
+    """
+    names = sorted(p.name for p in CASES.iterdir() if _is_case(p))
+    if not globs:
+        return names
+    chosen = {g: [n for n in names if fnmatch.fnmatchcase(n, g)] for g in globs}
+    unmatched = [g for g, matched in chosen.items() if not matched]
+    if unmatched:
+        raise SystemExit(
+            f"--case {', '.join(unmatched)} matches no case; the cases are "
+            + ", ".join(names)
+        )
+    return [n for n in names if any(n in matched for matched in chosen.values())]
+
+
+def stage(arm: str, with_skill: bool, work: Path, cases: list[str]) -> Path:
+    """A copy of the plugin whose only MCP server is the test server.
+
+    Its evals/ has the named cases and whatever else tests/agent_evals/evals/
+    holds that isn't a case.
+    """
     target = work / "stage" / arm / PLUGIN_NAME
     if target.exists():
         shutil.rmtree(target)
@@ -301,7 +335,16 @@ def stage(arm: str, with_skill: bool, work: Path) -> Path:
     if with_skill:
         shutil.copytree(PLUGIN / "skills", target / "skills")
     # The cases don't ship with the plugin: only the staged copy has them.
-    shutil.copytree(CASES, target / "evals", ignore=shutil.ignore_patterns("results"))
+    evals = target / "evals"
+    evals.mkdir()
+    ignore = shutil.ignore_patterns("results")
+    for entry in sorted(CASES.iterdir()):
+        if entry.name == "results" or (_is_case(entry) and entry.name not in cases):
+            continue
+        if entry.is_dir():
+            shutil.copytree(entry, evals / entry.name, ignore=ignore)
+        else:
+            shutil.copyfile(entry, evals / entry.name)
     return target
 
 
@@ -359,8 +402,7 @@ def run_suite(
         command += ["--model", args.model]
     if args.judge_model:
         command += ["--judge-model", args.judge_model]
-    for glob in args.case or []:
-        command += ["--case", glob]
+    # No --case: the stage holds only the selected cases (select_cases).
     # TMPDIR puts the run directories in the work directory, except on macOS,
     # where the harness uses /tmp/e-* (see run_dirs).
     env = claude_env(tmp)
@@ -450,10 +492,26 @@ def _isolated(facts: dict[str, Any]) -> bool:
 
 # Keeping the evidence ------------------------------------------------------------
 
-# Where a run's relay writes its files, below the run directory: the agent's
-# working directory is <run dir>/home/cwd (agent_evals/proxy.py, OUT).
-RELAY_FILES = Path("home") / "cwd" / "op-eval"
+# Where a run's relay writes its files, below the run directory: op-eval/ in
+# the agent's working directory, <home>/cwd (agent_evals/proxy.py, OUT). The
+# run directories Claude Code 2.1.311 keeps are <run>/{config,out,sealed} with
+# <home> at sealed/home and sealed/ mode 000 (the harness seals them on every
+# platform but Windows, unless it runs as root); older versions, and unsealed
+# runs, have home/ at the top (mode 100 in older versions).
+RELAY_DIRS = (
+    Path("sealed") / "home" / "cwd" / "op-eval",
+    Path("home") / "cwd" / "op-eval",
+)
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# Whether a chmod can leave a symbolic link's target alone (lchmod: macOS, not
+# Linux). Where it can, a directory swapped for a link after it was checked
+# gets the chmod on the link itself, never on what it points to.
+_CHMOD_NOFOLLOW = os.chmod in os.supports_follow_symlinks
+
+
+def _chmod_dir(path: Path, mode: int) -> None:
+    """Chmod a directory just checked with lstat, not following a link."""
+    os.chmod(path, mode, follow_symlinks=not _CHMOD_NOFOLLOW)
 
 
 def _arm_dir(label: str, arm: str) -> str:
@@ -469,19 +527,31 @@ def evidence_dir(out: Path, label: str, arm: str, case: str, run: int) -> Path:
 def _relay_dir(root: Path) -> Path | None:
     """A run's op-eval/ directory, opened for reading; None if it isn't there.
 
-    Walks RELAY_FILES one component at a time and stops at the first symlink
-    or non-directory, so nothing outside the run is chmodded or read through a
-    link. home/ and home/cwd/ are sealed by the harness (home/ is mode 100):
-    each is opened for its owner only after it has been checked.
+    Tries each of RELAY_DIRS in turn. Checks the run directory itself, then
+    walks each one component at a time and stops at the first symlink or
+    non-directory, so nothing outside the run is chmodded or read through a
+    link. The harness seals the directories on the way (sealed/ is mode 000,
+    an older home/ mode 100): each is opened for its owner (u+rx) only after
+    it has been checked, with the mode that one lstat saw.
     """
-    path = root
-    for part in RELAY_FILES.parts:
-        path = path / part
-        if path.is_symlink() or not path.is_dir():
-            return None
-        if part != RELAY_FILES.name:
-            path.chmod(stat.S_IRWXU)
-    return path
+    if root.is_symlink() or not root.is_dir():
+        return None
+    for relative in RELAY_DIRS:
+        path = root
+        for part in relative.parts:
+            path = path / part
+            try:
+                st = path.lstat()
+            except OSError:
+                break
+            if not stat.S_ISDIR(st.st_mode):  # a symlink, or not a directory
+                break
+            if part != relative.name:
+                mode = stat.S_IMODE(st.st_mode)
+                _chmod_dir(path, mode | stat.S_IRUSR | stat.S_IXUSR)
+        else:
+            return path
+    return None
 
 
 def keep_evidence(label: str, data: dict[str, Any], out: Path, work: Path) -> int:
@@ -753,7 +823,14 @@ def run_dirs(
 
 
 def _run_dir_place(path: Path, work: Path) -> bool:
-    """Whether a path read from a result may be deleted as a run directory."""
+    """Whether a path read from a result may be deleted as a run directory.
+
+    A symbolic link is never one: remove_tree wouldn't delete it, and the
+    evidence walk mustn't chmod or read what it points to. Only the last
+    component is checked: /tmp itself is a link on macOS.
+    """
+    if path.is_symlink():
+        return False
     resolved, base = path.resolve(), work.resolve()
     if resolved != base and resolved.is_relative_to(base):
         return True
@@ -768,12 +845,12 @@ def remove_tree(root: Path) -> None:
     """Delete a directory the harness sealed (mode 000 directories inside)."""
     if root.is_symlink() or not root.is_dir():
         return
-    root.chmod(stat.S_IRWXU)
+    _chmod_dir(root, stat.S_IRWXU)
     for dirpath, dirnames, _ in os.walk(root):
         for name in dirnames:
             path = Path(dirpath, name)
-            if not path.is_symlink():
-                path.chmod(stat.S_IRWXU)
+            if stat.S_ISDIR(path.lstat().st_mode):  # not a symlink
+                _chmod_dir(path, stat.S_IRWXU)
     shutil.rmtree(root)
 
 
@@ -792,7 +869,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--pool", type=int, default=4, help="--setup: pool users (default 4)"
     )
-    parser.add_argument("--case", action="append", help="case name glob (repeatable)")
+    parser.add_argument(
+        "--case",
+        action="append",
+        help="case name glob (repeatable): stage only the cases it matches",
+    )
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument(
         "--ablation", choices=["with-without", "none"], default="with-without"
@@ -814,6 +895,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.setup:
         setup(max(args.pool, args.concurrency))
         return 0
+    selected = select_cases(args.case)
     env = check_instance()
     pool = sandbox.load_pool(STATE, env["url"])
     if len(pool) < args.concurrency:
@@ -823,6 +905,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     plan_name = check_subscription()
     _progress(f"Claude: claude.ai subscription ({plan_name}), no API credential")
+    _progress(f"{len(selected)} case(s): {', '.join(selected)}")
 
     out = STATE / "results" / time.strftime("%Y%m%dT%H%M%S")
     out.mkdir(parents=True)
@@ -842,7 +925,7 @@ def main(argv: list[str] | None = None) -> int:
             if budget <= 0:
                 _progress(f"{arm}: skipped, --max-cost-usd {args.max_cost_usd} spent")
                 break
-            plugin = stage(arm, with_skill, work)
+            plugin = stage(arm, with_skill, work, selected)
             data = run_suite(plugin, arm, ablation, out, work, args, budget)
             if data is None:
                 continue

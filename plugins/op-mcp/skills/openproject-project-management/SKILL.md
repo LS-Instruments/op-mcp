@@ -223,10 +223,38 @@ How to make common changes:
   unchanged; it never empties a field.
 - **Change a relation's type or direction**: delete it and create a new one.
   `update_work_package_relation` changes only `lag` and `description`.
-- **Move a date in a chain**: moving a predecessor moves its successors and
-  the parents scheduled automatically above them. List every item that
-  moves, parents included, with its dates before → after, and check them in
-  the answer.
+- **Move a date in a chain**: a successor scheduled automatically starts
+  the first working day after its latest predecessor finishes, each
+  relation's lag (in working days) added, and keeps its duration. So it
+  moves, earlier or later, when the item you change is or becomes that
+  latest predecessor, and stays while another predecessor still finishes
+  later. A successor scheduled manually keeps its dates. A parent scheduled
+  automatically spans its children, and its successors move with it; a
+  successor that moves takes its children scheduled automatically with it.
+  List every item that moves, parents and children included, with its
+  expected dates before → after, and each that stays (scheduled manually,
+  or held by a later predecessor); check them in the answer. The instance's
+  non-working days and a work package's working-days setting aren't shown,
+  so the new dates are expected ones. If an item's new due date, plus the
+  relation's lag, reaches or passes the start of a successor scheduled
+  manually, the dependency no longer holds: OpenProject neither moves that
+  successor nor warns. Say so in the change set, with both dates, and offer
+  the options (move the pinned date, unpin it, or shorten or reorder the
+  chain) without choosing one: the user's choice is a change set of its
+  own. To find these items, walk before proposing, from the item you change
+  and from each item that moves in turn, until no new item comes up:
+  - list its successors with `list_work_package_relations`. The same
+    answers show each successor's other predecessors and each relation's
+    Lag line; take those predecessors' dates from `list_work_packages`;
+  - read each item the walk reaches with `get_work_package`, for its
+    Scheduling mode line (the list tools don't show it) and its parent.
+    Stop at one scheduled manually: nothing moves through it;
+  - read the parent of each item that moves, and each parent above it: one
+    scheduled automatically moves, so walk on from it;
+  - list the children of each successor that moves with
+    `list_work_package_children`: those scheduled automatically move with
+    it, and their children with them;
+  - don't guess the mode or leave it to check after the write.
 - **Unpin**: `update_work_package(work_package_id, schedule_manually=false)`
   lets the item follow its predecessors again. It can move to the date they
   allow: say so in the change set, and read its dates in the answer. A work
@@ -248,7 +276,17 @@ everything that will go, item by item:
   name them all, with "no time logged" for each item without time, the
   deleted parent included. Then read with `get_work_package` each surviving
   item at the other end of those relations, and any other whose description
-  may name an item that goes: the list tools show no descriptions. Put an
+  may name an item that goes: the list tools show no descriptions. That
+  read also shows each survivor's scheduling mode: say for each whether it
+  keeps its dates. One that loses only successors keeps them, as does one
+  scheduled manually, and one that loses its last predecessor, which can
+  switch back to manual with the dates it has. One scheduled automatically
+  that keeps other predecessors may move to the date they allow. Read the
+  work package you delete with `get_work_package` for its parent, and read
+  that parent and each above it: one scheduled automatically takes its
+  dates from the children it keeps. From each item that may move, parents
+  included, walk on as in "Move a date in a chain", and list what moves
+  with its expected dates before → after. Put an
   edit of each description that names an item that goes, and any pins the
   survivors need, in the same change set. When one item that goes follows
   another that goes, delete that relation first with

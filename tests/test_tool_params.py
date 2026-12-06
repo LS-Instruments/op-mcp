@@ -88,4 +88,4 @@ async def test_flat_arguments_work_over_mcp(mcp_session):
             {"project_id": 1, "title": "T", "summary": "S", "description": "D"},
         )
     assert "created successfully" in entry.content[0].text.lower()
-    assert "**ID**: 9" in news.content[0].text
+    assert "📰 News Entry #9" in news.content[0].text

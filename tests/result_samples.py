@@ -34,13 +34,11 @@ from openproject_mcp.results.news import (
 # What the news models hide (Field(exclude=True)): the links and createdAt as
 # OpenProject sent them, which only the Markdown reads.
 NEWS_SENT = {
-    "self_link": SentLink(href="/api/v3/news/7301", title="Release 2.0 shipped"),
     "project_link": SentLink(href="/api/v3/projects/7302", title="Platform"),
     "author_link": SentLink(href="/api/v3/users/7303", title="Jane Smith"),
     "created_at_text": "2026-12-04T09:30:15.123Z",
 }
 NO_NEWS_SENT = {
-    "self_link": None,
     "project_link": None,
     "author_link": None,
     "created_at_text": None,
@@ -65,10 +63,15 @@ BARE_NEWS = NewsEntry(
     description=None,
     **NO_NEWS_SENT,
 )
+# Its description has two heading levels and a fenced block, so a text that
+# rewrites it (moving its headings, #367) can't pass the check by holding it
+# as a substring.
 NEWS_ENTRY = NewsEntry(
     **NEWS_ITEM.model_dump(),
     **NEWS_SENT,
-    description="## Highlights\n\n- Faster search",
+    description=(
+        "## Highlights\n\n- Faster search\n\n### Details\n\n```\n# not a heading\n```"
+    ),
 )
 # A summary longer than a list shows (presentation/news.py, SUMMARY_PREVIEW):
 # the list shortens it and says so. Its project, author and time are its own,
@@ -84,7 +87,6 @@ LONG_NEWS_ITEM = NewsItem(
         "author": Ref(id=7309, name="Ann Lee"),
         "created_at": datetime(2026, 11, 27, 8, 0, 0, tzinfo=UTC),
     },
-    self_link=SentLink(href="/api/v3/news/7306", title="Release train"),
     project_link=SentLink(href="/api/v3/projects/7308", title="Operations"),
     author_link=SentLink(href="/api/v3/users/7309", title="Ann Lee"),
     created_at_text="2026-11-27T08:00:00Z",
@@ -143,19 +145,10 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
-    CreatedNews(
-        **NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_given="Version 2.0 is available"
-    ),
-    # OpenProject stored another summary than the call gave.
-    CreatedNews(
-        **{**NEWS_ENTRY.model_dump(), "summary": "Version 2.0 is out (stored)"},
-        **NEWS_SENT,
-        summary_given="Version 2.0 is out (given)",
-    ),
-    UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_changed=True),
-    # A summary the call didn't change.
-    UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT, summary_changed=False),
-    UpdatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT, summary_changed=False),
+    CreatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT),
+    CreatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT),
+    UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT),
+    UpdatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT),
     DeletedNews(id=7305),
 ]
 
@@ -177,7 +170,7 @@ def result_models() -> list[type[ResultModel]]:
 
 def hidden_fields() -> dict[str, FieldInfo]:
     """Every hidden field (``Field(exclude=True)``) of the result models, by
-    where it is declared: "news.NewsItem.self_link" (ADR 0004). A field a
+    where it is declared: "news.NewsItem.project_link" (ADR 0004). A field a
     model inherits counts once, at the model that declares it."""
     found = {}
     for model in result_models():

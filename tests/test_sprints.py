@@ -327,6 +327,25 @@ def test_format_recorded_sprint_without_dates(path):
     assert "Dates" not in text and "None" not in text
 
 
+class _ClientWithAPlannedSprint(_Client):
+    async def get_sprint(self, sprint_id):
+        return _sprint(sprint_id, "Planned", "in_planning", start=None, finish=None)
+
+
+@pytest.mark.parametrize(
+    "name,arguments",
+    [("list_sprints", {}), ("get_sprint", {"sprint_id": 4})],
+)
+async def test_sprint_tools_without_dates(tool_text, name, arguments):
+    """Both sprint tools leave out the dates of a sprint that has none (#357)."""
+    client = _ClientWithAPlannedSprint(
+        [_sprint(4, "Planned", "in_planning", start=None, finish=None)]
+    )
+    text = await tool_text(name, client, **arguments)
+    assert "📋 **Planned** (ID: 4)\n  Status: in_planning\n" in text, text
+    assert "Dates" not in text and "None" not in text, text
+
+
 async def test_list_sprints_pagination_hint(tool_text):
     client = _Client(
         sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 3)], total=5

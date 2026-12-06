@@ -17,6 +17,7 @@ from openproject_mcp.settings import (
     ServerSettings,
     Settings,
     load_settings,
+    openproject_address,
 )
 
 ENV_VARS = (
@@ -80,7 +81,12 @@ def test_missing_settings_name_the_variables(clean_env):
 
 @pytest.mark.parametrize(
     "url,key",
-    [("op.example", "k"), ("ftp://op.example", "k"), ("https://op.example", "  ")],
+    [
+        ("ftp://op.example", "k"),
+        ("https://", "k"),
+        ("op.example:99999", "k"),
+        ("https://op.example", "  "),
+    ],
 )
 def test_invalid_values_are_rejected_without_leaking_the_key(clean_env, url, key):
     clean_env.setenv("OPENPROJECT_URL", url)
@@ -88,6 +94,116 @@ def test_invalid_values_are_rejected_without_leaking_the_key(clean_env, url, key
     with pytest.raises(ConfigurationError) as exc:
         load_settings(Settings, env_file=None)
     assert "OPENPROJECT_" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "given,used,changes",
+    [
+        ("https://op.example", "https://op.example", ()),
+        (" https://op.example/// ", "https://op.example", ()),
+        # Without a scheme, as typed or copied without it (#203 point 2).
+        ("op.example", "https://op.example", ("added https://",)),
+        ("op.example:8080/", "https://op.example:8080", ("added https://",)),
+        # A page copied from the browser: cut at the first page path.
+        (
+            "https://op.example/projects/demo/work_packages/12/activity",
+            "https://op.example",
+            ("cut at /projects",),
+        ),
+        (
+            "https://op.example/work_packages?query_id=3#top",
+            "https://op.example",
+            ("cut at /work_packages", "dropped the query", "dropped the fragment"),
+        ),
+        ("https://op.example/my/access_tokens", "https://op.example", ("cut at /my",)),
+        ("https://op.example/admin/settings", "https://op.example", ("cut at /admin",)),
+        ("https://op.example/api/v3", "https://op.example", ("cut at /api",)),
+        # An installation under a sub-path keeps it.
+        ("https://op.example/openproject", "https://op.example/openproject", ()),
+        (
+            "op.example/openproject/projects/demo",
+            "https://op.example/openproject",
+            ("added https://", "cut at /projects"),
+        ),
+        (
+            "http://op.example:8080/openproject/my/page",
+            "http://op.example:8080/openproject",
+            ("cut at /my",),
+        ),
+        # Only whole segments are page paths.
+        ("https://op.example/myprojects/", "https://op.example/myprojects", ()),
+        ("https://op.example/?jump=x", "https://op.example", ("dropped the query",)),
+        # Credentials stay in the address, and out of the changes.
+        (
+            "https://u:pw@op.example/projects/x",
+            "https://u:pw@op.example",
+            ("cut at /projects",),
+        ),
+    ],
+)
+def test_the_address_is_read_as_users_paste_it(clean_env, given, used, changes):
+    """ADR 0007, Q10 (#203 point 2), in every mode: https:// added when there
+    is no scheme, cut at the first OpenProject page path, a sub-path kept."""
+    clean_env.setenv("OPENPROJECT_URL", given)
+    clean_env.setenv("OPENPROJECT_API_KEY", "k")
+    settings = load_settings(Settings, env_file=None)
+    assert settings.openproject_url == used
+    assert settings.openproject_url_changes == changes
+    assert openproject_address(given) == (used, changes)
+
+
+def test_the_address_changes_are_kept_for_settings_given_by_name():
+    settings = Settings(
+        _env_file=None, openproject_url="op.example/projects/x", openproject_api_key="k"
+    )
+    assert settings.openproject_url == "https://op.example"
+    assert settings.openproject_url_changes == ("added https://", "cut at /projects")
+
+
+@pytest.mark.parametrize(
+    "given,level,line",
+    [
+        (
+            "https://u:ur1-pa55@op.example/openproject/projects/demo?q=1",
+            logging.WARNING,
+            "OPENPROJECT_URL is read as https://op.example/openproject "
+            "(cut at /projects; dropped the query)",
+        ),
+        (
+            "op.example",
+            logging.INFO,
+            "OPENPROJECT_URL is read as https://op.example (added https://)",
+        ),
+    ],
+)
+def test_the_address_used_is_logged_at_start_up(caplog, given, level, line):
+    """The client logs the address it uses, and how it read OPENPROJECT_URL
+    when that changed it: as a warning when a path was cut, since a sub-path
+    named like an OpenProject page is cut too (ADR 0007, Q10)."""
+    from openproject_mcp.server import create_client
+
+    settings = Settings(
+        _env_file=None, openproject_url=given, openproject_api_key="op-key"
+    )
+    with caplog.at_level(logging.INFO):
+        create_client(settings)
+    (record,) = [r for r in caplog.records if "is read as" in r.getMessage()]
+    assert record.levelno == level
+    assert record.getMessage() == line
+    assert "ready for " + line.split()[4] in caplog.text
+    assert "ur1-pa55" not in caplog.text and "op-key" not in caplog.text
+
+
+def test_an_unchanged_address_logs_only_the_ready_line(caplog):
+    from openproject_mcp.server import create_client
+
+    settings = Settings(
+        _env_file=None, openproject_url="https://op.example/", openproject_api_key="k"
+    )
+    with caplog.at_level(logging.INFO):
+        create_client(settings)
+    assert "is read as" not in caplog.text
+    assert "OpenProject client ready for https://op.example " in caplog.text
 
 
 def test_importing_the_server_needs_no_configuration(tmp_path):

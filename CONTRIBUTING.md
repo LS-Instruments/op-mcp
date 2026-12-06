@@ -120,8 +120,8 @@ uv run python scripts/schema_compat.py           # output schemas against the la
 
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.
-- The tests that go through the MCP protocol (the `mcp_session` and
-  `call_tool` fixtures, below) run in one protocol era per run:
+- The tests that go through the MCP protocol (the `tool_text`, `op_tool`,
+  `call_tool` and `mcp_session` fixtures, below) run in one protocol era per run:
   `--mcp-era auto` (the default; also `OP_MCP_TEST_ERA`) negotiates the
   current one, 2026-07-28, and `--mcp-era legacy` the 2025-11-25 initialize
   handshake. CI's *Unit tests* job runs the suite in both.
@@ -273,7 +273,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 
 | Kind | Where | Use it for |
 |---|---|---|
-| Unit | `tests/test_*.py` | Tools, services and formatting. Fake the client by monkeypatching the tool module's `get_client`; a guard in `tests/conftest.py` fails any test that reaches the real client. Call a tool's function directly, as `await <module>.<tool>(...)`. |
+| Unit | `tests/test_*.py` | Tools, services and formatting. Call a tool with the `tool_text` fixture and a fake client; a guard in `tests/conftest.py` fails any test that reaches the real client. |
 | HTTP | `tests/test_client_http.py` and others using `aioresponses` | The client: URLs, payloads, retries, error handling. |
 | Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 15–18 instances. |
 | MCP end to end | `tests/test_mcp_e2e.py`, `tests/test_error_matrix.py`, `tests/test_mcp_eras.py` and other tests using the `mcp_session` or `call_tool` fixture | The full path through an in-memory MCP client, in the run's protocol era (`--mcp-era`). |
@@ -287,22 +287,35 @@ example `tests/test_cov_versions.py`) and follow its style.
 - **Files:** `tests/test_<area>.py` or `tests/test_cov_<area>.py` per tool
   area or module. `tests/test_characterization.py` pins the output of the
   main tools: change it only on purpose, when the output is meant to change.
-- **Fake the client** in the tool module:
-  `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`, where the
-  fake has only the methods the tool calls. The guard client in
-  `tests/conftest.py` fails any test that forgets and reaches the real one.
-- **Call the tool's function** directly, as `await <module>.<tool>(...)`:
+- **Call the tool over MCP** with the `tool_text` fixture
+  (`tests/conftest.py`) and a fake OpenProject client that has only the
+  methods the tool calls:
+
+  ```python
+  text = await tool_text("list_versions", fake, project_id=1)
+  ```
+
+  The keyword arguments are the tool's; they go through its input schema, as
+  a client's do. It returns the text a client sees, and an error result
+  raises a `ToolError` with the message a direct call raises. Without `fake`
+  the tools get the guard client, which fails the test. A tool that takes
+  `client: OpenProjectClient = CLIENT` (#274) is called this way only:
+  called directly, it gets no client.
+- Until its area moves (#274), a tool that calls `get_client()` may still be
+  called directly, as `await <module>.<tool>(...)`, with the fake installed
+  by `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`.
   `@AREA.tool` returns a wrapper that calls it and raises its failures as
   categorised errors. For a tool that returns a result model, the wrapper
   returns fastmcp's `ToolResult`: the text is `result.content[0].text`, the
   JSON `result.structured_content`. Async tests need no marker
   (`asyncio_mode = "auto"`). A direct call skips the parameter validation;
   check limits with `validate_args` from `tests/tool_args.py`, or read the
-  published schema with `await mcp.get_tool("<tool>")`. To go through the
-  MCP protocol, use the `call_tool` or `mcp_session` fixture
+  published schema with `await mcp.get_tool("<tool>")`. For the structured
+  content or the whole session, use the `call_tool` or `mcp_session` fixture
   (`tests/conftest.py`): an in-memory client on a new server with your fake
-  as its OpenProject client (`await call_tool("<tool>", {...}, fake)`), in
-  the era the run selects; the fixtures check the client negotiated it.
+  as its OpenProject client (`await call_tool("<tool>", {...}, fake)`). All
+  these fixtures run in the era the run selects, and check the client
+  negotiated it.
   A `fastmcp.Client` of your own runs in one era only: open one only to test
   the server's startup, or a given era.
 - **Errors:** a failing tool raises a `ToolError` whose message starts with
@@ -314,7 +327,7 @@ example `tests/test_cov_versions.py`) and follow its style.
   from fastmcp.exceptions import ToolError
 
   with pytest.raises(ToolError, match=r"^Not found: Failed to list versions"):
-      await versions.list_versions(project_id=1)
+      await tool_text("list_versions", fake, project_id=1)
   ```
 
 - **Gateways** (`openproject_mcp/api/`): HTTP-level tests with
@@ -326,6 +339,13 @@ example `tests/test_cov_versions.py`) and follow its style.
 has prompts to try in Claude Desktop or Claude Code against a real instance,
 with the expected answers and the edge cases (ENGINEERING.md, "Engineering
 practices" 5).
+
+**Writing integration tests.** Call a tool with the `op_tool` fixture: as
+`tool_text`, with the real client of the `openproject_target` fixture,
+`await op_tool("list_versions", project_id=openproject_target.project_id)`.
+Give another client as the second argument (a client with another user's
+key). `openproject_target.client` is the real client, for setting up and
+checking what a test needs; the fixture closes it after the test.
 
 Run the integration tests locally with Docker (see the
 [README](README.md#integration-tests-against-a-disposable-openproject) for more

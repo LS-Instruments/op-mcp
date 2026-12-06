@@ -167,6 +167,47 @@ class OpenProjectInstance:
                 f"{result.stdout[-300:]} {result.stderr[-300:]}"
             )
 
+    def expire_api_tokens(self, user_id: int) -> bool:
+        """Give the user's API tokens an expiry date two days in the past (#285).
+
+        OpenProject 18 rejects such a token; older versions ignore the date or
+        have no column for it. The model refuses a date in the past, so this
+        writes the database inside the container. False if the tokens table
+        has no ``expires_on`` column.
+        """
+        if not self.container:
+            raise OpenProjectHarnessError("expiring tokens needs the container")
+        ruby = (
+            'if Token::API.column_names.include?("expires_on"); '
+            f"n = Token::API.where(user_id: {int(user_id)})"
+            ".update_all(expires_on: 2.days.ago); "
+            'puts "EXPIRED=#{n}"; else; puts "EXPIRED=none"; end'
+        )
+        result = rails_runner(self.container, ruby)
+        if "EXPIRED=none" in result.stdout:
+            return False
+        if not re.search(r"EXPIRED=[1-9]", result.stdout):
+            raise OpenProjectHarnessError(
+                f"could not expire the API tokens of user {user_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+        return True
+
+    def delete_api_tokens(self, user_id: int) -> None:
+        """Delete the user's API tokens, as revoking them in the web UI does."""
+        if not self.container:
+            raise OpenProjectHarnessError("deleting tokens needs the container")
+        ruby = (
+            f"n = Token::API.where(user_id: {int(user_id)}).delete_all; "
+            'puts "DELETED=#{n}"'
+        )
+        result = rails_runner(self.container, ruby)
+        if "DELETED=" not in result.stdout:
+            raise OpenProjectHarnessError(
+                f"could not delete the API tokens of user {user_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+
     def make_workspace(self, project_id: int, kind: str) -> None:
         """Turn a project into a portfolio or program (OpenProject 17+, #270).
 

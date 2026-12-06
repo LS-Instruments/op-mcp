@@ -33,8 +33,9 @@ modern, fully typed and well-tested Python service that:
 The code is layered. A tool call passes through these layers in order, from
 the network to the answer the caller reads:
 
-1. **Transport:** one pooled HTTP session, with authentication, retries, and
-   HTTP errors mapped to typed exceptions in one place.
+1. **Transport:** one pooled HTTP session per OpenProject credentials, from
+   a client factory, with authentication, retries, and HTTP errors mapped to
+   typed exceptions in one place.
 2. **Typed API gateways:** one per OpenProject area, returning typed
    responses (OpenProject's HAL shapes).
 3. **Services:** the domain logic (filters, payloads, links) as pure
@@ -173,7 +174,8 @@ A change is done when it keeps all of this true:
 - **Code:**
   - `ruff` and `mypy --strict` are clean, and there is no bare `except`;
   - one pooled transport with a gateway per OpenProject area, typed settings
-    and secrets, and a client that is injected, not an import-time global;
+    and secrets, and a client that is injected from a factory keyed by
+    credentials, not an import-time global;
   - a typed error taxonomy, including "feature not available on this
     version";
   - one input convention for tools: flat, annotated parameters;

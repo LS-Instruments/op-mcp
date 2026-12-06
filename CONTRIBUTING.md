@@ -222,6 +222,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 | `openproject_mcp/presentation/` | The Markdown text: one renderer per result model, registered with `@render.register`, and the shared pieces (the paging footer, the notices, `yes_no`). Imports only `results`. |
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
+| `openproject_mcp/client_factory.py` | Where the tools' clients come from: `Credentials` (the OpenProject URL, key and proxy; the key and the URLs' userinfo are never shown or logged) and `ClientFactory`, one client per credentials, each with its own HTTP session and compat cache. The server's lifespan yields the factory; `deps.request_credentials` decides whose credentials a call uses (today always the server's own). |
 | `openproject_mcp/registry.py` | `Area.tool`, the one way to register a tool (below). |
 | `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. Only the caller's mistakes are "Invalid input"; any other exception, a plain `ValueError` included, is "Internal error". |
 | `openproject_mcp/arguments.py` | `InvalidArgument`, raised by code below the tools (services, paging) for a value the caller got wrong: the tool reports it as "Invalid input". |

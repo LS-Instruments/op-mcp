@@ -266,7 +266,9 @@ async def test_display_id_with_the_instance_setting(
 
 async def test_older_servers_say_unavailable(openproject_target):
     version = _version(openproject_target.core_version)
-    if version is not None and version[:2] >= compat.SEMANTIC_IDS:
+    if version is None:
+        pytest.skip("server version unknown (live instance without a reported version)")
+    if version[:2] >= compat.SEMANTIC_IDS:
         pytest.skip(f"OpenProject {openproject_target.core_version} takes them")
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
         await get_work_package(work_package_id="PROJ-1")

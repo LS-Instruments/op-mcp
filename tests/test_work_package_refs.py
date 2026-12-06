@@ -7,6 +7,7 @@ numeric IDs on, because OpenProject doesn't resolve them in filters or in
 links inside request bodies. Older servers get "Unavailable".
 """
 
+from types import SimpleNamespace
 from typing import Annotated
 
 import pytest
@@ -651,3 +652,23 @@ async def test_a_failed_version_read_leaves_the_spec_to_decide():
     assert await work_package_refs.resolve(NoVersion(), SEMANTIC) == RESOLVED
     with pytest.raises(compat.FeatureUnavailable, match="its API doesn't offer"):
         await work_package_refs.resolve(NoVersion(spec=SPEC_16), SEMANTIC)
+
+
+# --- the integration check for older servers ---------------------------------
+
+
+@pytest.mark.parametrize("core_version", [None, "17.4.0", "18.0.1"])
+async def test_the_older_server_check_skips_unless_the_server_is_older(
+    monkeypatch, core_version
+):
+    """A live smoke run reports no version: the check can't tell an older
+    server from a newer one, so it skips instead of failing on 17.4+."""
+    import test_integration_semantic_ids as semantic
+
+    async def called(**_):
+        raise AssertionError("the check reached the server")
+
+    monkeypatch.setattr(semantic, "get_work_package", called)
+    target = SimpleNamespace(core_version=core_version)
+    with pytest.raises(pytest.skip.Exception):
+        await semantic.test_older_servers_say_unavailable(target)

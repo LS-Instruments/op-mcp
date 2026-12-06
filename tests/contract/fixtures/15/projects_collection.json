@@ -34,7 +34,7 @@
       },
       "self": {
        "href": "/api/v3/projects/3",
-       "title": "contract-6a594c0a"
+       "title": "contract-1b8c7e03"
       },
       "status": {
        "href": null
@@ -60,22 +60,22 @@
      },
      "_type": "Project",
      "active": true,
-     "createdAt": "2026-12-01T21:14:14.795Z",
+     "createdAt": "2026-12-06T09:40:29.784Z",
      "description": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
      "id": 3,
-     "identifier": "contract-6a594c0a",
-     "name": "contract-6a594c0a",
+     "identifier": "contract-1b8c7e03",
+     "name": "contract-1b8c7e03",
      "public": false,
      "statusExplanation": {
       "format": "markdown",
       "html": "",
       "raw": ""
      },
-     "updatedAt": "2026-12-01T21:14:14.898Z"
+     "updatedAt": "2026-12-06T09:40:29.860Z"
     },
     {
      "_links": {
@@ -136,7 +136,7 @@
      },
      "_type": "Project",
      "active": true,
-     "createdAt": "2026-12-01T21:13:37.142Z",
+     "createdAt": "2026-12-06T09:39:55.991Z",
      "description": {
       "format": "markdown",
       "html": "<p class=\"op-uc-p\">This is a short summary of the goals of this demo Scrum project.</p>",
@@ -151,7 +151,7 @@
       "html": "<p class=\"op-uc-p\">All tasks are on schedule. The people involved know their tasks. The system is completely set up.</p>",
       "raw": "All tasks are on schedule. The people involved know their tasks. The system is completely set up."
      },
-     "updatedAt": "2026-12-01T21:14:14.898Z"
+     "updatedAt": "2026-12-06T09:40:29.860Z"
     },
     {
      "_links": {
@@ -212,7 +212,7 @@
      },
      "_type": "Project",
      "active": true,
-     "createdAt": "2026-12-01T21:13:35.256Z",
+     "createdAt": "2026-12-06T09:39:54.341Z",
      "description": {
       "format": "markdown",
       "html": "<p class=\"op-uc-p\">This is a short summary of the goals of this demo project.</p>",
@@ -227,7 +227,7 @@
       "html": "<p class=\"op-uc-p\">All tasks are on schedule. The people involved know their tasks. The system is completely set up.</p>",
       "raw": "All tasks are on schedule. The people involved know their tasks. The system is completely set up."
      },
-     "updatedAt": "2026-12-01T21:14:14.898Z"
+     "updatedAt": "2026-12-06T09:40:29.860Z"
     }
    ]
   },

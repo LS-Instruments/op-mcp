@@ -1,0 +1,90 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "activity": {
+       "href": "/api/v3/time_entries/activities/1",
+       "title": "Management"
+      },
+      "delete": {
+       "href": "/api/v3/time_entries/1",
+       "method": "delete"
+      },
+      "entity": {
+       "href": "/api/v3/work_packages/37",
+       "title": "Contract fixture (edited)"
+      },
+      "project": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-0fed905b"
+      },
+      "schema": {
+       "href": "/api/v3/time_entries/schema"
+      },
+      "self": {
+       "href": "/api/v3/time_entries/1"
+      },
+      "update": {
+       "href": "/api/v3/time_entries/1/form",
+       "method": "post"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/time_entries/1",
+       "method": "patch"
+      },
+      "user": {
+       "href": "/api/v3/users/1",
+       "title": "System"
+      },
+      "workPackage": {
+       "href": "/api/v3/work_packages/37",
+       "title": "Contract fixture (edited)"
+      }
+     },
+     "_type": "TimeEntry",
+     "comment": {
+      "format": "plain",
+      "html": "<p>Contract fixture (edited)</p>",
+      "raw": "Contract fixture (edited)"
+     },
+     "createdAt": "2026-12-06T09:42:27.943Z",
+     "hours": "PT2H",
+     "id": 1,
+     "ongoing": false,
+     "spentOn": "2026-11-03",
+     "updatedAt": "2026-12-06T09:42:28.075Z"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/time_entries?filters=%5B%7B%22entityType%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2237%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "createTimeEntry": {
+    "href": "/api/v3/time_entries/form",
+    "method": "post"
+   },
+   "createTimeEntryImmediately": {
+    "href": "/api/v3/time_entries",
+    "method": "post"
+   },
+   "jumpTo": {
+    "href": "/api/v3/time_entries?filters=%5B%7B%22entityType%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2237%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=100",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/time_entries?filters=%5B%7B%22entityType%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2237%22%5D%7D%7D%5D&offset=1&pageSize=100"
+   }
+  },
+  "_type": "Collection",
+  "count": 1,
+  "offset": 1,
+  "pageSize": 100,
+  "total": 1
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

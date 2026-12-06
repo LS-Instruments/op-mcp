@@ -1,0 +1,9 @@
+{
+ "body": {
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:InvalidQuery",
+  "message": "Id filter has invalid values."
+ },
+ "coreVersion": "18.0.1",
+ "status": 400
+}

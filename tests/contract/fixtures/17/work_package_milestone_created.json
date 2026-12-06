@@ -1,0 +1,428 @@
+{
+ "body": {
+  "_embedded": {
+   "attachments": {
+    "_embedded": {
+     "elements": []
+    },
+    "_links": {
+     "self": {
+      "href": "/api/v3/work_packages/42/attachments"
+     }
+    },
+    "_type": "Collection",
+    "count": 0,
+    "total": 0
+   },
+   "author": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/1/lock",
+      "method": "post",
+      "title": "Set lock on "
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/1",
+      "title": "System"
+     },
+     "showUser": {
+      "href": "/users/1",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/1",
+      "method": "patch",
+      "title": "Update "
+     }
+    },
+    "_type": "User",
+    "admin": true,
+    "avatar": null,
+    "createdAt": "2026-12-06T09:40:06.506Z",
+    "firstName": "",
+    "id": 1,
+    "identityUrl": null,
+    "language": "",
+    "lastName": "System",
+    "login": "",
+    "name": "System",
+    "status": "active",
+    "updatedAt": "2026-12-06T09:40:06.506Z"
+   },
+   "customActions": [],
+   "observedInVersions": [],
+   "priority": {
+    "_links": {
+     "self": {
+      "href": "/api/v3/priorities/8",
+      "title": "Normal"
+     }
+    },
+    "_type": "Priority",
+    "color": "#74C0FC",
+    "id": 8,
+    "isActive": true,
+    "isDefault": true,
+    "name": "Normal",
+    "position": 2
+   },
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/workspaces/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/workspaces/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/workspaces/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/workspaces/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-7b468068"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/workspaces/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/workspaces/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/workspaces/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T09:41:18.382Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "favorited": false,
+    "id": 3,
+    "identifier": "contract-7b468068",
+    "name": "contract-7b468068",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T09:41:18.637Z"
+   },
+   "relations": {
+    "_embedded": {
+     "elements": []
+    },
+    "_links": {
+     "self": {
+      "href": "/api/v3/work_packages/42/relations"
+     }
+    },
+    "_type": "Collection",
+    "count": 0,
+    "total": 0
+   },
+   "status": {
+    "_links": {
+     "self": {
+      "href": "/api/v3/statuses/1",
+      "title": "New"
+     }
+    },
+    "_type": "Status",
+    "color": "#1098AD",
+    "defaultDoneRatio": 0,
+    "excludedFromTotals": false,
+    "id": 1,
+    "isClosed": false,
+    "isDefault": true,
+    "isReadonly": false,
+    "name": "New",
+    "position": 1
+   },
+   "targetVersions": [],
+   "type": {
+    "_links": {
+     "self": {
+      "href": "/api/v3/types/2",
+      "title": "Milestone"
+     }
+    },
+    "_type": "Type",
+    "color": "#35C53F",
+    "createdAt": "2026-12-06T09:40:07.747Z",
+    "id": 2,
+    "isDefault": true,
+    "isMilestone": true,
+    "name": "Milestone",
+    "position": 2,
+    "updatedAt": "2026-12-06T09:40:07.747Z"
+   }
+  },
+  "_links": {
+   "activities": {
+    "href": "/api/v3/work_packages/42/activities"
+   },
+   "addAttachment": {
+    "href": "/api/v3/work_packages/42/attachments",
+    "method": "post"
+   },
+   "addComment": {
+    "href": "/api/v3/work_packages/42/activities",
+    "method": "post",
+    "title": "Add comment"
+   },
+   "addFileLink": {
+    "href": "/api/v3/work_packages/42/file_links",
+    "method": "post"
+   },
+   "addRelation": {
+    "href": "/api/v3/work_packages/42/relations",
+    "method": "post",
+    "title": "Add relation"
+   },
+   "addWatcher": {
+    "href": "/api/v3/work_packages/42/watchers",
+    "method": "post",
+    "payload": {
+     "user": {
+      "href": "/api/v3/users/{user_id}"
+     }
+    },
+    "templated": true
+   },
+   "ancestors": [],
+   "assignee": {
+    "href": null
+   },
+   "atom": {
+    "href": "/work_packages/42.atom",
+    "title": "Atom feed",
+    "type": "application/rss+xml"
+   },
+   "attachments": {
+    "href": "/api/v3/work_packages/42/attachments"
+   },
+   "author": {
+    "href": "/api/v3/users/1",
+    "title": "System"
+   },
+   "availableRelationCandidates": {
+    "href": "/api/v3/work_packages/42/available_relation_candidates",
+    "title": "Potential work packages to relate to"
+   },
+   "availableWatchers": {
+    "href": "/api/v3/work_packages/42/available_watchers"
+   },
+   "backlogBucket": {
+    "href": null
+   },
+   "budget": {
+    "href": null
+   },
+   "category": {
+    "href": null
+   },
+   "changeParent": {
+    "href": "/api/v3/work_packages/42",
+    "method": "patch",
+    "title": "Change parent of Contract milestone"
+   },
+   "configureForm": {
+    "href": "/types/2/form_configuration/edit",
+    "title": "Configure form",
+    "type": "text/html"
+   },
+   "copy": {
+    "href": "/work_packages/42/copy",
+    "title": "Copy work package 'Contract milestone'",
+    "type": "text/html"
+   },
+   "customActions": [],
+   "customFields": {
+    "href": "/projects/contract-7b468068/settings/custom_fields",
+    "title": "Custom fields",
+    "type": "text/html"
+   },
+   "delete": {
+    "href": "/api/v3/work_packages/42",
+    "method": "delete"
+   },
+   "fileLinks": {
+    "href": "/api/v3/work_packages/42/file_links"
+   },
+   "generate_pdf": {
+    "href": "/work_packages/42/generate_pdf_dialog",
+    "title": "Generate PDF",
+    "type": "text/vnd.turbo-stream.html"
+   },
+   "github_pull_requests": {
+    "href": "/api/v3/work_packages/42/github_pull_requests",
+    "title": "GitHub pull requests"
+   },
+   "gitlab_issues": {
+    "href": "/api/v3/work_packages/42/gitlab_issues",
+    "title": "Gitlab Issues"
+   },
+   "gitlab_merge_requests": {
+    "href": "/api/v3/work_packages/42/gitlab_merge_requests",
+    "title": "Gitlab merge requests"
+   },
+   "logTime": {
+    "href": "/api/v3/time_entries",
+    "title": "Log time on work package 'Contract milestone'"
+   },
+   "meetings": {
+    "href": "/work_packages/42/tabs/meetings",
+    "title": "meetings"
+   },
+   "move": {
+    "href": "/work_packages/42/move/new",
+    "title": "Move work package 'Contract milestone'",
+    "type": "text/html"
+   },
+   "observedInVersions": [],
+   "parent": {
+    "href": null
+   },
+   "pdf": {
+    "href": "/work_packages/42.pdf",
+    "title": "Export as PDF",
+    "type": "application/pdf"
+   },
+   "previewMarkup": {
+    "href": "/api/v3/render/markdown?context=/api/v3/work_packages/42",
+    "method": "post"
+   },
+   "priority": {
+    "href": "/api/v3/priorities/8",
+    "title": "Normal"
+   },
+   "project": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-7b468068"
+   },
+   "projectPhaseDefinition": {
+    "href": null
+   },
+   "relations": {
+    "href": "/api/v3/work_packages/42/relations"
+   },
+   "removeWatcher": {
+    "href": "/api/v3/work_packages/42/watchers/{user_id}",
+    "method": "delete",
+    "templated": true
+   },
+   "responsible": {
+    "href": null
+   },
+   "schema": {
+    "href": "/api/v3/work_packages/schemas/3-2"
+   },
+   "self": {
+    "href": "/api/v3/work_packages/42",
+    "title": "Contract milestone"
+   },
+   "showCosts": {
+    "href": "/projects/3/cost_reports?fields%5B%5D=WorkPackageId&operators%5BWorkPackageId%5D=%3D&set_filter=1&values%5BWorkPackageId%5D=42",
+    "title": "Show cost entries",
+    "type": "text/html"
+   },
+   "sprint": {
+    "href": null
+   },
+   "status": {
+    "href": "/api/v3/statuses/1",
+    "title": "New"
+   },
+   "targetVersions": [],
+   "timeEntries": {
+    "href": "/api/v3/time_entries?filters=%5B%7B%22entity_type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22WorkPackage%22%5D%7D%7D%2C%7B%22entity_id%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2242%22%5D%7D%7D%5D",
+    "title": "Time entries"
+   },
+   "type": {
+    "href": "/api/v3/types/2",
+    "title": "Milestone"
+   },
+   "unwatch": {
+    "href": "/api/v3/work_packages/42/watchers/1",
+    "method": "delete"
+   },
+   "update": {
+    "href": "/api/v3/work_packages/42/form",
+    "method": "post"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/work_packages/42",
+    "method": "patch"
+   },
+   "watchers": {
+    "href": "/api/v3/work_packages/42/watchers"
+   }
+  },
+  "_type": "WorkPackage",
+  "createdAt": "2026-12-06T09:41:53.309Z",
+  "date": "2027-03-05",
+  "derivedEstimatedTime": null,
+  "derivedPercentageDone": null,
+  "derivedRemainingTime": null,
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "displayId": "42",
+  "estimatedTime": null,
+  "hasProjectAttributes": false,
+  "id": 42,
+  "ignoreNonWorkingDays": false,
+  "laborCosts": "0.00 €",
+  "lockVersion": 0,
+  "percentageDone": null,
+  "position": 5,
+  "scheduleManually": true,
+  "spentTime": "PT0S",
+  "storyPoints": null,
+  "subject": "Contract milestone",
+  "updatedAt": "2026-12-06T09:41:53.309Z"
+ },
+ "coreVersion": "17.9.10",
+ "status": 201
+}

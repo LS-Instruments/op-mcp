@@ -1,0 +1,23 @@
+{
+ "body": {
+  "_embedded": {
+   "errors": [
+    {
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:InvalidQuery",
+     "message": "Filters Entity filter does not exist."
+    },
+    {
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:InvalidQuery",
+     "message": "Filters Entity filter does not exist."
+    }
+   ]
+  },
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:MultipleErrors",
+  "message": "Multiple field constraints have been violated."
+ },
+ "coreVersion": "15.5.1",
+ "status": 422
+}

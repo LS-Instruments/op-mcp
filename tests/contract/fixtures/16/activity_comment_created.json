@@ -1,0 +1,100 @@
+{
+ "body": {
+  "_links": {
+   "addAttachment": {
+    "href": "/api/v3/activities/50/attachments",
+    "method": "post"
+   },
+   "attachments": {
+    "href": "/api/v3/activities/50/attachments"
+   },
+   "emojiReactions": {
+    "href": "/api/v3/activities/50/emoji_reactions"
+   },
+   "self": {
+    "href": "/api/v3/activities/50"
+   },
+   "update": {
+    "href": "/api/v3/activities/50",
+    "method": "patch"
+   },
+   "user": {
+    "href": "/api/v3/users/1"
+   },
+   "workPackage": {
+    "href": "/api/v3/work_packages/37",
+    "title": "Contract fixture (edited)"
+   }
+  },
+  "_type": "Activity::Comment",
+  "comment": {
+   "format": "markdown",
+   "html": "<p class=\"op-uc-p\">Contract <strong>comment</strong></p>",
+   "raw": "Contract **comment**"
+  },
+  "createdAt": "2026-12-06T09:41:20.122Z",
+  "details": [
+   {
+    "format": "custom",
+    "html": "<strong>Type</strong> set to <i>Task</i>",
+    "raw": "Type set to Task"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Project</strong> set to <i>contract-0fed905b</i>",
+    "raw": "Project set to contract-0fed905b"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Subject</strong> set to <i>Contract fixture (edited)</i>",
+    "raw": "Subject set to Contract fixture (edited)"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Status</strong> set to <i>New</i>",
+    "raw": "Status set to New"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Priority</strong> set to <i>Normal</i>",
+    "raw": "Priority set to Normal"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Author</strong> set to <i>System</i>",
+    "raw": "Author set to System"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>% Complete</strong> set to <i>50%</i>",
+    "raw": "% Complete set to 50%"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Scheduling mode</strong> set to Manual",
+    "raw": "Scheduling mode set to Manual"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>Working days</strong> set to <i>working days only</i>",
+    "raw": "Working days set to working days only"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>File</strong> <a href=\"http://127.0.0.1:36005/api/v3/attachments/3/content\">contract.txt</a> added as attachment",
+    "raw": "File contract.txt added as attachment"
+   },
+   {
+    "format": "custom",
+    "html": "<strong>File</strong> <a href=\"http://127.0.0.1:36005/api/v3/attachments/4/content\">contract-notes.md</a> added as attachment",
+    "raw": "File contract-notes.md added as attachment"
+   }
+  ],
+  "id": 50,
+  "internal": false,
+  "updatedAt": "2026-12-06T09:42:27.576Z",
+  "version": 1
+ },
+ "coreVersion": "16.6.10",
+ "status": 201
+}

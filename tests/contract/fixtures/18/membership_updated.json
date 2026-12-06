@@ -6,7 +6,7 @@
      "lock": {
       "href": "/api/v3/users/6/lock",
       "method": "post",
-      "title": "Set lock on contract-6e48a09c"
+      "title": "Set lock on contract-5f8c72ba"
      },
      "memberships": {
       "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D",
@@ -23,23 +23,23 @@
      "updateImmediately": {
       "href": "/api/v3/users/6",
       "method": "patch",
-      "title": "Update contract-6e48a09c"
+      "title": "Update contract-5f8c72ba"
      }
     },
     "_type": "User",
     "admin": false,
-    "avatar": "http://gravatar.com/avatar/d77795187ad22091732af79080256006?default=404&secure=false",
-    "createdAt": "2026-12-06T09:41:38.939Z",
-    "email": "contract-6e48a09c@example.test",
+    "avatar": "http://gravatar.com/avatar/1ecb7f6fcbed7e590ef79644f6bed0a8?default=404&secure=false",
+    "createdAt": "2026-12-06T13:47:28.621Z",
+    "email": "contract-5f8c72ba@example.test",
     "firstName": "Contract",
     "id": 6,
     "identityUrl": null,
     "language": "en",
     "lastName": "Fixture",
-    "login": "contract-6e48a09c",
+    "login": "contract-5f8c72ba",
     "name": "Contract Fixture",
     "status": "active",
-    "updatedAt": "2026-12-06T09:41:38.939Z"
+    "updatedAt": "2026-12-06T13:47:28.621Z"
    },
    "project": {
     "_links": {
@@ -59,6 +59,10 @@
       "href": "/api/v3/projects/3",
       "method": "delete"
      },
+     "favor": {
+      "href": "/api/v3/workspaces/3/favorite",
+      "method": "post"
+     },
      "memberships": {
       "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
      },
@@ -73,7 +77,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-555a0cf2"
+      "title": "contract-a407d499"
      },
      "status": {
       "href": null
@@ -99,7 +103,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T09:41:10.609Z",
+    "createdAt": "2026-12-06T13:46:28.656Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -107,15 +111,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-555a0cf2",
-    "name": "contract-555a0cf2",
+    "identifier": "contract-a407d499",
+    "name": "contract-a407d499",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T09:41:10.803Z"
+    "updatedAt": "2026-12-06T13:46:28.859Z"
    },
    "roles": [
     {
@@ -149,7 +153,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-555a0cf2"
+    "title": "contract-a407d499"
    },
    "roles": [
     {
@@ -178,9 +182,9 @@
    }
   },
   "_type": "Membership",
-  "createdAt": "2026-12-06T09:41:39.320Z",
+  "createdAt": "2026-12-06T13:47:29.009Z",
   "id": 4,
-  "updatedAt": "2026-12-06T09:41:39.395Z"
+  "updatedAt": "2026-12-06T13:47:29.094Z"
  },
  "coreVersion": "18.0.1",
  "status": 200

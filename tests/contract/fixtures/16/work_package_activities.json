@@ -5,24 +5,24 @@
     {
      "_links": {
       "addAttachment": {
-       "href": "/api/v3/activities/50/attachments",
+       "href": "/api/v3/activities/49/attachments",
        "method": "post"
       },
       "attachments": {
-       "href": "/api/v3/activities/50/attachments"
+       "href": "/api/v3/activities/49/attachments"
       },
       "emojiReactions": {
-       "href": "/api/v3/activities/50/emoji_reactions"
+       "href": "/api/v3/activities/49/emoji_reactions"
       },
       "self": {
-       "href": "/api/v3/activities/50"
+       "href": "/api/v3/activities/49"
       },
       "update": {
-       "href": "/api/v3/activities/50",
+       "href": "/api/v3/activities/49",
        "method": "patch"
       },
       "user": {
-       "href": "/api/v3/users/1"
+       "href": "/api/v3/users/4"
       },
       "workPackage": {
        "href": "/api/v3/work_packages/37",
@@ -35,7 +35,7 @@
       "html": "<p class=\"op-uc-p\">Contract <strong>comment</strong></p>",
       "raw": "Contract **comment**"
      },
-     "createdAt": "2026-12-06T09:41:20.122Z",
+     "createdAt": "2026-12-06T13:48:07.759Z",
      "details": [
       {
        "format": "custom",
@@ -44,8 +44,8 @@
       },
       {
        "format": "custom",
-       "html": "<strong>Project</strong> set to <i>contract-0fed905b</i>",
-       "raw": "Project set to contract-0fed905b"
+       "html": "<strong>Project</strong> set to <i>contract-9aa83361</i>",
+       "raw": "Project set to contract-9aa83361"
       },
       {
        "format": "custom",
@@ -64,8 +64,8 @@
       },
       {
        "format": "custom",
-       "html": "<strong>Author</strong> set to <i>System</i>",
-       "raw": "Author set to System"
+       "html": "<strong>Author</strong> set to <i>OpenProject Admin</i>",
+       "raw": "Author set to OpenProject Admin"
       },
       {
        "format": "custom",
@@ -84,18 +84,18 @@
       },
       {
        "format": "custom",
-       "html": "<strong>File</strong> <a href=\"http://127.0.0.1:36005/api/v3/attachments/3/content\">contract.txt</a> added as attachment",
+       "html": "<strong>File</strong> <a href=\"http://127.0.0.1:39779/api/v3/attachments/3/content\">contract.txt</a> added as attachment",
        "raw": "File contract.txt added as attachment"
       },
       {
        "format": "custom",
-       "html": "<strong>File</strong> <a href=\"http://127.0.0.1:36005/api/v3/attachments/4/content\">contract-notes.md</a> added as attachment",
+       "html": "<strong>File</strong> <a href=\"http://127.0.0.1:39779/api/v3/attachments/4/content\">contract-notes.md</a> added as attachment",
        "raw": "File contract-notes.md added as attachment"
       }
      ],
-     "id": 50,
+     "id": 49,
      "internal": false,
-     "updatedAt": "2026-12-06T09:42:27.576Z",
+     "updatedAt": "2026-12-06T13:49:24.905Z",
      "version": 1
     }
    ]

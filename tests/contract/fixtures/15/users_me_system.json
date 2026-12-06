@@ -27,7 +27,7 @@
   "_type": "User",
   "admin": true,
   "avatar": "",
-  "createdAt": "2026-12-06T09:39:52.061Z",
+  "createdAt": "2026-12-06T13:44:52.230Z",
   "firstName": "",
   "id": 1,
   "identityUrl": null,
@@ -36,7 +36,7 @@
   "login": "",
   "name": "System",
   "status": "active",
-  "updatedAt": "2026-12-06T09:39:52.061Z"
+  "updatedAt": "2026-12-06T13:44:52.230Z"
  },
  "coreVersion": "15.5.1",
  "status": 200

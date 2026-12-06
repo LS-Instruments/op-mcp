@@ -8,11 +8,11 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1b8c7e03"
+      "title": "contract-32a20c6c"
      },
      "user": {
-      "href": "/api/v3/users/1",
-      "title": "System"
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
      },
      "workPackage": {
       "href": null
@@ -38,24 +38,24 @@
         "_links": {
          "projects": [
           {
-           "href": "/api/v3/projects/contract-1b8c7e03",
-           "title": "contract-1b8c7e03"
+           "href": "/api/v3/projects/contract-32a20c6c",
+           "title": "contract-32a20c6c"
           },
           {
-           "href": "/api/v3/projects/contract-sub-bd184876",
-           "title": "contract-sub-bd184876 (edited)"
+           "href": "/api/v3/projects/contract-sub-50f86595",
+           "title": "contract-sub-50f86595 (edited)"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-1eede279",
-           "title": "contract-hidden-1eede279"
+           "href": "/api/v3/projects/contract-hidden-2d2d0a66",
+           "title": "contract-hidden-2d2d0a66"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-bd184876",
-           "title": "contract-hidden-bd184876"
+           "href": "/api/v3/projects/contract-hidden-50f86595",
+           "title": "contract-hidden-50f86595"
           },
           {
-           "href": "/api/v3/projects/contract-visible-bd184876",
-           "title": "contract-visible-bd184876"
+           "href": "/api/v3/projects/contract-visible-50f86595",
+           "title": "contract-visible-50f86595"
           }
          ],
          "self": {
@@ -73,24 +73,24 @@
         "_links": {
          "projects": [
           {
-           "href": "/api/v3/projects/contract-1b8c7e03",
-           "title": "contract-1b8c7e03"
+           "href": "/api/v3/projects/contract-32a20c6c",
+           "title": "contract-32a20c6c"
           },
           {
-           "href": "/api/v3/projects/contract-sub-bd184876",
-           "title": "contract-sub-bd184876 (edited)"
+           "href": "/api/v3/projects/contract-sub-50f86595",
+           "title": "contract-sub-50f86595 (edited)"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-1eede279",
-           "title": "contract-hidden-1eede279"
+           "href": "/api/v3/projects/contract-hidden-2d2d0a66",
+           "title": "contract-hidden-2d2d0a66"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-bd184876",
-           "title": "contract-hidden-bd184876"
+           "href": "/api/v3/projects/contract-hidden-50f86595",
+           "title": "contract-hidden-50f86595"
           },
           {
-           "href": "/api/v3/projects/contract-visible-bd184876",
-           "title": "contract-visible-bd184876"
+           "href": "/api/v3/projects/contract-visible-50f86595",
+           "title": "contract-visible-50f86595"
           }
          ],
          "self": {
@@ -108,24 +108,24 @@
         "_links": {
          "projects": [
           {
-           "href": "/api/v3/projects/contract-1b8c7e03",
-           "title": "contract-1b8c7e03"
+           "href": "/api/v3/projects/contract-32a20c6c",
+           "title": "contract-32a20c6c"
           },
           {
-           "href": "/api/v3/projects/contract-sub-bd184876",
-           "title": "contract-sub-bd184876 (edited)"
+           "href": "/api/v3/projects/contract-sub-50f86595",
+           "title": "contract-sub-50f86595 (edited)"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-1eede279",
-           "title": "contract-hidden-1eede279"
+           "href": "/api/v3/projects/contract-hidden-2d2d0a66",
+           "title": "contract-hidden-2d2d0a66"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-bd184876",
-           "title": "contract-hidden-bd184876"
+           "href": "/api/v3/projects/contract-hidden-50f86595",
+           "title": "contract-hidden-50f86595"
           },
           {
-           "href": "/api/v3/projects/contract-visible-bd184876",
-           "title": "contract-visible-bd184876"
+           "href": "/api/v3/projects/contract-visible-50f86595",
+           "title": "contract-visible-50f86595"
           }
          ],
          "self": {
@@ -143,24 +143,24 @@
         "_links": {
          "projects": [
           {
-           "href": "/api/v3/projects/contract-1b8c7e03",
-           "title": "contract-1b8c7e03"
+           "href": "/api/v3/projects/contract-32a20c6c",
+           "title": "contract-32a20c6c"
           },
           {
-           "href": "/api/v3/projects/contract-sub-bd184876",
-           "title": "contract-sub-bd184876 (edited)"
+           "href": "/api/v3/projects/contract-sub-50f86595",
+           "title": "contract-sub-50f86595 (edited)"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-1eede279",
-           "title": "contract-hidden-1eede279"
+           "href": "/api/v3/projects/contract-hidden-2d2d0a66",
+           "title": "contract-hidden-2d2d0a66"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-bd184876",
-           "title": "contract-hidden-bd184876"
+           "href": "/api/v3/projects/contract-hidden-50f86595",
+           "title": "contract-hidden-50f86595"
           },
           {
-           "href": "/api/v3/projects/contract-visible-bd184876",
-           "title": "contract-visible-bd184876"
+           "href": "/api/v3/projects/contract-visible-50f86595",
+           "title": "contract-visible-50f86595"
           }
          ],
          "self": {
@@ -178,24 +178,24 @@
         "_links": {
          "projects": [
           {
-           "href": "/api/v3/projects/contract-1b8c7e03",
-           "title": "contract-1b8c7e03"
+           "href": "/api/v3/projects/contract-32a20c6c",
+           "title": "contract-32a20c6c"
           },
           {
-           "href": "/api/v3/projects/contract-sub-bd184876",
-           "title": "contract-sub-bd184876 (edited)"
+           "href": "/api/v3/projects/contract-sub-50f86595",
+           "title": "contract-sub-50f86595 (edited)"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-1eede279",
-           "title": "contract-hidden-1eede279"
+           "href": "/api/v3/projects/contract-hidden-2d2d0a66",
+           "title": "contract-hidden-2d2d0a66"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-bd184876",
-           "title": "contract-hidden-bd184876"
+           "href": "/api/v3/projects/contract-hidden-50f86595",
+           "title": "contract-hidden-50f86595"
           },
           {
-           "href": "/api/v3/projects/contract-visible-bd184876",
-           "title": "contract-visible-bd184876"
+           "href": "/api/v3/projects/contract-visible-50f86595",
+           "title": "contract-visible-50f86595"
           }
          ],
          "self": {
@@ -213,24 +213,24 @@
         "_links": {
          "projects": [
           {
-           "href": "/api/v3/projects/contract-1b8c7e03",
-           "title": "contract-1b8c7e03"
+           "href": "/api/v3/projects/contract-32a20c6c",
+           "title": "contract-32a20c6c"
           },
           {
-           "href": "/api/v3/projects/contract-sub-bd184876",
-           "title": "contract-sub-bd184876 (edited)"
+           "href": "/api/v3/projects/contract-sub-50f86595",
+           "title": "contract-sub-50f86595 (edited)"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-1eede279",
-           "title": "contract-hidden-1eede279"
+           "href": "/api/v3/projects/contract-hidden-2d2d0a66",
+           "title": "contract-hidden-2d2d0a66"
           },
           {
-           "href": "/api/v3/projects/contract-hidden-bd184876",
-           "title": "contract-hidden-bd184876"
+           "href": "/api/v3/projects/contract-hidden-50f86595",
+           "title": "contract-hidden-50f86595"
           },
           {
-           "href": "/api/v3/projects/contract-visible-bd184876",
-           "title": "contract-visible-bd184876"
+           "href": "/api/v3/projects/contract-visible-50f86595",
+           "title": "contract-visible-50f86595"
           }
          ],
          "self": {

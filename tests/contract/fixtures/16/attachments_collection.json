@@ -5,8 +5,8 @@
     {
      "_links": {
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "container": {
        "href": "/api/v3/work_packages/37",
@@ -29,7 +29,7 @@
      },
      "_type": "Attachment",
      "contentType": "text/plain",
-     "createdAt": "2026-12-06T09:42:27.375Z",
+     "createdAt": "2026-12-06T13:49:24.665Z",
      "description": {
       "format": "plain",
       "html": "<p>Contract attachment description</p>",
@@ -47,8 +47,8 @@
     {
      "_links": {
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "container": {
        "href": "/api/v3/work_packages/37",
@@ -71,7 +71,7 @@
      },
      "_type": "Attachment",
      "contentType": "text/plain",
-     "createdAt": "2026-12-06T09:42:27.228Z",
+     "createdAt": "2026-12-06T13:49:24.522Z",
      "description": {
       "format": "plain",
       "html": "",

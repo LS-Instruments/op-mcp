@@ -9,7 +9,7 @@
       },
       "definingProject": {
        "href": "/api/v3/projects/4",
-       "title": "contract-hidden-bd594db9"
+       "title": "contract-hidden-755075f7"
       },
       "schema": {
        "href": "/api/v3/versions/schema"
@@ -20,7 +20,7 @@
       }
      },
      "_type": "Version",
-     "createdAt": "2026-12-06T09:41:23.355Z",
+     "createdAt": "2026-12-06T13:48:32.090Z",
      "description": {
       "format": "plain",
       "html": "",
@@ -32,7 +32,7 @@
      "sharing": "system",
      "startDate": null,
      "status": "open",
-     "updatedAt": "2026-12-06T09:41:23.355Z"
+     "updatedAt": "2026-12-06T13:48:32.090Z"
     },
     {
      "_links": {
@@ -41,7 +41,7 @@
       },
       "definingProject": {
        "href": "/api/v3/projects/3",
-       "title": "contract-0fed905b"
+       "title": "contract-9aa83361"
       },
       "schema": {
        "href": "/api/v3/versions/schema"
@@ -52,7 +52,7 @@
       }
      },
      "_type": "Version",
-     "createdAt": "2026-12-06T09:41:23.031Z",
+     "createdAt": "2026-12-06T13:48:31.850Z",
      "description": {
       "format": "plain",
       "html": "",
@@ -64,7 +64,7 @@
      "sharing": "none",
      "startDate": null,
      "status": "open",
-     "updatedAt": "2026-12-06T09:41:23.031Z"
+     "updatedAt": "2026-12-06T13:48:31.850Z"
     },
     {
      "_links": {
@@ -73,7 +73,7 @@
       },
       "definingProject": {
        "href": "/api/v3/projects/3",
-       "title": "contract-0fed905b"
+       "title": "contract-9aa83361"
       },
       "schema": {
        "href": "/api/v3/versions/schema"
@@ -84,7 +84,7 @@
       }
      },
      "_type": "Version",
-     "createdAt": "2026-12-06T09:41:22.975Z",
+     "createdAt": "2026-12-06T13:48:31.812Z",
      "description": {
       "format": "plain",
       "html": "<p>Contract description</p>",
@@ -96,7 +96,7 @@
      "sharing": "none",
      "startDate": "2026-01-01",
      "status": "locked",
-     "updatedAt": "2026-12-06T09:41:22.975Z"
+     "updatedAt": "2026-12-06T13:48:31.812Z"
     }
    ]
   },

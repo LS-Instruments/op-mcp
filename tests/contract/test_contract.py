@@ -179,10 +179,12 @@ async def test_connection_warns_about_the_system_user(version, tool_text):
 
 
 async def test_connection_says_nothing_about_a_real_user(version, tool_text):
+    # The member's /users/me with the member's own API root (no coreVersion).
     me = load(version, "users_me_member")["body"]
-    root = load(version, "root")["body"]
+    root = load(version, "root_member")["body"]
     text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
+    assert "not reported to this API key" in text, text
     assert "System user" not in text
 
 

@@ -234,7 +234,7 @@ def record(image: str) -> Path:
         # user's too.
         save("users_me", *instance.call("GET", "/users/me"))
         system = dataclasses.replace(
-            instance, api_key=oc.mint_system_token(instance.container)
+            instance, api_key=oc.mint_system_token(instance.container)[0]
         )
         save("users_me_system", *system.call("GET", "/users/me"))
 

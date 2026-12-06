@@ -205,7 +205,7 @@ async def test_the_harness_key_is_the_admin_and_a_system_key_is_told(
     assert me.get("admin") is True, me
     assert not is_system_user(me), me
 
-    api_key = await asyncio.to_thread(
+    api_key, token_id = await asyncio.to_thread(
         oc.mint_system_token, openproject_instance.container
     )
     client = OpenProjectClient(openproject_instance.url, api_key)
@@ -218,6 +218,9 @@ async def test_the_harness_key_is_the_admin_and_a_system_key_is_told(
         assert SYSTEM_USER_NOTE in permissions, permissions
     finally:
         await client.aclose()
+        # Only this token: sessions on older code sharing a kept container
+        # still authenticate as the System user, so never all of its tokens.
+        await asyncio.to_thread(openproject_instance.delete_api_token, token_id)
 
 
 async def test_version_visible_to_non_admin_keys(

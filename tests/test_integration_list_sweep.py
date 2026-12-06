@@ -191,9 +191,9 @@ async def _build(op_tool: Any, ds: Dataset, type_id: int, instance: Any) -> None
     # The author_id case needs work by another user than the API user, who
     # creates the rest; its none-match case needs a member who created none.
     # The author filter accepts project members only ("Author filter has
-    # invalid values").
+    # invalid values"). The bystander's key is never used, so it gets none.
     user = await asyncio.to_thread(instance.create_user_with_token)
-    bystander = await asyncio.to_thread(instance.create_user_with_token)
+    bystander = await asyncio.to_thread(instance.create_user_with_token, token=False)
     for member in (user, bystander):
         ds.users.append(member["id"])
         membership = await client.create_membership(

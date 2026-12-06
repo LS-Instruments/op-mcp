@@ -123,13 +123,15 @@ class OpenProjectInstance:
                 return t["id"]
         return types[0]["id"]
 
-    def create_user_with_token(self) -> dict[str, Any]:
-        """Create a non-admin, active user and an API token for it.
+    def create_user_with_token(self, *, token: bool = True) -> dict[str, Any]:
+        """Create a non-admin, active user and, unless ``token`` is False, an
+        API token for it.
 
-        Returns the user resource with an added ``api_key``. Needs the container
-        (the token is minted inside it).
+        Returns the user resource, with an added ``api_key`` when a token was
+        minted. Minting needs the container (the token is minted inside it),
+        and boots Rails there, so skip it for a user whose key is never used.
         """
-        if not self.container:
+        if token and not self.container:
             raise OpenProjectHarnessError("creating user tokens needs the container")
         login = f"mcp-user-{secrets.token_hex(4)}"
         user = self.request(
@@ -144,7 +146,8 @@ class OpenProjectInstance:
                 "password": secrets.token_urlsafe(24) + "aA1!",
             },
         )
-        user["api_key"] = mint_api_token(self.container, login)
+        if token:
+            user["api_key"] = mint_api_token(self.container, login)
         return user
 
     def backdate_work_package(self, wp_id: int, days: int) -> None:
@@ -205,6 +208,21 @@ class OpenProjectInstance:
         if "DELETED=" not in result.stdout:
             raise OpenProjectHarnessError(
                 f"could not delete the API tokens of user {user_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+
+    def delete_api_token(self, token_id: int) -> None:
+        """Delete one API token by its ID (from ``mint_system_token``)."""
+        if not self.container:
+            raise OpenProjectHarnessError("deleting tokens needs the container")
+        ruby = (
+            f"n = Token::API.where(id: {int(token_id)}).delete_all; "
+            'puts "DELETED=#{n}"'
+        )
+        result = rails_runner(self.container, ruby)
+        if "DELETED=1" not in result.stdout:
+            raise OpenProjectHarnessError(
+                f"could not delete API token {token_id}: "
                 f"{result.stdout[-300:]} {result.stderr[-300:]}"
             )
 
@@ -516,29 +534,35 @@ def mint_api_token(name: str, login: str = ADMIN_LOGIN) -> str:
     OpenProject 15-18 keep any number of API tokens per user, so on a kept
     container this adds a token and leaves the other sessions' tokens alone.
     """
-    return _mint(name, f"User.find_by!(login: {json.dumps(login)})", repr(login))
+    key, _ = _mint(name, f"User.find_by!(login: {json.dumps(login)})", repr(login))
+    return key
 
 
-def mint_system_token(name: str) -> str:
+def mint_system_token(name: str) -> tuple[str, int]:
     """Create an API token inside the container for OpenProject's built-in
-    System user (login empty), for tests of what a System-user key gets (#236)."""
+    System user (login empty), for tests of what a System-user key gets (#236).
+
+    Returns the key and the token's ID, so a test on a kept container can
+    revoke this one token (``OpenProjectInstance.delete_api_token``): never all
+    of the System user's, which sessions on older code still authenticate with.
+    """
     return _mint(name, "User.system", "the System user")
 
 
-def _mint(name: str, find: str, who: str) -> str:
+def _mint(name: str, find: str, who: str) -> tuple[str, int]:
     ruby = (
         f"user = {find}; "
         "token = Token::API.create!(user: user); "
-        'puts "TOKEN=#{token.plain_value}"'
+        'puts "TOKEN=#{token.plain_value} ID=#{token.id}"'
     )
     result = rails_runner(name, ruby)
-    match = re.search(r"TOKEN=(\S+)", result.stdout)
+    match = re.search(r"TOKEN=(\S+) ID=(\d+)", result.stdout)
     if not match:
         raise OpenProjectHarnessError(
             f"could not mint an API token for {who}: "
             f"{result.stdout[-300:]} {result.stderr[-300:]}"
         )
-    return match.group(1)
+    return match.group(1), int(match.group(2))
 
 
 def start(

@@ -197,14 +197,11 @@ async def test_attachment_downloads_read_the_header_too(client, http):
     ],
 )
 async def test_the_category_stays_access_denied(
-    client, http, monkeypatch, status, body, headers, hint
+    client, http, tool_text, status, body, headers, hint
 ):
-    from openproject_mcp.tools import connection
-
     http.get(f"{API}", status=status, body=body, headers=headers)
-    monkeypatch.setattr(connection, "get_client", lambda: client)
     with pytest.raises(ToolError) as caught:
-        await connection.test_connection()
+        await tool_text("test_connection", client)
     text = str(caught.value)
     assert text.startswith("Access denied: "), text
     assert hint in text

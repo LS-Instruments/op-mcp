@@ -15,10 +15,6 @@ from aioresponses import aioresponses
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
-from openproject_mcp.tools import projects as pj
-from openproject_mcp.tools import sprints
-from openproject_mcp.tools import versions as vs
-from openproject_mcp.tools import work_packages as wp
 from openproject_mcp.utils import compat_docs as cd
 from openproject_mcp.utils.formatting import (
     format_project_label,
@@ -180,43 +176,39 @@ class _ToolClient(_SpecClient):
         return {"_embedded": {"schema": {}, "payload": {}}}
 
 
+# Each tool with a project_id, its arguments, and the request it makes.
 TOOL_CALLS = [
-    (lambda: wp.list_work_packages(project_id=5), "work_packages"),
-    (lambda: wp.search_work_packages(query="x", project_id=5), "work_packages"),
-    (lambda: wp.list_types(project_id=5), "types"),
-    (lambda: vs.list_versions(project_id=5), "versions"),
-    (lambda: wp.get_work_package_allowed_values(project_id=5), "form"),
-    (lambda: sprints.list_backlog_work_packages(project_id=5), "work_packages"),
+    ("list_work_packages", {"project_id": 5}, "work_packages"),
+    ("search_work_packages", {"query": "x", "project_id": 5}, "work_packages"),
+    ("list_types", {"project_id": 5}, "types"),
+    ("list_versions", {"project_id": 5}, "versions"),
+    ("get_work_package_allowed_values", {"project_id": 5}, "form"),
+    ("list_backlog_work_packages", {"project_id": 5}, "work_packages"),
     (
-        lambda: sprints.list_sprint_work_packages(sprint_id=1, project_id=5),
+        "list_sprint_work_packages",
+        {"sprint_id": 1, "project_id": 5},
         "work_packages",
     ),
 ]
 
 
-def _use(monkeypatch, fake):
-    for module in (wp, vs, sprints, pj):
-        monkeypatch.setattr(module, "get_client", lambda: fake)
-    return fake
-
-
-@pytest.mark.parametrize("call, kind", TOOL_CALLS)
+@pytest.mark.parametrize("tool, arguments, kind", TOOL_CALLS)
 @pytest.mark.parametrize(
     "paths, scope",
     [(WITH_WORKSPACES, "workspaces"), (["/api/v3/sprints"], "projects")],
 )
 async def test_the_tools_ask_compat_for_the_scope(
-    monkeypatch, call, kind, paths, scope
+    tool_text, tool, arguments, kind, paths, scope
 ):
-    fake = _use(monkeypatch, _ToolClient(paths))
-    await call()
+    fake = _ToolClient(paths)
+    await tool_text(tool, fake, **arguments)
     assert fake.calls == [(kind, 5, scope)]
 
 
-async def test_no_project_reads_no_spec(monkeypatch):
-    fake = _use(monkeypatch, _ToolClient(WITH_WORKSPACES))
-    await wp.list_work_packages()
-    await wp.list_types()
+async def test_no_project_reads_no_spec(tool_text):
+    fake = _ToolClient(WITH_WORKSPACES)
+    await tool_text("list_work_packages", fake)
+    await tool_text("list_types", fake)
     assert fake.spec_calls == 0
     assert fake.calls == [
         ("work_packages", None, "projects"),
@@ -290,7 +282,7 @@ def test_the_label_names_the_kind_unless_it_is_a_project():
     )
 
 
-async def test_list_projects_marks_portfolios_and_programs(monkeypatch):
+async def test_list_projects_marks_portfolios_and_programs(tool_text):
     class _Projects:
         async def get_all_projects(self, filters=None):
             elements = [
@@ -301,13 +293,13 @@ async def test_list_projects_marks_portfolios_and_programs(monkeypatch):
             ]
             return {"total": 4, "_embedded": {"elements": elements}}
 
-    _use(monkeypatch, _Projects())
-    flat = await pj.list_projects()
+    fake = _Projects()
+    flat = await tool_text("list_projects", fake)
     assert "- **Strategy** (portfolio, ID: 1, identifier: space-1)\n" in flat
     assert "- **Launch** (program, ID: 2, identifier: space-2)\n" in flat
     assert "- **Website** (ID: 3, identifier: space-3)\n" in flat
 
-    tree = await pj.list_projects(show_hierarchy=True)
+    tree = await tool_text("list_projects", fake, show_hierarchy=True)
     assert "  - **Launch** (program, ID: 2" in tree
     assert "    - **Website** (ID: 3" in tree
     assert "  Parent: portfolio 99 (not in this list)\n" in tree
@@ -335,13 +327,12 @@ async def test_list_projects_marks_portfolios_and_programs(monkeypatch):
     ],
 )
 async def test_get_project_says_what_it_is_and_what_its_parent_is(
-    monkeypatch, workspace, heading, parent
+    tool_text, workspace, heading, parent
 ):
     class _One:
         async def get_project(self, project_id):
             return workspace
 
-    _use(monkeypatch, _One())
-    text = await pj.get_project(project_id=7)
+    text = await tool_text("get_project", _One(), project_id=7)
     assert text.startswith(heading + "\n\n"), text
     assert f"**Parent**: {parent}\n" in text, text

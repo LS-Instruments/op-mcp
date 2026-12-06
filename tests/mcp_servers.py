@@ -13,9 +13,14 @@
   then kill if it hasn't exited after 10 s.
 - ``connect``: a ``fastmcp.Client`` with timeouts, so a server that hangs
   fails the test instead of the run.
+- ``session``: ``connect``, entered, for a given server: an exception raised
+  while it opens, runs or closes carries that server's log as a note.
 
-Both server classes have ``server_log()``; tests/conftest.py adds it to the
-report of a failed test that used one.
+Both server classes have ``server_log()``, the child's stderr. It reaches a
+failure's report in two ways: ``session`` adds it to the exception (a server
+that dies on startup, held in a local variable or by a fixture whose setup
+fails), and tests/conftest.py adds it to the report of a failed test that has
+a fixture with ``server_log()`` among its arguments.
 """
 
 import http.client
@@ -24,6 +29,8 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -224,3 +231,22 @@ def connect(
     """A client in ``era`` ("auto" or "legacy", tests/conftest.py ERAS) whose
     connect and calls time out instead of hanging."""
     return Client(transport, mode=era, timeout=CALL_TIMEOUT, init_timeout=INIT_TIMEOUT)
+
+
+@asynccontextmanager
+async def session(
+    server: StdioServer | HttpServer,
+    transport: StdioTransport | StreamableHttpTransport,
+    era: str,
+) -> AsyncIterator[Client[Any]]:
+    """``connect(transport, era)``, entered: ``transport`` is one of
+    ``server``'s. An exception raised while the session opens, while the
+    ``async with`` block runs or while it closes gets ``server``'s log as a
+    note, so the report shows why a server that died on startup did: the
+    client only sees "Connection closed"."""
+    try:
+        async with connect(transport, era) as client:
+            yield client
+    except Exception as exc:
+        exc.add_note(server.server_log())
+        raise

@@ -181,8 +181,10 @@ def call_tool(mcp_session) -> CallTool:
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item, call):
-    """A failed test that used an op-mcp process (tests/mcp_servers.py) gets
-    that server's log in its report."""
+    """A failed test with an op-mcp process (tests/mcp_servers.py) among its
+    fixture values, or a value with ``server_log()``, gets that server's log
+    in its report. A server that isn't one (a local variable, or a fixture
+    whose setup failed) is covered by ``mcp_servers.session`` instead."""
     report = yield
     if report.failed:
         logs = {}

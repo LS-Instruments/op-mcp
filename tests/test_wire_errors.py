@@ -38,7 +38,7 @@ from fake_openproject import DROPPED, MALFORMED, WORK_PACKAGE, FakeOpenProject
 from fastmcp import Client
 from mcp.shared.exceptions import MCPError
 from mcp.types import TextContent
-from mcp_servers import HttpServer, StdioServer, connect, server_env
+from mcp_servers import HttpServer, StdioServer, connect, server_env, session
 
 from openproject_mcp import tool_errors as te
 
@@ -137,9 +137,9 @@ async def wire(request, era) -> AsyncIterator[Wire]:
         transport = server.transport()
     else:
         transport = server.transport(CLIENT_KEY)
-    async with connect(transport, era) as session:
-        assert_era(session, era)
-        yield Wire(request.param, session, server)
+    async with session(server, transport, era) as client:
+        assert_era(client, era)
+        yield Wire(request.param, client, server)
 
 
 @pytest.fixture

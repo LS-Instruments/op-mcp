@@ -20,20 +20,15 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
-from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import (
-    add_work_package_comment,
-    create_work_package,
-    delete_work_package,
-)
 
 pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-async def work_package(openproject_target):
+async def work_package(openproject_target, op_tool):
     """A work package of its own in the scratch project, deleted after."""
-    text = await create_work_package(
+    text = await op_tool(
+        "create_work_package",
         project_id=openproject_target.project_id,
         subject="[internal-comments] target",
         type_id=openproject_target.type_id,
@@ -43,12 +38,12 @@ async def work_package(openproject_target):
     wp_id = int(match.group(1))
     yield wp_id
     with contextlib.suppress(Exception):
-        await delete_work_package(work_package_id=wp_id)
+        await op_tool("delete_work_package", work_package_id=wp_id)
 
 
-async def _comments(wp_id: int) -> list[dict]:
+async def _comments(client, wp_id: int) -> list[dict]:
     """The work package's activities that carry a comment, as stored."""
-    activities = await get_client().get_work_package_activities(wp_id)
+    activities = await client.get_work_package_activities(wp_id)
     return [
         a
         for a in activities.get("_embedded", {}).get("elements", [])
@@ -63,7 +58,7 @@ async def test_the_spec_takes_internal_exactly_from_16_1(openproject_target):
     version = compat.parse_version(openproject_target.core_version)
     if version is None:
         pytest.skip("server version unknown")
-    listed = await compat.lists_activity_internal(get_client())
+    listed = await compat.lists_activity_internal(openproject_target.client)
     assert listed is (version[:2] >= compat.INTERNAL_COMMENTS), (
         openproject_target.core_version,
         listed,
@@ -71,14 +66,16 @@ async def test_the_spec_takes_internal_exactly_from_16_1(openproject_target):
 
 
 async def test_an_internal_comment_is_never_stored_publicly(
-    openproject_target, work_package
+    openproject_target, op_tool, work_package
 ):
     version = compat.parse_version(openproject_target.core_version)
     if version is None:
         pytest.skip("server version unknown")
-    before = await _comments(work_package)
+    client = openproject_target.client
+    before = await _comments(client, work_package)
     try:
-        text = await add_work_package_comment(
+        text = await op_tool(
+            "add_work_package_comment",
             work_package_id=work_package,
             comment="[internal-comments] meant to be internal",
             internal=True,
@@ -93,22 +90,26 @@ async def test_an_internal_comment_is_never_stored_publicly(
             # 16.1+ without an Enterprise token: OpenProject's own refusal.
             assert message.startswith("Invalid input: "), message
             assert "Internal Journal" in message, message
-        assert await _comments(work_package) == before
+        assert await _comments(client, work_package) == before
         return
     # Only an instance whose plan and project allow internal comments gets
     # here (not CI): the comment must then be stored as internal.
     assert version[:2] >= compat.INTERNAL_COMMENTS, text
     assert "**Internal**: Yes" in text, text
-    added = [c for c in await _comments(work_package) if c not in before]
+    added = [c for c in await _comments(client, work_package) if c not in before]
     assert [c.get("internal") for c in added] == [True], added
 
 
-async def test_a_public_comment_is_posted_on_every_version(work_package):
-    text = await add_work_package_comment(
-        work_package_id=work_package, comment="[internal-comments] public"
+async def test_a_public_comment_is_posted_on_every_version(
+    openproject_target, op_tool, work_package
+):
+    text = await op_tool(
+        "add_work_package_comment",
+        work_package_id=work_package,
+        comment="[internal-comments] public",
     )
     assert "**Internal**: No" in text, text
     assert "posted publicly" not in text, text
-    stored = await _comments(work_package)
+    stored = await _comments(openproject_target.client, work_package)
     assert [c["comment"]["raw"] for c in stored] == ["[internal-comments] public"]
     assert not stored[0].get("internal"), stored

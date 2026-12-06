@@ -12,13 +12,14 @@ reports what OpenProject stored, never the argument. From 16.1 on OpenProject
 refuses what it can't store itself (422, recorded on 16.6.10, 17.9.10 and
 18.0.1 without an Enterprise token).
 
-The requests go through the real client over a faked aiohttp, answered with
-the responses recorded from each supported major
-(tests/contract/fixtures/<major>/).
+The tool is called over MCP (the ``tool_text`` fixture), and its requests go
+through the real client over a faked aiohttp, answered with the responses
+recorded from each supported major (tests/contract/fixtures/<major>/).
 """
 
 import copy
 import json
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,6 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.tools import work_packages
 from openproject_mcp.utils import compat_docs
 
 BASE = "https://op.test"
@@ -100,9 +100,8 @@ def http():
 
 
 @pytest.fixture
-async def client(monkeypatch):
+async def client():
     async with OpenProjectClient(f"{BASE}/", "secret-key") as c:
-        monkeypatch.setattr(work_packages, "get_client", lambda: c)
         yield c
 
 
@@ -123,23 +122,34 @@ def _posted(http) -> list[dict]:
     ]
 
 
-async def _comment(internal: bool = True) -> str:
-    return await work_packages.add_work_package_comment(
-        work_package_id=WP, comment="Contract internal comment", internal=internal
-    )
+@pytest.fixture
+def post_comment(client, tool_text) -> Callable[..., Awaitable[str]]:
+    """Call add_work_package_comment over MCP with the real client: its text,
+    or a ToolError for an error result."""
+
+    async def post(internal: bool = True) -> str:
+        return await tool_text(
+            "add_work_package_comment",
+            client,
+            work_package_id=WP,
+            comment="Contract internal comment",
+            internal=internal,
+        )
+
+    return post
 
 
 # --- refused before posting -------------------------------------------------------
 
 
 @pytest.mark.parametrize("major, version", [(15, None), (16, "16.0.0"), (16, "16.0.1")])
-async def test_refused_from_the_version(client, http, major, version):
+async def test_refused_from_the_version(post_comment, http, major, version):
     """An admin key reads the version: 15.x and 16.0.x are refused before
     anything is posted, without reading the spec."""
     root = _root(major, version)
     http.get(API, payload=root)
     with pytest.raises(ToolError) as caught:
-        await _comment()
+        await post_comment()
     message = str(caught.value)
     assert message.startswith("Unavailable: Failed to add comment: ")
     assert (
@@ -153,14 +163,14 @@ async def test_refused_from_the_version(client, http, major, version):
 @pytest.mark.parametrize(
     "major, shape", [(15, "15.5.1"), (16, "16.0.0"), (16, "16.0.1")]
 )
-async def test_refused_from_the_spec(client, http, major, shape):
+async def test_refused_from_the_spec(post_comment, http, major, shape):
     """A non-admin key doesn't see the version; the spec of 15.x and 16.0.x
     has no ``internal`` in the request model, even where 16.0.1's
     ActivityModel lists it (its POST ignores it)."""
     http.get(API, payload=_member_root(major))
     http.get(f"{API}/spec.json", payload=_spec(major, shape))
     with pytest.raises(ToolError) as caught:
-        await _comment()
+        await post_comment()
     message = str(caught.value)
     assert message.startswith("Unavailable: Failed to add comment: ")
     assert "its API doesn't offer them (they need OpenProject 16.1 or later)" in (
@@ -173,11 +183,11 @@ async def test_refused_from_the_spec(client, http, major, shape):
 
 
 @pytest.mark.parametrize("major", [16, 17, 18])
-async def test_posted_on_16_1_and_later(client, http, major):
+async def test_posted_on_16_1_and_later(post_comment, http, major):
     http.get(API, payload=_root(major))
     http.get(f"{API}/spec.json", payload=_spec(major, "16.1.0"))
     http.post(POST_URL, payload=_stored_internal(major), status=201)
-    text = await _comment()
+    text = await post_comment()
     assert _posted(http) == [
         {
             "comment": {"format": "markdown", "raw": "Contract internal comment"},
@@ -189,27 +199,27 @@ async def test_posted_on_16_1_and_later(client, http, major):
 
 
 @pytest.mark.parametrize("version", ["16.1.0", "16.1.1"])
-async def test_posted_from_16_1_0(client, http, version):
+async def test_posted_from_16_1_0(post_comment, http, version):
     """An admin key on the first releases that store ``internal``."""
     http.get(API, payload=_root(16, version))
     http.get(f"{API}/spec.json", payload=_spec(16, "16.1.0"))
     http.post(POST_URL, payload=_stored_internal(16), status=201)
-    assert "**Internal**: Yes\n" in await _comment()
+    assert "**Internal**: Yes\n" in await post_comment()
     assert len(_posted(http)) == 1
 
 
 @pytest.mark.parametrize("major", [16, 17, 18])
-async def test_posted_when_the_spec_lists_it(client, http, major):
+async def test_posted_when_the_spec_lists_it(post_comment, http, major):
     """A non-admin key on 16.1+: the spec says the server stores it."""
     http.get(API, payload=_member_root(major))
     http.get(f"{API}/spec.json", payload=_spec(major, "16.1.0"))
     http.post(POST_URL, payload=_stored_internal(major), status=201)
-    assert "**Internal**: Yes\n" in await _comment()
+    assert "**Internal**: Yes\n" in await post_comment()
     assert len(_posted(http)) == 1
 
 
 @pytest.mark.parametrize("major", [16, 17, 18])
-async def test_openproject_refuses_what_it_cannot_store(client, http, major):
+async def test_openproject_refuses_what_it_cannot_store(post_comment, http, major):
     """16.1+ without an Enterprise token (and, on 17 and 18, with internal
     comments off in the project) answer 422: "Invalid input", as any request
     OpenProject refuses as invalid (docs/versioning.md)."""
@@ -219,7 +229,7 @@ async def test_openproject_refuses_what_it_cannot_store(client, http, major):
     http.get(f"{API}/spec.json", payload=_spec(major, "16.1.0"))
     http.post(POST_URL, payload=recorded["body"], status=422)
     with pytest.raises(ToolError) as caught:
-        await _comment()
+        await post_comment()
     message = str(caught.value)
     assert message.startswith("Invalid input: Failed to add comment: ")
     assert "Professional enterprise plan" in message
@@ -230,7 +240,7 @@ async def test_openproject_refuses_what_it_cannot_store(client, http, major):
 
 @pytest.mark.parametrize("spec_status", [403, 500])
 async def test_a_comment_stored_publicly_is_reported_as_public(
-    client, http, spec_status
+    post_comment, http, spec_status
 ):
     """15.5.1 answers 201 without ``internal``: the answer says the comment
     was posted publicly and "Internal: No", never "Yes" from the argument."""
@@ -239,18 +249,20 @@ async def test_a_comment_stored_publicly_is_reported_as_public(
     http.get(API, payload=_member_root(15))
     http.get(f"{API}/spec.json", status=spec_status, payload={"message": "no"})
     http.post(POST_URL, payload=recorded["body"], status=201)
-    text = await _comment()
+    text = await post_comment()
     assert len(_posted(http)) == 1
     assert "**Internal**: No\n" in text
     assert "**Internal**: Yes" not in text
     assert "⚠️ The comment was posted publicly" in text
 
 
-async def test_unknown_version_and_spec_post_and_report_what_was_stored(client, http):
+async def test_unknown_version_and_spec_post_and_report_what_was_stored(
+    post_comment, http
+):
     http.get(API, payload=_member_root(17))
     http.get(f"{API}/spec.json", status=403, payload={"message": "no"})
     http.post(POST_URL, payload=_stored_internal(17), status=201)
-    text = await _comment()
+    text = await post_comment()
     assert "**Internal**: Yes\n" in text
     assert "posted publicly" not in text
 
@@ -259,10 +271,10 @@ async def test_unknown_version_and_spec_post_and_report_what_was_stored(client, 
 
 
 @pytest.mark.parametrize("major", [15, 16, 17, 18])
-async def test_a_public_comment_needs_no_check(client, http, major):
+async def test_a_public_comment_needs_no_check(post_comment, http, major):
     recorded = _recorded(major, "activity_comment_created")
     http.post(POST_URL, payload=recorded["body"], status=201)
-    text = await _comment(internal=False)
+    text = await post_comment(internal=False)
     assert _requests(http) == [("POST", POST_URL)]
     assert _posted(http) == [
         {"comment": {"format": "markdown", "raw": "Contract internal comment"}}

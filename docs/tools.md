@@ -30,6 +30,7 @@ op-mcp works on one OpenProject instance through its API. Each tool's descriptio
 
 IDs
 - The tools take numeric IDs. Look them up by name first: list_projects(name_contains), list_users, list_types(project_id), list_statuses, list_priorities. Type, status and priority names and IDs differ between instances.
+- A work package can also be named by a project-based ID such as 'PROJ-42' (OpenProject 17.4+): pass it as given, in its case, without looking up the numeric ID first.
 
 Relations and scheduling
 - OpenProject stores a precedes relation as follows, with the two work packages swapped: "A precedes B" is read back as "B follows A". create_work_package_relation, get_work_package_relation and list_work_package_relations print From and To lines: take the direction from them.

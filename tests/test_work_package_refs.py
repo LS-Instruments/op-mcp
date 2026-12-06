@@ -672,3 +672,13 @@ async def test_the_older_server_check_skips_unless_the_server_is_older(
     target = SimpleNamespace(core_version=core_version)
     with pytest.raises(pytest.skip.Exception):
         await semantic.test_older_servers_say_unavailable(target)
+
+
+def test_the_server_instructions_name_project_based_ids():
+    """The instructions say the tools take numeric IDs; they must not leave
+    out the exception the work package parameters make (#283)."""
+    from openproject_mcp.instructions import INSTRUCTIONS
+
+    ids_section = INSTRUCTIONS.split("\nIDs\n", 1)[1].split("\n\n", 1)[0]
+    assert "'PROJ-42'" in ids_section
+    assert "17.4" in ids_section

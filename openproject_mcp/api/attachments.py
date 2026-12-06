@@ -98,7 +98,10 @@ class AttachmentsGateway(Transport):
         origin (#421, decided on the issue). A redirect that ends on a web
         page where the attachment isn't one, such as a storage's sign-in page,
         raises UnreadableAnswer naming only that address's scheme and host,
-        whatever the page's status. A network
+        whatever the page's status. Any other error status after the chain
+        left OpenProject's origin, such as a storage's XML 403, keeps the
+        error class of its status, but its message names only that scheme and
+        host: no body, and none of OpenProject's hints. A network
         error on a redirect ("Connection failed") and a Location op-mcp can't
         follow ("Internal error") name only a scheme and host too. The
         request to OpenProject has ATTACHMENT_TIMEOUT, and the redirects after
@@ -172,6 +175,8 @@ class AttachmentsGateway(Transport):
         if redirects and answered in _HTML and _media_type(content_type) not in _HTML:
             raise self._page_for_a_file(attachment_id, url, response.status, answered)
         if response.status >= 400:
+            if not keyed:
+                raise self._error_off_origin(attachment_id, url, response.status)
             raise self._api_error(response.status, response.text, response.headers)
 
         return {
@@ -227,6 +232,26 @@ class AttachmentsGateway(Transport):
             "address isn't the cause: OpenProject answered and sent the download "
             f"there, to where it stores the file. Check that {where} can be "
             "reached from the machine op-mcp runs on without signing in."
+        )
+
+    @staticmethod
+    def _error_off_origin(
+        attachment_id: int, url: str, status: int
+    ) -> OpenProjectAPIError:
+        """The error for a download whose redirects left OpenProject's origin
+        and ended on an error status that isn't a web page, such as a file
+        storage's XML 403 for an expired presigned URL (#421, decided on the
+        issue). It keeps the error class of its status, as OpenProject's
+        would. Its message names only the scheme and host that answered: not
+        the body, which isn't OpenProject's, nor the redirect's path and
+        query (a presigned URL's signature), nor OpenProject's hints about
+        the API key, permissions or OPENPROJECT_URL, since no API key went
+        there."""
+        return OpenProjectAPIError(
+            status,
+            f"The download of attachment #{attachment_id} was redirected to "
+            f"{_shown_origin(url)}, which answered with HTTP {status} instead "
+            "of the file.",
         )
 
     async def upload_attachment(

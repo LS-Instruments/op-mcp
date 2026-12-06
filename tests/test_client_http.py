@@ -26,13 +26,24 @@ from openproject_mcp.api.transport import (
     without_userinfo_in,
 )
 from openproject_mcp.client import (
+    AuthError,
+    NotFound,
     OpenProjectAPIError,
     OpenProjectClient,
     OpenProjectError,
+    ServerError,
     TransportError,
     UnreadableAnswer,
 )
-from openproject_mcp.tool_errors import CONNECTION_FAILED, INTERNAL_ERROR, category_of
+from openproject_mcp.tool_errors import (
+    ACCESS_DENIED,
+    CONNECTION_FAILED,
+    INTERNAL_ERROR,
+    NOT_FOUND,
+    OPENPROJECT_ERROR,
+    SERVER_ERROR,
+    category_of,
+)
 from openproject_mcp.version import __version__
 
 BASE = "https://op.test"
@@ -1204,6 +1215,140 @@ async def test_download_without_a_redirect_keeps_openprojects_error(client, http
     with pytest.raises(OpenProjectAPIError) as exc:
         await client.download_attachment(5)
     assert exc.value.status == 403
+
+
+# A file storage's own error, as S3 sends one for an expired presigned URL.
+S3_DENIED = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>AccessDenied</Code>'
+    "<Message>Request has expired</Message><RequestId>R1</RequestId></Error>"
+)
+STORAGE_JSON = json.dumps({"error": {"code": 403, "message": "Access denied."}})
+
+
+@pytest.mark.parametrize(
+    "status,body,content_type,error_class,category",
+    [
+        (403, S3_DENIED, "application/xml", AuthError, ACCESS_DENIED),
+        (401, S3_DENIED, "application/xml", AuthError, ACCESS_DENIED),
+        (404, S3_DENIED, "application/xml", NotFound, NOT_FOUND),
+        (403, STORAGE_JSON, "application/json", AuthError, ACCESS_DENIED),
+        (410, "Gone", "text/plain", OpenProjectAPIError, OPENPROJECT_ERROR),
+        (503, "", "text/plain", ServerError, SERVER_ERROR),
+    ],
+    ids=["s3-403", "s3-401", "s3-404", "json-403", "text-410", "empty-503"],
+)
+async def test_download_redirected_to_a_storage_error(
+    client, http, status, body, content_type, error_class, category
+):
+    """An error from the file storage that isn't a page (#421, decided on the
+    issue) used to be formatted as OpenProject's: its body quoted, and the
+    hint that OpenProject didn't accept the API key, or that the user lacks a
+    permission, though no key went there. It keeps the error class of its
+    status, but names only the storage's scheme and host: no body, no hint."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(
+        PRESIGNED, status=status, body=body, headers={"Content-Type": content_type}
+    )
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client.download_attachment(5)
+    assert type(exc.value) is error_class
+    assert exc.value.status == status
+    assert category_of(exc.value) == category
+    assert str(exc.value) == (
+        f"The download of attachment #5 was redirected to {STORAGE}, which "
+        f"answered with HTTP {status} instead of the file."
+    )
+    assert exc.value.details == ()
+    for hidden in (
+        "API key",
+        "permission",
+        "OPENPROJECT_URL",
+        "AccessDenied",
+        "expired",
+        "Gone",
+        "bucket",
+        "X-Amz",
+        "s3cr3t",
+    ):
+        assert hidden not in str(exc.value)
+
+
+async def test_download_redirected_to_a_storage_error_through_a_tool(
+    client, http, tool_text
+):
+    from fastmcp.exceptions import ToolError
+
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(
+        PRESIGNED,
+        status=403,
+        body=S3_DENIED,
+        headers={"Content-Type": "application/xml"},
+    )
+    with pytest.raises(ToolError) as exc:
+        await tool_text("download_attachment", client, attachment_id=5)
+    assert str(exc.value) == (
+        "Access denied: Failed to download attachment: The download of "
+        f"attachment #5 was redirected to {STORAGE}, which answered with HTTP "
+        "403 instead of the file."
+    )
+
+
+async def test_download_back_on_openprojects_origin_is_not_openprojects_error(
+    client, http
+):
+    """A hop back on OpenProject's origin after a storage got no API key, so
+    its error isn't reported as OpenProject's answer to the key either."""
+    back = f"{BASE}/attachments/files/5"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(PRESIGNED, status=302, headers={"Location": back})
+    http.get(
+        back,
+        status=401,
+        payload={
+            "_type": "Error",
+            "errorIdentifier": "urn:openproject-org:api:v3:errors:Unauthenticated",
+            "message": "You did not provide the correct credentials.",
+        },
+    )
+    with pytest.raises(AuthError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        f"The download of attachment #5 was redirected to {BASE}, which "
+        "answered with HTTP 401 instead of the file."
+    )
+
+
+async def test_download_redirected_on_openprojects_origin_keeps_its_error(client, http):
+    """A redirect that stays on OpenProject's origin took the API key along:
+    the error is OpenProject's, formatted as before, with its hint."""
+    hop = f"{BASE}/attachments/files/5"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": hop})
+    http.get(
+        hop,
+        status=404,
+        payload={
+            "_type": "Error",
+            "errorIdentifier": "urn:openproject-org:api:v3:errors:NotFound",
+            "message": "The requested resource could not be found.",
+        },
+    )
+    with pytest.raises(NotFound) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        "API Error 404: The requested resource could not be found. [NotFound]"
+        f"\n\n{NOT_FOUND_HINT}"
+    )
 
 
 async def test_download_names_the_storage_without_its_credentials(client, http):

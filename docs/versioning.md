@@ -105,7 +105,8 @@ answer, whose message names `OPENPROJECT_URL` (#203; 1.x read those as an
 empty result), or a web page, such as a file storage's sign-in page, where
 `download_attachment` was redirected to the file, whatever its status (#421;
 1.x returned the page as the file, or reported an error status as
-OpenProject's). Until 2.0.0 some of those faults read "Invalid input"
+OpenProject's; an error from the storage that isn't a page keeps its
+status's category). Until 2.0.0 some of those faults read "Invalid input"
 (op-mcp reported every Python `ValueError` that way); 2.0.0 reports them as
 "Internal error", a documented breaking change (#275).
 

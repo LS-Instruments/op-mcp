@@ -92,6 +92,19 @@ async def test_list_children_empty(tool_text):
     assert text == "Work package #100 has no children."
 
 
+async def test_list_children_page_past_the_end_keeps_the_total(tool_text):
+    """A parent with 45 children, asked for offset 60, has children: the
+    header gives the 45 and the footer says the page is past the end (#233)."""
+    fake = FakeClient(children=[child(i) for i in range(1, 46)])
+    text = await tool_text(
+        "list_work_package_children", fake, work_package_id=100, offset=60
+    )
+    assert text == (
+        "✅ **Children of Work Package #100**: Found 45 work package(s)\n"
+        "\n📄 **Pagination**: offset 60 is past the end (45 total)\n"
+    )
+
+
 @pytest.mark.parametrize("kwargs", [{"offset": -1}, {"page_size": 0}])
 async def test_list_children_invalid_window_is_an_error(kwargs):
     """fetch_window's own check, behind the schema's (test_children_paging_limits):

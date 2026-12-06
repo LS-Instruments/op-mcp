@@ -59,13 +59,16 @@ async def list_work_package_children(
     children = result.get("_embedded", {}).get("elements", [])
     total = result.get("total", len(children))
 
-    if not children:
+    # An empty page past the end of a non-empty result isn't "no children":
+    # the header gives the total and the footer says where the page is (#233).
+    if not children and not total:
         return f"Work package #{wp_id} has no children."
 
     text = format_work_package_list(
         children,
         heading=f"✅ **Children of Work Package #{wp_id}**: "
         f"{found_work_packages(total)}",
+        total=total,
     )
 
     text += pagination_footer(offset, len(children), total)

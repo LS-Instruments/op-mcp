@@ -218,10 +218,17 @@ def format_work_package_list(
         at_least: ``total`` is a lower bound: "Found at least N"
 
     Returns:
-        Formatted markdown string with enhanced status visibility
+        Formatted markdown string with enhanced status visibility. With no
+        work packages: "No work packages found." when the whole result is
+        empty, else (a page past the end) the heading alone, without rows;
+        the caller's pagination footer says where the page is (#233).
     """
     if not work_packages:
-        return "No work packages found."
+        if not total:
+            return "No work packages found."
+        if heading is None:
+            heading = f"✅ {found_work_packages(total, at_least)}"
+        return f"{heading}\n"
 
     if heading is None:
         count = len(work_packages) if total is None else total

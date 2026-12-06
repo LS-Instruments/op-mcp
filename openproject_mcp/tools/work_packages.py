@@ -546,8 +546,10 @@ async def search_work_packages(
     work_packages = result.get("_embedded", {}).get("elements", [])
     total = result.get("total", len(work_packages))
 
-    # Format response with search context
-    if not work_packages:
+    # Format response with search context. An empty page past the end of a
+    # non-empty result isn't "no match": the header gives the total and the
+    # footer says where the page is (#233).
+    if not work_packages and not total:
         text = f"🔍 No work packages found matching '{query}'"
         if project_id:
             text += f" in project #{project_id}"
@@ -558,6 +560,7 @@ async def search_work_packages(
     text = format_work_package_list(
         work_packages,
         heading=f"🔍 **Search Results for '{query}'**: {found_work_packages(total)}",
+        total=total,
     )
 
     text += pagination_footer(offset, len(work_packages), total)

@@ -58,3 +58,25 @@ def test_work_package_list_empty_ignores_heading():
     assert format_work_package_list([], heading="**My title**") == (
         "No work packages found."
     )
+
+
+@pytest.mark.parametrize("total", [None, 0])
+def test_work_package_list_empty_result_says_none(total):
+    assert format_work_package_list([], total=total) == "No work packages found."
+
+
+@pytest.mark.parametrize(
+    "heading, at_least, expected",
+    [
+        (None, False, "✅ Found 45 work package(s)\n"),
+        (None, True, "✅ Found at least 45 work package(s)\n"),
+        ("**My title**: 45", False, "**My title**: 45\n"),
+    ],
+)
+def test_work_package_list_page_past_the_end_keeps_the_total(
+    heading, at_least, expected
+):
+    """An empty page of a result of 45 isn't "none found": the heading gives
+    the 45 and the caller's footer says the page is past the end (#233)."""
+    text = format_work_package_list([], heading=heading, total=45, at_least=at_least)
+    assert text == expected

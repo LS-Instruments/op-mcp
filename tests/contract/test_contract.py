@@ -209,6 +209,31 @@ async def test_work_package_list_header_counts_the_whole_result(
         assert f"of {total}" in text, text  # the footer: the page is a part
 
 
+PAGED_WORK_PACKAGE_LISTS = [
+    case
+    for case in WORK_PACKAGE_LISTS
+    if case[0]
+    in {"list_work_packages", "search_work_packages", "list_work_package_children"}
+]
+
+
+@pytest.mark.parametrize(
+    "tool, fixture, arguments, title",
+    PAGED_WORK_PACKAGE_LISTS,
+    ids=[f"{case[0]} {case[1]}" for case in PAGED_WORK_PACKAGE_LISTS],
+)
+async def test_work_package_list_page_past_the_end_keeps_the_total(
+    version, tool_text, tool, fixture, arguments, title
+):
+    """An offset past the end of a result of 45 isn't an empty result: the
+    header gives the 45 and the footer says the page is past the end (#233)."""
+    client = _WorkPackagesClient(version, fixture, total=45)
+    text = await tool_text(tool, client, offset=60, page_size=20, **arguments)
+    assert text.startswith(f"{title}Found 45 work package(s)\n"), text
+    assert "offset 60 is past the end (45 total)" in text, text
+    assert "\n### " not in text, text
+
+
 async def test_list_work_packages_header_says_at_least_when_not_all_were_checked(
     version, tool_text
 ):

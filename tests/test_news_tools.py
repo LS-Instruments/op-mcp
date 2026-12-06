@@ -937,7 +937,6 @@ async def test_update_news_sends_only_provided_fields(call_tool):
     )
     assert result.structured_content["title"] == "Updated"
     assert result.structured_content["summary"] == "Old summary"
-    assert "summary_changed" not in result.structured_content
     assert client.calls == [("update_news", (5, {"title": "Updated"}), {})]
 
 

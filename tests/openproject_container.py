@@ -13,6 +13,8 @@ Environment variables:
     OPENPROJECT_DOCKER_KEEP   "1" keeps the container after the test session
                               and reuses it next time (skips the slow boot)
     OPENPROJECT_DOCKER_BOOT_TIMEOUT  seconds to wait for the API (default 900)
+    OPENPROJECT_TEST_INSTANCE_SETTINGS  "1" lets tests change instance-wide
+                              settings on a kept container too (see ``owned``)
 """
 
 import base64
@@ -57,7 +59,21 @@ class OpenProjectInstance:
     api_key: str
     container: str | None = None
     core_version: str | None = None
+    # Whether this test session has the container to itself: it started it
+    # and removes it at the end. A kept container may be shared by other
+    # sessions at the same time, so tests must not change its instance-wide
+    # settings (may_change_settings).
+    owned: bool = False
     _created_projects: list = field(default_factory=list)
+
+    @property
+    def may_change_settings(self) -> bool:
+        """Whether a test may change an instance-wide setting (and restore it):
+        on a container this session owns, or when
+        OPENPROJECT_TEST_INSTANCE_SETTINGS=1 says the kept one isn't shared."""
+        return bool(self.container) and (
+            self.owned or os.getenv("OPENPROJECT_TEST_INSTANCE_SETTINGS") == "1"
+        )
 
     def request(
         self, method: str, path: str, body: dict | None = None
@@ -151,6 +167,47 @@ class OpenProjectInstance:
                 f"{result.stdout[-300:]} {result.stderr[-300:]}"
             )
 
+    def expire_api_tokens(self, user_id: int) -> bool:
+        """Give the user's API tokens an expiry date two days in the past (#285).
+
+        OpenProject 18 rejects such a token; older versions ignore the date or
+        have no column for it. The model refuses a date in the past, so this
+        writes the database inside the container. False if the tokens table
+        has no ``expires_on`` column.
+        """
+        if not self.container:
+            raise OpenProjectHarnessError("expiring tokens needs the container")
+        ruby = (
+            'if Token::API.column_names.include?("expires_on"); '
+            f"n = Token::API.where(user_id: {int(user_id)})"
+            ".update_all(expires_on: 2.days.ago); "
+            'puts "EXPIRED=#{n}"; else; puts "EXPIRED=none"; end'
+        )
+        result = rails_runner(self.container, ruby)
+        if "EXPIRED=none" in result.stdout:
+            return False
+        if not re.search(r"EXPIRED=[1-9]", result.stdout):
+            raise OpenProjectHarnessError(
+                f"could not expire the API tokens of user {user_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+        return True
+
+    def delete_api_tokens(self, user_id: int) -> None:
+        """Delete the user's API tokens, as revoking them in the web UI does."""
+        if not self.container:
+            raise OpenProjectHarnessError("deleting tokens needs the container")
+        ruby = (
+            f"n = Token::API.where(user_id: {int(user_id)}).delete_all; "
+            'puts "DELETED=#{n}"'
+        )
+        result = rails_runner(self.container, ruby)
+        if "DELETED=" not in result.stdout:
+            raise OpenProjectHarnessError(
+                f"could not delete the API tokens of user {user_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+
     def make_workspace(self, project_id: int, kind: str) -> None:
         """Turn a project into a portfolio or program (OpenProject 17+, #270).
 
@@ -170,6 +227,63 @@ class OpenProjectInstance:
         if "CHANGED=1" not in result.stdout:
             raise OpenProjectHarnessError(
                 f"could not make project {project_id} a {kind}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+
+    def convert_project_to_semantic(self, project_id: int) -> dict[int, str]:
+        """Give one project and its work packages project-based IDs ("PROJ-1",
+        OpenProject 17.4+, #283), as the instance-wide switch does for every
+        project; returns work package ID -> its new ID.
+
+        Changes this project only (its identifier becomes the semantic kind,
+        its old ones stay as aliases); the instance's setting is left alone,
+        so it is safe on a shared container. Needs the container.
+        """
+        if not self.container:
+            raise OpenProjectHarnessError("converting a project needs the container")
+        ruby = (
+            f"p = Project.find({int(project_id)}); "
+            "ProjectIdentifiers::ConvertProjectToSemanticService.new(p).call; "
+            f"WorkPackage.where(project_id: {int(project_id)}).order(:id)"
+            '.pluck(:id, :identifier).each { |i, s| puts "SEMANTIC=#{i}:#{s}" }'
+        )
+        result = rails_runner(self.container, ruby)
+        found = {
+            int(wp_id): ident
+            for wp_id, ident in re.findall(
+                r"^SEMANTIC=(\d+):(\S+)$", result.stdout, re.M
+            )
+        }
+        if not found:
+            raise OpenProjectHarnessError(
+                f"could not convert project {project_id}: "
+                f"{result.stdout[-300:]} {result.stderr[-300:]}"
+            )
+        return found
+
+    def set_work_package_identifier(self, mode: str) -> None:
+        """Set the instance-wide work package identifier mode, "classic" or
+        "semantic" (OpenProject 17.4+). Refused unless ``may_change_settings``:
+        other sessions may be using a kept container."""
+        if mode not in ("classic", "semantic"):
+            raise ValueError(f"not an identifier mode: {mode!r}")
+        if not self.may_change_settings:
+            raise OpenProjectHarnessError(
+                "refusing to change an instance-wide setting on a container "
+                "this session doesn't own"
+            )
+        ruby = (
+            "Settings::UpdateService.new(user: User.system)"
+            f'.call(work_packages_identifier: "{mode}"); '
+            f'Setting.work_packages_identifier = "{mode}" '
+            f'unless Setting.work_packages_identifier == "{mode}"; '
+            'puts "MODE=#{Setting.work_packages_identifier}"'
+        )
+        assert self.container  # may_change_settings needs one
+        result = rails_runner(self.container, ruby)
+        if f"MODE={mode}" not in result.stdout:
+            raise OpenProjectHarnessError(
+                f"could not set work_packages_identifier to {mode}: "
                 f"{result.stdout[-300:]} {result.stderr[-300:]}"
             )
 
@@ -418,6 +532,9 @@ def start(
     timeout = float(os.getenv("OPENPROJECT_DOCKER_BOOT_TIMEOUT", "900"))
     name = container_name(image)
 
+    # Only a container this session starts and removes is its own: a kept
+    # one may be in use by another session, now or later.
+    owned = not keep
     if keep and _is_running(name):
         port = _published_port(name)
         progress(f"reusing running container {name}")
@@ -467,7 +584,11 @@ def start(
             _docker("rm", "-f", name, check=False)
         raise
     return OpenProjectInstance(
-        url=url, api_key=api_key, container=name, core_version=root.get("coreVersion")
+        url=url,
+        api_key=api_key,
+        container=name,
+        core_version=root.get("coreVersion"),
+        owned=owned,
     )
 
 

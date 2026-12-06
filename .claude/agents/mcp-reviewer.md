@@ -27,7 +27,9 @@ breaking change). Read the sections that apply to the change.
 - `openproject_mcp/server.py`: `create_server()` builds a FastMCP server
   with one provider per area in `AREAS` (`openproject_mcp/tools/__init__.py`;
   clients list the tools in that order), the `ErrorCategories` middleware
-  and a lifespan that yields the OpenProject client; `mcp = create_server()`
+  and a lifespan that yields the client factory
+  (`openproject_mcp/client_factory.py`: one OpenProject client per
+  credentials, today only the server's own); `mcp = create_server()`
   is the entry point. Each `openproject_mcp/tools/<area>.py` defines
   `AREA = Area(...)` and registers its tools with `@AREA.tool(annotations=...)`
   (`openproject_mcp/registry.py`), which publishes the whole docstring as

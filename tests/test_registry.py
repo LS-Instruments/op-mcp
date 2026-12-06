@@ -15,6 +15,7 @@ from pydantic import Field
 import openproject_mcp.server as server
 from openproject_mcp import deps
 from openproject_mcp.api.errors import OpenProjectAPIError, TransportError
+from openproject_mcp.client_factory import ClientFactory
 from openproject_mcp.params import DESTRUCTIVE, READ_ONLY
 from openproject_mcp.registry import Area, default_title
 from openproject_mcp.tool_errors import ErrorCategories, OpError, failure
@@ -202,7 +203,7 @@ class _Client:
 def _app(client, *areas: Area, **options) -> FastMCP:
     @asynccontextmanager
     async def lifespan(app):
-        yield {"client": client}
+        yield {"clients": ClientFactory.serving(client)}
 
     return FastMCP(
         "t",

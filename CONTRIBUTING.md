@@ -115,6 +115,7 @@ uv run ruff check .                  # lint (rules in pyproject.toml)
 uv run mypy                          # strict type check of openproject_mcp/
 uv run pytest --cov=openproject_mcp              # unit tests; fails below the coverage floor
 uv run pytest --mcp-era legacy                   # again, in the legacy MCP protocol era
+uv run python scripts/schema_compat.py           # output schemas against the last release
 ```
 
 - Integration tests are skipped unless you ask for them (see below), so the
@@ -162,6 +163,38 @@ uv run pytest --mcp-era legacy                   # again, in the legacy MCP prot
     --cov-report=term-missing --cov-fail-under=0
   ```
 
+- **The output-schema check** (`scripts/schema_compat.py`, #321) compares
+  each tool's output schema in the `tools/list` snapshot
+  (`tests/snapshots/tools_list.json`) with the one in the last release (the
+  highest `vX.Y.Z` tag reachable from `HEAD`), by the structural rule of
+  [ADR 0002, D2](docs/adr/0002-output-contract.md): a change is not breaking
+  when every result valid under the new schema is also valid under the
+  release's. It lists every change as breaking, additive or not breaking, and
+  reports what it can't prove compatible as breaking, with the reason.
+  Changes of meaning or unit, and notice codes (values of a string field),
+  are left to review. In CI it runs on pull requests, in "Lint and type
+  check", and fails a breaking change that no commit of the pull request
+  marks: `feat!:` or `feat(<area>)!:`, or a `BREAKING CHANGE:` footer (see
+  "Releasing"). A breaking change already on `main` was marked when it
+  landed, so later pull requests don't repeat the mark; breaking the same
+  field again needs a mark of its own. Tools tagged
+  `experimental` in the release are outside the contract: their changes are
+  listed, never breaking. A schema correction under
+  [ADR 0003](docs/adr/0003-output-schema-corrections.md) passes without a mark
+  only through a reviewed entry in `.github/schema-corrections.toml` (its
+  header gives the format). The entry lists the widenings of that one field
+  it was reviewed for, as the check reports them, and passes those and
+  nothing else: any other change to the field, a later widening included,
+  still needs a mark. Once the check no longer reports a listed change
+  against the last release (the release contains the correction), the entry
+  is stale and fails the check, even with `--allow-breaking`, until it is
+  removed. Locally it needs the tags (`git fetch --tags`) and takes the merge
+  base with the `LS-Instruments/op-mcp` remote's `main` (otherwise
+  `origin/main`; choose with `--base REF`) as the start of the branch's
+  commits. `--against REF` compares with another release, and
+  `--allow-breaking` reports breaking changes without failing on them. No
+  release up to 1.1.0 has the snapshot, so until 2.0.0 every published
+  schema is additive.
 - Report a check as passing only if you ran it.
 
 ## Code layout
@@ -175,7 +208,8 @@ uv run pytest --mcp-era legacy                   # again, in the legacy MCP prot
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
 | `openproject_mcp/registry.py` | `Area.tool`, the one way to register a tool (below). |
-| `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. |
+| `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. Only the caller's mistakes are "Invalid input"; any other exception, a plain `ValueError` included, is "Internal error". |
+| `openproject_mcp/arguments.py` | `InvalidArgument`, raised by code below the tools (services, paging) for a value the caller got wrong: the tool reports it as "Invalid input". |
 | `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
 | `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |
@@ -245,6 +279,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 | MCP end to end | `tests/test_mcp_e2e.py`, `tests/test_error_matrix.py`, `tests/test_mcp_eras.py` and other tests using the `mcp_session` or `call_tool` fixture | The full path through an in-memory MCP client, in the run's protocol era (`--mcp-era`). |
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |
 | Docker image | `tests/test_docker_image.py` (skipped unless `OP_MCP_IMAGE` is set) | The built image: non-root, HTTP with a healthcheck, authentication. `docker build -t op-mcp:dev . && OP_MCP_IMAGE=op-mcp:dev uv run pytest tests/test_docker_image.py`; CI builds and checks the image on every PR. |
+| MCP conformance | `scripts/conformance.py`, `.github/conformance/` (needs Node) | The official MCP conformance suite against op-mcp over HTTP, at each protocol revision op-mcp serves. CI's *MCP conformance* job; see below. |
 
 **Writing unit tests.** Read an existing test for the same area first (for
 example `tests/test_cov_versions.py`) and follow its style.
@@ -306,6 +341,46 @@ contract fixtures. When you change it, the *Record contract fixtures* workflow
 records every supported version and uploads the results as artifacts. Download
 them and commit the files you need under `tests/contract/fixtures/<major>/`.
 
+**MCP conformance.** CI's *MCP conformance* job runs the official MCP
+conformance suite, `@modelcontextprotocol/conformance` pinned in
+`.github/conformance/package.json` and its lockfile, against op-mcp at each
+protocol revision it serves (2025-11-25 and 2026-07-28). `scripts/conformance.py`
+starts op-mcp from its command line on 127.0.0.1, without client
+authentication and with no OpenProject behind it, and runs every scenario
+that applies at the revision.
+
+- **Informational for now:** the job isn't a required check, so a red run
+  doesn't block a merge; read why it failed all the same. Making it required
+  is a change to `.github/rulesets/main.json` of its own.
+- **Expected failures:** many scenarios call the suite's own test tools,
+  prompts and resources (`test_image_content`, `test_simple_prompt`, ...),
+  which op-mcp doesn't have, or features op-mcp doesn't declare.
+  `.github/conformance/expected-failures-<revision>.yml` lists each such
+  check, with the reason on its line. The run fails on a failure that isn't
+  listed, on a listed one that no longer fails (it passes, is skipped, or
+  is gone after a suite update), and on a scenario that wrote no result.
+  When your change makes an entry pass (#280's Host and Origin check
+  does), regenerate the file in the same pull request.
+- **Passes that prove little:** `tools-call-simple-text` and
+  `tools-call-error` pass because fastmcp answers a call to an unknown tool
+  with an `isError` text result (`tests/test_error_matrix.py` pins it), not
+  because op-mcp has those test tools.
+- **Locally** (Node 22 or newer; the output directory must be new or empty):
+
+  ```bash
+  npm ci --prefix .github/conformance --ignore-scripts --no-audit --no-fund
+  uv run python scripts/conformance.py run --out /tmp/conformance       # both revisions
+  uv run python scripts/conformance.py run --out /tmp/c2 --spec-version 2025-11-25
+  # Rewrite a revision's expected failures from that run, keeping the
+  # reasons; give each new entry (marked TODO) its reason by hand:
+  uv run python scripts/conformance.py baseline --spec-version 2025-11-25 --from /tmp/c2/2025-11-25
+  ```
+
+  Each scenario's `checks.json` is in `<out>/<revision>/`, op-mcp's log in
+  `<out>/op-mcp-<revision>.log`; CI uploads both as the `conformance`
+  artifact. `tests/test_conformance_script.py` fails while an entry has no
+  reason, or still has its TODO.
+
 ## Supported Python
 
 op-mcp supports **one Python version**, today 3.14, named in
@@ -365,12 +440,20 @@ checked; this section is how to work with it.
   own, see docs/versioning.md, "Dependencies"); the Python and uv base images,
   Python on the supported minor version; the actions, minor and patch updates
   together and each new major on its own; the Claude Code that validates the
-  plugin in CI (`.github/plugin-validator/`); and the ruff pre-commit hook.
+  plugin in CI (`.github/plugin-validator/`); the MCP conformance suite
+  (`.github/conformance/`); and the ruff pre-commit hook.
   The lock refresh also updates the audit's own tools, pip-audit and zizmor
   (the `audit` dependency group). Version updates wait 7 days after a
   release; security updates don't. Dependabot alerts and security updates
   are on too. Review them like any pull request: CI and the audit run on
   each.
+- **The conformance suite** is a prerelease (`0.2.0-alpha.N`, the line that
+  knows the 2026-07-28 revision). Dependabot proposes the next prereleases of
+  that line and final releases, not a new prerelease line (`0.3.0-alpha.0`);
+  the nightly *Canaries* workflow opens an issue "Canary: MCP conformance
+  suite past the pin (*version*)" for one. A pull request that moves the pin,
+  Dependabot's too, regenerates both revisions' expected failures in the same
+  pull request (see "Tests", MCP conformance).
 - **Commit types:** a lock refresh, Dependabot's or yours, is `build(deps)`
   (released, as "Packaging"), or `security(deps)` when you make it because of
   an advisory. Never `chore`: release-please hides it, so the refresh would
@@ -434,7 +517,10 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   and deprecate first where you can. New tools, new optional parameters,
   widened types, descriptions and the wording or layout of text output are
   not breaking. Tools tagged `experimental` are outside this. The full list is
-  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface).
+  in [docs/versioning.md](docs/versioning.md#the-mcp-tool-interface). Output
+  schemas follow the structural rule of
+  [ADR 0002, D2](docs/adr/0002-output-contract.md), which the output-schema
+  check applies (see "Checks to run locally").
 - **So does the operator interface** from 2.0.0: the `op-mcp` options and
   transports, the settings, the HTTP headers and `/health`, the Docker image
   and the entry point `openproject_mcp.server:mcp`. Removing or renaming one,
@@ -646,7 +732,8 @@ this list (and, for the rulesets, the files) should say what they are.
   (`tests/test_rulesets.py` checks them against the workflows):
   - `main.json`: no deletion or force-push; changes only through a pull
     request, merged with a merge commit; the required checks are the CI jobs
-    and the result jobs of the audit, integration, newest-dependencies,
+    (except *MCP conformance*, informational for now) and the result jobs of
+    the audit, integration, newest-dependencies,
     clean-install and release workflows, reported by GitHub Actions. Those
     workflows start on every pull request and skip their real jobs when
     nothing they are about changed (`changes.yml`), so their result job always

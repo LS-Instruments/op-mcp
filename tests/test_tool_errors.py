@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from fastmcp.exceptions import ToolError
+from pydantic import ValidationError as PydanticValidationError
 
 from openproject_mcp import tool_errors as te
 from openproject_mcp.api.errors import (
@@ -12,10 +13,21 @@ from openproject_mcp.api.errors import (
     OpenProjectAPIError,
     TransportError,
 )
+from openproject_mcp.arguments import InvalidArgument
+from openproject_mcp.results import Ref
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import work_packages as wp
 
 TOOLS = Path(__file__).resolve().parent.parent / "openproject_mcp" / "tools"
+
+
+def _pydantic_error() -> PydanticValidationError:
+    """A pydantic ValidationError, as building a result model raises it."""
+    try:
+        Ref(id="seven", name=None)
+    except PydanticValidationError as error:
+        return error
+    raise AssertionError("Ref accepted a non-integer ID")
 
 
 @pytest.mark.parametrize(
@@ -31,10 +43,16 @@ TOOLS = Path(__file__).resolve().parent.parent / "openproject_mcp" / "tools"
         (OpenProjectAPIError(418, "teapot"), te.OPENPROJECT_ERROR),
         (FeatureUnavailable("too old"), te.UNAVAILABLE),
         (TransportError("refused"), te.CONNECTION_FAILED),
-        (ValueError("bad date"), te.INVALID_INPUT),
+        # Only the caller's own mistakes are Invalid input (#275): a value
+        # op-mcp checked, or a request OpenProject refused (400/422 above).
+        (InvalidArgument("sort_by must be one of ..."), te.INVALID_INPUT),
+        (ValueError("Unexpected API link"), te.INTERNAL_ERROR),
+        (UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates"), te.INTERNAL_ERROR),
+        (_pydantic_error(), te.INTERNAL_ERROR),
         (FileNotFoundError("no such dir"), te.NOT_FOUND),
         (PermissionError("locked"), te.ACCESS_DENIED),
         (IsADirectoryError("a folder"), te.INVALID_INPUT),
+        (NotADirectoryError("a file"), te.INVALID_INPUT),
         (ConnectionResetError("reset"), te.INTERNAL_ERROR),
         (KeyError("bug"), te.INTERNAL_ERROR),
     ],
@@ -184,8 +202,11 @@ def test_to_tool_error_looks_under_fastmcps_wrappers_only():
         is original
     )
 
-    body = _raised_from(_ToolBodyError("bad"), ValueError("bad"))
-    assert str(te.to_tool_error(body)) == "Invalid input: bad"
+    # A pydantic error from a tool's body is op-mcp's, not the caller's (#275).
+    body = _raised_from(_ToolBodyError("bad"), _pydantic_error())
+    error = te.to_tool_error(body)
+    assert error.category == te.INTERNAL_ERROR
+    assert str(error).startswith("Internal error: 1 validation error for Ref")
     # A ToolError without a cause is the tool's own: not unwrapped.
     assert te.to_tool_error(ToolError("plain")).category == te.INTERNAL_ERROR
 
@@ -232,6 +253,20 @@ async def test_error_categories_map_what_fails_around_a_tool():
     # input"; another ValidationError is not about the arguments (#262).
     error = await _middleware_raises(ValidationError("not about the arguments"))
     assert str(error) == "Internal error: not about the arguments"
+    # fastmcp raises its ValidationError from pydantic's for the arguments
+    # only: that one is the caller's.
+    arguments = _raised_from(ValidationError("bad arguments"), _pydantic_error())
+    error = await _middleware_raises(arguments)
+    assert str(error).startswith("Invalid input: id: Input should be a valid integer")
+
+    # A pydantic error from a tool's body comes tagged as a _ToolBodyError:
+    # op-mcp's fault, not the arguments' (#275).
+    from fastmcp.tools.function_tool import _ToolBodyError
+
+    body = _raised_from(_ToolBodyError("1 validation error for Ref"), _pydantic_error())
+    error = await _middleware_raises(body)
+    assert isinstance(error, te.OpError)
+    assert error.category == te.INTERNAL_ERROR
 
 
 async def test_descriptions_keep_the_sections_of_the_docstring():
@@ -285,3 +320,35 @@ async def test_only_internal_errors_are_logged_as_errors(
     assert result.is_error
     calls = [r for r in records if "Error calling tool" in r.getMessage()]
     assert [r.levelname for r in calls] == [level]
+
+
+@pytest.mark.parametrize("mask_error_details", [False, True])
+async def test_a_pydantic_error_is_the_callers_only_from_the_arguments(
+    mcp_era, mask_error_details
+):
+    """Over MCP, through fastmcp and ErrorCategories alone (a tool registered
+    without Area.tool): pydantic rejecting the arguments is "Invalid input";
+    the same error raised by the body is "Internal error" (#275)."""
+    from fastmcp import Client, FastMCP
+
+    server = FastMCP(
+        "pydantic",
+        middleware=[te.ErrorCategories()],
+        mask_error_details=mask_error_details,
+    )
+
+    @server.tool
+    async def build(ref_id: int) -> str:
+        """Builds a Ref from what it was given."""
+        Ref(id=str(ref_id) + "x", name=None)  # type: ignore[arg-type]
+        return "built"
+
+    async with Client(server, mode=mcp_era) as client:
+        arguments = await client.call_tool(
+            "build", {"ref_id": "seven"}, raise_on_error=False
+        )
+        body = await client.call_tool("build", {"ref_id": 7}, raise_on_error=False)
+    assert arguments.is_error
+    assert arguments.content[0].text.startswith("Invalid input: ref_id: ")
+    assert body.is_error
+    assert body.content[0].text.startswith("Internal error: 1 validation error for Ref")

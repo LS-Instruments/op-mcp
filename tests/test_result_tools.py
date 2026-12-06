@@ -9,6 +9,7 @@ the test area in tests/result_area.py, not op-mcp's.
 """
 
 import inspect
+import logging
 
 import pytest
 import result_area as ra
@@ -125,9 +126,13 @@ async def test_a_direct_call_returns_the_tool_result():
             "Internal error: Failed to wrong result: wrong_result returned "
             "SampleList, not Sample",
         ),
-        # A model that fails to build is an error with a category too; #275
-        # makes it "Internal error" (see below).
-        ("get_sample", {"sample_id": 8}, "Invalid input: Failed to get sample #8: "),
+        # A model that can't hold what the tool got (OpenProject's response,
+        # ADR 0003) is op-mcp's fault, not the caller's (#275).
+        (
+            "get_sample",
+            {"sample_id": 8},
+            "Internal error: Failed to get sample #8: 1 validation error for Sample",
+        ),
     ],
 )
 @pytest.mark.parametrize("mask_error_details", [False, True])
@@ -145,13 +150,65 @@ async def test_rendering_is_inside_the_error_mapping(
         assert result.content[0].text.startswith(message), result.content
 
 
-@pytest.mark.xfail(strict=True, reason="#275: a result model that fails to build")
-async def test_a_model_that_fails_to_build_is_an_internal_error():
-    async with Client(ra.app()) as client:
-        result = await client.call_tool(
-            "get_sample", {"sample_id": 8}, raise_on_error=False
+@pytest.fixture
+def fastmcp_errors():
+    """The records fastmcp logs at ERROR or above."""
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler(logging.ERROR)
+    handler.emit = records.append
+    logger = logging.getLogger("fastmcp")
+    logger.addHandler(handler)
+    yield records
+    logger.removeHandler(handler)
+
+
+@pytest.mark.parametrize("mask_error_details", [False, True])
+async def test_a_model_that_fails_to_build_is_an_internal_error(
+    fastmcp_errors, mask_error_details
+):
+    """A pydantic ValidationError while building the result is op-mcp's own
+    (the arguments were validated before the body ran): "Internal error",
+    logged as a fault (ADR 0002, #275)."""
+    for mode in ERAS:
+        app = ra.app(mask_error_details=mask_error_details)
+        async with Client(app, mode=mode) as client:
+            result = await client.call_tool(
+                "get_sample", {"sample_id": 8}, raise_on_error=False
+            )
+        assert result.is_error
+        text = result.content[0].text
+        assert text.startswith("Internal error: Failed to get sample #8: "), text
+        assert "id\n  Input should be a valid integer" in text
+    assert [r.getMessage() for r in fastmcp_errors] == [
+        "Error calling tool 'get_sample'"
+    ] * len(ERAS)
+
+
+@pytest.mark.parametrize("mask_error_details", [False, True])
+async def test_a_missing_renderer_is_an_internal_error(
+    fastmcp_errors, monkeypatch, mask_error_details
+):
+    """The helper refuses a model without a renderer at registration; should
+    one still be missing when the tool runs, the call fails as op-mcp's fault,
+    not the caller's (ADR 0002, #275)."""
+    import openproject_mcp.registry as registry
+
+    # The fallback render() runs for a model with no renderer of its own.
+    monkeypatch.setattr(registry, "render", registry.render.dispatch(object))
+    for mode in ERAS:
+        app = ra.app(mask_error_details=mask_error_details)
+        async with Client(app, mode=mode) as client:
+            result = await client.call_tool(
+                "get_sample", {"sample_id": 7}, raise_on_error=False
+            )
+        assert result.is_error
+        assert result.structured_content is None
+        assert result.content[0].text == (
+            "Internal error: Failed to get sample #7: no renderer for Sample"
         )
-    assert result.content[0].text.startswith("Internal error: ")
+    assert [r.getMessage() for r in fastmcp_errors] == [
+        "Error calling tool 'get_sample'"
+    ] * len(ERAS)
 
 
 def test_a_tool_must_return_str_or_a_result_model():

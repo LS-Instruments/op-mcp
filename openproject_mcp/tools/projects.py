@@ -188,8 +188,22 @@ async def get_project(
             project_id = project_id.strip()
             if not project_id or "/" in project_id:
                 raise invalid_input(f"invalid project ID or identifier: {project_id!r}")
-            if project_id.isdigit():
-                project_id = int(project_id)
+            try:
+                project_id.encode()
+            except UnicodeEncodeError:
+                # A lone surrogate can't go into the URL (#275).
+                raise invalid_input(
+                    f"invalid project ID or identifier: {project_id!r}"
+                ) from None
+            # isdigit() alone is true for '²', which int() refuses (#275).
+            digits = project_id
+            if digits.isascii() and digits.isdigit():
+                try:
+                    project_id = int(digits)
+                except ValueError:  # more digits than int() converts
+                    raise invalid_input(
+                        f"invalid project ID: {digits[:20]}... has {len(digits)} digits"
+                    ) from None
 
         client = get_client()
         project = await client.get_project(project_id)

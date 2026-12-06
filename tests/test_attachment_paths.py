@@ -5,6 +5,7 @@ paths are refused unless OP_MCP_FILES_DIR allows one directory, and then they
 stay inside it. Over stdio they are unrestricted unless that is set.
 """
 
+import errno
 import os
 
 import pytest
@@ -262,3 +263,11 @@ async def test_a_missing_directory_with_a_trailing_slash_is_not_a_file_name(
     ):
         await attachments.download_attachment(attachment_id=1, save_path="newdir/")
     assert not (tmp_path / "newdir").exists()
+
+
+def test_a_name_the_file_system_cant_store_is_invalid_input(tmp_path):
+    """macOS refuses an undecodable byte in a name with EILSEQ: the caller's
+    path, not a fault of the server (#275)."""
+    error = OSError(errno.EILSEQ, "Illegal byte sequence")
+    failure = local_files._os_failure(error, tmp_path / "a\udc80b")
+    assert str(failure).startswith("Invalid input: ")

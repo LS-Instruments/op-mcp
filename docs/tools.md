@@ -5,7 +5,7 @@
 
 The server offers **55 tools**. Parameters are passed directly (flat), as listed in each table.
 
-Tool names, parameters, output schemas and how failures are reported follow semantic versioning ([docs/versioning.md](versioning.md)). A tool with an **Output** table returns its result twice: as JSON in `structuredContent`, described by the output schema it publishes (the table lists its fields), and as markdown text rendered from the same result. The JSON is the contract; the text is meant to be read, not parsed, and its wording and layout may change in any release. A tool without an Output table returns the text only. A tool that fails raises an MCP error whose message starts with a category: `Invalid input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or `Internal error:`. Tools marked *experimental* may change or go away in a minor release.
+Tool names, parameters, output schemas and how failures are reported follow semantic versioning ([docs/versioning.md](versioning.md)). A tool with an **Output** table returns its result twice: as JSON in `structuredContent`, described by the output schema it publishes (the table lists its fields), and as markdown text rendered from the same result. The JSON is the contract; the text is meant to be read, not parsed, and its wording and layout may change in any release. A tool without an Output table returns the text only. A tool that fails raises an MCP error whose message starts with a category: `Invalid input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or `Internal error:`. `Invalid input` means the request itself is wrong, so changing the call can fix it; `Internal error` is a fault of op-mcp, or a response from OpenProject that it can't handle. Tools marked *experimental* may change or go away in a minor release.
 
 - [Server instructions](#server-instructions)
 - [Connection and permissions](#connection-and-permissions) (2)
@@ -296,7 +296,7 @@ due_within_days, then due_before/due_after.
 | `page_size` | integer | no | `20` | ≥ 1, ≤ 100 | Number of results to return (1-100) |
 | `priority_ids` | array of integer | no | `None` | each > 0 | Only these priorities (IDs; see list_priorities) |
 | `type_ids` | array of integer | no | `None` | each > 0 | Only these types (IDs; see list_types) |
-| `status_ids` | array of integer | no | `None` | each > 0 | Only these statuses (IDs; see list_statuses). Replaces active_only and the open-only condition of overdue_only |
+| `status_ids` | array of integer | no | `None` | each > 0 | Only these statuses (IDs; see list_statuses). Replaces active_only and the open-only condition of overdue_only; an empty list means every status |
 | `version_ids` | array of integer | no | `None` | each > 0 | Only these versions (IDs; see list_versions) |
 | `due_before` | string | no | `None` |  | Due on or before this date (YYYY-MM-DD, inclusive). Combines with due_after into a range; ignored when overdue_only or due_within_days is set |
 | `due_after` | string | no | `None` |  | Due on or after this date (YYYY-MM-DD, inclusive). Combines with due_before into a range; ignored when overdue_only or due_within_days is set |

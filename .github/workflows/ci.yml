@@ -19,8 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # The whole history and the tags, for the output-schema check below.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       # No python-version: uv reads .python-version (the one supported Python).
@@ -42,6 +44,16 @@ jobs:
       # Blocking: openproject_mcp/ passes mypy --strict (#45; strict = true in pyproject.toml).
       - name: Mypy
         run: uv run mypy
+
+      # Blocking: each tool's output schema against the last release tag's
+      # (#321; ADR 0002, D2). A breaking change fails unless a commit of the
+      # pull request marks it (feat!: or a BREAKING CHANGE: footer). Pull
+      # requests only: what reaches main has passed it.
+      - name: Output schemas against the last release
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run python scripts/schema_compat.py --base "$BASE_SHA"
 
   # One supported Python (#207): the one in .python-version, which uv reads.
   test:
@@ -170,3 +182,63 @@ jobs:
           "$claude" --version
           "$claude" plugin validate --strict .
           "$claude" plugin validate --strict plugins/op-mcp
+
+  # The official MCP conformance suite against op-mcp, at each protocol
+  # revision it serves (#276). scripts/conformance.py starts op-mcp from its
+  # command line on 127.0.0.1, without client authentication and without an
+  # OpenProject, and runs the suite pinned in .github/conformance/ (its
+  # package.json and lockfile, which Dependabot updates) against it with the
+  # revision's expected failures. A failure the baseline doesn't list, an entry
+  # that no longer fails, or a scenario that wrote no result fails the step.
+  # The script's own time limits fit inside each step's timeout-minutes, and
+  # the steps' inside the job's.
+  # Informational for now: it isn't in the required checks
+  # (.github/rulesets/main.json). It has no job-level if, needs or strategy, so
+  # it can become one.
+  conformance:
+    name: MCP conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        timeout-minutes: 5
+        run: uv sync --locked
+
+      # --ignore-scripts: the suite and its dependencies need no install script.
+      - name: Install the pinned conformance suite
+        timeout-minutes: 3
+        run: npm ci --prefix .github/conformance --ignore-scripts --no-audit --no-fund
+
+      - name: Conformance at 2025-11-25 (the legacy era)
+        id: legacy
+        timeout-minutes: 4
+        run: uv run --locked python scripts/conformance.py run --spec-version 2025-11-25 --out "$RUNNER_TEMP/conformance"
+
+      # Also when the legacy era failed, so one run reports both; not when
+      # setup failed and the first one never ran.
+      - name: Conformance at 2026-07-28 (the current era)
+        if: (success() || failure()) && steps.legacy.outcome != 'skipped'
+        timeout-minutes: 4
+        run: uv run --locked python scripts/conformance.py run --spec-version 2026-07-28 --out "$RUNNER_TEMP/conformance"
+
+      # Each scenario's checks.json and op-mcp's log, to read a failure.
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: conformance
+          path: ${{ runner.temp }}/conformance
+          retention-days: 14
+          if-no-files-found: ignore

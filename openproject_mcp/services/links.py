@@ -21,7 +21,7 @@ def ascii_id(text: str) -> int | None:
         return None
     try:
         return int(text)
-    except ValueError:  # more digits than int() converts
+    except ValueError:  # over sys.int_max_str_digits: int() raises
         return None
 
 

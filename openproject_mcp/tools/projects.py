@@ -195,7 +195,7 @@ async def get_project(
             if digits.isascii() and digits.isdigit():
                 try:
                     project_id = int(digits)
-                except ValueError:  # more digits than int() converts
+                except ValueError:  # over sys.int_max_str_digits: int() raises
                     raise invalid_input(
                         f"invalid project ID: {digits[:20]}... has {len(digits)} digits"
                     ) from None

@@ -7,7 +7,8 @@ answers None for anything else, instead of raising or reading a number
 OpenProject never sends.
 """
 
-from collections.abc import Callable
+import sys
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -30,9 +31,8 @@ CASES = [
     ("-12", None),
     (" 12", None),
     ("1_2", None),
-    ("9" * 5000, None),  # more digits than int() converts: it raises
 ]
-IDS = [repr(tail) if len(tail) < 10 else "5000 digits" for tail, _ in CASES]
+IDS = [repr(tail) for tail, _ in CASES]
 
 
 def _href(tail: str) -> str:
@@ -68,6 +68,28 @@ READERS: dict[str, Callable[[str], int | None]] = {
 @pytest.mark.parametrize(("tail", "expected"), CASES, ids=IDS)
 def test_only_ascii_digits_make_an_id(reader, tail, expected):
     assert READERS[reader](tail) == expected
+
+
+@pytest.fixture
+def int_digit_limit() -> Iterator[int]:
+    """Pin CPython's default integer string conversion limit for the test.
+
+    ``int()`` refuses a string of more than ``sys.int_max_str_digits``
+    digits, 4300 by default; PYTHONINTMAXSTRDIGITS or ``-X
+    int_max_str_digits`` can change the limit, and 0 lifts it.
+    """
+    saved = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(4300)
+    try:
+        yield 4300
+    finally:
+        sys.set_int_max_str_digits(saved)
+
+
+@pytest.mark.parametrize("reader", sorted(READERS))
+def test_more_digits_than_int_converts_is_no_id(reader, int_digit_limit):
+    # A tail int() refuses gives None instead of raising ValueError.
+    assert READERS[reader]("9" * (int_digit_limit + 1)) is None
 
 
 def test_a_trailing_slash_is_ignored():

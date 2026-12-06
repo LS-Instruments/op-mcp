@@ -26,7 +26,7 @@ def id_of_href(href: str | None) -> int | None:
         return None
     try:
         return int(tail)
-    except ValueError:  # more digits than int() converts
+    except ValueError:  # over sys.int_max_str_digits: int() raises
         return None
 
 

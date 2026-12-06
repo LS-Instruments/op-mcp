@@ -29,7 +29,7 @@
     "_type": "User",
     "admin": true,
     "avatar": null,
-    "createdAt": "2026-12-05T14:41:45.190Z",
+    "createdAt": "2026-12-06T00:51:12.485Z",
     "firstName": "",
     "id": 1,
     "identityUrl": null,
@@ -38,83 +38,83 @@
     "login": "",
     "name": "System",
     "status": "active",
-    "updatedAt": "2026-12-05T14:41:45.190Z"
+    "updatedAt": "2026-12-06T00:51:12.485Z"
    },
    "project": {
     "_links": {
      "ancestors": [],
      "categories": {
-      "href": "/api/v3/workspaces/26/categories"
+      "href": "/api/v3/workspaces/3/categories"
      },
      "createWorkPackage": {
-      "href": "/api/v3/workspaces/26/work_packages/form",
+      "href": "/api/v3/workspaces/3/work_packages/form",
       "method": "post"
      },
      "createWorkPackageImmediately": {
-      "href": "/api/v3/workspaces/26/work_packages",
+      "href": "/api/v3/workspaces/3/work_packages",
       "method": "post"
      },
      "delete": {
-      "href": "/api/v3/projects/26",
+      "href": "/api/v3/projects/3",
       "method": "delete"
      },
      "memberships": {
-      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2226%22%5D%7D%7D%5D"
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
      },
      "parent": {
       "href": null
      },
      "projectStorages": {
-      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2226%22%5D%7D%7D%5D"
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
      },
      "schema": {
       "href": "/api/v3/workspaces/schema"
      },
      "self": {
-      "href": "/api/v3/projects/26",
-      "title": "contract-7d7b4cf8"
+      "href": "/api/v3/projects/3",
+      "title": "contract-67670a27"
      },
      "status": {
       "href": null
      },
      "storages": [],
      "types": {
-      "href": "/api/v3/workspaces/26/types"
+      "href": "/api/v3/workspaces/3/types"
      },
      "update": {
-      "href": "/api/v3/projects/26/form",
+      "href": "/api/v3/projects/3/form",
       "method": "post"
      },
      "updateImmediately": {
-      "href": "/api/v3/projects/26",
+      "href": "/api/v3/projects/3",
       "method": "patch"
      },
      "versions": {
-      "href": "/api/v3/workspaces/26/versions"
+      "href": "/api/v3/workspaces/3/versions"
      },
      "workPackages": {
-      "href": "/api/v3/workspaces/26/work_packages"
+      "href": "/api/v3/workspaces/3/work_packages"
      }
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-05T23:57:57.567Z",
+    "createdAt": "2026-12-06T00:52:17.075Z",
     "description": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
     "favorited": false,
-    "id": 26,
-    "identifier": "contract-7d7b4cf8",
-    "name": "contract-7d7b4cf8",
+    "id": 3,
+    "identifier": "contract-67670a27",
+    "name": "contract-67670a27",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-05T23:57:57.633Z"
+    "updatedAt": "2026-12-06T00:52:17.282Z"
    }
   },
   "_links": {
@@ -123,34 +123,34 @@
     "title": "System"
    },
    "delete": {
-    "href": "/api/v3/news/9",
+    "href": "/api/v3/news/3",
     "method": "delete"
    },
    "project": {
-    "href": "/api/v3/projects/26",
-    "title": "contract-7d7b4cf8"
+    "href": "/api/v3/projects/3",
+    "title": "contract-67670a27"
    },
    "self": {
-    "href": "/api/v3/news/9",
+    "href": "/api/v3/news/3",
     "title": "Contract fixture (edited)"
    },
    "updateImmediately": {
-    "href": "/api/v3/news/9",
+    "href": "/api/v3/news/3",
     "method": "patch"
    }
   },
   "_type": "News",
-  "createdAt": "2026-12-05T23:57:57.749Z",
+  "createdAt": "2026-12-06T00:52:19.280Z",
   "description": {
    "format": "markdown",
    "html": "<p class=\"op-uc-p\">Contract <strong>body</strong></p>",
    "raw": "Contract **body**"
   },
-  "id": 9,
+  "id": 3,
   "summary": "Contract summary",
   "title": "Contract fixture (edited)",
-  "updatedAt": "2026-12-05T23:57:57.995Z"
+  "updatedAt": "2026-12-06T00:52:19.410Z"
  },
- "coreVersion": "17.9.8",
+ "coreVersion": "17.9.10",
  "status": 200
 }

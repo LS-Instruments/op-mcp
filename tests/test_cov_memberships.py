@@ -4,6 +4,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.mapping.base import _PRINCIPAL_KINDS
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import memberships
 
@@ -207,6 +208,12 @@ async def test_list_member_kind_comes_from_the_segment_before_the_id(use, href, 
     use(response=collection([member]))
     text = await memberships.list_memberships()
     assert f"- **Someone** ({label}), membership ID: 7\n" in text
+
+
+def test_every_principal_kind_has_a_label():
+    """The list's labels keep in step with the mapper's kinds, its "user"
+    fallback included: a kind without a label would fail the whole list."""
+    assert set(memberships._KIND_LABELS) == set(_PRINCIPAL_KINDS.values()) | {"user"}
 
 
 @pytest.mark.parametrize("response", [{}, collection([])])

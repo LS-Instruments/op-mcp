@@ -107,6 +107,9 @@ def test_project_list_shows_identifiers(version):
         assert f"identifier: {project['identifier']}" in text
 
 
+# No recorded membership has a placeholder-user principal: "placeholder_users"
+# rests on OpenProject's source (path_helper.rb `show :placeholder_user`, the
+# same on 15-18) and on tests/test_mapping.py.
 @pytest.mark.parametrize(
     "fixture, kind", [("membership", "user"), ("membership_group_created", "group")]
 )

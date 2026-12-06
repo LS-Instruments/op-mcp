@@ -77,8 +77,33 @@ def test_a_result_job_needs_every_job_of_its_workflow(context: str):
     required check stays green."""
     path, workflow, job = _jobs_named(context)[0]
     others = {name for name, other in workflow["jobs"].items() if other is not job}
+    # ci.yml's other required checks report for themselves (#203).
+    others -= {
+        name
+        for name, other in workflow["jobs"].items()
+        if other.get("name") in REQUIRED
+    }
     others -= {"report"}  # audit.yml's nightly issue: runs after the result
+    others -= {"conformance"}  # ci.yml's "MCP conformance": informational for now
     assert set(job["needs"]) == others, path.name
+
+
+def test_the_extension_job_is_required_through_its_result_job():
+    """The Claude Desktop extension job runs only when what the bundle is
+    built from changed (#203; decided on the issue, comment 7462552971), so
+    "Claude Desktop extension result" is the required check, not the job."""
+    ci = _workflow(ROOT / ".github" / "workflows" / "ci.yml")
+    jobs = ci["jobs"]
+    assert jobs["bundle"]["name"] not in REQUIRED
+    assert jobs["bundle-changes"]["uses"] == "$/.github/workflows/changes.yml"
+    assert jobs["bundle"]["needs"] == "bundle-changes"
+    assert jobs["bundle"]["if"] == "needs.bundle-changes.outputs.run == 'true'"
+    assert "Claude Desktop extension result" in REQUIRED
+    path, _, job = _jobs_named("Claude Desktop extension result")[0]
+    assert path.name == "ci.yml"
+    assert set(job["needs"]) == {"bundle-changes", "bundle"}
+    (step,) = job["steps"]
+    assert 'all(.[]; .result == "success" or .result == "skipped")' in step["run"]
 
 
 def test_required_checks_come_from_github_actions():
@@ -180,6 +205,12 @@ def test_the_release_setup_patterns_match_what_the_release_reads():
         ".github/workflows/release.yml",
         ".github/workflows/changes.yml",
         ".github/workflows/audit.yml",
+        # The Claude Desktop extension it builds (#203)
+        "bundle/manifest.json",
+        "bundle/pyproject.toml",
+        "scripts/build_bundle.py",
+        ".github/mcpb/package.json",
+        ".github/mcpb/package-lock.json",
     ):
         assert matched(path), path
     for path in ("README.md", "openproject_mcp/server.py", ".github/workflows/ci.yml"):

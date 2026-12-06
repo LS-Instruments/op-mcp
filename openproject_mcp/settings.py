@@ -33,10 +33,18 @@ import re
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, NamedTuple
-from urllib.parse import urlsplit
+from typing import Annotated, Any, NamedTuple, Self
+from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr, ValidationError, field_validator
+from pydantic import (
+    Field,
+    ModelWrapValidatorHandler,
+    PrivateAttr,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_core import PydanticUseDefault
 from pydantic_settings import (
     BaseSettings,
@@ -319,6 +327,70 @@ def _proxy_url(value: Any) -> Any:
     return value
 
 
+# The first path segment of an OpenProject page or of its API: an address
+# copied from such a page is cut there (ADR 0007, Q10; #203), one copied from
+# another page is not (decided on #203, comment 7462552971). An
+# installation under a sub-path (https://host/openproject) keeps it, unless
+# the sub-path itself is named like one of these.
+OPENPROJECT_PAGE_PATHS = ("projects", "work_packages", "my", "admin", "api")
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
+_ADDRESS_FORM = "must be an address such as https://openproject.example.com"
+
+
+class OpenProjectAddress(NamedTuple):
+    """OPENPROJECT_URL as op-mcp uses it, and what it changed to get there."""
+
+    url: str
+    changes: tuple[str, ...]
+
+
+def openproject_address(value: str) -> OpenProjectAddress:
+    """OPENPROJECT_URL read as the address of OpenProject.
+
+    Surrounding spaces and trailing slashes go. Without a scheme, https:// is
+    added. The address is cut at the first OpenProject page path (a segment
+    in OPENPROJECT_PAGE_PATHS: /projects, /work_packages, /my, /admin, /api),
+    and a query or fragment is dropped, so an address copied from one of
+    those pages is cut back to OpenProject's; a sub-path before it stays. Credentials in
+    the address are kept, and never named in ``changes``.
+
+    Raises:
+        ValueError: a scheme other than http or https, no host, a host with
+            whitespace in it, or an invalid port. The message never holds the
+            value.
+    """
+    changes: list[str] = []
+    value = value.strip()
+    if not _SCHEME.match(value):
+        value = "https://" + value
+        changes.append("added https://")
+    try:
+        parts = urlsplit(value)
+        parts.port  # noqa: B018 - raises ValueError for an invalid port
+    except ValueError:
+        raise ValueError(_ADDRESS_FORM) from None
+    if parts.scheme not in ("http", "https"):
+        raise ValueError("must start with http:// or https://")
+    # A host with whitespace (a typo, a bad paste) could never connect: refuse
+    # it at start-up rather than at the first call (#279).
+    if not parts.hostname or any(c.isspace() for c in parts.hostname):
+        raise ValueError(_ADDRESS_FORM)
+    segments = parts.path.split("/")
+    for position, segment in enumerate(segments):
+        if segment in OPENPROJECT_PAGE_PATHS:
+            segments = segments[:position]
+            changes.append(f"cut at /{segment}")
+            break
+    if parts.query:
+        changes.append("dropped the query")
+    if parts.fragment:
+        changes.append("dropped the fragment")
+    path = "/".join(segments).rstrip("/")
+    return OpenProjectAddress(
+        urlunsplit((parts.scheme, parts.netloc, path, "", "")), tuple(changes)
+    )
+
+
 class OpenProjectSettings(_Base):
     """The OpenProject instance op-mcp works with."""
 
@@ -328,14 +400,32 @@ class OpenProjectSettings(_Base):
     openproject_proxy: str | None = Field(
         None, validation_alias="OPENPROJECT_PROXY", repr=False
     )
+    # What reading OPENPROJECT_URL changed (openproject_address), for the
+    # start-up log (server.create_client).
+    _openproject_url_changes: tuple[str, ...] = PrivateAttr(())
 
     @field_validator("openproject_url")
     @classmethod
     def _http_url(cls, value: str) -> str:
-        value = value.strip().rstrip("/")
-        if not value.startswith(("http://", "https://")):
-            raise ValueError("must start with http:// or https://")
-        return value
+        return openproject_address(value).url
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _remember_the_address_changes(
+        cls, data: Any, handler: ModelWrapValidatorHandler[Self]
+    ) -> Self:
+        settings = handler(data)
+        given = data.get("OPENPROJECT_URL") if isinstance(data, dict) else None
+        if isinstance(given, str):
+            settings._openproject_url_changes = openproject_address(given).changes
+        return settings
+
+    @property
+    def openproject_url_changes(self) -> tuple[str, ...]:
+        """What op-mcp changed to read OPENPROJECT_URL as ``openproject_url``
+        ("added https://", "cut at /projects", ...): empty when it changed
+        nothing but spaces and trailing slashes."""
+        return self._openproject_url_changes
 
     @field_validator("openproject_api_key")
     @classmethod

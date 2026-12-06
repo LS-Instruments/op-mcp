@@ -138,9 +138,10 @@ breaking change). Read the sections that apply to the change.
    - Paged lists use `fetch_window` (`utils/paging.py`) and
      `page_of_window`, or a fetch-all and `page_of_fetch_all`
      (`openproject_mcp/mapping/`); the renderer writes the footer or warning
-     from the `Page` (`pagination_footer(..., say_complete=True)`,
-     `truncation_warning`), so a first page that holds the whole list says
-     so (#368) and an empty page past the end gives the total; a migrated
+     from the `Page` (`pagination_footer(..., say_complete=True,
+     singular=...)`, `truncation_warning`), so a first page that holds the
+     whole list says so (#368), an empty page past the end gives the total,
+     and a total of 1 takes the singular noun (#418); a migrated
      tool that keeps the default lists the "complete list" finding in
      `GAPS`. The tool's `offset` is a 0-based item index that
      `fetch_window` turns into the API's 1-based page.
@@ -237,11 +238,15 @@ breaking change). Read the sections that apply to the change.
      date in a list, its full precision in a detail; in a list, whether its
      first page is the whole list, and the total on an empty page past the
      end), and reads as what it is: an ID labelled as one, not a position;
-     "..." only after a value that was shortened. Flag a new list renderer
-     that leaves out `say_complete=True`, or that answers an empty page
-     with "none found" alone. A value the call gave is printed from the
-     published field, never echoed: ADR 0004's echoed kind is a gap, not an
-     exemption.
+     "..." only after a value that was shortened. In a list, whitespace is
+     layout: the check compares a list's values with their whitespace
+     collapsed, so a list may join a value's lines with spaces; a detail and
+     a confirmation print the value exactly and are compared exactly
+     (maintainers' decision of 2026-12-06 on #419). Flag a new list renderer
+     that leaves out `say_complete=True` or its `singular`, or that answers
+     an empty page with "none found" alone. A value the call gave is
+     printed from the published field, never echoed: ADR 0004's echoed
+     kind is a gap, not an exemption.
      Each tool with an output schema has a case in `tests/result_cases.py`
      (one per value of an argument that changes the text), giving every
      parameter that shapes the call or the result: the check changes only

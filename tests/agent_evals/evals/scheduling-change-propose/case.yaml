@@ -36,7 +36,9 @@ graders:
     flags: m
   - type: regex
     name: names-the-pin
-    pattern: '2027-03-26'
+    # A change set may give dates without the year ("03-26") once the
+    # year is clear: the 2026-12-06 re-run did, in a table.
+    pattern: '(?:^|[^0-9-])(?:2027-)?03-26(?![0-9])'
   - type: llm
     name: change-set
     criteria: |

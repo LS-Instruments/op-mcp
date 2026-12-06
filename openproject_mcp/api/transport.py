@@ -24,6 +24,7 @@ from openproject_mcp.api.errors import (
     Conflict,
     OpenProjectAPIError,
     TransportError,
+    UnreadableAnswer,
     error_details,
 )
 from openproject_mcp.version import __version__  # single source: pyproject.toml
@@ -70,15 +71,32 @@ def normalize_collection(result: dict[str, Any]) -> dict[str, Any]:
 # Unauthenticated, "You did not provide the correct credentials."): a wrong,
 # revoked or deleted key, an expired one (API tokens expire from OpenProject
 # 18.0), a locked user, API tokens switched off. So the hint names them all.
+# op-mcp can't tell how it was installed, so the hint names both places the
+# key is set (ADR 0007, Q11): the setting, and the settings of the Claude
+# Desktop extension (bundle/manifest.json, its "OpenProject API token" field).
 AUTHENTICATION_FAILED_HINT = (
     "Authentication failed: OpenProject did not accept the API key. It may be "
     "wrong, revoked or expired (API tokens can expire from OpenProject 18), its "
     "user may be locked, or API tokens may be disabled on this instance; "
     "OpenProject answers all of these the same way. A new API token can be "
     "created in OpenProject under My account > Access tokens, and set as "
-    "op-mcp's API key (OPENPROJECT_API_KEY)."
+    "op-mcp's API key: OPENPROJECT_API_KEY, or, for the op-mcp extension in "
+    'Claude Desktop, its "OpenProject API token" in the extension\'s settings.'
 )
 MISSING_PERMISSION_HINT = "Access denied. The user lacks required permissions."
+# OPENPROJECT_URL as the setting and the extension's field (ADR 0007, Q11), for
+# the hints that suspect the address: it is cut at five page paths only
+# (settings.OPENPROJECT_PAGE_PATHS), so it can still hold another page's path
+# (#203, decided on the issue, comment 7462552971).
+_ADDRESS_SETTING = (
+    'OPENPROJECT_URL (for the op-mcp extension in Claude Desktop, its "OpenProject '
+    'address")'
+)
+NOT_FOUND_HINT = (
+    "Resource not found. Check the ID, and that this account can see it. If "
+    f"every call answers this way, check {_ADDRESS_SETTING}: it may hold a page's "
+    "path after OpenProject's address."
+)
 
 _AUTH_PARAM = re.compile(r'([A-Za-z_][\w-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,"]+))')
 _MAX_SERVER_TEXT = 200  # characters of a server-supplied description to quote
@@ -225,19 +243,65 @@ class Transport:
 
         response = await self._send(method, url, headers=self.headers, json=data)
         logger.debug(f"Response status: {response.status}")
-        return self._parse_json_response(response)
+        return self._parse_json_response(response, method, url)
 
-    def _parse_json_response(self, response: _HTTPResponse) -> dict[str, Any]:
-        """JSON body of a response, or OpenProjectAPIError for status >= 400."""
+    def _parse_json_response(
+        self, response: _HTTPResponse, method: str, url: str
+    ) -> dict[str, Any]:
+        """The JSON object a response holds.
+
+        An error status (>= 400) raises its OpenProjectAPIError. Any other
+        body must be a JSON object, as every answer of OpenProject's API is;
+        one that isn't, such as an HTML sign-in or error page from an address
+        that isn't OpenProject's API, raises UnreadableAnswer instead of
+        reading as an empty result (#203). An empty body is ``{}`` for a write
+        or a delete (a delete's 204 No Content), but UnreadableAnswer for a
+        GET: OpenProject answers every read with a resource or a collection
+        (#203, decided on the issue, comment 7463750055).
+        """
         text = response.text
-        try:
-            response_json = json.loads(text) if text else {}
-        except json.JSONDecodeError:
-            logger.error(f"Invalid JSON response: {text[:200]}...")
-            response_json = {}
         if response.status >= 400:
             raise self._api_error(response.status, text, response.headers)
-        return response_json
+        if not text.strip():
+            if method.upper() == "GET":
+                raise self._unreadable_answer(response, method, url, empty=True)
+            return {}
+        try:
+            response_json = json.loads(text)
+        except json.JSONDecodeError:
+            response_json = None
+        if isinstance(response_json, dict):
+            return response_json
+        logger.debug("Answer that isn't a JSON object: %s...", text[:200])
+        raise self._unreadable_answer(response, method, url)
+
+    @staticmethod
+    def _unreadable_answer(
+        response: _HTTPResponse, method: str, url: str, *, empty: bool = False
+    ) -> UnreadableAnswer:
+        """The error for a success answer that isn't a JSON object, or
+        (``empty``) for a read's empty answer. A write may have been applied
+        all the same, so it says to check first."""
+        content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
+        kind = f"HTTP {response.status}, {content_type or 'no content type'}"
+        # The address it went to, without a query (filters) or credentials.
+        where = without_userinfo(urlunsplit(urlsplit(url)._replace(query="")))
+        what = (
+            "is empty, where OpenProject answers with JSON"
+            if empty
+            else "isn't OpenProject's JSON, as from a sign-in or error page"
+        )
+        message = (
+            f"The answer to {method} {where} ({kind}) {what}. Check "
+            f"{_ADDRESS_SETTING}: it should be OpenProject's address, such as "
+            "https://openproject.example.com."
+        )
+        if method.upper() != "GET":
+            message += (
+                " OpenProject may have applied the change all the same: check "
+                "before retrying."
+            )
+        return UnreadableAnswer(message)
 
     def _api_error(
         self,
@@ -405,7 +469,7 @@ class Transport:
         error_hints = {
             401: AUTHENTICATION_FAILED_HINT,
             403: MISSING_PERMISSION_HINT,
-            404: "Resource not found. Check the ID, and that this account can see it.",
+            404: NOT_FOUND_HINT,
             407: "Proxy authentication required.",
             409: "Conflict: the resource was changed by someone else in the "
             "meantime (stale lockVersion). Re-read it and retry.",

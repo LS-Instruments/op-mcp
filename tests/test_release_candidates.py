@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -80,7 +81,9 @@ class Ran:
         self.uv = uv.read_text().splitlines() if uv.exists() else []
 
 
-def _run(job: str, name: str, tmp_path: Path, **env: str) -> Ran:
+def _run(
+    job: str, name: str, tmp_path: Path, cwd: Path | None = None, **env: str
+) -> Ran:
     """A step's run block as GitHub runs it (bash -eo pipefail), with a fake
     gh on PATH that logs each call and answers `.sha` for commits/, and a
     fake uv that logs each call and exits with UV_STATUS (default 0)."""
@@ -124,6 +127,7 @@ def _run(job: str, name: str, tmp_path: Path, **env: str) -> Ran:
             _step(job, name)["run"],
         ],
         env=full_env,
+        cwd=cwd,
         capture_output=True,
         text=True,
         check=False,
@@ -134,7 +138,7 @@ def _run(job: str, name: str, tmp_path: Path, **env: str) -> Ran:
 def test_no_run_block_reads_an_expression_directly():
     """Every value reaches the publishing steps through env: (zizmor's
     template-injection rule), so the bash run here is the bash run there."""
-    for job in ("build", "ghcr", "make-public"):
+    for job in ("build", "ghcr", "bundle", "make-public"):
         for step in JOBS[job]["steps"]:
             assert "${{" not in step.get("run", ""), (job, step.get("name"))
 
@@ -340,6 +344,125 @@ def test_publishing_a_release_candidate_never_marks_it_latest(tmp_path: Path):
         ran = _run("make-public", name, tmp_path, KIND=kind, TAG="v2.1.0")
         assert ran.status == 1, kind
         assert ran.gh == [], kind
+
+
+# --- the Claude Desktop extension (#203) ---------------------------------------
+
+
+def _packed(tmp_path: Path, manifest: dict) -> Path:
+    work = tmp_path / "work"
+    (work / "bundle-dist").mkdir(parents=True)
+    with zipfile.ZipFile(work / "bundle-dist" / "op-mcp.mcpb", "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+    return work
+
+
+def _bundle_manifest(version: str, **user_config: dict) -> dict:
+    return {
+        "name": "op-mcp",
+        "version": version,
+        "user_config": {"openproject_url": {"type": "string", **user_config}},
+    }
+
+
+@pytest.mark.parametrize(
+    ("version", "semver"),
+    [("2.1.0", "2.1.0"), ("2.0.0rc1", "2.0.0-rc.1"), ("2.0.0rc12", "2.0.0-rc.12")],
+)
+def test_the_bundle_carries_the_semver_form_of_the_version(
+    version: str, semver: str, tmp_path: Path
+):
+    name = "The bundle is this version's"
+    env = {"VERSION": version, "RUNNER_TEMP": str(tmp_path)}
+    work = _packed(tmp_path, _bundle_manifest(semver))
+    assert _run("bundle", name, tmp_path, cwd=work, **env).status == 0
+
+    for wrong in (version if version != semver else "2.1.1", "0.0.0"):
+        work = _packed(tmp_path / wrong, _bundle_manifest(wrong))
+        assert _run("bundle", name, tmp_path, cwd=work, **env).status != 0, wrong
+
+    # Only an organisation's bundle has an address filled in.
+    preset = _bundle_manifest(semver, default="https://openproject.example.com")
+    work = _packed(tmp_path / "preset", preset)
+    assert _run("bundle", name, tmp_path, cwd=work, **env).status != 0
+
+
+def test_the_bundle_is_built_for_finals_and_candidates_alike():
+    """No kind condition: a candidate's bundle is checked and attached as a
+    final's is (ADR 0007, Q6), after its op-mcp is on PyPI."""
+    job = JOBS["bundle"]
+    assert "kind" not in job["if"]
+    assert "pypi" in job["needs"]
+    assert "needs.pypi.result == 'success'" in job["if"]
+    assert "kind" not in JOBS["bundle-attest"]["if"]
+
+
+def test_the_bundle_is_attested_by_a_job_that_doesnt_run_the_cli():
+    attest = JOBS["bundle-attest"]
+    assert attest["permissions"] == {
+        "contents": "read",
+        "id-token": "write",
+        "attestations": "write",
+    }
+    assert not any("mcpb" in step.get("run", "") for step in attest["steps"])
+    (step,) = [
+        s
+        for s in attest["steps"]
+        if s.get("uses", "").startswith("actions/attest-build-provenance@")
+    ]
+    assert step["with"]["subject-path"] == "bundle-dist/op-mcp.mcpb"
+    assert "permissions" not in JOBS["bundle"]  # the workflow's: contents: read
+    assert WORKFLOW["permissions"] == {"contents": "read"}
+
+
+def test_the_bundle_is_checked_again_where_the_cli_never_ran():
+    """bundle-verify builds the bundle anew from the tag, with the uv the
+    bundle job locked it with, and compares the archive with it before
+    bundle-attest signs it: no Node, no npm, no token of its own."""
+    verify = JOBS["bundle-verify"]
+    assert verify["if"] == "needs.plan.outputs.publish == 'true'"
+    assert "bundle" in verify["needs"]
+    assert "permissions" not in verify  # the workflow's: contents: read
+    steps = verify["steps"]
+    assert not any(
+        "mcpb/node_modules" in step.get("run", "")
+        or "npm" in step.get("run", "")
+        or step.get("uses", "").startswith("actions/setup-node@")
+        for step in steps
+    )
+    (setup_uv,) = [s for s in steps if s.get("uses", "").startswith("astral-sh/")]
+    assert setup_uv["with"]["version"] == "${{ steps.uv.outputs.version }}"
+    assert JOBS["bundle"]["outputs"]["uv"] == "${{ steps.uv.outputs.version }}"
+    (checkout,) = [
+        s for s in steps if s.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert checkout["with"]["ref"] == "${{ needs.plan.outputs.tag }}"
+    rebuild = _step("bundle-verify", "Build the bundle again")["run"]
+    assert "scripts/build_bundle.py --out" in rebuild and "--find-links" not in rebuild
+    assert (
+        "--check-archive" in _step("bundle-verify", "The archive is this build")["run"]
+    )
+    name = "The bundle is this version's"
+    assert _step("bundle-verify", name) == _step("bundle", name)
+    assert "bundle-verify" in JOBS["bundle-attest"]["needs"]
+
+
+@pytest.mark.parametrize("version", ["0.11.24", "1.0.0"])
+def test_the_verify_job_takes_only_a_uv_version(version, tmp_path):
+    name = "The uv the bundle was locked with"
+    ran = _run("bundle-verify", name, tmp_path, UV_VERSION=version)
+    assert ran.status == 0 and ran.outputs == {"version": version}
+    for wrong in ("", "latest", "0.11.24; curl example.test", "0.11"):
+        ran = _run("bundle-verify", name, tmp_path, UV_VERSION=wrong)
+        assert ran.status != 0 and ran.outputs == {}, wrong
+
+
+def test_the_bundle_is_attached_under_one_name():
+    step = _step(
+        "make-public", "Attach the wheel, the sdist, the skill zip and the bundle"
+    )
+    assert "bundle-dist/op-mcp.mcpb" in step["run"].split()
+    assert "bundle-attest" in JOBS["make-public"]["needs"]
 
 
 # --- scripts/set_version.py ---------------------------------------------------

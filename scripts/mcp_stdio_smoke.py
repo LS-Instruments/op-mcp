@@ -7,6 +7,8 @@ of the environment op-mcp was installed into, e.g.
     uvx --python 3.14 --from op-mcp==1.0.1 python scripts/mcp_stdio_smoke.py --expect-version 1.0.1
 
 It starts the ``op-mcp`` command next to that Python (as an MCP client would),
+or the command given after ``--`` (the Claude Desktop extension's, #203:
+``... --expect-version 2.0.0 -- uv run --directory <bundle> src/op_mcp_bundle.py``),
 connects (``initialize``, or the newer sessionless discovery) and sends ``tools/list``, and checks the server's name, version
 and tools. No OpenProject is needed: the settings are placeholders, and
 listing tools makes no API call. Only the public fastmcp client API is used,
@@ -99,8 +101,10 @@ def server_info(client: Client) -> Any:
     return info if info is not None else client.initialize_result.serverInfo
 
 
-async def handshake(expect_version: str | None) -> list[str]:
-    command, *args = op_mcp_command()
+async def handshake(
+    expect_version: str | None, server: list[str] | None = None
+) -> list[str]:
+    command, *args = server or op_mcp_command()
     print(f"starting: {' '.join([command, *args])}")
     # The MCP SDK passes the server only these and a few basics (PATH, HOME,
     # ...), so a developer's real settings don't leak in. Placeholders: the
@@ -134,9 +138,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--expect-version", help="fail unless the server reports this version"
     )
+    parser.add_argument(
+        "server",
+        nargs="*",
+        help="after --: the command that starts the server (default: op-mcp "
+        "next to this Python)",
+    )
     options = parser.parse_args(argv)
     print(f"python: {sys.version.split()[0]} ({sys.executable})")
-    asyncio.run(asyncio.wait_for(handshake(options.expect_version), TIMEOUT_SECONDS))
+    asyncio.run(
+        asyncio.wait_for(
+            handshake(options.expect_version, options.server), TIMEOUT_SECONDS
+        )
+    )
     print("ok")
     return 0
 

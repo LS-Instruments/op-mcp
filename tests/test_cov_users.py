@@ -13,9 +13,11 @@ from fastmcp.exceptions import ToolError
 from fixtures.hal import USERS, collection
 
 from openproject_mcp.client import (
+    AuthError,
     OpenProjectAPIError,
     OpenProjectClient,
     TransportError,
+    UnreadableAnswer,
 )
 from openproject_mcp.server import mcp
 from openproject_mcp.services import users as user_queries
@@ -420,9 +422,23 @@ async def test_gateway_get_user_and_permissions(client, http, major):
     assert await client.check_permissions() == body
 
 
-async def test_gateway_check_permissions_swallows_errors(client, http):
+async def test_gateway_check_permissions_raises_a_failure(client, http):
+    """GET /users/me fails like any other request (#203): a wrong key is an
+    AuthError, a page in place of the API or an empty answer an
+    UnreadableAnswer."""
     http.get(f"{API}/users/me", status=401, payload={"_type": "Error", "message": "no"})
-    assert await client.check_permissions() == {}
+    with pytest.raises(AuthError):
+        await client.check_permissions()
+    http.get(
+        f"{API}/users/me",
+        body="<!DOCTYPE html><html><title>Sign in</title></html>",
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(UnreadableAnswer, match="OPENPROJECT_URL"):
+        await client.check_permissions()
+    http.get(f"{API}/users/me", status=200, body="")
+    with pytest.raises(UnreadableAnswer, match="is empty"):
+        await client.check_permissions()
 
 
 async def test_gateway_roles(client, http):

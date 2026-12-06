@@ -345,9 +345,13 @@ checks it:
   distinctive, IDs such as 7301, to be found by value), that every list
   renderer prints the notices, the truncation warning and the pagination
   footer, which must say when a first page holds the whole list
-  (`pagination_footer(..., say_complete=True)`, #368) and give an empty page
-  past the end its total, that "..." follows
-  only a shortened value, and the descriptions;
+  (`pagination_footer(..., say_complete=True)`, #368), with the singular noun
+  for a total of 1 (`singular=...`, #418), and give an empty page past the
+  end its total, that "..." follows only a shortened value, and the
+  descriptions. In a list, whitespace is layout: a list's text and values
+  are compared with their whitespace collapsed, so a list may print a
+  value's lines joined with spaces; a detail or a confirmation must print
+  the value exactly (maintainers' decision of 2026-12-06 on #419);
 - what it finds must be listed in `tests/parity_lists.py`: `EXEMPT` (kind
   and reason, for review to approve), `GAPS` (what is missing today and what
   closes it) or, for descriptions, `DESCRIPTIONS_ALLOWED`. A finding that
@@ -865,9 +869,28 @@ on their own.
    (the plugin's pins against its `uv.lock` too), publishes to PyPI (with
    attestations) and GHCR (linux/amd64 and linux/arm64, with a provenance
    attestation; the amd64 image is checked again right before the push, from
-   the same build), attaches the wheel, the sdist and the skill zip (`openproject-project-management.zip`, for
-   claude.ai) to the release, fast-forwards the `release` branch to the tag,
-   and only then makes the release public. Merge it only after its release
+   the same build), builds the Claude Desktop extension once the version is
+   on PyPI (`scripts/build_bundle.py`, packed by the pinned mcpb CLI in
+   `.github/mcpb/`, checked, started once, checked again against a build of
+   its own in a job where the CLI never ran, and attested), attaches the wheel,
+   the sdist, the skill zip (`openproject-project-management.zip`, for
+   claude.ai) and the extension (`op-mcp.mcpb`, the same name for every
+   release) to the release, fast-forwards the `release` branch to the tag,
+   and only then makes the release public. A failure in the extension's
+   jobs leaves the release a draft with the version already on PyPI and
+   GHCR. Re-run them (step 6) when the cause is outside the tag, such as
+   PyPI not yet listing the new file, or an npm or PyPI outage. A cause in
+   the tag's own files (`bundle/`, `scripts/build_bundle.py`,
+   `.github/mcpb/`, the pins) fails again on every re-run, because a run on
+   a tag uses the tag's copy: fix it on `main` and release the next patch
+   version. This version stays on PyPI and GHCR, its GitHub release stays a
+   draft, and the `release` branch doesn't move to it. The maintainers
+   decided this on #203
+   ([comment](https://github.com/LS-Instruments/op-mcp/issues/203#issuecomment-7462552971)):
+   there is no way to publish a release without its extension. The release pull
+   request's dry run builds the extension from the run's own wheel, so it
+   shows a broken one first; it doesn't lock op-mcp from PyPI, as the
+   release does. Merge it only after its release
    candidate was tested, and only while `main` has no releasable change since
    that candidate's base ("Release candidates", below). Its "Release result"
    checks both, but only as of its last run: nothing re-runs it when a
@@ -881,8 +904,10 @@ on their own.
    missing candidate or a change since it, and publishes. A failure to read
    the tags or releases still fails that run, since it decides nothing: re-run
    its failed jobs (step 6).
-6. **If a check or a publish job fails**, the release stays a draft and
-   nothing is public that shouldn't be. Fix the cause, then either re-run the
+6. **If a check or a publish job fails**, the release stays a draft. A
+   failure before the pypi job leaves nothing public; one after it leaves
+   the version on PyPI (and on GHCR, once pushed), see step 5. Fix the
+   cause, then either re-run the
    failed jobs, or run the Release workflow on the tag (Actions → Release →
    *Run workflow* → *Use workflow from* → Tags → `vX.Y.Z`). A run on a tag
    publishes only while its GitHub release is a draft, so a published version
@@ -965,7 +990,8 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
 - **What it publishes:** the wheel and sdist on PyPI, and the image on GHCR
   under its own version only (`2.1.0rc1`; never `2.1`, `2` or `latest`).
   Its GitHub release is a prerelease, never "Latest", with the wheel, the
-  sdist and the skill zip. The `release` branch doesn't move. So users of
+  sdist, the skill zip and the Claude Desktop extension (`op-mcp.mcpb`,
+  version `2.1.0-rc.1` in its manifest). The `release` branch doesn't move. So users of
   `uvx op-mcp` without a pin, of the `latest` image and of the plugin don't
   get it: uv installs a pre-release only when the requirement names one
   (`op-mcp==2.1.0rc1`) or every version of the package is one; pip also
@@ -1073,12 +1099,22 @@ go to another remote):
      (`/plugin marketplace remove op-mcp`; one marketplace per name), then
      `/plugin marketplace add LS-Instruments/op-mcp@v2.1.0rc1`; add the
      `@release` one back afterwards.
-   - **Claude Desktop:** `"args": ["--python", "3.14", "op-mcp==2.1.0rc1"]`.
+   - **Claude Desktop and Cowork, the extension** (#374), on Windows 11 and
+     macOS: install
+     `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/op-mcp.mcpb`
+     as the README says, with and without a uv of your own, in Chat and in
+     Cowork; check the Python and its patch release it runs (Desktop's log),
+     an update over the last release's extension, a manual entry next to it,
+     the settings' dialog and where they are changed
+     ([docs/manual-testing.md](docs/manual-testing.md)). Remove the
+     extension again before testing the manual configuration.
+   - **Claude Desktop, configured by hand:**
+     `"args": ["--python", "3.14", "op-mcp==2.1.0rc1"]`.
    - **claude.ai:** the image `ghcr.io/ls-instruments/op-mcp:2.1.0rc1`,
      served where claude.ai can reach it, and the skill zip from
      `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/openproject-project-management.zip`.
-   - **The attestation:** as in the README, with
-     `--source-ref refs/tags/v2.1.0rc1`.
+   - **The attestations,** of the image and of the extension: as in the
+     README, with `--source-ref refs/tags/v2.1.0rc1`.
    - **The skill checks,** if the release changes the skill: the agent evals
      and the skill acceptance test, from a checkout of `v2.1.0rc1` ("The
      skill checks", above).
@@ -1098,12 +1134,13 @@ this list (and, for the rulesets, the files) should say what they are.
   (`tests/test_rulesets.py` checks them against the workflows):
   - `main.json`: no deletion or force-push; changes only through a pull
     request, merged with a merge commit; the required checks are the CI jobs
-    (except *MCP conformance*, informational for now) and the result jobs of
-    the audit, integration, newest-dependencies,
+    (except *MCP conformance*, informational for now, and *Claude Desktop
+    extension*, required through *Claude Desktop extension result*, #203)
+    and the result jobs of the audit, integration, newest-dependencies,
     clean-install and release workflows, reported by GitHub Actions. Those
     workflows start on every pull request and skip their real jobs when
     nothing they are about changed (`changes.yml`), so their result job always
-    reports.
+    reports; CI does the same for its extension job alone.
     Renaming a required job means changing the ruleset in the same pull
     request. Its bypass list is empty.
   - `release-tags.json`: a `v*` tag can be created (release-please does it
@@ -1116,7 +1153,14 @@ this list (and, for the rulesets, the files) should say what they are.
   lists the rulesets and their IDs; then
   `gh api -X PUT repos/LS-Instruments/op-mcp/rulesets/<id> --input .github/rulesets/<file>`
   (or `-X POST repos/LS-Instruments/op-mcp/rulesets --input <file>` for a new
-  one).
+  one). Apply a `main.json` that adds a required check only after the pull
+  request that adds the job reporting it has merged: until then no pull
+  request's CI reports it, and every one of them waits for it. The ruleset
+  doesn't require branches to be up to date, so each open pull request then
+  needs a new CI run (*Update branch*, or merging `main` into it) to report
+  the new check; re-running an old run uses its old workflow file. That
+  includes the release pull request: release-please pushes it with the
+  workflow token, which starts no run.
 - **Actions** (Settings → Actions → General): every action must be pinned by
   a full commit SHA, and the workflow token is read-only by default (each
   workflow and job asks for what it needs in `permissions:`).

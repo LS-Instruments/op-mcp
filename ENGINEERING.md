@@ -21,7 +21,8 @@ plan:
 op-mcp exposes the OpenProject API v3 to MCP clients. It aims to be a small,
 modern, fully typed and well-tested Python service that:
 
-- installs in one line (`uvx op-mcp`, or the published Docker image);
+- installs in one line (`uvx op-mcp`, or the published Docker image), or
+  from one file in Claude Desktop (the `op-mcp.mcpb` extension, ADR 0007);
 - works the same on every supported OpenProject version;
 - tells its caller what OpenProject actually did, so an agent can act on it
   without guessing;
@@ -215,8 +216,13 @@ A change is done when it keeps all of this true:
   - `uvx op-mcp` and `pipx install op-mcp` work, with one CLI and a
     `--transport` option;
   - a multi-stage, non-root Docker image on GHCR;
+  - a Claude Desktop extension, `op-mcp.mcpb` (ADR 0007): a `uv` MCP Bundle
+    built from `bundle/` by `scripts/build_bundle.py`, with the release's
+    pins, packed by the pinned mcpb CLI, attested, and started on Windows,
+    macOS and Linux in CI;
   - releases built and published by CI from a tag (PyPI with trusted
-    publishing, GHCR), with one source for the version and a CHANGELOG entry;
+    publishing, GHCR, and the files on the GitHub release), with one source
+    for the version and a CHANGELOG entry;
   - the tool interface follows semantic versioning, and the release notes
     state the supported OpenProject range.
 - **Documentation:**
@@ -250,7 +256,8 @@ users run, a shorter CI run, and one number in the docs.
 - Every `uvx` or `uv tool` example pins the version with `--python`, because
   uv chooses its interpreter before it reads `requires-python`.
 - `requires-python` is a floor at that version (`>=3.14`), with no upper
-  bound: with one, `pip` on a newer Python would quietly install the last
+  bound (the bundle's private `pyproject.toml`, which isn't published, pins
+  `>=3.14,<3.15` instead, ADR 0007): with one, `pip` on a newer Python would quietly install the last
   op-mcp that allowed it. On an older Python, an unpinned `pip install op-mcp`
   resolves to the last release that accepted it (1.0.2 for Pythons before
   3.14); only asking for a newer release by version fails, with a clear

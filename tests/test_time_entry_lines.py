@@ -145,3 +145,15 @@ async def test_the_work_package_is_read_from_the_path_segment(monkeypatch):
         user={"href": "/op/api/v3/users/5", "title": "Ada Lovelace"},
     )
     assert _lines(await _listed(monkeypatch, entry)) == ["  User: Ada Lovelace (ID: 5)"]
+
+
+async def test_a_link_whose_href_gives_no_id(monkeypatch):
+    # Only the undisclosed URN means one the API key can't see: any other href
+    # that doesn't end in an ID gives the name alone, or no line without one.
+    entry = _entry(
+        workPackage={"href": "/api/v3/work_packages/PROJ-42", "title": "Align optics"},
+        user={"href": "/api/v3/users/me"},
+    )
+    text = await _listed(monkeypatch, entry)
+    assert "undisclosed" not in text
+    assert _lines(text) == ["  Work Package: Align optics"]

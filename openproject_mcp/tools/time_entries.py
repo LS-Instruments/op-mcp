@@ -6,7 +6,7 @@ from pydantic import Field
 
 from openproject_mcp import compat
 from openproject_mcp.deps import get_client
-from openproject_mcp.mapping import ref_of_link
+from openproject_mcp.mapping import UNDISCLOSED, ref_of_link
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -36,7 +36,8 @@ def _linked_lines(links: dict[str, Any]) -> str:
     """A listed entry's Work Package, User and Activity lines, from its links:
     OpenProject's time-entry lists embed no resources (15-18). The link's
     title is the name and its href gives the ID. No line for a missing link
-    or a null href (no activity, an entry on no work package)."""
+    or a null href (no activity, an entry on no work package), nor for one
+    whose href gives no ID and that has no title."""
     work_package = links.get("workPackage")
     entity = links.get("entity") or {}
     # 16+ deprecate workPackage for entity, which may be a meeting instead:
@@ -53,8 +54,13 @@ def _linked_lines(links: dict[str, Any]) -> str:
         ref = ref_of_link(link)
         if ref is None:
             continue
-        if ref.id is None:  # 17+: a work package the API key can't see
+        if link and link.get("href") == UNDISCLOSED:
+            # 17.6+: a work package the API key can't see (earlier versions
+            # send its href and subject).
             text += f"  {label}: one you can't see (undisclosed)\n"
+        elif ref.id is None:  # an href that doesn't end in an ID: the name only
+            if ref.name:
+                text += f"  {label}: {ref.name}\n"
         elif label == "Work Package":
             text += f"  {label}: #{ref.id}{f' {ref.name}' if ref.name else ''}\n"
         else:

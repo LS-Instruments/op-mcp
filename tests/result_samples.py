@@ -184,8 +184,9 @@ SYSTEM_USER = Notice(code="system_user", field=None, message=SYSTEM_USER_NOTE)
 UNTESTED = Notice(
     code="version_untested",
     field="supported",
-    message="OpenProject 19.7.501 is newer than the tested versions (15–18); "
-    "most tools should work, but this version hasn't been tested yet.",
+    message="OpenProject 19.7.501 is newer than the supported versions (15–18): "
+    "it isn't supported until a release of op-mcp is tested on it, though most "
+    "tools should work.",
 )
 
 SAMPLES: list[ResultModel] = [

@@ -20,7 +20,11 @@ plan. The plan is the GitHub issues and milestones (CONTRIBUTING.md,
 
   A record isn't rewritten after it is accepted; a new record supersedes it.
   Then only the old record's Status line, its Revisit line and its index row
-  change.
+  change. A new record may instead amend part of an accepted one, as ADR 0003
+  and ADR 0004 amend ADR 0002. The accepted record's text still isn't
+  rewritten: only its Status line gains a pointer, "Amended by ADR NNNN (the
+  parts amended)", after its status and date, and the note under the index
+  says which records amend which.
 - **Revisit:** every record names the month it is checked again, and the
   event that would reopen it earlier. An accepted record links its revisit
   issue; the six-monthly dependency review (#263) goes through those that are
@@ -35,3 +39,8 @@ plan. The plan is the GitHub issues and milestones (CONTRIBUTING.md,
 | [0001](0001-platform-baseline.md) | The platform baseline for op-mcp 2.x | Accepted |
 | [0002](0002-output-contract.md) | Output contract | Accepted |
 | [0003](0003-output-schema-corrections.md) | Output-schema corrections | Accepted |
+| [0004](0004-render-only-hidden-fields.md) | Render-only hidden fields | Accepted |
+
+Amendments: [ADR 0002](0002-output-contract.md) is amended by
+[ADR 0003](0003-output-schema-corrections.md) (D2) and
+[ADR 0004](0004-render-only-hidden-fields.md) (parts 1, 2 and 5).

@@ -217,7 +217,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 | Where | What |
 |---|---|
 | `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls the services, the client and the mappers, and returns a result model; the registration helper renders it. A tool that fails raises a `ToolError` (see [Compatibility rules](#compatibility-rules-for-api-work)); it never returns an error as text. Tools not yet moved to result models (#277) return their Markdown as `str`. |
-| `openproject_mcp/results/` | The result models, the output contract ([ADR 0002](docs/adr/0002-output-contract.md)): models only, importing nothing else from op-mcp, so a diff here changes an output schema. `ResultModel` is the base; `Ref`, `Page` and `Notice` are shared by every tool. |
+| `openproject_mcp/results/` | The result models, the output contract ([ADR 0002](docs/adr/0002-output-contract.md)): models only, importing nothing else from op-mcp, so a diff here changes an output schema, unless it touches only hidden fields. `ResultModel` is the base; `Ref`, `Page` and `Notice` are shared by every tool. A hidden field (`Field(exclude=True)`) is out of the schema and `structuredContent`, and only the renderer reads it: [ADR 0004](docs/adr/0004-render-only-hidden-fields.md) allows presentation flags, values OpenProject sent in the form the text prints them, and values the call gave that the text echoes, when the payload carries the same fact (G1-G6 there). Hidden values other than flags are added only by #277's area migrations. |
 | `openproject_mcp/mapping/` | Pure functions from the gateways' typed responses (`api/types.py`) to result models; they import only `results`, `api.types` and `compat`. |
 | `openproject_mcp/presentation/` | The Markdown text: one renderer per result model, registered with `@render.register`, and the shared pieces (the paging footer, the notices, `yes_no`). Imports only `results`. |
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
@@ -641,6 +641,11 @@ When in doubt, ask in the issue.
 5. **An accepted record isn't rewritten.** To change a decision, write a new
    record that supersedes it. In the old record, only the Status line (to
    *Superseded by ADR NNNN*), the Revisit line and its index row change.
+   A new record may instead amend part of an accepted one, as ADR 0003 and
+   ADR 0004 amend ADR 0002: the accepted record's text stays as it is, its
+   Status line gains "Amended by ADR NNNN" with the parts amended, and a note
+   under the index in [docs/adr/README.md](docs/adr/README.md) says which
+   records amend which.
 
 The six-monthly dependency review (#263) covers every runtime dependency and
 upper cap, whether or not a record covers it, and goes through the revisit

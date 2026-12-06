@@ -9,7 +9,8 @@ from openproject_mcp.results import ResultModel
 def render(result: ResultModel) -> str:
     """The Markdown text of ``result``, the text block a tool returns next to
     the model's JSON dump. A pure function of the model: the text holds no
-    fact the model lacks (ADR 0002, part 1).
+    fact the model's published fields lack, except as ADR 0004 allows
+    (ADR 0002, part 1).
 
     Each result model a tool returns has one renderer, registered with
     ``@render.register`` in the presentation module of its area.

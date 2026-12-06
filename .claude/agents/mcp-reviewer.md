@@ -165,8 +165,9 @@ breaking change). Read the sections that apply to the change.
    - The model follows the conventions table (ADR 0002, part 5), which is
      the schema review checklist: snake_case names that match the
      parameters (a link is a `Ref` named after the parameter without `_id`);
-     no HAL (`_links`, `_embedded`, hrefs, camelCase); `id: int`; absence is
-     `null`, declared nullable from the start, lists `[]`, non-null only
+     no HAL in published fields (`_links`, `_embedded`, hrefs, camelCase);
+     `id: int`; absence is `null`, declared nullable from the start, lists
+     `[]`, non-null only
      where OpenProject 15–18 guarantee it; vocabularies are `str` with the
      known values in the description, never `enum` (`Literal` only for sets
      that can't grow); `date`, `datetime` named `*_at`, `float` hours named
@@ -178,10 +179,23 @@ breaking change). Read the sections that apply to the change.
    - None of the constructs banned in `results/`: `alias`,
      `serialization_alias`, `serialize_by_alias`, `model_construct`, field
      or model serializers, `PlainSerializer`, `extra="forbid"`.
+   - Hidden fields (`Field(exclude=True)`) only of the kinds ADR 0004 allows
+     (`docs/adr/0004-render-only-hidden-fields.md`, D1): presentation flags;
+     values OpenProject sent, in the form the text prints them (href, link
+     title, raw text such as `createdAt`); values the call gave that the text
+     echoes. Flag one whose fact the payload doesn't carry in its own form
+     (the known exception is a program's or portfolio's kind in an href). Each
+     is never in a schema or `structuredContent` (G1, G2), is read only in
+     `presentation/` (G3), is filled by the mapper and has no default (G4: no
+     tool builds a result model with hidden values itself), is typed as
+     loosely as OpenProject may send it (G5), and has a description ending
+     "Not sent." (G6). No `PrivateAttr` or `exclude_if`. Sent or given values
+     are added only by an area's #277 migration; after #277's closing pull
+     request they may only go, and a new tool uses only the payload and flags.
    - The renderer is a pure function of the model: the text holds no fact
-     the model lacks. A tool moved to a model keeps its Markdown
-     byte-identical (its existing text assertions pass unchanged); wording
-     changes come in their own change.
+     the published fields lack, except as ADR 0004 allows. A tool moved to a
+     model keeps its Markdown byte-identical (its existing text assertions
+     pass unchanged); wording changes come in their own change.
    - Answers say what OpenProject did on its own (ENGINEERING.md, practice
      7), in the model (`notices`, typed side effects), not only in the text.
    - A mapper that fails to build a model from an unexpected OpenProject
@@ -266,7 +280,7 @@ breaking change). Read the sections that apply to the change.
       In particular, flag any added or changed upper bound in
       `pyproject.toml` that names no review issue.
     - Flag a change that contradicts an accepted ADR's decisions without a
-      record that supersedes it.
+      record that supersedes or amends it.
 
 ## Review process
 

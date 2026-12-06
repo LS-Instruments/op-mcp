@@ -143,7 +143,10 @@ async def test_list_custom_field_options_are_named_by_their_value(
 
 
 async def test_linked_options_are_named_by_their_title(tool_text):
-    # A schema outside a form links the options without embedding them.
+    # Defensive: OpenProject 15-18 never link options without embedding them
+    # (a form embeds them and, when the field is writable, links them too; a
+    # schema outside a form has neither), but a bare link list is still named
+    # by each link's title.
     form = copy.deepcopy(_recorded("17", "work_package_form"))
     form["_embedded"]["schema"]["customField7"] = {
         "type": "CustomOption",
@@ -163,8 +166,10 @@ async def test_linked_options_are_named_by_their_title(tool_text):
 async def test_hierarchy_items_are_named_by_their_label(tool_text, major):
     form = copy.deepcopy(_recorded(major, "work_package_form"))
     # inject_hierarchy_schema (and weighted item lists from 16): an allowed
-    # link to the custom field's items, which carry a label, null for an item
-    # without one; such an item has no name.
+    # link to the custom field's items. Without a parent or depth the list
+    # starts with the hierarchy root, which has no label and a null depth
+    # (-1 rendered as null), so it has no name; every other item has a label,
+    # and top-level items have depth 0.
     form["_embedded"]["schema"]["customField9"] = {
         "type": "CustomField::Hierarchy::Item",
         "name": "Component",
@@ -174,7 +179,7 @@ async def test_hierarchy_items_are_named_by_their_label(tool_text, major):
     items = _collection(
         [
             {"_type": "HierarchyItem", "id": item_id, "label": label, "depth": depth}
-            for item_id, label, depth in ((20, None, 0), (21, "Optics", 1))
+            for item_id, label, depth in ((20, None, None), (21, "Optics", 0))
         ]
     )
     client = _Client(major, form, {"/api/v3/custom_fields/9/items": items})
@@ -187,8 +192,10 @@ async def test_hierarchy_items_are_named_by_their_label(tool_text, major):
 @pytest.mark.parametrize("major", MAJORS)
 async def test_budgets_are_named_by_their_subject(tool_text, major):
     form = copy.deepcopy(_recorded(major, "work_package_form"))
-    # The budgets module's schema_with_allowed_collection :budget, embedding
-    # BudgetRepresenter (id, subject).
+    # The work package schema's schema_with_allowed_collection :budget
+    # (lib/api/v3/work_packages/schema/work_package_schema_representer.rb),
+    # embedding the budgets module's BudgetRepresenter (id, subject) and, as
+    # the field is writable, linking each budget titled by its subject.
     form["_embedded"]["schema"]["budget"] = {
         "type": "Budget",
         "name": "Budget",
@@ -204,6 +211,9 @@ async def test_budgets_are_named_by_their_subject(tool_text, major):
                     },
                 }
             ]
+        },
+        "_links": {
+            "allowedValues": [{"href": "/api/v3/budgets/3", "title": "Materials"}]
         },
     }
 

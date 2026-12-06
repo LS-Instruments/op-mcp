@@ -11,6 +11,8 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from openproject_mcp.arguments import InvalidArgument
+
 FetchPage = Callable[[int, int], Awaitable[Mapping[str, Any]]]
 
 
@@ -33,12 +35,13 @@ async def fetch_window(
         page_size, the window spans two pages).
 
     Raises:
-        ValueError: if offset < 0 or page_size < 1
+        InvalidArgument: if offset < 0 or page_size < 1 (the caller's
+            values, passed on by the tool: "Invalid input")
     """
     if offset < 0:
-        raise ValueError("offset must be >= 0")
+        raise InvalidArgument("offset must be >= 0")
     if page_size < 1:
-        raise ValueError("page_size must be >= 1")
+        raise InvalidArgument("page_size must be >= 1")
     page_index, skip = divmod(offset, page_size)
     first = dict(await fetch_page(page_index + 1, page_size))
     embedded = dict(first.get("_embedded") or {})
@@ -98,11 +101,14 @@ async def fetch_matching_window(
         scan_page_size: Items requested per server page (the server may
             return fewer, at most its maximum page size)
         max_scanned: Safety cap on the items read
+
+    Raises:
+        InvalidArgument: as fetch_window
     """
     if offset < 0:
-        raise ValueError("offset must be >= 0")
+        raise InvalidArgument("offset must be >= 0")
     if page_size < 1:
-        raise ValueError("page_size must be >= 1")
+        raise InvalidArgument("page_size must be >= 1")
     matching: list[Any] = []
     seen: set[Any] = set()
     scanned = 0

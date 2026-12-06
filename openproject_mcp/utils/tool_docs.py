@@ -245,6 +245,9 @@ def render(tools: dict[str, Any] | None = None) -> str:
         "`Invalid input:`, `Not found:`, "
         "`Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, "
         "`OpenProject server error:`, `OpenProject error:` or `Internal error:`. "
+        "`Invalid input` means the request itself is wrong, so changing the call "
+        "can fix it; `Internal error` is a fault of op-mcp, or a response from "
+        "OpenProject that it can't handle. "
         "Tools marked *experimental* may change or go away in a minor release.",
         "",
         "- [Server instructions](#server-instructions)",

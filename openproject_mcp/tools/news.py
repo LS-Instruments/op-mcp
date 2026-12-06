@@ -1,5 +1,6 @@
 """News management tools for OpenProject."""
 
+from collections.abc import Mapping
 from typing import Annotated, cast
 
 from pydantic import Field
@@ -123,24 +124,26 @@ async def create_news(
         # Create news
         news = await client.create_news(data)
 
-        try:
-            return news_mapping.created_news(news, summary_given=summary)
-        except Exception as e:
-            # OpenProject created it: say so, so that a retry doesn't
-            # publish it twice.
-            news_id = news.get("id")
-            if isinstance(news_id, int):
-                raise after_write(
-                    e, f"created news entry #{news_id}", "Check it with get_news"
-                ) from e
-            raise after_write(
-                e,
-                f"created a news entry in project #{project_id}",
-                f"Look for it with list_news (project_id={project_id})",
-            ) from e
-
     except Exception as e:
         raise tool_error(e, f"Failed to create news: {str(e)}") from e
+
+    # Outside the try above: the OpError raised here keeps the mapping error
+    # as its cause, rather than becoming its own.
+    try:
+        return news_mapping.created_news(news, summary_given=summary)
+    except Exception as e:
+        # OpenProject created it: say so, so that a retry doesn't publish it
+        # twice. The answer may not even be a JSON object.
+        news_id = news.get("id") if isinstance(news, Mapping) else None
+        if isinstance(news_id, int):
+            raise after_write(
+                e, f"created news entry #{news_id}", "Check it with get_news"
+            ) from e
+        raise after_write(
+            e,
+            f"created a news entry in project #{project_id}",
+            f"Look for it with list_news (project_id={project_id})",
+        ) from e
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -201,15 +204,15 @@ async def update_news(
         # Update news
         news = await client.update_news(news_id, data)
 
-        try:
-            return news_mapping.updated_news(news, summary_changed=summary is not None)
-        except Exception as e:
-            raise after_write(
-                e, f"updated news entry #{news_id}", "Check it with get_news"
-            ) from e
-
     except Exception as e:
         raise tool_error(e, f"Failed to update news: {str(e)}") from e
+
+    try:
+        return news_mapping.updated_news(news, summary_changed=summary is not None)
+    except Exception as e:
+        raise after_write(
+            e, f"updated news entry #{news_id}", "Check it with get_news"
+        ) from e
 
 
 @AREA.tool(annotations=DESTRUCTIVE)

@@ -35,6 +35,7 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
+from openproject_mcp.tool_errors import OpError
 from openproject_mcp.tools import news as news_module
 from openproject_mcp.utils import paging
 from openproject_mcp.utils.formatting import format_news_detail, format_news_list
@@ -787,6 +788,26 @@ class _Answering(_FakeClient):
             id="create-without-id",
         ),
         pytest.param(
+            "create_news",
+            _VALID_CREATE,
+            None,
+            "OpenProject created a news entry in project #1, but op-mcp "
+            "couldn't read its answer (AttributeError: 'NoneType' object has no "
+            "attribute 'get'). Look for it with list_news (project_id=1) before "
+            "retrying.",
+            id="create-null",
+        ),
+        pytest.param(
+            "create_news",
+            _VALID_CREATE,
+            [],
+            "OpenProject created a news entry in project #1, but op-mcp "
+            "couldn't read its answer (AttributeError: 'list' object has no "
+            "attribute 'get'). Look for it with list_news (project_id=1) before "
+            "retrying.",
+            id="create-list",
+        ),
+        pytest.param(
             "update_news",
             {"news_id": 5, "title": "t"},
             {"id": 5},
@@ -819,6 +840,30 @@ async def test_an_answer_that_cant_be_read_says_the_write_happened(
     assert result.structured_content is None
     assert result.content[0].text == f"Internal error: {message}"
     assert [call[0] for call in client.calls] == [name]
+
+
+@pytest.mark.parametrize(
+    "name, arguments, answer, cause",
+    [
+        pytest.param(
+            "create_news", _VALID_CREATE, {"id": 12, "title": None}, ValidationError
+        ),
+        pytest.param("create_news", _VALID_CREATE, {"title": "No ID"}, KeyError),
+        pytest.param("update_news", {"news_id": 5, "title": "t"}, {"id": 5}, KeyError),
+    ],
+)
+async def test_an_answer_that_cant_be_read_keeps_the_mapping_error_as_cause(
+    monkeypatch, name, arguments, answer, cause
+):
+    """The traceback shows where the answer failed to map: the OpError's
+    cause is the mapping error, not the OpError itself."""
+    monkeypatch.setattr(news_module, "get_client", lambda: _Answering(answer))
+
+    with pytest.raises(OpError) as raised:
+        await getattr(news_module, name)(**arguments)
+
+    assert raised.value.__cause__ is not raised.value
+    assert isinstance(raised.value.__cause__, cause)
 
 
 @pytest.mark.parametrize(

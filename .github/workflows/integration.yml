@@ -82,6 +82,10 @@ jobs:
           # Keep the container so the next step can show its logs; the runner
           # is discarded after the job anyway.
           OPENPROJECT_DOCKER_KEEP: "1"
+          # The kept container is this job's alone: tests may switch an
+          # instance-wide setting (and restore it), e.g. project-based work
+          # package IDs (#283).
+          OPENPROJECT_TEST_INSTANCE_SETTINGS: "1"
         run: uv run pytest -m integration -v -rxXs
 
       - name: Container logs on failure

@@ -157,16 +157,23 @@ async def _time(client: Any, ids: Sequence[int], found: Subtree) -> None:
         found.unread_entries += max(int(result.get("total") or 0) - len(entries), 0)
 
 
-async def collect(client: Any, work_package_id: int) -> Subtree:
+async def collect(
+    client: Any, work_package_id: int, work_package: Mapping[str, Any] | None = None
+) -> Subtree:
     """Read the work package, its descendants, their relations and logged time.
+
+    ``work_package`` is the work package when the caller has just read it
+    (e.g. to resolve a project-based ID, #283): it isn't read again.
 
     Never raises: a failed read is kept in ``Subtree.error``, and the delete
     goes ahead as before.
     """
     found = Subtree(work_package_id)
     try:
-        found.work_packages[work_package_id] = await client.get_work_package(
-            work_package_id
+        found.work_packages[work_package_id] = (
+            dict(work_package)
+            if work_package is not None
+            else await client.get_work_package(work_package_id)
         )
         await _descendants(client, work_package_id, found)
         found.relations = await rescheduling.relations_of(client, sorted(found.ids))

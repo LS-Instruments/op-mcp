@@ -31,6 +31,33 @@ def id_of_href(href: str | None) -> int | None:
         return None
 
 
+# The kind of principal (a membership's member, for example) each resource
+# segment names: OpenProject links a principal as .../api/v3/<segment>/<id>,
+# the segment being the plural of its PrincipalType (checked on 15-18).
+_PRINCIPAL_KINDS = {
+    "users": "user",
+    "groups": "group",
+    "placeholder_users": "placeholder_user",
+}
+
+
+def principal_kind_of_href(href: str | None) -> str:
+    """What the principal an href points to is: "user", "group" or
+    "placeholder_user", from the path segment before the ID
+    ("/api/v3/groups/7" -> "group").
+
+    Only that segment counts, so an instance served under a path such as
+    "/groups/op/" changes nothing. The href is read as ``id_of_href`` reads
+    it, ignoring only a trailing "/". Anything else (no href, the undisclosed
+    URN, an unknown segment) is "user", as the member list showed before;
+    OpenProject itself never sends those for a principal link (it links even
+    a missing principal under /users/).
+    """
+    segments = (href or "").rstrip("/").split("/")
+    segment = segments[-2] if len(segments) > 1 else ""
+    return _PRINCIPAL_KINDS.get(segment, "user")
+
+
 def ref_of_link(link: Mapping[str, Any] | None) -> Ref | None:
     """The resource a HAL link points to.
 

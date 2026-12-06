@@ -8,6 +8,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.mapping.base import _PRINCIPAL_KINDS
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import memberships
 
@@ -180,6 +181,35 @@ async def test_list_ids_tolerate_trailing_slash(tool_text):
     text = await tool_text("list_memberships", fake)
     assert "(Group ID: 9), membership ID: 7" in text
     assert "Project: CS Tasks (ID: 98)" in text
+
+
+@pytest.mark.parametrize(
+    "href, label",
+    [
+        ("/api/v3/users/5", "User ID: 5"),
+        ("/api/v3/groups/5", "Group ID: 5"),
+        ("/api/v3/placeholder_users/5", "Placeholder user ID: 5"),
+        # An instance served under a path that names another kind.
+        ("/groups/op/api/v3/users/5", "User ID: 5"),
+        ("https://host.example/placeholder_users/api/v3/users/5", "User ID: 5"),
+        ("/users/op/api/v3/groups/5", "Group ID: 5"),
+        # An unknown segment keeps the fallback.
+        ("/api/v3/principals/5", "User ID: 5"),
+    ],
+)
+async def test_list_member_kind_comes_from_the_segment_before_the_id(
+    tool_text, href, label
+):
+    member = {"id": 7, "_links": {"principal": {"href": href, "title": "Someone"}}}
+    fake = FakeClient(response=collection([member]))
+    text = await tool_text("list_memberships", fake)
+    assert f"- **Someone** ({label}), membership ID: 7\n" in text
+
+
+def test_every_principal_kind_has_a_label():
+    """The list's labels keep in step with the mapper's kinds, its "user"
+    fallback included: a kind without a label would fail the whole list."""
+    assert set(memberships._KIND_LABELS) == set(_PRINCIPAL_KINDS.values()) | {"user"}
 
 
 @pytest.mark.parametrize("response", [{}, collection([])])

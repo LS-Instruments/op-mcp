@@ -20,7 +20,7 @@ import openproject_mcp.server as server
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import news as news_mapping
-from openproject_mcp.mapping import timestamp_of
+from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
 from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
@@ -131,6 +131,18 @@ def test_project_list_shows_identifiers(version):
     text = format_project_list(elements, total=collection["total"])
     for project in elements:
         assert f"identifier: {project['identifier']}" in text
+
+
+# No recorded membership has a placeholder-user principal: "placeholder_users"
+# rests on OpenProject's source (path_helper.rb `show :placeholder_user`, the
+# same on 15-18) and on tests/test_mapping.py.
+@pytest.mark.parametrize(
+    "fixture, kind", [("membership", "user"), ("membership_group_created", "group")]
+)
+def test_membership_principal_kind(version, fixture, kind):
+    """The member's kind from a real membership's principal link (#353)."""
+    principal = load(version, fixture)["body"]["_links"]["principal"]
+    assert principal_kind_of_href(principal["href"]) == kind
 
 
 @pytest.mark.parametrize(

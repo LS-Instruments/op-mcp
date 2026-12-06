@@ -68,8 +68,9 @@ breaking change). Read the sections that apply to the change.
 - `openproject_mcp/params.py`: shared parameter types (`IdList`, `NameList`)
   and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`.
 - `openproject_mcp/compat.py`: version and endpoint detection for the
-  supported OpenProject majors; `compat.require(client, feature)` gates the
-  features in `FEATURES`.
+  supported OpenProject majors; `@AREA.tool(requires="<feature>")` gates a
+  tool on one of the features in `FEATURES` (`compat.require` and
+  `compat.explain_unavailable`, in registry.py).
 
 ## What to check
 
@@ -135,13 +136,14 @@ breaking change). Read the sections that apply to the change.
      duplicate them.
 
 4. **Version support**
-   - A feature newer than the oldest supported major calls
-     `await compat.require(client, "<feature>")` (listed in
-     `compat.FEATURES`) and handles the two ways it can be missing, as
-     `tools/sprints.py` does:
-     `except compat.FeatureUnavailable as e: raise tool_error(e, str(e)) from e`,
-     and for a 404 when the version is unknown,
-     `if explained := await compat.explain_unavailable(client, "<feature>", e): raise failure(UNAVAILABLE, explained) from e`.
+   - A tool that needs a feature newer than the oldest supported major
+     (listed in `compat.FEATURES`) says so with
+     `@AREA.tool(..., requires="<feature>")` and takes
+     `client: OpenProjectClient = CLIENT`, as `tools/sprints.py` does; it
+     doesn't call `compat.require` or `compat.explain_unavailable` itself.
+     The wrapper refuses the call on a server without the feature and
+     explains a 404 when the version is unknown, and docs/compatibility.md
+     reads `requires=` for the tool's minimum version.
    - Behaviour that differs between versions is handled in
      `openproject_mcp/compat.py` and covered by contract tests
      (`tests/contract/`) or integration tests on every supported version.

@@ -472,8 +472,9 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   server offers (its API spec, or try and fall back) over comparing version
   numbers: OpenProject only shows its version to admin API keys.
 - **Features newer than the oldest supported major** (sprints need 17.3) must
-  fail with a clear message on older servers (`compat.require`), not with a
-  raw 400 or 404.
+  fail with a clear message on older servers, not with a raw 400 or 404: the
+  tool names the feature with `@AREA.tool(requires="<feature>")`, which
+  checks the server (`compat.require`) before the tool runs.
 - **Verify on a real server before promising.** Some things that look possible
   aren't in the API; check them against the version matrix first.
 - **What op-mcp doesn't cover**, because the API doesn't offer it, is listed

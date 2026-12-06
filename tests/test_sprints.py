@@ -9,6 +9,7 @@ import json
 import pytest
 from fastmcp.exceptions import ToolError
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import sprints
 from openproject_mcp.tools.sprints import _format_sprint, _norm_status, _sprint_status
@@ -189,17 +190,14 @@ async def test_list_sprints_pagination_hint(tool_text):
         ({"page_size": 101}, "page_size must be between 1 and 100"),
     ],
 )
-async def test_list_sprints_rejects_bad_arguments(
-    tool_text, monkeypatch, kwargs, message
-):
+async def test_list_sprints_rejects_bad_arguments(tool_text, kwargs, message):
     """Over MCP the input schema rejects these before the tool runs; called
     directly, past the schema, the tool's own checks still do."""
     client = _Client()
     with pytest.raises(ToolError, match=r"^Invalid input: "):
         await tool_text("list_sprints", client, **kwargs)
-    monkeypatch.setattr(sprints, "get_client", lambda: client)
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await sprints.list_sprints(**kwargs)
+        await sprints.list_sprints(**kwargs, client=client)
     assert message in str(caught.value)
     assert client.sprint_queries == []
 
@@ -306,3 +304,30 @@ async def test_list_sprints_status_schema(mcp_session):
         assert "Planned" in result.content[0].text
         with pytest.raises(ToolError):
             await client.call_tool("list_sprints", {"status": "bogus"})
+
+
+class _ClientWithOneSprint(_Client):
+    async def get_sprint(self, sprint_id):
+        if sprint_id != 7:
+            raise OpenProjectAPIError(404, "The requested resource could not be found.")
+        return {
+            **_sprint(7, "Sprint 7", "Active"),
+            "createdAt": "2026-08-01T09:00:00Z",
+            "updatedAt": "2026-08-02T09:00:00Z",
+        }
+
+
+async def test_get_sprint(tool_text):
+    result = await tool_text("get_sprint", _ClientWithOneSprint(), sprint_id=7)
+    assert result.startswith("🏃 **Sprint Details**\n\n🟢 **Sprint 7** (ID: 7)\n")
+    assert "**Created**: 2026-08-01T09:00:00Z\n" in result
+    assert "**Updated**: 2026-08-02T09:00:00Z\n" in result
+
+
+async def test_get_sprint_not_found_names_the_sprint(tool_text):
+    """On a server new enough for sprints, a 404 is about the sprint."""
+    with pytest.raises(ToolError) as caught:
+        await tool_text("get_sprint", _ClientWithOneSprint(), sprint_id=9)
+    assert str(caught.value) == (
+        "Not found: Failed to get sprint #9: The requested resource could not be found."
+    )

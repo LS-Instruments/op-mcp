@@ -1726,8 +1726,14 @@ async def add_work_package_comment(
         Field(
             description="Post it as an internal comment, visible only to users "
             "allowed to see internal comments (default false: visible to "
-            "everyone who can see the work package). OpenProject may reject "
-            "it where internal comments are not enabled",
+            "everyone who can see the work package). The call fails, and "
+            "nothing is posted, where op-mcp can tell OpenProject is older "
+            "than 16.1, which would store it publicly (from its version or API "
+            "spec; if neither can be read, the comment is posted and the "
+            "answer says if it was stored publicly), and where OpenProject "
+            "refuses it (it needs its Enterprise plan, the permission to add "
+            "internal comments in the project and, from 17.1, internal "
+            "comments enabled in the project)",
         ),
     ] = False,
     client: OpenProjectClient = CLIENT,
@@ -1738,7 +1744,9 @@ async def add_work_package_comment(
     Args:
         work_package_id: ID of the work package to comment on
         comment: Comment text (markdown)
-        internal: Post it as an internal comment (default: False)
+        internal: Post it as an internal comment (default: False); fails
+            where OpenProject can't store one, or reports that it was posted
+            publicly
 
     Returns:
         Success message with the created comment details
@@ -1750,6 +1758,10 @@ async def add_work_package_comment(
             "comment": "## Progress\\n\\n- Migration done\\n- API integration started"
         }
     """
+    if internal:
+        # Before 16.1 OpenProject ignores "internal" and posts the comment
+        # for everyone to see (#349): refuse first where that is known.
+        await compat.require_internal_comments(client)
     wp_id = await work_package_refs.resolve(client, work_package_id)
     result = await client.add_work_package_comment(
         work_package_id=wp_id, comment=comment, internal=internal
@@ -1758,10 +1770,20 @@ async def add_work_package_comment(
     activity_id = result.get("id", "N/A")
     comment_data = result.get("comment", {})
     comment_raw = comment_data.get("raw", comment)
+    # What OpenProject stored, never the argument: an older server whose
+    # version and spec couldn't be read answers without "internal".
+    stored_internal = result.get("internal") is True
 
     text = format_success(f"Comment added to work package #{wp_id} successfully!\n\n")
+    if internal and not stored_internal:
+        text += (
+            "⚠️ The comment was posted publicly: OpenProject didn't store it "
+            "as internal (internal comments need OpenProject "
+            f"{'.'.join(map(str, compat.INTERNAL_COMMENTS))} or later), so "
+            "everyone who can see the work package can read it.\n\n"
+        )
     text += f"**Activity ID**: {activity_id}\n"
-    text += f"**Internal**: {'Yes' if internal else 'No'}\n"
+    text += f"**Internal**: {'Yes' if stored_internal else 'No'}\n"
     text += (
         f"**Comment**: {comment_raw[:200]}{'...' if len(comment_raw) > 200 else ''}\n"
     )

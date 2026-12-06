@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastmcp import Client
-from fastmcp.client.transports import StdioTransport
+from conftest import assert_era
+from mcp_servers import StdioServer, server_env, session
 
 import openproject_mcp.server as server
 from openproject_mcp import cli, settings
@@ -223,20 +223,11 @@ async def test_stdio_server_lists_its_tools_end_to_end(tmp_path, mode):
     """`python -m openproject_mcp` (what op-mcp runs) speaks MCP over stdio, in
     both protocol eras: the sessionless one a current client negotiates
     ("auto") and the initialize handshake older clients use ("legacy")."""
-    env = {
-        "PATH": os.environ.get("PATH", ""),
-        "PYTHONPATH": str(ROOT),
-        "OPENPROJECT_URL": "https://op.invalid",  # no request is made to list tools
-        "OPENPROJECT_API_KEY": "unused",
-        "LOG_LEVEL": "WARNING",
-    }
-    transport = StdioTransport(
-        command=sys.executable,
-        args=["-m", "openproject_mcp"],
-        env=env,
-        cwd=str(tmp_path),
-    )
-    async with Client(transport, mode=mode) as client:
+    # No request is made to OpenProject to list tools.
+    env = server_env("https://op.invalid", "unused")
+    stdio = StdioServer(env, tmp_path)
+    async with session(stdio, stdio.transport(), mode) as client:
+        assert_era(client, mode)
         tools = {t.name for t in await client.list_tools()}
         info = client.server_info
     assert info is not None

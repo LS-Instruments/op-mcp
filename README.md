@@ -263,7 +263,7 @@ The server also sends every MCP client short **instructions** on how OpenProject
 
 From 1.1.0 on, op-mcp comes with a Claude skill, **[openproject-project-management](https://github.com/LS-Instruments/op-mcp/tree/main/plugins/op-mcp/skills/openproject-project-management)**: a working method for managing projects through these tools. It proposes changes before writing them and verifies them after, creates work in the order that keeps dates right, re-runs a plan without duplicates, lists everything a delete takes with it before asking, and builds status reports. Each release of the skill matches the tools of the same op-mcp release.
 
-**Claude Code: the plugin** installs the skill and the MCP server together. It needs [uv](https://docs.astral.sh/uv/) on your `PATH`, because it runs the server with `uvx`, at the op-mcp version of the plugin.
+**Claude Code: the plugin** installs the skill and the MCP server together. It needs [uv](https://docs.astral.sh/uv/) on your `PATH`, because it runs the server with `uvx`, at the op-mcp version of the plugin and with the dependency versions that release was built and tested with: the same versions as in the Docker image.
 
 ```bash
 claude plugin marketplace add LS-Instruments/op-mcp@release
@@ -411,6 +411,7 @@ LOG_LEVEL=DEBUG
 - **`error: unrecognized subcommand 'op-mcp==…'`**: the client's `command` points to `uv` (`uv.exe`) instead of `uvx` (`uvx.exe`). Use `uvx`, or keep `uv` and put `"tool", "run"` before the other arguments.
 - **`Failed to build cryptography` on an Intel Mac** (asking for Rust or `cargo`): cryptography publishes no ready-made package for Intel Macs, so uv tries to compile it. Intel Macs aren't supported ([#230](https://github.com/LS-Instruments/op-mcp/issues/230)); install a Rust toolchain if you want to try anyway, or run op-mcp from the Docker image.
 - **`Failed to build lupa` (or another package), often with a `UnicodeDecodeError`**: uv picked a Python newer than the supported one (3.14), found no ready-made package for it, and tried to compile one. Add `--python 3.14` before `op-mcp==…`, as in the examples above, and restart the client. Further information: [#207](https://github.com/LS-Instruments/op-mcp/issues/207).
+- **The Claude Code plugin's server doesn't start, and uv says "No solution found" or can't find a version of a dependency**: the plugin pins every dependency at the version its release was tested with, and PyPI no longer serves that version. Update the plugin (see [Claude plugin and skill](#claude-plugin-and-skill)); if the newest release is still affected, [open an issue](https://github.com/LS-Instruments/op-mcp/issues). Until it is fixed, `uvx --python 3.14 op-mcp==…` as in [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) resolves the dependencies afresh.
 - **The client only says "Server disconnected"**: its log shows the server's own error. Claude Desktop: Settings → Developer → Open Logs Folder, file `mcp-server-openproject.log`. Or run the same command and arguments in a terminal.
 
 ### Common Issues

@@ -29,7 +29,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -38,6 +38,9 @@ LABEL = "op-mcp-test=1"
 # supervisord restarts crashing processes; more exits than this means a crash loop.
 MAX_PROCESS_EXITS = 5
 PROGRESS_EVERY = 30  # seconds
+# Deleting a project finishes in a background job: how long to wait for it.
+DELETE_TIMEOUT = 60.0  # seconds
+DELETE_POLL = 0.25  # seconds
 
 
 def _stderr_progress(message: str) -> None:
@@ -243,11 +246,78 @@ class OpenProjectInstance:
                 f"{result.stdout[-300:]} {result.stderr[-300:]}"
             )
 
+    def wait_until_deleted(
+        self, project_id: int, timeout: float = DELETE_TIMEOUT
+    ) -> None:
+        """Wait until a project whose deletion was requested is gone (#334).
+
+        ``DELETE /projects/{id}`` archives the project and its subprojects,
+        then leaves the deletion to a background job. Delete projects one at
+        a time and wait for each: a deletion that overlaps a running one can
+        damage projects nobody deleted. That is an OpenProject defect (code
+        identical in 17.9.8, 17.9.10 and 18.0.1; opf/openproject):
+
+        - ``Projects::ArchiveService#persist``
+          (app/services/projects/archive_service.rb) archives
+          ``active_subprojects``, a nested-set range taken from the
+          ``lft``/``rgt`` the request loaded when it started. A running
+          ``DeleteProjectJob`` shifts the nested set meanwhile, so the range
+          can take in the project that follows: in a fresh container, the
+          session's scratch project, whose name sorts right after the
+          workspaces test's ``mcp-portfolio-*``. An archived project refuses
+          every permission, to admins too: each later write in it fails with
+          403 ``MissingPermission``.
+        - Two ``DeleteProjectJob`` runs at once can deadlock on the nested
+          set. The job (app/workers/projects/delete_project_job.rb) logs the
+          error and gives up, leaving the project archived and the nested
+          set wrong.
+
+        This orders the deletions of one test session only. Sessions that
+        share a kept container (``OPENPROJECT_DOCKER_KEEP=1``) can still
+        overlap each other's: there, a 403 ``MissingPermission`` in a
+        session's scratch project can come from another session's cleanup.
+        """
+        deadline = time.monotonic() + timeout
+        while True:
+            status, _ = self.call("GET", f"/projects/{project_id}")
+            if status == 404:
+                return
+            if time.monotonic() >= deadline:
+                raise OpenProjectHarnessError(
+                    f"project {project_id} still exists {timeout:.0f}s after "
+                    f"its deletion (last GET: HTTP {status})"
+                )
+            time.sleep(DELETE_POLL)
+
+    def delete_project(self, project_id: int, timeout: float = DELETE_TIMEOUT) -> None:
+        """Delete a project and wait until it is gone (see wait_until_deleted)."""
+        self.request("DELETE", f"/projects/{project_id}")
+        self.wait_until_deleted(project_id, timeout)
+
+    def delete_projects(
+        self, project_ids: Iterable[int], timeout: float = DELETE_TIMEOUT
+    ) -> None:
+        """Delete projects in this order, one at a time (see wait_until_deleted).
+
+        A failed deletion doesn't stop the others, which would otherwise stay
+        behind in the instance; once each was tried, the failures are raised
+        together.
+        """
+        failures: list[OpenProjectHarnessError] = []
+        for project_id in project_ids:
+            try:
+                self.delete_project(project_id, timeout)
+            except OpenProjectHarnessError as exc:
+                failures.append(exc)
+        if failures:
+            raise OpenProjectHarnessError(
+                "; ".join(str(exc) for exc in failures)
+            ) from failures[0]
+
     def cleanup(self) -> None:
-        """Delete the projects this harness created (deletion runs as a background job)."""
-        for project_id in reversed(self._created_projects):
-            with contextlib.suppress(OpenProjectHarnessError):
-                self.request("DELETE", f"/projects/{project_id}")
+        """Delete the projects this harness created, one at a time."""
+        with contextlib.suppress(OpenProjectHarnessError):
+            self.delete_projects(list(reversed(self._created_projects)))
         self._created_projects.clear()
 
 

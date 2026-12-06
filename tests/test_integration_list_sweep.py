@@ -24,14 +24,12 @@ Runs only against a disposable container (CI: OpenProject 15-18):
 
 import asyncio
 import contextlib
-import json
 import re
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from urllib.parse import quote
 
 import pytest
 
@@ -104,6 +102,7 @@ class Dataset:
     high_priority: int = 0
     assignee: int = 0
     author: int = 0
+    non_author: int = 0  # a member who created none of the dataset
     version: int = 0
     memberships: list[int] = field(default_factory=list)
     users: list[int] = field(default_factory=list)
@@ -132,26 +131,13 @@ class Dataset:
 #   soon    due in 5 days, another type, the version, 80 % done
 #   later   due in 60 days, lowest priority
 #   done    closed, due 10 days ago
-#   byuser  created by another user (the author_id case)
+#   byuser  created by another user (the author_id case); everything else
+#           is created by the API user, the seeded admin (#249)
 #   old     created and last updated OLD_DAYS days ago (the created/updated
 #           cases: everything else was made just now)
 _DATASETS: dict[int, Dataset] = {}
 
 OLD_DAYS = 10
-
-
-async def _admin_user_id() -> int:
-    """A real user to assign: the API user, or the seeded 'admin' when the
-    container's token belongs to OpenProject's System user (no login)."""
-    client = get_client()
-    me = await client._request("GET", "/users/me")
-    if me.get("login"):
-        return int(me["id"])
-    login = json.dumps([{"login": {"operator": "=", "values": ["admin"]}}])
-    users = await client._request("GET", f"/users?filters={quote(login)}")
-    elements = (users.get("_embedded") or {}).get("elements") or []
-    assert elements, "the API user is not a real user and there is no 'admin' user"
-    return int(elements[0]["id"])
 
 
 async def _set(wp_id: int, **attributes: Any) -> dict[str, Any]:
@@ -189,8 +175,10 @@ async def _build(op_tool: Any, ds: Dataset, type_id: int, instance: Any) -> None
     assert others, f"the project has no second non-milestone type: {types}"
     ds.other_type = others[0]
 
-    # The assignee must be a project member with an assignable role.
-    ds.assignee = await _admin_user_id()
+    # The assignee, the API user, must be a project member with an
+    # assignable role: OpenProject makes no admin a member of the projects
+    # it creates.
+    ds.assignee = int((await client._request("GET", "/users/me"))["id"])
     roles = (await client._request("GET", "/roles"))["_embedded"]["elements"]
     role = next((r["id"] for r in roles if r.get("name") == "Member"), None)
     assert role, f"no 'Member' role: {[r.get('name') for r in roles]}"
@@ -200,16 +188,19 @@ async def _build(op_tool: Any, ds: Dataset, type_id: int, instance: Any) -> None
         )
         ds.memberships.append(membership["id"])
 
-    # The author_id case needs work by another, real user: the container's
-    # token belongs to OpenProject's System user, which the author filter
-    # doesn't accept as a value ("Author filter has invalid values").
+    # The author_id case needs work by another user than the API user, who
+    # creates the rest; its none-match case needs a member who created none.
+    # The author filter accepts project members only ("Author filter has
+    # invalid values").
     user = await asyncio.to_thread(instance.create_user_with_token)
-    ds.users.append(user["id"])
-    ds.author = user["id"]
-    membership = await client.create_membership(
-        {"project_id": pid, "user_id": user["id"], "role_ids": [role]}
-    )
-    ds.memberships.append(membership["id"])
+    bystander = await asyncio.to_thread(instance.create_user_with_token)
+    for member in (user, bystander):
+        ds.users.append(member["id"])
+        membership = await client.create_membership(
+            {"project_id": pid, "user_id": member["id"], "role_ids": [role]}
+        )
+        ds.memberships.append(membership["id"])
+    ds.author, ds.non_author = user["id"], bystander["id"]
 
     version = await client.create_version(pid, {"name": f"{ds.marker} v"})
     ds.version = version["id"]
@@ -264,7 +255,7 @@ async def _build(op_tool: Any, ds: Dataset, type_id: int, instance: Any) -> None
     # The fields the cases rely on, as stored.
     state = await ds.state()
     assert _link(state["byuser"], "author") == ds.author
-    assert _link(state["top"], "author") != ds.author
+    assert _link(state["top"], "author") == ds.assignee  # the API user
     assert _link(state["done"], "status") == ds.closed_status
     assert _link(state["late"], "assignee") == ds.assignee
     assert _version(state["soon"]) == ds.version
@@ -436,8 +427,7 @@ CASES: dict[str, Case] = {
 NONE_MATCH: dict[str, Callable[[Dataset], dict[str, Any] | None]] = {
     "created_after": lambda ds: {"created_after": "2999-01-01"},
     "updated_after": lambda ds: {"updated_after": "2999-01-01"},
-    # The assignee created none of the dataset.
-    "author_id": lambda ds: {"author_id": ds.assignee},
+    "author_id": lambda ds: {"author_id": ds.non_author},
 }
 
 

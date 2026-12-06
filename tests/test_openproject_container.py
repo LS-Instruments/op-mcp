@@ -255,3 +255,40 @@ def test_delete_api_tokens(monkeypatch):
     _fake_logs(monkeypatch, "boom\n")
     with pytest.raises(oc.OpenProjectHarnessError, match="could not delete"):
         instance.delete_api_tokens(5)
+
+
+def _fake_rails(monkeypatch, stdout):
+    calls = []
+
+    def fake_docker(*args, check=True, timeout=600):
+        calls.append(args)
+        return subprocess.CompletedProcess(["docker", *args], 0, stdout, "")
+
+    monkeypatch.setattr(oc, "_docker", fake_docker)
+    return calls
+
+
+def test_the_harness_token_is_the_seeded_admins(monkeypatch):
+    # Not OpenProject's System user, the first admin by ID (#249).
+    calls = _fake_rails(monkeypatch, "TOKEN=opapi-abc\n")
+    assert oc.mint_api_token("c") == "opapi-abc"
+    (args,) = calls
+    assert args[:3] == ("exec", "-u", "app") and "c" in args
+    assert 'User.find_by!(login: "admin")' in args[-1]
+    assert "Token::API.create!(user: user)" in args[-1]
+
+
+def test_a_token_for_another_login_or_the_system_user(monkeypatch):
+    calls = _fake_rails(monkeypatch, "TOKEN=t\n")
+    oc.mint_api_token("c", "mcp-user-1")
+    oc.mint_system_token("c")
+    assert 'User.find_by!(login: "mcp-user-1")' in calls[0][-1]
+    assert "user = User.system;" in calls[1][-1]
+
+
+def test_minting_fails_loudly_without_a_token(monkeypatch):
+    _fake_rails(monkeypatch, "nothing\n")
+    with pytest.raises(oc.OpenProjectHarnessError, match="for 'admin'"):
+        oc.mint_api_token("c")
+    with pytest.raises(oc.OpenProjectHarnessError, match="for the System user"):
+        oc.mint_system_token("c")

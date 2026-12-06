@@ -500,13 +500,32 @@ def rails_runner(
     )
 
 
-def mint_api_token(name: str, login: str | None = None) -> str:
-    """Create an API token inside the container, for ``login`` or else the seeded admin."""
-    find = (
-        f"User.find_by!(login: {json.dumps(login)})"
-        if login
-        else ("User.where(admin: true).order(:id).first")
-    )
+# The administrator OpenProject seeds on first boot (AdminUserSeeder, the same
+# on 15-18): login "admin", active, and with the password-reset flag the
+# harness turns off (OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET=false).
+# The harness's API token is this person's, as a real deployment's key is a
+# person's: not OpenProject's built-in System user (#249), which is an admin
+# too but can't be a project member, an assignee or an author filter value.
+ADMIN_LOGIN = "admin"
+
+
+def mint_api_token(name: str, login: str = ADMIN_LOGIN) -> str:
+    """Create an API token inside the container for the user ``login`` (by
+    default the seeded administrator).
+
+    OpenProject 15-18 keep any number of API tokens per user, so on a kept
+    container this adds a token and leaves the other sessions' tokens alone.
+    """
+    return _mint(name, f"User.find_by!(login: {json.dumps(login)})", repr(login))
+
+
+def mint_system_token(name: str) -> str:
+    """Create an API token inside the container for OpenProject's built-in
+    System user (login empty), for tests of what a System-user key gets (#236)."""
+    return _mint(name, "User.system", "the System user")
+
+
+def _mint(name: str, find: str, who: str) -> str:
     ruby = (
         f"user = {find}; "
         "token = Token::API.create!(user: user); "
@@ -516,7 +535,8 @@ def mint_api_token(name: str, login: str | None = None) -> str:
     match = re.search(r"TOKEN=(\S+)", result.stdout)
     if not match:
         raise OpenProjectHarnessError(
-            f"could not mint an API token: {result.stdout[-300:]} {result.stderr[-300:]}"
+            f"could not mint an API token for {who}: "
+            f"{result.stdout[-300:]} {result.stderr[-300:]}"
         )
     return match.group(1)
 

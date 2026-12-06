@@ -327,8 +327,9 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 `claude plugin validate --strict` on them. The example overlay in
 `docs/examples/skills/` (an organisation's conventions on top of the skill,
 [docs/skill-overlays.md](docs/skill-overlays.md)) gets the same tool-name and
-frontmatter checks; it stays out of the plugin, which would install it for
-every user.
+frontmatter checks, and checks that it defers to the general skill by its
+current name and names only example hosts; it stays out of the plugin, which
+would install it for every user.
 
 ## Tests
 

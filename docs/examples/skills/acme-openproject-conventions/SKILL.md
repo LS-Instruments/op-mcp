@@ -14,12 +14,15 @@ This skill holds what is particular to Acme. Everything else comes from
 the **openproject-project-management** skill: the two hard rules (propose
 before you write, verify after you write), the order of calls that keeps
 dates right, re-running without duplicates, deletes, the change-set and
-report formats. Load it first and follow it. In Claude Code with the op-mcp
-plugin it is named `op-mcp:openproject-project-management`.
+report formats. Load it first and follow it. A client may list it with a
+prefix, such as `op-mcp:openproject-project-management` (the op-mcp plugin in
+Claude Code) or `anthropic-skills:openproject-project-management` (uploaded
+to claude.ai, seen from Claude Code). It is the same skill.
 
 Where the two skills differ, Acme's names and conventions below win. They
-narrow the general skill and never loosen it: nothing here allows a write
-without a change set the user approved.
+may change a default of the general skill (an assignee, the report layout)
+and never loosen it: nothing here allows a write without a change set the
+user approved.
 
 ## Does this apply?
 
@@ -84,7 +87,10 @@ skill's rules for deletes.
   `Owner: <name>`, and the owner is the assignee when they are a project
   member (`list_memberships(project_id)`).
 - **Milestones** belong to the project lead: the member with the role
-  Project lead in `list_memberships(project_id)`. If there is none, ask.
+  Project lead in `list_memberships(project_id)`. Propose them as the
+  milestone's assignee even when the user names no owner; at Acme this
+  replaces the general skill's default of leaving it unset. If there is no
+  project lead, ask.
 - **Tasks and deliverables**: assign them only when the user names an owner,
   as in the general skill.
 - **Outside parties** (customers, suppliers) are never assignees: write
@@ -92,11 +98,14 @@ skill's rules for deletes.
 
 ## Reporting
 
-- **Weekly status**, on Mondays: the weekly report of the general skill, one
-  section per workstream, with the Blocked items first and what they wait
-  for.
-- **Project news**: the weekly status is posted as project news only after
-  the user has approved its text, because `create_news` is a write.
+- **Weekly status**, on Monday morning, for the week before: the general
+  skill's weekly status, with all its sections. In delivery, group the work
+  by workstream, each with its Blocked items first. Among the impediments,
+  put the Blocked items first, each with what it waits for. A report run on
+  Monday also catches that morning's updates: check, as the general skill's
+  caveats say, that work counted as done was closed within the week.
+- **Project news**: the weekly status also goes out as project news in each
+  project.
 
 ## What isn't here
 

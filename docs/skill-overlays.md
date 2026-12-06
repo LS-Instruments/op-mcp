@@ -10,7 +10,9 @@ the general skill. Don't fork the general skill.
 
 The example overlay for a fictional organisation, Acme, is
 [docs/examples/skills/acme-openproject-conventions/SKILL.md](examples/skills/acme-openproject-conventions/SKILL.md).
-Copy it and replace Acme's facts with yours.
+Copy it and replace Acme's facts with yours. It lives under
+`docs/examples/`, not in the plugin, because everything in the plugin's
+`skills/` folder is installed for every user.
 
 ## Why an overlay, not a fork
 
@@ -52,8 +54,11 @@ Rules for writing one:
 
 - **Say that it adds to the general skill.** The overlay's description names
   `openproject-project-management`, and its body says to load it first and
-  follow it. In Claude Code with the op-mcp plugin, the general skill is
-  called `op-mcp:openproject-project-management`.
+  follow it. A client may list the general skill with a prefix:
+  `op-mcp:openproject-project-management` when the op-mcp plugin installed it
+  in Claude Code, `anthropic-skills:openproject-project-management` when it
+  was uploaded to claude.ai and is seen from Claude Code, and none for a copy
+  in `~/.claude/skills/`. It is the same skill.
 - **Say which one wins.** Your names and conventions win where the two
   differ; they may narrow the general skill (a default, an extra check), never
   loosen it. Nothing in an overlay should allow a write without an approved
@@ -62,9 +67,12 @@ Rules for writing one:
   the IDs with `list_types` and `list_statuses`, as the general skill does.
   IDs differ between instances and projects, and change when an
   administrator recreates a type; names are what your people use.
-- **Name few tools.** Every tool an overlay names is something to check
-  when op-mcp renames one (only in a major release). Describe the convention
-  and let the general skill pick the calls.
+- **Name few tools and parameters.** Each one an overlay names is something
+  to check when op-mcp renames it (only in a major release,
+  [versioning](versioning.md#the-mcp-tool-interface)). Don't name
+  experimental tools, which [tools.md](tools.md) marks: they can change in a
+  minor release. Describe the convention and let the general skill pick the
+  calls.
 - **Narrow description.** Name your organisation and instance in the
   description, so the overlay loads for your work and not for anybody
   else's. Keep it within the limits a skill upload accepts: at most 1,024
@@ -77,7 +85,8 @@ Rules for writing one:
 1. Copy `docs/examples/skills/acme-openproject-conventions/` to a folder
    named after your skill, for example `example-corp-openproject-conventions/`.
    The folder name and the `name` in the frontmatter must match: lowercase
-   letters, digits and single dashes.
+   letters, digits and single dashes, at most 64 characters, and without
+   `anthropic` or `claude` in it (a skill upload refuses those).
 2. Rewrite the description: your organisation, your instance URL and
    instance name, and the sentence that it is used together with
    `openproject-project-management`.
@@ -98,12 +107,14 @@ Install both skills: the overlay doesn't contain the method.
   overlay folder in `~/.claude/skills/` for yourself, in `.claude/skills/` of
   a repository your team shares, or in a plugin of your organisation's own
   marketplace.
-- **claude.ai.** Zip the folder so the zip holds the folder itself, the way
-  op-mcp's release builds the general skill's zip:
+- **claude.ai.** Zip your folder so the zip holds the folder itself, the way
+  op-mcp's release builds the general skill's zip (`-x '*.DS_Store'` keeps
+  macOS's Finder files out). With the folder name from step 1 of
+  [Make yours from the example](#make-yours-from-the-example):
 
   ```bash
-  cd docs/examples/skills
-  zip -r -X acme-openproject-conventions.zip acme-openproject-conventions
+  cd <the folder that holds your overlay folder>
+  zip -r -X example-corp-openproject-conventions.zip example-corp-openproject-conventions -x '*.DS_Store'
   ```
 
   Then upload it the way the README describes for the general skill
@@ -119,26 +130,20 @@ without your skill.
   op-mcp's version, and it arrives with each release: through the plugin's
   updates in Claude Code, or by uploading the new zip in claude.ai. Its text
   isn't part of the semver contract ([versioning](versioning.md#the-plugin-and-the-skill)):
-  a minor or patch release can improve it, and your overlay keeps working
-  because it doesn't repeat it.
+  a minor or patch release can improve it, and your overlay takes the
+  improvement without a change because it doesn't repeat it. That contract
+  doesn't cover the skill's name or how its text is organised either, so a
+  minor release could rename the skill or move a part your overlay refers to.
 - **The overlay updates with your conventions.** It changes when your
   organisation renames a type or status, changes a naming rule or moves an
   owner; give it a new `metadata.version` then.
-- **It rarely needs a change for op-mcp.** It names few tools, and op-mcp
-  renames or removes a tool only in a major release, whose release notes
-  list it. When a new major comes out, read its breaking changes, check the
-  tools your overlay names, and update `checked-with`. Between majors there
-  is nothing to check.
-
-## Why the example isn't in the plugin
-
-The example lives under `docs/examples/`, not in `plugins/op-mcp/skills/`,
-because everything in the plugin's `skills/` folder is installed for every
-user of the plugin: Acme's conventions would load in other organisations'
-sessions. The release's skill zip holds only the general skill for the same
-reason.
-
-`tests/test_skill.py` checks the example as it checks the plugin's skills:
-the frontmatter a skill upload accepts, and that every tool, parameter and
-value it names exists. It also checks that the example defers to the general
-skill by its current name, and that its URLs are on `example.com`.
+- **It rarely needs a change for op-mcp's tools.** It names few tools and
+  parameters, and op-mcp renames or removes one only in a major release,
+  whose release notes list it (experimental tools aside). When a new major
+  comes out, read its breaking changes, check the tools and parameters your
+  overlay names, and update `checked-with`.
+- **Check what it refers to after each release.** The CHANGELOG lists the
+  general skill's changes. Check that the skill still has the name your
+  overlay uses and the parts it refers to, such as the two hard rules, the
+  roles of the core model, the item codes, the rules for deletes and the
+  weekly status.

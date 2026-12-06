@@ -857,7 +857,11 @@ def _(result: _JoinedNews) -> str:
 def test_get_news_must_print_a_multi_line_summary_exactly():
     """get_news prints the summary as OpenProject sent it: a renderer that
     joined its lines, as list_news does, is a finding (#419)."""
-    assert "\n" in SPACED_NEWS.summary and "\t" in SPACED_NEWS.summary
+    summary = SPACED_NEWS.summary
+    assert summary is not None
+    assert "\r\n" in summary and "\t" in summary
+    assert "\r" in summary.replace("\r\n", "")
+    assert summary != summary.strip()
     tools = {NewsEntry: ["get_news"], _JoinedNews: ["get_news"]}
     findings = Findings()
     sample_findings(findings, [SPACED_NEWS], tools)

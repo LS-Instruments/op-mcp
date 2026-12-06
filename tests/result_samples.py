@@ -94,11 +94,12 @@ LONG_NEWS_ITEM = NewsItem(
 # Summaries with line breaks and tabs (#419). In a list, whitespace is
 # layout (maintainers' decision of 2026-12-06 on #419): list_news joins a
 # summary's lines with single spaces, and the parity check compares a list
-# with whitespace collapsed; get_news prints the summary exactly as sent, and
-# is compared exactly. One summary is short, one runs past the 150
-# characters a list shows once joined, and one is whitespace only, which a
-# list doesn't print.
-SPACED_SUMMARY = "Desks move on Monday.\nBring\tyour badge."
+# with whitespace collapsed; get_news and the create and update confirmations
+# print the summary exactly as sent, and are compared exactly: CRLF, a lone
+# CR, tabs and leading and trailing whitespace included. One summary is
+# short, one runs past the 150 characters a list shows once joined, and one
+# is whitespace only, which a list doesn't print.
+SPACED_SUMMARY = "  Desks move on Monday.\r\nBring\tyour badge.\rSee you.\n"
 LONG_SPACED_SUMMARY = (
     "The build farm moves to the new data centre.\n\n"
     "- Jobs pause on Friday evening\n"
@@ -220,6 +221,18 @@ SAMPLES: list[ResultModel] = [
     CreatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT),
     UpdatedNews(**NEWS_ENTRY.model_dump(), **NEWS_SENT),
     UpdatedNews(**BARE_NEWS.model_dump(), **NO_NEWS_SENT),
+    CreatedNews(
+        **SPACED_NEWS.model_dump(),
+        project_link=SPACED_NEWS.project_link,
+        author_link=SPACED_NEWS.author_link,
+        created_at_text=SPACED_NEWS.created_at_text,
+    ),
+    UpdatedNews(
+        **SPACED_NEWS.model_dump(),
+        project_link=SPACED_NEWS.project_link,
+        author_link=SPACED_NEWS.author_link,
+        created_at_text=SPACED_NEWS.created_at_text,
+    ),
     DeletedNews(id=7305),
 ]
 

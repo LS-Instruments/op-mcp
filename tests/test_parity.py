@@ -610,6 +610,8 @@ def test_the_sample_checks_find_what_the_text_leaves_out():
         ("list_probes", "items[].kind", NOT_IN_TEXT),
         ("list_probes", "notices[].message", NOT_IN_TEXT),
         ("list_probes", "page.truncated", NOT_IN_TEXT),
+        # its footer doesn't say_complete
+        ("list_probes", "complete list", NOT_IN_TEXT),
     }
 
 
@@ -754,18 +756,69 @@ def test_the_footer_states_where_the_page_is(name, says, never):
         assert part not in footer, (name, footer)
 
 
+COMPLETE = Page(
+    offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
+)
+
+
 def test_the_footer_of_a_complete_list_is_a_known_gap():
     """By default a complete first page gets no footer (#368): GAPS lists
     it, and the check fails once the default states it, until the entry
     goes."""
-    complete = Page(
-        offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
-    )
-    assert pagination_footer(complete, "entries") == ""
+    assert pagination_footer(COMPLETE, "entries") == ""
     findings = Findings()
     shared_piece_findings(findings)
     assert ("pagination_footer", "complete list", NOT_IN_TEXT) in GAPS
     assert ("pagination_footer", "complete list", NOT_IN_TEXT) in findings
+
+
+def test_the_footer_says_a_list_is_complete_when_asked():
+    """With say_complete, a first page that holds the whole list says so,
+    with its total (#368); every other page reads as without it."""
+    assert pagination_footer(COMPLETE, "entries", say_complete=True) == (
+        "\n📄 **Pagination**: Showing 1-3 of 3 entries total: the whole list\n"
+    )
+    for name, page in PAGES.items():
+        assert pagination_footer(page, "entries", say_complete=True) == (
+            pagination_footer(page, "entries")
+        ), name
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        # empty: the renderer says there is nothing
+        Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        # no total: whether it is complete isn't known
+        Page(
+            offset=0,
+            count=3,
+            total=None,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        # a lower bound: there may be more
+        Page(
+            offset=0,
+            count=3,
+            total=3,
+            total_exact=False,
+            next_offset=None,
+            truncated=False,
+        ),
+    ],
+    ids=["empty", "no total", "lower bound"],
+)
+def test_the_footer_claims_no_complete_list_it_cant_vouch_for(page):
+    assert pagination_footer(page, "entries", say_complete=True) == ""
 
 
 def test_the_warning_states_the_cut():

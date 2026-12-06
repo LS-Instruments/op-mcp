@@ -64,7 +64,8 @@ GAPS: dict[Key, Gap] = {
         "#368",
         "by default a list whose first page holds every item gets no footer, "
         "so the text can't tell 'complete' from 'may be more'. A list renderer "
-        "states it with say_complete=True (news since #395); whether the "
+        "states it with say_complete=True (news since #395), and the per-list "
+        "check (list_piece_findings) asks every list for it; whether the "
         "default changes for every list, and when, is open on #368",
     ),
     # news: none. Its parity text pull request closed its gaps (#395, with

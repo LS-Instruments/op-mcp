@@ -38,7 +38,7 @@ where the server offers it; older versions get the one it replaces.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `add_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` | `internal=true` needs OpenProject 16.1+: older versions would post the comment publicly, so it fails as unavailable there when op-mcp can read the server's version (admin keys) or API spec; otherwise the comment is posted and the answer warns that it is public. From then on OpenProject refuses it without its Enterprise plan or the permission to add internal comments in the project, and from 17.1 on where the project has internal comments switched off. |
+| `add_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` | `internal=true` needs OpenProject 16.1+: older versions would post the comment publicly, so it fails as unavailable there when op-mcp can read the server's version (admin keys) or API spec; otherwise the comment is posted and the answer warns that it is public. From then on OpenProject refuses it without its Enterprise plan or the permission to add internal comments in the project, and from 17.1 on where the project has internal comments switched off. |
 | `create_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/form`, `/api/v3/work_packages/{id}` |  |
 | `delete_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
 | `get_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
@@ -46,7 +46,7 @@ where the server offers it; older versions get the one it replaces.
 | `list_priorities` | all (15+) | `/api/v3/priorities` |  |
 | `list_statuses` | all (15+) | `/api/v3/statuses` |  |
 | `list_types` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`) |  |
-| `list_work_package_activities` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` |  |
+| `list_work_package_activities` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` |  |
 | `list_work_packages` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/{id}`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `search_work_packages` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `update_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode; it is then skipped (see the README). |

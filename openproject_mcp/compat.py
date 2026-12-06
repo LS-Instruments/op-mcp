@@ -27,6 +27,7 @@ features of an argument, not of an endpoint: ``require_semantic_ids`` and
 import contextlib
 import json
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from openproject_mcp.api.types import Collection, ProjectScope, TimeEntry
@@ -278,34 +279,67 @@ def remember_version(client: Any, version: str | None) -> None:
     _cache(client)["core_version"] = version or None
 
 
-def support_warning(version: str | None) -> str | None:
-    """A warning when the version is outside the supported range or can't be
-    read; None when it is in the range or not reported (None or empty).
+# Why a version isn't called supported: the codes of test_connection's
+# notices (#277, Q12).
+VERSION_UNSUPPORTED = "version_unsupported"
+VERSION_UNTESTED = "version_untested"
+VERSION_UNREADABLE = "version_unreadable"
+
+
+@dataclass(frozen=True)
+class VersionSupport:
+    """Whether op-mcp supports a server's version, and why not.
+
+    ``supported`` is None when the version isn't reported or can't be read;
+    ``code`` and ``warning`` say why it isn't True, except for a version
+    that isn't reported, which needs no warning.
+    """
+
+    supported: bool | None
+    code: str | None = None
+    warning: str | None = None
+
+
+def version_support(version: str | None) -> VersionSupport:
+    """Whether ``version`` is one of the supported ones (the last four
+    majors), and, when it isn't or can't be read, why.
 
     A version that can't be read is unknown, not supported (#359): the
     version-gated features treat it as a hidden one.
     """
     if not version:
-        return None
+        return VersionSupport(None)
     parsed = parse_version(version)
     supported = f"{OLDEST_SUPPORTED_MAJOR}–{NEWEST_TESTED_MAJOR}"
     if parsed is None:
-        return (
+        return VersionSupport(
+            None,
+            VERSION_UNREADABLE,
             f"OpenProject's version '{version}' couldn't be read, so whether it "
             f"is one of the supported versions ({supported}) is unknown; "
-            "version-specific checks are skipped."
+            "version-specific checks are skipped.",
         )
     if parsed[0] < OLDEST_SUPPORTED_MAJOR:
-        return (
+        return VersionSupport(
+            False,
+            VERSION_UNSUPPORTED,
             f"OpenProject {version} is older than the supported versions ({supported}); "
-            "some tools may fail."
+            "some tools may fail.",
         )
     if parsed[0] > NEWEST_TESTED_MAJOR:
-        return (
+        return VersionSupport(
+            False,
+            VERSION_UNTESTED,
             f"OpenProject {version} is newer than the tested versions ({supported}); "
-            "most tools should work, but this version hasn't been tested yet."
+            "most tools should work, but this version hasn't been tested yet.",
         )
-    return None
+    return VersionSupport(True)
+
+
+def support_warning(version: str | None) -> str | None:
+    """A warning when the version is outside the supported range or can't be
+    read; None when it is in the range or not reported (None or empty)."""
+    return version_support(version).warning
 
 
 async def require(client: Any, feature: str) -> None:

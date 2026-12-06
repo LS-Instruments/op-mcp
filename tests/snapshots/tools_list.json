@@ -21,7 +21,85 @@
       "type": "object"
     },
     "name": "test_connection",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "What test_connection found: the OpenProject instance, its version and\nwhether op-mcp supports that version.",
+      "properties": {
+        "instance_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The instance's name; null when OpenProject sends none."
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: version_unsupported (older than the supported versions), version_untested (newer than the tested ones), version_unreadable (the version can't be read), system_user (the API key belongs to OpenProject's built-in System user).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "openproject_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The OpenProject version the server runs, as it reports it; null when it doesn't report it to this API key (it does to admin keys only)."
+        },
+        "supported": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether op-mcp supports that version (the last four major versions); null when the version isn't reported or can't be read. A notice says why it is false, or null for a version it can't read."
+        }
+      },
+      "required": [
+        "instance_name",
+        "openproject_version",
+        "supported",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "Test Connection"
   },
   {
@@ -46,7 +124,86 @@
       "type": "object"
     },
     "name": "check_permissions",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The user the API key belongs to (OpenProject's /users/me).",
+      "properties": {
+        "admin": {
+          "description": "Whether the user is an administrator.",
+          "type": "boolean"
+        },
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Email address; null when OpenProject sends none (the System user has none)."
+        },
+        "id": {
+          "description": "User ID: pass it as user_id or assignee_id for a request about 'me'.",
+          "type": "integer"
+        },
+        "login": {
+          "description": "Login name; empty for OpenProject's built-in System user.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The user's name, as OpenProject shows it.",
+          "type": "string"
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: system_user (the API key belongs to OpenProject's built-in System user).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "status": {
+          "description": "Account status: active, registered, locked or invited.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "login",
+        "status",
+        "admin",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "Check Permissions"
   },
   {
@@ -2601,7 +2758,214 @@
       "type": "object"
     },
     "name": "list_versions",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The versions available in a project, its own and those shared with it.",
+      "properties": {
+        "items": {
+          "description": "The versions.",
+          "items": {
+            "description": "A version (milestone, release) of a project.",
+            "properties": {
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its description, as plain text; null when it has none."
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Due date, the version's end date; null when not set."
+              },
+              "id": {
+                "description": "Version ID: what the work-package tools take as version_id.",
+                "type": "integer"
+              },
+              "name": {
+                "description": "Version name, unique within its project.",
+                "type": "string"
+              },
+              "project": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, its id and name are null (OpenProject 15 and 16 may still give them: they cache a version's answer for all users). Null only for a version without a project, which OpenProject doesn't send."
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Start date; null when not set."
+              },
+              "status": {
+                "description": "open (work packages can be assigned to it), locked (no new assignments) or closed (done, no new assignments).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description",
+              "start_date",
+              "due_date",
+              "status",
+              "project"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these versions sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "project_id": {
+          "description": "The project whose versions these are.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Versions"
   },
   {
@@ -2695,7 +3059,108 @@
       "type": "object"
     },
     "name": "create_version",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The version create_version created, as OpenProject returned it.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its description, as plain text; null when it has none."
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Due date, the version's end date; null when not set."
+        },
+        "id": {
+          "description": "Version ID: what the work-package tools take as version_id.",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Version name, unique within its project.",
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project that defines the version (a shared version is listed in other projects too). When the API key can't see that project, its id and name are null (OpenProject 15 and 16 may still give them: they cache a version's answer for all users). Null only for a version without a project, which OpenProject doesn't send."
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Start date; null when not set."
+        },
+        "status": {
+          "description": "open (work packages can be assigned to it), locked (no new assignments) or closed (done, no new assignments).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "start_date",
+        "due_date",
+        "status",
+        "project"
+      ],
+      "type": "object"
+    },
     "title": "Create Version"
   },
   {

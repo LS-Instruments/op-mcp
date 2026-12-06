@@ -89,6 +89,7 @@ HIDDEN = {
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
+    "versions.Version.project_link": "sent",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

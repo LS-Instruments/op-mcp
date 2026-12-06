@@ -6,12 +6,15 @@ links and createdAt as OpenProject sent them, an undisclosed project's link
 included, whose title the text prints.
 """
 
-from collections.abc import Mapping
 from typing import Any
 
 from openproject_mcp.api.types import Collection, News
-from openproject_mcp.mapping.base import page_of_window, ref_of_link, timestamp_of
-from openproject_mcp.results import SentLink
+from openproject_mcp.mapping.base import (
+    page_of_window,
+    ref_of_link,
+    sent_link,
+    timestamp_of,
+)
 from openproject_mcp.results.news import (
     CreatedNews,
     NewsEntry,
@@ -19,14 +22,6 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
-
-
-def _sent_link(links: Mapping[str, Any], name: str) -> SentLink | None:
-    """Link ``name`` as OpenProject sent it, for the text; None without it."""
-    link = links.get(name)
-    if link is None:
-        return None
-    return SentLink(href=link.get("href"), title=link.get("title"))
 
 
 def _item_fields(news: News) -> dict[str, Any]:
@@ -41,8 +36,8 @@ def _item_fields(news: News) -> dict[str, Any]:
         "project": ref_of_link(links.get("project")),
         "author": ref_of_link(links.get("author")),
         "created_at": timestamp_of(created_at),
-        "project_link": _sent_link(links, "project"),
-        "author_link": _sent_link(links, "author"),
+        "project_link": sent_link(links, "project"),
+        "author_link": sent_link(links, "author"),
         "created_at_text": created_at,
     }
 

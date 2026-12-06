@@ -9,7 +9,6 @@ from fastmcp.exceptions import ToolError
 from openproject_mcp import compat
 from openproject_mcp.api.errors import TransportError
 from openproject_mcp.client import OpenProjectAPIError
-from openproject_mcp.tools import sprints
 
 
 class _Root:
@@ -96,16 +95,16 @@ async def test_require_goes_ahead_when_version_unknown(client):
     await compat.require(client, "sprints")
 
 
-async def test_sprint_tools_report_unavailable_on_old_servers(monkeypatch):
-    monkeypatch.setattr(sprints, "get_client", lambda: _Root("15.5.1"))
-    for call in (
-        lambda: sprints.list_sprints(),
-        lambda: sprints.get_sprint(sprint_id=1),
-        lambda: sprints.list_sprint_work_packages(sprint_id=1),
-        lambda: sprints.list_backlog_work_packages(project_id=1),
+async def test_sprint_tools_report_unavailable_on_old_servers(tool_text):
+    client = _Root("15.5.1")
+    for name, arguments in (
+        ("list_sprints", {}),
+        ("get_sprint", {"sprint_id": 1}),
+        ("list_sprint_work_packages", {"sprint_id": 1}),
+        ("list_backlog_work_packages", {"project_id": 1}),
     ):
         with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-            await call()
+            await tool_text(name, client, **arguments)
         assert "need OpenProject 17.3 or later; this server runs 15.5.1" in str(
             caught.value
         )
@@ -201,10 +200,9 @@ async def test_other_errors_not_explained():
     )
 
 
-async def test_sprint_tool_with_hidden_version(monkeypatch):
-    monkeypatch.setattr(sprints, "get_client", lambda: _Hidden())
+async def test_sprint_tool_with_hidden_version(tool_text):
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-        await sprints.list_sprints()
+        await tool_text("list_sprints", _Hidden())
     assert "need OpenProject 17.3 or later" in str(caught.value)
 
 
@@ -279,10 +277,9 @@ async def test_version_message_wins_when_visible():
     assert "this server runs 16.6.10" in str(exc.value)
 
 
-async def test_sprint_tool_stops_before_calling_on_spec_without_sprints(monkeypatch):
+async def test_sprint_tool_stops_before_calling_on_spec_without_sprints(tool_text):
     client = _Spec(SPEC_16)
-    monkeypatch.setattr(sprints, "get_client", lambda: client)
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-        await sprints.list_sprints()
+        await tool_text("list_sprints", client)
     assert "its API doesn't offer them" in str(caught.value)
     assert client.sprint_calls == 0

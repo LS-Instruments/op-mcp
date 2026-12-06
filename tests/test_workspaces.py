@@ -15,7 +15,6 @@ from aioresponses import aioresponses
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
-from openproject_mcp.tools import sprints
 from openproject_mcp.tools import work_packages as wp
 from openproject_mcp.utils import compat_docs as cd
 from openproject_mcp.utils.formatting import (
@@ -194,7 +193,7 @@ TOOL_CALLS = [
 
 
 def _use(monkeypatch, fake):
-    for module in (wp, sprints):
+    for module in (wp,):
         monkeypatch.setattr(module, "get_client", lambda: fake)
     return fake
 

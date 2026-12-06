@@ -160,17 +160,13 @@ per pull request.
      0-based item index; `fetch_window` turns it into the API's 1-based page
      number.
    - A feature newer than the oldest supported major: add it to
-     `compat.FEATURES`, call `await compat.require(client, "<feature>")`, and
-     handle both ways it can be missing, as `tools/sprints.py` does:
-
-     ```python
-     except compat.FeatureUnavailable as e:
-         raise tool_error(e, str(e)) from e
-     except Exception as e:
-         if explained := await compat.explain_unavailable(get_client(), "<feature>", e):
-             raise failure(UNAVAILABLE, explained) from e
-         raise tool_error(e, f"Failed to ...: {e}") from e
-     ```
+     `compat.FEATURES` and name it in the decorator, as `tools/sprints.py`
+     does: `@AREA.tool(annotations=READ_ONLY, requires="<feature>")`, on a
+     tool that takes `client: OpenProjectClient = CLIENT`. Before the body
+     runs, the wrapper refuses the call on a server known not to offer the
+     feature ("Unavailable: ..."), and it explains a 404 when the server's
+     version is hidden from the API key; the body handles neither. The
+     compatibility page reads `requires=` for the tool's minimum version.
 
 6. **Test it** in the area's test file (e.g. `tests/test_cov_versions.py`,
    `tests/test_news_tools.py`) or a new `tests/test_<area>_tools.py`

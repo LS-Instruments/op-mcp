@@ -20,7 +20,6 @@ from openproject_mcp.tools.relations import (
     create_work_package_relation,
     list_work_package_relations,
 )
-from openproject_mcp.tools.sprints import list_sprints
 from openproject_mcp.tools.time_entries import (
     create_time_entry,
     list_time_entries,
@@ -159,19 +158,19 @@ async def test_list_relations_of_work_package(openproject_target):
         await delete_work_package(a)
 
 
-async def test_sprints_need_17_3(openproject_target):
+async def test_sprints_need_17_3(openproject_target, op_tool):
     """Below 17.3 the sprint tools say so clearly (#30); from 17.3 they work."""
     version = _version_tuple(openproject_target.core_version)
     if version is None:
         pytest.skip("server version unknown (live instance without a reported version)")
     if version < (17, 3):
         with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-            await list_sprints(project_id=openproject_target.project_id)
+            await op_tool("list_sprints", project_id=openproject_target.project_id)
         message = str(caught.value)
         assert "need OpenProject 17.3 or later" in message, message
         assert openproject_target.core_version in message, message
     else:
-        result = await list_sprints(project_id=openproject_target.project_id)
+        result = await op_tool("list_sprints", project_id=openproject_target.project_id)
         assert "❌" not in result, result
 
 
@@ -230,7 +229,7 @@ async def test_version_visible_to_non_admin_keys(
     version = _version_tuple(openproject_target.core_version)
     if version is not None and version < (17, 3):
         with pytest.raises(ToolError, match=r"^Unavailable: ") as refused:
-            await list_sprints()
+            await op_tool("list_sprints", client)
         assert "its API doesn't offer them" in str(refused.value)
 
 

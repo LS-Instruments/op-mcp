@@ -44,7 +44,7 @@ From the source of the four supported versions, opf/openproject at tags v15.5.1,
 - **A working day has no length in hours for scheduling.** Whether a date is a working day depends on the weekdays and the non-working dates the admin sets (working_days.rb:100-102, :162-185). The code that schedules dates and lags doesn't read any hours-per-day setting.
 - **The one hours-per-day figure is for display.** The setting `hours_per_day` (default 8) "will define what is considered a “day” when displaying duration in a more natural way" (config/constants/settings/definition.rb:688-693; :555-560 on 15). The API publishes it as `hoursPerDay` (lib/api/v3/configuration/configuration_representer.rb:86). Each instance can set it differently.
 
-The recorded fixtures hold only null durations and `spentTime` "PT0S", and no relation yet. The forms "P1DT6H" and "P3D" above come from the source, not from a recorded response.
+The responses recorded for #277 on all four majors (#360) agree [V]: `estimatedTime` and `remainingTime` arrive as "PT8H", "P1D", "P1DT8H" (32 hours) and "P3DT16H"; `duration` as "P1D" to "P21D"; `spentTime` as "PT0S", "PT2H" and "PT1H30M". A relation's `lag` arrives as an integer (2 when created with a lag, 0 after an update), and as null on a precedes relation created without one (tests/contract/fixtures/{15,16,17,18}/relation_created.json, relation_updated.json, relation_created_precedes.json).
 
 From these [I]:
 - **The field's API name says how to read the string.** The form schema types `duration` as "Duration", like the five hour fields. A conversion by schema type would turn 3 working days into 72 hours.
@@ -134,6 +134,6 @@ This amends ADR 0002, part 5, row "Units", for these two cases only. ADR 0002 ot
 
 ## Still unverified
 
-- **No recorded response holds a non-null duration other than `spentTime` "PT0S", or a relation.** The forms "P1DT6H" and "P3D" come from the source and ruby-duration 3.2.3, not from a recorded fixture. The relations area's fixtures will record lags.
+- **No recorded lag is negative.** Negative lags (16.1 on) rest on the source alone.
 - **`hoursPerDay` is used for display only:** this rests on its description and on the scheduling code read above (working_days.rb, relation.rb, set_attributes_service.rb, date_time_formatter.rb), not on every use in OpenProject.
 - **Custom fields** were not checked for a duration format.

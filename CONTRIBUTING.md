@@ -210,6 +210,32 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   the tags (`git fetch --tags`): a released version whose tag is missing
   reads as unreleased, and the check then compares with the working
   `uv.lock`.
+- **The landing page** (#346), <https://ls-instruments.github.io/op-mcp/>, is
+  built from `landing/` by `scripts/build_site.py`, which fills in the facts
+  that change per release (the version, the tools and their areas, the
+  supported OpenProject majors, the Python version, the error categories)
+  from their sources in the repository. Don't write those numbers into
+  `landing/` by hand. `tests/test_build_site.py` builds it and checks the
+  facts, the head tags and JSON-LD, the links and the `--python` pins. The
+  deployed page takes its facts from the latest published release, so write
+  only what that release does. To look at it, or to redraw the social
+  preview after changing `landing/og-image.svg` (needs Chrome or Chromium;
+  commit both files):
+
+  ```bash
+  uv run python scripts/build_site.py                      # into build/landing
+  uv run python scripts/build_site.py --facts-from vX.Y.Z  # as deployed: the latest release
+  uv run python -m http.server -d build/landing            # http://localhost:8000/
+  uv run python scripts/render_og_image.py                 # landing/og-image.png
+  ```
+
+  The *Pages* workflow (`.github/workflows/pages.yml`) deploys it on a push
+  to `main` that changes it, nightly when a new release is out, and by hand.
+  On pull requests that change it, its *Lighthouse* job runs Lighthouse,
+  pinned in `.github/lighthouse/`, and fails below the thresholds in
+  `scripts/lighthouse_check.py` (SEO 100, accessibility and best practices
+  95, performance 90); the reports are the run's `lighthouse` artifact. It is
+  informational, not a required check.
 - Report a check as passing only if you ran it.
 
 ## Code layout
@@ -231,6 +257,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 | `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
 | `docs/compatibility.md` | The OpenProject version table, generated from the code and the recorded API specs. Don't edit by hand. |
+| `landing/` | The landing page's template and assets; `scripts/build_site.py` builds the page (see "Checks to run locally"). |
 
 Tools take flat parameters (`Annotated[..., Field(description=...)]`).
 
@@ -461,7 +488,8 @@ checked; this section is how to work with it.
   Python on the supported minor version; the actions, minor and patch updates
   together and each new major on its own; the Claude Code that validates the
   plugin in CI (`.github/plugin-validator/`); the MCP conformance suite
-  (`.github/conformance/`); and the ruff pre-commit hook.
+  (`.github/conformance/`); the Lighthouse that checks the landing page
+  (`.github/lighthouse/`); and the ruff pre-commit hook.
   The lock refresh also updates the audit's own tools, pip-audit and zizmor
   (the `audit` dependency group). Version updates wait 7 days after a
   release; security updates don't. Dependabot alerts and security updates
@@ -819,6 +847,9 @@ this list (and, for the rulesets, the files) should say what they are.
   new version. Drafts stay editable, which the Release workflow relies on:
   it attaches the files to the draft before publishing it.
 - **The `pypi` environment** deploys only from `main` and `v*` tags.
+- **GitHub Pages** (Settings → Pages) builds from GitHub Actions: the *Pages*
+  workflow deploys the landing page through the `github-pages` environment,
+  which deploys only from `main` and `v*` tags. The About box links the page.
 
 ## Code from others
 

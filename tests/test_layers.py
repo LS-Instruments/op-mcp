@@ -6,13 +6,15 @@
 - ``mapping`` builds results from HAL: it imports only ``results``,
   ``api.types`` and ``compat``.
 
-Each package may import its own modules.
+Each package may import its own modules. The hidden fields of the results
+(ADR 0004) are read only in ``presentation`` and filled only in ``mapping``.
 """
 
 import ast
 from pathlib import Path
 
 import pytest
+from result_samples import hidden_fields
 
 import openproject_mcp
 
@@ -92,3 +94,54 @@ def test_a_layer_imports_only_what_it_may(layer):
             if not _allowed(name, ALLOWED[layer]):
                 wrong.append(f"{path.relative_to(PACKAGE)}: {name}")
     assert wrong == []
+
+
+# Where a hidden field may be named: the renderers read it, the mappers fill
+# it (ADR 0004, G3 and G4).
+HIDDEN_READERS = ("presentation", "mapping")
+
+
+def hidden_reads(source: str, names: set[str]) -> list[str]:
+    """Where ``source`` reads one of ``names`` as an attribute
+    (``result.self_link``) or names it in a string (``getattr(result,
+    "self_link")``), with the line. A keyword argument (a tool passing
+    ``summary_given=`` to its mapper) and a local variable of the same name
+    don't count."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Attribute) and node.attr in names:
+            found.append(f"{node.lineno}: .{node.attr}")
+        elif isinstance(node, ast.Constant) and node.value in names:
+            found.append(f"{node.lineno}: {node.value!r}")
+    return sorted(found)
+
+
+def test_the_hidden_read_scan_finds_reads():
+    source = "\n".join(
+        [
+            "self_link = links.get('self')",
+            "news_mapping.created_news(news, summary_given=summary)",
+            "if result.summary_changed:",
+            "    href = getattr(result, 'self_link').href",
+            "'a self_link in a sentence is fine'",
+        ]
+    )
+    assert hidden_reads(source, {"self_link", "summary_changed"}) == [
+        "3: .summary_changed",
+        "4: 'self_link'",
+    ]
+
+
+def test_hidden_fields_are_read_only_in_presentation():
+    """Outside the renderers and the mappers, nothing in op-mcp reads a
+    hidden field by name: a tool or service never branches on a value the
+    payload doesn't carry (ADR 0004, G3)."""
+    names = {where.rsplit(".", 1)[-1] for where in hidden_fields()}
+    assert names, "no hidden fields found"
+    found = [
+        f"{path.relative_to(PACKAGE)}:{line}"
+        for path in sorted(PACKAGE.rglob("*.py"))
+        if path.relative_to(PACKAGE).parts[0] not in HIDDEN_READERS
+        for line in hidden_reads(path.read_text(), names)
+    ]
+    assert found == []

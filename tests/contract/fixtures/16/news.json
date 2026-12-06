@@ -1,0 +1,155 @@
+{
+ "body": {
+  "_embedded": {
+   "author": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/1/lock",
+      "method": "post",
+      "title": "Set lock on "
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/1",
+      "title": "System"
+     },
+     "showUser": {
+      "href": "/users/1",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/1",
+      "method": "patch",
+      "title": "Update "
+     }
+    },
+    "_type": "User",
+    "admin": true,
+    "avatar": "",
+    "createdAt": "2026-12-06T00:51:04.659Z",
+    "firstName": "",
+    "id": 1,
+    "identityUrl": null,
+    "language": "",
+    "lastName": "System",
+    "login": "",
+    "name": "System",
+    "status": "active",
+    "updatedAt": "2026-12-06T00:51:04.659Z"
+   },
+   "project": {
+    "_links": {
+     "ancestors": [],
+     "categories": {
+      "href": "/api/v3/projects/3/categories"
+     },
+     "createWorkPackage": {
+      "href": "/api/v3/projects/3/work_packages/form",
+      "method": "post"
+     },
+     "createWorkPackageImmediately": {
+      "href": "/api/v3/projects/3/work_packages",
+      "method": "post"
+     },
+     "delete": {
+      "href": "/api/v3/projects/3",
+      "method": "delete"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "parent": {
+      "href": null
+     },
+     "projectStorages": {
+      "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%5D"
+     },
+     "schema": {
+      "href": "/api/v3/projects/schema"
+     },
+     "self": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-381543cd"
+     },
+     "status": {
+      "href": null
+     },
+     "storages": [],
+     "types": {
+      "href": "/api/v3/projects/3/types"
+     },
+     "update": {
+      "href": "/api/v3/projects/3/form",
+      "method": "post"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/projects/3",
+      "method": "patch"
+     },
+     "versions": {
+      "href": "/api/v3/projects/3/versions"
+     },
+     "workPackages": {
+      "href": "/api/v3/projects/3/work_packages"
+     }
+    },
+    "_type": "Project",
+    "active": true,
+    "createdAt": "2026-12-06T00:51:53.110Z",
+    "description": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "id": 3,
+    "identifier": "contract-381543cd",
+    "name": "contract-381543cd",
+    "public": false,
+    "statusExplanation": {
+     "format": "markdown",
+     "html": "",
+     "raw": ""
+    },
+    "updatedAt": "2026-12-06T00:51:53.188Z"
+   }
+  },
+  "_links": {
+   "author": {
+    "href": "/api/v3/users/1",
+    "title": "System"
+   },
+   "delete": {
+    "href": "/api/v3/news/3",
+    "method": "delete"
+   },
+   "project": {
+    "href": "/api/v3/projects/3",
+    "title": "contract-381543cd"
+   },
+   "self": {
+    "href": "/api/v3/news/3",
+    "title": "Contract fixture"
+   },
+   "updateImmediately": {
+    "href": "/api/v3/news/3",
+    "method": "patch"
+   }
+  },
+  "_type": "News",
+  "createdAt": "2026-12-06T00:51:54.918Z",
+  "description": {
+   "format": "markdown",
+   "html": "<p class=\"op-uc-p\">Contract <strong>body</strong></p>",
+   "raw": "Contract **body**"
+  },
+  "id": 3,
+  "summary": "Contract summary",
+  "title": "Contract fixture",
+  "updatedAt": "2026-12-06T00:51:54.918Z"
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

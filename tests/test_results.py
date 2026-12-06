@@ -1,21 +1,24 @@
-"""The result models follow the conventions of ADR 0002, part 5. Network-free.
+"""The result models follow the conventions of ADR 0002, part 5, and the
+rules of their hidden fields (ADR 0004). Network-free.
 
 The published schema is checked per tool in tests/test_tool_contract.py;
 these tests check what the schema can't show: the constructs banned in
 ``results/`` because they make the payload differ from what the model
-validated, or from the names the schema publishes.
+validated, or from the names the schema publishes, and the hidden fields
+(``Field(exclude=True)``): what they are, and that no schema lists them.
 """
 
 import ast
 from pathlib import Path
 
 import pytest
-from output_contract import SNAKE_CASE
+from output_contract import SNAKE_CASE, schema_of
 from pydantic import PlainSerializer
-from result_samples import result_models
+from result_samples import hidden_fields, result_models
 
 import openproject_mcp.results as results
 from openproject_mcp.results import ResultModel
+from openproject_mcp.results.news import NewsItem, UpdatedNews
 
 RESULTS = Path(results.__file__).parent
 
@@ -61,7 +64,111 @@ def test_no_serializers(model):
     assert not decorators.model_serializers, model.__name__
 
 
+@pytest.mark.parametrize("model", MODELS, ids=lambda m: m.__name__)
+def test_a_sent_link_is_only_in_a_hidden_field(model):
+    """A ``SentLink`` holds hrefs and titles for the Markdown only (#277):
+    a field that holds one is left out of the payload and the schema."""
+    for name, field in model.model_fields.items():
+        if "SentLink" in str(field.annotation):
+            assert field.exclude, f"{model.__name__}.{name}: not exclude=True"
+
+
+def test_the_sent_link_check_sees_a_sent_link():
+    """The check above recognises the annotation of a hidden link."""
+    assert "SentLink" in str(NewsItem.model_fields["project_link"].annotation)
+
+
+# Every hidden field, by the model that declares it, and its kind (ADR 0004,
+# D1): "flag", a presentation flag; "sent", a value OpenProject sent, in the
+# form the Markdown prints it; "echoed", a value the call gave that the
+# Markdown echoes. Each needs a reviewer's check that the payload carries the
+# same fact in its own form. The "sent" and "echoed" entries are added only by
+# an area's migration (#277); after #277's closing pull request they may only
+# be removed (ADR 0004, D3). Flags may still be added.
+HIDDEN = {
+    "news.NewsItem.self_link": "sent",
+    "news.NewsItem.project_link": "sent",
+    "news.NewsItem.author_link": "sent",
+    "news.NewsItem.created_at_text": "sent",
+    "news.CreatedNews.summary_given": "echoed",
+    "news.UpdatedNews.summary_changed": "flag",
+}
+KINDS = {"flag", "sent", "echoed"}
+NOT_SENT = "Not sent."
+
+
+@pytest.mark.parametrize("model", MODELS, ids=lambda m: m.__name__)
+async def test_hidden_fields_are_not_published(model):
+    """The schema a client lists for the model has exactly its fields that
+    aren't ``exclude=True``, and none of the fields ``HIDDEN`` lists for it,
+    declared or inherited (ADR 0004, G1). The second check doesn't read
+    ``exclude``, so it fails if a listed field loses it. Nested models are
+    checked as models of their own."""
+    published = {name for name, f in model.model_fields.items() if not f.exclude}
+    hidden = listed_hidden(model)
+    assert hidden <= set(model.model_fields), f"{model.__name__}: HIDDEN is stale"
+    schema = await schema_of(model)
+    assert schema is not None
+    leaked = hidden & set(schema["properties"])
+    assert not leaked, f"{model.__name__}: hidden fields in the schema: {leaked}"
+    assert set(schema["properties"]) == published
+
+
+def listed_hidden(model: type[ResultModel]) -> set[str]:
+    """The names of the fields ``HIDDEN`` lists for ``model`` or a class it
+    inherits from."""
+    prefix = results.__name__ + "."
+    owners = {
+        f"{cls.__module__.removeprefix(prefix)}.{cls.__qualname__}"
+        for cls in model.__mro__
+    }
+    return {
+        name
+        for owner, _, name in (where.rpartition(".") for where in HIDDEN)
+        if owner in owners
+    }
+
+
+def test_the_listed_hidden_fields_are_found():
+    """``listed_hidden`` finds a hidden field where it is inherited too."""
+    assert {"self_link", "summary_changed"} <= listed_hidden(UpdatedNews)
+
+
+def test_hidden_fields_are_listed():
+    """Every hidden field is in ``HIDDEN`` with its kind, has no default, so
+    a mapper that forgets it fails (G4), and says "Not sent." (G6), which no
+    published field says."""
+    found = hidden_fields()
+    assert sorted(found) == sorted(HIDDEN), (
+        "a hidden field needs a reviewed entry in HIDDEN (ADR 0004, D1 and D3)"
+    )
+    for where, field in found.items():
+        assert HIDDEN[where] in KINDS, f"{where}: kind {HIDDEN[where]!r}"
+        assert field.exclude is True, f"{where}: hidden other than by exclude=True"
+        assert field.is_required(), f"{where}: has a default; the mapper fills it"
+        assert (field.description or "").endswith(NOT_SENT), (
+            f"{where}: the description doesn't end with {NOT_SENT!r}"
+        )
+    sent_said_not_sent = [
+        f"{model.__name__}.{name}"
+        for model in MODELS
+        for name, field in model.model_fields.items()
+        if not field.exclude and (field.description or "").endswith(NOT_SENT)
+    ]
+    assert sent_said_not_sent == [], f"published, yet described {NOT_SENT!r}"
+
+
+def test_the_hidden_fields_are_found():
+    """``hidden_fields`` names a field where it is declared, not where it is
+    inherited (NewsEntry, CreatedNews, UpdatedNews inherit NewsItem's)."""
+    found = hidden_fields()
+    assert "news.NewsItem.self_link" in found
+    assert "news.NewsEntry.self_link" not in found
+    assert "news.CreatedNews.self_link" not in found
+
+
 BANNED_NAMES = {
+    "PrivateAttr",  # hidden values are Field(exclude=True) only (ADR 0004, G1)
     "model_construct",
     "field_serializer",
     "model_serializer",
@@ -72,6 +179,7 @@ BANNED_KEYWORDS = {
     "serialization_alias",
     "serialize_by_alias",
     "alias_generator",
+    "exclude_if",  # hidden values are Field(exclude=True) only (ADR 0004, G1)
 }
 
 
@@ -107,6 +215,8 @@ def test_the_scan_finds_banned_constructs():
             "class M(ResultModel):",
             "    model_config = ConfigDict(extra='forbid', serialize_by_alias=True)",
             "    x: int = Field(alias='X', description='x')",
+            "    _y: int = PrivateAttr(default=0)",
+            "    z: int = Field(exclude_if=lambda v: v, description='z')",
             "m = M.model_construct(x=1)",
             "'model_construct, alias= in a string is fine'",
         ]
@@ -116,7 +226,9 @@ def test_the_scan_finds_banned_constructs():
         "3: extra=",
         "3: serialize_by_alias=",
         "4: alias=",
-        "5: model_construct",
+        "5: PrivateAttr",
+        "6: exclude_if=",
+        "7: model_construct",
     ]
 
 

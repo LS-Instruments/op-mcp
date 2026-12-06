@@ -199,3 +199,16 @@ class Membership(TypedDict, total=False):
     updatedAt: str
     _embedded: MembershipEmbedded
     _links: Links
+
+
+class News(TypedDict, total=False):
+    """A news entry. ``summary`` and ``description.raw`` are "" when not set."""
+
+    _type: str
+    id: int
+    title: str
+    summary: str
+    description: Formattable
+    createdAt: str
+    updatedAt: str
+    _links: Links

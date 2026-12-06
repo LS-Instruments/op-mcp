@@ -14,39 +14,14 @@ OpenProject MCP server (op-mcp). Tools are named here without a prefix, e.g.
 `create_work_package`. Depending on how the server was installed, a client
 lists them with a prefix, such as `mcp__<server>__create_work_package` or
 `mcp__plugin_<plugin>_<server>__create_work_package`: they are the same
-tools.
+tools. If OpenProject's own MCP server is connected too, or instead, read
+the section Which server, near the end, before the first call.
 
 The server's own instructions, which every MCP client receives, describe what
 OpenProject does by itself: how it stores relations, when it reschedules work
 packages, which dates a new work package inherits, what a delete takes with
 it, and the defaults of the list tools. This skill is the method built on
 those facts. Each tool's description gives the details of that call.
-
-## Which server
-
-OpenProject 18 and later has its own MCP server, built into OpenProject.
-Some of its tools have the same names as op-mcp's, with other parameters and
-answers. The tool names in this skill and its references are op-mcp's.
-
-- **Both connected:** make the calls this skill names with op-mcp's tools
-  (the ones under op-mcp's prefix): the steps below rely on op-mcp's answers.
-  Use OpenProject's own server only for what op-mcp has no tool for, such as
-  labels and custom fields, and say which server you used.
-- **Only OpenProject's own server:** the two hard rules, the core model, the
-  order of calls and the change-set and report formats still apply. Map each
-  call to its tools by their descriptions, and expect these differences:
-  - its write answers don't list what OpenProject changed on its own: after
-    every write that can move dates, read back the successors, the parent
-    and the children;
-  - its updates need the work package's current lock version: read the work
-    package first; on a conflict, read it again and re-send only the fields
-    you are changing, and if someone else changed one of them, ask the user
-    before overwriting it;
-  - its failures don't start with op-mcp's error categories: read the
-    message itself;
-  - it can't delete work packages or projects, or manage memberships, news,
-    attachments, sprints or the backlog: say so instead of working around
-    it.
 
 ## Two hard rules
 
@@ -339,8 +314,45 @@ Never say "listed above" unless it is.
   untouched work. Use statuses for "not started".
 - **Failed calls**: op-mcp's error starts with a category such as "Not
   found" or "Invalid input" (the call itself is wrong). Read it, fix the
-  call, and don't retry blindly. "Internal error" is a fault of op-mcp, not of the call:
-  report it instead of trying other values.
+  call, and don't retry blindly. "Internal error" is a fault of op-mcp, not
+  of the call: report it instead of trying other values.
+
+## Which server
+
+OpenProject 18 and later has its own MCP server, built into OpenProject.
+Twelve of its tools have the same names as op-mcp's, with other parameters
+and answers. The tool names in this skill and its references are op-mcp's.
+Tell the servers apart by their other tools: op-mcp's has `test_connection`
+and `list_work_package_children`; OpenProject's has neither, but has tools
+to search labels and to read a work package's form.
+
+- **Both connected:** make the calls this skill names with op-mcp's tools:
+  the steps above rely on op-mcp's answers. Use OpenProject's own server
+  only for what op-mcp has no tool for, such as labels and custom fields,
+  and say which server you used.
+- **Only OpenProject's own server:** the two hard rules, the core model, the
+  order of calls and the change-set and report formats still apply. Map each
+  call to its tools by their descriptions, and expect these differences:
+  - it sends no server instructions: what this skill says OpenProject does
+    by itself (successors moving, a parent taking its children's dates) is
+    all you have, so read dates back instead of assuming them;
+  - its write answers don't list what OpenProject changed on its own: after
+    every write that can move dates, read back the successors, the parent
+    and the children;
+  - it has no list of children and no parent filter: read the parent with
+    its `search_work_packages` at the full level of detail and follow the
+    `children` links;
+  - its updates need the work package's current lock version: read the work
+    package first; on a conflict, read it again and re-send only the fields
+    you are changing, and if someone else changed one of them, ask the user
+    before overwriting it;
+  - a call that fails in OpenProject (not found, invalid, a stale lock
+    version) is not flagged as an error: it returns an ordinary result with
+    an `error` field holding OpenProject's message, without op-mcp's
+    categories. Check every answer for it before you treat a write as done;
+  - it can't create, change or delete projects, create versions, delete
+    work packages, manage memberships, news or attachments, or read sprints
+    and the backlog: say so instead of working around it.
 
 ## References
 

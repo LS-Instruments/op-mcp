@@ -30,12 +30,18 @@ guide for the current state.
   There is nothing to install. It answers MCP requests sent by HTTP POST; it
   has no stdio transport
   ([`lib/api/mcp.rb`](https://github.com/opf/openproject/blob/v18.0.1/lib/api/mcp.rb#L45-L69)).
-- **On by default.** A new 18.0 installation creates the server and every
-  tool and resource enabled
-  ([`mcp_configuration_seeder.rb`](https://github.com/opf/openproject/blob/v18.0.1/app/seeders/mcp_configuration_seeder.rb#L46-L66)).
+- **On by default.** An 18.0 installation, new or upgraded from 17.x, has
+  the server and every tool and resource enabled, unless an admin switched
+  them off: the seeder, which runs on every install and upgrade, creates the
+  missing ones enabled and leaves existing ones as they are
+  ([`mcp_configuration_seeder.rb`](https://github.com/opf/openproject/blob/v18.0.1/app/seeders/mcp_configuration_seeder.rb#L47-L67)),
+  and 18.0 dropped the Enterprise check
+  ([`lib/api/mcp.rb`](https://github.com/opf/openproject/blob/v18.0.1/lib/api/mcp.rb#L46)).
   Under *Administration → Artificial Intelligence (AI) → Model Context
   Protocol (MCP)* an admin can turn the server off, and turn each tool and
-  resource on or off or rename it.
+  resource on or off and change its title and description. Tool names stay
+  the same
+  ([`mcp_tools.rb`](https://github.com/opf/openproject/blob/v18.0.1/app/services/mcp_tools.rb#L40-L44)).
 - **Identity.** Every request runs as an OpenProject user, with that user's
   permissions: "Actions performed through MCP use the permissions of the
   authenticated OpenProject user" (admin guide). A user can connect with a
@@ -57,10 +63,17 @@ guide for the current state.
   read); work packages (search, read, create, update); comments; relations;
   and time entries.
 - **Results.** Tools return structured content and, by default, the same
-  JSON as text; an admin can choose one of the two. Output schemas were
-  removed in 17.8. A failed call returns `{"error": "<message>"}` with
-  OpenProject's own message; at 18.0.1 it doesn't set MCP's `isError` flag
-  ([`mcp_tools/base.rb`](https://github.com/opf/openproject/blob/v18.0.1/app/services/mcp_tools/base.rb#L110-L136)).
+  JSON as text (as an embedded resource for `current_user`, `list_statuses`
+  and `list_types`); an admin can choose one of the two. Output schemas were
+  removed in 17.8
+  ([17.8.0](https://www.openproject.org/docs/release-notes/17-8-0/)). When a
+  tool fails on OpenProject's side (not found, validation, a stale lock
+  version), it returns `{"error": "<message>"}` with OpenProject's own
+  message and, at 18.0.1, without MCP's `isError` flag
+  ([`mcp_tools/base.rb`](https://github.com/opf/openproject/blob/v18.0.1/app/services/mcp_tools/base.rb#L112-L136)).
+  Missing or invalid arguments are rejected with `isError` set by the MCP
+  library it uses
+  ([`mcp` 1.7.0, `server.rb`](https://github.com/modelcontextprotocol/ruby-sdk/blob/v1.7.0/lib/mcp/server.rb#L1240-L1254)).
 
 What it does well:
 
@@ -68,14 +81,14 @@ What it does well:
   deploy;
 - each person acts under their own OpenProject identity and permissions, so
   the history shows who did what;
-- it knows OpenProject 18's own concepts: labels, portfolios and programs,
-  hierarchy custom fields, and the display IDs of work packages (tools accept
-  them as well as numeric IDs);
+- it covers concepts op-mcp doesn't: labels (new in 18.0), custom fields
+  including hierarchy items, and the display IDs of work packages (tools
+  accept them as well as numeric IDs, since 17.9);
 - `get_work_package_form` gives an agent the fields, required flags, allowed
   values and the type's description template before a create or update;
 - updates use OpenProject's optimistic locking: `update_work_package` needs
   the work package's lock version and rejects a stale one;
-- admins can switch off or rename single tools.
+- admins can switch off single tools or retitle them.
 
 ## Which one to use
 
@@ -84,7 +97,7 @@ What it does well:
 | Many people, each acting as themselves, on OpenProject 18 or later | OpenProject's server |
 | Labels, custom-field discovery or display IDs | OpenProject's server |
 | Nothing extra to install or run | OpenProject's server |
-| Projects, memberships, news, attachments, sprints and backlog; deleting work packages or projects | op-mcp |
+| Creating, changing or deleting projects; deleting work packages; creating versions; memberships, news, attachments, sprints and backlog | op-mcp |
 | Work-package filters by dates, overdue, priority, parent or % complete, and sorting | op-mcp |
 | A report of what OpenProject rescheduled after a write | op-mcp |
 | A tool interface under semantic versioning | op-mcp |
@@ -94,11 +107,12 @@ What it does well:
 ## What op-mcp adds
 
 - **Wider coverage.** 55 tools. Besides what both servers do: projects
-  (create, update, delete), deleting work packages, hierarchy, memberships
-  and roles, versions (create), news, attachments, sprints and backlog
-  (OpenProject 17.3+), priorities and time-entry activities. Its work-package
-  list filters by due, overdue, created and updated dates, priority, parent,
-  % complete and open or closed, and sorts. See [tools.md](tools.md).
+  (create, update, delete), deleting work packages, listing children and
+  filtering by parent, memberships and roles, versions (create), news,
+  attachments, sprints and backlog (read, OpenProject 17.3+), priorities and
+  time-entry activities. Its work-package list filters by due, overdue,
+  created and updated dates, priority, parent, % complete and open or
+  closed, and sorts. See [tools.md](tools.md).
 - **Rescheduling reports.** After a write that can move dates (creating a
   child, updating or deleting a work package, creating, changing or deleting
   a relation), the answer lists the other work packages whose dates or
@@ -131,7 +145,8 @@ client keys decide who may connect, but every call still uses that one key.
 ## Tool by tool
 
 op-mcp tools with a counterpart on OpenProject's server. Twelve names are the
-same on both, with different parameters.
+same on both; the parameters (all but `list_statuses`) and the answers
+differ.
 
 | op-mcp | OpenProject's server |
 |---|---|

@@ -949,6 +949,24 @@ async def test_download_follows_a_chain_and_drops_the_key_off_origin(client, htt
     assert not _sent_key(http, moved)
 
 
+async def test_download_back_on_openprojects_origin_gets_no_key(client, http):
+    """OpenProject, then a storage, then OpenProject again: once a redirect
+    leaves OpenProject's origin, no later hop gets the key, not even one that
+    comes back to it (as aiohttp, requests and the Fetch standard do), since
+    the storage chose where it leads."""
+    back = f"{BASE}/attachments/files/5?from=storage"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(PRESIGNED, status=302, headers={"Location": back})
+    http.get(back, body=b"bytes")
+    assert (await client.download_attachment(5))["content"] == b"bytes"
+    assert _sent_key(http, f"{API}/attachments/5/content")
+    assert not _sent_key(http, PRESIGNED)
+    assert not _sent_key(http, back)
+
+
 async def test_download_stops_after_ten_redirects(client, http):
     http.get(f"{API}/attachments/5", payload=META)
     http.get(

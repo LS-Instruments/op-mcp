@@ -93,11 +93,12 @@ class AttachmentsGateway(Transport):
         The redirects are followed one by one: a relative ``Location`` is
         resolved against the URL that answered with it, and the API key
         (``Authorization``) goes only to a target on OpenProject's own origin,
-        the same scheme, host and port as OPENPROJECT_URL, never to another
-        (#421, decided on the issue). A redirect that ends on a web page where
-        the attachment isn't one, such as a storage's sign-in page, raises
-        UnreadableAnswer naming only that address's scheme and host, whatever
-        the page's status. A network
+        the same scheme, host and port as OPENPROJECT_URL, never to another,
+        nor to any hop after one that left it, even one back on OpenProject's
+        origin (#421, decided on the issue). A redirect that ends on a web
+        page where the attachment isn't one, such as a storage's sign-in page,
+        raises UnreadableAnswer naming only that address's scheme and host,
+        whatever the page's status. A network
         error on a redirect ("Connection failed") and a Location op-mcp can't
         follow ("Internal error") name only a scheme and host too. The
         request to OpenProject has ATTACHMENT_TIMEOUT, and the redirects after
@@ -126,6 +127,10 @@ class AttachmentsGateway(Transport):
         )
         redirects = 0
         deadline: float | None = None
+        # Whether every hop so far stayed on OpenProject's origin: once one
+        # leaves it, no later hop gets the API key, not even one that comes
+        # back (as aiohttp, requests and the Fetch standard do).
+        keyed = True
         while response.status in REDIRECT_STATUSES:
             location = response.headers.get("Location")
             if not location:
@@ -141,6 +146,7 @@ class AttachmentsGateway(Transport):
                 )
             redirects += 1
             url = self._redirect_target(attachment_id, url, location, response.status)
+            keyed = keyed and self._same_origin(url)
             # One time budget for all the redirects: each hop gets what is
             # left of it (aiohttp would take a timeout of 0 or less as none).
             if deadline is None:
@@ -155,7 +161,7 @@ class AttachmentsGateway(Transport):
             response = await self._send(
                 "GET",
                 url,
-                headers=self.headers if self._same_origin(url) else None,
+                headers=self.headers if keyed else None,
                 allow_redirects=False,
                 timeout=remaining,
                 shown_url=_shown_origin(url),
@@ -180,7 +186,8 @@ class AttachmentsGateway(Transport):
         """Where a redirect from ``url`` leads: its ``Location`` resolved
         against ``url``. A Location that isn't a valid URL (an invalid IPv6
         host, say), or that puts credentials in a URL on OpenProject's
-        origin, where the API key would go too, raises UnreadableAnswer
+        origin, where the API key goes until a redirect leaves it (refused
+        on every hop), raises UnreadableAnswer
         naming only the scheme and host that sent it, never the Location
         (it may hold a presigned signature)."""
         try:

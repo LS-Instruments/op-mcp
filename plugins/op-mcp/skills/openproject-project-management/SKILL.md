@@ -229,7 +229,10 @@ everything that will go, item by item:
   tree with `list_work_package_children`, run `list_work_package_relations`
   on each item that goes and `list_time_entries(work_package_id)` on each, and
   name them all. Put the description edits of surviving items that mention
-  those dependencies, and any pins they need, in the same change set.
+  those dependencies, and any pins they need, in the same change set. When
+  one item that goes follows another that goes, delete that relation first
+  with `delete_work_package_relation` (it goes anyway): OpenProject before
+  16 fails the delete otherwise.
 - **A relation**: the successor loses a predecessor; if it was the last one,
   it can go back to manual scheduling with the dates it has at that moment.
   Update a description that lists the dependency in the same change set.

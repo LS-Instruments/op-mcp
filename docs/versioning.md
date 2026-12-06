@@ -92,9 +92,9 @@ shared `Page`, `Ref` and `Notice` models alike: a breaking change to one of
 those is a major change for every tool that uses it. Every field published
 in 2.0 is kept until 3.0, so a schema publishes what agents need and no more:
 adding a field later is minor, removing one is major. The structural part is
-to be checked automatically against the last release's schemas, by the
-schema-compatibility check planned before the 2.0.0 release (#321); changes of
-meaning and unit are judged in review.
+checked automatically against the last release's schemas by the
+schema-compatibility check (`scripts/schema_compat.py`, #321), which CI runs
+on every pull request; changes of meaning and unit are judged in review.
 
 *Schema corrections* ([ADR 0003](adr/0003-output-schema-corrections.md)): a
 published schema that a supported OpenProject version already violates is
@@ -116,7 +116,8 @@ to fail. All four conditions must hold:
 3. It is committed as `fix(<area>)`, and the CHANGELOG names the tool, the
    field and the OpenProject version.
 4. The schema-compatibility check (#321) still flags it, and passes it only
-   through an entry in a reviewed exception file in the repository.
+   through a reviewed entry in `.github/schema-corrections.toml` that names
+   the tool, the field and the widening.
 
 Anything else stays breaking, including a field that "should have been
 nullable" when no supported OpenProject version ever sent `null`.

@@ -3,6 +3,7 @@
 from fastmcp import Client
 
 import openproject_mcp.server as server
+from openproject_mcp import deps
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.settings import Settings
 
@@ -54,3 +55,50 @@ async def test_without_a_client_the_server_creates_one_from_its_settings(
 async def test_every_server_serves_health():
     routes = server.create_server()._get_additional_http_routes()
     assert [getattr(route, "path", None) for route in routes] == ["/health"]
+
+
+def _settings(url: str = "https://given.example") -> Settings:
+    return Settings(_env_file=None, openproject_url=url, openproject_api_key="k")
+
+
+def _with_probe(app):
+    """``app`` with a tool that reports the client it was given, and opens
+    its HTTP session as a first request would (no request is sent)."""
+
+    @app.tool
+    async def probe(client: OpenProjectClient = deps.CLIENT) -> str:
+        session = await client._get_session()
+        return f"{id(client)} {'closed' if session.closed else 'open'}"
+
+    return app
+
+
+async def test_calls_share_the_client_the_server_created(monkeypatch):
+    monkeypatch.setattr(server, "_client", None)
+    async with Client(_with_probe(server.create_server(_settings()))) as session:
+        first = (await session.call_tool("probe", {})).content[0].text
+        second = (await session.call_tool("probe", {})).content[0].text
+        assert first == second == f"{id(server._client)} open"
+
+
+async def test_a_session_that_outlives_the_first_keeps_its_client(monkeypatch):
+    # FastMCP's first session to enter the lifespan ends it when it exits, even
+    # while another in-process session is open: the server's client is closed
+    # under that session, and its calls must still work (they open a new
+    # HTTP session, as the client does after aclose).
+    monkeypatch.setattr(server, "_client", None)
+    app = _with_probe(server.create_server(_settings()))
+    first, second = Client(app), Client(app)
+    await first.__aenter__()  # the lifespan's owner
+    try:
+        async with second:
+            before = (await second.call_tool("probe", {})).content[0].text
+            opened = await server._client._get_session()
+            await first.__aexit__(None, None, None)
+            assert opened.closed  # the lifespan has ended
+            after = (await second.call_tool("probe", {})).content[0].text
+    finally:
+        if first.is_connected():
+            await first.__aexit__(None, None, None)
+    assert after == before == f"{id(server._client)} open"
+    await server._client.aclose()  # the session the last call opened

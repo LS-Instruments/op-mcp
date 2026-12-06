@@ -10,8 +10,9 @@ descriptions it relies on (ENGINEERING.md, "Engineering practices" 5).
 The scenario covers the skill's two hard rules (propose before writing,
 verify after), the load order that keeps dates right, re-running without
 duplicates, a status report, and deletes with confirmation. The recipe tests
-(#191) will check the same sequences without a model; this run checks that an agent
-following the skill gets there.
+(`tests/test_integration_skill_recipes.py`, #191) check the same sequences
+without a model, on every supported OpenProject major; this run checks that an
+agent following the skill gets there.
 
 ## Setup
 

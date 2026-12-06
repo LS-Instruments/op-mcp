@@ -3,8 +3,9 @@ name: Integration (OpenProject versions)
 # Runs the integration tests against a disposable OpenProject container for
 # each supported major version (docs/versioning.md: the last four majors, rolling).
 # Each container needs ~1-3 minutes to boot, so this runs nightly, on demand,
-# and on pull requests that touch the API client, the tools or the test
-# harness, not on every push. It starts on every pull request, but its jobs
+# and on pull requests that touch the API client, the tools, the test harness
+# or the skill whose recipes tests/test_integration_skill_recipes.py follows
+# (#191), not on every push. It starts on every pull request, but its jobs
 # skip unless those files changed (changes.yml), so that "Integration result"
 # can be a required check (#272).
 
@@ -39,6 +40,7 @@ jobs:
         ^tests/conftest\.py$
         ^tests/openproject_container\.py$
         ^tests/test_integration_[^/]*\.py$
+        ^plugins/op-mcp/skills/
         ^\.github/workflows/(integration|changes)\.yml$
 
   integration:

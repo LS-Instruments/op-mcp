@@ -8,11 +8,16 @@
   only the keys a skill zip may carry.
 - The marketplace and plugin manifests are valid JSON and every path in them
   exists. CI also runs ``claude plugin validate --strict`` (ci.yml).
+- The recipe tests (tests/test_integration_skill_recipes.py, #191) stay in
+  step with the skill: every section a recipe names exists, and names every
+  tool the recipe calls.
 """
 
+import ast
 import asyncio
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -139,3 +144,146 @@ def test_plugin_paths_and_settings_exist(manifest):
         assert setting.get("type") and setting.get("description"), key
     for skill in (plugin / "skills").glob("*/"):
         assert (skill / "SKILL.md").is_file(), f"{_rel(skill)} has no SKILL.md"
+
+
+# --- the recipe tests and the skill (#191) ------------------------------------
+
+RECIPES = ROOT / "tests" / "test_integration_skill_recipes.py"
+PM_SKILL = PLUGINS / "op-mcp" / "skills" / "openproject-project-management"
+
+
+def _skill_sections() -> dict[str, list[str]]:
+    """Heading -> the text under it, to the next heading of the same or a
+    higher level, from the skill's SKILL.md and references (fenced code
+    blocks are not headings). A heading found twice has two texts."""
+    sections: dict[str, list[str]] = {}
+    for path in sorted(PM_SKILL.rglob("*.md")):
+        headings: list[tuple[int, int, str]] = []
+        lines = path.read_text(encoding="utf-8").splitlines()
+        fenced = False
+        for number, line in enumerate(lines):
+            if line.startswith("```"):
+                fenced = not fenced
+            elif not fenced and (match := re.match(r"(#{1,6}) (.+)$", line)):
+                headings.append((number, len(match.group(1)), match.group(2).strip()))
+        for index, (start, level, title) in enumerate(headings):
+            end = next(
+                (n for n, lvl, _ in headings[index + 1 :] if lvl <= level), len(lines)
+            )
+            sections.setdefault(title, []).append("\n".join(lines[start + 1 : end]))
+    return sections
+
+
+@dataclass
+class _Recipe:
+    name: str
+    sections: tuple[str, ...]
+    tools: set[str]
+    docstring: str
+
+
+def _recipes() -> tuple[list[_Recipe], dict[str, str]]:
+    """The module-level functions of the recipe tests that name skill sections
+    or call ``agent``, and the module's IMPLIED_TOOLS."""
+    tree = ast.parse(RECIPES.read_text(encoding="utf-8"))
+    implied: dict[str, str] = {}
+    recipes = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "IMPLIED_TOOLS" for t in node.targets
+        ):
+            implied = ast.literal_eval(node.value)
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        sections: tuple[str, ...] = ()
+        for decorator in node.decorator_list:
+            if (
+                isinstance(decorator, ast.Call)
+                and isinstance(decorator.func, ast.Name)
+                and decorator.func.id == "skill_section"
+            ):
+                sections = tuple(ast.literal_eval(arg) for arg in decorator.args)
+        tools = {
+            call.args[0].value
+            for call in ast.walk(node)
+            if isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "agent"
+            and call.args
+            and isinstance(call.args[0], ast.Constant)
+        }
+        if sections or tools or node.name.startswith("test_"):
+            recipes.append(
+                _Recipe(node.name, sections, tools, ast.get_docstring(node) or "")
+            )
+    return recipes, implied
+
+
+def _section_text(reference: str, sections: dict[str, list[str]]) -> str:
+    """The text of "Heading" or "Heading > Item" (a bold item in it)."""
+    heading, _, item = reference.partition(" > ")
+    texts = sections.get(heading, [])
+    assert len(texts) == 1, (
+        f"{reference!r}: {len(texts)} skill sections called {heading!r}"
+    )
+    if item:
+        assert f"**{item}**" in texts[0], f"{reference!r}: no **{item}** in {heading!r}"
+    return texts[0]
+
+
+def _names(tool: str, text: str) -> bool:
+    return re.search(rf"(?<![\w]){re.escape(tool)}(?![\w])", text) is not None
+
+
+def test_there_are_recipe_tests():
+    recipes, _ = _recipes()
+    assert sum(r.name.startswith("test_") for r in recipes) >= 5
+
+
+def test_each_recipe_names_existing_skill_sections():
+    sections = _skill_sections()
+    recipes, _ = _recipes()
+    for recipe in recipes:
+        assert recipe.sections, f"{recipe.name} names no skill section (skill_section)"
+        for reference in recipe.sections:
+            _section_text(reference, sections)
+        if recipe.name.startswith("test_"):
+            docstring = " ".join(recipe.docstring.split())
+            for reference in recipe.sections:
+                heading = reference.partition(" > ")[0]
+                assert f'"{heading}"' in docstring, (
+                    f"{recipe.name}'s docstring doesn't name the section \"{heading}\""
+                )
+
+
+def test_each_recipe_calls_only_tools_its_sections_name():
+    """A tool a recipe calls is named in one of its sections, or listed in
+    IMPLIED_TOOLS: a step the skill asks for without naming the tool."""
+    sections = _skill_sections()
+    recipes, implied = _recipes()
+    for recipe in recipes:
+        text = "\n".join(_section_text(ref, sections) for ref in recipe.sections)
+        for tool in sorted(recipe.tools):
+            assert _names(tool, text) or tool in implied, (
+                f"{recipe.name} calls {tool}, which its sections "
+                f"{list(recipe.sections)} don't name"
+            )
+
+
+def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
+    """Each IMPLIED_TOOLS entry is a real tool, called by a recipe whose
+    sections don't name it: once the skill names it, the entry goes."""
+    sections = _skill_sections()
+    recipes, implied = _recipes()
+    for tool in implied:
+        assert tool in registered.params, tool
+        users = [r for r in recipes if tool in r.tools]
+        assert users, f"no recipe calls {tool}: remove it from IMPLIED_TOOLS"
+        assert any(
+            not _names(
+                tool, "\n".join(_section_text(ref, sections) for ref in r.sections)
+            )
+            for r in users
+        ), (
+            f"the skill names {tool} wherever a recipe calls it: remove it from IMPLIED_TOOLS"
+        )

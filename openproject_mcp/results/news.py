@@ -3,13 +3,16 @@
 The hidden fields (``Field(exclude=True)``) hold what OpenProject sent, in
 the form the Markdown prints it, whose facts the payload carries in its own
 form: the project and author links (their titles name them) and the
-creation time as written (ADR 0004's "sent" kind). They kept the text the one the tools wrote before they
-returned result models, byte for byte (maintainer decision of 2026-12-06 on
-#277), and are never in the payload or the schema. News's parity text pull
-request (#395; ADR 0006, Q4 and Q8) dropped the summary create_news was
-given and update_news's summary flag: the confirmations print the published
-entry. It also dropped the entry's self link, which only get_news's "View in
-OpenProject" section printed (maintainers' decision of 2026-12-06 on #367).
+creation time as written, which a list's date prints (ADR 0004's "sent"
+kind). They are never in the payload or the schema. They were added to keep
+the text the one the tools wrote before they returned result models, byte
+for byte (maintainer decision of 2026-12-06 on #277); that text has since
+changed, and ADR 0006, Q8 keeps them until their line is rewritten. News's
+parity text pull request (#395; ADR 0006, Q4 and Q8) dropped the summary
+create_news was given and update_news's summary flag: the confirmations
+print the published entry. It also dropped the entry's self link, which
+only get_news's "View in OpenProject" section printed (maintainers'
+decision of 2026-12-06 on #367).
 """
 
 from datetime import datetime

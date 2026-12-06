@@ -306,6 +306,19 @@ def test_each_recipe_calls_only_tools_its_sections_name():
             )
 
 
+def test_delete_a_work_package_names_the_relation_step():
+    """#385: OpenProject before 16 fails deleting an item that follows
+    another one that also goes (OpenProject bug 63831), so "Delete > A work
+    package" says to delete that relation first. The delete recipe gets
+    delete_work_package_relation through "Change work" in IMPLIED_TOOLS, so
+    the check above wouldn't notice the step going."""
+    text = _section_text("Delete > A work package", _skill_sections())
+    assert _names("delete_work_package_relation", text), (
+        '"Delete > A work package" no longer says to delete a relation between '
+        "two items that both go before the delete (#385)"
+    )
+
+
 def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
     """Each IMPLIED_TOOLS entry is a real tool, its sections exist and don't
     name it, and a recipe that lists one of them calls it: once the skill

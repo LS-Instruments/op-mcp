@@ -137,17 +137,28 @@ per pull request.
      list with a notice and items, a value the call gave that differs from
      the stored one, a flag that hides a field.
    - **Result case**: add the tool to `tests/result_cases.py`: which
-     recorded fixture each client method it calls returns, and the call's
-     arguments (one case per value of an argument that changes what the
-     text shows). The contract test validates its results on every
-     recorded major, and the parity check (`tests/test_parity.py`, ADR
-     0006) changes each leaf and each argument and fails when only the
-     JSON or only the text changes. List what it finds in
+     recorded fixture each client method it calls returns (`fixed=` for a
+     method whose answer isn't a recorded body, such as `delete_news`'s
+     True), and the call's arguments: every parameter that shapes the call
+     or the result (paging, filters, flags), with the recorded call's
+     values, since the check changes only the arguments a case gives. One
+     case per value of an argument that changes what the text shows, told
+     apart by `label=`. `values=` (path pattern -> other valid values)
+     keeps the change of a leaf with a fixed set of values, an enum or a
+     URN, valid; an argument typed as a `Literal` or an enum gets its
+     values from the signature. The contract test validates its results on
+     every recorded major, and the parity check (`tests/test_parity.py`,
+     ADR 0006) changes each leaf and each argument and fails when only the
+     JSON or only the text changes, or when a change valid for the leaf's
+     type makes the tool raise. List what it finds in
      `tests/parity_lists.py`: in `EXEMPT` only of the kinds ADR 0006 allows
      (ADR 0004's forms; a value a list abridges, saying so, that the detail
-     tool gives whole; a notice's code and field; the workspace kind), each
-     with its reason; for a migration, the rest in `GAPS` with what closes
-     it, the area's parity text pull request. A new tool has no gaps.
+     tool gives whole; a notice's code and field; the workspace kind), and,
+     under Q6, a leaf whose every valid change makes the mapper raise
+     because it defines the response's shape (kind `raises`), each with its
+     reason; for a migration, the rest in `GAPS` with what closes it, the
+     area's parity text pull request. A raising change is never a gap. A
+     new tool has no gaps.
    - **The tool:** register it with `@AREA.tool(annotations=...)`, with the
      annotation from `openproject_mcp/params.py` for its name prefix
      (`tests/test_tool_contract.py` checks it): `get_*`, `list_*`,

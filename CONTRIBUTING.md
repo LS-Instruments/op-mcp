@@ -317,9 +317,14 @@ text, so its description may, until its area moves). `tests/test_parity.py`
 checks it:
 
 - every tool with an output schema has a case in `tests/result_cases.py`,
-  the adapter that runs it on the recorded responses (which fixture each
-  client method returns, the call's arguments, one case per value of an
-  argument that changes what the text shows);
+  the adapter that runs it on the recorded responses: which fixture each
+  client method returns (`fixed=` for a method whose answer isn't a
+  recorded body), and the call's arguments, every parameter that shapes the
+  call or the result, since only the arguments a case gives are changed.
+  One case per value of an argument that changes what the text shows, told
+  apart by `label=`; `values=` gives a leaf with a fixed set of values (an
+  enum, a URN) its other valid values (an argument typed as a `Literal` or
+  an enum gets them from its signature);
 - the check changes each leaf of those responses, then each argument alone,
   runs the tool again and fails when only one form changes, or when a change
   valid for the leaf's type makes the tool raise. A pull request's run
@@ -333,7 +338,12 @@ checks it:
 - what it finds must be listed in `tests/parity_lists.py`: `EXEMPT` (kind
   and reason, for review to approve), `GAPS` (what is missing today and what
   closes it) or, for descriptions, `DESCRIPTIONS_ALLOWED`. A finding that
-  isn't listed fails, and so does an entry nothing finds any more.
+  isn't listed fails, and so does an entry nothing finds any more. A change
+  that makes the tool raise is never a gap: give the leaf its valid values
+  (`values=`), fix the mapper, or, when every change valid for the leaf's
+  type makes it raise because the leaf defines the response's shape, list
+  it in `EXEMPT` with the kind `raises` and its reason (ADR 0006, Q6). That
+  listing is not a fifth kind of fact kept out of one form.
 
 An area's migration keeps its Markdown byte-identical and lists its gaps in
 `GAPS`; its parity text pull request closes them, as a `fix`, before the

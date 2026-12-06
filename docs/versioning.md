@@ -156,10 +156,10 @@ holds the other way round too
 ([ADR 0006](adr/0006-text-and-structured-content-parity.md)): every fact the
 structured content carries is readable in the text, IDs of references
 included, a timestamp to its date in a list and to the precision the payload
-carries in a detail. The exemptions are of four kinds, each listed with its
-reason: ADR 0004's forms; a value a list abridges, saying so, and its detail
-tool gives whole; a notice's code and field, which its message says in words;
-and ADR 0004's workspace kind. A value the call gave, which the text echoes,
+carries in a detail. A fact may stay in one form only under an exemption of
+four kinds, each listed with its reason: ADR 0004's forms; a value a list
+abridges, saying so, and its detail tool gives whole; a notice's code and
+field, which its message says in words; and ADR 0004's workspace kind. A value the call gave, which the text echoes,
 is no exemption: the text states the published value. No tool or parameter
 description, server instruction or skill reference points at a part of one
 form only, such as a JSON field path or "the footer". This departs on

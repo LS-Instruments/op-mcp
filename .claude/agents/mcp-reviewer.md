@@ -221,12 +221,15 @@ breaking change). Read the sections that apply to the change.
      that was shortened. A value the call gave is printed from the published
      field, never echoed: ADR 0004's echoed kind is a gap, not an exemption.
      Each tool with an output schema has a case in `tests/result_cases.py`
-     (one per value of an argument that changes the text). Every
-     `tests/parity_lists.py` entry is checked: an `EXEMPT` entry only of
-     ADR 0006's kinds (ADR 0004's forms; a value a list abridges, saying so,
-     and its detail tool gives whole; a notice's code and field; the
-     workspace kind; a leaf whose every valid change makes the mapper
-     raise), with a reason that holds; a `GAPS` entry only from an area's
+     (one per value of an argument that changes the text), giving every
+     parameter that shapes the call or the result: the check changes only
+     the arguments a case gives. Every `tests/parity_lists.py` entry is
+     checked: an `EXEMPT` entry only of ADR 0006's four kinds (ADR 0004's
+     forms, text -> JSON only; a value a list abridges, saying so, and its
+     detail tool gives whole; a notice's code and field; the workspace
+     kind), or Q6's listing of a leaf whose every valid change makes the
+     mapper raise (kind `raises`, not a kind of fact), with a reason that
+     holds; a `GAPS` entry only from an area's
      byte-identical migration, naming what closes it, and gone in the area's
      parity text pull request, before the next area starts (Q7). Flag a gap
      added by a new tool, and an exemption that hides a fact the text should

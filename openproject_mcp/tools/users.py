@@ -202,8 +202,7 @@ async def list_roles() -> str:
 async def get_role(
     role_id: Annotated[int, Field(description="Role ID (see list_roles)", gt=0)],
 ) -> str:
-    """Get one role: its name, whether it can be given in a project membership
-    and, when OpenProject includes them, up to 10 of its permissions."""
+    """Get one role: its name and whether it can be given in a project membership."""
     try:
         client = get_client()
         role = await client.get_role(role_id)
@@ -215,16 +214,6 @@ async def get_role(
         if kinds is not None:
             note = KIND_NOTES[kinds.get(role.get("id"), OTHER)]
             text += f"**Kind**: {note}\n"
-
-        # Add permissions if available
-        if "_embedded" in role and "permissions" in role["_embedded"]:
-            perms = role["_embedded"]["permissions"]
-            if perms:
-                text += f"\n**Permissions** ({len(perms)}):\n"
-                for perm in perms[:10]:  # Show first 10
-                    text += f"- {perm.get('name', 'Unknown')}\n"
-                if len(perms) > 10:
-                    text += f"... and {len(perms) - 10} more\n"
 
         return text
 

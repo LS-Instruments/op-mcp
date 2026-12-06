@@ -102,7 +102,8 @@ OpenProject that op-mcp can't handle, is "Internal error": such as a value a
 result model can't hold (below), or, from 2.0.0, a success answer that isn't
 a JSON object (an HTML page, a JSON array or a bare string) or a read's empty
 answer, whose message names `OPENPROJECT_URL` (#203; 1.x read those as an
-empty result). Until 2.0.0 some of those faults read "Invalid input"
+empty result). A read is a GET, or a read of one of OpenProject's forms,
+which goes over POST (#424). Until 2.0.0 some of those faults read "Invalid input"
 (op-mcp reported every Python `ValueError` that way); 2.0.0 reports them as
 "Internal error", a documented breaking change (#275).
 

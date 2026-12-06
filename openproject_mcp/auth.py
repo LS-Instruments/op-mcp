@@ -9,7 +9,7 @@ transport exposes every tool -- acting with the server's OpenProject API key
 Clients send one of the keys as ``Authorization: Bearer <key>`` or as an
 ``X-API-Key: <key>`` header. Requests without a valid key get HTTP 401.
 
-The check is part of the server object (``FastMCP(auth=server_auth())``), so
+The check is part of the server object (``FastMCP(auth=server_auth(settings))``), so
 it applies however that object is served: by ``op-mcp``, the Docker image, or
 code that serves the one supported entry point, ``openproject_mcp.server:mcp``
 (#133, #281). Only the MCP endpoints are protected; ``GET /health`` (health.py), the liveness probe,
@@ -31,7 +31,6 @@ warning names it.
 
 import hmac
 import logging
-import os
 
 from fastmcp.server.auth import AccessToken, AuthProvider, TokenVerifier
 from mcp.server.auth.middleware.auth_context import AuthContextMiddleware
@@ -46,6 +45,8 @@ from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from openproject_mcp.settings import ServerSettings
+
 logger = logging.getLogger(__name__)
 
 API_KEYS_ENV = "MCP_API_KEYS"
@@ -57,13 +58,13 @@ REMOVED_FASTMCP_AUTH_ENV = "FASTMCP_SERVER_AUTH"
 class APIKeyAuth:
     """Validates client API keys against a fixed set."""
 
-    def __init__(self, valid_keys: dict[str, str] | None = None):
+    def __init__(self, valid_keys: dict[str, str]):
         """
         Args:
             valid_keys: Dict mapping API keys to user names, e.g.
-                {"user1-key": "User 1"}. If None, loaded from MCP_API_KEYS.
+                {"user1-key": "User 1"} (``ServerSettings.api_keys``).
         """
-        self.valid_keys = load_api_keys_from_env() if valid_keys is None else valid_keys
+        self.valid_keys = valid_keys
 
     def validate(self, api_key: str | None) -> str | None:
         """Return the user name for a valid key, else None (constant-time compare)."""
@@ -75,18 +76,6 @@ class APIKeyAuth:
             if hmac.compare_digest(candidate, key.encode()):
                 match = name
         return match
-
-
-def load_api_keys_from_env() -> dict[str, str]:
-    """Load API keys from MCP_API_KEYS (format: key1:User1,key2:User2)."""
-    valid_keys: dict[str, str] = {}
-    for pair in os.getenv(API_KEYS_ENV, "").split(","):
-        if ":" not in pair:
-            continue
-        key, name = pair.split(":", 1)
-        if key.strip():
-            valid_keys[key.strip()] = name.strip()
-    return valid_keys
 
 
 def extract_bearer_token(auth_header: str | None) -> str | None:
@@ -183,8 +172,9 @@ class APIKeyVerifier(TokenVerifier):
 class _RejectEverything(APIKeyVerifier):
     """No keys and nothing else configured: every request is rejected."""
 
-    def __init__(self) -> None:
+    def __init__(self, settings: ServerSettings) -> None:
         super().__init__({})
+        self.note = _removed_auth_note(settings)
 
     def get_middleware(self) -> list[Middleware]:
         # Called when an HTTP app is built, not for stdio.
@@ -194,14 +184,14 @@ class _RejectEverything(APIKeyVerifier):
             API_KEYS_ENV,
             API_KEYS_ENV,
             ALLOW_UNAUTHENTICATED_ENV,
-            _removed_auth_note(),
+            self.note,
         )
         return super().get_middleware()
 
 
-def _removed_auth_note() -> str:
+def _removed_auth_note(settings: ServerSettings) -> str:
     """A sentence for the operator when FASTMCP_SERVER_AUTH is still set."""
-    if not os.getenv(REMOVED_FASTMCP_AUTH_ENV):
+    if not settings.fastmcp_server_auth:
         return ""
     return (
         f" {REMOVED_FASTMCP_AUTH_ENV} is set, but op-mcp 2.0 no longer supports it:"
@@ -209,26 +199,24 @@ def _removed_auth_note() -> str:
     )
 
 
-def server_auth() -> AuthProvider | None:
-    """The auth provider for the server object, from the environment (see the
+def server_auth(settings: ServerSettings) -> AuthProvider | None:
+    """The auth provider for the server object, from its settings (see the
     module docstring for the order). Never None by accident: a server run by
     something other than op-mcp is not open unless that was asked for."""
-    keys = load_api_keys_from_env()
+    keys = settings.api_keys
     if keys:
-        if os.getenv(REMOVED_FASTMCP_AUTH_ENV):
+        if settings.fastmcp_server_auth:
             logger.warning(
                 "%s is set but not used: op-mcp 2.0 no longer supports it.",
                 REMOVED_FASTMCP_AUTH_ENV,
             )
         return APIKeyVerifier(keys)
-    if os.getenv(ALLOW_UNAUTHENTICATED_ENV) == "1" and not os.getenv(
-        REMOVED_FASTMCP_AUTH_ENV
-    ):
+    if settings.mcp_allow_unauthenticated and not settings.fastmcp_server_auth:
         return None
-    return _RejectEverything()
+    return _RejectEverything(settings)
 
 
-def require_network_auth() -> str | None:
+def require_network_auth(settings: ServerSettings) -> str | None:
     """For op-mcp's HTTP transport: which authentication applies, as a
     label for the startup line ("API keys"), or None
     when unauthenticated access was explicitly allowed (logs a warning).
@@ -239,18 +227,18 @@ def require_network_auth() -> str | None:
             Also when FASTMCP_SERVER_AUTH, which op-mcp no longer supports, is set
             without client keys.
     """
-    keys = load_api_keys_from_env()
+    keys = settings.api_keys
     if keys:
         logger.info("API key authentication enabled (%d key(s))", len(keys))
         return "API keys"
-    if os.getenv(REMOVED_FASTMCP_AUTH_ENV):
+    if settings.fastmcp_server_auth:
         raise SystemExit(
             f"Refusing to start: {REMOVED_FASTMCP_AUTH_ENV} is set, but op-mcp 2.0 no "
             f"longer supports it. Set {API_KEYS_ENV}=key1:Name1,key2:Name2 instead "
             f"(clients send 'Authorization: Bearer <key>'), and unset "
             f"{REMOVED_FASTMCP_AUTH_ENV}."
         )
-    if os.getenv(ALLOW_UNAUTHENTICATED_ENV) == "1":
+    if settings.mcp_allow_unauthenticated:
         logger.warning(
             "%s=1: the server accepts requests WITHOUT authentication. Anyone who can "
             "reach it can use your OpenProject API key.",

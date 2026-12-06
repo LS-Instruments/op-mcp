@@ -34,10 +34,13 @@ def contract_body(major, name):
     return json.loads((CONTRACT / major / f"{name}.json").read_text())["body"]
 
 
+# A role as OpenProject 15-18 send it: no permissions (#352; the recorded
+# tests/contract/fixtures/<major>/role.json).
 ROLE = {
+    "_links": {"self": {"href": "/api/v3/roles/3", "title": "Member"}},
+    "_type": "Role",
     "id": 3,
-    "name": "Project admin",
-    "_embedded": {"permissions": [{"name": f"perm_{i}"} for i in range(12)]},
+    "name": "Member",
 }
 
 
@@ -242,7 +245,7 @@ async def test_list_roles_empty(tool_text):
     assert await tool_text("list_roles", fake) == "No roles found."
 
 
-async def test_get_role_shows_first_ten_permissions(tool_text):
+async def test_get_role_shows_name_and_kind(tool_text):
     fake = FakeClient(response=ROLE, role_kinds={"project": [3]})
     text = await tool_text("get_role", fake, role_id=3)
     assert fake.calls == [
@@ -251,32 +254,33 @@ async def test_get_role_shows_first_ten_permissions(tool_text):
         ("get_roles", "global"),
         ("get_roles", "builtin"),
     ]
-    assert "**Name**: Project admin" in text
-    assert (
+    assert text == (
+        "✅ **Role #3**\n\n"
+        "**Name**: Member\n"
         "**Kind**: project role: use it in create_membership and update_membership\n"
-        in text
     )
-    assert "**Permissions** (12):" in text
-    assert "- perm_9" in text
-    assert "perm_10" not in text
-    assert "... and 2 more" in text
 
 
-@pytest.mark.parametrize(
-    "role",
-    [
-        {"id": 5, "name": "Reader"},
-        {"id": 5, "name": "Reader", "_embedded": {"permissions": []}},
-        {"id": 5, "name": "Reader", "_embedded": {"permissions": [{"name": "view"}]}},
-    ],
-)
-async def test_get_role_permission_variants(role, tool_text):
-    fake = FakeClient(response=role)
-    text = await tool_text("get_role", fake, role_id=5)
-    assert "**Name**: Reader" in text
-    perms = role.get("_embedded", {}).get("permissions")
-    assert ("**Permissions** (1):" in text) == bool(perms)
-    assert "more" not in text
+async def test_get_role_ignores_embedded_permissions(tool_text):
+    """Guards #352 against the permissions block coming back: get_role shows
+    name and kind only. This role is not a realistic response: OpenProject
+    15-18 embed no permissions in a role."""
+    role = {**ROLE, "_embedded": {"permissions": [{"name": "view_work_packages"}]}}
+    fake = FakeClient(response=role, role_kinds={"project": [3]})
+    text = await tool_text("get_role", fake, role_id=3)
+    assert text == (
+        "✅ **Role #3**\n\n"
+        "**Name**: Member\n"
+        "**Kind**: project role: use it in create_membership and update_membership\n"
+    )
+
+
+async def test_get_role_promises_no_permissions():
+    """OpenProject 15-18 send no permissions for a role, so get_role's
+    description doesn't offer them (#352)."""
+    tool = await mcp.get_tool("get_role")
+    assert "permission" not in (tool.description or "").lower()
+    assert "permission" not in (users.get_role.__doc__ or "").lower()
 
 
 @pytest.mark.parametrize(

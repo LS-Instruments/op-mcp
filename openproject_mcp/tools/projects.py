@@ -7,6 +7,7 @@ from pydantic import Field
 
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import id_of_href
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.registry import Area
 from openproject_mcp.services import projects as project_queries
@@ -84,13 +85,7 @@ async def list_projects(
 
 def _parent_id(project: Mapping[str, Any]) -> int | None:
     """Return the parent project ID from a project's _links, or None."""
-    href = (project.get("_links", {}).get("parent") or {}).get("href")
-    if not href:
-        return None
-    try:
-        return int(href.rstrip("/").split("/")[-1])
-    except ValueError:
-        return None
+    return id_of_href((project.get("_links", {}).get("parent") or {}).get("href"))
 
 
 def _parent_label(project: Mapping[str, Any]) -> str:
@@ -196,7 +191,7 @@ async def get_project(
         if digits.isascii() and digits.isdigit():
             try:
                 project_id = int(digits)
-            except ValueError:  # more digits than int() converts
+            except ValueError:  # over sys.int_max_str_digits: int() raises
                 raise invalid_input(
                     f"invalid project ID: {digits[:20]}... has {len(digits)} digits"
                 ) from None

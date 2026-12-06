@@ -11,11 +11,10 @@ holds that too.
 """
 
 from collections.abc import Mapping
-from datetime import datetime
 from typing import Any
 
 from openproject_mcp.api.types import Collection, News
-from openproject_mcp.mapping.base import page_of_window, ref_of_link
+from openproject_mcp.mapping.base import page_of_window, ref_of_link, timestamp_of
 from openproject_mcp.results import SentLink
 from openproject_mcp.results.news import (
     CreatedNews,
@@ -24,11 +23,6 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
-
-
-def _timestamp(value: str | None) -> datetime | None:
-    """An OpenProject timestamp ("2025-12-11T10:30:45.123Z"); None for none."""
-    return datetime.fromisoformat(value) if value else None
 
 
 def _sent_link(links: Mapping[str, Any], name: str) -> SentLink | None:
@@ -50,7 +44,7 @@ def _item_fields(news: News) -> dict[str, Any]:
         "summary": news.get("summary") or None,
         "project": ref_of_link(links.get("project")),
         "author": ref_of_link(links.get("author")),
-        "created_at": _timestamp(created_at),
+        "created_at": timestamp_of(created_at),
         "self_link": _sent_link(links, "self"),
         "project_link": _sent_link(links, "project"),
         "author_link": _sent_link(links, "author"),

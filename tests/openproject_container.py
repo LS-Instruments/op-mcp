@@ -11,7 +11,9 @@ dependencies and works the same locally and in CI.
 Environment variables:
     OPENPROJECT_DOCKER_IMAGE  image to run (default: DEFAULT_IMAGE)
     OPENPROJECT_DOCKER_KEEP   "1" keeps the container after the test session
-                              and reuses it next time (skips the slow boot)
+                              and reuses it next time (skips the slow boot);
+                              its API token is created once and reused too
+                              (see ``kept_api_token``)
     OPENPROJECT_DOCKER_BOOT_TIMEOUT  seconds to wait for the API (default 900)
     OPENPROJECT_TEST_INSTANCE_SETTINGS  "1" lets tests change instance-wide
                               settings on a kept container too (see ``owned``)
@@ -19,18 +21,22 @@ Environment variables:
 
 import base64
 import contextlib
+import fcntl
 import json
 import os
 import re
 import secrets
 import socket
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 DEFAULT_IMAGE = "openproject/openproject:18.0.1"
@@ -41,6 +47,25 @@ PROGRESS_EVERY = 30  # seconds
 # Deleting a project finishes in a background job: how long to wait for it.
 DELETE_TIMEOUT = 60.0  # seconds
 DELETE_POLL = 0.25  # seconds
+# How long one ``rails runner`` may take; it is then stopped inside the
+# container, not only on the host (#366).
+RUNNER_TIMEOUT = 600  # seconds
+# The exit statuses of a runner coreutils' ``timeout`` stopped: after SIGTERM,
+# and after SIGKILL (--kill-after; the kernel's out-of-memory killer too).
+TIMED_OUT_STATUSES = (124, 137)
+# The administrator OpenProject seeds on first boot (AdminUserSeeder, the same
+# on 15-18): login "admin", active, and with the password-reset flag the
+# harness turns off (OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET=false).
+# The harness's API token is this person's, as a real deployment's key is a
+# person's: not OpenProject's built-in System user (#249), which is an admin
+# too but can't be a project member, an assignee or an author filter value.
+ADMIN_LOGIN = "admin"
+# The login the harness's API token is for, and ``mint_api_token``'s default:
+# ``start`` mints its token for this user. A kept container's cached token is
+# filed under it too (see ``kept_api_token``), so a token cached for another
+# user is never reused: neither the System user's, which sessions before #249
+# minted and filed under "first-admin", nor the old user's after a change here.
+HARNESS_TOKEN_LOGIN: str = ADMIN_LOGIN
 
 
 def _stderr_progress(message: str) -> None:
@@ -407,6 +432,10 @@ def _docker(
         )
     except FileNotFoundError as exc:
         raise OpenProjectHarnessError("docker CLI not found") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise OpenProjectHarnessError(
+            f"docker {' '.join(args[:2])} timed out after {timeout}s"
+        ) from exc
     if check and result.returncode != 0:
         raise OpenProjectHarnessError(
             f"docker {' '.join(args[:2])} failed: {result.stderr.strip()[:500]}"
@@ -499,41 +528,66 @@ def wait_until_ready(
 
 
 def rails_runner(
-    name: str, ruby: str, timeout: int = 600
+    name: str,
+    ruby: str,
+    timeout: int = RUNNER_TIMEOUT,
+    progress: Callable[[str], None] = _stderr_progress,
 ) -> subprocess.CompletedProcess:
-    """Run Ruby with ``rails runner`` inside the container."""
-    return _docker(
-        "exec",
-        "-u",
-        "app",
-        "-w",
-        "/app",
-        name,
-        "bundle",
-        "exec",
-        "rails",
-        "runner",
-        ruby,
-        timeout=timeout,
-    )
+    """Run Ruby with ``rails runner`` inside the container, for ``timeout``
+    seconds at most.
+
+    Each runner boots Rails (about 450 MB), and test sessions sharing a kept
+    container that each started some at once have run it out of memory. So
+    the runners of one container take turns, across processes: a host-side
+    lock per container name (``<name>.runner.lock``) lets one run at a time.
+    One that hangs is stopped inside the container by coreutils' ``timeout``:
+    stopping ``docker exec`` on the host would leave it running there (#366).
+    """
+    with _exclusive(
+        _cache_dir() / f"{name}.runner.lock",
+        f"waiting for another session's rails runner in {name}",
+        progress,
+    ):
+        result = _docker(
+            "exec",
+            "-u",
+            "app",
+            "-w",
+            "/app",
+            name,
+            "timeout",
+            "--kill-after=10",
+            str(timeout),
+            "bundle",
+            "exec",
+            "rails",
+            "runner",
+            ruby,
+            check=False,
+            timeout=timeout + 30,
+        )
+    if result.returncode in TIMED_OUT_STATUSES:
+        raise OpenProjectHarnessError(
+            f"rails runner in container {name} was stopped: it timed out after "
+            f"{timeout}s, or was killed (exit {result.returncode}); is the "
+            "container short of memory?"
+        )
+    if result.returncode != 0:
+        raise OpenProjectHarnessError(
+            f"docker exec failed: {result.stderr.strip()[:500]}"
+        )
+    return result
 
 
-# The administrator OpenProject seeds on first boot (AdminUserSeeder, the same
-# on 15-18): login "admin", active, and with the password-reset flag the
-# harness turns off (OPENPROJECT_SEED__ADMIN__USER__PASSWORD__RESET=false).
-# The harness's API token is this person's, as a real deployment's key is a
-# person's: not OpenProject's built-in System user (#249), which is an admin
-# too but can't be a project member, an assignee or an author filter value.
-ADMIN_LOGIN = "admin"
-
-
-def mint_api_token(name: str, login: str = ADMIN_LOGIN) -> str:
+def mint_api_token(name: str, login: str | None = None) -> str:
     """Create an API token inside the container for the user ``login`` (by
-    default the seeded administrator).
+    default HARNESS_TOKEN_LOGIN, the seeded administrator).
 
     OpenProject 15-18 keep any number of API tokens per user, so on a kept
     container this adds a token and leaves the other sessions' tokens alone.
     """
+    if login is None:
+        login = HARNESS_TOKEN_LOGIN
     key, _ = _mint(name, f"User.find_by!(login: {json.dumps(login)})", repr(login))
     return key
 
@@ -545,6 +599,7 @@ def mint_system_token(name: str) -> tuple[str, int]:
     Returns the key and the token's ID, so a test on a kept container can
     revoke this one token (``OpenProjectInstance.delete_api_token``): never all
     of the System user's, which sessions on older code still authenticate with.
+    The token is not cached: ``kept_api_token`` keeps the harness's own only.
     """
     return _mint(name, "User.system", "the System user")
 
@@ -563,6 +618,142 @@ def _mint(name: str, find: str, who: str) -> tuple[str, int]:
             f"{result.stdout[-300:]} {result.stderr[-300:]}"
         )
     return match.group(1), int(match.group(2))
+
+
+def _cache_dir() -> Path:
+    """The harness's host directory, ``$XDG_CACHE_HOME/op-mcp-test``: kept
+    containers' API tokens and the locks that make test sessions take turns
+    (#366). It must be this user's own directory, and is made private (0700)
+    on each call: ``mkdir`` sets the mode of a directory it creates only."""
+    base = os.getenv("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    path = Path(base) / "op-mcp-test"
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise OpenProjectHarnessError(
+            f"{path} must be a directory owned by this user, "
+            "not a link or another user's"
+        )
+    if stat.S_IMODE(info.st_mode) & 0o077:
+        path.chmod(0o700)  # made by someone else, e.g. with mkdir -p
+    return path
+
+
+@contextlib.contextmanager
+def _exclusive(
+    lock: Path, waiting: str, progress: Callable[[str], None]
+) -> Iterator[None]:
+    """Hold an exclusive ``flock`` on the file ``lock`` (created 0600), which
+    other processes and threads wait for; reports ``waiting`` when one does.
+
+    Each lock needs a file of its own: the lock belongs to the open file, so
+    a process that took it and opens the same file again would wait for
+    itself.
+    """
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            progress(waiting)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)  # releases the lock
+
+
+def _container_id(name: str) -> str:
+    """The container's full ID: a recreated container gets a new one."""
+    container_id = _docker("inspect", "-f", "{{.Id}}", name).stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{64}", container_id):
+        raise OpenProjectHarnessError(
+            f"container {name} has no usable ID: {container_id[:80]!r}"
+        )
+    return container_id
+
+
+def _token_status(url: str, api_key: str) -> int:
+    """HTTP status of ``GET /api/v3/users/me`` with ``api_key``: 200 when the
+    token authenticates, 401 when it is invalid, revoked or expired."""
+    req = urllib.request.Request(f"{url}/api/v3/users/me")
+    token = base64.b64encode(f"apikey:{api_key}".encode()).decode()
+    req.add_header("Authorization", f"Basic {token}")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return resp.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+    except (urllib.error.URLError, OSError) as exc:
+        raise OpenProjectHarnessError(
+            f"could not check the cached API token at {url}: {exc}"
+        ) from exc
+
+
+def _write_private(path: Path, text: str) -> None:
+    """Replace ``path`` with ``text``, readable by this user only (0600)."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w") as fh:  # mkstemp creates it with mode 0600
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def kept_api_token(
+    name: str,
+    url: str,
+    progress: Callable[[str], None] = _stderr_progress,
+) -> str:
+    """The API token of the kept container ``name``, created once (#366).
+
+    Each ``mint_api_token`` boots Rails inside the container (about 450 MB),
+    and parallel test sessions that each did so have run a shared container
+    out of memory. So the token is cached on the host, in a 0600 file named
+    after the container and the user it is for (HARNESS_TOKEN_LOGIN), with
+    the full ID of the container it was minted in: a recreated container
+    has a new ID, so it never gets the old one's token, and its own token
+    replaces that one in the same file. The token is reused while
+    ``GET /users/me`` accepts it; one it rejects with 401 (revoked or
+    expired) is replaced. Any other answer is an error: a struggling
+    instance gets no extra runner. A host-side lock (``flock``) lets one
+    session at a time check or create the token, so sessions that start
+    together run at most one ``rails runner`` between them.
+    """
+    login = HARNESS_TOKEN_LOGIN
+    container_id = _container_id(name)
+    cache = _cache_dir()
+    token_file = cache / f"{name}.{login}.token"
+    with _exclusive(
+        cache / f"{name}.token.lock",
+        "waiting for another session's API token",
+        progress,
+    ):
+        try:
+            stored = token_file.read_text().split()
+        except FileNotFoundError:
+            stored = []
+        if len(stored) == 2 and stored[0] == container_id:
+            cached = stored[1]
+            status = _token_status(url, cached)
+            if status == 200:
+                progress("reusing the container's API token")
+                return cached
+            if status != 401:
+                raise OpenProjectHarnessError(
+                    "could not check the cached API token: "
+                    f"GET /users/me -> HTTP {status}"
+                )
+            progress("the cached API token was rejected; minting a new one")
+        elif stored:
+            progress("the cached API token is an earlier container's; minting one")
+        else:
+            progress("minting the container's API token")
+        api_key = mint_api_token(name, login)
+        _write_private(token_file, f"{container_id}\n{api_key}\n")
+        return api_key
 
 
 def start(
@@ -617,10 +808,12 @@ def start(
     try:
         started = time.monotonic()
         wait_until_ready(url, timeout, container=name, progress=progress)
-        progress(
-            f"API up after {time.monotonic() - started:.0f}s; minting an admin API token"
-        )
-        api_key = mint_api_token(name)
+        progress(f"API up after {time.monotonic() - started:.0f}s")
+        if keep:
+            api_key = kept_api_token(name, url, progress)
+        else:
+            progress("minting an admin API token")
+            api_key = mint_api_token(name, HARNESS_TOKEN_LOGIN)
         root = _api(url, api_key, "GET", "")
         progress(f"ready: OpenProject {root.get('coreVersion', '?')} at {url}")
     except Exception:

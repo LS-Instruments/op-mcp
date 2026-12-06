@@ -5,7 +5,7 @@
 
 The server offers **55 tools**. Parameters are passed directly (flat), as listed in each table.
 
-Tool names, parameters, output schemas and how failures are reported follow semantic versioning ([docs/versioning.md](versioning.md)). A tool with an **Output** table returns its result twice: as JSON in `structuredContent`, described by the output schema it publishes (the table lists its fields), and as markdown text rendered from the same result. The JSON is the contract; the text is meant to be read, not parsed, and its wording and layout may change in any release. A tool without an Output table returns the text only. A tool that fails raises an MCP error whose message starts with a category: `Invalid input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or `Internal error:`. `Invalid input` means the request itself is wrong, so changing the call can fix it; `Internal error` is a fault of op-mcp, or a response from OpenProject that it can't handle. Tools marked *experimental* may change or go away in a minor release.
+Tool names, parameters, output schemas and how failures are reported follow semantic versioning ([docs/versioning.md](versioning.md)). A tool with an **Output** table returns its result twice: as JSON in `structuredContent`, described by the output schema it publishes (the table lists its fields), and as markdown text rendered from the same result. The JSON is the contract; the text is meant to be read, not parsed, and its wording and layout may change in any release. A tool without an Output table returns the text only. A tool that fails raises an MCP error whose message starts with a category: `Invalid input:`, `Not found:`, `Access denied:`, `Conflict:`, `Unavailable:`, `Connection failed:`, `OpenProject server error:`, `OpenProject error:` or `Internal error:`. `Invalid input` means the request itself is wrong, so changing the call can fix it; `Internal error` is a fault of op-mcp, or a response from OpenProject that it can't handle. After an `Internal error` from a tool that writes, check whether the change was made before retrying: OpenProject may have applied it, and the message says so when op-mcp knows. Tools marked *experimental* may change or go away in a minor release.
 
 - [Server instructions](#server-instructions)
 - [Connection and permissions](#connection-and-permissions) (2)
@@ -162,7 +162,7 @@ a note for the team.
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package to comment on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 | `comment` | string | yes |  |  | Comment text (markdown) |
-| `internal` | boolean | no | `False` |  | Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). OpenProject may reject it where internal comments are not enabled |
+| `internal` | boolean | no | `False` |  | Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). The call fails, and nothing is posted, where op-mcp can tell OpenProject is older than 16.1, which would store it publicly (from its version or API spec; if neither can be read, the comment is posted and the answer says if it was stored publicly), and where OpenProject refuses it (it needs its Enterprise plan, the permission to add internal comments in the project and, from 17.1, internal comments enabled in the project) |
 
 ### `create_work_package`
 
@@ -546,8 +546,7 @@ changed here.
 
 ### `get_role`
 
-Get one role: its name, whether it can be given in a project membership
-and, when OpenProject includes them, up to 10 of its permissions.
+Get one role: its name and whether it can be given in a project membership.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|

@@ -800,8 +800,9 @@ def test_the_cost_ceiling_counts_the_judge():
 def test_staged_plugin_runs_only_the_checkout(tmp_path, monkeypatch):
     runner = _runner()
     monkeypatch.setattr(runner, "_uv_dir", lambda *a: "/uv")
-    with_skill = runner.stage("with-skill", True, tmp_path)
-    server_only = runner.stage("server-only", False, tmp_path)
+    every = runner.select_cases(None)
+    with_skill = runner.stage("with-skill", True, tmp_path, every)
+    server_only = runner.stage("server-only", False, tmp_path, every)
     for plugin in (with_skill, server_only):
         manifest = json.loads((plugin / ".claude-plugin" / "plugin.json").read_text())
         assert manifest["name"] == "op-mcp"
@@ -813,6 +814,76 @@ def test_staged_plugin_runs_only_the_checkout(tmp_path, monkeypatch):
         assert (plugin / "evals" / "status-report" / "case.yaml").is_file()
     assert (with_skill / "skills" / "openproject-project-management").is_dir()
     assert not (server_only / "skills").exists()
+    assert sorted(p.name for p in (with_skill / "evals").iterdir()) == every
+
+
+def test_without_a_glob_every_case_is_selected():
+    assert _runner().select_cases(None) == sorted(p.parent.name for p in CASE_FILES)
+
+
+def test_each_case_glob_adds_its_cases():
+    # `claude plugin eval` keeps only the last of several --case options: the
+    # runner selects the cases itself, all the globs together.
+    runner = _runner()
+    assert runner.select_cases(
+        ["rerun-no-duplicates", "delete-*", "scheduling-change-propose"]
+    ) == [
+        "delete-confirmed",
+        "delete-propose",
+        "rerun-no-duplicates",
+        "scheduling-change-propose",
+    ]
+    assert runner.select_cases(["*-propose", "delete-propose"]) == [
+        n for n in runner.select_cases(None) if n.endswith("-propose")
+    ]
+
+
+@pytest.mark.parametrize("globs", [["no-such-case"], ["status-report", "Delete-*"]])
+def test_a_glob_that_matches_no_case_stops_the_runner_first(monkeypatch, globs):
+    runner = _runner()
+
+    def nothing_runs(*args, **kwargs):
+        raise AssertionError("ran something")
+
+    monkeypatch.setattr(runner, "check_instance", nothing_runs)
+    monkeypatch.setattr(runner, "check_subscription", nothing_runs)
+    monkeypatch.setattr(runner.subprocess, "run", nothing_runs)
+    argv = [a for g in globs for a in ("--case", g)]
+    with pytest.raises(
+        SystemExit, match=re.escape(f"--case {globs[-1]} matches no case")
+    ):
+        runner.main(argv)
+
+
+def test_the_stage_holds_only_the_selected_cases(tmp_path, monkeypatch):
+    runner = _runner()
+    monkeypatch.setattr(runner, "_uv_dir", lambda *a: "/uv")
+    cases_dir = tmp_path / "evals"
+    for name in ("a-one", "a-two", "b-one"):
+        (cases_dir / name).mkdir(parents=True)
+        (cases_dir / name / "case.yaml").write_text(f"name: {name}\n")
+    (cases_dir / "a-one" / "history.jsonl").write_text("{}\n")
+    (cases_dir / "a-one" / "results").mkdir()
+    (cases_dir / "shared").mkdir()  # not a case: no case.yaml
+    (cases_dir / "shared" / "data.json").write_text("{}\n")
+    (cases_dir / "README.md").write_text("shared\n")
+    (cases_dir / "results").mkdir()
+    monkeypatch.setattr(runner, "CASES", cases_dir)
+
+    selected = runner.select_cases(["a-*"])
+    assert selected == ["a-one", "a-two"]
+    evals = runner.stage("server-only", False, tmp_path / "work", selected) / "evals"
+    assert sorted(p.name for p in evals.iterdir()) == [
+        "README.md",
+        "a-one",
+        "a-two",
+        "shared",
+    ]
+    assert sorted(p.name for p in (evals / "a-one").iterdir()) == [
+        "case.yaml",
+        "history.jsonl",
+    ]
+    assert (evals / "shared" / "data.json").is_file()
 
 
 def test_the_cases_dont_ship_with_the_plugin():
@@ -838,7 +909,7 @@ def test_suite_runs_unpublished_on_the_subscription(tmp_path, monkeypatch, key_s
         threshold=0.0,
         model="sonnet",
         judge_model=None,
-        case=None,
+        case=["status-report", "delete-*"],
     )
     out = tmp_path / "out"
     out.mkdir()
@@ -854,6 +925,7 @@ def test_suite_runs_unpublished_on_the_subscription(tmp_path, monkeypatch, key_s
     assert command.count("--allow-tools") == 1
     assert command[command.index("--allow-tools") + 1] == TOOL_PREFIX
     assert command[command.index("--max-cost-usd") + 1] == "1.00"
+    assert "--case" not in command  # the stage holds the selected cases only
     assert "ANTHROPIC_API_KEY" not in env
     assert "ANTHROPIC_AUTH_TOKEN" not in env
     assert env["TMPDIR"] == str(tmp_path / "runs" / "with-skill")
@@ -923,28 +995,57 @@ def test_the_runner_wants_a_claude_ai_subscription(
     assert "someone@example.test" not in capsys.readouterr().err
 
 
-def _sealed_run_dir(root: Path) -> Path:
-    for sub in ("config", "home/cwd", "out", "tmp"):
-        (root / sub).mkdir(parents=True)
+# The layouts of a run directory: Claude Code 2.1.311 on macOS seals home/
+# and tmp/ in sealed/ (mode 000) and leaves the run directory itself r-x;
+# older versions have home/ (mode 100) and tmp/ (mode 000) at the top.
+LAYOUTS = ["sealed", "home"]
+
+
+def _home(root: Path, layout: str) -> Path:
+    return root / "sealed" / "home" if layout == "sealed" else root / "home"
+
+
+def _seal(root: Path, layout: str) -> None:
+    """Set the modes the harness leaves a run directory with."""
+    if layout == "sealed":
+        (root / "sealed" / "home").chmod(stat.S_IRWXU)
+        (root / "sealed").chmod(0)
+        root.chmod(stat.S_IRUSR | stat.S_IXUSR)
+    else:
+        (root / "home").chmod(stat.S_IXUSR)
+        (root / "tmp").chmod(0)
+
+
+def _unseal(root: Path) -> None:
+    """Let pytest delete a run directory a test leaves behind."""
+    if root.is_dir():
+        _runner().remove_tree(root)
+
+
+def _sealed_run_dir(root: Path, layout: str = "sealed") -> Path:
+    home = _home(root, layout)
+    for sub in (root / "config", root / "out", home / "cwd", home.parent / "tmp"):
+        sub.mkdir(parents=True, exist_ok=True)
     (root / "out" / "trace.jsonl").write_text("{}\n")
-    (root / "home" / "cwd" / "file").write_text("x")
-    (root / "home").chmod(0)
-    (root / "tmp").chmod(0)
+    (home / "cwd" / "file").write_text("x")
+    (home.parent / "tmp" / "file").write_text("x")
+    _seal(root, layout)
     return root
 
 
-def test_run_directories_are_found_and_removed(tmp_path, monkeypatch):
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_run_directories_are_found_and_removed(tmp_path, monkeypatch, layout):
     runner = _runner()
     base, work = tmp_path / "tmp", tmp_path / "work"
     base.mkdir()
     work.mkdir()
     monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
-    old = _sealed_run_dir(base / "e-old")
+    old = _sealed_run_dir(base / "e-old", layout)
     before = runner._scaffolds()
-    traced = _sealed_run_dir(base / "e-traced")
-    failed = _sealed_run_dir(base / "e-failed")  # no trace in the result
-    elsewhere = _sealed_run_dir(tmp_path / "elsewhere" / "e-x")
-    linux = _sealed_run_dir(work / "runs" / "with-skill" / "claude-eval-1")
+    traced = _sealed_run_dir(base / "e-traced", layout)
+    failed = _sealed_run_dir(base / "e-failed", layout)  # no trace in the result
+    elsewhere = _sealed_run_dir(tmp_path / "elsewhere" / "e-x", layout)
+    linux = _sealed_run_dir(work / "runs" / "with-skill" / "claude-eval-1", layout)
     results = {
         "with-skill": {
             "cases": [
@@ -971,8 +1072,7 @@ def test_run_directories_are_found_and_removed(tmp_path, monkeypatch):
     assert not traced.exists() and not failed.exists() and not work.exists()
     assert old.exists() and elsewhere.exists()
     for path in (old, elsewhere):
-        for sub in ("home", "tmp"):
-            (path / sub).chmod(stat.S_IRWXU)
+        _unseal(path)
 
 
 _RELAY_FILES = {
@@ -984,10 +1084,15 @@ _RELAY_FILES = {
 }
 
 
-def _run_with_evidence(root: Path, files: dict[str, str] | None = None) -> Path:
+def _run_with_evidence(
+    root: Path, files: dict[str, str] | None = None, layout: str = "sealed"
+) -> Path:
     """A run directory as the harness leaves it, with the relay's files in it."""
-    out = root / "home" / "cwd" / "op-eval"
+    home = _home(root, layout)
+    out = home / "cwd" / "op-eval"
     out.mkdir(parents=True)
+    (home.parent / "tmp").mkdir()
+    (root / "config").mkdir()
     for name, text in (files if files is not None else _RELAY_FILES).items():
         (out / name).write_text(text)
     (out / "checks.txt.tmp").write_text("half")
@@ -995,20 +1100,25 @@ def _run_with_evidence(root: Path, files: dict[str, str] | None = None) -> Path:
     (root / "out").mkdir()
     trace = root / "out" / "trace.jsonl"
     trace.write_text("{}\n")
-    (root / "home").chmod(stat.S_IXUSR)  # as the harness seals it
+    _seal(root, layout)
     return trace
 
 
-def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch):
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch, layout):
     runner = _runner()
     base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
     base.mkdir()
     work.mkdir()
     monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
-    first = _run_with_evidence(base / "e-1")
-    second = _run_with_evidence(base / "e-2", {"checks.txt": "PASS read-back\n"})
-    linux = _run_with_evidence(work / "runs" / "server-only" / "claude-eval-1")
-    elsewhere = _run_with_evidence(tmp_path / "elsewhere" / "e-x")
+    first = _run_with_evidence(base / "e-1", layout=layout)
+    second = _run_with_evidence(
+        base / "e-2", {"checks.txt": "PASS read-back\n"}, layout
+    )
+    linux = _run_with_evidence(
+        work / "runs" / "server-only" / "claude-eval-1", layout=layout
+    )
+    elsewhere = _run_with_evidence(tmp_path / "elsewhere" / "e-x", layout=layout)
     no_plugin = base / "e-3" / "out" / "trace.jsonl"  # no relay, no op-eval/
     no_plugin.parent.mkdir(parents=True)
     no_plugin.write_text("{}\n")
@@ -1061,28 +1171,39 @@ def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch):
     for path in runner.run_dirs(results, work, set()):
         runner.remove_tree(path)
     assert not first.parents[1].exists() and not linux.parents[1].exists()
-    (elsewhere.parents[1] / "home").chmod(stat.S_IRWXU)
+    _unseal(elsewhere.parents[1])
 
 
-def test_evidence_is_not_read_through_a_symlinked_home(tmp_path, monkeypatch):
+@pytest.mark.parametrize("link", ["sealed", "sealed/home", "home"])
+def test_evidence_is_not_read_through_a_symlinked_directory(
+    tmp_path, monkeypatch, link
+):
     runner = _runner()
     base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
     base.mkdir()
     work.mkdir()
     monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
+    # Behind the link, the rest of the path, op-eval/ and all, in directories
+    # their owner can't list: a chmod through the link would show.
     outside = tmp_path / "outside"
-    (outside / "cwd" / "op-eval").mkdir(parents=True)
-    (outside / "cwd" / "op-eval" / "checks.txt").write_text("FAIL from outside\n")
-    (outside / "cwd").chmod(0o755)
+    rest = Path("home/cwd/op-eval" if link == "sealed" else "cwd/op-eval")
+    (outside / rest).mkdir(parents=True)
+    (outside / rest / "checks.txt").write_text("FAIL from outside\n")
+    behind = [outside / p for p in reversed(rest.parents)]  # outside/, ...
+    for path in reversed(behind):
+        path.chmod(0o311)
     root = base / "e-1"
     (root / "out").mkdir(parents=True)
     trace = root / "out" / "trace.jsonl"
     trace.write_text("{}\n")
-    (root / "home").symlink_to(outside)
+    (root / link).parent.mkdir(parents=True, exist_ok=True)
+    (root / link).symlink_to(outside)
     data = {"cases": [{"name": "c1", "arms": {"with": [{"tracePath": str(trace)}]}}]}
     assert runner.keep_evidence("with-skill", data, out, work) == 0
-    assert stat.S_IMODE((outside / "cwd").stat().st_mode) == 0o755
+    assert [stat.S_IMODE(p.stat().st_mode) for p in behind] == [0o311] * len(behind)
     assert not (out / "runs").exists()
+    for path in behind:
+        path.chmod(stat.S_IRWXU)
 
 
 def test_a_run_that_cant_be_kept_doesnt_stop_the_others(tmp_path, monkeypatch, capsys):
@@ -1096,7 +1217,7 @@ def test_a_run_that_cant_be_kept_doesnt_stop_the_others(tmp_path, monkeypatch, c
     real_copyfile = shutil.copyfile
 
     def copyfile(src, dst):
-        if Path(src).parents[3].name == "e-1" and Path(src).name == "run.json":
+        if "e-1" in Path(src).parts and Path(src).name == "run.json":
             raise OSError(28, "No space left on device")
         return real_copyfile(src, dst)
 

@@ -383,6 +383,7 @@ class Transport:
         headers: dict[str, str] | None = None,
         allow_redirects: bool = True,
         timeout: float | None = None,
+        shown_url: str | None = None,
         **body: Any,
     ) -> _HTTPResponse:
         """The single HTTP path: every request of the client goes through here.
@@ -393,6 +394,10 @@ class Transport:
             headers: Request headers (None sends none, e.g. to external storage)
             allow_redirects: Whether aiohttp follows redirects
             timeout: Seconds for this request (default DEFAULT_TIMEOUT)
+            shown_url: How a network error names the URL, for one that must
+                not be shown whole, such as a presigned storage URL; the
+                error then gives only the kind of failure, since aiohttp's
+                message may quote the whole URL
             **body: ``json=...`` or ``data=...`` passed to aiohttp
 
         Returns:
@@ -403,7 +408,7 @@ class Transport:
 
         Raises:
             TransportError: no response ("Network error accessing <url>: ..."),
-                including timeouts
+                including timeouts; <url> without its userinfo, or shown_url
         """
         session = await self._get_session()
         params: dict[str, Any] = {
@@ -428,11 +433,13 @@ class Transport:
                 )
         except (TimeoutError, aiohttp.ClientError) as e:
             # A timeout has no message; aiohttp's may quote the URL.
-            reason = without_userinfo_in(str(e) or type(e).__name__)
+            if shown_url is None:
+                reason = without_userinfo_in(str(e) or type(e).__name__)
+            else:
+                reason = type(e).__name__
             logger.error(f"Network error: {reason}")
-            raise TransportError(
-                f"Network error accessing {without_userinfo(url)}: {reason}"
-            ) from e
+            where = without_userinfo(url) if shown_url is None else shown_url
+            raise TransportError(f"Network error accessing {where}: {reason}") from e
 
     @staticmethod
     def _describe_api_error(error: dict[str, Any]) -> str:

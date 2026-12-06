@@ -96,7 +96,9 @@ class AttachmentsGateway(Transport):
         the same scheme, host and port as OPENPROJECT_URL, never to another
         (#421, decided on the issue). A redirect that ends on a web page where
         the attachment isn't one, such as a storage's sign-in page, raises
-        UnreadableAnswer naming only that address's scheme and host. The
+        UnreadableAnswer naming only that address's scheme and host. A network
+        error on a redirect ("Connection failed") and a Location op-mcp can't
+        follow ("Internal error") name only a scheme and host too. The
         request to OpenProject has ATTACHMENT_TIMEOUT, and the redirects after
         it share another, as when aiohttp followed them; a redirect's body is
         never read.
@@ -137,7 +139,7 @@ class AttachmentsGateway(Transport):
                     f"{_shown_origin(url)}."
                 )
             redirects += 1
-            url = urljoin(url, location)
+            url = self._redirect_target(attachment_id, url, location, response.status)
             # One time budget for all the redirects: each hop gets what is
             # left of it (aiohttp would take a timeout of 0 or less as none).
             if deadline is None:
@@ -155,6 +157,7 @@ class AttachmentsGateway(Transport):
                 headers=self.headers if self._same_origin(url) else None,
                 allow_redirects=False,
                 timeout=remaining,
+                shown_url=_shown_origin(url),
             )
         if response.status >= 400:
             raise self._api_error(response.status, response.text, response.headers)
@@ -167,6 +170,29 @@ class AttachmentsGateway(Transport):
             "file_name": file_name,
             "content_type": content_type,
         }
+
+    def _redirect_target(
+        self, attachment_id: int, url: str, location: str, status: int
+    ) -> str:
+        """Where a redirect from ``url`` leads: its ``Location`` resolved
+        against ``url``. A Location that isn't a valid URL (an invalid IPv6
+        host, say), or that puts credentials in a URL on OpenProject's
+        origin, where the API key would go too, raises UnreadableAnswer
+        naming only the scheme and host that sent it, never the Location
+        (it may hold a presigned signature)."""
+        try:
+            target = urljoin(url, location)
+            with_credentials = "@" in urlsplit(target).netloc
+        except ValueError:
+            target, with_credentials = None, False
+        if target is None or (with_credentials and self._same_origin(target)):
+            raise UnreadableAnswer(
+                f"The download of attachment #{attachment_id} was redirected "
+                f"by {_shown_origin(url)} (HTTP {status}) to an address op-mcp "
+                "can't follow: not a valid URL, or one with credentials on "
+                "OpenProject's own address."
+            ) from None
+        return target
 
     def _same_origin(self, url: str) -> bool:
         """Whether ``url`` has OpenProject's origin: the scheme, host and port

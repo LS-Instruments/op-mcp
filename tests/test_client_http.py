@@ -16,7 +16,8 @@ import aiohttp
 import pytest
 from aioresponses import aioresponses
 from aioresponses.core import normalize_url
-from multidict import CIMultiDict
+from multidict import CIMultiDict, CIMultiDictProxy
+from yarl import URL
 
 from openproject_mcp.api.transport import (
     NOT_FOUND_HINT,
@@ -947,6 +948,97 @@ async def test_a_redirect_that_isnt_followed_is_not_read(client, http):
 
     http.get(url, status=404, body=b"gone")
     assert (await client._send("GET", url, allow_redirects=False)).body == b"gone"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError(),
+        aiohttp.ServerDisconnectedError(),
+        aiohttp.ClientResponseError(
+            aiohttp.RequestInfo(
+                URL(PRESIGNED), "GET", CIMultiDictProxy(CIMultiDict()), URL(PRESIGNED)
+            ),
+            (),
+            status=400,
+            message="Invalid header token",
+        ),
+    ],
+    ids=["timeout", "disconnected", "bad-answer"],
+)
+async def test_a_network_error_on_a_redirect_names_only_its_origin(
+    client, http, caplog, error
+):
+    """A redirect target is often a presigned URL, whose query is a
+    credential: a network error on it names only the scheme and host, and the
+    kind of failure, since aiohttp's message may quote the whole URL. Neither
+    the error nor the log has the path or the query."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(PRESIGNED, exception=error)
+    with caplog.at_level(logging.DEBUG), pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        f"Network error accessing {STORAGE}: {type(error).__name__}"
+    )
+    assert category_of(exc.value) == CONNECTION_FAILED
+    for hidden in ("bucket", "X-Amz", "s3cr3t"):
+        assert hidden not in str(exc.value)
+        assert hidden not in caplog.text
+
+
+async def test_a_network_error_on_openprojects_own_request_names_its_url(client, http):
+    """OpenProject's own URLs carry no credential: their network errors keep
+    naming the whole URL and aiohttp's reason, as before."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content",
+        exception=aiohttp.ClientConnectionError("Connection reset"),
+    )
+    with pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        f"Network error accessing {API}/attachments/5/content: Connection reset"
+    )
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://[storage.example/b/f.pdf?X-Amz-Signature=s3cr3t",
+        "https://[storage.example]/b/f.pdf?X-Amz-Signature=s3cr3t",
+        "https://user:pw@op.test/files/5?X-Amz-Signature=s3cr3t",  # key + userinfo
+    ],
+    ids=["unclosed-bracket", "not-an-ip", "credentials-on-openproject"],
+)
+async def test_download_redirected_to_an_address_it_cant_follow(client, http, location):
+    """A Location that isn't a valid URL, or that puts credentials where the
+    API key goes too, used to fail with Python's own message ("Invalid IPv6
+    URL"). It names the redirect and who sent it, never the Location, and
+    nothing is sent to it."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": location})
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        f"The download of attachment #5 was redirected by {BASE} (HTTP 302) to "
+        "an address op-mcp can't follow: not a valid URL, or one with "
+        "credentials on OpenProject's own address."
+    )
+    assert category_of(exc.value) == INTERNAL_ERROR
+    assert len(_calls(http)) == 2  # the metadata and the content only
+
+
+async def test_download_redirected_with_credentials_to_another_origin(client, http):
+    """Credentials in a Location for another origin, which gets no API key,
+    are left to aiohttp, as before."""
+    target = "https://user:pw@storage.example/b/f.pdf"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": target})
+    http.get(target, body=b"bytes")
+    assert (await client.download_attachment(5))["content"] == b"bytes"
 
 
 async def test_download_without_a_location_on_a_later_hop(client, http):

@@ -1,0 +1,9 @@
+# Crawlers read robots.txt only at the root of a host, which for this project
+# page is https://ls-instruments.github.io/robots.txt (not part of this
+# repository). This copy takes effect only if the page moves to a host of its
+# own; until then it changes nothing, and it names the sitemap for tools that
+# check it, such as Lighthouse.
+User-agent: *
+Allow: /
+
+Sitemap: {{site_url}}sitemap.xml

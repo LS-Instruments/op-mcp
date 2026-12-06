@@ -27,28 +27,6 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
-from openproject_mcp.server import get_client
-from openproject_mcp.tools.attachments import list_attachments, upload_attachment
-from openproject_mcp.tools.hierarchy import list_work_package_children
-from openproject_mcp.tools.relations import (
-    create_work_package_relation,
-    list_work_package_relations,
-)
-from openproject_mcp.tools.time_entries import (
-    create_time_entry,
-    list_time_entries,
-    list_time_entry_activities,
-)
-from openproject_mcp.tools.work_packages import (
-    add_work_package_comment,
-    create_work_package,
-    delete_work_package,
-    get_work_package,
-    get_work_package_allowed_values,
-    list_work_package_activities,
-    list_work_packages,
-    update_work_package,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -112,22 +90,23 @@ def semantic_project(openproject_instance) -> SemanticProject:
 
 
 async def test_every_parameter_takes_a_project_based_id(
-    openproject_target, semantic_project, tmp_path
+    openproject_target, semantic_project, tmp_path, op_tool
 ):
     sp = semantic_project
     a, b, c, d = sp.ids
     sem_a, sem_b, sem_c, sem_d = (sp.sem(i) for i in range(4))
-    client = get_client()
+    client = openproject_target.client
 
     # Writes, each with the project-based ID.
     # update_work_package: work_package_id and parent_id (a link in the body:
     # OpenProject itself answers 500 for a project-based one).
-    await update_work_package(work_package_id=sem_b, parent_id=sem_a)
+    await op_tool("update_work_package", work_package_id=sem_b, parent_id=sem_a)
     assert _href_id((await client.get_work_package(b))["_links"]["parent"]) == a
 
     # create_work_package: parent_id.
     child = _id(
-        await create_work_package(
+        await op_tool(
+            "create_work_package",
             project_id=sp.project_id,
             subject="[semantic] child",
             type_id=sp.type_id,
@@ -138,8 +117,8 @@ async def test_every_parameter_takes_a_project_based_id(
 
     # create_work_package_relation: from_id (path) and to_id (a link in the
     # body: OpenProject answers 422 for a project-based one).
-    relation = await create_work_package_relation(
-        from_id=sem_a, to_id=sem_c, type="relates"
+    relation = await op_tool(
+        "create_work_package_relation", from_id=sem_a, to_id=sem_c, type="relates"
     )
     relation_id = _id(relation.split("**ID**", 1)[1])
     stored = await client.get_work_package_relation(relation_id)
@@ -149,20 +128,25 @@ async def test_every_parameter_takes_a_project_based_id(
     }
 
     # add_work_package_comment, upload_attachment: the path.
-    await add_work_package_comment(work_package_id=sem_a, comment="semantic comment")
+    await op_tool(
+        "add_work_package_comment", work_package_id=sem_a, comment="semantic comment"
+    )
     upload = tmp_path / "semantic.txt"
     upload.write_text("semantic attachment")
-    await upload_attachment(work_package_id=sem_a, file_path=str(upload))
+    await op_tool("upload_attachment", work_package_id=sem_a, file_path=str(upload))
 
     # list_time_entry_activities: OpenProject 17 ignores a project-based ID in
     # the form's link, and lists no activities, or another context's.
-    by_number = await list_time_entry_activities(work_package_id=a)
-    assert await list_time_entry_activities(work_package_id=sem_a) == by_number
+    by_number = await op_tool("list_time_entry_activities", work_package_id=a)
+    assert (
+        await op_tool("list_time_entry_activities", work_package_id=sem_a) == by_number
+    )
     activity = re.search(r"\(ID: (\d+)\)", by_number)
     assert activity, by_number
 
     # create_time_entry: a link in the body, ignored by OpenProject 17.
-    entry = await create_time_entry(
+    entry = await op_tool(
+        "create_time_entry",
         work_package_id=sem_a,
         hours=1.5,
         spent_on="2026-12-01",
@@ -175,70 +159,79 @@ async def test_every_parameter_takes_a_project_based_id(
 
     # Reads: the project-based ID gives what the numeric ID gives.
     reads = [
-        (get_work_package, "work_package_id", {}),
-        (list_work_package_activities, "work_package_id", {}),
-        (list_attachments, "work_package_id", {}),
-        (list_work_package_relations, "work_package_id", {}),  # involved filter
-        (list_work_package_children, "work_package_id", {}),  # parent filter
-        (list_time_entries, "work_package_id", {}),  # entity_id filter
-        (get_work_package_allowed_values, "work_package_id", {}),
+        ("get_work_package", "work_package_id", {}),
+        ("list_work_package_activities", "work_package_id", {}),
+        ("list_attachments", "work_package_id", {}),
+        ("list_work_package_relations", "work_package_id", {}),  # involved filter
+        ("list_work_package_children", "work_package_id", {}),  # parent filter
+        ("list_time_entries", "work_package_id", {}),  # entity_id filter
+        ("get_work_package_allowed_values", "work_package_id", {}),
         (
-            list_work_packages,
+            "list_work_packages",
             "parent_id",
             {"project_id": sp.project_id, "active_only": False},
         ),
     ]
     for tool, parameter, others in reads:
-        by_number = await tool(**others, **{parameter: a})
-        by_semantic = await tool(**others, **{parameter: sem_a})
-        assert by_semantic == by_number, tool.__name__
+        by_number = await op_tool(tool, **others, **{parameter: a})
+        by_semantic = await op_tool(tool, **others, **{parameter: sem_a})
+        assert by_semantic == by_number, tool
 
     # ... and they found what the writes made.
-    assert f"#{b}" in await list_work_package_children(work_package_id=sem_a)
-    assert f"#{c}" in await list_work_package_relations(work_package_id=sem_a)
-    assert "semantic.txt" in await list_attachments(work_package_id=sem_a)
-    assert f"#{entry_id}" in await list_time_entries(work_package_id=sem_a)
-    assert "semantic comment" in await list_work_package_activities(
-        work_package_id=sem_a
+    assert f"#{b}" in await op_tool("list_work_package_children", work_package_id=sem_a)
+    assert f"#{c}" in await op_tool(
+        "list_work_package_relations", work_package_id=sem_a
     )
-    listed = await list_work_packages(
-        project_id=sp.project_id, parent_id=sem_a, active_only=False
+    assert "semantic.txt" in await op_tool("list_attachments", work_package_id=sem_a)
+    assert f"#{entry_id}" in await op_tool("list_time_entries", work_package_id=sem_a)
+    assert "semantic comment" in await op_tool(
+        "list_work_package_activities", work_package_id=sem_a
+    )
+    listed = await op_tool(
+        "list_work_packages",
+        project_id=sp.project_id,
+        parent_id=sem_a,
+        active_only=False,
     )
     assert f"#{b}" in listed and f"#{child}" in listed
 
     # delete_work_package, last.
-    deleted = await delete_work_package(work_package_id=sem_d)
+    deleted = await op_tool("delete_work_package", work_package_id=sem_d)
     assert f"Work package #{d} deleted successfully" in deleted
     with pytest.raises(ToolError, match=r"^Not found: "):
-        await get_work_package(work_package_id=d)
+        await op_tool("get_work_package", work_package_id=d)
     with contextlib.suppress(ToolError):
-        await delete_work_package(work_package_id=child)
+        await op_tool("delete_work_package", work_package_id=child)
 
 
-async def test_the_forms_a_caller_may_write(openproject_target, semantic_project):
+async def test_the_forms_a_caller_may_write(
+    openproject_target, semantic_project, op_tool
+):
     sp = semantic_project
     a = sp.ids[0]
     sem_a = sp.sem(0)
-    expected = await get_work_package(work_package_id=a)
+    expected = await op_tool("get_work_package", work_package_id=a)
 
     for written in (f"#{sem_a}", f"  {sem_a} ", f"#{a}", str(a)):
-        assert await get_work_package(work_package_id=written) == expected, written
+        assert await op_tool("get_work_package", work_package_id=written) == expected, (
+            written
+        )
 
     # The project's classic identifier stays an alias: "<old>-<number>".
     alias = f"{sp.old_identifier}-{sem_a.rsplit('-', 1)[1]}"
-    assert await get_work_package(work_package_id=alias) == expected
+    assert await op_tool("get_work_package", work_package_id=alias) == expected
 
     # OpenProject matches the case exactly: a hint, not a guess.
     with pytest.raises(ToolError, match=r"^Not found: ") as caught:
-        await get_work_package(work_package_id=sem_a.lower())
+        await op_tool("get_work_package", work_package_id=sem_a.lower())
     assert f"try '{sem_a}'" in str(caught.value)
 
     with pytest.raises(ToolError, match=r"^Invalid input: "):
-        await get_work_package(work_package_id=f"{sem_a} x")
+        await op_tool("get_work_package", work_package_id=f"{sem_a} x")
 
 
 async def test_display_id_with_the_instance_setting(
-    openproject_instance, openproject_target, semantic_project
+    openproject_instance, openproject_target, semantic_project, op_tool
 ):
     """With the instance switched to project-based IDs (17.5+), work packages
     carry theirs as displayId, and get_work_package leads with it."""
@@ -252,25 +245,25 @@ async def test_display_id_with_the_instance_setting(
         pytest.skip("the instance setting needs OpenProject 17.5+")
     a = semantic_project.ids[0]
     sem_a = semantic_project.sem(0)
-    client = get_client()
+    client = openproject_target.client
     assert (await client.get_work_package(a))["displayId"] == str(a)
     openproject_instance.set_work_package_identifier("semantic")
     try:
         assert (await client.get_work_package(a))["displayId"] == sem_a
-        text = await get_work_package(work_package_id=sem_a)
+        text = await op_tool("get_work_package", work_package_id=sem_a)
         assert text.startswith(f"✅ Work Package {sem_a} (#{a})\n"), text
     finally:
         openproject_instance.set_work_package_identifier("classic")
     assert (await client.get_work_package(a))["displayId"] == str(a)
 
 
-async def test_older_servers_say_unavailable(openproject_target):
+async def test_older_servers_say_unavailable(openproject_target, op_tool):
     version = _version(openproject_target.core_version)
     if version is None:
         pytest.skip("server version unknown (live instance without a reported version)")
     if version[:2] >= compat.SEMANTIC_IDS:
         pytest.skip(f"OpenProject {openproject_target.core_version} takes them")
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-        await get_work_package(work_package_id="PROJ-1")
+        await op_tool("get_work_package", work_package_id="PROJ-1")
     assert "Work package IDs like 'PROJ-42'" in str(caught.value)
     assert "17.4" in str(caught.value)

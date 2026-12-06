@@ -4,6 +4,8 @@
 
 **Supported:** OpenProject 15–18 (the last four major versions), tested against each on every change. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
 
+**Website:** [ls-instruments.github.io/op-mcp](https://ls-instruments.github.io/op-mcp/), an overview of op-mcp (the MCP server, the project-management skill and the Claude Code plugin), how it compares with OpenProject's own MCP server, and a quick start.
+
 This repository was called `openproject-mcp-server` until December 2026 ([#130](https://github.com/LS-Instruments/op-mcp/issues/130)); old links and clones redirect here.
 
 A Model Context Protocol (MCP) server that provides seamless integration with [OpenProject](https://www.openproject.org/) API v3. This server enables LLM applications to interact with OpenProject for project management, work package tracking, and task creation.
@@ -258,7 +260,7 @@ MCP_API_KEYS=key-for-alice:Alice,key-for-bob:Bob
 - **Port:** to publish on another host port, change only `-p`, e.g. `-p 9000:8000`. To change the port inside the container, set `-e MCP_HTTP_PORT=9000` and publish that port, `-p 9000:9000`; the healthcheck follows the variable.
 - **Arguments:** anything after the image name replaces the default `--transport http`; without it the server would start on stdio and exit at once. Prefer the environment variables (`MCP_HTTP_PORT`, `LOG_LEVEL`, ...) to arguments.
 - **TLS:** the server speaks plain HTTP; put it behind a reverse proxy that terminates HTTPS when clients reach it over a network.
-- **Published image:** from the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)) every version is also on GHCR as `ghcr.io/ls-instruments/op-mcp` (tags such as `2.1.0`, `2.1` and `latest`; linux/amd64 and linux/arm64). Use it in place of `op-mcp` in the run command above and skip the build. To check that an image was built by this repository's release workflow, from `main`: `gh attestation verify oci://ghcr.io/ls-instruments/op-mcp:<version> -R LS-Instruments/op-mcp --signer-workflow LS-Instruments/op-mcp/.github/workflows/release.yml --source-ref refs/heads/main`. Each release's changes are in its [GitHub release](https://github.com/LS-Instruments/op-mcp/releases) notes and in `CHANGELOG.md`.
+- **Published image:** from the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)) every version is also on GHCR as `ghcr.io/ls-instruments/op-mcp` (tags such as `2.1.0`, `2.1` and `latest`; linux/amd64 and linux/arm64). A release candidate, published for testing before its release, gets only its own tag, such as `2.1.0rc1`, never `2.1` or `latest` ([pre-releases](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md#pre-releases)). Use it in place of `op-mcp` in the run command above and skip the build. To check that an image was built by this repository's release workflow, from `main`: `gh attestation verify oci://ghcr.io/ls-instruments/op-mcp:<version> -R LS-Instruments/op-mcp --signer-workflow LS-Instruments/op-mcp/.github/workflows/release.yml --source-ref refs/heads/main` (for a release candidate, `--source-ref refs/tags/v<version>`). Each release's changes are in its [GitHub release](https://github.com/LS-Instruments/op-mcp/releases) notes and in `CHANGELOG.md`.
 
 ### Embedding
 

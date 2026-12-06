@@ -941,8 +941,11 @@ async def test_change_work(agent, project):
     nothing), emptying fields with clear,
     replacing a relation (as "Load a plan" relates, and with the description
     that lists it, as "Conventions" asks), and moving a date in a chain,
-    whose successors and their phases, each read first for its scheduling
-    mode, move while the pinned milestone holds.
+    whose successors and their phases move while the pinned milestone holds,
+    and a phase's child, which moves a task that follows the phase. Before
+    each move the chain is walked as the skill says (successors, the parents
+    above, a successor's children) and each item reached is read for its
+    scheduling mode.
     Statuses are resolved as at the "Start of a session (reads)", relations
     read as in "Verify (reads)".
 
@@ -1052,37 +1055,53 @@ async def test_change_work(agent, project):
 
     # Move a date in a chain: A1 a week later moves its successors and their
     # phases; the pinned milestone stays. A1 is read first (step 1), then,
-    # before the change set, the chain is walked and each successor and each
-    # parent above the items that move is read: their scheduling mode
-    # decides which move. The list tools don't show it.
+    # before the change set, the skill's walk reads the scheduling mode of
+    # every item reached: it decides which move, and the list tools don't
+    # show it.
+    async def walk(origin: int, shown: Detail) -> dict[int, bool | None]:
+        """ "Move a date in a chain": from the item you change and each item
+        that moves, its successors, the parents above it and, for a
+        successor, its children; each read with get_work_package, and the
+        walk stops at one scheduled manually. Each item reached -> whether
+        it is scheduled manually (the others move)."""
+        reached: dict[int, bool | None] = {}
+        # (work package, how it was reached, its read)
+        queue: list[tuple[int, str, Detail]] = [(origin, "origin", shown)]
+
+        async def reach(wp_id: int, how: str) -> None:
+            if wp_id == origin or wp_id in reached:
+                return
+            read = detail(await agent("get_work_package", work_package_id=wp_id))
+            reached[wp_id] = read.manual
+            if not read.manual:  # nothing moves through a manual one
+                queue.append((wp_id, how, read))
+
+        while queue:
+            wp_id, how, read = queue.pop(0)
+            if read.parent:
+                await reach(read.parent, "parent")
+            for rel in relations(
+                await agent("list_work_package_relations", work_package_id=wp_id)
+            ):
+                if rel.type == "follows" and rel.to_id == wp_id:
+                    await reach(rel.from_id, "successor")
+            if how in ("successor", "child"):
+                for child in listed(
+                    await agent(
+                        "list_work_package_children",
+                        work_package_id=wp_id,
+                        page_size=100,
+                    )
+                ):
+                    await reach(child.id, "child")
+        return reached
+
     since = len(agent.calls)
     shown = detail(await agent("get_work_package", work_package_id=ids["A1"]))
     assert (shown.start, shown.due) == ("2027-03-01", "2027-03-03"), shown
     code_of = {wp_id: code for code, wp_id in ids.items()}
-    successors: list[int] = []
-    queue = [ids["A1"]]
-    while queue:
-        wp_id = queue.pop(0)
-        for rel in relations(
-            await agent("list_work_package_relations", work_package_id=wp_id)
-        ):
-            later = rel.from_id
-            if rel.type == "follows" and rel.to_id == wp_id and later not in successors:
-                successors.append(later)
-                queue.append(later)
-    assert {code_of[s] for s in successors} == {"A2", "B1", "B2", "B3", "MS1"}
-    parents = {shown.parent}
-    manual: dict[str, bool | None] = {}
-    for wp_id in successors:
-        read = detail(await agent("get_work_package", work_package_id=wp_id))
-        manual[code_of[wp_id]] = read.manual
-        if not read.manual and read.parent:
-            parents.add(read.parent)
-    for parent in parents:
-        assert parent is not None
-        read = detail(await agent("get_work_package", work_package_id=parent))
-        manual[code_of[parent]] = read.manual
-    assert manual == {
+    reached = await walk(ids["A1"], shown)
+    assert {code_of[wp_id]: manual for wp_id, manual in reached.items()} == {
         "A2": False,
         "B1": False,
         "B2": False,
@@ -1115,6 +1134,58 @@ async def test_change_work(agent, project):
         state = await stored(ids[code])
         assert (state.start, state.due) == dates, code
     assert (await stored(ids["MS1"])).manual is True
+
+    # A relation at phase level: a task that follows a phase moves when a
+    # child of the phase moves the phase. The child has no relation of its
+    # own, so only the walk through its parent finds the task.
+    task, phase_type = project.types["task"], project.types["phase"]
+    p = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="P Pilot",
+            type_id=phase_type,
+        )
+    )
+    p1 = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="P1 Run the pilot",
+            type_id=task,
+            parent_id=p,
+            start_date="2027-04-05",
+            due_date="2027-04-07",
+        )
+    )
+    c = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="C Review the pilot",
+            type_id=task,
+            start_date="2027-04-08",
+            due_date="2027-04-09",
+            description="After: P.",
+        )
+    )
+    await agent("create_work_package_relation", from_id=c, to_id=p, type="follows")
+    assert await stored(p) == State(None, "2027-04-05", "2027-04-07", False)
+    assert await stored(c) == State(None, "2027-04-08", "2027-04-09", False)
+    since = len(agent.calls)
+    shown = detail(await agent("get_work_package", work_package_id=p1))
+    assert (shown.parent, shown.manual) == (p, True), shown
+    assert await walk(p1, shown) == {p: False, c: False}
+    assert agent.writes(since) == []
+    answer = await agent(
+        "update_work_package",
+        work_package_id=p1,
+        start_date="2027-04-12",
+        due_date="2027-04-14",
+    )
+    assert {p, c} <= rescheduled(answer), answer
+    assert await stored(p) == State(None, "2027-04-12", "2027-04-14", False)
+    assert await stored(c) == State(None, "2027-04-15", "2027-04-16", False)
 
 
 @skill_section(
@@ -1496,7 +1567,9 @@ async def test_delete_a_subtree_then_the_project(
     """SKILL.md, "Delete": before deleting phase B, walk its tree, list the
     relations and the logged time of everything that goes, and read the
     surviving items at the other end of those relations for descriptions
-    that name what goes; delete B3's relation to B2, both inside B, then B,
+    that name what goes and for their scheduling mode (MS1, scheduled
+    manually, and A2, which loses only a successor, keep their dates), and
+    B for its parent (none); delete B3's relation to B2, both inside B, then B,
     with the description edit of MS1, which named B3; then delete the project
     after listing its work packages (closed ones included), subprojects and
     logged time, and check it is gone with active_only=false, checking again
@@ -1566,11 +1639,23 @@ async def test_delete_a_subtree_then_the_project(
     )
     assert ends == ["A2", "MS1"]
     to_edit = []
+    survivors: dict[str, tuple[bool | None, str | None, str | None]] = {}
     for code in ends:
         shown = detail(await agent("get_work_package", work_package_id=ids[code]))
+        survivors[code] = (shown.manual, shown.start, shown.due)
         if re.search(r"\bB\d?\b", shown.description):
             to_edit.append(code)
     assert to_edit == ["MS1"]
+    # The same read shows the scheduling mode: MS1, scheduled manually, keeps
+    # its date; A2, automatic, loses only a successor and keeps its dates.
+    assert survivors == {
+        "A2": (False, "2027-03-04", "2027-03-08"),
+        "MS1": (True, "2027-03-26", "2027-03-26"),
+    }
+    # B, read for its parent, is top-level: no parent's dates change.
+    assert (
+        detail(await agent("get_work_package", work_package_id=ids["B"])).parent is None
+    )
     # A follows relation inside the subtree goes first: OpenProject before 16
     # fails the delete otherwise (the module docstring).
     inside = [
@@ -1622,6 +1707,7 @@ async def test_delete_a_subtree_then_the_project(
     assert await stored_ids(project.id) == kept
     assert await stored_relations(kept) == {("follows", ids["A2"], ids["A1"])}
     assert await stored(ids["MS1"]) == State(None, "2027-03-26", "2027-03-26", True)
+    assert await stored(ids["A2"]) == State(ids["A"], "2027-03-04", "2027-03-08", False)
     for wp_id in kept:
         raw = ((await stored_raw(wp_id)).get("description") or {}).get("raw", "")
         assert not re.search(r"\bB\d?\b", raw), raw

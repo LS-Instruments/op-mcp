@@ -37,11 +37,13 @@ EXEMPT: dict[Key, Exempt] = {
     ("*", "notices[].field", NOT_IN_TEXT): Exempt(
         "notice", "the notice's message names the parameter or field (Q2)"
     ),
-    # news
+    # news. A list also joins a summary's lines (#419); how the check treats
+    # a joined summary that isn't cut is open with the maintainers (#419).
     ("list_news", "items[].summary", ABRIDGED): Exempt(
         "abridged",
-        "the list shows a summary's first 150 characters and then '...' "
-        "(presentation/news.py, SUMMARY_PREVIEW); get_news gives it whole",
+        "the list joins a summary's lines with single spaces and shows its "
+        "first 150 characters and then '...' (presentation/news.py, "
+        "_preview, SUMMARY_PREVIEW); get_news gives it whole",
     ),
 }
 

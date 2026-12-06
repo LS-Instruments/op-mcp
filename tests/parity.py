@@ -707,9 +707,9 @@ def list_piece_findings(
     give the total ("past the end"); the text must hold what
     ``notices_block``, ``truncation_warning`` and ``pagination_footer``
     write for them (apart from the list's noun). The same two footers are
-    asked of a list of one, as the same facts, and a list that says it is complete must name a total of 1 with its
-    singular noun, not with the noun it gives a longer list (#418:
-    ``singular``)."""
+    asked of a list of one, as the same facts, and a list that says it is
+    complete must name a total of 1 with its singular noun, not with the
+    noun it gives a longer list (#418: ``singular``)."""
     samples = list(samples)
     for model in models:
         if not is_list(model):

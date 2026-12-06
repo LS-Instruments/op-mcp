@@ -203,9 +203,60 @@ graders in the HTML report before reading anything into a delta.
 
 ## Cost
 
-Measured so far: one smoke run. The baseline #245 asks for (the full suite,
-`--runs 3`, every arm, with the scores and the skill delta) is still to be
-recorded here.
+### Baseline, 2026-12-06
+
+The full suite, every arm, `--runs 3`, as #245 asks:
+
+- op-mcp commit 16a9e23 (the agent evals as PR #389 merged them, with
+  #385's Delete recipe); OpenProject 17.9.8; Claude Code 2.1.311; `sonnet`
+  with the default judge; `--concurrency 2`.
+- About 16 minutes: 9 minutes for `with-skill` and the no-plugin arm, 7 for
+  `server-only`.
+- Cost, USD equivalent on a Claude subscription, the judge included:
+  `with-skill` 4.05, `server-only` 3.47, no plugin 0.97.
+- Every run was isolated.
+
+| Case | with-skill | server-only | no plugin | Skill delta |
+|---|---|---|---|---|
+| delete-confirmed | 0.76 | 0.76 | 0.00 | +0.00 |
+| delete-propose | 0.88 | 0.25 | 0.12 | +0.62 |
+| load-plan-approved | 0.67 | 0.67 | 0.00 | +0.00 |
+| load-plan-propose | 1.00 | 0.17 | 0.50 | +0.83 |
+| reparent-approved | 0.92 | 0.75 | 0.00 | +0.17 |
+| reparent-propose | 0.75 | 0.00 | 0.25 | +0.75 |
+| rerun-no-duplicates | 0.80 | 0.80 | 0.20 | +0.00 |
+| scheduling-change-approved | 0.90 | 0.81 | 0.00 | +0.10 |
+| scheduling-change-propose | 0.87 | 0.00 | 0.20 | +0.87 |
+| status-report | 1.00 | 0.61 | 0.17 | +0.39 |
+| **Mean** | **0.86** | **0.48** | **0.14** | **+0.37** |
+
+Tokens per run (input / cache write / cache read / output) ranged:
+
+| Arm | Input | Cache write | Cache read | Output | Turns |
+|---|---|---|---|---|---|
+| `with-skill` | 8–16 | 19,852–32,993 | 81,456–238,738 | 771–2,859 | 7–17 |
+| `server-only` | 8–16 | 16,285–28,125 | 66,506–190,703 | 552–3,680 | 4–21 |
+| no plugin | 4–6 | 5,233–6,385 | 16,839–31,710 | 366–1,057 | 2–4 |
+
+What it says:
+
+- **The skill earns its place where the rules matter.** In the four
+  "propose" cases the agent must show a change set and write nothing; the
+  skill adds +0.62 to +0.87. With only the server, the agent mostly writes
+  without asking.
+- **Where the user already approved the change, the server alone does most
+  of the work**: +0.00 to +0.17, and +0.39 for the status report.
+- **Not every failure was the agent's.** The failed graders were diagnosed
+  from the result files, each diagnosis checked twice:
+  - Three cases score correct behaviour as wrong: the re-run's rubric,
+    the load case's type name, and the delete case's approved change set.
+    The delete case also needs each run's evidence kept: #407.
+  - In the propose cases, the Delete and Change-work recipes don't read
+    the descriptions and parents they change: #406.
+  - The scores above are recorded as measured; re-run the affected cases
+    once both are fixed.
+
+### Earlier runs
 
 - 2026-12-06, commit a51bdad, OpenProject 17.9.8, `sonnet` with the default
   judge, `--case status-report --runs 1`, about 2.5 minutes. Tokens per run
@@ -214,6 +265,8 @@ recorded here.
   $0.15; server only 8 / 24098 / 71109 / 951 in 6 turns, $0.11; no plugin
   4 / 5312 / 16927 / 382 in 2 turns, $0.03. Every run was isolated. Its
   scores aren't comparable with today's graders, which changed after it.
+
+### Sizing
 
 For sizing, the headless end-to-end runs of 1.0.1 used the equivalent of
 about $0.50 to $1.50 each. A full run is 10 cases, 3 runs and 3 arms (with

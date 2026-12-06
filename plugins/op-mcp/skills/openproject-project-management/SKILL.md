@@ -205,11 +205,18 @@ is missing, show the empty change set and say so.
 How to make common changes:
 
 - **Re-parent**: `update_work_package(work_package_id, parent_id=<new
-  parent>)`; to make it top-level, `clear=["parent"]`. A child without
-  dates stays without dates (only a child created without dates takes its
-  parent's) and changes neither parent's dates. A child with dates can
+  parent>)`; to make it top-level, `clear=["parent"]`. First read the new
+  parent's relations with `list_work_package_relations`, and those of the
+  parents above it that are scheduled automatically. If none of them
+  follows a work package with dates, a child without dates keeps none and
+  changes neither parent's dates. If one does, a child without dates gets a
+  start date after that predecessor, and a due date too if it kept a
+  duration (its dates were cleared); a child scheduled automatically can
+  move to that date. A child with dates, or one that just got them, can
   change the dates of each parent scheduled automatically, the old one and
-  the new. List both parents' dates in the side effects, even when they
+  the new. From OpenProject 15 on, a new parent still in manual scheduling,
+  with no other child and no predecessor, switches to automatic. List both
+  parents' dates, and the child's, in the side effects, even when they
   don't change.
 - **Empty a field**: name it in `clear` (`assignee`, `parent`, `version`,
   `start_date`, `due_date`, `description`). A parameter left out is left

@@ -937,7 +937,8 @@ async def test_rerun_completes_a_partial_load(agent, project, op_tool):
 async def test_change_work(agent, project):
     """SKILL.md, "Change work": an item read before it changes, a status
     change previewed first, re-parenting a child without dates and making it
-    top-level (neither phase's dates move), emptying fields with clear,
+    top-level (neither phase's dates move, because the new parent follows
+    nothing), emptying fields with clear,
     replacing a relation (as "Load a plan" relates, and with the description
     that lists it, as "Conventions" asks), and moving a date in a chain,
     whose successors and their phases move while the pinned milestone holds.
@@ -968,19 +969,26 @@ async def test_change_work(agent, project):
     assert (await stored_raw(ids["A2"]))["_links"]["status"]["title"] == "In progress"
 
     # Re-parent B1 under A, then make it top-level. First read B1 (step 1:
-    # the "before" of the change set) and both parents' dates (the side
-    # effects).
+    # the "before" of the change set), both parents' dates (the side
+    # effects) and the new parent's relations: A is top-level, so no parent
+    # above it has any to read.
     shown = detail(await agent("get_work_package", work_package_id=ids["B1"]))
     assert (shown.parent, shown.start, shown.due) == (ids["B"], None, None), shown
     for code in ("A", "B"):
         shown = detail(await agent("get_work_package", work_package_id=ids[code]))
         assert (shown.start, shown.due) == EXPECTED[code][1:3], code
+    assert (
+        relations(await agent("list_work_package_relations", work_package_id=ids["A"]))
+        == []
+    )
     await agent("update_work_package", work_package_id=ids["B1"], parent_id=ids["A"])
     assert (await stored(ids["B1"])).parent == ids["A"]
     await agent("update_work_package", work_package_id=ids["B1"], clear=["parent"])
     assert (await stored(ids["B1"])).parent is None
-    # A dateless child leaving or joining stays without dates and changes
-    # neither phase's dates.
+    # A follows nothing, so the dateless child leaving B and joining A stays
+    # without dates and changes neither phase's dates. Under a parent that
+    # follows a work package with dates it would get a start date
+    # (WorkPackages::SetAttributesService#new_start_date_from_parent).
     assert (await stored(ids["B1"])).start is None
     assert (await stored(ids["B1"])).due is None
     assert await stored(ids["A"]) == State(None, "2027-03-01", "2027-03-08", False)

@@ -229,7 +229,9 @@ released tags.
 
 op-mcp is an application: `uvx`, the Docker image and the plugin each install
 it with its own Python and its own copy of its dependencies, so nobody else's
-code has to agree with its version ranges.
+code has to agree with its version ranges. The Docker image and the plugin
+install the versions in the release's `uv.lock`; `uvx op-mcp` and `pip`
+resolve the newest versions the ranges allow.
 
 - **Ranges:** `pyproject.toml` declares the packages op-mcp imports, each with
   a floor and a cap on the next major (ADR 0001, decision 7); every cap names

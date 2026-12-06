@@ -207,6 +207,15 @@ jobs:
             exit 1
           fi
 
+      # The plugin installs the dependencies this tag's uv.lock holds (#284;
+      # ADR 0001, decision 7). A release pull request merged without pinning
+      # them, or with a uv.lock that changed on main after they were pinned,
+      # stays a draft: the version is spent, and the fix is the next one.
+      # --lock: on the tag, its own lock (this checkout has no other tags).
+      - name: The plugin's dependencies are this tag's uv.lock
+        if: needs.plan.outputs.publish == 'true'
+        run: uv run --locked python scripts/plugin_constraints.py --check --lock uv.lock
+
       - name: Run the tests
         run: |
           uv sync --locked --extra dev
@@ -482,7 +491,8 @@ jobs:
 
       # The plugin marketplace is added as LS-Instruments/op-mcp@release, so
       # users get the plugin and skill of a released version, whose server
-      # (pinned in plugins/op-mcp/constraints.txt) is now on PyPI. Only ever
+      # (pinned in plugins/op-mcp/constraints.txt, with its dependencies at
+      # this tag's uv.lock) is now on PyPI. Only ever
       # fast-forwarded (force=false): a run that would move it backwards, to
       # an older tag, fails here and the release stays a draft.
       - name: Move the release branch to the tag

@@ -292,6 +292,14 @@ def pytest_addoption(parser):
         help="the protocol era of the in-memory MCP client: auto (2026-07-28, "
         "the default) or legacy (2025-11-25); also OP_MCP_TEST_ERA",
     )
+    parser.addoption(
+        "--parity-leaves",
+        choices=("pattern", "every"),
+        default="pattern",
+        help="what the parity check (tests/test_parity.py, ADR 0006) changes in "
+        "each recorded response: one leaf per path pattern (pattern, the "
+        "default, as on a pull request) or every leaf (every, as nightly)",
+    )
 
 
 def pytest_report_header(config):

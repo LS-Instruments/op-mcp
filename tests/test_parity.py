@@ -1,0 +1,650 @@
+"""The text and the structured content of a result carry the same facts
+(ADR 0006; #373). Network-free.
+
+The checks are in tests/parity.py, the tools' adapters in
+tests/result_cases.py and the reviewed lists in tests/parity_lists.py. A pull
+request's run changes one leaf per path pattern of each recorded response;
+the nightly *Parity* workflow (.github/workflows/parity.yml) changes every
+leaf: ``uv run pytest tests/test_parity.py --parity-leaves every``.
+"""
+
+import re
+from typing import Annotated, Any
+
+import pytest
+from parity import (
+    ABRIDGED,
+    EFFECTS,
+    EXEMPTION_KINDS,
+    FALSE_ELLIPSIS,
+    FIXTURES,
+    KIND_EFFECTS,
+    NOT_IN_JSON,
+    NOT_IN_TEXT,
+    RAISES,
+    UNLABELLED,
+    VERSIONS,
+    Exempt,
+    Findings,
+    Gap,
+    changed_fields,
+    changes,
+    compare,
+    description_findings,
+    description_texts,
+    differential,
+    ellipsis_findings,
+    list_piece_findings,
+    pattern,
+    published_fields,
+    result_model_of,
+    sample_findings,
+    shared_piece_findings,
+    tools_by_name,
+    tools_of_models,
+)
+from parity_lists import (
+    ALLOWED_KINDS,
+    DESCRIPTIONS_ALLOWED,
+    EXEMPT,
+    GAPS,
+)
+from pydantic import Field
+from result_cases import RESULT_CASES, ResultCase
+from result_samples import SAMPLES, result_models
+from test_tool_contract import PENDING, _release
+
+from openproject_mcp.mapping import page_of_fetch_all
+from openproject_mcp.params import READ_ONLY
+from openproject_mcp.presentation import (
+    notices_block,
+    pagination_footer,
+    render,
+    truncation_warning,
+)
+from openproject_mcp.registry import Area
+from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.server import mcp
+from openproject_mcp.version import __version__
+
+# A pull request's run takes well under a second for news (#373); past this,
+# the bound on what it changes needs a review (ADR 0006, Q6).
+PULL_REQUEST_BUDGET_SECONDS = 30
+
+
+@pytest.fixture
+def every_leaf(request) -> bool:
+    return request.config.getoption("--parity-leaves") == "every"
+
+
+# --- the result table ---------------------------------------------------------------
+
+
+async def test_every_tool_with_an_output_schema_has_a_result_case():
+    """A tool that publishes an output schema is run on recorded responses:
+    an area's migration adds its cases to tests/result_cases.py."""
+    with_schema = {t.name for t in await mcp.list_tools() if t.output_schema}
+    assert with_schema, "no tool publishes an output schema"
+    assert sorted(with_schema - {case.tool for case in RESULT_CASES}) == []
+    assert sorted({case.tool for case in RESULT_CASES} - with_schema) == []
+
+
+@pytest.mark.parametrize("case", RESULT_CASES, ids=lambda case: case.name)
+def test_a_result_case_names_recorded_responses(case):
+    """Each fixture a case names is recorded on at least one major, and its
+    tool returns a result model."""
+    assert result_model_of(tools_by_name()[case.tool]) is not None
+    for fixture in case.responses.values():
+        assert any((FIXTURES / v / f"{fixture}.json").exists() for v in VERSIONS), (
+            fixture
+        )
+
+
+def test_cases_of_one_tool_are_told_apart():
+    names = [case.name for case in RESULT_CASES]
+    assert len(names) == len(set(names))
+
+
+# --- the check -----------------------------------------------------------------------
+
+
+async def test_the_text_and_the_json_carry_the_same_facts(every_leaf):
+    """ADR 0006: every published fact is in the text and the text holds no
+    fact the JSON lacks, except as EXEMPT allows; what GAPS lists is missing
+    today. A finding neither lists fails, and so does an entry nothing
+    finds any more."""
+    findings = Findings()
+    stats = await differential(findings, RESULT_CASES, every_leaf=every_leaf)
+    tools = tools_of_models()
+    sample_findings(findings, SAMPLES, tools)
+    ellipsis_findings(findings, SAMPLES, tools)
+    list_piece_findings(findings, result_models(), SAMPLES, tools)
+    shared_piece_findings(findings)
+    mode = "every leaf" if every_leaf else "one leaf per path pattern"
+    print(f"parity ({mode}): {stats}; {len(findings.keys())} findings")
+    problems = compare(findings, EXEMPT, GAPS)
+    assert problems == [], "\n".join(problems)
+    assert stats.changed > 0
+    if not every_leaf:
+        assert stats.seconds < PULL_REQUEST_BUDGET_SECONDS, str(stats)
+
+
+# --- the lists -------------------------------------------------------------------------
+
+
+def test_every_listed_key_names_a_known_effect():
+    for scope, where, effect in [*EXEMPT, *GAPS]:
+        assert effect in EFFECTS, (scope, where, effect)
+        assert scope and where, (scope, where, effect)
+
+
+def test_every_exemption_has_an_allowed_kind_and_a_reason():
+    """The kinds of ADR 0006, Q4-Q6, each for its effect. ADR 0004's echoed
+    kind is not one: an echoed value is a gap (Q4)."""
+    assert "echoed" not in EXEMPTION_KINDS
+    for key, exempt in EXEMPT.items():
+        assert isinstance(exempt, Exempt)
+        assert exempt.kind in EXEMPTION_KINDS, key
+        assert key[2] in KIND_EFFECTS[exempt.kind], key
+        assert len(exempt.reason) > 20, key
+
+
+def test_every_gap_says_what_closes_it():
+    for key, gap in GAPS.items():
+        assert isinstance(gap, Gap)
+        assert gap.closed_by, key
+        assert key not in EXEMPT, f"{key}: a gap or an exemption, not both"
+        assert key[2] != RAISES, f"{key}: a raising change is exempt or fixed (Q6)"
+
+
+def test_no_gap_is_listed_from_2_0_0():
+    """The gaps list is empty before the 2.0.0 release pull request (ADR 0006,
+    Q7), as PENDING is (tests/test_tool_contract.py)."""
+    if _release(__version__) >= (2, 0, 0):
+        assert sorted(GAPS) == [], "close these gaps before 2.0.0 (ADR 0006, Q7)"
+        issues = [k for k, a in DESCRIPTIONS_ALLOWED.items() if a.kind == "issue"]
+        assert issues == [], "make these descriptions form-neutral before 2.0.0"
+
+
+# --- the machinery finds what it should --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "precise", "expected"),
+    [
+        (True, False, [("", False)]),
+        (3, False, [("", 43)]),
+        (1.5, False, [("", 42.0)]),
+        ("Title", False, [("", "Title~1")]),
+        ("", False, [("", "~1")]),
+        (None, False, []),
+        ("/api/v3/users/1", False, [("", "/api/v3/users/41")]),
+        (
+            "/api/v3/projects/3",
+            False,
+            [("", "/api/v3/projects/43"), ("kind", "/api/v3/programs/3")],
+        ),
+        (
+            "/op/api/v3/programs/3",
+            False,
+            [("", "/op/api/v3/programs/43"), ("kind", "/op/api/v3/portfolios/3")],
+        ),
+        ("2024-02-29", False, [("", "2020-02-29")]),
+        ("2026-12-06T09:41:12.495Z", False, [("", "2022-12-06T09:41:12.495Z")]),
+        (
+            "2026-12-06T09:41:12.999Z",
+            True,
+            [
+                ("", "2022-12-06T09:41:12.999Z"),
+                ("precision", "2026-12-06T09:41:12.000Z"),
+            ],
+        ),
+        (
+            "2026-12-06T09:41:59Z",
+            True,
+            [("", "2022-12-06T09:41:59Z"), ("precision", "2026-12-06T09:41:00Z")],
+        ),
+    ],
+)
+def test_changes_keep_the_type_of_the_leaf(value, precise, expected):
+    assert changes(value, precise=precise) == expected
+
+
+def test_paths_collapse_list_indexes():
+    assert pattern(("_embedded", "elements", 0, "_links", "self", "href")) == (
+        "_embedded.elements[]._links.self.href"
+    )
+    assert pattern(()) == ""
+    before = {"items": [{"id": 1, "tags": []}], "page": {"total": 1}}
+    after = {"items": [{"id": 1, "tags": ["a"]}], "page": {"total": 2}}
+    assert changed_fields(before, after) == {
+        "items[].tags",
+        "items[].tags[]",
+        "page.total",
+    }
+
+
+# A probe area: a tool whose text leaves out a published fact (owner_id),
+# prints a value only its hidden field has (self_href), and fails on a kind
+# it doesn't know.
+
+
+class _Probe(ResultModel):
+    """A probe result."""
+
+    id: int = Field(description="ID.")
+    name: str = Field(description="Name.")
+    owner_id: int | None = Field(description="Owner ID.")
+    kind: str = Field(description="Kind.")
+    self_href: str = Field(exclude=True, description="Self href. Not sent.")
+
+
+class _ProbeList(ResultModel):
+    """A probe list."""
+
+    items: list[_Probe] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+
+
+@render.register
+def _(result: _Probe) -> str:
+    return f"Probe #{result.id}: {result.name}... ({result.kind}) [{result.self_href}]"
+
+
+@render.register
+def _(result: _ProbeList) -> str:
+    # Prints the IDs as positions, and forgets the kinds, the owners, the
+    # notices and the truncation warning.
+    text = "".join(f"- {item.id}. {item.name}\n" for item in result.items)
+    return text + pagination_footer(result.page, "probes")
+
+
+_PROBE_AREA = Area("probe", "Probe")
+
+
+@_PROBE_AREA.tool(annotations=READ_ONLY)
+async def get_probe(
+    probe_id: Annotated[int, Field(gt=0, description="Probe ID")],
+    client: Any = None,
+) -> _Probe:
+    """Get a probe."""
+    body = await client.get_probe(probe_id)
+    if body["kind"] not in ("alpha", "beta"):
+        raise ValueError(f"unknown kind {body['kind']!r}")
+    return _Probe(
+        id=body["id"],
+        name=body["name"],
+        owner_id=int(body["owner"]["href"].rsplit("/", 1)[-1]),
+        kind=body["kind"],
+        self_href=body["self"]["href"],
+    )
+
+
+_PROBE_BODY = {
+    "_type": "Probe",
+    "id": 7,
+    "name": "Seven",
+    "kind": "alpha",
+    "owner": {"href": "/api/v3/users/3"},
+    "self": {"href": "/api/v3/probes/7"},
+    "unused": None,
+}
+
+
+async def _probe_findings(case: ResultCase) -> Findings:
+    findings = Findings()
+    await differential(
+        findings,
+        [case],
+        ["18"],
+        tools={"get_probe": get_probe},
+        loader=lambda version, fixture: dict(_PROBE_BODY),
+    )
+    return findings
+
+
+async def test_the_check_finds_a_fact_missing_from_either_form():
+    case = ResultCase(
+        "get_probe",
+        {"get_probe": "probe"},
+        lambda bodies: {"probe_id": bodies["get_probe"]["id"]},
+        values={"kind": ("beta",)},
+    )
+    findings = await _probe_findings(case)
+    assert findings.keys() == {
+        # the owner's ID is only in the JSON
+        ("get_probe", "owner_id", NOT_IN_TEXT),
+        # the self href is only in the text
+        ("get_probe", "get_probe self.href", NOT_IN_JSON),
+    }
+    assert compare(findings, {}, {}) == [
+        "new: ('get_probe', 'get_probe self.href', 'not in JSON') "
+        "(get_probe on 18: get_probe self.href)",
+        "new: ('get_probe', 'owner_id', 'not in text') "
+        "(get_probe on 18: get_probe owner.href)",
+    ]
+
+
+async def test_a_change_that_makes_the_tool_raise_is_a_finding():
+    """Without a valid other value for ``kind``, its change raises: a finding,
+    never skipped (ADR 0006, Q6)."""
+    case = ResultCase(
+        "get_probe",
+        {"get_probe": "probe"},
+        lambda bodies: {"probe_id": bodies["get_probe"]["id"]},
+    )
+    findings = await _probe_findings(case)
+    assert ("get_probe", "get_probe kind", RAISES) in findings
+    exempt = {
+        ("get_probe", "get_probe kind", RAISES): Exempt("raises", "a probe's kind"),
+        ("get_probe", "owner_id", NOT_IN_TEXT): Exempt("form", "a probe"),
+        ("get_probe", "get_probe self.href", NOT_IN_JSON): Exempt("form", "a probe"),
+    }
+    assert compare(findings, exempt, {}) == []
+
+
+def test_the_lists_must_match_what_is_found():
+    findings = Findings()
+    findings.add(("t", "a", NOT_IN_TEXT), "evidence")
+    findings.add(("t", "notices[].code", NOT_IN_TEXT), "evidence")
+    exempt = {
+        ("*", "notices[].code", NOT_IN_TEXT): Exempt("notice", "reason"),
+        ("*", "notices[].field", NOT_IN_TEXT): Exempt("notice", "reason"),
+    }
+    gaps = {("t", "a", NOT_IN_TEXT): Gap("#1"), ("t", "b", NOT_IN_TEXT): Gap("#2")}
+    assert compare(findings, exempt, gaps) == [
+        "fixed, still in GAPS: ('t', 'b', 'not in text')",
+        "not needed, still in EXEMPT: ('*', 'notices[].field', 'not in text')",
+    ]
+
+
+def test_the_sample_checks_find_what_the_text_leaves_out():
+    probe = _Probe(
+        id=7301, name="Seven", owner_id=7302, kind="alpha", self_href="/p/7301"
+    )
+    other = _Probe(
+        id=7303, name="Eight", owner_id=None, kind="beta", self_href="/p/7303"
+    )
+    probes = _ProbeList(
+        items=[probe, other],
+        page=Page(
+            offset=0,
+            count=2,
+            total=2,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    )
+    tools = {_Probe: ["get_probe"], _ProbeList: ["list_probes"]}
+    findings = Findings()
+    sample_findings(findings, [probe, probes], tools)
+    ellipsis_findings(findings, [probe], tools)
+    list_piece_findings(findings, [_ProbeList], [probes], tools)
+    assert findings.keys() == {
+        ("get_probe", "owner_id", NOT_IN_TEXT),
+        ("get_probe", "name", FALSE_ELLIPSIS),
+        ("list_probes", "items[].id", UNLABELLED),
+        ("list_probes", "items[].owner_id", NOT_IN_TEXT),
+        ("list_probes", "items[].kind", NOT_IN_TEXT),
+        ("list_probes", "notices[].message", NOT_IN_TEXT),
+        ("list_probes", "page.truncated", NOT_IN_TEXT),
+    }
+
+
+class _Short(ResultModel):
+    """A result whose text shortens its name."""
+
+    name: str = Field(description="Name.")
+
+
+@render.register
+def _(result: _Short) -> str:
+    return f"{result.name[:20]}..."
+
+
+class _Cut(ResultModel):
+    """A result whose text cuts its name without saying so."""
+
+    name: str = Field(description="Name.")
+
+
+@render.register
+def _(result: _Cut) -> str:
+    return result.name[:20]
+
+
+def test_a_value_the_text_shortens_and_says_so_is_abridged():
+    findings = Findings()
+    sample_findings(findings, [_Short(name="N" * 40)], {_Short: ["get_short"]})
+    assert findings.keys() == {("get_short", "name", ABRIDGED)}
+    # Shortened without saying so, it is missing.
+    findings = Findings()
+    sample_findings(findings, [_Cut(name="N" * 40)], {_Cut: ["get_cut"]})
+    assert findings.keys() == {("get_cut", "name", NOT_IN_TEXT)}
+
+
+def test_a_sample_number_must_be_distinctive():
+    probe = _Probe(id=7, name="Seven", owner_id=None, kind="alpha", self_href="")
+    with pytest.raises(ValueError, match="distinctive"):
+        sample_findings(Findings(), [probe], {_Probe: ["get_probe"]})
+
+
+# --- the shared pieces state each fact of a page and of the notices ------------------------
+
+PAGES = {
+    "more to come": Page(
+        offset=20, count=20, total=45, total_exact=True, next_offset=40, truncated=False
+    ),
+    "last page": Page(
+        offset=40,
+        count=5,
+        total=45,
+        total_exact=True,
+        next_offset=None,
+        truncated=False,
+    ),
+    "a lower bound": Page(
+        offset=0, count=20, total=60, total_exact=False, next_offset=20, truncated=False
+    ),
+    "no total": Page(
+        offset=20,
+        count=20,
+        total=None,
+        total_exact=True,
+        next_offset=40,
+        truncated=False,
+    ),
+    "past the end": Page(
+        offset=50,
+        count=0,
+        total=45,
+        total_exact=True,
+        next_offset=None,
+        truncated=False,
+    ),
+    "cut at the safety limit": page_of_fetch_all(
+        {"count": 6, "total": 9, "_embedded": {"elements": [{}] * 6}}
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "says", "never"),
+    [
+        (
+            "more to come",
+            ["Showing 21-40", "of 45 entries total", "`offset=40`"],
+            ["at least"],
+        ),
+        ("last page", ["Showing 41-45", "of 45 entries total"], ["offset="]),
+        (
+            "a lower bound",
+            ["Showing 1-20", "of at least 60 entries", "`offset=20`"],
+            ["total"],
+        ),
+        ("no total", ["Showing 21-40", "`offset=40`"], [" of "]),
+        (
+            "past the end",
+            ["offset 50 is past the end", "45 entries total"],
+            ["Showing"],
+        ),
+        ("cut at the safety limit", ["Showing 1-6", "of 9 entries total"], ["offset="]),
+    ],
+)
+def test_the_footer_states_where_the_page_is(name, says, never):
+    """pagination_footer gives the page's place, the total (or its lower
+    bound) and the next offset, and nothing it doesn't have."""
+    footer = pagination_footer(PAGES[name], "entries")
+    for part in says:
+        assert part in footer, (name, footer)
+    for part in never:
+        assert part not in footer, (name, footer)
+
+
+def test_the_footer_of_a_complete_list_is_a_known_gap():
+    """A complete first page gets no footer today (#368): GAPS lists it, and
+    the check fails once the footer states it, until the entry goes."""
+    complete = Page(
+        offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
+    )
+    assert pagination_footer(complete, "entries") == ""
+    findings = Findings()
+    shared_piece_findings(findings)
+    assert ("pagination_footer", "complete list", NOT_IN_TEXT) in GAPS
+    assert ("pagination_footer", "complete list", NOT_IN_TEXT) in findings
+
+
+def test_the_warning_states_the_cut():
+    """truncation_warning says how many items of how many, that the safety
+    limit cut the list, and the hint; nothing for a list read whole."""
+    cut = PAGES["cut at the safety limit"]
+    assert cut.truncated and cut.total == 9 and cut.count == 6
+    warning = truncation_warning(cut, "projects", "Narrow it with name_contains.")
+    assert warning.startswith("⚠️ Showing 6 of 9 projects")
+    assert "cut at the safety limit" in warning
+    assert "Narrow it with name_contains." in warning
+    for name, page in PAGES.items():
+        if not page.truncated:
+            assert truncation_warning(page, "projects") == "", name
+
+
+def test_the_notices_state_each_message():
+    """notices_block prints every message on a line of its own; a notice's
+    code and field are exempt (EXEMPT): the message says them in words."""
+    notices = [
+        Notice(
+            code="scan_capped", field=None, message="Only the first 2000 were checked."
+        ),
+        Notice(code="deprecated", field="status", message="Use status_ids instead."),
+    ]
+    block = notices_block(notices)
+    assert block == (
+        "\n⚠️ Only the first 2000 were checked.\n\n⚠️ Use status_ids instead.\n"
+    )
+    assert notices_block([]) == ""
+    assert ("*", "notices[].code", NOT_IN_TEXT) in EXEMPT
+    assert ("*", "notices[].field", NOT_IN_TEXT) in EXEMPT
+
+
+def test_every_list_model_has_a_sample_with_items():
+    """(v) renders each list model's sample: the models are found, as the
+    HIDDEN check finds fields, so a new list model can't be missed."""
+    lists = [m for m in result_models() if "page" in m.model_fields]
+    assert lists, "no list model found"
+    for model in lists:
+        assert any(type(s) is model and s.items for s in SAMPLES), model.__name__
+
+
+def test_the_samples_hold_the_cases_the_recordings_hide():
+    """ADR 0006, Recommendation: a notice, a page cut as page_of_fetch_all
+    cuts it, a create whose given summary differs from the stored one, and
+    an update with a summary it didn't change."""
+    from openproject_mcp.results.news import CreatedNews, NewsList, UpdatedNews
+
+    assert any(isinstance(s, NewsList) and s.notices for s in SAMPLES)
+    assert any(
+        isinstance(s, Page)
+        and s.truncated
+        and s.total > s.count
+        and s.next_offset is None
+        for s in SAMPLES
+    )
+    assert any(
+        isinstance(s, CreatedNews) and s.summary_given != s.summary for s in SAMPLES
+    )
+    assert any(
+        isinstance(s, UpdatedNews) and s.summary and not s.summary_changed
+        for s in SAMPLES
+    )
+
+
+# --- descriptions, instructions and the skill are form-neutral (Q9) --------------------------
+
+
+async def _description_findings() -> dict[tuple[str, str], str]:
+    tools = await mcp.list_tools()
+    parameters = {p for t in tools for p in (t.parameters.get("properties") or {})}
+    fields = published_fields(t.output_schema for t in tools)
+    return description_findings(description_texts(tools), fields, parameters)
+
+
+async def test_descriptions_point_at_neither_form_alone():
+    """No tool or parameter description, server instruction or skill file
+    points at a part of one form only: a JSON field path, a result field
+    name, or "footer", "structuredContent", "JSON" (ADR 0006, Q9). A tool
+    still returning str has one form: DESCRIPTIONS_ALLOWED lets its text
+    pass until its area migrates."""
+    found = await _description_findings()
+    unlisted = {k: v for k, v in found.items() if k not in DESCRIPTIONS_ALLOWED}
+    assert unlisted == {}, "make these form-neutral (ADR 0006, Q9)"
+    stale = sorted(set(DESCRIPTIONS_ALLOWED) - set(found))
+    assert stale == [], "no longer found: remove from DESCRIPTIONS_ALLOWED"
+
+
+def test_every_allowed_description_says_why():
+    for key, allowed in DESCRIPTIONS_ALLOWED.items():
+        assert allowed.kind in ALLOWED_KINDS, key
+        assert len(allowed.reason) > 20, key
+        if allowed.kind == "pending":
+            assert allowed.tool in PENDING, (
+                f"{key}: {allowed.tool!r} returns a result model now: make the "
+                "text form-neutral (ADR 0006, Q9)"
+            )
+        if allowed.kind == "issue":
+            assert re.fullmatch(r"#\d+", allowed.issue), key
+
+
+def test_the_description_scan_finds_what_points_at_one_form():
+    texts = [
+        ("t", "Pass the result's page.next_offset as offset."),
+        ("t p", "The footer gives the next offset; see total_exact."),
+        ("u", "Read the JSON or the structuredContent."),
+        (
+            "v",
+            "e.g. project.name is fine prose? no: it is a path. offset and id are prose.",
+        ),
+        ("w", "Sort by created_at (a value), json files, footers."),
+    ]
+    fields = {
+        "page",
+        "next_offset",
+        "total_exact",
+        "project",
+        "name",
+        "offset",
+        "id",
+        "created_at",
+    }
+    found = description_findings(texts, fields, parameters={"offset", "created_at"})
+    assert set(found) == {
+        ("t", "page.next_offset"),
+        ("t", "next_offset"),
+        ("t p", "footer"),
+        ("t p", "total_exact"),
+        ("u", "JSON"),
+        ("u", "structuredContent"),
+        ("v", "project.name"),
+    }

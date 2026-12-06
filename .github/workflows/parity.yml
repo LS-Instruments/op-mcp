@@ -1,0 +1,72 @@
+name: Parity
+
+# The parity check of ADR 0006 (#373): the text and the structured content of
+# every tool's result carry the same facts. It changes the leaves of the
+# responses recorded from OpenProject 15-18 (tests/contract/fixtures/), runs
+# each tool again, and requires both forms to change together
+# (tests/parity.py; the lists in tests/parity_lists.py).
+#
+# On a pull request the unit tests change one leaf per path pattern of each
+# response, to keep the run short. This run changes every leaf, so a list
+# element that renders differently from the first is seen too (ADR 0006,
+# Q6). The job summary gives what it changed and how long it took.
+#
+# Non-blocking: it runs nightly and on demand, and on pull requests that
+# change the check or this workflow, never as a required check. It runs only
+# op-mcp's own code and locked dependencies, offline, with a read-only token.
+
+on:
+  schedule:
+    - cron: "11 4 * * *"  # nightly, 04:11 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/parity.yml
+      - tests/parity.py
+      - tests/parity_lists.py
+      - tests/result_cases.py
+      - tests/test_parity.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  every-leaf:
+    name: Parity, every leaf
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FASTMCP_MCP_CAMELCASE_COMPAT: "false"  # as in ci.yml's unit tests (#276)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Change every leaf of every recorded response
+        run: |
+          status=0
+          uv run pytest tests/test_parity.py --parity-leaves every \
+            -p no:cacheprovider -q -rP --durations=5 | tee parity.log || status=$?
+          {
+            echo "### Parity, every leaf"
+            echo
+            echo "\`$(grep -m1 -o 'parity (every leaf): .*' parity.log || echo 'no report')\`"
+            echo
+            echo "\`$(tail -1 parity.log)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

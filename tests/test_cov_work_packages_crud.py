@@ -139,11 +139,6 @@ class _Client:
         return self.result
 
 
-def _use(monkeypatch, fake):
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
-    return fake
-
-
 # --- create_work_package ---------------------------------------------------------
 
 
@@ -154,7 +149,7 @@ def _in_status(work_package, status_id, title):
     )
 
 
-async def test_create_sends_all_fields(monkeypatch):
+async def test_create_sends_all_fields(tool_text):
     # Created already in the requested status: no follow-up update.
     created = _in_status(
         dict(
@@ -171,8 +166,10 @@ async def test_create_sends_all_fields(monkeypatch):
         version={"href": "/api/v3/versions/181", "title": "Release 2"},
         assignee={"href": "/api/v3/users/3", "title": "Ada Lovelace"},
     )
-    fake = _use(monkeypatch, _Client(result=created))
-    result = await wp.create_work_package(
+    fake = _Client(result=created)
+    result = await tool_text(
+        "create_work_package",
+        fake,
         project_id=98,
         subject="Calibrate laser module",
         type_id=1,
@@ -226,17 +223,23 @@ async def test_create_sends_all_fields(monkeypatch):
     )
 
 
-async def test_create_shows_a_requested_field_openproject_did_not_store(monkeypatch):
-    _use(monkeypatch, _Client(result={"id": 6, "subject": "Child", "_links": {}}))
-    result = await wp.create_work_package(
-        project_id=1, subject="Child", type_id=2, parent_id=50
+async def test_create_shows_a_requested_field_openproject_did_not_store(tool_text):
+    result = await tool_text(
+        "create_work_package",
+        _Client(result={"id": 6, "subject": "Child", "_links": {}}),
+        project_id=1,
+        subject="Child",
+        type_id=2,
+        parent_id=50,
     )
     assert "**Parent**: none (OpenProject didn't store it)\n" in result
 
 
-async def test_create_minimal(monkeypatch):
-    fake = _use(monkeypatch, _Client(result={"id": 5, "subject": "Bare"}))
-    result = await wp.create_work_package(project_id=1, subject="Bare", type_id=2)
+async def test_create_minimal(tool_text):
+    fake = _Client(result={"id": 5, "subject": "Bare"})
+    result = await tool_text(
+        "create_work_package", fake, project_id=1, subject="Bare", type_id=2
+    )
     assert fake.calls == [("create", {"project": 1, "subject": "Bare", "type": 2})]
     # Without a parent nothing else can move: no rescheduling check (#176).
     assert fake.reads == []
@@ -260,11 +263,15 @@ def _created_child(**fields):
     }
 
 
-async def test_create_flags_dates_inherited_from_the_parent(monkeypatch):
+async def test_create_flags_dates_inherited_from_the_parent(tool_text):
     created = _created_child(startDate="2026-12-07", dueDate="2026-12-10")
-    _use(monkeypatch, _Client(result=created))
-    result = await wp.create_work_package(
-        project_id=489, subject="A2 - Write spec", type_id=1, parent_id=8325
+    result = await tool_text(
+        "create_work_package",
+        _Client(result=created),
+        project_id=489,
+        subject="A2 - Write spec",
+        type_id=1,
+        parent_id=8325,
     )
     assert result.endswith(
         "**Start Date**: 2026-12-07\n"
@@ -279,17 +286,22 @@ async def test_create_flags_dates_inherited_from_the_parent(monkeypatch):
     )
 
 
-async def test_create_flags_only_the_date_not_requested(monkeypatch):
+async def test_create_flags_only_the_date_not_requested(tool_text):
     created = _created_child(startDate="2026-12-07", dueDate="2026-12-20")
-    _use(monkeypatch, _Client(result=created))
-    result = await wp.create_work_package(
-        project_id=489, subject="S", type_id=1, parent_id=8325, due_date="2026-12-20"
+    result = await tool_text(
+        "create_work_package",
+        _Client(result=created),
+        project_id=489,
+        subject="S",
+        type_id=1,
+        parent_id=8325,
+        due_date="2026-12-20",
     )
     assert "  - startDate: 2026-12-07\n" in result
     assert "  - dueDate" not in result
 
 
-async def test_create_flags_links_and_a_template_description(monkeypatch):
+async def test_create_flags_links_and_a_template_description(tool_text):
     created = _created_child(
         description={"raw": "## Goal\n\nDescribe the goal here."},
         _links={
@@ -299,8 +311,13 @@ async def test_create_flags_links_and_a_template_description(monkeypatch):
             "targetVersions": [{"href": "/api/v3/versions/9", "title": "R1"}],
         },
     )
-    _use(monkeypatch, _Client(result=created))
-    result = await wp.create_work_package(project_id=1, subject="S", type_id=1)
+    result = await tool_text(
+        "create_work_package",
+        _Client(result=created),
+        project_id=1,
+        subject="S",
+        type_id=1,
+    )
     assert result.endswith(
         "\n⚠️ Set by OpenProject (not requested):\n"
         "  - assignee: Ada (ID: 3)\n"
@@ -310,15 +327,16 @@ async def test_create_flags_links_and_a_template_description(monkeypatch):
     )
 
 
-async def test_create_flags_nothing_that_was_requested(monkeypatch):
+async def test_create_flags_nothing_that_was_requested(tool_text):
     created = _created_child(
         startDate="2026-12-07",
         dueDate="2026-12-10",
         description={"raw": "Mine"},
         _links={"assignee": {"href": "/api/v3/users/3", "title": "Ada"}},
     )
-    _use(monkeypatch, _Client(result=created))
-    result = await wp.create_work_package(
+    result = await tool_text(
+        "create_work_package",
+        _Client(result=created),
         project_id=1,
         subject="S",
         type_id=1,
@@ -365,11 +383,18 @@ def _milestone(date, **fields):
     ],
 )
 async def test_create_milestone_says_what_became_of_the_dates(
-    monkeypatch, kwargs, stored, note
+    kwargs,
+    stored,
+    note,
+    tool_text,
 ):
-    _use(monkeypatch, _Client(result=_milestone(stored)))
-    result = await wp.create_work_package(
-        project_id=1, subject="MS1", type_id=2, **kwargs
+    result = await tool_text(
+        "create_work_package",
+        _Client(result=_milestone(stored)),
+        project_id=1,
+        subject="MS1",
+        type_id=2,
+        **kwargs,
     )
     assert f"**Date**: {stored}\n" in result
     assert "**Start Date**" not in result and "**Due Date**" not in result
@@ -380,44 +405,55 @@ async def test_create_milestone_says_what_became_of_the_dates(
     assert "⚠️" not in result  # the date was requested, not set on its own
 
 
-async def test_create_milestone_without_dates_has_no_note(monkeypatch):
-    _use(monkeypatch, _Client(result=_milestone(None)))
-    result = await wp.create_work_package(project_id=1, subject="MS1", type_id=2)
+async def test_create_milestone_without_dates_has_no_note(tool_text):
+    result = await tool_text(
+        "create_work_package",
+        _Client(result=_milestone(None)),
+        project_id=1,
+        subject="MS1",
+        type_id=2,
+    )
     assert "ℹ️" not in result and "**Date**" not in result
 
 
-async def test_create_flags_a_milestone_date_set_by_openproject(monkeypatch):
-    _use(monkeypatch, _Client(result=_milestone("2026-12-10")))
-    result = await wp.create_work_package(
-        project_id=1, subject="MS1", type_id=2, parent_id=8325
+async def test_create_flags_a_milestone_date_set_by_openproject(tool_text):
+    result = await tool_text(
+        "create_work_package",
+        _Client(result=_milestone("2026-12-10")),
+        project_id=1,
+        subject="MS1",
+        type_id=2,
+        parent_id=8325,
     )
     assert "  - date: 2026-12-10\n" in result
 
 
-async def test_update_milestone_with_equal_dates_reports_the_date(monkeypatch):
+async def test_update_milestone_with_equal_dates_reports_the_date(tool_text):
     before = _milestone("2026-12-21")
-    _use(monkeypatch, _Client(current=before, result=_milestone("2027-01-04")))
-    result = await wp.update_work_package(
-        work_package_id=8331, start_date="2027-01-04", due_date="2027-01-04"
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=before, result=_milestone("2027-01-04")),
+        work_package_id=8331,
+        start_date="2027-01-04",
+        due_date="2027-01-04",
     )
     assert "**Date**: 2027-01-04\n" in result
     assert "OpenProject stored the date 2027-01-04.\n" in result
     assert "Also changed" not in result  # the date was requested
 
 
-async def test_update_milestone_dates_rejected_explains_the_single_date(monkeypatch):
+async def test_update_milestone_dates_rejected_explains_the_single_date(tool_text):
     from openproject_mcp.api.errors import ValidationError
 
     refusal = ValidationError(
         422,
         "Finish date is not on start date, although this is required for milestones.",
     )
-    _use(
-        monkeypatch,
-        _Client(current=_milestone("2026-12-21"), update_fails_with=refusal),
-    )
+    fake = _Client(current=_milestone("2026-12-21"), update_fails_with=refusal)
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.update_work_package(work_package_id=8331, start_date="2026-12-29")
+        await tool_text(
+            "update_work_package", fake, work_package_id=8331, start_date="2026-12-29"
+        )
     assert str(caught.value) == (
         "Invalid input: Failed to update work package: Finish date is not on start "
         "date, although this is required for milestones. Work package #8331 is a "
@@ -426,7 +462,7 @@ async def test_update_milestone_dates_rejected_explains_the_single_date(monkeypa
     )
 
 
-async def test_update_milestone_dates_hint_needs_a_date_error(monkeypatch):
+async def test_update_milestone_dates_hint_needs_a_date_error(tool_text):
     # A milestone update refused for something else (here its new parent is
     # a milestone) gets no date hint, although it passed dates (17.9.8).
     from openproject_mcp.api.errors import ErrorDetail, ValidationError
@@ -436,12 +472,11 @@ async def test_update_milestone_dates_hint_needs_a_date_error(monkeypatch):
         "Parent cannot be a milestone.",
         [ErrorDetail("PropertyConstraintViolation", "parent", "Parent cannot ...")],
     )
-    _use(
-        monkeypatch,
-        _Client(current=_milestone("2026-12-10"), update_fails_with=refusal),
-    )
+    fake = _Client(current=_milestone("2026-12-10"), update_fails_with=refusal)
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.update_work_package(
+        await tool_text(
+            "update_work_package",
+            fake,
             work_package_id=8331,
             start_date="2026-12-10",
             due_date="2026-12-10",
@@ -451,7 +486,7 @@ async def test_update_milestone_dates_hint_needs_a_date_error(monkeypatch):
     assert "same day" not in str(caught.value)
 
 
-async def test_update_milestone_dates_hint_on_a_due_date_error(monkeypatch):
+async def test_update_milestone_dates_hint_on_a_due_date_error(tool_text):
     from openproject_mcp.api.errors import ErrorDetail, ValidationError
 
     refusal = ValidationError(
@@ -462,32 +497,42 @@ async def test_update_milestone_dates_hint_on_a_due_date_error(monkeypatch):
             ErrorDetail("PropertyConstraintViolation", "duration", "Duration ..."),
         ],
     )
-    _use(
-        monkeypatch,
-        _Client(current=_milestone("2026-12-10"), update_fails_with=refusal),
-    )
+    fake = _Client(current=_milestone("2026-12-10"), update_fails_with=refusal)
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.update_work_package(
-            work_package_id=8331, start_date="2026-12-10", due_date="2026-12-12"
+        await tool_text(
+            "update_work_package",
+            fake,
+            work_package_id=8331,
+            start_date="2026-12-10",
+            due_date="2026-12-12",
         )
     assert "pass start_date and due_date as the same day." in str(caught.value)
 
 
-async def test_update_rejection_on_a_task_has_no_milestone_hint(monkeypatch):
+async def test_update_rejection_on_a_task_has_no_milestone_hint(tool_text):
     from openproject_mcp.api.errors import ValidationError
 
     task = {"id": 5, "startDate": None, "dueDate": None, "_links": {}}
     refusal = ValidationError(422, "Start date is invalid.")
-    _use(monkeypatch, _Client(current=task, update_fails_with=refusal))
     with pytest.raises(ToolError) as caught:
-        await wp.update_work_package(work_package_id=5, start_date="2026-12-29")
+        await tool_text(
+            "update_work_package",
+            _Client(current=task, update_fails_with=refusal),
+            work_package_id=5,
+            start_date="2026-12-29",
+        )
     assert "milestone" not in str(caught.value)
 
 
-async def test_create_with_parent_sends_it_in_the_create(monkeypatch):
-    fake = _use(monkeypatch, _Client(result={"id": 6, "subject": "Child"}))
-    await wp.create_work_package(
-        project_id=1, subject="Child", type_id=2, parent_id=101
+async def test_create_with_parent_sends_it_in_the_create(tool_text):
+    fake = _Client(result={"id": 6, "subject": "Child"})
+    await tool_text(
+        "create_work_package",
+        fake,
+        project_id=1,
+        subject="Child",
+        type_id=2,
+        parent_id=101,
     )
     assert fake.calls == [
         ("create", {"project": 1, "subject": "Child", "type": 2, "parent_id": 101})
@@ -507,27 +552,27 @@ async def test_create_with_parent_sends_it_in_the_create(monkeypatch):
 CREATED_NEW = _in_status(dict(FULL_RESULT, _embedded={}), 1, "New")
 
 
-async def test_create_status_equal_to_the_created_one_is_not_sent(monkeypatch):
-    fake = _use(monkeypatch, _Client(result=CREATED_NEW))
-    result = await wp.create_work_package(
-        project_id=98, subject="S", type_id=1, status_id=1
+async def test_create_status_equal_to_the_created_one_is_not_sent(tool_text):
+    fake = _Client(result=CREATED_NEW)
+    result = await tool_text(
+        "create_work_package", fake, project_id=98, subject="S", type_id=1, status_id=1
     )
     assert [call[0] for call in fake.calls] == ["create"]
     assert "status_id" not in fake.calls[0][1]
     assert "status could not be set" not in result
 
 
-async def test_create_without_status_does_not_update(monkeypatch):
-    fake = _use(monkeypatch, _Client(result=CREATED_NEW))
-    await wp.create_work_package(project_id=98, subject="S", type_id=1)
+async def test_create_without_status_does_not_update(tool_text):
+    fake = _Client(result=CREATED_NEW)
+    await tool_text("create_work_package", fake, project_id=98, subject="S", type_id=1)
     assert [call[0] for call in fake.calls] == ["create"]
 
 
-async def test_create_with_another_status_updates_it_with_current(monkeypatch):
+async def test_create_with_another_status_updates_it_with_current(tool_text):
     updated = _in_status(FULL_RESULT, 7, "In progress")
-    fake = _use(monkeypatch, _Client(created=CREATED_NEW, result=updated))
-    result = await wp.create_work_package(
-        project_id=98, subject="S", type_id=1, status_id=7
+    fake = _Client(created=CREATED_NEW, result=updated)
+    result = await tool_text(
+        "create_work_package", fake, project_id=98, subject="S", type_id=1, status_id=7
     )
     assert fake.calls[0] == ("create", {"project": 98, "subject": "S", "type": 1})
     _, wp_id, data, current = fake.calls[1]
@@ -541,15 +586,15 @@ async def test_create_with_another_status_updates_it_with_current(monkeypatch):
 
 
 async def test_create_status_update_refused_still_succeeds_with_a_warning(
-    monkeypatch,
+    tool_text,
 ):
     refusal = OpenProjectAPIError(422, "Status is invalid.")
     created = _in_status(
         dict(FULL_RESULT, _embedded={"status": {"id": 1, "name": "New"}}), 1, "New"
     )
-    fake = _use(monkeypatch, _Client(created=created, update_fails_with=refusal))
-    result = await wp.create_work_package(
-        project_id=98, subject="S", type_id=1, status_id=7
+    fake = _Client(created=created, update_fails_with=refusal)
+    result = await tool_text(
+        "create_work_package", fake, project_id=98, subject="S", type_id=1, status_id=7
     )
     assert [call[0] for call in fake.calls] == ["create", "update"]
     # The created work package is reported (no error: a retry would duplicate it)
@@ -561,11 +606,14 @@ async def test_create_status_update_refused_still_succeeds_with_a_warning(
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-async def test_create_output_from_recorded_response(monkeypatch, version):
+async def test_create_output_from_recorded_response(version, tool_text):
     body = _recorded(version, "work_package_created")
-    _use(monkeypatch, _Client(result=body))
-    result = await wp.create_work_package(
-        project_id=1, subject=body["subject"], type_id=1
+    result = await tool_text(
+        "create_work_package",
+        _Client(result=body),
+        project_id=1,
+        subject=body["subject"],
+        type_id=1,
     )
     assert result.startswith(f"✅ Work package #{body['id']} created successfully!")
     assert f"**Type**: {body['_embedded']['type']['name']}\n" in result
@@ -576,9 +624,11 @@ async def test_create_output_from_recorded_response(monkeypatch, version):
 # --- update_work_package -------------------------------------------------------
 
 
-async def test_update_sends_every_provided_field(monkeypatch):
-    fake = _use(monkeypatch, _Client())
-    await wp.update_work_package(
+async def test_update_sends_every_provided_field(tool_text):
+    fake = _Client()
+    await tool_text(
+        "update_work_package",
+        fake,
         work_package_id=101,
         subject="S",
         description="D",
@@ -614,10 +664,12 @@ async def test_update_sends_every_provided_field(monkeypatch):
     }
 
 
-async def test_update_output_lists_resulting_fields(monkeypatch):
-    _use(monkeypatch, _Client(current=dict(FULL_RESULT, subject="Old subject")))
-    result = await wp.update_work_package(
-        work_package_id=101, subject="Calibrate laser module"
+async def test_update_output_lists_resulting_fields(tool_text):
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=dict(FULL_RESULT, subject="Old subject")),
+        work_package_id=101,
+        subject="Calibrate laser module",
     )
     assert result == (
         "✅ Work package #101 updated successfully!\n\n"
@@ -633,22 +685,24 @@ async def test_update_output_lists_resulting_fields(monkeypatch):
     )
 
 
-async def test_update_without_fields_does_not_call_api(monkeypatch):
-    fake = _use(monkeypatch, _Client())
+async def test_update_without_fields_does_not_call_api(tool_text):
+    fake = _Client()
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.update_work_package(work_package_id=101)
+        await tool_text("update_work_package", fake, work_package_id=101)
     assert str(caught.value) == "Invalid input: No fields provided to update"
     assert fake.calls == []
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-async def test_update_reports_unrequested_status_change(monkeypatch, version):
+async def test_update_reports_unrequested_status_change(version, tool_text):
     before = _recorded(version, "work_package")
     after = json.loads(json.dumps(before))
     after["_links"]["status"] = {"href": "/api/v3/statuses/999", "title": "Rejected"}
-    _use(monkeypatch, _Client(current=before, result=after))
-    result = await wp.update_work_package(
-        work_package_id=before["id"], subject="Renamed"
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=before, result=after),
+        work_package_id=before["id"],
+        subject="Renamed",
     )
     status = before["_links"]["status"]
     old_id = status["href"].rstrip("/").split("/")[-1]
@@ -658,7 +712,7 @@ async def test_update_reports_unrequested_status_change(monkeypatch, version):
     )
 
 
-async def test_update_requested_fields_are_not_reported_as_side_effects(monkeypatch):
+async def test_update_requested_fields_are_not_reported_as_side_effects(tool_text):
     before = {
         "_links": {"status": {"href": "/api/v3/statuses/1", "title": "New"}},
         "dueDate": None,
@@ -670,8 +724,12 @@ async def test_update_requested_fields_are_not_reported_as_side_effects(monkeypa
         "dueDate": "2026-12-10",
         "startDate": "2026-12-01",
     }
-    _use(monkeypatch, _Client(current=before, result=after))
-    result = await wp.update_work_package(work_package_id=1, status_id=7)
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=before, result=after),
+        work_package_id=1,
+        status_id=7,
+    )
     assert "status:" not in result
     assert "  - dueDate: none → 2026-12-10\n" in result
     assert "  - startDate: none → 2026-12-01\n" in result
@@ -694,27 +752,31 @@ def test_unrequested_changes_link_cleared_and_plain_value_removed():
     ]
 
 
-async def test_update_failure_is_reported(monkeypatch):
-    _use(monkeypatch, _Client(fail_with=OpenProjectAPIError(409, "409 Conflict")))
+async def test_update_failure_is_reported(tool_text):
     with pytest.raises(ToolError, match=r"^Conflict: ") as caught:
-        await wp.update_work_package(work_package_id=1, subject="x")
+        await tool_text(
+            "update_work_package",
+            _Client(fail_with=OpenProjectAPIError(409, "409 Conflict")),
+            work_package_id=1,
+            subject="x",
+        )
     assert str(caught.value) == "Conflict: Failed to update work package: 409 Conflict"
 
 
 # --- delete ----------------------------------------------------------------------
 
 
-async def test_delete(monkeypatch):
-    fake = _use(monkeypatch, _Client(delete_ok=True))
-    result = await wp.delete_work_package(work_package_id=42)
+async def test_delete(tool_text):
+    fake = _Client(delete_ok=True)
+    result = await tool_text("delete_work_package", fake, work_package_id=42)
     assert result.startswith("✅ Work package #42 deleted successfully\n")
     assert fake.calls[-1] == ("delete", 42)
 
 
-async def test_delete_not_confirmed_is_reported(monkeypatch):
-    fake = _use(monkeypatch, _Client(delete_ok=False))
+async def test_delete_not_confirmed_is_reported(tool_text):
+    fake = _Client(delete_ok=False)
     with pytest.raises(ToolError, match=r"^OpenProject error: ") as caught:
-        await wp.delete_work_package(work_package_id=42)
+        await tool_text("delete_work_package", fake, work_package_id=42)
     assert str(caught.value) == "OpenProject error: Failed to delete work package #42"
     assert fake.calls[-1] == ("delete", 42)
 
@@ -765,18 +827,20 @@ def test_cleared_key_payload(name):
 
 
 @pytest.mark.parametrize("name", list(CLEARS))
-async def test_clear_sends_none_for_the_field(monkeypatch, name):
+async def test_clear_sends_none_for_the_field(name, tool_text):
     key, body = CLEARS[name]
-    fake = _use(monkeypatch, _Client())
-    await wp.update_work_package(work_package_id=101, clear=[name])
+    fake = _Client()
+    await tool_text("update_work_package", fake, work_package_id=101, clear=[name])
     data = _sent(fake)
     assert data == {key: None}
     assert WorkPackagesGateway._build_wp_payload(data) == body
 
 
-async def test_clear_everything_at_once(monkeypatch):
-    fake = _use(monkeypatch, _Client())
-    await wp.update_work_package(work_package_id=101, clear=list(CLEARS))
+async def test_clear_everything_at_once(tool_text):
+    fake = _Client()
+    await tool_text(
+        "update_work_package", fake, work_package_id=101, clear=list(CLEARS)
+    )
     assert WorkPackagesGateway._build_wp_payload(_sent(fake)) == {
         "_links": {
             "assignee": {"href": None},
@@ -789,10 +853,15 @@ async def test_clear_everything_at_once(monkeypatch):
     }
 
 
-async def test_clear_combines_with_other_fields(monkeypatch):
-    fake = _use(monkeypatch, _Client())
-    await wp.update_work_package(
-        work_package_id=101, subject="S", assignee_id=3, clear=["parent", "due_date"]
+async def test_clear_combines_with_other_fields(tool_text):
+    fake = _Client()
+    await tool_text(
+        "update_work_package",
+        fake,
+        work_package_id=101,
+        subject="S",
+        assignee_id=3,
+        clear=["parent", "due_date"],
     )
     assert _sent(fake) == {
         "subject": "S",
@@ -803,33 +872,39 @@ async def test_clear_combines_with_other_fields(monkeypatch):
 
 
 @pytest.mark.parametrize("name", list(CLEARS))
-async def test_field_both_set_and_cleared_is_invalid_input(monkeypatch, name):
-    fake = _use(monkeypatch, _Client())
+async def test_field_both_set_and_cleared_is_invalid_input(name, tool_text):
+    fake = _Client()
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.update_work_package(work_package_id=101, **SETS[name], clear=[name])
+        await tool_text(
+            "update_work_package", fake, work_package_id=101, **SETS[name], clear=[name]
+        )
     assert str(caught.value) == f"Invalid input: '{name}' is both set and in clear"
     assert fake.calls == []
 
 
 @pytest.mark.parametrize("clear", [[], None])
-async def test_empty_or_null_clear_changes_nothing(monkeypatch, clear):
-    fake = _use(monkeypatch, _Client())
-    await wp.update_work_package(work_package_id=101, subject="S", clear=clear)
+async def test_empty_or_null_clear_changes_nothing(clear, tool_text):
+    fake = _Client()
+    await tool_text(
+        "update_work_package", fake, work_package_id=101, subject="S", clear=clear
+    )
     assert _sent(fake) == {"subject": "S"}
 
 
 @pytest.mark.parametrize("clear", [[], None])
-async def test_empty_or_null_clear_alone_is_no_update(monkeypatch, clear):
-    fake = _use(monkeypatch, _Client())
+async def test_empty_or_null_clear_alone_is_no_update(clear, tool_text):
+    fake = _Client()
     with pytest.raises(ToolError) as caught:
-        await wp.update_work_package(work_package_id=101, clear=clear)
+        await tool_text("update_work_package", fake, work_package_id=101, clear=clear)
     assert str(caught.value) == "Invalid input: No fields provided to update"
     assert fake.calls == []
 
 
-async def test_update_assigns_and_reports_the_assignee(monkeypatch):
-    fake = _use(monkeypatch, _Client())
-    result = await wp.update_work_package(work_package_id=101, assignee_id=3)
+async def test_update_assigns_and_reports_the_assignee(tool_text):
+    fake = _Client()
+    result = await tool_text(
+        "update_work_package", fake, work_package_id=101, assignee_id=3
+    )
     data = _sent(fake)
     assert data == {"assignee_id": 3}
     assert WorkPackagesGateway._build_wp_payload(data) == {
@@ -839,21 +914,25 @@ async def test_update_assigns_and_reports_the_assignee(monkeypatch):
     assert "**Assignee**: Ada Lovelace\n" in result
 
 
-async def test_update_unassigns_with_clear(monkeypatch):
+async def test_update_unassigns_with_clear(tool_text):
     unassigned = dict(
         FULL_RESULT,
         _embedded={k: v for k, v in EMBEDDED.items() if k != "assignee"},
     )
-    fake = _use(monkeypatch, _Client(result=unassigned))
-    result = await wp.update_work_package(work_package_id=101, clear=["assignee"])
+    fake = _Client(result=unassigned)
+    result = await tool_text(
+        "update_work_package", fake, work_package_id=101, clear=["assignee"]
+    )
     assert _sent(fake) == {"assignee_id": None}
     assert result.startswith("✅ Work package #101 updated successfully!")
     assert "**Assignee**: (cleared)\n" in result
 
 
-async def test_update_sets_the_parent(monkeypatch):
-    fake = _use(monkeypatch, _Client())
-    result = await wp.update_work_package(work_package_id=102, parent_id=101)
+async def test_update_sets_the_parent(tool_text):
+    fake = _Client()
+    result = await tool_text(
+        "update_work_package", fake, work_package_id=102, parent_id=101
+    )
     data = _sent(fake)
     assert data == {"parent_id": 101}
     assert fake.calls[1][1] == 102
@@ -863,9 +942,9 @@ async def test_update_sets_the_parent(monkeypatch):
     assert result.startswith("✅ Work package #101 updated successfully!")
 
 
-async def test_update_removes_the_parent_with_clear(monkeypatch):
-    fake = _use(monkeypatch, _Client())
-    await wp.update_work_package(work_package_id=102, clear=["parent"])
+async def test_update_removes_the_parent_with_clear(tool_text):
+    fake = _Client()
+    await tool_text("update_work_package", fake, work_package_id=102, clear=["parent"])
     assert _sent(fake) == {"parent_id": None}
 
 
@@ -884,13 +963,20 @@ def _with_parent(work_package, parent_id):
     [({"parent_id": 50}, None, 50), ({"clear": ["parent"]}, 50, None)],
 )
 async def test_requested_parent_change_is_not_reported_as_side_effect(
-    monkeypatch, kwargs, before_parent, after_parent
+    kwargs,
+    before_parent,
+    after_parent,
+    tool_text,
 ):
     recorded = _recorded(VERSIONS[-1], "work_package")
     before = _with_parent(recorded, before_parent)
     after = _with_parent(recorded, after_parent)
-    _use(monkeypatch, _Client(current=before, result=after))
-    result = await wp.update_work_package(work_package_id=recorded["id"], **kwargs)
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=before, result=after),
+        work_package_id=recorded["id"],
+        **kwargs,
+    )
     assert "not requested" not in result
 
 
@@ -931,7 +1017,7 @@ async def test_removed_assign_tools_are_gone(name):
 # --- comments and activities -------------------------------------------------------
 
 
-async def test_add_comment_passes_arguments_and_reports(monkeypatch):
+async def test_add_comment_passes_arguments_and_reports(tool_text):
     activity = {
         "id": 77,
         "comment": {"raw": "Done with alignment"},
@@ -939,9 +1025,13 @@ async def test_add_comment_passes_arguments_and_reports(monkeypatch):
         "createdAt": "2026-11-30T10:00:00Z",
         "_links": {"user": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
     }
-    fake = _use(monkeypatch, _Client(result=activity))
-    result = await wp.add_work_package_comment(
-        work_package_id=101, comment="Done with alignment", internal=True
+    fake = _Client(result=activity)
+    result = await tool_text(
+        "add_work_package_comment",
+        fake,
+        work_package_id=101,
+        comment="Done with alignment",
+        internal=True,
     )
     assert fake.calls == [
         (
@@ -963,10 +1053,11 @@ async def test_add_comment_passes_arguments_and_reports(monkeypatch):
     )
 
 
-async def test_add_comment_falls_back_to_input_and_truncates(monkeypatch):
-    _use(monkeypatch, _Client(result={}))
+async def test_add_comment_falls_back_to_input_and_truncates(tool_text):
     long = "x" * 250
-    result = await wp.add_work_package_comment(work_package_id=5, comment=long)
+    result = await tool_text(
+        "add_work_package_comment", _Client(result={}), work_package_id=5, comment=long
+    )
     assert result == (
         "✅ Comment added to work package #5 successfully!\n\n"
         "**Activity ID**: N/A\n"
@@ -975,15 +1066,18 @@ async def test_add_comment_falls_back_to_input_and_truncates(monkeypatch):
     )
 
 
-async def test_activities_empty(monkeypatch):
-    _use(monkeypatch, _Client(result={"_embedded": {"elements": []}}))
+async def test_activities_empty(tool_text):
     assert (
-        await wp.list_work_package_activities(work_package_id=5)
+        await tool_text(
+            "list_work_package_activities",
+            _Client(result={"_embedded": {"elements": []}}),
+            work_package_id=5,
+        )
         == "No activities found for work package #5."
     )
 
 
-async def test_activities_listing(monkeypatch):
+async def test_activities_listing(tool_text):
     activities = [
         {
             "id": 1,
@@ -1001,8 +1095,11 @@ async def test_activities_listing(monkeypatch):
             "details": ["a", "b", "c", "d"],
         },
     ]
-    _use(monkeypatch, _Client(result={"_embedded": {"elements": activities}}))
-    result = await wp.list_work_package_activities(work_package_id=5)
+    result = await tool_text(
+        "list_work_package_activities",
+        _Client(result={"_embedded": {"elements": activities}}),
+        work_package_id=5,
+    )
     assert result == (
         "✅ Work Package #5 Activities (2):\n\n"
         "**Activity #1** - Activity::Comment\n"
@@ -1023,7 +1120,7 @@ async def test_activities_listing(monkeypatch):
     )
 
 
-async def test_activity_details_show_their_text(monkeypatch):
+async def test_activity_details_show_their_text(tool_text):
     """Details are Formattable objects in API v3; the tool shows their text (#93)."""
     activity = {
         "id": 3,
@@ -1037,8 +1134,11 @@ async def test_activity_details_show_their_text(monkeypatch):
             }
         ],
     }
-    _use(monkeypatch, _Client(result={"_embedded": {"elements": [activity]}}))
-    result = await wp.list_work_package_activities(work_package_id=5)
+    result = await tool_text(
+        "list_work_package_activities",
+        _Client(result={"_embedded": {"elements": [activity]}}),
+        work_package_id=5,
+    )
     assert "    - Status changed from New to In progress\n" in result
     assert "'format'" not in result
 
@@ -1047,7 +1147,7 @@ def _formattable(raw):
     return {"format": "custom", "raw": raw, "html": f"<p>{raw}</p>"}
 
 
-async def test_activity_details_beyond_three_are_counted(monkeypatch):
+async def test_activity_details_beyond_three_are_counted(tool_text):
     activity = {
         "id": 4,
         "_type": "Activity",
@@ -1055,8 +1155,11 @@ async def test_activity_details_beyond_three_are_counted(monkeypatch):
         "details": [_formattable(f"Change {i}") for i in range(1, 6)]
         + [_formattable("")],
     }
-    _use(monkeypatch, _Client(result={"_embedded": {"elements": [activity]}}))
-    result = await wp.list_work_package_activities(work_package_id=5)
+    result = await tool_text(
+        "list_work_package_activities",
+        _Client(result={"_embedded": {"elements": [activity]}}),
+        work_package_id=5,
+    )
     assert [line for line in result.splitlines() if line.startswith("    - ")] == [
         "    - Change 1",
         "    - Change 2",
@@ -1065,10 +1168,13 @@ async def test_activity_details_beyond_three_are_counted(monkeypatch):
     ]
 
 
-async def test_plain_string_details_are_still_shown(monkeypatch):
+async def test_plain_string_details_are_still_shown(tool_text):
     activity = {"id": 5, "_type": "Activity", "details": ["Subject changed"]}
-    _use(monkeypatch, _Client(result={"_embedded": {"elements": [activity]}}))
-    result = await wp.list_work_package_activities(work_package_id=5)
+    result = await tool_text(
+        "list_work_package_activities",
+        _Client(result={"_embedded": {"elements": [activity]}}),
+        work_package_id=5,
+    )
     assert "    - Subject changed\n" in result
 
 
@@ -1083,14 +1189,14 @@ async def test_plain_string_details_are_still_shown(monkeypatch):
         ("list_priorities", "No priorities found."),
     ],
 )
-async def test_reference_lists_empty(monkeypatch, tool, expected):
-    _use(monkeypatch, _Client(result={"_embedded": {"elements": []}}))
-    assert await getattr(wp, tool)() == expected
+async def test_reference_lists_empty(tool_text, tool, expected):
+    fake = _Client(result={"_embedded": {"elements": []}})
+    assert await tool_text(tool, fake) == expected
 
 
-async def test_list_types_passes_project(monkeypatch):
-    fake = _use(monkeypatch, _Client(result={"_embedded": {"elements": []}}))
-    await wp.list_types(project_id=98)
+async def test_list_types_passes_project(tool_text):
+    fake = _Client(result={"_embedded": {"elements": []}})
+    await tool_text("list_types", fake, project_id=98)
     assert fake.calls == [("types", 98, "projects")]  # the fake has no spec
 
 
@@ -1104,11 +1210,10 @@ async def test_list_types_passes_project(monkeypatch):
     ],
 )
 async def test_reference_lists_from_recorded_responses(
-    monkeypatch, version, tool, fixture, default_mark
+    tool_text, version, tool, fixture, default_mark
 ):
     body = _recorded(version, fixture)
-    _use(monkeypatch, _Client(result=body))
-    result = await getattr(wp, tool)()
+    result = await tool_text(tool, _Client(result=body))
     elements = body["_embedded"]["elements"]
     assert result.count("- **") == len(elements)
     for element in elements:
@@ -1143,16 +1248,15 @@ class _FormClient:
         return self.form
 
 
-async def test_allowed_values_requires_a_target(monkeypatch):
-    _use(monkeypatch, _FormClient({}))
+async def test_allowed_values_requires_a_target(tool_text):
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.get_work_package_allowed_values()
+        await tool_text("get_work_package_allowed_values", _FormClient({}))
     assert str(caught.value) == (
         "Invalid input: Provide work_package_id, or project_id for a new work package"
     )
 
 
-async def test_allowed_values_status_preview_plain_values_and_bare_errors(monkeypatch):
+async def test_allowed_values_status_preview_plain_values_and_bare_errors(tool_text):
     form = {
         "_embedded": {
             "payload": {
@@ -1181,9 +1285,13 @@ async def test_allowed_values_status_preview_plain_values_and_bare_errors(monkey
             },
         }
     }
-    fake = _use(monkeypatch, _FormClient(form))
-    result = await wp.get_work_package_allowed_values(
-        work_package_id=5, status_id=7, fields="status,scheduleMode"
+    fake = _FormClient(form)
+    result = await tool_text(
+        "get_work_package_allowed_values",
+        fake,
+        work_package_id=5,
+        status_id=7,
+        fields="status,scheduleMode",
     )
     assert fake.form_calls == [{"status_id": 7}]
     assert "with proposed changes: status_id=7" in result
@@ -1197,10 +1305,13 @@ async def test_allowed_values_status_preview_plain_values_and_bare_errors(monkey
     assert "  - base: Invalid value\n" in result
 
 
-async def test_allowed_values_failure_is_reported(monkeypatch):
-    _use(monkeypatch, _FormClient({}, fail=True))
+async def test_allowed_values_failure_is_reported(tool_text):
     with pytest.raises(ToolError, match=r"^Not found: ") as caught:
-        await wp.get_work_package_allowed_values(work_package_id=5)
+        await tool_text(
+            "get_work_package_allowed_values",
+            _FormClient({}, fail=True),
+            work_package_id=5,
+        )
     assert str(caught.value) == (
         "Not found: Failed to get allowed values: 404 Not Found"
     )
@@ -1211,37 +1322,42 @@ async def test_allowed_values_failure_is_reported(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "call, prefix",
+    "tool, arguments, prefix",
     [
         (
-            lambda: wp.create_work_package(project_id=1, subject="s", type_id=1),
+            "create_work_package",
+            {"project_id": 1, "subject": "s", "type_id": 1},
             "Failed to create work package",
         ),
         (
-            lambda: wp.delete_work_package(work_package_id=1),
+            "delete_work_package",
+            {"work_package_id": 1},
             "Failed to delete work package",
         ),
-        (lambda: wp.list_types(), "Failed to list work package types"),
-        (lambda: wp.list_statuses(), "Failed to list work package statuses"),
-        (lambda: wp.list_priorities(), "Failed to list work package priorities"),
+        ("list_types", {}, "Failed to list work package types"),
+        ("list_statuses", {}, "Failed to list work package statuses"),
+        ("list_priorities", {}, "Failed to list work package priorities"),
         (
-            lambda: wp.update_work_package(work_package_id=1, clear=["assignee"]),
+            "update_work_package",
+            {"work_package_id": 1, "clear": ["assignee"]},
             "Failed to update work package",
         ),
         (
-            lambda: wp.add_work_package_comment(work_package_id=1, comment="c"),
+            "add_work_package_comment",
+            {"work_package_id": 1, "comment": "c"},
             "Failed to add comment",
         ),
         (
-            lambda: wp.list_work_package_activities(work_package_id=1),
+            "list_work_package_activities",
+            {"work_package_id": 1},
             "Failed to list activities",
         ),
     ],
 )
-async def test_api_failure_is_reported(monkeypatch, call, prefix):
-    _use(monkeypatch, _Client(fail_with=RuntimeError("boom")))
+async def test_api_failure_is_reported(tool_text, tool, arguments, prefix):
+    fake = _Client(fail_with=RuntimeError("boom"))
     with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
-        await call()
+        await tool_text(tool, fake, **arguments)
     assert str(caught.value) == f"Internal error: {prefix}: boom"
 
 
@@ -1261,81 +1377,108 @@ def _stored(**fields):
     }
 
 
-async def test_update_echoes_the_new_parent(monkeypatch):
+async def test_update_echoes_the_new_parent(tool_text):
     after = _stored(
         _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}}
     )
-    _use(monkeypatch, _Client(current=_stored(), result=after))
-    result = await wp.update_work_package(work_package_id=8328, parent_id=8325)
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=after),
+        work_package_id=8328,
+        parent_id=8325,
+    )
     assert "**Parent**: #8325 Phase A\n" in result
     assert "parent:" not in result  # requested: not a side effect
 
 
-async def test_update_echoes_a_removed_parent(monkeypatch):
+async def test_update_echoes_a_removed_parent(tool_text):
     before = _stored(
         _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}}
     )
-    _use(monkeypatch, _Client(current=before, result=_stored()))
-    result = await wp.update_work_package(work_package_id=8328, clear=["parent"])
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=before, result=_stored()),
+        work_package_id=8328,
+        clear=["parent"],
+    )
     assert "**Parent**: (cleared)\n" in result
 
 
-async def test_update_echoes_a_description_excerpt(monkeypatch):
+async def test_update_echoes_a_description_excerpt(tool_text):
     long_text = "First line.\n\n" + "word " * 100
     after = _stored(description={"raw": long_text})
-    _use(monkeypatch, _Client(current=_stored(), result=after))
-    result = await wp.update_work_package(work_package_id=8328, description=long_text)
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=after),
+        work_package_id=8328,
+        description=long_text,
+    )
     line = next(x for x in result.splitlines() if x.startswith("**Description**"))
     assert line.startswith("**Description**: First line. word word")
     assert line.endswith("…") and len(line) <= len("**Description**: ") + 200
 
 
-async def test_update_echoes_a_cleared_description(monkeypatch):
+async def test_update_echoes_a_cleared_description(tool_text):
     before = _stored(description={"raw": "Old text"})
     after = _stored(description={"format": "markdown", "raw": ""})
-    _use(monkeypatch, _Client(current=before, result=after))
-    result = await wp.update_work_package(work_package_id=8328, clear=["description"])
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=before, result=after),
+        work_package_id=8328,
+        clear=["description"],
+    )
     assert "**Description**: (cleared)\n" in result
 
 
-async def test_update_does_not_show_an_untouched_description(monkeypatch):
+async def test_update_does_not_show_an_untouched_description(tool_text):
     after = _stored(description={"raw": "Kept"})
-    _use(monkeypatch, _Client(current=after, result=after))
-    result = await wp.update_work_package(work_package_id=8328, subject="A2")
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=after, result=after),
+        work_package_id=8328,
+        subject="A2",
+    )
     assert "Description" not in result
 
 
-async def test_update_echoes_cleared_dates_and_version(monkeypatch):
+async def test_update_echoes_cleared_dates_and_version(tool_text):
     before = _stored(
         startDate="2026-12-01",
         dueDate="2026-12-04",
         _links={"version": {"href": "/api/v3/versions/3", "title": "R1"}},
     )
     after = _stored(_links={"version": {"href": None}})
-    _use(monkeypatch, _Client(current=before, result=after))
-    result = await wp.update_work_package(
-        work_package_id=8328, clear=["start_date", "due_date", "version"]
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=before, result=after),
+        work_package_id=8328,
+        clear=["start_date", "due_date", "version"],
     )
     assert "**Version**: (cleared)\n" in result
     assert "**Start Date**: (cleared)\n**Due Date**: (cleared)\n" in result
     assert "Also changed" not in result
 
 
-async def test_update_shows_only_the_date_that_was_cleared(monkeypatch):
+async def test_update_shows_only_the_date_that_was_cleared(tool_text):
     before = _stored(startDate="2026-12-01", dueDate="2026-12-04")
     after = _stored(startDate="2026-12-01")
-    _use(monkeypatch, _Client(current=before, result=after))
-    result = await wp.update_work_package(work_package_id=8328, clear=["due_date"])
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=before, result=after),
+        work_package_id=8328,
+        clear=["due_date"],
+    )
     assert "**Start Date**: 2026-12-01\n**Due Date**: (cleared)\n" in result
 
 
-async def test_update_echoes_custom_fields(monkeypatch):
+async def test_update_echoes_custom_fields(tool_text):
     after = _stored(
         customField4="abc",
         _links={"customField2": {"href": "/api/v3/users/3", "title": "Ada"}},
     )
-    _use(monkeypatch, _Client(current=_stored(), result=after))
-    result = await wp.update_work_package(
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=after),
         work_package_id=8328,
         custom_fields={
             "customField4": "abc",
@@ -1345,10 +1488,11 @@ async def test_update_echoes_custom_fields(monkeypatch):
     assert "**customField2**: Ada (ID: 3)\n**customField4**: abc\n" in result
 
 
-async def test_update_echoes_boolean_custom_fields_as_yes_no(monkeypatch):
+async def test_update_echoes_boolean_custom_fields_as_yes_no(tool_text):
     after = _stored(customField5=True, customField6=False)
-    _use(monkeypatch, _Client(current=_stored(), result=after))
-    result = await wp.update_work_package(
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=after),
         work_package_id=8328,
         custom_fields={"customField5": True, "customField6": False},
     )
@@ -1356,7 +1500,7 @@ async def test_update_echoes_boolean_custom_fields_as_yes_no(monkeypatch):
     assert "**customField5**: Yes\n**customField6**: No\n" in result
 
 
-async def test_update_echoes_long_text_and_multi_value_custom_fields(monkeypatch):
+async def test_update_echoes_long_text_and_multi_value_custom_fields(tool_text):
     # A long-text custom field comes back formattable, a multi-value one as
     # a list of links (seen on 17.9.8; 15, 16 and 18 not checked).
     after = _stored(
@@ -1368,8 +1512,9 @@ async def test_update_echoes_long_text_and_multi_value_custom_fields(monkeypatch
             ]
         },
     )
-    _use(monkeypatch, _Client(current=_stored(), result=after))
-    result = await wp.update_work_package(
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=after),
         work_package_id=8328,
         custom_fields={
             "customField7": {"raw": "hello"},
@@ -1384,13 +1529,14 @@ async def test_update_echoes_long_text_and_multi_value_custom_fields(monkeypatch
     assert "didn't store it" not in result
 
 
-async def test_update_echoes_cleared_custom_fields(monkeypatch):
+async def test_update_echoes_cleared_custom_fields(tool_text):
     after = _stored(
         customField7={"format": "markdown", "raw": "", "html": ""},
         _links={"customField8": [], "customField2": {"href": None}},
     )
-    _use(monkeypatch, _Client(current=_stored(), result=after))
-    result = await wp.update_work_package(
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=after),
         work_package_id=8328,
         custom_fields={
             "customField2": {"href": None},
@@ -1405,10 +1551,12 @@ async def test_update_echoes_cleared_custom_fields(monkeypatch):
     ) in result
 
 
-async def test_update_says_when_a_custom_field_was_not_stored(monkeypatch):
-    _use(monkeypatch, _Client(current=_stored(), result=_stored()))
-    result = await wp.update_work_package(
-        work_package_id=8328, custom_fields={"customField7": {"raw": "hello"}}
+async def test_update_says_when_a_custom_field_was_not_stored(tool_text):
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=_stored()),
+        work_package_id=8328,
+        custom_fields={"customField7": {"raw": "hello"}},
     )
     assert "**customField7**: none (OpenProject didn't store it)\n" in result
 
@@ -1424,31 +1572,43 @@ def test_create_answer_echoes_multi_value_custom_fields():
 
 
 async def test_update_reports_a_scheduling_mode_change_it_did_not_ask_for(
-    monkeypatch,
+    tool_text,
 ):
     after = _stored(
         scheduleManually=False,
         _links={"parent": {"href": "/api/v3/work_packages/8325", "title": "Phase A"}},
     )
-    _use(monkeypatch, _Client(current=_stored(), result=after))
-    result = await wp.update_work_package(work_package_id=8328, parent_id=8325)
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=after),
+        work_package_id=8328,
+        parent_id=8325,
+    )
     assert "  - scheduleManually: Yes → No\n" in result  # not True/False (#194)
     assert "**Scheduling mode**: automatic" in result
 
 
-async def test_update_requested_scheduling_mode_is_not_a_side_effect(monkeypatch):
+async def test_update_requested_scheduling_mode_is_not_a_side_effect(tool_text):
     after = _stored(scheduleManually=False)
-    _use(monkeypatch, _Client(current=_stored(), result=after))
-    result = await wp.update_work_package(work_package_id=8328, schedule_manually=False)
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=after),
+        work_package_id=8328,
+        schedule_manually=False,
+    )
     assert "Also changed" not in result
     assert "not applied" not in result
 
 
-async def test_update_says_when_automatic_scheduling_was_not_applied(monkeypatch):
+async def test_update_says_when_automatic_scheduling_was_not_applied(tool_text):
     # OpenProject 15+: 200, but a work package without predecessors or
     # children stays in manual scheduling.
-    _use(monkeypatch, _Client(current=_stored(), result=_stored()))
-    result = await wp.update_work_package(work_package_id=8328, schedule_manually=False)
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=_stored(), result=_stored()),
+        work_package_id=8328,
+        schedule_manually=False,
+    )
     assert "**Scheduling mode**: manual" in result
     assert (
         "\n⚠️ schedule_manually=false was not applied: OpenProject kept manual "
@@ -1457,10 +1617,14 @@ async def test_update_says_when_automatic_scheduling_was_not_applied(monkeypatch
     ) in result
 
 
-async def test_update_says_when_manual_scheduling_was_not_applied(monkeypatch):
+async def test_update_says_when_manual_scheduling_was_not_applied(tool_text):
     after = _stored(scheduleManually=False)
-    _use(monkeypatch, _Client(current=after, result=after))
-    result = await wp.update_work_package(work_package_id=8328, schedule_manually=True)
+    result = await tool_text(
+        "update_work_package",
+        _Client(current=after, result=after),
+        work_package_id=8328,
+        schedule_manually=True,
+    )
     assert "schedule_manually=true was not applied" in result
 
 

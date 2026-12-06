@@ -21,14 +21,6 @@ import re
 
 import pytest
 
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    get_work_package,
-    search_work_packages,
-    update_work_package,
-)
-
 STATUS_ID = os.getenv("OPENPROJECT_TEST_STATUS_ID")
 
 pytestmark = pytest.mark.integration
@@ -40,8 +32,9 @@ def _wp_id(text: str) -> int:
     return int(match.group(1))
 
 
-async def test_work_package_crud_roundtrip(openproject_target):
-    created = await create_work_package(
+async def test_work_package_crud_roundtrip(openproject_target, op_tool):
+    created = await op_tool(
+        "create_work_package",
         project_id=openproject_target.project_id,
         subject="[smoke] flattened create/update payload",
         type_id=openproject_target.type_id,
@@ -51,20 +44,22 @@ async def test_work_package_crud_roundtrip(openproject_target):
     wp_id = _wp_id(created)
 
     try:
-        detail = await get_work_package(work_package_id=wp_id)
+        detail = await op_tool("get_work_package", work_package_id=wp_id)
         assert f"Work Package #{wp_id}" in detail, detail
         assert "Temporary work package" in detail, detail
 
-        found = await search_work_packages(
-            query=str(wp_id), project_id=openproject_target.project_id
+        found = await op_tool(
+            "search_work_packages",
+            query=str(wp_id),
+            project_id=openproject_target.project_id,
         )
         assert str(wp_id) in found, found
 
         kwargs = {"work_package_id": wp_id, "subject": "[smoke] updated subject"}
         if STATUS_ID:
             kwargs["status_id"] = int(STATUS_ID)
-        updated = await update_work_package(**kwargs)
+        updated = await op_tool("update_work_package", **kwargs)
         assert "updated successfully" in updated.lower(), updated
     finally:
-        deleted = await delete_work_package(wp_id)
+        deleted = await op_tool("delete_work_package", work_package_id=wp_id)
         assert "deleted successfully" in deleted.lower(), deleted

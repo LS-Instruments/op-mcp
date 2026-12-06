@@ -77,15 +77,8 @@ class _Failing:
 
 
 @pytest.fixture
-def client(monkeypatch):
-    fake = _Client()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
-    return fake
-
-
-def _use(monkeypatch, fake):
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
-    return fake
+def client():
+    return _Client()
 
 
 def _filters(fake, call=0):
@@ -116,8 +109,8 @@ def _wp(wp_id, subject, due=None, pct=None, created=None):
 # --- list_work_packages: filters ---------------------------------------------
 
 
-async def test_default_lists_open_work_packages_first_page(client):
-    await wp.list_work_packages()
+async def test_default_lists_open_work_packages_first_page(client, tool_text):
+    await tool_text("list_work_packages", client)
     assert client.calls == [
         {
             "project_id": None,
@@ -302,8 +295,8 @@ async def test_default_lists_open_work_packages_first_page(client):
         ),
     ],
 )
-async def test_list_filters(client, kwargs, expected):
-    await wp.list_work_packages(project_id=5, **kwargs)
+async def test_list_filters(client, kwargs, expected, tool_text):
+    await tool_text("list_work_packages", client, project_id=5, **kwargs)
     assert client.calls[0]["project_id"] == 5
     assert _filters(client) == expected
 
@@ -318,17 +311,20 @@ async def test_list_filters(client, kwargs, expected):
         {"due_within_days": 7, "due_before": "2030-01-01"},
     ],
 )
-async def test_overdue_only_forces_open_status_and_due_before_today(client, extra):
+async def test_overdue_only_forces_open_status_and_due_before_today(
+    client, extra, tool_text
+):
     """overdue_only wins over active_only, due_within_days and due_before/after."""
-    await wp.list_work_packages(overdue_only=True, **extra)
+    await tool_text("list_work_packages", client, overdue_only=True, **extra)
     # due one or more days ago, relative to the server's today (#95)
     assert _filters(client) == [OPEN, OVERDUE]
 
 
 async def test_status_ids_win_over_overdue_only_status_but_keep_its_due_filter(
     client,
+    tool_text,
 ):
-    await wp.list_work_packages(overdue_only=True, status_ids="13")
+    await tool_text("list_work_packages", client, overdue_only=True, status_ids="13")
     assert _filters(client) == [
         {"status": {"operator": "=", "values": ["13"]}},
         OVERDUE,
@@ -343,13 +339,15 @@ async def test_status_ids_win_over_overdue_only_status_but_keep_its_due_filter(
         {"due_before": "2030-01-01", "due_after": "2029-01-01"},
     ],
 )
-async def test_due_within_days_wins_over_due_before_and_after(client, extra):
-    await wp.list_work_packages(due_within_days=7, **extra)
+async def test_due_within_days_wins_over_due_before_and_after(client, extra, tool_text):
+    await tool_text("list_work_packages", client, due_within_days=7, **extra)
     assert _filters(client) == [OPEN, DUE_TODAY_TO_WEEK]
 
 
-async def test_created_within_days_wins_over_created_after(client):
-    await wp.list_work_packages(created_within_days=3, created_after="2020-01-01")
+async def test_created_within_days_wins_over_created_after(client, tool_text):
+    await tool_text(
+        "list_work_packages", client, created_within_days=3, created_after="2020-01-01"
+    )
     assert _filters(client) == [
         OPEN,
         {"createdAt": {"operator": ">t-", "values": ["3"]}},
@@ -357,7 +355,8 @@ async def test_created_within_days_wins_over_created_after(client):
 
 
 async def test_blank_status_ids_send_no_filter_at_all(client):
-    await wp.list_work_packages(status_ids=" , ")
+    # Called directly: over MCP the schema turns " , " into [] first.
+    await wp.list_work_packages(status_ids=" , ", client=client)
     assert client.calls[0]["filters"] is None
 
 
@@ -391,8 +390,10 @@ def test_empty_status_ids_send_no_status_filter():
     assert wp_queries.list_filters(status_ids=None) == [OPEN]
 
 
-async def test_all_filters_combined(client):
-    await wp.list_work_packages(
+async def test_all_filters_combined(client, tool_text):
+    await tool_text(
+        "list_work_packages",
+        client,
         project_id=5,
         status_ids="1,7",
         assignee_id=3,
@@ -417,13 +418,22 @@ async def test_all_filters_combined(client):
 # --- list_work_packages: validation ------------------------------------------
 
 
+async def test_percentage_min_above_max_is_rejected_without_calling_api(
+    client, tool_text
+):
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await tool_text(
+            "list_work_packages", client, percentage_done_min=80, percentage_done_max=20
+        )
+    assert str(caught.value) == (
+        "Invalid input: percentage_done_min cannot be greater than percentage_done_max"
+    )
+    assert client.calls == []
+
+
 @pytest.mark.parametrize(
     "kwargs, message",
     [
-        (
-            {"percentage_done_min": 80, "percentage_done_max": 20},
-            "percentage_done_min cannot be greater than percentage_done_max",
-        ),
         ({"percentage_done_min": -1}, "percentage_done_min must be between 0 and 100"),
         ({"percentage_done_min": 101}, "percentage_done_min must be between 0 and 100"),
         ({"percentage_done_max": -1}, "percentage_done_max must be between 0 and 100"),
@@ -434,8 +444,9 @@ async def test_all_filters_combined(client):
     ],
 )
 async def test_list_validation_errors_do_not_call_api(client, kwargs, message):
+    # Called directly: over MCP the schema rejects these values first.
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.list_work_packages(**kwargs)
+        await wp.list_work_packages(**kwargs, client=client)
     assert str(caught.value) == f"Invalid input: {message}"
     assert client.calls == []
 
@@ -449,10 +460,14 @@ async def test_list_validation_errors_do_not_call_api(client, kwargs, message):
     ],
 )
 async def test_percentage_range_out_of_bounds_is_rejected(client, bounds, named):
-    """Both bounds are checked against 0-100 when both are given (#92)."""
+    """Both bounds are checked against 0-100 when both are given (#92).
+
+    Called directly: over MCP the schema rejects these values first."""
     low, high = bounds
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.list_work_packages(percentage_done_min=low, percentage_done_max=high)
+        await wp.list_work_packages(
+            percentage_done_min=low, percentage_done_max=high, client=client
+        )
     assert f"{named} must be between 0 and 100" in str(caught.value)
     assert client.calls == []
 
@@ -460,24 +475,23 @@ async def test_percentage_range_out_of_bounds_is_rejected(client, bounds, named)
 # --- list_work_packages: paging and output ------------------------------------
 
 
-async def test_offset_is_translated_to_page_number_and_footer(monkeypatch):
-    fake = _use(monkeypatch, _Client([_wp(i, f"Task {i}") for i in range(1, 46)]))
-    result = await wp.list_work_packages(offset=20, page_size=10)
+async def test_offset_is_translated_to_page_number_and_footer(tool_text):
+    fake = _Client([_wp(i, f"Task {i}") for i in range(1, 46)])
+    result = await tool_text("list_work_packages", fake, offset=20, page_size=10)
     assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(3, 10)]
     assert "### 📋 #21: Task 21" in result and "#31:" not in result
     assert "Showing 21-30 of 45 total" in result
     assert "Use `offset=30` to see the next page" in result
 
 
-async def test_list_output_without_footer_when_everything_fits(monkeypatch):
-    _use(monkeypatch, _Client(hal.WORK_PACKAGES))
-    result = await wp.list_work_packages()
+async def test_list_output_without_footer_when_everything_fits(tool_text):
+    result = await tool_text("list_work_packages", _Client(hal.WORK_PACKAGES))
     assert result.startswith("✅ Found 2 work package(s):")
     assert "Pagination" not in result
 
 
-async def test_list_empty(client):
-    assert await wp.list_work_packages() == "No work packages found."
+async def test_list_empty(client, tool_text):
+    assert await tool_text("list_work_packages", client) == "No work packages found."
 
 
 UNSET_NOTE = (
@@ -495,18 +509,24 @@ UNSET_NOTE = (
         {"percentage_done_min": 50, "percentage_done_max": 50},
     ],
 )
-async def test_percentage_filters_say_unset_progress_is_left_out(client, kwargs):
+async def test_percentage_filters_say_unset_progress_is_left_out(
+    client, kwargs, tool_text
+):
     """OpenProject's percentageDone filter drops null progress, even for 0-100
     (#192), so an empty answer says why instead of looking like "none"."""
-    result = await wp.list_work_packages(**kwargs)
+    result = await tool_text("list_work_packages", client, **kwargs)
     assert result.startswith("No work packages found.")
     assert UNSET_NOTE in result
     assert "List without percentage_done_min and percentage_done_max" in result
 
 
-async def test_unset_progress_note_follows_the_listing_and_footer(monkeypatch):
-    _use(monkeypatch, _Client([_wp(i, f"T{i}", pct=90) for i in range(1, 4)]))
-    result = await wp.list_work_packages(percentage_done_min=80, page_size=2)
+async def test_unset_progress_note_follows_the_listing_and_footer(tool_text):
+    result = await tool_text(
+        "list_work_packages",
+        _Client([_wp(i, f"T{i}", pct=90) for i in range(1, 4)]),
+        percentage_done_min=80,
+        page_size=2,
+    )
     assert result.index("Showing 1-2 of 3 total") < result.index(UNSET_NOTE)
     assert result.endswith(wp.UNSET_PROGRESS_NOTE)
 
@@ -514,27 +534,41 @@ async def test_unset_progress_note_follows_the_listing_and_footer(monkeypatch):
 @pytest.mark.parametrize(
     "kwargs", [{}, {"active_only": False}, {"sort_by": "-percentage_done"}]
 )
-async def test_no_unset_progress_note_without_percentage_filters(monkeypatch, kwargs):
-    _use(monkeypatch, _Client([_wp(1, "T1", pct=None), _wp(2, "T2", pct=0)]))
-    result = await wp.list_work_packages(**kwargs)
+async def test_no_unset_progress_note_without_percentage_filters(kwargs, tool_text):
+    result = await tool_text(
+        "list_work_packages",
+        _Client([_wp(1, "T1", pct=None), _wp(2, "T2", pct=0)]),
+        **kwargs,
+    )
     assert UNSET_NOTE not in result
 
 
 # --- search_work_packages ------------------------------------------------------
 
 
-@pytest.mark.parametrize("query", ["", "   "])
-async def test_search_rejects_empty_query(client, query):
+async def test_search_rejects_a_blank_query(client, tool_text):
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.search_work_packages(query=query)
+        await tool_text("search_work_packages", client, query="   ")
+    assert str(caught.value) == "Invalid input: Search query cannot be empty"
+    assert client.calls == []
+
+
+async def test_search_rejects_an_empty_query(client):
+    # Called directly: over MCP the schema (min_length=1) rejects "" first.
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await wp.search_work_packages(query="", client=client)
     assert str(caught.value) == "Invalid input: Search query cannot be empty"
     assert client.calls == []
 
 
 @pytest.mark.parametrize("active_only, status", [(True, OPEN), (False, ANY_STATUS)])
-async def test_search_filters(client, active_only, status):
-    await wp.search_work_packages(
-        query="  laser ", project_id=98, active_only=active_only
+async def test_search_filters(client, active_only, status, tool_text):
+    await tool_text(
+        "search_work_packages",
+        client,
+        query="  laser ",
+        project_id=98,
+        active_only=active_only,
     )
     assert client.calls[0]["project_id"] == 98
     assert client.calls[0]["offset"] == 1
@@ -554,13 +588,17 @@ async def test_search_filters(client, active_only, status):
         ({"active_only": False}, "🔍 No work packages found matching 'nope'"),
     ],
 )
-async def test_search_no_results(client, kwargs, expected):
-    assert await wp.search_work_packages(query="nope", **kwargs) == expected
+async def test_search_no_results(client, kwargs, expected, tool_text):
+    assert (
+        await tool_text("search_work_packages", client, query="nope", **kwargs)
+        == expected
+    )
 
 
-async def test_search_results(monkeypatch):
-    _use(monkeypatch, _Client(hal.WORK_PACKAGES, total=2))
-    result = await wp.search_work_packages(query="laser")
+async def test_search_results(tool_text):
+    result = await tool_text(
+        "search_work_packages", _Client(hal.WORK_PACKAGES, total=2), query="laser"
+    )
     assert result.startswith(
         "🔍 **Search Results for 'laser'**: Found 2 work package(s)\n\n### "
     )
@@ -568,9 +606,11 @@ async def test_search_results(monkeypatch):
     assert "#101: Calibrate laser module" in result
 
 
-async def test_search_paging(monkeypatch):
-    fake = _use(monkeypatch, _Client([_wp(i, f"Hit {i}") for i in range(1, 31)]))
-    result = await wp.search_work_packages(query="Hit", offset=10, page_size=10)
+async def test_search_paging(tool_text):
+    fake = _Client([_wp(i, f"Hit {i}") for i in range(1, 31)])
+    result = await tool_text(
+        "search_work_packages", fake, query="Hit", offset=10, page_size=10
+    )
     assert fake.calls[0]["offset"] == 2
     assert "Showing 11-20 of 30 total" in result
 
@@ -584,8 +624,9 @@ async def test_search_paging(monkeypatch):
     ],
 )
 async def test_search_paging_validation(client, kwargs, message):
+    # Called directly: over MCP the schema rejects these values first.
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.search_work_packages(query="x", **kwargs)
+        await wp.search_work_packages(query="x", **kwargs, client=client)
     assert str(caught.value) == f"Invalid input: {message}"
     assert client.calls == []
 
@@ -608,9 +649,11 @@ async def test_search_paging_validation(client, kwargs, message):
         ("-percentage_done", [["percentageDone", "desc"]]),
     ],
 )
-async def test_sort_by_is_sent_as_openproject_sort_order(client, sort_by, order):
+async def test_sort_by_is_sent_as_openproject_sort_order(
+    client, sort_by, order, tool_text
+):
     """The server sorts before paging, so the page holds the first items (#124)."""
-    await wp.list_work_packages(sort_by=sort_by)
+    await tool_text("list_work_packages", client, sort_by=sort_by)
     assert _sort(client) == order
 
 
@@ -628,15 +671,19 @@ def test_sort_order_without_sort_by_is_none(sort_by):
         {"overdue_only": True, "due_within_days": 7},
     ],
 )
-async def test_overdue_and_due_soon_default_to_earliest_due_first(client, kwargs):
+async def test_overdue_and_due_soon_default_to_earliest_due_first(
+    client, kwargs, tool_text
+):
     """Most overdue / soonest due first, as the shortcut listings did (#124)."""
-    await wp.list_work_packages(**kwargs)
+    await tool_text("list_work_packages", client, **kwargs)
     assert _sort(client) == DUE_DATE_FIRST
 
 
 @pytest.mark.parametrize("kwargs", [{"overdue_only": True}, {"due_within_days": 7}])
-async def test_explicit_sort_by_overrides_the_due_date_default(client, kwargs):
-    await wp.list_work_packages(sort_by="-priority", **kwargs)
+async def test_explicit_sort_by_overrides_the_due_date_default(
+    client, kwargs, tool_text
+):
+    await tool_text("list_work_packages", client, sort_by="-priority", **kwargs)
     assert _sort(client) == [["priority", "desc"]]
 
 
@@ -650,13 +697,15 @@ async def test_explicit_sort_by_overrides_the_due_date_default(client, kwargs):
         {"percentage_done_min": 80},
     ],
 )
-async def test_other_listings_leave_the_order_to_openproject(client, kwargs):
-    await wp.list_work_packages(**kwargs)
+async def test_other_listings_leave_the_order_to_openproject(client, kwargs, tool_text):
+    await tool_text("list_work_packages", client, **kwargs)
     assert client.calls[0]["sort_by"] is None
 
 
-async def test_nearly_complete_is_most_complete_first(client):
-    await wp.list_work_packages(percentage_done_min=80, sort_by="-percentage_done")
+async def test_nearly_complete_is_most_complete_first(client, tool_text):
+    await tool_text(
+        "list_work_packages", client, percentage_done_min=80, sort_by="-percentage_done"
+    )
     assert _filters(client) == [
         OPEN,
         {"percentageDone": {"operator": ">=", "values": ["80"]}},
@@ -664,10 +713,12 @@ async def test_nearly_complete_is_most_complete_first(client):
     assert _sort(client) == [["percentageDone", "desc"]]
 
 
-async def test_sort_order_is_sent_with_every_page_fetched(monkeypatch):
+async def test_sort_order_is_sent_with_every_page_fetched(tool_text):
     """An offset that spans two server pages keeps the order on both."""
-    fake = _use(monkeypatch, _Client([_wp(i, f"T{i}") for i in range(1, 31)]))
-    await wp.list_work_packages(offset=5, page_size=10, sort_by="-created_at")
+    fake = _Client([_wp(i, f"T{i}") for i in range(1, 31)])
+    await tool_text(
+        "list_work_packages", fake, offset=5, page_size=10, sort_by="-created_at"
+    )
     assert [c["offset"] for c in fake.calls] == [1, 2]
     assert [_sort(fake, i) for i in (0, 1)] == [[["createdAt", "desc"]]] * 2
 
@@ -676,7 +727,7 @@ async def test_sort_order_is_sent_with_every_page_fetched(monkeypatch):
 async def test_invalid_sort_by_is_rejected_without_calling_api(client, sort_by):
     # A direct call skips FastMCP's schema check, so this reaches the service's own.
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.list_work_packages(sort_by=sort_by)
+        await wp.list_work_packages(sort_by=sort_by, client=client)
     assert str(caught.value) == (
         "Invalid input: sort_by must be one of due_date, created_at, updated_at, "
         "priority, percentage_done (prefix - to reverse)"
@@ -721,19 +772,16 @@ def test_schema_rejects(arguments):
 # --- list_work_packages: overdue and due-soon output ---------------------------
 
 
-async def test_overdue_shows_days_overdue_in_server_order(monkeypatch):
-    _use(
-        monkeypatch,
-        _Client(
-            [
-                _wp(2, "Ten days late", due="2026-11-21"),
-                _wp(1, "One day late", due="2026-11-30"),
-                _wp(3, "No due date"),
-                _wp(4, "Garbled date", due="30/11/2026"),
-            ]
-        ),
+async def test_overdue_shows_days_overdue_in_server_order(tool_text):
+    fake = _Client(
+        [
+            _wp(2, "Ten days late", due="2026-11-21"),
+            _wp(1, "One day late", due="2026-11-30"),
+            _wp(3, "No due date"),
+            _wp(4, "Garbled date", due="30/11/2026"),
+        ]
     )
-    result = await wp.list_work_packages(overdue_only=True)
+    result = await tool_text("list_work_packages", fake, overdue_only=True)
     assert result.startswith("✅ Found 4 work package(s):")
     order = [result.index(f"#{i}:") for i in (2, 1, 3, 4)]
     assert order == sorted(order)  # the server's (due date) order is kept
@@ -744,20 +792,17 @@ async def test_overdue_shows_days_overdue_in_server_order(monkeypatch):
     assert result.count("overdue**") == 2
 
 
-async def test_due_soon_shows_days_left_in_server_order(monkeypatch):
-    _use(
-        monkeypatch,
-        _Client(
-            [
-                _wp(2, "Today", due="2026-12-01"),
-                _wp(3, "Tomorrow", due="2026-12-02"),
-                _wp(1, "In five days", due="2026-12-06"),
-                _wp(4, "No due date"),
-                _wp(5, "Garbled", due="soon"),
-            ]
-        ),
+async def test_due_soon_shows_days_left_in_server_order(tool_text):
+    fake = _Client(
+        [
+            _wp(2, "Today", due="2026-12-01"),
+            _wp(3, "Tomorrow", due="2026-12-02"),
+            _wp(1, "In five days", due="2026-12-06"),
+            _wp(4, "No due date"),
+            _wp(5, "Garbled", due="soon"),
+        ]
     )
-    result = await wp.list_work_packages(due_within_days=7)
+    result = await tool_text("list_work_packages", fake, due_within_days=7)
     order = [result.index(f"#{i}:") for i in (2, 3, 1, 4, 5)]
     assert order == sorted(order)
     assert "Due: 2026-12-01 🔴 **Due today!**" in result
@@ -766,16 +811,17 @@ async def test_due_soon_shows_days_left_in_server_order(monkeypatch):
     assert "  Due: soon\n" in result
 
 
-async def test_day_counts_do_not_change_the_fetched_work_packages(monkeypatch):
-    fake = _use(monkeypatch, _Client([_wp(1, "Late", due="2026-11-30")]))
-    await wp.list_work_packages(overdue_only=True)
+async def test_day_counts_do_not_change_the_fetched_work_packages(tool_text):
+    fake = _Client([_wp(1, "Late", due="2026-11-30")])
+    await tool_text("list_work_packages", fake, overdue_only=True)
     assert "_days_overdue" not in fake.elements[0]
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"due_before": "2026-12-31"}])
-async def test_plain_listing_shows_no_day_counts(monkeypatch, kwargs):
-    _use(monkeypatch, _Client([_wp(1, "Late", due="2026-11-30")]))
-    result = await wp.list_work_packages(**kwargs)
+async def test_plain_listing_shows_no_day_counts(kwargs, tool_text):
+    result = await tool_text(
+        "list_work_packages", _Client([_wp(1, "Late", due="2026-11-30")]), **kwargs
+    )
     assert "  Due: 2026-11-30\n" in result
     assert "overdue**" not in result and "Due tomorrow" not in result
 
@@ -792,16 +838,13 @@ async def test_plain_listing_shows_no_day_counts(monkeypatch, kwargs):
     ],
 )
 @pytest.mark.parametrize("total, cut", [(2, False), (40, True)])
-async def test_cut_listings_say_so(monkeypatch, kwargs, total, cut):
+async def test_cut_listings_say_so(tool_text, kwargs, total, cut):
     """A list cut at page_size ends with a paging notice (#121)."""
-    fake = _use(
-        monkeypatch,
-        _Client(
-            [_wp(i, f"T{i}", due="2026-11-20", pct=90) for i in range(1, 3)],
-            total=total,
-        ),
+    fake = _Client(
+        [_wp(i, f"T{i}", due="2026-11-20", pct=90) for i in range(1, 3)],
+        total=total,
     )
-    result = await wp.list_work_packages(page_size=2, **kwargs)
+    result = await tool_text("list_work_packages", fake, page_size=2, **kwargs)
     assert fake.calls[0]["page_size"] == 2
     assert ("Showing 1-2 of 40 total" in result) is cut
     assert ("Use `offset=2` to see the next page" in result) is cut
@@ -811,8 +854,11 @@ async def test_cut_listings_say_so(monkeypatch, kwargs, total, cut):
     "kwargs",
     [{"overdue_only": True}, {"due_within_days": 3}, {"unassigned_only": True}],
 )
-async def test_empty_listing(client, kwargs):
-    assert await wp.list_work_packages(**kwargs) == "No work packages found."
+async def test_empty_listing(client, kwargs, tool_text):
+    assert (
+        await tool_text("list_work_packages", client, **kwargs)
+        == "No work packages found."
+    )
 
 
 # --- no_parent_only: OpenProject has no "no parent" filter (#173) -------------
@@ -831,10 +877,16 @@ def _row(wp_id, parent=None):
 TREE = [_row(i, None if i % 3 == 0 else 99) for i in range(1, 31)]
 
 
-async def test_no_parent_only_keeps_top_level_rows_and_pages_over_them(monkeypatch):
-    fake = _use(monkeypatch, _Client(TREE))
-    result = await wp.list_work_packages(
-        project_id=5, no_parent_only=True, parent_id=101, offset=2, page_size=3
+async def test_no_parent_only_keeps_top_level_rows_and_pages_over_them(tool_text):
+    fake = _Client(TREE)
+    result = await tool_text(
+        "list_work_packages",
+        fake,
+        project_id=5,
+        no_parent_only=True,
+        parent_id=101,
+        offset=2,
+        page_size=3,
     )
     # No parent filter is sent (OpenProject rejects "!*"); the other filters are.
     assert _filters(fake) == [OPEN]
@@ -847,29 +899,35 @@ async def test_no_parent_only_keeps_top_level_rows_and_pages_over_them(monkeypat
     assert "safety limit" not in result
 
 
-async def test_no_parent_only_keeps_the_sort_order_on_every_page(monkeypatch):
+async def test_no_parent_only_keeps_the_sort_order_on_every_page(tool_text):
     rows = [_row(i, None if i % 50 == 0 else 7) for i in range(1, 700)]
-    fake = _use(monkeypatch, _Client(rows))
-    await wp.list_work_packages(no_parent_only=True, sort_by="-priority")
+    fake = _Client(rows)
+    await tool_text(
+        "list_work_packages", fake, no_parent_only=True, sort_by="-priority"
+    )
     assert [c["offset"] for c in fake.calls] == [1, 2, 3, 4]
     assert {c["sort_by"] for c in fake.calls} == {json.dumps([["priority", "desc"]])}
 
 
-async def test_no_parent_only_stops_reading_once_the_page_is_full(monkeypatch):
+async def test_no_parent_only_stops_reading_once_the_page_is_full(tool_text):
     # A long list costs one small request for a page, not the whole scan.
     rows = [_row(i, None if i % 2 else 7) for i in range(1, 2501)]
-    fake = _use(monkeypatch, _Client(rows))
-    result = await wp.list_work_packages(no_parent_only=True, page_size=5)
+    fake = _Client(rows)
+    result = await tool_text(
+        "list_work_packages", fake, no_parent_only=True, page_size=5
+    )
     assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(1, 200)]
     assert "Showing 1-5 of at least 100\n" in result
     assert "Use `offset=5` to see the next page" in result
     assert "safety limit" not in result
 
 
-async def test_no_parent_only_says_when_the_scan_was_cut(monkeypatch):
+async def test_no_parent_only_says_when_the_scan_was_cut(tool_text):
     rows = [_row(i, None if i % 500 == 0 else 7) for i in range(1, 2501)]
-    fake = _use(monkeypatch, _Client(rows))
-    result = await wp.list_work_packages(no_parent_only=True, page_size=5)
+    fake = _Client(rows)
+    result = await tool_text(
+        "list_work_packages", fake, no_parent_only=True, page_size=5
+    )
     assert len(fake.calls) == 10
     assert [int(i) for i in re.findall(r"### .* #(\d+):", result)] == [
         500,
@@ -883,9 +941,10 @@ async def test_no_parent_only_says_when_the_scan_was_cut(monkeypatch):
     ) in result
 
 
-async def test_no_parent_only_with_no_top_level_rows(monkeypatch):
-    _use(monkeypatch, _Client([_row(1, 7), _row(2, 7)]))
-    result = await wp.list_work_packages(no_parent_only=True)
+async def test_no_parent_only_with_no_top_level_rows(tool_text):
+    result = await tool_text(
+        "list_work_packages", _Client([_row(1, 7), _row(2, 7)]), no_parent_only=True
+    )
     assert result == "No work packages found."
 
 
@@ -910,11 +969,13 @@ def _shown(result):
     return [int(i) for i in re.findall(r"### .* #(\d+):", result)]
 
 
-async def test_percentage_range_keeps_both_bounds_and_pages_over_them(monkeypatch):
+async def test_percentage_range_keeps_both_bounds_and_pages_over_them(tool_text):
     """min=20, max=80 used to send two percentageDone filters, of which
     OpenProject kept only the last (<= 80), returning 0% work (#228)."""
-    fake = _use(monkeypatch, _Client(_pct_rows(30)))
-    result = await wp.list_work_packages(
+    fake = _Client(_pct_rows(30))
+    result = await tool_text(
+        "list_work_packages",
+        fake,
         project_id=5,
         percentage_done_min=20,
         percentage_done_max=80,
@@ -933,9 +994,11 @@ async def test_percentage_range_keeps_both_bounds_and_pages_over_them(monkeypatc
     assert UNSET_NOTE in result
 
 
-async def test_percentage_range_pages_across_server_pages(monkeypatch):
-    fake = _use(monkeypatch, _Client(_pct_rows(450)))
-    result = await wp.list_work_packages(
+async def test_percentage_range_pages_across_server_pages(tool_text):
+    fake = _Client(_pct_rows(450))
+    result = await tool_text(
+        "list_work_packages",
+        fake,
         percentage_done_min=20,
         percentage_done_max=80,
         offset=250,
@@ -951,10 +1014,14 @@ async def test_percentage_range_pages_across_server_pages(monkeypatch):
     assert "Showing 251-260 of 270 total" in result
 
 
-async def test_percentage_range_stops_reading_once_the_page_is_full(monkeypatch):
-    fake = _use(monkeypatch, _Client(_pct_rows(1000)))
-    result = await wp.list_work_packages(
-        percentage_done_min=20, percentage_done_max=80, page_size=5
+async def test_percentage_range_stops_reading_once_the_page_is_full(tool_text):
+    fake = _Client(_pct_rows(1000))
+    result = await tool_text(
+        "list_work_packages",
+        fake,
+        percentage_done_min=20,
+        percentage_done_max=80,
+        page_size=5,
     )
     assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(1, 200)]
     assert _shown(result) == [2, 4, 5, 7, 9]
@@ -962,11 +1029,15 @@ async def test_percentage_range_stops_reading_once_the_page_is_full(monkeypatch)
     assert "safety limit" not in result
 
 
-async def test_percentage_range_says_when_the_scan_was_cut(monkeypatch):
+async def test_percentage_range_says_when_the_scan_was_cut(tool_text):
     rows = _pct_rows(2500, pct=lambda i: 50 if i % 500 == 0 else 90)
-    fake = _use(monkeypatch, _Client(rows))
-    result = await wp.list_work_packages(
-        percentage_done_min=20, percentage_done_max=80, page_size=5
+    fake = _Client(rows)
+    result = await tool_text(
+        "list_work_packages",
+        fake,
+        percentage_done_min=20,
+        percentage_done_max=80,
+        page_size=5,
     )
     assert len(fake.calls) == 10
     assert _shown(result) == [500, 1000, 1500, 2000]
@@ -979,14 +1050,15 @@ async def test_percentage_range_says_when_the_scan_was_cut(monkeypatch):
     assert result.index(UNSET_NOTE) < result.index("safety limit")
 
 
-async def test_percentage_range_with_no_parent_only_applies_both(monkeypatch):
+async def test_percentage_range_with_no_parent_only_applies_both(tool_text):
     rows = _pct_rows(
         2500,
         pct=lambda i: 50 if i % 250 == 0 else 90,
         parent=lambda i: 7 if i % 500 else None,
     )
-    _use(monkeypatch, _Client(rows))
-    result = await wp.list_work_packages(
+    result = await tool_text(
+        "list_work_packages",
+        _Client(rows),
         no_parent_only=True,
         percentage_done_min=20,
         percentage_done_max=80,
@@ -1009,13 +1081,20 @@ async def test_percentage_range_with_no_parent_only_applies_both(monkeypatch):
     ],
 )
 async def test_percentage_ranges_openproject_applies_alone_are_not_scanned(
-    monkeypatch, bounds, sent
+    bounds,
+    sent,
+    tool_text,
 ):
     """These ranges fit in one filter, so the server pages them as usual."""
-    fake = _use(monkeypatch, _Client([_wp(i, f"T{i}", pct=50) for i in range(1, 46)]))
+    fake = _Client([_wp(i, f"T{i}", pct=50) for i in range(1, 46)])
     low, high = bounds
-    result = await wp.list_work_packages(
-        percentage_done_min=low, percentage_done_max=high, offset=20, page_size=10
+    result = await tool_text(
+        "list_work_packages",
+        fake,
+        percentage_done_min=low,
+        percentage_done_max=high,
+        offset=20,
+        page_size=10,
     )
     assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(3, 10)]
     assert _filters(fake) == [OPEN, {"percentageDone": sent}]
@@ -1026,15 +1105,13 @@ async def test_percentage_ranges_openproject_applies_alone_are_not_scanned(
 # --- API failures --------------------------------------------------------------
 
 
-async def test_list_api_failure_is_reported(monkeypatch):
-    _use(monkeypatch, _Failing())
+async def test_list_api_failure_is_reported(tool_text):
     with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
-        await wp.list_work_packages(overdue_only=True)
+        await tool_text("list_work_packages", _Failing(), overdue_only=True)
     assert str(caught.value) == "Internal error: Failed to list work packages: boom"
 
 
-async def test_search_api_failure_is_reported(monkeypatch):
-    _use(monkeypatch, _Failing())
+async def test_search_api_failure_is_reported(tool_text):
     with pytest.raises(ToolError, match=r"^Internal error: ") as caught:
-        await wp.search_work_packages(query="x")
+        await tool_text("search_work_packages", _Failing(), query="x")
     assert str(caught.value) == "Internal error: Failed to search work packages: boom"

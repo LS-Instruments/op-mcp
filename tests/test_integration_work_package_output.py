@@ -24,13 +24,6 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    get_work_package,
-    list_work_packages,
-    update_work_package,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -48,13 +41,14 @@ def _listed_ids(text: str) -> list[int]:
 
 
 @pytest.fixture
-async def new_wp(openproject_target):
+async def new_wp(openproject_target, op_tool):
     """create(subject, **kwargs) -> (id, answer) via the tool; deletes them afterwards."""
     created: list[int] = []
 
     async def create(subject: str, **kwargs: Any) -> tuple[int, str]:
         kwargs.setdefault("type_id", openproject_target.type_id)
-        text = await create_work_package(
+        text = await op_tool(
+            "create_work_package",
             project_id=openproject_target.project_id,
             subject=f"[wp-output] {subject}",
             **kwargs,
@@ -68,7 +62,7 @@ async def new_wp(openproject_target):
     # Children first; deleting a parent also deletes its children.
     for wp_id in reversed(created):
         with contextlib.suppress(Exception):
-            await delete_work_package(wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)
 
 
 async def _all_in_project(project_id: int) -> list[dict[str, Any]]:
@@ -91,14 +85,17 @@ async def _all_in_project(project_id: int) -> list[dict[str, Any]]:
 
 
 async def test_no_parent_only_lists_only_top_level_work_packages(
-    openproject_target, new_wp
+    openproject_target,
+    new_wp,
+    op_tool,
 ):
     parent, _ = await new_wp("parent")
     child, _ = await new_wp("child", parent_id=parent)
     grandchild, _ = await new_wp("grandchild", parent_id=child)
     top, _ = await new_wp("top level")
 
-    text = await list_work_packages(
+    text = await op_tool(
+        "list_work_packages",
         project_id=openproject_target.project_id,
         active_only=False,
         no_parent_only=True,
@@ -117,7 +114,9 @@ async def test_no_parent_only_lists_only_top_level_work_packages(
 
 
 async def test_no_parent_only_pages_over_top_level_work_packages(
-    openproject_target, new_wp
+    openproject_target,
+    new_wp,
+    op_tool,
 ):
     parent, _ = await new_wp("paged parent")
     for n in range(3):
@@ -126,7 +125,8 @@ async def test_no_parent_only_pages_over_top_level_work_packages(
     await new_wp("paged top 2")
 
     everything = _listed_ids(
-        await list_work_packages(
+        await op_tool(
+            "list_work_packages",
             project_id=openproject_target.project_id,
             active_only=False,
             no_parent_only=True,
@@ -134,7 +134,8 @@ async def test_no_parent_only_pages_over_top_level_work_packages(
         )
     )
     assert len(everything) >= 3
-    second = await list_work_packages(
+    second = await op_tool(
+        "list_work_packages",
         project_id=openproject_target.project_id,
         active_only=False,
         no_parent_only=True,
@@ -168,7 +169,10 @@ async def milestone_type(openproject_target) -> int:
 
 
 async def test_milestone_date_is_shown_by_get_list_and_create(
-    openproject_target, new_wp, milestone_type
+    openproject_target,
+    new_wp,
+    milestone_type,
+    op_tool,
 ):
     ms, created = await new_wp(
         "milestone", type_id=milestone_type, start_date="2026-12-21"
@@ -184,11 +188,12 @@ async def test_milestone_date_is_shown_by_get_list_and_create(
     )
     assert _mode_line(stored) in created
 
-    detail = await get_work_package(ms)
+    detail = await op_tool("get_work_package", work_package_id=ms)
     assert "**Date**: 2026-12-21\n" in detail, detail
     assert _mode_line(stored) in detail, detail
 
-    listed = await list_work_packages(
+    listed = await op_tool(
+        "list_work_packages",
         project_id=openproject_target.project_id,
         type_ids=[milestone_type],
         active_only=False,
@@ -198,17 +203,19 @@ async def test_milestone_date_is_shown_by_get_list_and_create(
     assert "  Date: 2026-12-21\n" in row, listed
 
 
-async def test_scheduling_mode_is_shown_for_a_task(openproject_target, new_wp):
+async def test_scheduling_mode_is_shown_for_a_task(openproject_target, new_wp, op_tool):
     task, created = await new_wp(
         "scheduled task", start_date="2026-12-01", due_date="2026-12-04"
     )
     stored = await _read(task)
     assert isinstance(stored.get("scheduleManually"), bool), stored
     assert _mode_line(stored) in created
-    assert _mode_line(stored) in await get_work_package(task)
+    assert _mode_line(stored) in await op_tool("get_work_package", work_package_id=task)
 
     flipped = not stored["scheduleManually"]
-    updated = await update_work_package(work_package_id=task, schedule_manually=flipped)
+    updated = await op_tool(
+        "update_work_package", work_package_id=task, schedule_manually=flipped
+    )
     after = await _read(task)
     assert _mode_line(after) in updated, updated
     if after["scheduleManually"] is flipped:
@@ -237,7 +244,9 @@ async def test_milestone_create_with_two_dates_keeps_the_due_date(
 
 
 async def test_milestone_update_needs_both_dates_on_the_same_day(
-    new_wp, milestone_type
+    new_wp,
+    milestone_type,
+    op_tool,
 ):
     ms, _ = await new_wp(
         "milestone update", type_id=milestone_type, due_date="2026-12-21"
@@ -246,14 +255,19 @@ async def test_milestone_update_needs_both_dates_on_the_same_day(
     # One date alone is rejected (15-18: only a type change unifies the dates);
     # the error says why.
     with pytest.raises(ToolError) as caught:
-        await update_work_package(work_package_id=ms, start_date="2026-12-29")
+        await op_tool(
+            "update_work_package", work_package_id=ms, start_date="2026-12-29"
+        )
     message = str(caught.value)
     assert message.startswith("Invalid input: "), message
     assert f"#{ms} is a milestone" in message, message
     assert (await _read(ms)).get("date") == "2026-12-21"
 
-    updated = await update_work_package(
-        work_package_id=ms, start_date="2027-01-04", due_date="2027-01-04"
+    updated = await op_tool(
+        "update_work_package",
+        work_package_id=ms,
+        start_date="2027-01-04",
+        due_date="2027-01-04",
     )
     assert (await _read(ms)).get("date") == "2027-01-04"
     assert "**Date**: 2027-01-04\n" in updated, updated
@@ -295,23 +309,25 @@ async def test_create_without_defaults_flags_nothing(new_wp):
     assert "Set by OpenProject" not in created, created
 
 
-async def test_update_echoes_parent_and_description(new_wp):
+async def test_update_echoes_parent_and_description(new_wp, op_tool):
     parent, _ = await new_wp("echo parent")
     wp_id, _ = await new_wp("echo child", description="Initial text")
 
-    text = await update_work_package(work_package_id=wp_id, parent_id=parent)
+    text = await op_tool("update_work_package", work_package_id=wp_id, parent_id=parent)
     assert f"**Parent**: #{parent} [wp-output] echo parent\n" in text, text
     # get_work_package shows the parent the same way.
-    detail = await get_work_package(work_package_id=wp_id)
+    detail = await op_tool("get_work_package", work_package_id=wp_id)
     assert f"**Parent**: #{parent} [wp-output] echo parent\n" in detail, detail
 
-    text = await update_work_package(
-        work_package_id=wp_id, description="New text for the description"
+    text = await op_tool(
+        "update_work_package",
+        work_package_id=wp_id,
+        description="New text for the description",
     )
     assert "**Description**: New text for the description\n" in text, text
 
-    text = await update_work_package(
-        work_package_id=wp_id, clear=["description", "parent"]
+    text = await op_tool(
+        "update_work_package", work_package_id=wp_id, clear=["description", "parent"]
     )
     assert "**Description**: (cleared)\n" in text, text
     assert "**Parent**: (cleared)\n" in text, text
@@ -319,19 +335,20 @@ async def test_update_echoes_parent_and_description(new_wp):
     assert not (after.get("description") or {}).get("raw")
     assert not (after["_links"].get("parent") or {}).get("href")
     # A top-level work package says so, like get_project (#175).
-    detail = await get_work_package(work_package_id=wp_id)
+    detail = await op_tool("get_work_package", work_package_id=wp_id)
     assert "**Parent**: none (top-level, or one you can't see)\n" in detail, detail
 
 
 async def test_a_parent_the_key_cannot_see_reads_like_none(
-    openproject_instance, openproject_target, monkeypatch
+    openproject_instance,
+    openproject_target,
+    op_tool,
 ):
     """A parent in a project the API key isn't a member of comes with a null
     href, exactly like no parent (17.9.8), which is why get_work_package's
     "none" line allows for a parent you can't see (#175)."""
     if openproject_instance is None:
         pytest.skip("needs the disposable container (creates a user)")
-    import openproject_mcp.server as server
     from openproject_mcp.client import OpenProjectClient
 
     def new(subject: str, project_id: int, type_id: int, parent: int | None) -> int:
@@ -367,10 +384,9 @@ async def test_a_parent_the_key_cannot_see_reads_like_none(
         },
     )
     as_user = OpenProjectClient(openproject_instance.url, user["api_key"])
-    monkeypatch.setattr(server, "_client", as_user)
     try:
         raw = await as_user.get_work_package(child)
-        detail = await get_work_package(work_package_id=child)
+        detail = await op_tool("get_work_package", as_user, work_package_id=child)
     finally:
         await as_user.aclose()
         with contextlib.suppress(Exception):

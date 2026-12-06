@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <!-- The source of og-image.png, the page's social preview (#346).
+       Render it with: uv run python scripts/render_og_image.py
+       No version numbers here: the image would go stale between releases. -->
+  <title>op-mcp: an OpenProject MCP server, a project-management skill and a Claude Code plugin</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1f36"/>
+      <stop offset="1" stop-color="#0b3d6e"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+
+  <g transform="translate(96 112)">
+    <rect width="128" height="128" rx="28" fill="#0b5cad" stroke="#4f95e0" stroke-width="3"/>
+    <path d="M34 42h60M34 64h44M34 86h26" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="88" cy="86" r="14" fill="#7be0a4"/>
+  </g>
+
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" fill="#ffffff">
+    <text x="264" y="202" font-size="96" font-weight="800" letter-spacing="-2">op-mcp</text>
+    <text x="96" y="338" font-size="52" font-weight="700">Agentic project management</text>
+    <text x="96" y="402" font-size="52" font-weight="700">on OpenProject</text>
+    <text x="96" y="458" font-size="28" fill="#c9d9ee">For Claude and other AI agents, through the Model Context Protocol</text>
+  </g>
+
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="600" fill="#ffffff">
+    <rect x="96" y="500" width="196" height="52" rx="26" fill="#ffffff" fill-opacity="0.12" stroke="#7cb9ff" stroke-width="2"/>
+    <text x="194" y="535" text-anchor="middle">MCP server</text>
+    <rect x="308" y="500" width="380" height="52" rx="26" fill="#ffffff" fill-opacity="0.12" stroke="#7cb9ff" stroke-width="2"/>
+    <text x="498" y="535" text-anchor="middle">Project-management skill</text>
+    <rect x="704" y="500" width="290" height="52" rx="26" fill="#ffffff" fill-opacity="0.12" stroke="#7cb9ff" stroke-width="2"/>
+    <text x="849" y="535" text-anchor="middle">Claude Code plugin</text>
+  </g>
+
+  <text x="1104" y="590" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" fill="#9fb6d3">ls-instruments.github.io/op-mcp</text>
+</svg>

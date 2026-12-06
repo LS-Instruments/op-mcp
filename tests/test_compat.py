@@ -7,7 +7,6 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError
-from openproject_mcp.tools import time_entries
 
 
 class _Server:
@@ -65,10 +64,9 @@ async def test_non_validation_errors_are_not_retried():
     assert len(server.queries) == 1
 
 
-async def test_list_time_entries_tool_works_on_old_servers(monkeypatch):
+async def test_list_time_entries_tool_works_on_old_servers(tool_text):
     server = _Server(supports_entity=False)
-    monkeypatch.setattr(time_entries, "get_client", lambda: server)
-    result = await time_entries.list_time_entries(work_package_id=5)
+    result = await tool_text("list_time_entries", server, work_package_id=5)
     assert "#9" in result and "❌" not in result
 
 
@@ -85,26 +83,24 @@ class _ActivityClient:
         return self.activities
 
 
-async def test_activities_listed_from_the_server(monkeypatch):
+async def test_activities_listed_from_the_server(tool_text):
     fake = _ActivityClient(
         [
             {"id": 7, "name": "Development", "default": True},
             {"id": 9, "name": "Testing"},
         ]
     )
-    monkeypatch.setattr(time_entries, "get_client", lambda: fake)
-    result = await time_entries.list_time_entry_activities(work_package_id=5)
+    result = await tool_text("list_time_entry_activities", fake, work_package_id=5)
     assert fake.calls == [(5, None)]
     assert "**Development** (ID: 7) (default)" in result
     assert "**Testing** (ID: 9)" in result
 
 
-async def test_no_invented_ids_when_the_server_lists_none(monkeypatch):
-    monkeypatch.setattr(time_entries, "get_client", lambda: _ActivityClient([]))
+async def test_no_invented_ids_when_the_server_lists_none(tool_text):
     texts = []
     for kwargs, category in (({}, "Invalid input"), ({"project_id": 3}, "Unavailable")):
         with pytest.raises(ToolError, match=rf"^{category}: ") as caught:
-            await time_entries.list_time_entry_activities(**kwargs)
+            await tool_text("list_time_entry_activities", _ActivityClient([]), **kwargs)
         texts.append(str(caught.value))
     without_context, in_project = texts
     for text in texts:

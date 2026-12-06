@@ -7,7 +7,7 @@ OpenProject's ``offset`` is a 1-based page number; the tools' ``offset`` is a
 
 import pytest
 
-from openproject_mcp.tools import hierarchy, news, sprints
+from openproject_mcp.tools import hierarchy, news
 from openproject_mcp.tools import work_packages as wp
 from openproject_mcp.utils.paging import (
     fetch_matching_window,
@@ -151,9 +151,9 @@ async def test_list_work_packages_second_page(monkeypatch):
     assert "`offset=40`" in result
 
 
-async def test_search_and_children_and_news_and_sprints_use_page_numbers(monkeypatch):
+async def test_search_and_children_and_news_use_page_numbers(monkeypatch):
     fake = _WpClient()
-    for module in (wp, hierarchy, news, sprints):
+    for module in (wp, hierarchy, news):
         monkeypatch.setattr(module, "get_client", lambda: fake)
 
     await wp.search_work_packages(query="x", offset=40, page_size=20)
@@ -161,9 +161,14 @@ async def test_search_and_children_and_news_and_sprints_use_page_numbers(monkeyp
         work_package_id=1, offset=20, page_size=20
     )
     await news.list_news(offset=40, page_size=20)
-    await sprints.list_sprints(offset=20, page_size=20)
 
-    assert fake.offsets == [3, 2, 3, 2]
+    assert fake.offsets == [3, 2, 3]
+
+
+async def test_list_sprints_uses_page_numbers(tool_text):
+    fake = _WpClient()
+    await tool_text("list_sprints", fake, offset=20, page_size=20)
+    assert fake.offsets == [2]
 
 
 # --- fetch_matching_window: paging over a client-side condition (#173) -------

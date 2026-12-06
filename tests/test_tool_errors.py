@@ -16,7 +16,6 @@ from openproject_mcp.api.errors import (
 from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.results import Ref
 from openproject_mcp.server import mcp
-from openproject_mcp.tools import work_packages as wp
 
 TOOLS = Path(__file__).resolve().parent.parent / "openproject_mcp" / "tools"
 
@@ -73,17 +72,14 @@ def test_without_a_message_the_exception_text_is_used():
     assert str(te.tool_error(RuntimeError())) == "Internal error: RuntimeError"
 
 
-async def test_clients_receive_an_error_result_with_the_category(
-    mcp_session, monkeypatch
-):
+async def test_clients_receive_an_error_result_with_the_category(mcp_session):
     """Over MCP, a failing tool is an error result (isError), not text."""
 
     class _Failing:
         async def get_work_package(self, work_package_id):
             raise OpenProjectAPIError(404, "The work package does not exist.")
 
-    monkeypatch.setattr(wp, "get_client", lambda: _Failing())
-    async with mcp_session() as client:
+    async with mcp_session(_Failing()) as client:
         result = await client.call_tool(
             "get_work_package", {"work_package_id": 7}, raise_on_error=False
         )
@@ -290,9 +286,7 @@ async def test_descriptions_keep_the_sections_of_the_docstring():
         (RuntimeError("a bug"), "ERROR"),
     ],
 )
-async def test_only_internal_errors_are_logged_as_errors(
-    mcp_session, monkeypatch, error, level
-):
+async def test_only_internal_errors_are_logged_as_errors(mcp_session, error, level):
     """fastmcp 4 logs each failed call; an expected failure such as Not found
     must not read as a server fault in the operator's log (#262)."""
     import logging
@@ -308,9 +302,8 @@ async def test_only_internal_errors_are_logged_as_errors(
     fastmcp_logger.addHandler(handler)
     old_level = fastmcp_logger.level
     fastmcp_logger.setLevel(logging.DEBUG)
-    monkeypatch.setattr(wp, "get_client", lambda: _Failing())
     try:
-        async with mcp_session() as client:
+        async with mcp_session(_Failing()) as client:
             result = await client.call_tool(
                 "get_work_package", {"work_package_id": 1}, raise_on_error=False
             )

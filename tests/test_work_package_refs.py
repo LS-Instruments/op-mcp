@@ -166,12 +166,6 @@ class FakeClient:
         ]
 
 
-def _use(monkeypatch, fake):
-    for module in (work_packages, hierarchy, relations, time_entries, attachments):
-        monkeypatch.setattr(module, "get_client", lambda: fake)
-    return fake
-
-
 def _arguments(others, tmp_path):
     arguments = dict(others)
     if arguments.get("file_path") == "FILE":
@@ -330,11 +324,11 @@ async def test_over_mcp_a_project_based_id_is_resolved(call_tool):
 
 @pytest.mark.parametrize("module, tool, parameter, others", PARAMETERS, ids=IDS)
 async def test_a_project_based_id_is_sent_on_as_the_numeric_id(
-    monkeypatch, tmp_path, module, tool, parameter, others
+    tool_text, tmp_path, module, tool, parameter, others
 ):
-    fake = _use(monkeypatch, FakeClient())
+    fake = FakeClient()
     arguments = {**_arguments(others, tmp_path), parameter: SEMANTIC}
-    await getattr(module, tool)(**arguments)
+    await tool_text(tool, fake, **arguments)
 
     gets = [
         c for c in fake.calls if c[0] == "get_work_package" and c[1][:1] == (SEMANTIC,)
@@ -349,11 +343,11 @@ async def test_a_project_based_id_is_sent_on_as_the_numeric_id(
 @pytest.mark.parametrize("module, tool, parameter, others", PARAMETERS, ids=IDS)
 @pytest.mark.parametrize("value", [77, "77", "#077"])
 async def test_a_numeric_id_costs_no_extra_request(
-    monkeypatch, tmp_path, module, tool, parameter, others, value
+    tool_text, tmp_path, module, tool, parameter, others, value
 ):
-    fake = _use(monkeypatch, FakeClient())
+    fake = FakeClient()
     arguments = {**_arguments(others, tmp_path), parameter: value}
-    await getattr(module, tool)(**arguments)
+    await tool_text(tool, fake, **arguments)
     names = [c[0] for c in fake.calls]
     # Nor the version and spec checks a project-based ID needs (the spec may
     # still be read for the project scope).
@@ -368,23 +362,24 @@ async def test_a_numeric_id_costs_no_extra_request(
 
 @pytest.mark.parametrize("module, tool, parameter, others", PARAMETERS, ids=IDS)
 async def test_a_direct_call_with_a_bad_id_is_invalid_input(
-    monkeypatch, tmp_path, module, tool, parameter, others
+    tmp_path, module, tool, parameter, others
 ):
-    fake = _use(monkeypatch, FakeClient())
+    # Called directly: over MCP the input schema refuses it first.
+    fake = FakeClient()
     arguments = {**_arguments(others, tmp_path), parameter: "not an id"}
     with pytest.raises(ToolError, match=r"^Invalid input: .*pass a work package ID"):
-        await getattr(module, tool)(**arguments)
+        await getattr(module, tool)(**arguments, client=fake)
     assert fake.calls == []
 
 
 @pytest.mark.parametrize("module, tool, parameter, others", PARAMETERS, ids=IDS)
 async def test_an_older_server_says_unavailable(
-    monkeypatch, tmp_path, module, tool, parameter, others
+    tool_text, tmp_path, module, tool, parameter, others
 ):
-    fake = _use(monkeypatch, FakeClient(version="16.6.10"))
+    fake = FakeClient(version="16.6.10")
     arguments = {**_arguments(others, tmp_path), parameter: SEMANTIC}
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-        await getattr(module, tool)(**arguments)
+        await tool_text(tool, fake, **arguments)
     assert (
         "Work package IDs like 'PROJ-42' need OpenProject 17.4 or later; this "
         "server runs 16.6.10. Use the numeric work package ID."
@@ -392,9 +387,9 @@ async def test_an_older_server_says_unavailable(
     assert not [c for c in fake.calls if c[0] == "get_work_package"]
 
 
-async def test_update_reads_the_work_package_once(monkeypatch):
-    fake = _use(monkeypatch, FakeClient())
-    await work_packages.update_work_package(work_package_id=SEMANTIC, subject="x")
+async def test_update_reads_the_work_package_once(tool_text):
+    fake = FakeClient()
+    await tool_text("update_work_package", fake, work_package_id=SEMANTIC, subject="x")
     gets = [c for c in fake.calls if c[0] == "get_work_package"]
     assert gets == [("get_work_package", (SEMANTIC,), {})]
     assert fake.calls[-1][0] != "get_work_package"
@@ -402,19 +397,23 @@ async def test_update_reads_the_work_package_once(monkeypatch):
     assert update[1][0] == RESOLVED
 
 
-async def test_delete_reads_the_work_package_once(monkeypatch):
-    fake = _use(monkeypatch, FakeClient())
-    text = await work_packages.delete_work_package(work_package_id=SEMANTIC)
+async def test_delete_reads_the_work_package_once(tool_text):
+    fake = FakeClient()
+    text = await tool_text("delete_work_package", fake, work_package_id=SEMANTIC)
     gets = [c for c in fake.calls if c[0] == "get_work_package"]
     assert gets == [("get_work_package", (SEMANTIC,), {})]
     assert ("delete_work_package", (RESOLVED,), {}) in fake.calls
     assert "Work package #1234 deleted successfully" in text
 
 
-async def test_a_relation_between_the_same_ids_resolves_once(monkeypatch):
-    fake = _use(monkeypatch, FakeClient())
-    await relations.create_work_package_relation(
-        from_id=SEMANTIC, to_id=SEMANTIC, type="relates"
+async def test_a_relation_between_the_same_ids_resolves_once(tool_text):
+    fake = FakeClient()
+    await tool_text(
+        "create_work_package_relation",
+        fake,
+        from_id=SEMANTIC,
+        to_id=SEMANTIC,
+        type="relates",
     )
     gets = [
         c for c in fake.calls if c[0] == "get_work_package" and c[1][:1] == (SEMANTIC,)
@@ -422,9 +421,9 @@ async def test_a_relation_between_the_same_ids_resolves_once(monkeypatch):
     assert len(gets) == 1
 
 
-async def test_list_work_packages_ignores_the_parent_without_reading_it(monkeypatch):
-    fake = _use(monkeypatch, FakeClient())
-    await work_packages.list_work_packages(parent_id=SEMANTIC, no_parent_only=True)
+async def test_list_work_packages_ignores_the_parent_without_reading_it(tool_text):
+    fake = FakeClient()
+    await tool_text("list_work_packages", fake, parent_id=SEMANTIC, no_parent_only=True)
     assert not [c for c in fake.calls if c[0] == "get_work_package"]
 
 
@@ -501,10 +500,10 @@ async def test_a_case_hint_where_the_upper_case_id_can_exist(ref):
     assert f"try '{ref.upper()}'" in str(caught.value)
 
 
-async def test_a_tool_reports_not_found(monkeypatch):
-    _use(monkeypatch, FakeClient(missing=OpenProjectAPIError(404, "gone")))
+async def test_a_tool_reports_not_found(tool_text):
+    fake = FakeClient(missing=OpenProjectAPIError(404, "gone"))
     with pytest.raises(ToolError, match=r"^Not found: Failed to list relations: No "):
-        await relations.list_work_package_relations(work_package_id=SEMANTIC)
+        await tool_text("list_work_package_relations", fake, work_package_id=SEMANTIC)
 
 
 async def test_a_400_from_an_older_server_is_unavailable():
@@ -685,19 +684,18 @@ async def test_a_failed_version_read_leaves_the_spec_to_decide():
 
 @pytest.mark.parametrize("core_version", [None, "17.4.0", "18.0.1"])
 async def test_the_older_server_check_skips_unless_the_server_is_older(
-    monkeypatch, core_version
+    core_version,
 ):
     """A live smoke run reports no version: the check can't tell an older
     server from a newer one, so it skips instead of failing on 17.4+."""
     import test_integration_semantic_ids as semantic
 
-    async def called(**_):
+    async def called(*_, **__):
         raise AssertionError("the check reached the server")
 
-    monkeypatch.setattr(semantic, "get_work_package", called)
     target = SimpleNamespace(core_version=core_version)
     with pytest.raises(pytest.skip.Exception):
-        await semantic.test_older_servers_say_unavailable(target)
+        await semantic.test_older_servers_say_unavailable(target, called)
 
 
 def test_the_server_instructions_name_project_based_ids():

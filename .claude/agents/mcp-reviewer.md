@@ -34,8 +34,10 @@ breaking change). Read the sections that apply to the change.
   `AREA = Area(...)` and registers its tools with `@AREA.tool(annotations=...)`
   (`openproject_mcp/registry.py`), which publishes the whole docstring as
   the description (fastmcp 4 would cut it at the first section) and wraps
-  the function so what it raises becomes a categorised error. Tools get the
-  client from `get_client()` (`openproject_mcp/deps.py`).
+  the function so what it raises becomes a categorised error. Tools take
+  the client as `client: OpenProjectClient = CLIENT`
+  (`openproject_mcp/deps.py`), which FastMCP fills in from the server's
+  client factory; no tool calls `get_client()`.
 - The output contract (`docs/adr/0002-output-contract.md`): a tool returns a
   result model from `openproject_mcp/results/` (models only, base
   `ResultModel`, shared `Ref`, `Page`, `Notice`), built by a pure mapper in
@@ -70,8 +72,9 @@ breaking change). Read the sections that apply to the change.
 - `openproject_mcp/params.py`: shared parameter types (`IdList`, `NameList`)
   and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`.
 - `openproject_mcp/compat.py`: version and endpoint detection for the
-  supported OpenProject majors; `compat.require(client, feature)` gates the
-  features in `FEATURES`.
+  supported OpenProject majors; `@AREA.tool(requires="<feature>")` gates a
+  tool on one of the features in `FEATURES` (`compat.require` and
+  `compat.explain_unavailable`, in registry.py).
 
 ## What to check
 
@@ -143,13 +146,14 @@ breaking change). Read the sections that apply to the change.
      duplicate them.
 
 4. **Version support**
-   - A feature newer than the oldest supported major calls
-     `await compat.require(client, "<feature>")` (listed in
-     `compat.FEATURES`) and handles the two ways it can be missing, as
-     `tools/sprints.py` does:
-     `except compat.FeatureUnavailable as e: raise tool_error(e, str(e)) from e`,
-     and for a 404 when the version is unknown,
-     `if explained := await compat.explain_unavailable(client, "<feature>", e): raise failure(UNAVAILABLE, explained) from e`.
+   - A tool that needs a feature newer than the oldest supported major
+     (listed in `compat.FEATURES`) says so with
+     `@AREA.tool(..., requires="<feature>")` and takes
+     `client: OpenProjectClient = CLIENT`, as `tools/sprints.py` does; it
+     doesn't call `compat.require` or `compat.explain_unavailable` itself.
+     The wrapper refuses the call on a server without the feature and
+     explains a 404 when the version is unknown, and docs/compatibility.md
+     reads `requires=` for the tool's minimum version.
    - Behaviour that differs between versions is handled in
      `openproject_mcp/compat.py` and covered by contract tests
      (`tests/contract/`) or integration tests on every supported version.
@@ -171,7 +175,7 @@ breaking change). Read the sections that apply to the change.
      where OpenProject 15–18 guarantee it; vocabularies are `str` with the
      known values in the description, never `enum` (`Literal` only for sets
      that can't grow); `date`, `datetime` named `*_at`, `float` hours named
-     `*_hours`; version-dependent fields nullable with "null before
+     `*_hours` (except as ADR 0005 allows); version-dependent fields nullable with "null before
      OpenProject X"; `custom_fields` as a list, never dynamic keys; no
      recursion, `dict` or `Any`; every field described; lists are
      `{items, page, notices}` with the shared `Page` and `Notice`. Flag a
@@ -224,10 +228,14 @@ breaking change). Read the sections that apply to the change.
      change to it must be named for the release notes.
 
 7. **Tests**
-   - Tool tests fake `get_client` in the tool module and call the tool function directly (`await <module>.<tool>(...)`;
-     a tool returning a result model then returns a `ToolResult`, checked on
-     `structured_content` and the text);
-     errors are checked with `pytest.raises(ToolError, match=r"^<Category>: ...")`.
+   - Tool tests call the tool over MCP with the `tool_text` fixture and a
+     fake client (`await tool_text("<tool>", fake, project_id=1)`), integration
+     tests with `op_tool`. Every tool takes `client = CLIENT` and no tool
+     calls `get_client()`; a test calls a tool directly, passing
+     `client=fake`, only to reach what the input schema refuses first (a
+     tool returning a result model then returns a `ToolResult`, checked on
+     `structured_content` and the text). Errors are checked with
+     `pytest.raises(ToolError, match=r"^<Category>: ...")`.
      Gateway tests use `aioresponses`; service tests check the filter JSON.
    - Mappers are checked on the recorded responses of every supported major
      (`tests/contract/fixtures/<major>/`), their dumps validated against the

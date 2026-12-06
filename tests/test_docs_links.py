@@ -43,6 +43,8 @@ CHECKED_DOCS = [
     "docs/native-mcp.md",
     "docs/skill-acceptance.md",
     "docs/agent-evals.md",
+    "docs/skill-overlays.md",
+    "docs/examples/skills/acme-openproject-conventions/SKILL.md",
     "plugins/op-mcp/skills/openproject-project-management/SKILL.md",
     "plugins/op-mcp/skills/openproject-project-management/references/requests.md",
     "plugins/op-mcp/skills/openproject-project-management/references/reporting.md",

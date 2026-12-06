@@ -341,6 +341,8 @@ Or, in a Claude Code session, run `/plugin marketplace add LS-Instruments/op-mcp
 
 **claude.ai: the skill alone.** Download [`openproject-project-management.zip`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/openproject-project-management.zip) from the latest release, then in claude.ai go to Customize → Skills → **+** → Create skill → Upload a skill. Skills need code execution to be turned on. The skill is written for op-mcp's tools, so the chat needs them too; if OpenProject's own MCP server is connected as well, or instead, the skill says what changes. To update it, delete the skill and upload the new zip.
 
+**Your organisation's conventions** (instance, type and status names, naming, owners) go in a small skill of your own next to this one, not in a changed copy of it: see [Your organisation's conventions on top of the skill](https://github.com/LS-Instruments/op-mcp/blob/main/docs/skill-overlays.md), with an example for a fictional organisation.
+
 ### Prompting tips
 
 - Give IDs when you have them: "#123" is clearer than "the login task".

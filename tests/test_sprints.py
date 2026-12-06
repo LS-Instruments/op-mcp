@@ -450,20 +450,21 @@ class _ClientWithWorkPackages(_Client):
         (
             "list_sprint_work_packages",
             {"sprint_id": 12, "page_size": 2},
-            "📋 **Sprint #12 Work Packages**: 7 work package(s)\n\n### ",
+            "📋 **Sprint #12 Work Packages**: Found 7 work package(s)\n\n### ",
         ),
         (
             "list_backlog_work_packages",
             {"project_id": 5, "page_size": 2},
-            "📥 **Product Backlog — Project #5**: 7 work package(s)\n\n### ",
+            "📥 **Product Backlog — Project #5**: Found 7 work package(s)\n\n### ",
         ),
     ],
 )
 async def test_sprint_lists_have_one_header(tool_text, name, arguments, heading):
-    """The title carries the count; no second "Found N" line (#194)."""
+    """The title carries the count of the whole result, 7 for a page of 2
+    (#233); no second "Found N" line (#194)."""
     result = await tool_text(name, _ClientWithWorkPackages(), **arguments)
     assert result.startswith(heading)
-    assert "Found" not in result
+    assert result.count("Found") == 1
     assert "#101: Item 101" in result
     assert "Showing first 2 of 7." in result
     # Each entry shows % complete, "not set" for null (#237).

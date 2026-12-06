@@ -115,6 +115,27 @@ def test_the_docs_list_the_same_checklist():
                 assert word.replace("-", " ") in text, (doc, item, word)
 
 
+def test_an_end_of_life_within_twelve_months_is_a_need():
+    """Decided on #263: with a check every six months, a twelve-month horizon
+    makes each end of life a need at one check at least, with six months or
+    more left to act. The script and both docs give the same horizon."""
+    body = horizon.body("2027-01")
+    (line,) = [line for line in body.splitlines() if "**End of life:**" in line]
+    texts = {
+        "scripts/horizon_check.py": " ".join(line.lower().split()),
+        "ENGINEERING.md": _section(
+            "ENGINEERING.md", "10. **Every six months", "## Quality bar"
+        ),
+        "CONTRIBUTING.md": _section(
+            "CONTRIBUTING.md", "## Horizon check", "\n## Compatibility rules"
+        ),
+    }
+    for source, text in texts.items():
+        assert "end of life within twelve months" in text, source
+        assert "need" in text, source
+        assert not re.search(r"within (six|6) months", text), source
+
+
 def test_the_deadlines_are_read_in_security_md():
     """SECURITY.md, "Deadlines", is the one place that gives them: the
     checklist and CONTRIBUTING.md point to it rather than copy the figures."""
@@ -137,14 +158,21 @@ def test_every_lookup_reads_this_repository():
     assert horizon.BY_HAND not in horizon.body("2027-07")
 
 
-def test_every_runtime_cap_is_listed_with_its_review_issue():
+def test_every_cap_is_listed_with_its_review_issue():
+    """The runtime caps, the dev and audit tools' (decided on #263) and the
+    bundle's Python: none is listed as "no review issue named"."""
     import tomllib
 
     runtime = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     listed = {cap.requirement: cap for cap in horizon.caps()}
     for requirement in runtime["project"]["dependencies"]:
-        assert listed[requirement].issue, requirement
+        assert requirement in listed, requirement
     assert "requires-python >=3.14,<3.15" in listed
+    for tool in ("ruff", "pip-audit", "zizmor"):
+        (cap,) = [c for c in listed.values() if c.requirement.startswith(f"{tool}>=")]
+        assert cap.issue == "263", cap
+    assert [cap for cap in listed.values() if not cap.issue] == []
+    assert "no review issue named" not in horizon.body("2027-01")
 
 
 @pytest.fixture

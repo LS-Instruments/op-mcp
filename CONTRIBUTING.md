@@ -713,9 +713,12 @@ the repository: enable it again in the Actions tab and run it by hand.
    ends, the source and the move (now, next release, later, no); for the
    other items, what changed since the last check, or "nothing".
 3. **Act on it.**
-   - A **need** (an end of life within six months, a capped major whose
+   - A **need** (an end of life within twelve months, a capped major whose
      support ends) becomes an issue in the earliest release milestone that
      semantic versioning allows ("Before you start", "Pick the release").
+     Twelve months, because the checks are six months apart: each end of
+     life is then a need at one check at least, with six months or more left
+     to act.
    - An **opportunity** becomes an issue: in a release milestone, or in the
      backlog.
    - Moving a cap, changing the framework, the protocol revisions served or

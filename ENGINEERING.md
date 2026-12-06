@@ -211,7 +211,9 @@ The server is **safe by construction**:
       SECURITY.md's deadlines.
 
     Each move it finds becomes an issue, and a decision to reopen gets a
-    record (9). How: [CONTRIBUTING.md](CONTRIBUTING.md#horizon-check).
+    record (9). An end of life within twelve months is a need: with a check
+    every six months, each is seen with six months or more left to act. How:
+    [CONTRIBUTING.md](CONTRIBUTING.md#horizon-check).
 
 ## Quality bar
 

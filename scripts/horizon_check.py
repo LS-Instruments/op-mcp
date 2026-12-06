@@ -212,7 +212,9 @@ def body(month: str, root: Path = ROOT) -> str:
         "",
         "- [ ] **End of life:** for each line in the table below, the date its "
         "support ends, with the source (the project's own release or support "
-        "page, or endoflife.date).",
+        "page, or endoflife.date). An end of life within twelve months is a "
+        "need: an issue in the earliest release milestone that semantic "
+        "versioning allows.",
         "- [ ] **Capped majors:** for each cap below, is the next major out or "
         "announced, when does the capped major's support end, and do its "
         "review issue and date still hold?",

@@ -685,6 +685,10 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   disagree: update the list in the same change. Behaviour the MCP SDK or
   FastMCP sets (the protocol revisions served) is not covered, but the
   release notes name its changes.
+- **So do the plugin and the skill:** renaming the plugin, its marketplace,
+  its MCP server, its settings or the skill (`openproject-project-management`,
+  which organisations' overlay skills name) is breaking; the skill's text is
+  not ([docs/versioning.md](docs/versioning.md#the-plugin-and-the-skill)).
 - **Failures are raised, not returned:** a tool that can't do what it was
   asked raises a `ToolError` from `openproject_mcp/tool_errors.py`, whose
   first line starts with a fixed category (`Not found:`, `Invalid input:`, ...),

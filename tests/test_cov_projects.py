@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
-from fastmcp.exceptions import ToolError, ValidationError
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.server import mcp
@@ -215,12 +215,14 @@ async def test_list_projects_no_children(tool_text):
     assert "No projects found" in result
 
 
-async def test_list_projects_parent_id_must_be_positive():
+async def test_list_projects_parent_id_must_be_positive(tool_text):
     tools = {t.name: t for t in await mcp.list_tools()}
     parent_id = tools["list_projects"].parameters["properties"]["parent_id"]
     assert {"type": "integer", "exclusiveMinimum": 0} in parent_id["anyOf"]
-    with pytest.raises(ValidationError):
-        await tools["list_projects"].run({"parent_id": 0})
+    fake = _Client()
+    with pytest.raises(ToolError, match=r"^Invalid input: parent_id: "):
+        await tool_text("list_projects", fake, parent_id=0)
+    assert fake.calls == []
 
 
 # --- get_project ---------------------------------------------------------------------

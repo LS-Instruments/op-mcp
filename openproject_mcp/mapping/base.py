@@ -3,7 +3,6 @@ of each way op-mcp pages a list (utils/paging.py)."""
 
 from collections.abc import Mapping, Sequence, Sized
 from typing import Any, Protocol
-from urllib.parse import urlsplit
 
 from openproject_mcp.api.types import Collection
 from openproject_mcp.results import Page, Ref
@@ -36,13 +35,13 @@ def principal_kind_of_href(href: str | None) -> str:
     ("/api/v3/groups/7" -> "group").
 
     Only that segment counts, so an instance served under a path such as
-    "/groups/op/" changes nothing. A query string, a fragment and a trailing
-    "/" are ignored. Anything else (no href, the undisclosed URN, an unknown
-    segment) is "user", as the member list showed before; OpenProject itself
-    never sends those for a principal link (it links even a missing principal
-    under /users/).
+    "/groups/op/" changes nothing. The href is read as ``id_of_href`` reads
+    it, ignoring only a trailing "/". Anything else (no href, the undisclosed
+    URN, an unknown segment) is "user", as the member list showed before;
+    OpenProject itself never sends those for a principal link (it links even
+    a missing principal under /users/).
     """
-    segments = urlsplit(href or "").path.rstrip("/").split("/")
+    segments = (href or "").rstrip("/").split("/")
     segment = segments[-2] if len(segments) > 1 else ""
     return _PRINCIPAL_KINDS.get(segment, "user")
 

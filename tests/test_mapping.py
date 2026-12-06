@@ -45,9 +45,8 @@ def test_id_of_href(href, expected):
         ("/api/v3/groups/7", "group"),
         ("/api/v3/placeholder_users/12", "placeholder_user"),
         # Forms OpenProject doesn't emit but a proxy or caller might: a
-        # trailing slash, a query or fragment, an absolute URL.
+        # trailing slash, an absolute URL.
         ("/api/v3/groups/7/", "group"),
-        ("/api/v3/placeholder_users/12?x=1#top", "placeholder_user"),
         ("https://op.example.com/api/v3/groups/7", "group"),
         # An instance served under a path: only the segment before the ID counts.
         ("/groups/op/api/v3/users/5", "user"),

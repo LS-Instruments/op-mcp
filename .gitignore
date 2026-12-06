@@ -212,3 +212,6 @@ __marimo__/
 # Claude Code: agent worktrees and personal settings (CLAUDE.md is tracked)
 .claude/worktrees/
 .claude/settings.local.json
+
+# The npm packages CI installs from .github/*/package-lock.json (npm ci)
+node_modules/

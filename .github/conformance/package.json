@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "The official MCP conformance suite that CI runs against op-mcp (ci.yml, job conformance; scripts/conformance.py). Pinned here, with its lockfile, so that a run doesn't change without a change here and Dependabot updates it (#276).",
+  "dependencies": {
+    "@modelcontextprotocol/conformance": "0.2.0-alpha.12"
+  }
+}

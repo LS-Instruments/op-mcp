@@ -42,7 +42,7 @@
     "_type": "User",
     "admin": true,
     "avatar": null,
-    "createdAt": "2026-12-05T21:08:10.760Z",
+    "createdAt": "2026-12-06T09:40:08.286Z",
     "firstName": "",
     "id": 1,
     "identityUrl": null,
@@ -51,7 +51,7 @@
     "login": "",
     "name": "System",
     "status": "active",
-    "updatedAt": "2026-12-05T21:08:10.760Z"
+    "updatedAt": "2026-12-06T09:40:08.286Z"
    },
    "customActions": [],
    "labels": [],
@@ -103,7 +103,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-c4ad7886"
+      "title": "contract-555a0cf2"
      },
      "status": {
       "href": null
@@ -129,7 +129,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-05T21:09:05.776Z",
+    "createdAt": "2026-12-06T09:41:10.609Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -137,15 +137,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-c4ad7886",
-    "name": "contract-c4ad7886",
+    "identifier": "contract-555a0cf2",
+    "name": "contract-555a0cf2",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-05T21:09:05.920Z"
+    "updatedAt": "2026-12-06T09:42:11.686Z"
    },
    "relations": {
     "_embedded": {
@@ -189,14 +189,14 @@
     },
     "_type": "Type",
     "color": "#1A67A3",
-    "createdAt": "2026-12-05T21:08:11.501Z",
+    "createdAt": "2026-12-06T09:40:09.169Z",
     "description": null,
     "id": 1,
     "isDefault": true,
     "isMilestone": false,
     "name": "Task",
     "position": 1,
-    "updatedAt": "2026-12-05T21:08:11.501Z"
+    "updatedAt": "2026-12-06T09:40:09.169Z"
    }
   },
   "_links": {
@@ -208,7 +208,7 @@
     "method": "post"
    },
    "addChild": {
-    "href": "/api/v3/workspaces/contract-c4ad7886/work_packages",
+    "href": "/api/v3/workspaces/contract-555a0cf2/work_packages",
     "method": "post",
     "title": "Add child of Contract fixture (edited)"
    },
@@ -343,7 +343,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-c4ad7886"
+    "title": "contract-555a0cf2"
    },
    "projectPhaseDefinition": {
     "href": null
@@ -404,7 +404,7 @@
    }
   },
   "_type": "WorkPackage",
-  "createdAt": "2026-12-05T21:09:06.279Z",
+  "createdAt": "2026-12-06T09:41:11.370Z",
   "derivedDueDate": null,
   "derivedEstimatedTime": null,
   "derivedPercentageDone": null,
@@ -431,7 +431,7 @@
   "startDate": null,
   "storyPoints": null,
   "subject": "Contract fixture (edited)",
-  "updatedAt": "2026-12-05T21:09:07.724Z"
+  "updatedAt": "2026-12-06T09:43:04.032Z"
  },
  "coreVersion": "18.0.1",
  "status": 200

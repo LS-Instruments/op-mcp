@@ -14,7 +14,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-c9a715c7"
+       "title": "contract-1b8c7e03"
       },
       "self": {
        "href": "/api/v3/news/3",
@@ -26,7 +26,7 @@
       }
      },
      "_type": "News",
-     "createdAt": "2026-12-06T00:51:27.769Z",
+     "createdAt": "2026-12-06T09:40:30.947Z",
      "description": {
       "format": "markdown",
       "html": "<p class=\"op-uc-p\">Contract <strong>body</strong></p>",
@@ -35,7 +35,7 @@
      "id": 3,
      "summary": "Contract summary",
      "title": "Contract fixture (edited)",
-     "updatedAt": "2026-12-06T00:51:27.869Z"
+     "updatedAt": "2026-12-06T09:40:31.021Z"
     }
    ]
   },

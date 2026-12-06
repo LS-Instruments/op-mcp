@@ -1,0 +1,73 @@
+{
+ "body": {
+  "_links": {
+   "ancestors": [
+    {
+     "href": "urn:openproject-org:api:v3:undisclosed",
+     "title": "Undisclosed - The ancestor is invisible because of lacking permissions."
+    }
+   ],
+   "categories": {
+    "href": "/api/v3/projects/7/categories"
+   },
+   "createWorkPackage": {
+    "href": "/api/v3/projects/7/work_packages/form",
+    "method": "post"
+   },
+   "createWorkPackageImmediately": {
+    "href": "/api/v3/projects/7/work_packages",
+    "method": "post"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%227%22%5D%7D%7D%5D"
+   },
+   "parent": {
+    "href": "urn:openproject-org:api:v3:undisclosed",
+    "title": "Undisclosed - The selected parent is invisible because of lacking permissions."
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%227%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/projects/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/7",
+    "title": "contract-visible-bd184876"
+   },
+   "status": {
+    "href": null
+   },
+   "storages": [],
+   "types": {
+    "href": "/api/v3/projects/7/types"
+   },
+   "versions": {
+    "href": "/api/v3/projects/7/versions"
+   },
+   "workPackages": {
+    "href": "/api/v3/projects/7/work_packages"
+   }
+  },
+  "_type": "Project",
+  "active": true,
+  "createdAt": "2026-12-06T09:40:52.126Z",
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "id": 7,
+  "identifier": "contract-visible-bd184876",
+  "name": "contract-visible-bd184876",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "updatedAt": "2026-12-06T09:40:52.139Z"
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

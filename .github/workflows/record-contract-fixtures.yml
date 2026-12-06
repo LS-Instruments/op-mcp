@@ -43,7 +43,10 @@ jobs:
       - name: Record
         run: uv run python -u tests/contract/record_fixtures.py "openproject/openproject:${{ matrix.openproject }}"
 
+      # Also when the recorder fails: it records every area it can before it
+      # fails (tests/contract/record_fixtures.py, Areas).
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always()
         with:
           name: contract-fixtures-${{ matrix.openproject }}
           path: tests/contract/fixtures/

@@ -106,9 +106,9 @@ empty result). A read is a GET, or a read of one of OpenProject's forms,
 which goes over POST (#424). From 2.0.0 too, a create whose success answer
 holds no created item (no body, or no ID) is "Internal error", whose message
 says the item may have been created and how to check before retrying (#424;
-1.x reported it as created, with no ID). Until 2.0.0 some of those faults read "Invalid input"
-(op-mcp reported every Python `ValueError` that way); 2.0.0 reports them as
-"Internal error", a documented breaking change (#275).
+1.x reported it as created, with no ID). Until 2.0.0 some of those faults
+read "Invalid input" (op-mcp reported every Python `ValueError` that way);
+2.0.0 reports them as "Internal error", a documented breaking change (#275).
 
 *Output schemas* ([ADR 0002](adr/0002-output-contract.md), D2): from 2.0.0
 on, a tool's output schema is part of the contract. Until then the schemas on

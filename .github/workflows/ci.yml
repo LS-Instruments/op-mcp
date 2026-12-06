@@ -19,7 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # The whole history and the tags, for the output-schema check below.
+      # The whole history and the tags, for the output-schema and plugin
+      # checks below.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           fetch-depth: 0
@@ -54,6 +55,15 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: uv run python scripts/schema_compat.py --base "$BASE_SHA"
+
+      # Blocking: plugins/op-mcp/constraints.txt pins the dependencies in the
+      # uv.lock of the version it names (#284; ADR 0001, decision 7): the
+      # tag's for a released version, so main keeps the released set while
+      # uv.lock moves on; this tree's on the release pull request, which
+      # fails here until they are pinned (CONTRIBUTING.md, "Releasing").
+      # Pull requests and pushes alike.
+      - name: The plugin's dependencies are its release's uv.lock
+        run: uv run python scripts/plugin_constraints.py --check
 
   # One supported Python (#207): the one in .python-version, which uv reads.
   test:

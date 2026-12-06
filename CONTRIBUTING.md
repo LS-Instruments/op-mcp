@@ -485,10 +485,9 @@ op-mcp supports **one Python version**, today 3.14, named in
   workflow installs the newest release from PyPI (and, on pull requests that
   change the dependencies, the pull request's wheel, even when the install
   from PyPI fails) on fresh Windows, macOS and Linux runners, as the README
-  tells users to. Its *uv-default* jobs
-  install without `--python`, on the Python uv picks by itself; they are
-  informational: when that install fails, the job still passes and shows a
-  warning.
+  tells users to. Its *uv-default* jobs install without `--python`, on the
+  Python uv picks by itself; they are informational: when that install fails,
+  the job still passes and shows a warning.
 - **Newest dependencies:** CI's unit tests use `uv.lock`, but a fresh
   `uvx op-mcp` resolves the newest versions `pyproject.toml` allows. The
   *Newest dependencies* workflow runs the unit tests on those too, nightly and

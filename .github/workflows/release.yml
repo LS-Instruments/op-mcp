@@ -30,7 +30,10 @@ name: Release
 # scripts/build_bundle.py, .github/mcpb/ or pins fails again on every re-run,
 # and leaves the version on PyPI and GHCR with its GitHub release a draft;
 # fix it on main, which makes the next version. Re-running fixes only a
-# temporary cause, such as PyPI not yet listing the new file.
+# temporary cause, such as PyPI not yet listing the new file. That is decided
+# (#203, https://github.com/LS-Instruments/op-mcp/issues/203#issuecomment-7462552971):
+# the draft stays, a patch version follows with a fixed bundle, and no path
+# publishes a release without its bundle.
 #
 # Publishing runs in this workflow because the tag and release release-please
 # creates with GITHUB_TOKEN cannot trigger another workflow.

@@ -863,7 +863,10 @@ on their own.
    `.github/mcpb/`, the pins) fails again on every re-run, because a run on
    a tag uses the tag's copy: fix it on `main` and release the next patch
    version. This version stays on PyPI and GHCR, its GitHub release stays a
-   draft, and the `release` branch doesn't move to it. The release pull
+   draft, and the `release` branch doesn't move to it. The maintainers
+   decided this on #203
+   ([comment](https://github.com/LS-Instruments/op-mcp/issues/203#issuecomment-7462552971)):
+   there is no way to publish a release without its extension. The release pull
    request's dry run builds the extension from the run's own wheel, so it
    shows a broken one first; it doesn't lock op-mcp from PyPI, as the
    release does. Merge it only after its release

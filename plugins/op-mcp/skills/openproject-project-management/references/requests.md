@@ -91,8 +91,8 @@ in SKILL.md: propose a change set first, verify after.
 - "Summarise `<project>`: how many work packages are open, in progress, closed
   and overdue."
   One `list_work_packages(project_id, status_ids, page_size=1)` call per
-  status, plus one with `overdue_only`. The pagination footer gives the total; no footer
-  means 0 or 1.
+  status, plus one with `overdue_only`. Each result gives the total number
+  of matching work packages, not only the one it lists.
 - "The 5 highest-priority open work packages in `<project>`."
   `list_work_packages(project_id, sort_by="-priority", page_size=5)`.
 - "Everything assigned to me in every project, due in the next 3 days,

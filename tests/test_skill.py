@@ -152,11 +152,18 @@ RECIPES = ROOT / "tests" / "test_integration_skill_recipes.py"
 PM_SKILL = PLUGINS / "op-mcp" / "skills" / "openproject-project-management"
 
 
-def _skill_sections() -> dict[str, list[str]]:
-    """Heading -> the text under it, to the next heading of the same or a
-    higher level, from the skill's SKILL.md and references (fenced code
-    blocks are not headings). A heading found twice has two texts."""
-    sections: dict[str, list[str]] = {}
+# A recipe names a section by a "## " heading: a document's title (#) holds the
+# whole file, and a deeper one belongs to a section it would hide.
+SECTION_LEVEL = 2
+# Implied tools: tool -> (the sections that ask for the step, where).
+Implied = dict[str, tuple[tuple[str, ...], str]]
+
+
+def _skill_sections() -> dict[str, list[tuple[int, str]]]:
+    """Heading -> its level and the text under it, to the next heading of the
+    same or a higher level, from the skill's SKILL.md and references (fenced
+    code blocks are not headings). A heading found twice has two texts."""
+    sections: dict[str, list[tuple[int, str]]] = {}
     for path in sorted(PM_SKILL.rglob("*.md")):
         headings: list[tuple[int, int, str]] = []
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -170,7 +177,9 @@ def _skill_sections() -> dict[str, list[str]]:
             end = next(
                 (n for n, lvl, _ in headings[index + 1 :] if lvl <= level), len(lines)
             )
-            sections.setdefault(title, []).append("\n".join(lines[start + 1 : end]))
+            sections.setdefault(title, []).append(
+                (level, "\n".join(lines[start + 1 : end]))
+            )
     return sections
 
 
@@ -181,12 +190,16 @@ class _Recipe:
     tools: set[str]
     docstring: str
 
+    @property
+    def headings(self) -> set[str]:
+        return {reference.partition(" > ")[0] for reference in self.sections}
 
-def _recipes() -> tuple[list[_Recipe], dict[str, str]]:
+
+def _recipes() -> tuple[list[_Recipe], Implied]:
     """The module-level functions of the recipe tests that name skill sections
     or call ``agent``, and the module's IMPLIED_TOOLS."""
     tree = ast.parse(RECIPES.read_text(encoding="utf-8"))
-    implied: dict[str, str] = {}
+    implied: Implied = {}
     recipes = []
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
@@ -219,16 +232,38 @@ def _recipes() -> tuple[list[_Recipe], dict[str, str]]:
     return recipes, implied
 
 
-def _section_text(reference: str, sections: dict[str, list[str]]) -> str:
-    """The text of "Heading" or "Heading > Item" (a bold item in it)."""
-    heading, _, item = reference.partition(" > ")
-    texts = sections.get(heading, [])
-    assert len(texts) == 1, (
-        f"{reference!r}: {len(texts)} skill sections called {heading!r}"
+def _item_text(reference: str, item: str, text: str) -> str:
+    """The bullet ("- **Item**: ...", with its indented lines) or the
+    paragraph ("**Item** ...") that a bold item heads."""
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        bullet = line.startswith(f"- **{item}**")
+        if bullet or line.startswith(f"**{item}**"):
+            block = [line]
+            for following in lines[index + 1 :]:
+                if not following.strip() or (bullet and not following.startswith(" ")):
+                    break
+                block.append(following)
+            return "\n".join(block)
+    raise AssertionError(
+        f"{reference!r}: no bullet or paragraph starts with **{item}**"
     )
-    if item:
-        assert f"**{item}**" in texts[0], f"{reference!r}: no **{item}** in {heading!r}"
-    return texts[0]
+
+
+def _section_text(reference: str, sections: dict[str, list[tuple[int, str]]]) -> str:
+    """The text of "Heading", or of "Heading > Item": the bullet or
+    paragraph a bold item heads in it."""
+    heading, _, item = reference.partition(" > ")
+    found = sections.get(heading, [])
+    assert len(found) == 1, (
+        f"{reference!r}: {len(found)} skill sections called {heading!r}"
+    )
+    level, text = found[0]
+    assert level == SECTION_LEVEL, (
+        f"{reference!r}: {heading!r} is a level-{level} heading, not a section "
+        f"({'#' * SECTION_LEVEL} {heading})"
+    )
+    return _item_text(reference, item, text) if item else text
 
 
 def _names(tool: str, text: str) -> bool:
@@ -249,41 +284,42 @@ def test_each_recipe_names_existing_skill_sections():
             _section_text(reference, sections)
         if recipe.name.startswith("test_"):
             docstring = " ".join(recipe.docstring.split())
-            for reference in recipe.sections:
-                heading = reference.partition(" > ")[0]
+            for heading in recipe.headings:
                 assert f'"{heading}"' in docstring, (
                     f"{recipe.name}'s docstring doesn't name the section \"{heading}\""
                 )
 
 
 def test_each_recipe_calls_only_tools_its_sections_name():
-    """A tool a recipe calls is named in one of its sections, or listed in
-    IMPLIED_TOOLS: a step the skill asks for without naming the tool."""
+    """A tool a recipe calls is named in one of its sections (for "Heading >
+    Item", in that item), or listed in IMPLIED_TOOLS for one of its
+    sections: a step the skill asks for without naming the tool."""
     sections = _skill_sections()
     recipes, implied = _recipes()
     for recipe in recipes:
         text = "\n".join(_section_text(ref, sections) for ref in recipe.sections)
         for tool in sorted(recipe.tools):
-            assert _names(tool, text) or tool in implied, (
+            asked = set(implied.get(tool, ((), ""))[0])
+            assert _names(tool, text) or asked & recipe.headings, (
                 f"{recipe.name} calls {tool}, which its sections "
                 f"{list(recipe.sections)} don't name"
             )
 
 
 def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
-    """Each IMPLIED_TOOLS entry is a real tool, called by a recipe whose
-    sections don't name it: once the skill names it, the entry goes."""
+    """Each IMPLIED_TOOLS entry is a real tool, its sections exist and don't
+    name it, and a recipe that lists one of them calls it: once the skill
+    names the tool, or no recipe needs the entry, it goes."""
     sections = _skill_sections()
     recipes, implied = _recipes()
-    for tool in implied:
+    for tool, (asked, where) in implied.items():
         assert tool in registered.params, tool
-        users = [r for r in recipes if tool in r.tools]
-        assert users, f"no recipe calls {tool}: remove it from IMPLIED_TOOLS"
-        assert any(
-            not _names(
-                tool, "\n".join(_section_text(ref, sections) for ref in r.sections)
+        assert asked and where, tool
+        for heading in asked:
+            assert not _names(tool, _section_text(heading, sections)), (
+                f"the skill's {heading!r} names {tool}: remove it from IMPLIED_TOOLS"
             )
-            for r in users
-        ), (
-            f"the skill names {tool} wherever a recipe calls it: remove it from IMPLIED_TOOLS"
+        assert any(tool in r.tools and set(asked) & r.headings for r in recipes), (
+            f"no recipe that names {list(asked)} calls {tool}: "
+            "remove it from IMPLIED_TOOLS"
         )

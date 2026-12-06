@@ -10,9 +10,11 @@ what the skill says ends with the right state in OpenProject.
 
 Each step goes through ``agent``: the tools over MCP, as the skill names them,
 with the parameters it gives, in its order. Setup that stands for the user
-(logging time) and the final checks use the API directly: the assertions read
-the state back from OpenProject (hierarchy, relation direction, dates,
-scheduling mode, what a delete removed or kept), not from the tools' answers.
+(logging time, closing work, deleting part of a loaded plan) goes through
+``op_tool``, outside the recipe's log, and the checks use the API directly:
+the assertions read the state back from OpenProject (hierarchy, relation
+direction, dates, scheduling mode, what a delete removed or kept), not only
+from the tools' answers.
 
 Each recipe is decorated with ``skill_section``: the headings of the skill
 sections it implements, also named in its docstring. tests/test_skill.py
@@ -26,7 +28,11 @@ skill's project recipes, so it needs the disposable container
 tests/contract/fixtures/{15,16,17,18}/ and OpenProject's source at those
 tags: WorkPackages::UpdateAncestorsService#switch_to_automatic_mode,
 Relations::Concerns::Rescheduling, WorkPackages::SetScheduleService); CI runs
-them on each.
+them on each. One step of the skill, taken on every version, is needed on 15
+only: OpenProject before 16.0.0 can't delete a work package whose descendants
+follow one another (WorkPackages::DeleteService saves a successor it has just
+deleted: OpenProject bug 63831, fixed in 16.0.0), so the delete recipe
+deletes those relations first.
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_skill_recipes.py -m integration -v
 """
@@ -38,7 +44,7 @@ import re
 import secrets
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, TypeVar
 from urllib.parse import quote
 
@@ -65,19 +71,30 @@ def skill_section(*sections: str) -> Callable[[F], F]:
 
 
 # Tools a recipe calls where its skill sections ask for the step without
-# naming the tool: tool -> where. tests/test_skill.py checks that each is
-# still unnamed in some section that uses it, so an entry goes once the skill
-# names the tool.
+# naming the tool: tool -> (the sections that ask for it, where). A recipe may
+# call such a tool only when it names one of those sections. tests/test_skill.py
+# checks that each section exists and still doesn't name the tool, so an entry
+# goes once the skill names the tool.
 IMPLIED_TOOLS = {
-    "create_project": 'SKILL.md, "Create a project", step 3: "create it"',
-    "create_work_package": (
-        'SKILL.md, "Load a plan", step 4: create the phases, tasks and milestones'
+    "create_project": (
+        ("Create a project",),
+        'SKILL.md, "Create a project", step 3: "create it"',
     ),
-    "delete_work_package": 'SKILL.md, "Delete": "A work package"',
-    "delete_project": 'SKILL.md, "Delete": "A project"',
+    "create_work_package": (
+        ("Load a plan",),
+        'SKILL.md, "Load a plan", step 4: create the phases, tasks and milestones',
+    ),
+    "delete_work_package": (("Delete",), 'SKILL.md, "Delete": "A work package"'),
+    "delete_project": (("Delete",), 'SKILL.md, "Delete": "A project"'),
     "delete_work_package_relation": (
+        ("Change work",),
         'SKILL.md, "Change work": change a relation\'s type or direction by '
-        '"delete it and create a new one"; "Delete": "A relation"'
+        '"delete it and create a new one"',
+    ),
+    "get_work_package": (
+        ("Delete",),
+        'SKILL.md, "Delete": "A work package": the description edits of '
+        "surviving items that mention those dependencies",
     ),
 }
 
@@ -238,13 +255,22 @@ def new_id(answer: str) -> int:
     return int(match.group(1))
 
 
-def rescheduled(answer: str) -> set[int]:
-    """The work packages a write answer says OpenProject rescheduled."""
+def schedule_changes(answer: str) -> dict[int, str]:
+    """ID -> line of each work package a write answer says OpenProject
+    rescheduled ("#12 MS1 Launch: date ... → ..., scheduling ... → ...")."""
     marker = "🔁 OpenProject also changed the schedule of"
     if marker not in answer:
-        return set()
+        return {}
     section = answer.split(marker, 1)[1]
-    return {int(m.group(1)) for m in re.finditer(r"^  - #(\d+) ", section, re.M)}
+    return {
+        int(m.group(1)): m.group(0)
+        for m in re.finditer(r"^  - #(\d+) .*$", section, re.M)
+    }
+
+
+def rescheduled(answer: str) -> set[int]:
+    """The work packages a write answer says OpenProject rescheduled."""
+    return set(schedule_changes(answer))
 
 
 # --- reading the state back from OpenProject (the checks) ---------------------
@@ -428,11 +454,17 @@ class Loaded:
     answers: dict[str, str]  # code (or "MS1 follows B3") -> the write's answer
 
 
-async def assert_plan_state(project: Project, ids: dict[str, int]) -> None:
-    """What OpenProject holds is exactly the plan's expected result."""
+async def assert_plan_state(
+    project: Project,
+    ids: dict[str, int],
+    expected_state: dict[str, tuple[str | None, str | None, str | None, bool]]
+    | None = None,
+) -> None:
+    """What OpenProject holds is exactly the plan's expected result (or the
+    one given)."""
     code_of = {wp_id: code for code, wp_id in ids.items()}
     assert await stored_ids(project.id) == set(ids.values())
-    for code, expected in EXPECTED.items():
+    for code, expected in (expected_state or EXPECTED).items():
         state = await stored(ids[code])
         parent = code_of.get(state.parent) if state.parent else None
         assert (parent, state.start, state.due, state.manual) == expected, code
@@ -554,24 +586,49 @@ async def find_existing(
     return ids, follows, details
 
 
-@skill_section("Load a plan", "Re-run without duplicates")
-async def load_plan(agent: Agent, project: Project) -> Loaded:
+@skill_section(
+    "Load a plan",
+    "Re-run without duplicates",
+    "Mistakes to avoid",
+    "Change work > Add a task to a phase that has dates",
+)
+async def load_plan(
+    agent: Agent,
+    project: Project,
+    after_relations: Callable[[dict[str, int]], Awaitable[None]] | None = None,
+) -> Loaded:
     """ "Load a plan": check for existing work, then apply the missing rows in
     the skill's order: phases without dates; per phase the children without
     dates, then the dated ones; milestones; the follows relations, later work
-    package first; the pins last."""
+    package first; the pins last.
+
+    A fixed date is pinned when it doesn't hold, and also when its item gets a
+    new predecessor ("Mistakes to avoid": a new predecessor can move it). A
+    child without dates created in a phase that already has dates takes them:
+    its row says so ("Change work", "Add a task to a phase that has dates").
+    ``after_relations`` is called with the IDs between the relations and the
+    pins, for a test to read the state there."""
     ids, follows, details = await find_existing(agent, project)
+    new_follows = sorted(FOLLOWS - follows)
+    gains_predecessor = {later for later, _ in new_follows}
     change_set = [Row("exists", code, f"#{wp_id}") for code, wp_id in ids.items()]
-    change_set += [Row("create", item.code) for item in PLAN if item.code not in ids]
+    for item in PLAN:
+        if item.code in ids:
+            continue
+        phase = details.get(item.parent) if item.parent else None
+        if item.start is None and phase is not None and phase.start is not None:
+            note = f"takes phase {item.parent}'s dates {phase.start}..{phase.due}"
+            change_set.append(Row("create", item.code, note))
+        else:
+            change_set.append(Row("create", item.code))
     change_set += [
-        Row("relate", later, f"follows {earlier}")
-        for later, earlier in sorted(FOLLOWS - follows)
+        Row("relate", later, f"follows {earlier}") for later, earlier in new_follows
     ]
     for item in PLAN:
         shown = details.get(item.code)
         dates = None if shown is None else (shown.start, shown.due)
         held = shown is not None and shown.manual and dates == (item.start, item.due)
-        if item.fixed and not held:
+        if item.fixed and (not held or item.code in gains_predecessor):
             change_set.append(
                 Row("pin", item.code, f"{item.start} (manual scheduling)")
             )
@@ -616,6 +673,8 @@ async def load_plan(agent: Agent, project: Project) -> Loaded:
                 to_id=ids[earlier],
                 type="follows",
             )
+    if after_relations is not None:
+        await after_relations(ids)
     for row in change_set:
         if row.action == "pin":
             item = BY_CODE[row.code]
@@ -669,11 +728,18 @@ async def test_load_a_plan(agent, project):
     writing": docs/skill-acceptance.md's plan loaded in the prescribed order
     ends with the expected hierarchy, relations, dates and scheduling modes.
 
-    The intermediate state shows why the order matters: B1, created before
-    B2 and B3, stays without dates; MS1, created with its date, is switched
-    to automatic and moved by its new predecessor, and the pin made after the
-    relations holds."""
-    loaded = await load_plan(agent, project)
+    The intermediate state, read from OpenProject between the relations and
+    the pins, shows why the order matters: B1, created before B2 and B3,
+    stays without dates; MS1, created with its date, is switched to automatic
+    and moved by its new predecessor, and the pin made after the relations
+    holds."""
+    before_pins: dict[str, State] = {}
+
+    async def read_before_pins(ids: dict[str, int]) -> None:
+        for code in ("MS1", "B", "B1"):
+            before_pins[code] = await stored(ids[code])
+
+    loaded = await load_plan(agent, project, after_relations=read_before_pins)
     ids = loaded.ids
 
     # A new project: the change set creates everything.
@@ -684,7 +750,8 @@ async def test_load_a_plan(agent, project):
     assert [r.code for r in loaded.change_set if r.action == "pin"] == ["MS1"]
 
     # The order of the writes: phases, children (dateless first), milestones,
-    # relations, pins.
+    # relations, pins. A guard on load_plan, which carries the skill's order
+    # into every recipe that loads the plan.
     order = []
     for tool, arguments in agent.writes():
         if tool == "create_work_package":
@@ -703,14 +770,39 @@ async def test_load_a_plan(agent, project):
         if tool == "create_work_package_relation":
             assert arguments["type"] == "follows", arguments
 
-    # The phase took its first dated child's dates (B1, dateless, took the
-    # phase's none: checked with the final state below).
+    # Before the pins: the phase took its dated children's dates; B1,
+    # dateless, took the phase's none; the relation switched the dated,
+    # manually scheduled MS1 to automatic and moved it to the working day
+    # after B3 (OpenProject 15+): the reason to pin last.
+    assert before_pins == {
+        "B": State(None, "2027-03-09", "2027-03-18", False),
+        "B1": State(ids["B"], None, None, True),
+        "MS1": State(None, "2027-03-19", "2027-03-19", False),
+    }, before_pins
+    # The answers report the same side effects.
     assert ids["B"] in rescheduled(loaded.answers["B2"]), loaded.answers["B2"]
-    # The relation switched the dated, manually scheduled MS1 to automatic and
-    # moved it to the day after B3 (OpenProject 15+): the reason to pin last.
-    assert ids["MS1"] in rescheduled(loaded.answers["MS1 follows B3"])
-    assert "2027-03-19" in loaded.answers["MS1 follows B3"]
+    ms1_line = schedule_changes(loaded.answers["MS1 follows B3"]).get(ids["MS1"], "")
+    assert "→ 2027-03-19" in ms1_line, loaded.answers["MS1 follows B3"]
+    assert "scheduling manual → automatic" in ms1_line, ms1_line
+    # The pin holds.
     assert (await stored(ids["MS1"])) == State(None, "2027-03-26", "2027-03-26", True)
+
+    # "Report after writing": a result for each change-set row, and the side
+    # effects OpenProject reported in the write answers.
+    for row in loaded.change_set:
+        if row.action == "create":
+            assert new_id(loaded.answers[row.code]) == ids[row.code], row
+        elif row.action == "relate":
+            answer = loaded.answers[f"{row.code} {row.detail}"]
+            assert new_id(answer), answer
+        else:
+            assert row.action == "pin", row
+            answer = loaded.answers[f"pin {row.code}"]
+            assert f"#{ids[row.code]}" in answer, answer
+    side_effects = set()
+    for answer in loaded.answers.values():
+        side_effects |= rescheduled(answer)
+    assert {ids["A"], ids["B"], ids["MS1"]} <= side_effects, side_effects
 
     await verify(agent, project, ids)
     await assert_plan_state(project, ids)
@@ -759,6 +851,81 @@ async def test_rerun_finds_everything_closed_work_included(agent, project):
     assert {r.action for r in after_close.change_set} == {"exists"}
     await assert_plan_state(project, ids)
     assert (await stored_raw(ids["A1"]))["_links"]["status"]["title"] == CLOSED
+
+
+@skill_section(
+    "Re-run without duplicates",
+    "Two hard rules > A call that fails inside an approved batch.",
+    "Load a plan",
+    "Mistakes to avoid",
+    "Change work > Add a task to a phase that has dates",
+    "Verify (reads)",
+)
+async def test_rerun_completes_a_partial_load(agent, project, op_tool):
+    """SKILL.md, "Re-run without duplicates" on a plan loaded in part, as
+    "Two hard rules" leaves it when a call fails inside an approved batch ("a
+    re-run then matches what exists"): B1 and the relation MS1 follows B3 are
+    missing. The change set holds only them and the pin MS1 needs again,
+    although its date still holds: the new relation is its first predecessor,
+    which switches it to automatic and moves it ("Mistakes to avoid": re-check
+    pinned dates after every relation change; "Load a plan": pins after the
+    relations). The writes are exactly those rows, the pin last, and
+    "Verify (reads)" finds the plan.
+
+    B1, created without dates in phase B, which has dates by now, takes them;
+    its row says so ("Change work", "Add a task to a phase that has
+    dates")."""
+    ids = (await load_plan(agent, project)).ids
+    # The user's side: what a batch that stopped early leaves out.
+    (ms1_after_b3,) = [
+        r
+        for r in relations(
+            await op_tool("list_work_package_relations", work_package_id=ids["MS1"])
+        )
+        if (r.type, r.from_id, r.to_id) == ("follows", ids["MS1"], ids["B3"])
+    ]
+    await op_tool("delete_work_package_relation", relation_id=ms1_after_b3.id)
+    await op_tool("delete_work_package", work_package_id=ids["B1"])
+    # MS1 looks pinned: manual, on its date.
+    assert await stored(ids["MS1"]) == State(None, "2027-03-26", "2027-03-26", True)
+
+    before_pins: dict[str, State] = {}
+
+    async def read_before_pins(new_ids: dict[str, int]) -> None:
+        before_pins["MS1"] = await stored(new_ids["MS1"])
+
+    since = len(agent.calls)
+    again = await load_plan(agent, project, after_relations=read_before_pins)
+    assert {r.code for r in again.change_set if r.action == "exists"} == (
+        set(BY_CODE) - {"B1"}
+    )
+    assert [
+        (r.action, r.code, r.detail) for r in again.change_set if r.action != "exists"
+    ] == [
+        ("create", "B1", "takes phase B's dates 2027-03-09..2027-03-18"),
+        ("relate", "MS1", "follows B3"),
+        ("pin", "MS1", "2027-03-26 (manual scheduling)"),
+    ], again.change_set
+    writes = agent.writes(since)
+    assert [tool for tool, _ in writes] == [
+        "create_work_package",
+        "create_work_package_relation",
+        "update_work_package",
+    ], writes
+    assert writes[0][1]["subject"] == BY_CODE["B1"].subject, writes
+    assert (writes[1][1]["from_id"], writes[1][1]["to_id"]) == (
+        ids["MS1"],
+        ids["B3"],
+    ), writes
+    assert writes[2][1]["work_package_id"] == ids["MS1"], writes
+    # Without the pin, MS1 would have stayed here.
+    assert before_pins == {"MS1": State(None, "2027-03-19", "2027-03-19", False)}
+
+    ids = again.ids
+    await verify(agent, project, ids)
+    await assert_plan_state(
+        project, ids, EXPECTED | {"B1": ("B", "2027-03-09", "2027-03-18", True)}
+    )
 
 
 @skill_section(
@@ -1269,26 +1436,30 @@ async def test_delete_a_subtree_then_the_project(
     agent, project, openproject_instance, op_tool
 ):
     """SKILL.md, "Delete": before deleting phase B, walk its tree, list the
-    relations and the logged time of everything that goes; delete it with the
-    description edit of MS1, which named B3; then delete the project after
-    listing its work packages (closed ones included), subprojects and logged
-    time, and check it is gone with active_only=false, checking again while
-    OpenProject finishes in the background. The description edit is an
-    update as in "Change work"."""
+    relations and the logged time of everything that goes, and read the
+    surviving descriptions for the dependencies that go; delete B3's relation
+    to B2, both inside B, then B, with the description edit of MS1, which
+    named B3; then delete the project after listing its work packages (closed
+    ones included), subprojects and logged time, and check it is gone with
+    active_only=false, checking again while OpenProject finishes in the
+    background. The description edit empties the field as in "Change work"."""
     ids = (await load_plan(agent, project)).ids
     code_of = {wp_id: code for code, wp_id in ids.items()}
-    entry = None
+    # The user logged time on B2: not part of the recipe.
     activity = await _activity(ids["B2"])
-    if activity is not None:  # the user logged time on B2: not the recipe's
-        entry = new_id(
-            await op_tool(
-                "create_time_entry",
-                work_package_id=ids["B2"],
-                hours=1.5,
-                spent_on="2027-03-10",
-                activity_id=activity,
-            )
+    assert activity is not None, (
+        "OpenProject offers no time-entry activity on B2, so the logged time "
+        'that "Delete", "A work package" names goes unchecked'
+    )
+    entry = new_id(
+        await op_tool(
+            "create_time_entry",
+            work_package_id=ids["B2"],
+            hours=1.5,
+            spent_on="2027-03-10",
+            activity_id=activity,
         )
+    )
 
     # What goes with B: its tree, the relations of each, the logged time.
     since = len(agent.calls)
@@ -1303,53 +1474,82 @@ async def test_delete_a_subtree_then_the_project(
             )
         )
         queue += [c.id for c in children]
-    going_relations: set[tuple[str, str, str]] = set()
+    going_relations: dict[int, Related] = {}
     logged = []
     for wp_id in subtree:
         for rel in relations(
             await agent("list_work_package_relations", work_package_id=wp_id)
         ):
-            going_relations.add((rel.type, code_of[rel.from_id], code_of[rel.to_id]))
+            going_relations[rel.id] = rel
         text = await agent("list_time_entries", work_package_id=wp_id)
         logged += [
             int(m) for m in re.findall(r"^\*\*Time Entry #(\d+)\*\*", text, re.M)
         ]
-    assert agent.writes(since) == []
-    assert {code_of[w] for w in subtree} == {"B", "B1", "B2", "B3"}
-    assert going_relations == {
+    going = {code_of[w] for w in subtree}
+    assert going == {"B", "B1", "B2", "B3"}
+    assert {
+        (r.type, code_of[r.from_id], code_of[r.to_id]) for r in going_relations.values()
+    } == {
         ("follows", "B2", "A2"),
         ("follows", "B3", "B2"),
         ("follows", "MS1", "B3"),
     }
-    assert logged == ([entry] if entry else [])
+    assert logged == [entry]
     # Surviving descriptions that name what goes: MS1's ("After: B3.").
-    survivors = [c for c in ids if c not in {code_of[w] for w in subtree}]
-    to_edit = [
-        c
-        for c in survivors
-        if re.search(
-            r"\bB\d?\b",
-            (await stored_raw(ids[c])).get("description", {}).get("raw", ""),
-        )
-    ]
+    survivors = [c for c in ids if c not in going]
+    to_edit = []
+    for code in survivors:
+        shown = detail(await agent("get_work_package", work_package_id=ids[code]))
+        if re.search(r"\bB\d?\b", shown.description):
+            to_edit.append(code)
     assert to_edit == ["MS1"]
+    # A follows relation inside the subtree goes first: OpenProject before 16
+    # fails the delete otherwise (the module docstring).
+    inside = [
+        r
+        for r in going_relations.values()
+        if r.type == "follows" and {r.from_id, r.to_id} <= set(subtree)
+    ]
+    assert [(code_of[r.from_id], code_of[r.to_id]) for r in inside] == [("B3", "B2")]
+    assert agent.writes(since) == []
 
+    for rel in inside:
+        await agent("delete_work_package_relation", relation_id=rel.id)
     answer = await agent("delete_work_package", work_package_id=ids["B"])
-    await agent("update_work_package", work_package_id=ids["MS1"], description="")
+    for code in to_edit:
+        item = BY_CODE[code]
+        rest = replace(item, after=tuple(e for e in item.after if e not in going))
+        if rest.description():
+            await agent(
+                "update_work_package",
+                work_package_id=ids[code],
+                description=rest.description(),
+            )
+        else:
+            await agent(
+                "update_work_package", work_package_id=ids[code], clear=["description"]
+            )
+    assert agent.writes(since) == [
+        ("delete_work_package_relation", {"relation_id": inside[0].id}),
+        ("delete_work_package", {"work_package_id": ids["B"]}),
+        (
+            "update_work_package",
+            {"work_package_id": ids["MS1"], "clear": ["description"]},
+        ),
+    ]
     assert "Deleted with it:\n" in answer, answer
     for code in ("B1", "B2", "B3"):
         assert f"#{ids[code]} {BY_CODE[code].subject}" in answer, answer
     assert f"#{ids['MS1']} {BY_CODE['MS1'].subject} lost a predecessor" in answer, (
         answer
     )
-    if entry:
-        assert "logged time: 1 time entry, 1.5 h in total" in answer, answer
+    assert "logged time: 1 time entry, 1.5 h in total" in answer, answer
 
     # What OpenProject holds now.
     for code in ("B", "B1", "B2", "B3"):
         assert await gone(f"/work_packages/{ids[code]}"), code
-    if entry:
-        assert await gone(f"/time_entries/{entry}")
+    assert await gone(f"/time_entries/{entry}")
+    assert await gone(f"/relations/{inside[0].id}")
     kept = {ids[c] for c in ("A", "A1", "A2", "MS1")}
     assert await stored_ids(project.id) == kept
     assert await stored_relations(kept) == {("follows", ids["A2"], ids["A1"])}

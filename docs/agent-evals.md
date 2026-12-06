@@ -163,9 +163,14 @@ graders in the HTML report before reading anything into a delta.
 
 ## Cost
 
-Measured on the smoke run (see "Measured" below), per agent run:
-
-<!-- measured-cost -->
+Not measured on this suite yet: the first smoke run and the baseline go
+here, from the runner's summary (tokens and cost per run, per case and arm).
+For sizing, the headless end-to-end runs of 1.0.1 used the equivalent of
+about $0.50 to $1.50 each. A full run is 8 cases, 3 runs and 3 arms (with
+the skill, server only, no plugin): 48 agent runs that reach OpenProject,
+and 24 no-plugin runs, which end after a turn or two because the agent has
+no tool to call. The two-turn cases that load the whole plan are the most
+expensive; `--case` and `--runs 1` keep a check cheap.
 
 ## Recording a run
 

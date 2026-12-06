@@ -265,8 +265,13 @@ item.
   `openproject_mcp/utils/paging.py`).
 - **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the
   safety limit and how to narrow it (`truncation_warning`, or
-  `project_list_header` for projects). A ⚠️ alone doesn't mean a cut list: an
-  overdue listing marks each item `⚠️ **N days overdue**`.
+  `project_list_header` for projects). A tool that filters on its own side
+  after fetching (`list_work_packages` with its client-side filters,
+  `list_sprints` with `status`) says instead `⚠️ Only the first N of M ...
+  were checked ...`: the count it gives is a lower bound, and the pagination
+  footer then reads `of at least N` instead of `of N total`. A ⚠️ alone
+  doesn't mean a cut list: an overdue listing marks each item
+  `⚠️ **N days overdue**`.
 - **Sprint and backlog lists:** `list_sprint_work_packages` and
   `list_backlog_work_packages` return at most `page_size` items (default 50)
   and take no `offset`; a cut list ends with `📄 Showing first N of M.`. Raise

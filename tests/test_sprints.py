@@ -5,6 +5,7 @@ Version gating of the sprint tools is covered in tests/test_version_detection.py
 """
 
 import json
+from pathlib import Path
 
 import pytest
 from fastmcp.exceptions import ToolError
@@ -223,14 +224,126 @@ async def test_list_sprints_status_filter_warns_at_the_cap(tool_text, monkeypatc
         sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 6)], paged=True
     )
     result = await tool_text("list_sprints", client, status="active")
-    assert result.startswith("⚠️ Showing 3 of 5 sprints")
+    assert result.startswith(
+        "⚠️ Only the first 3 of 5 sprints were checked for status 'active' "
+        "(safety limit); 3 of them have it. Pass project_id to narrow the "
+        "search.\n\n"
+    )
     assert "(3 shown)" in result
+
+
+async def test_list_sprints_cut_scan_counts_what_was_scanned(tool_text, monkeypatch):
+    """A cut scan said "N total", though N counted the sprints scanned only (#357)."""
+    monkeypatch.setattr(sprints, "_ALL_SPRINTS_CAP", 6)
+    client = _Client(
+        sprint_list=[
+            _sprint(i, f"S{i}", "active" if i % 2 else "completed")
+            for i in range(1, 11)
+        ],
+        paged=True,
+    )  # actives among the 6 scanned: S1, S3, S5
+    result = await tool_text(
+        "list_sprints", client, project_id=5, status="active", page_size=2
+    )
+    assert result.startswith(
+        "⚠️ Only the first 6 of 10 sprints were checked for status 'active' "
+        "(safety limit); 3 of them have it.\n\n"
+    )
+    assert "total" not in result
+    assert "Showing 1-2 of at least 3\n" in result
+    assert "`offset=2` to see the next page" in result
+
+    past_end = await tool_text("list_sprints", client, status="active", offset=5)
+    assert past_end.startswith("⚠️ Only the first 6 of 10 sprints")
+    assert "No sprints found for all projects with status 'active'." in past_end
+    assert past_end.endswith("offset 5 is past the end (at least 3)\n")
+
+    none = await tool_text("list_sprints", client, status="in_planning")
+    assert "; 0 of them have it." in none
+    assert none.endswith("No sprints found for all projects with status 'in_planning'.")
+
+
+async def test_list_sprints_scan_stopped_early_is_not_the_safety_limit(tool_text):
+    """A scan cut short by the server, not the cap, doesn't blame the limit."""
+    client = _Client(
+        sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 6)],
+        total=8,
+        paged=True,
+    )  # 8 reported, page 2 comes back empty
+    result = await tool_text("list_sprints", client, status="active", page_size=2)
+    assert result.startswith(
+        "⚠️ Only the first 5 of 8 sprints were checked for status 'active' "
+        "(the server returned no more); 5 of them have it.\n\n"
+    )
+    assert "safety limit" not in result
+    assert "Showing 1-2 of at least 5\n" in result
 
 
 async def test_list_sprints_no_match(tool_text):
     client = _Client(sprint_list=[_sprint(1, "Planning one", "in_planning")])
     result = await tool_text("list_sprints", client, project_id=5, status="completed")
     assert result == "No sprints found for project #5 with status 'completed'."
+
+
+@pytest.mark.parametrize(
+    "start,finish,dates",
+    [
+        (None, None, None),  # OpenProject sends both keys, null when unset
+        ("2026-09-01", None, "  Dates: 2026-09-01 → not set\n"),
+        (None, "2026-09-14", "  Dates: not set → 2026-09-14\n"),
+    ],
+    ids=["no dates", "start only", "finish only"],
+)
+def test_format_sprint_with_unset_dates(start, finish, dates):
+    """A sprint in planning printed "Dates: None → None" (#357)."""
+    text = _format_sprint(
+        _sprint(4, "Planned", "in_planning", start=start, finish=finish)
+    )
+    assert "None" not in text
+    assert text == (
+        "📋 **Planned** (ID: 4)\n"
+        "  Status: in_planning\n"
+        "  Project: Demo Project\n"
+        f"{dates or ''}"
+    )
+
+
+_CONTRACT_FIXTURES = Path(__file__).parent / "contract" / "fixtures"
+_SPRINT_PLANNED = sorted(_CONTRACT_FIXTURES.glob("*/sprint_planned.json"))
+
+
+def test_sprint_planned_fixtures_are_recorded():
+    """Sprints exist from OpenProject 17.3: the recorded null-dates check below
+    must not turn into a silent skip if the fixtures move."""
+    assert {"17", "18"} <= {path.parent.name for path in _SPRINT_PLANNED}
+
+
+@pytest.mark.parametrize("path", _SPRINT_PLANNED, ids=lambda path: path.parent.name)
+def test_format_recorded_sprint_without_dates(path):
+    """OpenProject 17 and 18 send a sprint in planning with null dates."""
+    sprint = json.loads(path.read_text())["body"]
+    assert sprint["startDate"] is None and sprint["finishDate"] is None
+    text = _format_sprint(sprint)
+    assert "Dates" not in text and "None" not in text
+
+
+class _ClientWithAPlannedSprint(_Client):
+    async def get_sprint(self, sprint_id):
+        return _sprint(sprint_id, "Planned", "in_planning", start=None, finish=None)
+
+
+@pytest.mark.parametrize(
+    "name,arguments",
+    [("list_sprints", {}), ("get_sprint", {"sprint_id": 4})],
+)
+async def test_sprint_tools_without_dates(tool_text, name, arguments):
+    """Both sprint tools leave out the dates of a sprint that has none (#357)."""
+    client = _ClientWithAPlannedSprint(
+        [_sprint(4, "Planned", "in_planning", start=None, finish=None)]
+    )
+    text = await tool_text(name, client, **arguments)
+    assert "📋 **Planned** (ID: 4)\n  Status: in_planning\n" in text, text
+    assert "Dates" not in text and "None" not in text, text
 
 
 async def test_list_sprints_pagination_hint(tool_text):

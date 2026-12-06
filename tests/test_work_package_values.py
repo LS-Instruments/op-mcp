@@ -447,3 +447,40 @@ def test_both_version_links_print_the_version_once(major):
     detail = format_work_package_detail(work_package)
     assert detail.count("**Version**:") == 1
     assert f"**Version**: {version}\n" in detail
+
+
+# --- observed-in versions (17.9+) ---------------------------------------------
+
+OBSERVED_MAJORS = [
+    m
+    for m in MAJORS
+    if "observedInVersions" in _body(m, "work_package_updated_links")["_links"]
+]
+
+
+@pytest.mark.parametrize("major", OBSERVED_MAJORS)
+async def test_update_reports_observed_in_versions_a_move_drops(monkeypatch, major):
+    # A project move keeps only the observed-in versions the new project
+    # can use; no parameter sets them, so the report always shows a change.
+    before = copy.deepcopy(_body(major, "work_package_updated_links"))
+    kept = {"href": "/api/v3/versions/6", "title": "R1"}
+    dropped = {"href": "/api/v3/versions/7", "title": "R2"}
+    before["_links"]["observedInVersions"] = [kept, dropped]
+    after = copy.deepcopy(before)
+    after["_links"]["observedInVersions"] = [kept]
+    after["lockVersion"] += 1
+    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+
+    result = await wp.update_work_package(
+        work_package_id=before["id"], subject=before["subject"]
+    )
+
+    changes = result.split("Also changed by OpenProject (not requested):\n")[1]
+    assert changes.startswith(
+        "  - observedInVersions: R1 (ID: 6), R2 (ID: 7) → R1 (ID: 6)\nCheck "
+    )
+    after["_links"]["observedInVersions"] = [dropped, kept]
+    reordered = await wp.update_work_package(
+        work_package_id=before["id"], subject=before["subject"]
+    )
+    assert "not requested" not in reordered

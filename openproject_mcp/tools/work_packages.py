@@ -1248,6 +1248,10 @@ _TRACKED_LINK_FIELDS = {
     # replaces `version` while the work_package_multiple_versions setting is
     # on, its default (#161, #350).
     "targetVersions": "version_id",
+    # On a project move, 17.9+ also drops the observed-in versions the new
+    # project can't use (WorkPackages::SetAttributesService). No parameter
+    # sets them, so any change is unrequested (#350).
+    "observedInVersions": None,
     "project": "project_id",
     "parent": "parent_id",
 }

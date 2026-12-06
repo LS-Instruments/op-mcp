@@ -184,7 +184,9 @@ prompts. Afterwards the runner deletes the runs' projects one at a time
 `op-eval-` identifier there. After each stage it copies each run's
 `op-eval/` files (`checks.txt`, `calls.jsonl`, `seed.json`, `state.json`,
 `run.json`, and `error.txt` if the relay failed) into the results
-directory.
+directory. It reads them only from inside the run directory, never through
+a symbolic link; a run it can't copy (a full disk, say) is reported on the
+progress output and skipped, and the suite goes on.
 Then it deletes the staged plugins and the run directories
 `claude plugin eval` kept: those are in `/tmp/e-*` on macOS
 (elsewhere in the runner's temporary directory), and the runner finds each

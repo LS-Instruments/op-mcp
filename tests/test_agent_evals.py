@@ -19,6 +19,7 @@ import argparse
 import copy
 import json
 import re
+import shutil
 import stat
 import subprocess
 import threading
@@ -1061,6 +1062,62 @@ def test_each_runs_relay_files_are_kept_in_the_results(tmp_path, monkeypatch):
         runner.remove_tree(path)
     assert not first.parents[1].exists() and not linux.parents[1].exists()
     (elsewhere.parents[1] / "home").chmod(stat.S_IRWXU)
+
+
+def test_evidence_is_not_read_through_a_symlinked_home(tmp_path, monkeypatch):
+    runner = _runner()
+    base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
+    base.mkdir()
+    work.mkdir()
+    monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
+    outside = tmp_path / "outside"
+    (outside / "cwd" / "op-eval").mkdir(parents=True)
+    (outside / "cwd" / "op-eval" / "checks.txt").write_text("FAIL from outside\n")
+    (outside / "cwd").chmod(0o755)
+    root = base / "e-1"
+    (root / "out").mkdir(parents=True)
+    trace = root / "out" / "trace.jsonl"
+    trace.write_text("{}\n")
+    (root / "home").symlink_to(outside)
+    data = {"cases": [{"name": "c1", "arms": {"with": [{"tracePath": str(trace)}]}}]}
+    assert runner.keep_evidence("with-skill", data, out, work) == 0
+    assert stat.S_IMODE((outside / "cwd").stat().st_mode) == 0o755
+    assert not (out / "runs").exists()
+
+
+def test_a_run_that_cant_be_kept_doesnt_stop_the_others(tmp_path, monkeypatch, capsys):
+    runner = _runner()
+    base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
+    base.mkdir()
+    work.mkdir()
+    monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
+    first = _run_with_evidence(base / "e-1")
+    second = _run_with_evidence(base / "e-2")
+    real_copyfile = shutil.copyfile
+
+    def copyfile(src, dst):
+        if Path(src).parents[3].name == "e-1" and Path(src).name == "run.json":
+            raise OSError(28, "No space left on device")
+        return real_copyfile(src, dst)
+
+    monkeypatch.setattr(runner.shutil, "copyfile", copyfile)
+    data = {
+        "cases": [
+            {
+                "name": "c1",
+                "arms": {
+                    "with": [{"tracePath": str(first)}, {"tracePath": str(second)}]
+                },
+            }
+        ]
+    }
+    assert runner.keep_evidence("with-skill", data, out, work) == 1
+    runs = out / "runs" / "with-skill" / "c1"
+    assert not (runs / "run-1" / "op-eval").exists()  # the partial copy is dropped
+    assert {f.name for f in (runs / "run-2" / "op-eval").iterdir()} == set(_RELAY_FILES)
+    assert "couldn't keep the op-eval/ files of c1 / with-skill / run-1" in (
+        capsys.readouterr().err
+    )
 
 
 def test_the_summary_has_no_failed_checks_section_without_failures(tmp_path):

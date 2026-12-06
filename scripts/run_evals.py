@@ -466,10 +466,22 @@ def evidence_dir(out: Path, label: str, arm: str, case: str, run: int) -> Path:
     return out / "runs" / _arm_dir(label, arm) / case / f"run-{run}" / "op-eval"
 
 
-def _open_up(path: Path) -> None:
-    """Let the owner read a directory the harness sealed (home/ is mode 100)."""
-    if not path.is_symlink() and path.is_dir():
-        path.chmod(stat.S_IRWXU)
+def _relay_dir(root: Path) -> Path | None:
+    """A run's op-eval/ directory, opened for reading; None if it isn't there.
+
+    Walks RELAY_FILES one component at a time and stops at the first symlink
+    or non-directory, so nothing outside the run is chmodded or read through a
+    link. home/ and home/cwd/ are sealed by the harness (home/ is mode 100):
+    each is opened for its owner only after it has been checked.
+    """
+    path = root
+    for part in RELAY_FILES.parts:
+        path = path / part
+        if path.is_symlink() or not path.is_dir():
+            return None
+        if part != RELAY_FILES.name:
+            path.chmod(stat.S_IRWXU)
+    return path
 
 
 def keep_evidence(label: str, data: dict[str, Any], out: Path, work: Path) -> int:
@@ -480,7 +492,8 @@ def keep_evidence(label: str, data: dict[str, Any], out: Path, work: Path) -> in
     the agent did. The run directories are deleted afterwards (unless
     --keep-traces), so this is what is left of them. A run is found by its
     trace, only in a place run_dirs would delete; a run without a trace, or
-    of the no-plugin arm (no relay), has nothing to keep.
+    of the no-plugin arm (no relay), has nothing to keep. A run whose files
+    can't be read or copied is reported and skipped, not counted.
     """
     kept = 0
     for case in data.get("cases", []):
@@ -497,22 +510,30 @@ def keep_evidence(label: str, data: dict[str, Any], out: Path, work: Path) -> in
                 root = trace.parent.parent
                 if not _run_dir_place(root, work):
                     continue
-                for sealed in (root / "home", root / "home" / "cwd"):
-                    _open_up(sealed)
-                source = root / RELAY_FILES
-                if source.is_symlink() or not source.is_dir():
-                    continue
-                files = [
-                    f
-                    for f in sorted(source.iterdir())
-                    if f.is_file() and not f.is_symlink() and f.suffix != ".tmp"
-                ]
-                if not files:
-                    continue
                 target = evidence_dir(out, label, arm, name, n)
-                target.mkdir(parents=True, exist_ok=True)
-                for f in files:
-                    shutil.copyfile(f, target / f.name)
+                try:
+                    source = _relay_dir(root)
+                    if source is None:
+                        continue
+                    files = [
+                        f
+                        for f in sorted(source.iterdir())
+                        if f.is_file() and not f.is_symlink() and f.suffix != ".tmp"
+                    ]
+                    if not files:
+                        continue
+                    target.mkdir(parents=True, exist_ok=True)
+                    for f in files:
+                        shutil.copyfile(f, target / f.name)
+                except OSError as exc:
+                    # One run that can't be kept mustn't cost the rest of the
+                    # suite: report it, drop the partial copy, and go on.
+                    shutil.rmtree(target, ignore_errors=True)
+                    _progress(
+                        f"{label}: couldn't keep the op-eval/ files of {name} / "
+                        f"{_arm_dir(label, arm)} / run-{n}: {exc}"
+                    )
+                    continue
                 kept += 1
     return kept
 

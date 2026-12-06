@@ -311,7 +311,9 @@ Never say "listed above" unless it is.
   work whose progress was never set, so `percentage_done_max=0` may miss
   untouched work. Use statuses for "not started".
 - **Failed calls**: the error starts with a category such as "Not found" or
-  "Invalid input". Read it, fix the call, and don't retry blindly.
+  "Invalid input" (the call itself is wrong). Read it, fix the call, and don't
+  retry blindly. "Internal error" is a fault of op-mcp, not of the call:
+  report it instead of trying other values.
 
 ## References
 

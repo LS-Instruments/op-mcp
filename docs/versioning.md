@@ -82,6 +82,17 @@ possible, deprecation first):*
   Claude Code's agent reads that JSON in place of the Markdown it read before:
   for it, the switch is a change of text, so it is not breaking.
 
+*Error categories:* the text of a failed call starts with one of nine
+categories, listed in `openproject_mcp/tool_errors.py` and in
+[tools.md](tools.md). "Invalid input" means the request itself is wrong: the
+schema rejected an argument, op-mcp found a value or a combination of values
+it can't use, or OpenProject refused the request as invalid (400 or 422).
+Changing the call can fix it. A fault of op-mcp, or a response from
+OpenProject that op-mcp can't handle (such as a value a result model can't
+hold, below), is "Internal error". Until 2.0.0 some of those faults read
+"Invalid input" (op-mcp reported every Python `ValueError` that way); 2.0.0
+reports them as "Internal error", a documented breaking change (#275).
+
 *Output schemas* ([ADR 0002](adr/0002-output-contract.md), D2): from 2.0.0
 on, a tool's output schema is part of the contract. Until then the schemas on
 `main` can still change, because nothing is released from it before 2.0.0

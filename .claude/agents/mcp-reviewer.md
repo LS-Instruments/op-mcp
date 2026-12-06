@@ -240,9 +240,9 @@ breaking change). Read the sections that apply to the change.
      end), and reads as what it is: an ID labelled as one, not a position;
      "..." only after a value that was shortened. Flag a new list renderer
      that leaves out `say_complete=True` or its `singular`, or that answers
-     an empty page with "none found" alone. A value the call gave is printed from the
-     published field, never echoed: ADR 0004's echoed kind is a gap, not an
-     exemption.
+     an empty page with "none found" alone. A value the call gave is
+     printed from the published field, never echoed: ADR 0004's echoed
+     kind is a gap, not an exemption.
      Each tool with an output schema has a case in `tests/result_cases.py`
      (one per value of an argument that changes the text), giving every
      parameter that shapes the call or the result: the check changes only

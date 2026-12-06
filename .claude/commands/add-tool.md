@@ -135,11 +135,10 @@ per pull request.
      the footer on any other empty page; `list_piece_findings`
      (`tests/parity.py`) checks both, and the singular. Presentation
      imports only `results`. When an existing tool moves to a model, its
-     Markdown stays
-     byte-identical, so its tests keep passing unchanged, and what it lacks
-     goes in `GAPS` (below): it keeps `say_complete`'s default, and its
-     parity text pull request opts in, as news did (#395). A new tool always
-     opts in.
+     Markdown stays byte-identical, so its tests keep passing unchanged,
+     and what it lacks goes in `GAPS` (below): it keeps `say_complete`'s
+     default, and its parity text pull request opts in, as news did
+     (#395). A new tool always opts in.
    - **Sample**: add one of each new model to `tests/result_samples.py`
      (`tests/test_result_samples.py` validates it against the tool's listed
      schema and fails for a model without one), with distinctive values

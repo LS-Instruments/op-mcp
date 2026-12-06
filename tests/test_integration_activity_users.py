@@ -20,15 +20,7 @@ import re
 
 import pytest
 
-from openproject_mcp import server
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import (
-    add_work_package_comment,
-    create_work_package,
-    delete_work_package,
-    list_work_package_activities,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -48,10 +40,11 @@ def _by_lines(text: str) -> list[str]:
 
 
 @pytest.fixture
-async def work_package(openproject_target):
+async def work_package(openproject_target, op_tool):
     """A work package the API user created and commented on; deleted afterwards."""
     wp_id = _id(
-        await create_work_package(
+        await op_tool(
+            "create_work_package",
             project_id=openproject_target.project_id,
             subject="[activity-users] wp",
             type_id=openproject_target.type_id,
@@ -61,28 +54,32 @@ async def work_package(openproject_target):
         yield wp_id
     finally:
         with contextlib.suppress(Exception):
-            await delete_work_package(wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)
 
 
-async def test_the_api_users_changes_carry_its_name(work_package):
-    me = await get_client()._request("GET", "/users/me")
-    answer = await add_work_package_comment(
-        work_package_id=work_package, comment="[activity-users] by me"
+async def test_the_api_users_changes_carry_its_name(
+    work_package, openproject_target, op_tool
+):
+    me = await openproject_target.client._request("GET", "/users/me")
+    answer = await op_tool(
+        "add_work_package_comment",
+        work_package_id=work_package,
+        comment="[activity-users] by me",
     )
     assert f"**Posted by**: {me['name']}\n" in answer, answer
 
-    text = await list_work_package_activities(work_package_id=work_package)
+    text = await op_tool("list_work_package_activities", work_package_id=work_package)
     lines = _by_lines(text)
     assert len(lines) >= 2, text  # the creation and the comment
     assert set(lines) == {f"  By: {me['name']}"}, text
 
 
 async def test_each_user_is_named_as_the_key_may_see_them(
-    work_package, openproject_target, openproject_instance, monkeypatch
+    work_package, openproject_target, openproject_instance, op_tool
 ):
     if openproject_target.source != "docker":
         pytest.skip("needs the container: it creates a user and mints its token")
-    admin = get_client()
+    admin = openproject_target.client
     me = await admin._request("GET", "/users/me")
     # The container's token is the System user's (tests/openproject_container.py
     # mints it for the first admin, which is the System user).
@@ -106,13 +103,16 @@ async def test_each_user_is_named_as_the_key_may_see_them(
         )
 
         # The admin key sees every user.
-        text = await list_work_package_activities(work_package_id=work_package)
+        text = await op_tool(
+            "list_work_package_activities", work_package_id=work_package
+        )
         assert f"  By: {user['name']}" in _by_lines(text), text
         assert f"  By: {me['name']}" in _by_lines(text), text
 
         # The member sees its own name; the System user only before 16.6.2.
-        monkeypatch.setattr(server, "_client", user_client)
-        text = await list_work_package_activities(work_package_id=work_package)
+        text = await op_tool(
+            "list_work_package_activities", user_client, work_package_id=work_package
+        )
         version = _version(openproject_target.core_version)
         assert version is not None, openproject_target.core_version
         hidden = me["name"] if version < (16, 6, 2) else "Unknown"

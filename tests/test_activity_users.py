@@ -16,7 +16,6 @@ import pytest
 
 from openproject_mcp.api.errors import OpenProjectAPIError, TransportError
 from openproject_mcp.services import users as user_queries
-from openproject_mcp.tools import work_packages as wp
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
 VERSIONS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)
@@ -90,9 +89,8 @@ def _activity(activity_id, user_id=None, **fields):
     }
 
 
-async def _activities(monkeypatch, fake):
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
-    return await wp.list_work_package_activities(work_package_id=42)
+async def _activities(tool_text, fake):
+    return await tool_text("list_work_package_activities", fake, work_package_id=42)
 
 
 def _by_lines(text):
@@ -102,16 +100,16 @@ def _by_lines(text):
 # --- list_work_package_activities -----------------------------------------------------
 
 
-async def test_one_lookup_per_user_however_many_activities(monkeypatch):
+async def test_one_lookup_per_user_however_many_activities(tool_text):
     fake = _Client([_activity(i, ADA) for i in range(1, 5)])
-    text = await _activities(monkeypatch, fake)
+    text = await _activities(tool_text, fake)
     assert fake.user_reads == [ADA]
     assert _by_lines(text) == ["  By: Ada Lovelace"] * 4
 
 
-async def test_each_user_is_named(monkeypatch):
+async def test_each_user_is_named(tool_text):
     fake = _Client([_activity(1, ADA), _activity(2, ALAN), _activity(3, ADA)])
-    text = await _activities(monkeypatch, fake)
+    text = await _activities(tool_text, fake)
     assert sorted(fake.user_reads) == [ADA, ALAN]
     assert _by_lines(text) == [
         "  By: Ada Lovelace",
@@ -120,9 +118,9 @@ async def test_each_user_is_named(monkeypatch):
     ]
 
 
-async def test_the_full_line_format_is_kept(monkeypatch):
+async def test_the_full_line_format_is_kept(tool_text):
     fake = _Client([_activity(7, ADA)])
-    assert await _activities(monkeypatch, fake) == (
+    assert await _activities(tool_text, fake) == (
         "✅ Work Package #42 Activities (1):\n\n"
         "**Activity #7** - Activity::Comment\n"
         "  By: Ada Lovelace\n"
@@ -133,9 +131,9 @@ async def test_the_full_line_format_is_kept(monkeypatch):
 
 
 @pytest.mark.parametrize("hidden", [HIDDEN, GONE], ids=["403", "404"])
-async def test_a_user_the_key_cant_see_stays_unknown(monkeypatch, hidden):
+async def test_a_user_the_key_cant_see_stays_unknown(tool_text, hidden):
     fake = _Client([_activity(1, hidden), _activity(2, ADA), _activity(3, hidden)])
-    text = await _activities(monkeypatch, fake)
+    text = await _activities(tool_text, fake)
     assert sorted(fake.user_reads) == sorted([hidden, ADA])
     assert _by_lines(text) == [
         "  By: Unknown",
@@ -144,26 +142,26 @@ async def test_a_user_the_key_cant_see_stays_unknown(monkeypatch, hidden):
     ]
 
 
-async def test_the_system_user_is_named_as_openproject_names_it(monkeypatch):
+async def test_the_system_user_is_named_as_openproject_names_it(tool_text):
     # A key that can see every user reads the System user ("System"); a key
     # that can't gets 404 from 16.6.2 on, and "Unknown" (the 404 case above).
     fake = _Client([_activity(1, SYSTEM)])
-    assert _by_lines(await _activities(monkeypatch, fake)) == ["  By: System"]
+    assert _by_lines(await _activities(tool_text, fake)) == ["  By: System"]
 
 
-async def test_an_activity_without_a_user_link_costs_no_lookup(monkeypatch):
+async def test_an_activity_without_a_user_link_costs_no_lookup(tool_text):
     fake = _Client([_activity(1), _activity(2, ADA)])
-    text = await _activities(monkeypatch, fake)
+    text = await _activities(tool_text, fake)
     assert fake.user_reads == [ADA]
     assert _by_lines(text) == ["  By: Unknown", "  By: Ada Lovelace"]
 
 
-async def test_a_titled_link_is_used_without_a_lookup(monkeypatch):
+async def test_a_titled_link_is_used_without_a_lookup(tool_text):
     # OpenProject 15-18 send no title; if one ever does, it is the name.
     activity = _activity(1, ADA)
     activity["_links"]["user"]["title"] = "Ada L."
     fake = _Client([activity])
-    assert _by_lines(await _activities(monkeypatch, fake)) == ["  By: Ada L."]
+    assert _by_lines(await _activities(tool_text, fake)) == ["  By: Ada L."]
     assert fake.user_reads == []
 
 
@@ -175,7 +173,7 @@ FAILED_LOOKUPS = {
 
 
 async def test_a_failed_lookup_leaves_its_user_unknown_and_lists_the_rest(
-    monkeypatch,
+    tool_text,
 ):
     # The names only label activities already read: a 5xx or a timeout on one
     # user costs that user's name, not the listing or the other names.
@@ -183,7 +181,7 @@ async def test_a_failed_lookup_leaves_its_user_unknown_and_lists_the_rest(
         [_activity(1, ADA), _activity(2, HIDDEN), _activity(3, ALAN)],
         users=FAILED_LOOKUPS,
     )
-    text = await _activities(monkeypatch, fake)
+    text = await _activities(tool_text, fake)
     assert text.startswith("✅ Work Package #42 Activities (3):")
     assert sorted(fake.user_reads) == sorted([ADA, ALAN, HIDDEN])
     assert _by_lines(text) == [
@@ -194,14 +192,14 @@ async def test_a_failed_lookup_leaves_its_user_unknown_and_lists_the_rest(
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-async def test_recorded_activities_name_their_user(monkeypatch, version):
+async def test_recorded_activities_name_their_user(tool_text, version):
     """The recorded activities (made by the container's System user, /users/1)
     link the user with no title; its recorded resource names it."""
     activities = _recorded(version, "work_package_activities")["_embedded"]["elements"]
     assert all("title" not in a["_links"]["user"] for a in activities)
     me = _recorded(version, "users_me")
     fake = _Client(activities, users={me["id"]: me})
-    text = await _activities(monkeypatch, fake)
+    text = await _activities(tool_text, fake)
     assert fake.user_reads == [me["id"]]
     assert _by_lines(text) == [f"  By: {me['name']}"] * len(activities)
 
@@ -209,34 +207,35 @@ async def test_recorded_activities_name_their_user(monkeypatch, version):
 # --- add_work_package_comment -----------------------------------------------------------
 
 
-async def _comment(monkeypatch, fake):
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
-    return await wp.add_work_package_comment(work_package_id=42, comment="note")
+async def _comment(tool_text, fake):
+    return await tool_text(
+        "add_work_package_comment", fake, work_package_id=42, comment="note"
+    )
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-async def test_the_comment_answer_names_who_posted_it(monkeypatch, version):
+async def test_the_comment_answer_names_who_posted_it(tool_text, version):
     created = _recorded(version, "activity_comment_created")
     assert "title" not in created["_links"]["user"]
     me = _recorded(version, "users_me")
     fake = _Client(comment=created, users={me["id"]: me})
-    text = await _comment(monkeypatch, fake)
+    text = await _comment(tool_text, fake)
     assert fake.user_reads == [me["id"]]
     assert f"**Posted by**: {me['name']}\n" in text
 
 
-async def test_the_comment_answer_keeps_unknown_for_a_hidden_poster(monkeypatch):
+async def test_the_comment_answer_keeps_unknown_for_a_hidden_poster(tool_text):
     fake = _Client(comment=_activity(9, GONE))
-    assert "**Posted by**: Unknown\n" in await _comment(monkeypatch, fake)
+    assert "**Posted by**: Unknown\n" in await _comment(tool_text, fake)
     assert fake.user_reads == [GONE]
 
 
-async def test_a_failed_lookup_doesnt_report_a_posted_comment_as_failed(monkeypatch):
+async def test_a_failed_lookup_doesnt_report_a_posted_comment_as_failed(tool_text):
     # The comment is stored: an error would invite a retry that posts it twice.
     fake = _Client(
         comment=_activity(9, ADA), users={ADA: OpenProjectAPIError(500, "Server error")}
     )
-    text = await _comment(monkeypatch, fake)
+    text = await _comment(tool_text, fake)
     assert text.startswith("✅ Comment added to work package #42")
     assert "**Posted by**: Unknown\n" in text
     assert fake.user_reads == [ADA]

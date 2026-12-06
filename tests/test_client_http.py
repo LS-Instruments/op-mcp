@@ -386,6 +386,16 @@ PAGE = "<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1>nginx</body></html>"
         ("application/xhtml+xml", PAGE, "application/xhtml+xml"),
         ("text/plain", "\n  <HTML><head></head></HTML>", "text/plain"),  # sniffed
         ("application/json", "<html>Bad Gateway</html>", "application/json"),
+        ("text/plain", "\ufeff" + PAGE, "text/plain"),  # a byte order mark
+        ("text/plain", "<!-- maintenance -->\n<!-- 2 -->" + PAGE, "text/plain"),
+        (
+            "text/plain",
+            '<?xml version="1.0"?>\n<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML'
+            ' 1.0 Strict//EN" "x"><html xmlns="x"><body>down</body></html>',
+            "text/plain",
+        ),
+        ("text/plain", "<head><title>Bad gateway</title></head>", "text/plain"),
+        ("text/plain", "<BODY>Bad gateway</BODY>", "text/plain"),
     ],
 )
 async def test_an_error_page_gives_its_status_and_content_type_only(
@@ -403,6 +413,15 @@ async def test_an_error_page_gives_its_status_and_content_type_only(
     assert exc.value.details == ()
 
 
+def test_an_untyped_error_page_is_recognised_by_its_start(client):
+    """aioresponses always sends a content type: an answer without one is
+    formatted directly."""
+    body = "\n<!-- m --><html><body>down</body></html>"
+    assert client._format_error_message(502, body, None).startswith(
+        "API Error 502: a web page (no content type), not OpenProject's JSON error"
+    )
+
+
 @pytest.mark.parametrize(
     "body,quoted",
     [
@@ -410,8 +429,21 @@ async def test_an_error_page_gives_its_status_and_content_type_only(
         ("x" * 200, "x" * 200),
         ("y" * 201, "y" * 200 + "..."),
         ("<?xml version='1.0'?><Error>" + "z" * 5000, None),
+        ("<!-- x --> plain text", "<!-- x --> plain text"),
+        ("<header>Not a page</header>", "<header>Not a page</header>"),
+        ("<!--a-->" * 5000 + "x", None),  # many comments: matched in linear time
+        ("<!--" * 5000, None),  # unclosed comments
     ],
-    ids=["short", "at-the-limit", "one-over", "xml"],
+    ids=[
+        "short",
+        "at-the-limit",
+        "one-over",
+        "xml",
+        "comment",
+        "header",
+        "comments",
+        "unclosed",
+    ],
 )
 async def test_other_error_text_is_quoted_up_to_the_limit(client, http, body, quoted):
     http.get(

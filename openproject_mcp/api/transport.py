@@ -102,9 +102,18 @@ NOT_FOUND_HINT = (
 _AUTH_PARAM = re.compile(r'([A-Za-z_][\w-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,"]+))')
 _MAX_SERVER_TEXT = 200  # characters of a server-supplied description to quote
 # An error answer that is a web page (#422): by its content type, or by how
-# it starts when a proxy sends it without one or as another type.
+# it starts when a proxy sends it without one or as another type. A page may
+# start with a byte order mark, whitespace, an XML declaration and comments
+# before <!doctype html, <html, <head or <body (as in the WHATWG MIME
+# Sniffing standard's HTML patterns). A comment can't run past its "-->",
+# so the match stays linear on any body; only the start is looked at.
 _HTML_TYPES = ("text/html", "application/xhtml+xml")
-_HTML_START = re.compile(r"\s*<(?:!doctype\s+html|html)[\s>]", re.IGNORECASE)
+_HTML_START = re.compile(
+    r"\ufeff?\s*(?:<\?xml[^>]*>\s*)?(?:<!--(?:(?!-->).)*-->\s*)*"
+    r"<(?:!doctype\s+html|html|head|body)[\s>]",
+    re.IGNORECASE | re.DOTALL,
+)
+_HTML_START_LOOKED_AT = 2048  # characters
 
 
 def _error_text(text: str, headers: Mapping[str, str] | None) -> str:
@@ -113,7 +122,7 @@ def _error_text(text: str, headers: Mapping[str, str] | None) -> str:
     any other text up to _MAX_SERVER_TEXT characters."""
     content_type = (headers or {}).get("Content-Type", "")
     media_type = content_type.split(";")[0].strip().lower()
-    if media_type in _HTML_TYPES or _HTML_START.match(text):
+    if media_type in _HTML_TYPES or _HTML_START.match(text[:_HTML_START_LOOKED_AT]):
         return f"a web page ({media_type or 'no content type'}), not OpenProject's JSON error"
     text = text.strip()
     if len(text) > _MAX_SERVER_TEXT:

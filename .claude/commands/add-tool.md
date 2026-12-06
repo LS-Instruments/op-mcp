@@ -123,22 +123,26 @@ per pull request.
      name), an ID labelled as one (`#7`, `ID: 7`, not `7.`), a timestamp's
      date in a list and its full precision in a detail, and a value the
      call gave printed from the published field, not echoed. "..." follows
-     only a value that was shortened. A list renderer prints all three
-     shared pieces: `pagination_footer(page, noun, say_complete=True,
-     singular=...)`, `truncation_warning(page, noun, hint)`,
-     `notices_block(notices)`; also `yes_no`, `display_value`. Turning on
-     `say_complete` means giving the singular too ("news entry"), which
-     the footer uses for a total of 1 (#418). The footer says when a first
-     page holds the whole list (#368, wording decided there) and gives an
-     empty page past the end its total, so a renderer prints "none found"
-     only where the footer is empty (an empty list read from offset 0) and
-     the footer on any other empty page; `list_piece_findings`
-     (`tests/parity.py`) checks both, and the singular. Presentation
-     imports only `results`. When an existing tool moves to a model, its
-     Markdown stays byte-identical, so its tests keep passing unchanged,
-     and what it lacks goes in `GAPS` (below): it keeps `say_complete`'s
-     default, and its parity text pull request opts in, as news did
-     (#395). A new tool always opts in.
+     only a value that was shortened. In a list, whitespace is layout: the
+     check compares a list's values with their whitespace collapsed, so a
+     list may join a value's lines with spaces (as `list_news` does with a
+     summary), while a detail and a confirmation print it exactly as sent
+     (maintainers' decision of 2026-12-06 on #419). A list renderer prints
+     all three shared pieces: `pagination_footer(page, noun,
+     say_complete=True, singular=...)`, `truncation_warning(page, noun,
+     hint)`, `notices_block(notices)`; also `yes_no`, `display_value`.
+     Turning on `say_complete` means giving the singular too ("news
+     entry"), which the footer uses for a total of 1 (#418). The footer
+     says when a first page holds the whole list (#368, wording decided
+     there) and gives an empty page past the end its total, so a renderer
+     prints "none found" only where the footer is empty (an empty list
+     read from offset 0) and the footer on any other empty page;
+     `list_piece_findings` (`tests/parity.py`) checks both, and the
+     singular. Presentation imports only `results`. When an existing tool
+     moves to a model, its Markdown stays byte-identical, so its tests
+     keep passing unchanged, and what it lacks goes in `GAPS` (below): it
+     keeps `say_complete`'s default, and its parity text pull request opts
+     in, as news did (#395). A new tool always opts in.
    - **Sample**: add one of each new model to `tests/result_samples.py`
      (`tests/test_result_samples.py` validates it against the tool's listed
      schema and fails for a model without one), with distinctive values

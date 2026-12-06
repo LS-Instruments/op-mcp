@@ -238,7 +238,11 @@ breaking change). Read the sections that apply to the change.
      date in a list, its full precision in a detail; in a list, whether its
      first page is the whole list, and the total on an empty page past the
      end), and reads as what it is: an ID labelled as one, not a position;
-     "..." only after a value that was shortened. Flag a new list renderer
+     "..." only after a value that was shortened. In a list, whitespace is
+     layout: the check compares a list's values with their whitespace
+     collapsed, so a list may join a value's lines with spaces; a detail and
+     a confirmation print the value exactly and are compared exactly
+     (maintainers' decision of 2026-12-06 on #419). Flag a new list renderer
      that leaves out `say_complete=True` or its `singular`, or that answers
      an empty page with "none found" alone. A value the call gave is
      printed from the published field, never echoed: ADR 0004's echoed

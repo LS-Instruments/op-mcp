@@ -4,7 +4,11 @@ The text carries every fact the structured content carries (ADR 0006, #395):
 the IDs of the entry, its project and its author, each labelled as an ID;
 the summary OpenProject published, shortened only in a list, which says so,
 and printed there on one line, so a line break in it can't start a line
-that reads as another entry's (#419);
+that reads as another entry's (#419): in a list, whitespace is layout, and
+the parity check compares a list's values with their whitespace collapsed,
+while get_news and the confirmations print the summary exactly as sent and
+are compared exactly (maintainers' decisions of 2026-12-06 on #419, which
+also have a list print no line for a summary of whitespace only);
 the creation time to the millisecond in a detail and to the day in a list;
 and, in a list, where its page is in the whole list and how many entries
 that holds, an empty page past the end included, and whether it is the

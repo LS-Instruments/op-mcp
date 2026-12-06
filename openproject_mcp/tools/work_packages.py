@@ -1271,6 +1271,28 @@ def _hrefs(link: Any) -> list[str]:
     )
 
 
+def _differs(before: Mapping[str, Any], after: Mapping[str, Any], field: str) -> bool:
+    """Whether a field differs between two work packages or form payloads.
+
+    Decided on what the field holds, not on how it prints: a link or a list
+    of links on its targets (``_hrefs``, so a list's order is no change),
+    formatted text on its raw text, anything else on its value. Text that
+    differs only past the excerpt, or in its spacing, differs.
+    """
+    before_links = before.get("_links") or {}
+    after_links = after.get("_links") or {}
+    if field in before_links or field in after_links:
+        return _hrefs(before_links.get(field)) != _hrefs(after_links.get(field))
+
+    def value(resource: Mapping[str, Any]) -> Any:
+        raw = resource.get(field)
+        if isinstance(raw, dict):
+            raw = raw.get("raw")
+        return None if raw == "" else raw
+
+    return bool(value(before) != value(after))
+
+
 def _unrequested_changes(
     before: Mapping[str, Any], after: Mapping[str, Any], requested: set[Any]
 ) -> list[str]:
@@ -1542,7 +1564,7 @@ async def get_work_package_allowed_values(
             if current is not None:
                 before = _link_value(current, field) or "none"
                 line += f": {before}"
-                if in_payload and after != before:
+                if in_payload and _differs(current, payload, field):
                     line += f" → **{after}** after the change"
                     if field == "status":
                         # Observed on OpenProject 17: the allowed statuses are

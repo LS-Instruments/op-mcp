@@ -196,7 +196,7 @@ async def test_allowed_values_print_custom_fields_of_every_kind(monkeypatch, maj
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_allowed_values_compare_the_printed_text(monkeypatch, major):
+async def test_allowed_values_unchanged_long_text_is_no_change(monkeypatch, major):
     # A text field the form leaves as it is gets no "after the change", even
     # when it is longer than the excerpt.
     current, form = _with_custom_fields(major)
@@ -205,6 +205,88 @@ async def test_allowed_values_compare_the_printed_text(monkeypatch, major):
     result = await _allowed(monkeypatch, major, current, form, fields=["customField6"])
 
     assert f"**Summary** (`customField6`): {_excerpt(LONG_TEXT)}\n" in result
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_allowed_values_text_changed_past_the_excerpt_is_a_change(
+    monkeypatch, major
+):
+    # Decided on the text, not on its excerpt: both sides print the same.
+    # The form sets both fields to LONG_TEXT; one differs in its spacing,
+    # the other past the excerpt.
+    current, form = _with_custom_fields(major)
+    current["customField5"]["raw"] = LONG_TEXT.replace(" ", "  ")
+    current["customField6"] = LONG_TEXT + " Again."
+
+    result = await _allowed(
+        monkeypatch, major, current, form, fields=["customField5", "customField6"]
+    )
+
+    for line in (
+        f"**Notes** (`customField5`): {_excerpt(LONG_TEXT)}\n",
+        f"**Summary** (`customField6`): {_excerpt(LONG_TEXT)}\n",
+    ):
+        assert line not in result
+    assert (
+        result.count(
+            f"{_excerpt(LONG_TEXT)} → **{_excerpt(LONG_TEXT)}** after the change\n"
+        )
+        == 2
+    )
+
+
+@pytest.mark.parametrize("major", MAJORS)
+async def test_allowed_values_reordered_options_are_no_change(monkeypatch, major):
+    current, form = _with_custom_fields(major)
+    options = form["_embedded"]["payload"]["_links"]["customField4"]
+    current["_links"]["customField4"] = options
+    form["_embedded"]["payload"]["_links"]["customField4"] = options[::-1]
+
+    result = await _allowed(monkeypatch, major, current, form, fields=["customField4"])
+
+    assert (
+        "**Components** (`customField4`): "
+        "Optics (ID: 11), Firmware (ID: 12), Housing (ID: 13)\n"
+    ) in result
+
+
+def _two_target_versions(major):
+    """The recorded work package and form, with two target versions set."""
+    current = copy.deepcopy(_body(major, "work_package_full"))
+    form = copy.deepcopy(_body(major, "work_package_form_with_version"))
+    first = current["_links"]["targetVersions"][0]
+    second = {"href": "/api/v3/versions/999", "title": "Later"}
+    current["_links"]["targetVersions"] = [first, second]
+    return current, form, first, second
+
+
+LIST_MAJORS = [m for m in MAJORS if _version_field(m) == "targetVersions"]
+
+
+@pytest.mark.parametrize("major", LIST_MAJORS)
+async def test_allowed_values_reordered_target_versions_are_no_change(
+    monkeypatch, major
+):
+    current, form, first, second = _two_target_versions(major)
+    form["_embedded"]["payload"]["_links"]["targetVersions"] = [second, first]
+
+    result = await _allowed(monkeypatch, major, current, form)
+
+    assert f"(`targetVersions`): {_version_text(major)}, Later (ID: 999)\n" in result
+
+
+@pytest.mark.parametrize("major", LIST_MAJORS)
+async def test_allowed_values_a_dropped_target_version_is_a_change(monkeypatch, major):
+    # A project move, say, keeps only the versions the new project can use.
+    current, form, first, _ = _two_target_versions(major)
+    form["_embedded"]["payload"]["_links"]["targetVersions"] = [first]
+
+    result = await _allowed(monkeypatch, major, current, form)
+
+    assert (
+        f"(`targetVersions`): {_version_text(major)}, Later (ID: 999) → "
+        f"**{_version_text(major)}** after the change\n"
+    ) in result
 
 
 # --- the write answers: custom fields ----------------------------------------

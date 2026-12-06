@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 # builds it from the settings on first use, and set_client() injects one
 # (tests, embedding code). It is the client of the servers created without
 # one, `mcp` among them, and what deps.get_client() returns outside an MCP
-# request, while the tool modules still call get_client() (#274).
+# request or in a server whose lifespan yields no client factory.
 _client: OpenProjectClient | None = None
 
 # The credentials op-mcp built a process-wide client from, with that client, so

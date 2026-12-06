@@ -121,8 +121,8 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.
-- The tests that go through the MCP protocol (the `mcp_session` and
-  `call_tool` fixtures, below) run in one protocol era per run:
+- The tests that go through the MCP protocol (the `tool_text`, `op_tool`,
+  `call_tool` and `mcp_session` fixtures, below) run in one protocol era per run:
   `--mcp-era auto` (the default; also `OP_MCP_TEST_ERA`) negotiates the
   current one, 2026-07-28, and `--mcp-era legacy` the 2025-11-25 initialize
   handshake. CI's *Unit tests* job runs the suite in both.
@@ -210,6 +210,38 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   the tags (`git fetch --tags`): a released version whose tag is missing
   reads as unreleased, and the check then compares with the working
   `uv.lock`.
+- **The landing page** (#346), <https://ls-instruments.github.io/op-mcp/>, is
+  built from `landing/` by `scripts/build_site.py`, which fills in the facts
+  that change per release (the version, the tools and their areas, the
+  supported OpenProject majors, the Python version, the error categories)
+  from their sources in the repository. Don't write those numbers into
+  `landing/` by hand. `tests/test_build_site.py` builds it and checks the
+  facts, the head tags and JSON-LD, the links and the `--python` pins. The
+  deployed page takes its facts from the latest published release, so write
+  only what that release does. To look at it, or to redraw the social
+  preview after changing `landing/og-image.svg` (needs Chrome or Chromium;
+  commit both files):
+
+  ```bash
+  uv run python scripts/build_site.py                      # into build/landing
+  uv run python scripts/build_site.py --facts-from vX.Y.Z  # as deployed: the latest release
+  uv run python -m http.server -d build/landing            # http://localhost:8000/
+  uv run python scripts/render_og_image.py                 # landing/og-image.png
+  ```
+
+  The *Pages* workflow (`.github/workflows/pages.yml`) deploys it on a push
+  to `main` that changes it, by hand, and nightly when the live site differs
+  from a build of the latest release. The Release workflow publishes with
+  the workflow token, which starts no other workflow, so a new release shows
+  on the page after the next nightly run, up to about a day later; run the
+  workflow by hand to show it sooner. A build without `--facts-from` pairs
+  the last release's version with the working tree's other facts, which no
+  release has between releases: it checks the template, it isn't deployed.
+  On pull requests that change it, its *Lighthouse* job runs Lighthouse,
+  pinned in `.github/lighthouse/`, and fails below the thresholds in
+  `scripts/lighthouse_check.py` (SEO 100, accessibility and best practices
+  95, performance 90); the reports are the run's `lighthouse` artifact. It is
+  informational, not a required check.
 - Report a check as passing only if you ran it.
 
 ## Code layout
@@ -231,6 +263,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 | `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
 | `docs/compatibility.md` | The OpenProject version table, generated from the code and the recorded API specs. Don't edit by hand. |
+| `landing/` | The landing page's template and assets; `scripts/build_site.py` builds the page (see "Checks to run locally"). |
 
 Tools take flat parameters (`Annotated[..., Field(description=...)]`).
 
@@ -289,7 +322,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 
 | Kind | Where | Use it for |
 |---|---|---|
-| Unit | `tests/test_*.py` | Tools, services and formatting. Fake the client by monkeypatching the tool module's `get_client`; a guard in `tests/conftest.py` fails any test that reaches the real client. Call a tool's function directly, as `await <module>.<tool>(...)`. |
+| Unit | `tests/test_*.py` | Tools, services and formatting. Call a tool with the `tool_text` fixture and a fake client; a guard in `tests/conftest.py` fails any test that reaches the real client. |
 | HTTP | `tests/test_client_http.py` and others using `aioresponses` | The client: URLs, payloads, retries, error handling. |
 | Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 15–18 instances. |
 | MCP end to end | `tests/test_mcp_e2e.py`, `tests/test_error_matrix.py`, `tests/test_mcp_eras.py` and other tests using the `mcp_session` or `call_tool` fixture | The full path through an in-memory MCP client, in the run's protocol era (`--mcp-era`). |
@@ -304,22 +337,35 @@ example `tests/test_cov_versions.py`) and follow its style.
 - **Files:** `tests/test_<area>.py` or `tests/test_cov_<area>.py` per tool
   area or module. `tests/test_characterization.py` pins the output of the
   main tools: change it only on purpose, when the output is meant to change.
-- **Fake the client** in the tool module:
-  `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`, where the
-  fake has only the methods the tool calls. The guard client in
-  `tests/conftest.py` fails any test that forgets and reaches the real one.
-- **Call the tool's function** directly, as `await <module>.<tool>(...)`:
-  `@AREA.tool` returns a wrapper that calls it and raises its failures as
-  categorised errors. For a tool that returns a result model, the wrapper
-  returns fastmcp's `ToolResult`: the text is `result.content[0].text`, the
-  JSON `result.structured_content`. Async tests need no marker
+- **Call the tool over MCP** with the `tool_text` fixture
+  (`tests/conftest.py`) and a fake OpenProject client that has only the
+  methods the tool calls:
+
+  ```python
+  text = await tool_text("list_versions", fake, project_id=1)
+  ```
+
+  The keyword arguments are the tool's; they go through its input schema, as
+  a client's do. It returns the text a client sees, and an error result
+  raises a `ToolError` with the message a direct call raises. Without `fake`
+  the tools get the guard client, which fails the test. Every tool takes
+  `client: OpenProjectClient = CLIENT` (#274), so this is the way to call
+  one: called directly, it gets no client.
+- Call a tool directly only to reach what its input schema refuses first,
+  passing the fake yourself:
+  `await <module>.<tool>(..., client=fake)`. `@AREA.tool` returns a wrapper
+  that calls it and raises its failures as categorised errors. For a tool
+  that returns a result model, the wrapper returns fastmcp's `ToolResult`:
+  the text is `result.content[0].text`, the JSON
+  `result.structured_content`. Async tests need no marker
   (`asyncio_mode = "auto"`). A direct call skips the parameter validation;
   check limits with `validate_args` from `tests/tool_args.py`, or read the
-  published schema with `await mcp.get_tool("<tool>")`. To go through the
-  MCP protocol, use the `call_tool` or `mcp_session` fixture
+  published schema with `await mcp.get_tool("<tool>")`. For the structured
+  content or the whole session, use the `call_tool` or `mcp_session` fixture
   (`tests/conftest.py`): an in-memory client on a new server with your fake
-  as its OpenProject client (`await call_tool("<tool>", {...}, fake)`), in
-  the era the run selects; the fixtures check the client negotiated it.
+  as its OpenProject client (`await call_tool("<tool>", {...}, fake)`). All
+  these fixtures run in the era the run selects, and check the client
+  negotiated it.
   A `fastmcp.Client` of your own runs in one era only: open one only to test
   the server's startup, or a given era.
 - **Errors:** a failing tool raises a `ToolError` whose message starts with
@@ -331,7 +377,7 @@ example `tests/test_cov_versions.py`) and follow its style.
   from fastmcp.exceptions import ToolError
 
   with pytest.raises(ToolError, match=r"^Not found: Failed to list versions"):
-      await versions.list_versions(project_id=1)
+      await tool_text("list_versions", fake, project_id=1)
   ```
 
 - **Gateways** (`openproject_mcp/api/`): HTTP-level tests with
@@ -343,6 +389,13 @@ example `tests/test_cov_versions.py`) and follow its style.
 has prompts to try in Claude Desktop or Claude Code against a real instance,
 with the expected answers and the edge cases (ENGINEERING.md, "Engineering
 practices" 5).
+
+**Writing integration tests.** Call a tool with the `op_tool` fixture: as
+`tool_text`, with the real client of the `openproject_target` fixture,
+`await op_tool("list_versions", project_id=openproject_target.project_id)`.
+Give another client as the second argument (a client with another user's
+key). `openproject_target.client` is the real client, for setting up and
+checking what a test needs; the fixture closes it after the test.
 
 Run the integration tests locally with Docker (see the
 [README](README.md#integration-tests-against-a-disposable-openproject) for more
@@ -461,7 +514,8 @@ checked; this section is how to work with it.
   Python on the supported minor version; the actions, minor and patch updates
   together and each new major on its own; the Claude Code that validates the
   plugin in CI (`.github/plugin-validator/`); the MCP conformance suite
-  (`.github/conformance/`); and the ruff pre-commit hook.
+  (`.github/conformance/`); the Lighthouse that checks the landing page
+  (`.github/lighthouse/`); and the ruff pre-commit hook.
   The lock refresh also updates the audit's own tools, pip-audit and zizmor
   (the `audit` dependency group). Version updates wait 7 days after a
   release; security updates don't. Dependabot alerts and security updates
@@ -533,8 +587,9 @@ The full policy is [docs/versioning.md](docs/versioning.md). In short:
   server offers (its API spec, or try and fall back) over comparing version
   numbers: OpenProject only shows its version to admin API keys.
 - **Features newer than the oldest supported major** (sprints need 17.3) must
-  fail with a clear message on older servers (`compat.require`), not with a
-  raw 400 or 404.
+  fail with a clear message on older servers, not with a raw 400 or 404: the
+  tool names the feature with `@AREA.tool(requires="<feature>")`, which
+  checks the server (`compat.require`) before the tool runs.
 - **Verify on a real server before promising.** Some things that look possible
   aren't in the API; check them against the version matrix first.
 - **What op-mcp doesn't cover**, because the API doesn't offer it, is listed
@@ -819,6 +874,22 @@ this list (and, for the rulesets, the files) should say what they are.
   new version. Drafts stay editable, which the Release workflow relies on:
   it attaches the files to the draft before publishing it.
 - **The `pypi` environment** deploys only from `main` and `v*` tags.
+- **GitHub Pages** (Settings → Pages) builds from GitHub Actions: the *Pages*
+  workflow deploys the landing page through the `github-pages` environment,
+  which deploys only from `main` and `v*` tags (Settings → Environments; a
+  release published by hand deploys from its tag). Until Pages builds from
+  GitHub Actions the workflow doesn't deploy: scheduled runs skip with a
+  warning, other runs fail. The About box links the page.
+- **Search engines** (optional, outside the repository): the page lives
+  under a path of `ls-instruments.github.io`, so crawlers never read its
+  `robots.txt` and nothing announces `sitemap.xml`. Verify a Google Search
+  Console URL-prefix property for <https://ls-instruments.github.io/op-mcp/>
+  and submit `sitemap.xml` there; Google's HTML verification file can go in
+  `landing/` (the build copies every file there, and it holds no secret).
+  Google shows one favicon per host, taken from the host's home page, so
+  results show a generic icon rather than `favicon.svg` unless an
+  organisation site (`LS-Instruments/ls-instruments.github.io`) or a custom
+  domain serves one; #346 decided against a custom domain.
 
 ## Code from others
 

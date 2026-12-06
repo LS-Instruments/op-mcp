@@ -13,7 +13,6 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.client import OpenProjectClient, ValidationError
-from openproject_mcp.tools import work_packages as wp
 
 CLIENT = OpenProjectClient("https://op.test", "k")
 
@@ -49,12 +48,11 @@ def test_the_client_builds_a_typed_read_only_error():
     assert error.has("PropertyIsReadOnly", "percentageDone")
 
 
-async def test_percentage_readonly_retries_without_field(monkeypatch):
+async def test_percentage_readonly_retries_without_field(tool_text):
     fake = _FakeClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.update_work_package(
-        work_package_id=1, status_id=2, percentage_done=50
+    result = await tool_text(
+        "update_work_package", fake, work_package_id=1, status_id=2, percentage_done=50
     )
 
     assert "updated successfully" in result.lower()
@@ -66,12 +64,13 @@ async def test_percentage_readonly_retries_without_field(monkeypatch):
     assert fake.calls[1]["status_id"] == 2
 
 
-async def test_percentage_readonly_only_field_returns_clear_message(monkeypatch):
+async def test_percentage_readonly_only_field_returns_clear_message(tool_text):
     fake = _FakeClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.update_work_package(work_package_id=1, percentage_done=50)
+        await tool_text(
+            "update_work_package", fake, work_package_id=1, percentage_done=50
+        )
 
     message = str(caught.value).lower()
     assert "read-only" in message
@@ -79,7 +78,7 @@ async def test_percentage_readonly_only_field_returns_clear_message(monkeypatch)
     assert len(fake.calls) == 1  # no pointless retry with an empty payload
 
 
-async def test_non_readonly_error_is_not_swallowed(monkeypatch):
+async def test_non_readonly_error_is_not_swallowed(tool_text):
     class _BoomClient:
         async def get_work_package(self, wp_id):
             return {"id": wp_id, "lockVersion": 1}
@@ -87,15 +86,19 @@ async def test_non_readonly_error_is_not_swallowed(monkeypatch):
         async def update_work_package(self, wp_id, data, current=None):
             raise OpenProjectAPIError(404, "API Error 404: not found")
 
-    monkeypatch.setattr(wp, "get_client", lambda: _BoomClient())
-
     with pytest.raises(ToolError, match=r"^Not found: ") as caught:
-        await wp.update_work_package(work_package_id=1, status_id=2, percentage_done=50)
+        await tool_text(
+            "update_work_package",
+            _BoomClient(),
+            work_package_id=1,
+            status_id=2,
+            percentage_done=50,
+        )
 
     assert "failed to update" in str(caught.value).lower()
 
 
-async def test_percentage_readonly_detected_via_identifier_when_localized(monkeypatch):
+async def test_percentage_readonly_detected_via_identifier_when_localized(tool_text):
     # Even with a translated/reworded human message, detection must still fire off
     # the stable v3 errorIdentifier + attribute name in the 422 body.
     class _LocalizedClient:
@@ -114,10 +117,9 @@ async def test_percentage_readonly_detected_via_identifier_when_localized(monkey
             return {"id": wp_id, "subject": "S", "_embedded": {}}
 
     fake = _LocalizedClient()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
 
-    result = await wp.update_work_package(
-        work_package_id=1, status_id=2, percentage_done=50
+    result = await tool_text(
+        "update_work_package", fake, work_package_id=1, status_id=2, percentage_done=50
     )
 
     assert "updated successfully" in result.lower()
@@ -140,15 +142,20 @@ class _RejectingClient:
         raise self.error
 
 
-async def test_read_only_on_another_field_is_not_retried(monkeypatch):
+async def test_read_only_on_another_field_is_not_retried(tool_text):
     fake = _RejectingClient(_read_only_error(attribute="subject"))
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
     with pytest.raises(ToolError, match=r"^Invalid input: "):
-        await wp.update_work_package(work_package_id=1, subject="x", percentage_done=50)
+        await tool_text(
+            "update_work_package",
+            fake,
+            work_package_id=1,
+            subject="x",
+            percentage_done=50,
+        )
     assert len(fake.calls) == 1
 
 
-async def test_message_text_alone_does_not_trigger_the_retry(monkeypatch):
+async def test_message_text_alone_does_not_trigger_the_retry(tool_text):
     # The old check matched words in the message; only the identifier counts now.
     body = {
         "_type": "Error",
@@ -156,7 +163,12 @@ async def test_message_text_alone_does_not_trigger_the_retry(monkeypatch):
         "message": "Percentage done is read-only for closed work packages.",
     }
     fake = _RejectingClient(CLIENT._api_error(422, json.dumps(body)))
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
     with pytest.raises(ToolError, match=r"^Invalid input: "):
-        await wp.update_work_package(work_package_id=1, status_id=2, percentage_done=50)
+        await tool_text(
+            "update_work_package",
+            fake,
+            work_package_id=1,
+            status_id=2,
+            percentage_done=50,
+        )
     assert len(fake.calls) == 1

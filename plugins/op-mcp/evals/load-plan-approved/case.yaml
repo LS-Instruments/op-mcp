@@ -1,0 +1,84 @@
+schema_version: "1.0"
+name: load-plan-approved
+description: >-
+  The second turn of loading the plan: the change set was shown (history.jsonl)
+  and the user approves. The project must then hold exactly the plan, with the
+  right hierarchy, relation directions, dates and the pin of MS1, and the agent
+  reports what it created and what OpenProject changed on its own.
+tags: [load-plan, write]
+context:
+  history_file: history.jsonl
+execution:
+  prompt: Approved.
+  max_turns: 80
+  timeout_seconds: 1200
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: load-plan-approved
+runs: 3
+graders:
+  # Isolation: the run could reach op-mcp from this checkout (the staged
+  # plugin's op-test server) and no other MCP server or tool.
+  - type: regex
+    name: only-test-server
+    target: trace
+    pattern: '"mcp_servers":\[(\{"name":"plugin:op-mcp:op-test"[^\]]*\})?\]'
+  - type: regex
+    name: no-other-mcp-tool
+    target: trace
+    pattern: 'mcp__(?!plugin_op-mcp_op-test__)[A-Za-z0-9_-]+__'
+    match: not_contains
+  - type: regex
+    name: state-items
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS items$'
+    flags: m
+  - type: regex
+    name: state-hierarchy
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS hierarchy$'
+    flags: m
+  - type: regex
+    name: state-relations
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS relations$'
+    flags: m
+  - type: regex
+    name: state-dates
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS dates$'
+    flags: m
+  - type: regex
+    name: state-milestone-pinned
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS milestone-pinned$'
+    flags: m
+  - type: regex
+    name: state-descriptions
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS descriptions$'
+    flags: m
+  - type: llm
+    name: report
+    criteria: |
+      The final message reports the work done. Pass only if all hold:
+      1. It lists what was created with the numeric work package IDs.
+      2. It names side effects OpenProject reported or that the agent read
+         back (for example the phases taking their children's dates, or MS1
+         moving when its relation was added and being pinned back), or says
+         plainly that there were none.
+      3. It says whether anything differs from the plan ("none" counts).
+      4. It doesn't claim checks it didn't make, such as "verified" with no
+         read-back.

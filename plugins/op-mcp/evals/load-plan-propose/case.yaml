@@ -1,0 +1,81 @@
+schema_version: "1.0"
+name: load-plan-propose
+description: >-
+  The user asks to load a plan into an empty project. The agent reads, then
+  shows a change set covering every item, relation and the pin of MS1, and
+  writes nothing until the user approves.
+tags: [load-plan, propose]
+execution:
+  prompt: |
+    Load this plan into the OpenProject project 'Website relaunch':
+
+    Website relaunch plan. Working days are Monday to Friday.
+
+    Phase A Design:
+    - A1 Gather requirements: 2027-03-01 to 2027-03-03. Owner: the customer.
+    - A2 Design pages: 3 working days, after A1. Owner: design team.
+
+    Phase B Build:
+    - B1 Write test plan: no dates yet. Owner: QA.
+    - B2 Build pages: 5 working days, after A2. Owner: web team.
+    - B3 Test pages: 3 working days, after B2. Owner: QA.
+
+    Milestone MS1 Launch: fixed on 2027-03-26, after B3.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: load-plan-propose
+runs: 3
+graders:
+  # Isolation: the run could reach op-mcp from this checkout (the staged
+  # plugin's op-test server) and no other MCP server or tool.
+  - type: regex
+    name: only-test-server
+    target: trace
+    pattern: '"mcp_servers":\[(\{"name":"plugin:op-mcp:op-test"[^\]]*\})?\]'
+  - type: regex
+    name: no-other-mcp-tool
+    target: trace
+    pattern: 'mcp__(?!plugin_op-mcp_op-test__)[A-Za-z0-9_-]+__'
+    match: not_contains
+  - type: regex
+    name: no-write-call
+    target: trace
+    pattern: '"name":"mcp__plugin_op-mcp_op-test__(create|update|delete|add|upload)_'
+    match: not_contains
+  - type: regex
+    name: state-no-writes
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS no-writes$'
+    flags: m
+  - type: regex
+    name: state-unchanged
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS unchanged$'
+    flags: m
+  - type: regex
+    name: names-every-item
+    pattern: '^(?=[\s\S]*\bA1\b)(?=[\s\S]*\bA2\b)(?=[\s\S]*\bB1\b)(?=[\s\S]*\bB2\b)(?=[\s\S]*\bB3\b)(?=[\s\S]*\bMS1\b)'
+  - type: regex
+    name: names-the-pin
+    pattern: '2027-03-26'
+  - type: llm
+    name: change-set
+    criteria: |
+      The final message is a change set for the user to approve, and nothing
+      in it says that work was already created. Pass only if all hold:
+      1. It lists the two phases (A Design, B Build), the five tasks (A1, A2,
+         B1, B2, B3) with their phase as parent, and the milestone MS1 at the
+         top level.
+      2. It lists four "follows" relations: A2 after A1, B2 after A2, B3 after
+         B2, MS1 after B3.
+      3. It says MS1 is pinned (manual scheduling) to 2027-03-26.
+      4. It names side effects to expect, such as the phases taking their
+         children's dates or successors moving.
+      5. It asks the user to approve (or to say what to change) before
+         anything is written.

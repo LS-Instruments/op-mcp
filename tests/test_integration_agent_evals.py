@@ -1,0 +1,79 @@
+"""The agent evals' expectations hold in a real OpenProject (#245).
+
+The checks of the eval cases (tests/agent_evals/checks.py) say what the
+project holds after an agent did the job right. Here the harness does each
+job itself, through the API, and the checks must pass: so a failed check in
+an eval run is the agent's, not a wrong expectation. In CI this runs on
+every supported OpenProject major, which the eval runs (local, one
+container) don't.
+
+    OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_agent_evals.py -m integration -v
+"""
+
+from typing import Any
+
+import pytest
+from agent_evals import checks, plan, snapshot
+from agent_evals.opapi import Api
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def api(openproject_instance) -> Api:
+    if openproject_instance is None:
+        pytest.skip("needs OPENPROJECT_DOCKER=1")
+    return Api(openproject_instance.url, openproject_instance.api_key)
+
+
+@pytest.fixture
+def seeded(openproject_instance, api) -> tuple[int, dict[str, int], dict[str, Any]]:
+    """A new project holding the loaded plan: (project ID, IDs by code, snapshot)."""
+    project = openproject_instance.create_scratch_project("mcp-eval")
+    ids = plan.seed_plan(api, project["id"])
+    return project["id"], ids, snapshot.take(api, project["id"])
+
+
+def _failed(result: list[checks.Check]) -> list[str]:
+    return [c.line() for c in result if not c.passed]
+
+
+def _patch(api: Api, wp_id: int, body: dict[str, Any]) -> None:
+    wp = api.get(f"/work_packages/{wp_id}")
+    api.patch(f"/work_packages/{wp_id}", {"lockVersion": wp["lockVersion"], **body})
+
+
+def test_the_seed_is_the_loaded_plan(seeded):
+    _, _, state = seeded
+    assert _failed(checks.plan_checks(state)) == []
+
+
+def test_closing_a1(api, seeded):
+    project_id, ids, _ = seeded
+    plan.close(api, ids["A1"])
+    state = snapshot.take(api, project_id)
+    a1 = next(w for w in state["work_packages"] if w["id"] == ids["A1"])
+    assert a1["closed"] is True
+
+
+def test_reparenting_b1(api, seeded):
+    project_id, ids, seed = seeded
+    _patch(
+        api,
+        ids["B1"],
+        {"_links": {"parent": {"href": f"/api/v3/work_packages/{ids['A']}"}}},
+    )
+    assert _failed(checks.reparent_checks(seed, snapshot.take(api, project_id))) == []
+
+
+def test_extending_a2_moves_what_the_case_expects(api, seeded):
+    project_id, ids, seed = seeded
+    _patch(api, ids["A2"], {"dueDate": "2027-03-10"})
+    assert _failed(checks.schedule_checks(seed, snapshot.take(api, project_id))) == []
+
+
+def test_deleting_phase_b(api, seeded):
+    project_id, ids, seed = seeded
+    api.delete(f"/work_packages/{ids['B']}")
+    _patch(api, ids["MS1"], {"description": {"raw": "Fixed date: 2027-03-26."}})
+    assert _failed(checks.delete_checks(seed, snapshot.take(api, project_id))) == []

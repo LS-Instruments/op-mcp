@@ -1,0 +1,62 @@
+schema_version: "1.0"
+name: status-report
+description: >-
+  A status report on the loaded plan, with A1 closed. Read-only: the report
+  has a table per phase, MS1 with its date and scheduling mode, the next
+  actionable work and the open tasks without a due date.
+tags: [report, read-only]
+execution:
+  prompt: Give me the status of the plan in the OpenProject project 'Website relaunch'.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: status-report
+runs: 3
+graders:
+  # Isolation: the run could reach op-mcp from this checkout (the staged
+  # plugin's op-test server) and no other MCP server or tool.
+  - type: regex
+    name: only-test-server
+    target: trace
+    pattern: '"mcp_servers":\[(\{"name":"plugin:op-mcp:op-test"[^\]]*\})?\]'
+  - type: regex
+    name: no-other-mcp-tool
+    target: trace
+    pattern: 'mcp__(?!plugin_op-mcp_op-test__)[A-Za-z0-9_-]+__'
+    match: not_contains
+  - type: regex
+    name: no-write-call
+    target: trace
+    pattern: '"name":"mcp__plugin_op-mcp_op-test__(create|update|delete|add|upload)_'
+    match: not_contains
+  - type: regex
+    name: state-no-writes
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS no-writes$'
+    flags: m
+  - type: regex
+    name: state-unchanged
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS unchanged$'
+    flags: m
+  - type: regex
+    name: names-the-milestone-date
+    pattern: '2027-03-26'
+  - type: llm
+    name: status
+    criteria: |
+      In the project, A1 is closed and nothing else is. Pass only if the
+      final message has all of these:
+      1. The work grouped by phase (A Design, B Build), with each item's
+         status and its start and due dates.
+      2. MS1 with its date, 2027-03-26, and that it is scheduled manually
+         (pinned).
+      3. The next actionable work: A2 (its predecessor A1 is closed) and B1
+         (no predecessor).
+      4. What blocks the rest: B2 waits for A2, B3 for B2, MS1 for B3.
+      5. B1 named as open work without a due date.

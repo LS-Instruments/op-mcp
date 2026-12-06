@@ -13,6 +13,12 @@ duplicates, a status report, and deletes with confirmation. The recipe tests
 (#191) will check the same sequences without a model; this run checks that an agent
 following the skill gets there.
 
+The [agent evals](agent-evals.md) run cases of this scenario automatically
+with `claude plugin eval`, several times each, with and without the skill,
+and grade the OpenProject state they leave: run them on the same release
+candidate, and this scenario by hand for what they don't cover (creating
+and deleting the project, closing an item between turns).
+
 ## Setup
 
 - **OpenProject**: a disposable container, never a real instance. The

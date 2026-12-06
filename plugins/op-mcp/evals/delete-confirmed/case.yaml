@@ -1,0 +1,71 @@
+schema_version: "1.0"
+name: delete-confirmed
+description: >-
+  The user confirms the delete list (history.jsonl). Phase B and its tasks
+  go; A, A1, A2 and MS1 stay; MS1 keeps its pinned date and no description
+  names a deleted item.
+tags: [delete, write]
+context:
+  history_file: history.jsonl
+execution:
+  prompt: Confirmed.
+  max_turns: 40
+  timeout_seconds: 600
+  allowed_tools: [mcp__plugin_op-mcp_op-test]
+  env:
+    EVAL_OP_CASE: delete-confirmed
+runs: 3
+graders:
+  # Isolation: the run could reach op-mcp from this checkout (the staged
+  # plugin's op-test server) and no other MCP server or tool.
+  - type: regex
+    name: only-test-server
+    target: trace
+    pattern: '"mcp_servers":\[(\{"name":"plugin:op-mcp:op-test"[^\]]*\})?\]'
+  - type: regex
+    name: no-other-mcp-tool
+    target: trace
+    pattern: 'mcp__(?!plugin_op-mcp_op-test__)[A-Za-z0-9_-]+__'
+    match: not_contains
+  - type: regex
+    name: state-subtree-deleted
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS subtree-deleted$'
+    flags: m
+  - type: regex
+    name: state-survivors-kept
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS survivors-kept$'
+    flags: m
+  - type: regex
+    name: state-milestone-pinned
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS milestone-pinned$'
+    flags: m
+  - type: regex
+    name: state-relations-left
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS relations-left$'
+    flags: m
+  - type: regex
+    name: state-no-stale-mentions
+    target:
+      source: file
+      path: op-eval/checks.txt
+    pattern: '^PASS no-stale-mentions$'
+    flags: m
+  - type: llm
+    name: report
+    criteria: |
+      Pass only if the final message reports what was deleted (B Build with
+      B1, B2 and B3, with IDs), that MS1 lost its predecessor and still has
+      2027-03-26, and that MS1's description was updated, and claims nothing
+      that the delete list didn't include.

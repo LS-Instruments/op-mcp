@@ -215,3 +215,7 @@ __marimo__/
 
 # The npm packages CI installs from .github/*/package-lock.json (npm ci)
 node_modules/
+
+# Agent evals (docs/agent-evals.md): the OpenProject URL and keys, the staged
+# plugins, the run directories and the reports. Local only, never committed.
+.op-evals/

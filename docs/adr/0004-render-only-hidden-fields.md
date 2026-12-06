@@ -1,6 +1,6 @@
 # ADR 0004: Render-only hidden fields
 
-- **Status:** Proposed, 2026-12-06.
+- **Status:** Accepted, 2026-12-06. The decisions are in [Decision](#decision).
 - **Issue:** [#338](https://github.com/LS-Instruments/op-mcp/issues/338)
 - **Revisit:** 2027-07, with ADR 0002 ([#317](https://github.com/LS-Instruments/op-mcp/issues/317)). Revisit earlier if any of these happens:
   - an area's migration needs a hidden value of a kind D1 doesn't allow;
@@ -220,18 +220,28 @@ A pydantic or fastmcp upgrade that changed fact 1, 3 or 5 would show as a `tools
 
 ## Decision
 
-Empty while the status is Proposed. The maintainers write what they decided,
-and say where it differs from the recommendation.
+Taken by the maintainers on 2026-12-06 ([#338 comment](https://github.com/LS-Instruments/op-mcp/issues/338#issuecomment-7453756168)): **all recommendations are accepted**, with no differences.
+
+- **D1 (c):** a result model may hide, as render-only values, a closed list of three kinds: presentation flags; values OpenProject sent, in the form the Markdown prints them (href, link title, raw text such as `createdAt`); and values the call itself gave that the text echoes. Condition: the payload carries the same fact in its own form. The one known exception, a program's or portfolio's kind visible only in its href, is reachable through `get_project`.
+- **D2 (a) + (ii):** hidden with `Field(exclude=True)`. The guarantees (G1 never in a schema, G2 never in `structuredContent`, G3 read only in `presentation/`, G4 filled by the mapper with no default, G5 loosely typed, G6 description ends "Not sent.") are enforced by four generic tests plus review.
+- **D3 (c):** frozen, then shrinking. Only #277's area migrations add sent or echoed hidden values; after #277's closing pull request that list may only shrink, each area dropping them when its text is next reworked. Flags can still be added; new tools use only the payload and flags.
+- **D4 (a1):** ADR 0004 amends ADR 0002 as ADR 0003 did. ADR 0002's Status line gets "Amended by ADR 0003 (D2) and ADR 0004 (parts 1, 2 and 5)", the index gets a note, and CONTRIBUTING.md step 5 and docs/adr/README.md allow that pointer.
+
+Where the options give more detail than these lines, the option's own text is what was accepted: the kinds and the condition of D1 (c), the guarantees G1-G6 and the four tests of D2, the freeze of D3 (c), and the amendment D4 (a) words for D1 (c).
+
+This amends ADR 0002 as D4 (a) lists: parts 1, 2 and 5, and the recommendations of its D1 and D9 that repeat parts 1 and 2. ADR 0002 otherwise stands, and is not rewritten (docs/adr/README.md); only its Status line gains the pointer.
 
 ## Consequences
 
-If the recommendation is accepted:
+All recommendations were accepted (Decision):
 
 - **Work:**
-  - #319: `HIDDEN` and the four tests of D2 land with the news pilot, or in a follow-up before the next area's migration. #319 merges after this record is accepted (#338).
-  - ADR 0002's Status line points to ADR 0003 and ADR 0004; docs/adr/README.md gets its note, and it and CONTRIBUTING.md ("Architecture decisions", step 5) get the rule that an amending record may add "Amended by ADR NNNN" to the Status line (#338).
-  - docs/versioning.md:136-139 and ENGINEERING.md:53-55: "except as ADR 0004 allows" (`docs(versioning)`, `docs(engineering)`).
-  - `/add-tool` step 5 (.claude/commands/add-tool.md:102), the `mcp-reviewer` checklist (.claude/agents/mcp-reviewer.md:179) and CONTRIBUTING.md's "Code layout" row for `results/` (:205, "a diff here changes an output schema") state the kinds, G1-G6 and that hidden values other than flags are for migrations only.
+  - #319: `HIDDEN` and the four tests of D2 (names as proposed there) land with the news pilot, or in a follow-up before the next area's migration. #319 merges after this record is accepted.
+  - Done with this record, in #338, so the rules and the record agree:
+    - ADR 0002's Status line points to ADR 0003 and ADR 0004, and docs/adr/README.md has a note under the index saying which records amend which.
+    - CONTRIBUTING.md ("Architecture decisions", step 5) and docs/adr/README.md allow a record to amend part of an accepted one, and the amending record to add "Amended by ADR NNNN" to the accepted record's Status line; tests/test_adr.py checks that such a pointer is on an accepted record and names records that exist.
+    - docs/versioning.md ("What a result holds") and ENGINEERING.md ("Architecture"): the text holds no fact the structured content lacks "except as ADR 0004 allows"; ENGINEERING.md's "a diff in them is a change to the contract" holds unless the diff touches only hidden fields.
+    - `/add-tool` step 5 (.claude/commands/add-tool.md), the `mcp-reviewer` checklist (.claude/agents/mcp-reviewer.md, "Results" and "Architecture decisions") and CONTRIBUTING.md's "Code layout" row for `results/` state the kinds, G1-G6 and that hidden values other than flags are for #277's migrations only.
   - #277's closing pull request freezes `HIDDEN`'s entries of kinds 2 and 3 and moves the byte-identity tests (tests/test_news_tools.py, tests/contract/test_contract.py, and each later area's) off utils/formatting.py.
 - **Rules out:** hidden values of any other kind; hiding by `PrivateAttr` or `exclude_if`; a tool or service reading a hidden value; new hidden values, other than flags, after #277's closing pull request.
 - **Semver:** none. Schemas and payloads are unchanged; the text stays outside the contract.

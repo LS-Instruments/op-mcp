@@ -611,6 +611,11 @@ When in doubt, ask in the issue.
 5. **An accepted record isn't rewritten.** To change a decision, write a new
    record that supersedes it. In the old record, only the Status line (to
    *Superseded by ADR NNNN*), the Revisit line and its index row change.
+   A new record may instead amend part of an accepted one, as ADR 0003 and
+   ADR 0004 amend ADR 0002: the accepted record's text stays as it is, its
+   Status line gains "Amended by ADR NNNN" with the parts amended, and a note
+   under the index in [docs/adr/README.md](docs/adr/README.md) says which
+   records amend which.
 
 The six-monthly dependency review (#263) covers every runtime dependency and
 upper cap, whether or not a record covers it, and goes through the revisit

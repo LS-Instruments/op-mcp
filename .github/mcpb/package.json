@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "The mcpb CLI that validates and packs op-mcp's Claude Desktop extension, the bundle built by scripts/build_bundle.py (release.yml, ci.yml and install-smoke.yml). Pinned exactly, with its lockfile, so that Dependabot updates it (ADR 0007, Q4). README.md here says why its open advisories are dismissed.",
+  "dependencies": {
+    "@anthropic-ai/mcpb": "2.1.2"
+  }
+}

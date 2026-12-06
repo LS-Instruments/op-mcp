@@ -44,6 +44,7 @@ from openproject_mcp.utils.formatting import (
     format_work_package_list,
     is_milestone,
     scheduling_mode,
+    version_links,
 )
 from openproject_mcp.utils.paging import (
     fetch_matching_window,
@@ -974,16 +975,9 @@ def _description(wp: Mapping[str, Any]) -> str:
 
 
 def _version_value(wp: Mapping[str, Any]) -> str | None:
-    """The version(s), from ``version`` or, on 17.9+, ``targetVersions`` (#161)."""
-    links = wp.get("_links") or {}
-    version_links = [links["version"]] if links.get("version") else []
-    version_links += list(links.get("targetVersions") or [])
-    values = [
-        f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
-        for v in version_links
-        if isinstance(v, dict) and v.get("href")
-    ]
-    return ", ".join(values) or None
+    """The version(s), each once, from ``version`` and ``targetVersions``
+    (``version_links``; #161, #350)."""
+    return _links_value(version_links(wp.get("_links") or {}))
 
 
 def _parent_value(wp: Mapping[str, Any]) -> str | None:
@@ -1040,7 +1034,7 @@ def _work_package_lines(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
     if "description" in data:
         show("Description", _excerpt(_description(wp)), "description")
     for key in sorted(k for k in data if k.startswith("customField")):
-        show(key, _custom_field_value(wp, key), key)
+        show(key, _link_value(wp, key), key)
     return "\n".join(lines) + "\n"
 
 
@@ -1058,28 +1052,6 @@ def _is_empty(value: Any) -> bool:
             if key in value:
                 return bool(value[key] in (None, ""))
     return False
-
-
-def _custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
-    """Display value of a custom field on a work package, or None if empty.
-
-    Besides the plain values and single links ``_link_value`` reads, a
-    multi-value field (list, user, version, hierarchy) is a list of links
-    under ``_links``, and a long-text field is formattable ({"raw": ...}),
-    as seen on 17.9.8 (15, 16 and 18 not checked).
-    """
-    link = (wp.get("_links") or {}).get(key)
-    if isinstance(link, list):
-        values = [
-            f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
-            for v in link
-            if isinstance(v, dict) and v.get("href")
-        ]
-        return ", ".join(values) or None
-    value = wp.get(key)
-    if isinstance(value, dict) and "raw" in value:
-        return _excerpt(str(value.get("raw") or "")) or None
-    return _link_value(wp, key)
 
 
 def _milestone_note(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
@@ -1248,6 +1220,14 @@ _TRACKED_LINK_FIELDS = {
     "assignee": "assignee_id",
     "responsible": None,
     "version": "version_id",
+    # OpenProject 17.7+ also has a list of target versions; from 17.8 it
+    # replaces `version` while the work_package_multiple_versions setting is
+    # on, its default (#161, #350).
+    "targetVersions": "version_id",
+    # On a project move, 17.9+ also drops the observed-in versions the new
+    # project can't use (WorkPackages::SetAttributesService). No parameter
+    # sets them, so any change is unrequested (#350).
+    "observedInVersions": None,
     "project": "project_id",
     "parent": "parent_id",
 }
@@ -1259,6 +1239,36 @@ _TRACKED_PLAIN_FIELDS: dict[str, tuple[str, ...]] = {
     "percentageDone": ("percentage_done",),
     "scheduleManually": ("schedule_manually",),
 }
+
+
+def _hrefs(link: Any) -> list[str]:
+    """The targets of a link or a list of links, sorted: a list's order is no change."""
+    links = link if isinstance(link, list) else [link]
+    return sorted(
+        str(v["href"]) for v in links if isinstance(v, dict) and v.get("href")
+    )
+
+
+def _differs(before: Mapping[str, Any], after: Mapping[str, Any], field: str) -> bool:
+    """Whether a field differs between two work packages or form payloads.
+
+    Decided on what the field holds, not on how it prints: a link or a list
+    of links on its targets (``_hrefs``, so a list's order is no change),
+    formatted text on its raw text, anything else on its value. Text that
+    differs only past the excerpt, or in its spacing, differs.
+    """
+    before_links = before.get("_links") or {}
+    after_links = after.get("_links") or {}
+    if field in before_links or field in after_links:
+        return _hrefs(before_links.get(field)) != _hrefs(after_links.get(field))
+
+    def value(resource: Mapping[str, Any]) -> Any:
+        raw = resource.get(field)
+        if isinstance(raw, dict):
+            raw = raw.get("raw")
+        return None if raw == "" else raw
+
+    return bool(value(before) != value(after))
 
 
 def _unrequested_changes(
@@ -1275,15 +1285,26 @@ def _unrequested_changes(
     changes = []
     before_links = before.get("_links") or {}
     after_links = after.get("_links") or {}
+    old_links: Any
+    new_links: Any
     for field, key in _TRACKED_LINK_FIELDS.items():
         if key in requested or field not in after_links:
             continue
-        old_href = (before_links.get(field) or {}).get("href")
-        new_href = (after_links.get(field) or {}).get("href")
-        if old_href != new_href:
-            old = _link_value(before, field) or "none"
-            new = _link_value(after, field) or "none"
-            changes.append(f"{field}: {old} → {new}")
+        if field == "version" and "targetVersions" in after_links:
+            continue  # reported once, with targetVersions (#350)
+        if field in ("version", "targetVersions"):
+            # OpenProject 17.7, and 17.8+ with the multiple-versions setting
+            # off, send both links: each version counts once (#350).
+            old_links, new_links = (
+                version_links(before_links),
+                version_links(after_links),
+            )
+            old, new = _version_value(before), _version_value(after)
+        else:
+            old_links, new_links = before_links.get(field), after_links.get(field)
+            old, new = _link_value(before, field), _link_value(after, field)
+        if _hrefs(old_links) != _hrefs(new_links):
+            changes.append(f"{field}: {old or 'none'} → {new or 'none'}")
     for field, keys in _TRACKED_PLAIN_FIELDS.items():
         if requested.intersection(keys) or field not in after:
             continue
@@ -1332,17 +1353,45 @@ def _href_id(href: str | None) -> str:
     return str(href).rstrip("/").split("/")[-1] if href else ""
 
 
+def _links_value(links: Iterable[Any]) -> str | None:
+    """A list of links as "title (ID: n), ...", or None if it has none."""
+    values = [
+        f"{v.get('title') or '?'} (ID: {_href_id(v['href'])})"
+        for v in links
+        if isinstance(v, dict) and v.get("href")
+    ]
+    return ", ".join(values) or None
+
+
 def _link_value(resource: Mapping[str, Any], field: str) -> str | None:
-    """Display value of a field on a work package or form payload, or None if unset."""
+    """Display value of a field on a work package or form payload, or None if unset.
+
+    A link prints as "title (ID: n)"; a list of links (``targetVersions``,
+    OpenProject 17.7+, or a multi-value custom field) as its items. Text, plain
+    or formatted ({"raw": ...}), prints on one line, cut by ``_excerpt``: the
+    rule depends on the value only, not on the field's kind (#350).
+
+    A multi-value custom field (list, user, version, hierarchy) is a list of
+    links under ``_links``, and a long-text one is formattable ({"raw": ...}):
+    seen on 17.9.8, and the same in the 15.5.1, 16.6.10, 17.9.10 and 18.0.1
+    source (API::V3::Utilities::CustomFieldInjector).
+    """
     link = (resource.get("_links") or {}).get(field)
     if isinstance(link, dict):
         if not link.get("href"):
             return None
         return f"{link.get('title') or '?'} (ID: {_href_id(link['href'])})"
-    if field in resource and not isinstance(resource[field], dict):
-        value = resource[field]
-        return None if value is None else display_value(value)
-    return None
+    if isinstance(link, list):
+        return _links_value(link)
+    value = resource.get(field)
+    if isinstance(value, dict):
+        # Formatted text; any other object has no display value.
+        value = value.get("raw")
+        if not isinstance(value, str):
+            return None
+    if isinstance(value, str):
+        return _excerpt(value) or None
+    return None if value is None else display_value(value)
 
 
 def _describe_error(error: dict[str, Any]) -> list[str]:
@@ -1505,7 +1554,7 @@ async def get_work_package_allowed_values(
     unknown = []
     for field in requested:
         if field == "version" and "version" not in schema:
-            field = "targetVersions"  # OpenProject 17.9+ (#161)
+            field = "targetVersions"  # OpenProject 17.8+, by default (#161)
         field_schema = schema.get(field)
         if not isinstance(field_schema, dict):
             unknown.append(field)
@@ -1520,7 +1569,7 @@ async def get_work_package_allowed_values(
         if current is not None:
             before = _link_value(current, field) or "none"
             line += f": {before}"
-            if in_payload and after != before:
+            if in_payload and _differs(current, payload, field):
                 line += f" → **{after}** after the change"
                 if field == "status":
                     # Observed on OpenProject 17: the allowed statuses are

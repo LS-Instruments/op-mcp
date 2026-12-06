@@ -4,6 +4,8 @@
 
 **Supported:** OpenProject 15–18 (the last four major versions), tested against each on every change. The tool interface follows [semantic versioning](https://semver.org) from 1.0.0 (see [Compatibility](#compatibility)). Contributions welcome.
 
+**Website:** [ls-instruments.github.io/op-mcp](https://ls-instruments.github.io/op-mcp/), an overview of op-mcp (the MCP server, the project-management skill and the Claude Code plugin), how it compares with OpenProject's own MCP server, and a quick start.
+
 This repository was called `openproject-mcp-server` until December 2026 ([#130](https://github.com/LS-Instruments/op-mcp/issues/130)); old links and clones redirect here.
 
 A Model Context Protocol (MCP) server that provides seamless integration with [OpenProject](https://www.openproject.org/) API v3. This server enables LLM applications to interact with OpenProject for project management, work package tracking, and task creation.
@@ -18,6 +20,21 @@ A Model Context Protocol (MCP) server that provides seamless integration with [O
 - 🌐 **Proxy Support**: Optional HTTP proxy configuration
 - 🚀 **Async Operations**: Built with modern async/await patterns
 - 📊 **Comprehensive Logging**: Configurable logging levels
+
+## op-mcp and OpenProject's own MCP server
+
+Since 18.0, OpenProject ships its own [MCP server](https://www.openproject.org/docs/system-admin-guide/ai/mcp-server/) in the Community edition (from 17.2 to 17.9 it was an Enterprise add-on). It is built in at `/mcp`, needs nothing installed, and comes with 25 tools: work packages (search, create, update), comments (list, add), relations and time entries (list, create, update, delete), and search over projects, users, versions, labels and custom fields. Each person connects as themselves, with a personal API token or through OAuth, and acts with their own permissions. op-mcp is a companion to it, not a replacement:
+
+- **Use OpenProject's server** when many people need to act under their own identity on OpenProject 18 or later, or when its tools cover what you do.
+- **Use op-mcp** for what it adds:
+  - wider coverage: creating, changing and deleting projects; deleting work packages; listing children and filtering by parent; memberships, news, attachments, sprints and backlog; richer work-package filters (55 tools);
+  - answers that list the work packages OpenProject rescheduled after a write;
+  - lock versions handled for the agent (both servers use OpenProject's optimistic locking; op-mcp reads the lock version itself and retries once on a conflict);
+  - failures flagged as errors with one of nine fixed categories, and a tool interface under semantic versioning;
+  - the [project-management skill](#claude-plugin-and-skill) and Claude plugin;
+  - OpenProject 15–17, where the Community edition has no MCP server.
+
+op-mcp acts as one user, the owner of its API key. Both servers can be connected side by side. [docs/native-mcp.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/native-mcp.md) compares them tool by tool, with sources.
 
 ## Prerequisites
 
@@ -120,6 +137,8 @@ Settings are read from the environment and from one file: the one `--env-file` n
 3. Navigate to **Access tokens**
 4. Click **+ Add** to create a new token
 5. Give it a name and copy the generated token
+
+From OpenProject 18, API tokens can expire: you choose when (or never) as you create one. An expired token is rejected like a wrong one, so every call then fails with `Access denied` and a hint that the key may have expired. Create a new token the same way and set it as `OPENPROJECT_API_KEY`.
 
 ## Usage
 
@@ -263,7 +282,7 @@ The server also sends every MCP client short **instructions** on how OpenProject
 
 From 1.1.0 on, op-mcp comes with a Claude skill, **[openproject-project-management](https://github.com/LS-Instruments/op-mcp/tree/main/plugins/op-mcp/skills/openproject-project-management)**: a working method for managing projects through these tools. It proposes changes before writing them and verifies them after, creates work in the order that keeps dates right, re-runs a plan without duplicates, lists everything a delete takes with it before asking, and builds status reports. Each release of the skill matches the tools of the same op-mcp release.
 
-**Claude Code: the plugin** installs the skill and the MCP server together. It needs [uv](https://docs.astral.sh/uv/) on your `PATH`, because it runs the server with `uvx`, at the op-mcp version of the plugin.
+**Claude Code: the plugin** installs the skill and the MCP server together. It needs [uv](https://docs.astral.sh/uv/) on your `PATH`, because it runs the server with `uvx`, at the op-mcp version of the plugin and with the dependency versions that release was built and tested with: the same versions as in the Docker image.
 
 ```bash
 claude plugin marketplace add LS-Instruments/op-mcp@release
@@ -278,7 +297,7 @@ Or, in a Claude Code session, run `/plugin marketplace add LS-Instruments/op-mcp
 - Skills uploaded to claude.ai also appear in Claude Code. If you have uploaded the zip below, delete it there, or Claude Code has two copies of the skill, which can be of different versions.
 - **Updates** aren't automatic for this marketplace unless you turn them on (`/plugin` → Marketplaces). To update by hand: `claude plugin marketplace update op-mcp`, then `claude plugin update op-mcp@op-mcp`.
 
-**claude.ai: the skill alone.** Download [`openproject-project-management.zip`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/openproject-project-management.zip) from the latest release, then in claude.ai go to Customize → Skills → **+** → Create skill → Upload a skill. Skills need code execution to be turned on. The skill works only where the chat can also use op-mcp's tools. To update it, delete the skill and upload the new zip.
+**claude.ai: the skill alone.** Download [`openproject-project-management.zip`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/openproject-project-management.zip) from the latest release, then in claude.ai go to Customize → Skills → **+** → Create skill → Upload a skill. Skills need code execution to be turned on. The skill is written for op-mcp's tools, so the chat needs them too; if OpenProject's own MCP server is connected as well, or instead, the skill says what changes. To update it, delete the skill and upload the new zip.
 
 ### Prompting tips
 
@@ -335,6 +354,8 @@ OPENPROJECT_SMOKE=1 OPENPROJECT_TEST_PROJECT_ID=<id> uv run pytest -m integratio
 ```
 
 Remove a kept container with `docker rm -f op-mcp-test-18.0.1`. The harness lives in `tests/openproject_container.py` and the fixtures in `tests/conftest.py`.
+
+A kept container may be shared by several test sessions, so tests that change an instance-wide setting (such as project-based work package IDs) run only on a container the session started and removes, and are skipped on a kept one. Set `OPENPROJECT_TEST_INSTANCE_SETTINGS=1` when a kept container is yours alone, as in CI; each such test restores the setting.
 
 ### Linting and Type Checks
 
@@ -409,6 +430,7 @@ LOG_LEVEL=DEBUG
 - **`error: unrecognized subcommand 'op-mcp==…'`**: the client's `command` points to `uv` (`uv.exe`) instead of `uvx` (`uvx.exe`). Use `uvx`, or keep `uv` and put `"tool", "run"` before the other arguments.
 - **`Failed to build cryptography` on an Intel Mac** (asking for Rust or `cargo`): cryptography publishes no ready-made package for Intel Macs, so uv tries to compile it. Intel Macs aren't supported ([#230](https://github.com/LS-Instruments/op-mcp/issues/230)); install a Rust toolchain if you want to try anyway, or run op-mcp from the Docker image.
 - **`Failed to build lupa` (or another package), often with a `UnicodeDecodeError`**: uv picked a Python newer than the supported one (3.14), found no ready-made package for it, and tried to compile one. Add `--python 3.14` before `op-mcp==…`, as in the examples above, and restart the client. Further information: [#207](https://github.com/LS-Instruments/op-mcp/issues/207).
+- **The Claude Code plugin's server doesn't start, and uv says "No solution found" or can't find a version of a dependency**: the plugin pins every dependency at the version its release was tested with, and PyPI no longer serves that version. Update the plugin (see [Claude plugin and skill](#claude-plugin-and-skill)); if the newest release is still affected, [open an issue](https://github.com/LS-Instruments/op-mcp/issues). Until it is fixed, `uvx --python 3.14 op-mcp==…` as in [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) resolves the dependencies afresh.
 - **The client only says "Server disconnected"**: its log shows the server's own error. Claude Desktop: Settings → Developer → Open Logs Folder, file `mcp-server-openproject.log`. Or run the same command and arguments in a terminal.
 
 ### Common Issues

@@ -1,6 +1,6 @@
 # ADR 0002: Output contract
 
-- **Status:** Accepted, 2026-12-06. The decisions are in [Decision](#decision).
+- **Status:** Accepted, 2026-12-06. The decisions are in [Decision](#decision). Amended by ADR 0003 (D2), ADR 0004 (parts 1, 2 and 5) and ADR 0005 (part 5, Units).
 - **Issue:** [#277](https://github.com/LS-Instruments/op-mcp/issues/277)
 - **Revisit:** 2027-07, at the six-monthly dependency review: [#317](https://github.com/LS-Instruments/op-mcp/issues/317). Revisit earlier if any of these happens:
   - Claude Desktop or claude.ai turn out to give the model only `structuredContent` for ordinary server tools;

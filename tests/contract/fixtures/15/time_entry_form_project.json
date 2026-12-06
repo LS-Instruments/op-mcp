@@ -1,0 +1,433 @@
+{
+ "body": {
+  "_embedded": {
+   "payload": {
+    "_links": {
+     "activity": {
+      "href": null
+     },
+     "project": {
+      "href": "/api/v3/projects/3",
+      "title": "contract-1b8c7e03"
+     },
+     "user": {
+      "href": "/api/v3/users/1",
+      "title": "System"
+     },
+     "workPackage": {
+      "href": null
+     }
+    },
+    "comment": {
+     "format": "plain",
+     "html": "",
+     "raw": ""
+    },
+    "hours": null,
+    "ongoing": false,
+    "spentOn": null
+   },
+   "schema": {
+    "_dependencies": [],
+    "_links": {},
+    "_type": "Schema",
+    "activity": {
+     "_embedded": {
+      "allowedValues": [
+       {
+        "_links": {
+         "projects": [
+          {
+           "href": "/api/v3/projects/contract-1b8c7e03",
+           "title": "contract-1b8c7e03"
+          },
+          {
+           "href": "/api/v3/projects/contract-sub-bd184876",
+           "title": "contract-sub-bd184876 (edited)"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-1eede279",
+           "title": "contract-hidden-1eede279"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-bd184876",
+           "title": "contract-hidden-bd184876"
+          },
+          {
+           "href": "/api/v3/projects/contract-visible-bd184876",
+           "title": "contract-visible-bd184876"
+          }
+         ],
+         "self": {
+          "href": "/api/v3/time_entries/activities/1",
+          "title": "Management"
+         }
+        },
+        "_type": "TimeEntriesActivity",
+        "default": true,
+        "id": 1,
+        "name": "Management",
+        "position": 1
+       },
+       {
+        "_links": {
+         "projects": [
+          {
+           "href": "/api/v3/projects/contract-1b8c7e03",
+           "title": "contract-1b8c7e03"
+          },
+          {
+           "href": "/api/v3/projects/contract-sub-bd184876",
+           "title": "contract-sub-bd184876 (edited)"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-1eede279",
+           "title": "contract-hidden-1eede279"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-bd184876",
+           "title": "contract-hidden-bd184876"
+          },
+          {
+           "href": "/api/v3/projects/contract-visible-bd184876",
+           "title": "contract-visible-bd184876"
+          }
+         ],
+         "self": {
+          "href": "/api/v3/time_entries/activities/2",
+          "title": "Specification"
+         }
+        },
+        "_type": "TimeEntriesActivity",
+        "default": false,
+        "id": 2,
+        "name": "Specification",
+        "position": 2
+       },
+       {
+        "_links": {
+         "projects": [
+          {
+           "href": "/api/v3/projects/contract-1b8c7e03",
+           "title": "contract-1b8c7e03"
+          },
+          {
+           "href": "/api/v3/projects/contract-sub-bd184876",
+           "title": "contract-sub-bd184876 (edited)"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-1eede279",
+           "title": "contract-hidden-1eede279"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-bd184876",
+           "title": "contract-hidden-bd184876"
+          },
+          {
+           "href": "/api/v3/projects/contract-visible-bd184876",
+           "title": "contract-visible-bd184876"
+          }
+         ],
+         "self": {
+          "href": "/api/v3/time_entries/activities/3",
+          "title": "Development"
+         }
+        },
+        "_type": "TimeEntriesActivity",
+        "default": false,
+        "id": 3,
+        "name": "Development",
+        "position": 3
+       },
+       {
+        "_links": {
+         "projects": [
+          {
+           "href": "/api/v3/projects/contract-1b8c7e03",
+           "title": "contract-1b8c7e03"
+          },
+          {
+           "href": "/api/v3/projects/contract-sub-bd184876",
+           "title": "contract-sub-bd184876 (edited)"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-1eede279",
+           "title": "contract-hidden-1eede279"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-bd184876",
+           "title": "contract-hidden-bd184876"
+          },
+          {
+           "href": "/api/v3/projects/contract-visible-bd184876",
+           "title": "contract-visible-bd184876"
+          }
+         ],
+         "self": {
+          "href": "/api/v3/time_entries/activities/4",
+          "title": "Testing"
+         }
+        },
+        "_type": "TimeEntriesActivity",
+        "default": false,
+        "id": 4,
+        "name": "Testing",
+        "position": 4
+       },
+       {
+        "_links": {
+         "projects": [
+          {
+           "href": "/api/v3/projects/contract-1b8c7e03",
+           "title": "contract-1b8c7e03"
+          },
+          {
+           "href": "/api/v3/projects/contract-sub-bd184876",
+           "title": "contract-sub-bd184876 (edited)"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-1eede279",
+           "title": "contract-hidden-1eede279"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-bd184876",
+           "title": "contract-hidden-bd184876"
+          },
+          {
+           "href": "/api/v3/projects/contract-visible-bd184876",
+           "title": "contract-visible-bd184876"
+          }
+         ],
+         "self": {
+          "href": "/api/v3/time_entries/activities/5",
+          "title": "Support"
+         }
+        },
+        "_type": "TimeEntriesActivity",
+        "default": false,
+        "id": 5,
+        "name": "Support",
+        "position": 5
+       },
+       {
+        "_links": {
+         "projects": [
+          {
+           "href": "/api/v3/projects/contract-1b8c7e03",
+           "title": "contract-1b8c7e03"
+          },
+          {
+           "href": "/api/v3/projects/contract-sub-bd184876",
+           "title": "contract-sub-bd184876 (edited)"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-1eede279",
+           "title": "contract-hidden-1eede279"
+          },
+          {
+           "href": "/api/v3/projects/contract-hidden-bd184876",
+           "title": "contract-hidden-bd184876"
+          },
+          {
+           "href": "/api/v3/projects/contract-visible-bd184876",
+           "title": "contract-visible-bd184876"
+          }
+         ],
+         "self": {
+          "href": "/api/v3/time_entries/activities/6",
+          "title": "Other"
+         }
+        },
+        "_type": "TimeEntriesActivity",
+        "default": false,
+        "id": 6,
+        "name": "Other",
+        "position": 6
+       }
+      ]
+     },
+     "_links": {
+      "allowedValues": [
+       {
+        "href": "/api/v3/time_entries/activities/1",
+        "title": "Management"
+       },
+       {
+        "href": "/api/v3/time_entries/activities/2",
+        "title": "Specification"
+       },
+       {
+        "href": "/api/v3/time_entries/activities/3",
+        "title": "Development"
+       },
+       {
+        "href": "/api/v3/time_entries/activities/4",
+        "title": "Testing"
+       },
+       {
+        "href": "/api/v3/time_entries/activities/5",
+        "title": "Support"
+       },
+       {
+        "href": "/api/v3/time_entries/activities/6",
+        "title": "Other"
+       }
+      ]
+     },
+     "hasDefault": true,
+     "location": "_links",
+     "name": "Activity",
+     "required": false,
+     "type": "TimeEntriesActivity",
+     "writable": true
+    },
+    "comment": {
+     "hasDefault": false,
+     "name": "Comment",
+     "options": {},
+     "required": false,
+     "type": "Formattable",
+     "writable": true
+    },
+    "createdAt": {
+     "hasDefault": false,
+     "name": "Created on",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    },
+    "endTime": {
+     "hasDefault": false,
+     "name": "Finish time",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    },
+    "hours": {
+     "hasDefault": false,
+     "name": "Hours",
+     "options": {},
+     "required": true,
+     "type": "Duration",
+     "writable": true
+    },
+    "id": {
+     "hasDefault": false,
+     "name": "ID",
+     "options": {},
+     "required": true,
+     "type": "Integer",
+     "writable": false
+    },
+    "ongoing": {
+     "hasDefault": false,
+     "name": "Ongoing",
+     "options": {},
+     "required": false,
+     "type": "Boolean",
+     "writable": true
+    },
+    "project": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/time_entries/available_projects"
+      }
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Project",
+     "required": false,
+     "type": "Project",
+     "writable": true
+    },
+    "spentOn": {
+     "hasDefault": false,
+     "name": "Date",
+     "options": {},
+     "required": true,
+     "type": "Date",
+     "writable": true
+    },
+    "startTime": {
+     "hasDefault": false,
+     "name": "Start time",
+     "options": {},
+     "required": false,
+     "type": "DateTime",
+     "writable": false
+    },
+    "updatedAt": {
+     "hasDefault": false,
+     "name": "Updated on",
+     "options": {},
+     "required": true,
+     "type": "DateTime",
+     "writable": false
+    },
+    "user": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/principals?filters=%5B%7B%22status%22%3A%7B%22operator%22%3A%22%21%22%2C%22values%22%3A%5B%223%22%5D%7D%7D%2C%7B%22type%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%22User%22%5D%7D%7D%2C%7B%22member%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B3%5D%7D%7D%5D"
+      }
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "User",
+     "required": true,
+     "type": "User",
+     "writable": true
+    },
+    "workPackage": {
+     "_links": {
+      "allowedValues": {
+       "href": "/api/v3/time_entries/available_work_packages"
+      }
+     },
+     "hasDefault": false,
+     "location": "_links",
+     "name": "Work package",
+     "required": false,
+     "type": "WorkPackage",
+     "writable": true
+    }
+   },
+   "validationErrors": {
+    "hours": {
+     "_embedded": {
+      "details": {
+       "attribute": "hours"
+      }
+     },
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+     "message": "Hours can't be blank."
+    },
+    "spentOn": {
+     "_embedded": {
+      "details": {
+       "attribute": "spentOn"
+      }
+     },
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+     "message": "Date can't be blank."
+    }
+   }
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/time_entries/form",
+    "method": "post"
+   },
+   "validate": {
+    "href": "/api/v3/time_entries/form",
+    "method": "post"
+   }
+  },
+  "_type": "Form"
+ },
+ "coreVersion": "15.5.1",
+ "status": 200
+}

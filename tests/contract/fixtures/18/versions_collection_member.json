@@ -1,0 +1,114 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "availableInProjects": {
+       "href": "/api/v3/versions/6/workspaces"
+      },
+      "definingProject": {
+       "href": "urn:openproject-org:api:v3:undisclosed",
+       "title": "Undisclosed - The project is invisible because of lacking permissions."
+      },
+      "schema": {
+       "href": "/api/v3/versions/schema"
+      },
+      "self": {
+       "href": "/api/v3/versions/6",
+       "title": "Contract shared"
+      }
+     },
+     "_type": "Version",
+     "createdAt": "2026-12-06T09:41:13.220Z",
+     "description": {
+      "format": "plain",
+      "html": "",
+      "raw": ""
+     },
+     "endDate": null,
+     "id": 6,
+     "name": "Contract shared",
+     "sharing": "system",
+     "startDate": null,
+     "status": "open",
+     "updatedAt": "2026-12-06T09:41:13.220Z"
+    },
+    {
+     "_links": {
+      "availableInProjects": {
+       "href": "/api/v3/versions/5/workspaces"
+      },
+      "definingProject": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-555a0cf2"
+      },
+      "schema": {
+       "href": "/api/v3/versions/schema"
+      },
+      "self": {
+       "href": "/api/v3/versions/5",
+       "title": "Contract minimal"
+      }
+     },
+     "_type": "Version",
+     "createdAt": "2026-12-06T09:41:13.029Z",
+     "description": {
+      "format": "plain",
+      "html": "",
+      "raw": ""
+     },
+     "endDate": null,
+     "id": 5,
+     "name": "Contract minimal",
+     "sharing": "none",
+     "startDate": null,
+     "status": "open",
+     "updatedAt": "2026-12-06T09:41:13.029Z"
+    },
+    {
+     "_links": {
+      "availableInProjects": {
+       "href": "/api/v3/versions/4/workspaces"
+      },
+      "definingProject": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-555a0cf2"
+      },
+      "schema": {
+       "href": "/api/v3/versions/schema"
+      },
+      "self": {
+       "href": "/api/v3/versions/4",
+       "title": "Contract version"
+      }
+     },
+     "_type": "Version",
+     "createdAt": "2026-12-06T09:41:12.983Z",
+     "description": {
+      "format": "plain",
+      "html": "<p>Contract description</p>",
+      "raw": "Contract description"
+     },
+     "endDate": "2026-12-31",
+     "id": 4,
+     "name": "Contract version",
+     "sharing": "none",
+     "startDate": "2026-01-01",
+     "status": "locked",
+     "updatedAt": "2026-12-06T09:41:12.983Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/workspaces/3/versions"
+   }
+  },
+  "_type": "Collection",
+  "count": 3,
+  "total": 3
+ },
+ "coreVersion": "18.0.1",
+ "status": 200
+}

@@ -1,0 +1,114 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "availableInProjects": {
+       "href": "/api/v3/versions/7/projects"
+      },
+      "definingProject": {
+       "href": "/api/v3/projects/4",
+       "title": "contract-hidden-bd594db9"
+      },
+      "schema": {
+       "href": "/api/v3/versions/schema"
+      },
+      "self": {
+       "href": "/api/v3/versions/7",
+       "title": "Contract shared"
+      }
+     },
+     "_type": "Version",
+     "createdAt": "2026-12-06T09:41:23.355Z",
+     "description": {
+      "format": "plain",
+      "html": "",
+      "raw": ""
+     },
+     "endDate": null,
+     "id": 7,
+     "name": "Contract shared",
+     "sharing": "system",
+     "startDate": null,
+     "status": "open",
+     "updatedAt": "2026-12-06T09:41:23.355Z"
+    },
+    {
+     "_links": {
+      "availableInProjects": {
+       "href": "/api/v3/versions/6/projects"
+      },
+      "definingProject": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-0fed905b"
+      },
+      "schema": {
+       "href": "/api/v3/versions/schema"
+      },
+      "self": {
+       "href": "/api/v3/versions/6",
+       "title": "Contract minimal"
+      }
+     },
+     "_type": "Version",
+     "createdAt": "2026-12-06T09:41:23.031Z",
+     "description": {
+      "format": "plain",
+      "html": "",
+      "raw": ""
+     },
+     "endDate": null,
+     "id": 6,
+     "name": "Contract minimal",
+     "sharing": "none",
+     "startDate": null,
+     "status": "open",
+     "updatedAt": "2026-12-06T09:41:23.031Z"
+    },
+    {
+     "_links": {
+      "availableInProjects": {
+       "href": "/api/v3/versions/5/projects"
+      },
+      "definingProject": {
+       "href": "/api/v3/projects/3",
+       "title": "contract-0fed905b"
+      },
+      "schema": {
+       "href": "/api/v3/versions/schema"
+      },
+      "self": {
+       "href": "/api/v3/versions/5",
+       "title": "Contract version"
+      }
+     },
+     "_type": "Version",
+     "createdAt": "2026-12-06T09:41:22.975Z",
+     "description": {
+      "format": "plain",
+      "html": "<p>Contract description</p>",
+      "raw": "Contract description"
+     },
+     "endDate": "2026-12-31",
+     "id": 5,
+     "name": "Contract version",
+     "sharing": "none",
+     "startDate": "2026-01-01",
+     "status": "locked",
+     "updatedAt": "2026-12-06T09:41:22.975Z"
+    }
+   ]
+  },
+  "_links": {
+   "self": {
+    "href": "/api/v3/projects/3/versions"
+   }
+  },
+  "_type": "Collection",
+  "count": 3,
+  "total": 3
+ },
+ "coreVersion": "16.6.10",
+ "status": 200
+}

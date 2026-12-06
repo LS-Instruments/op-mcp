@@ -112,11 +112,15 @@ def test_no_tool_returns_failure_text():
     [
         (
             {"work_package_id": 0},
-            "Invalid input: work_package_id: Input should be greater than 0",
+            "Invalid input: work_package_id: pass a work package ID: a number "
+            "such as 42, or a project-based ID such as 'PROJ-42' (OpenProject "
+            "17.4+) (got 0)",
         ),
         (
             {"work_package_id": "x"},
-            "Invalid input: work_package_id: Input should be a valid integer",
+            "Invalid input: work_package_id: pass a work package ID: a number "
+            "such as 42, or a project-based ID such as 'PROJ-42' (OpenProject "
+            "17.4+) (got 'x')",
         ),
         ({"work_package_id": 7, "bogus": 1}, "Invalid input: bogus: unknown parameter"),
         ({}, "Invalid input: work_package_id: Missing required argument"),

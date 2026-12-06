@@ -30,6 +30,7 @@ op-mcp works on one OpenProject instance through its API. Each tool's descriptio
 
 IDs
 - The tools take numeric IDs. Look them up by name first: list_projects(name_contains), list_users, list_types(project_id), list_statuses, list_priorities. Type, status and priority names and IDs differ between instances.
+- A work package can also be named by a project-based ID such as 'PROJ-42' (OpenProject 17.4+): pass it as given, in its case, without looking up the numeric ID first.
 
 Relations and scheduling
 - OpenProject stores a precedes relation as follows, with the two work packages swapped: "A precedes B" is read back as "B follows A". create_work_package_relation, get_work_package_relation and list_work_package_relations print From and To lines: take the direction from them.
@@ -159,7 +160,7 @@ a note for the team.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | ID of the work package to comment on |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package to comment on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 | `comment` | string | yes |  |  | Comment text (markdown) |
 | `internal` | boolean | no | `False` |  | Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). OpenProject may reject it where internal comments are not enabled |
 
@@ -188,7 +189,7 @@ due_date (if both are given, OpenProject keeps due_date).
 | `status_id` | integer | no | `None` | > 0 | Status to set after creating it (ID; see list_statuses). OpenProject creates work in its type's default status; if the workflow doesn't allow this one, the work package is still created and the answer says so |
 | `priority_id` | integer | no | `None` | > 0 | Priority ID (see list_priorities); omitted: the default priority |
 | `version_id` | integer | no | `None` | > 0 | Version to assign it to (ID; see list_versions) |
-| `parent_id` | integer | no | `None` | > 0 | Create it as a child of this work package (ID) |
+| `parent_id` | integer or string | no | `None` | > 0, max length 120 | Create it as a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+) |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
 
 ### `delete_work_package`
@@ -208,7 +209,7 @@ rescheduled as a consequence.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | ID of the work package to delete |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package to delete: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 
 ### `get_work_package`
 
@@ -220,7 +221,7 @@ dates, progress and lock version -- read it before updating a work package.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | Work package ID to retrieve |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package to retrieve: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 
 ### `get_work_package_allowed_values`
 
@@ -238,7 +239,7 @@ Use it before update_work_package when changing type, status or project.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | no | `None` | > 0 | Existing work package to check (uses its edit form). Omit to check a new work package in project_id (create form). |
+| `work_package_id` | integer or string | no | `None` | > 0, max length 120 | Existing work package to check (uses its edit form): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+). Omit to check a new work package in project_id (create form). |
 | `project_id` | integer | no | `None` | > 0 | With work_package_id: preview moving it to this project. Without: the project a new work package would be created in. |
 | `type_id` | integer | no | `None` | > 0 | Preview a change to (or a new work package of) this type |
 | `status_id` | integer | no | `None` | > 0 | Preview a change to this status |
@@ -271,7 +272,7 @@ other field updates, with who made them and when.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | Work package ID |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 
 ### `list_work_packages`
 
@@ -308,7 +309,7 @@ due_within_days, then due_before/due_after.
 | `percentage_done_min` | integer | no | `None` | ≥ 0, ≤ 100 | At least this % complete (0-100, inclusive). Work packages whose progress is not set never match |
 | `percentage_done_max` | integer | no | `None` | ≥ 0, ≤ 100 | At most this % complete (0-100, inclusive); not below percentage_done_min. Work packages whose progress is not set never match. OpenProject takes only one % complete filter, so for a range such as 20-80 (min above 0, max below 100, min != max) the tool applies the maximum itself, reading the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |
 | `author_id` | integer | no | `None` | > 0 | Only work created by this user (ID; see list_users) |
-| `parent_id` | integer | no | `None` | > 0 | Only the direct children of this work package (ID). Ignored when no_parent_only is set |
+| `parent_id` | integer or string | no | `None` | > 0, max length 120 | Only the direct children of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Ignored when no_parent_only is set |
 | `no_parent_only` | boolean | no | `False` |  | Only top-level work packages (without a parent). Takes precedence over parent_id. OpenProject can't filter for this, so the tool reads the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |
 | `sort_by` | string | no | `None` | one of `due_date`, `-due_date`, `created_at`, `-created_at`, `updated_at`, `-updated_at`, `priority`, `-priority`, `percentage_done`, `-percentage_done` | Order of the results, applied by OpenProject before paging: due_date, created_at, updated_at, priority or percentage_done; prefix '-' for descending (e.g. '-priority' = highest priority first, '-created_at' = newest first). Default: due_date when overdue_only or due_within_days is set, otherwise OpenProject's order |
 
@@ -351,7 +352,7 @@ it shows "(read-only)" when % Complete can't be written.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | Work package ID to update |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package to update: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 | `subject` | string | no | `None` | min length 1, max length 255 | New subject/title |
 | `description` | string | no | `None` |  | New description (markdown) |
 | `type_id` | integer | no | `None` | > 0 | New type ID (see list_types) |
@@ -363,7 +364,7 @@ it shows "(read-only)" when % Complete can't be written.
 | `percentage_done` | integer | no | `None` | ≥ 0, ≤ 100 | Progress percentage (0-100) |
 | `version_id` | integer | no | `None` | > 0 | Version/milestone ID to assign work package to |
 | `schedule_manually` | boolean | no | `None` |  | Switch the work package to manual scheduling. When True, its dates are kept as given and are not shifted by its relations (predecessors) -- needed to pin a date the dependencies would otherwise push out; when False, it follows automatic scheduling. From OpenProject 15 on, a predecessor added later switches it back to automatic: set it after adding the relations. |
-| `parent_id` | integer | no | `None` | > 0 | Make it a child of this work package (to remove the parent, use clear=['parent']) |
+| `parent_id` | integer or string | no | `None` | > 0, max length 120 | Make it a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; to remove the parent, use clear=['parent']) |
 | `clear` | array of string | no | `None` | each one of `assignee`, `parent`, `version`, `start_date`, `due_date`, `description` | Fields to empty: assignee, parent, version, start_date, due_date, description. (A parameter left out or null is left unchanged; it never clears.) |
 | `project_id` | integer | no | `None` | > 0 | Move the work package to this project. OpenProject may reject the move (422, e.g. for custom fields that aren't valid there) or adjust the type or status to fit the target project; the answer lists any such changes. Preview with get_work_package_allowed_values(work_package_id, project_id=...). |
 | `custom_fields` | object | no | `None` |  | Custom fields as {"customFieldN": value}. Text/number/date values are sent directly; list/user/version-type values use {"href": "/api/v3/..."}. |
@@ -379,7 +380,7 @@ To change a work package's parent, use update_work_package (parent_id).
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | ID of the parent work package |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | The parent work package: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 | `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first child to show; the footer gives the offset of the next page |
 | `page_size` | integer | no | `20` | ≥ 1 | Number of children to show |
 
@@ -417,8 +418,8 @@ relation: update or delete it instead.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `from_id` | integer | yes |  | > 0 | ID of the work package the relation starts from (A in "A <type> B") |
-| `to_id` | integer | yes |  | > 0 | ID of the work package the relation points to (B in "A <type> B") |
+| `from_id` | integer or string | yes |  | > 0, max length 120 | The work package the relation starts from (A in "A <type> B"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
+| `to_id` | integer or string | yes |  | > 0, max length 120 | The work package the relation points to (B in "A <type> B"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 | `type` | string | yes |  | one of `relates`, `duplicates`, `duplicated`, `blocks`, `blocked`, `precedes`, `follows`, `includes`, `partof`, `requires`, `required` | How from_id relates to to_id, read as "from_id <type> to_id"; e.g. "follows": from_id starts after to_id finishes. The tool description lists every type. |
 | `lag` | integer | no | `None` |  | Working days between the predecessor's finish and the successor's start; only meaningful for precedes/follows. Omitted: OpenProject's default (no lag). |
 | `description` | string | no | `None` |  | Free-text note on the relation. Omitted or empty: none. |
@@ -451,7 +452,7 @@ Parent/child hierarchy is not a relation: see list_work_package_children.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | Work package ID; relations from and to it are listed |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+); relations from and to it are listed |
 
 ### `update_work_package_relation`
 
@@ -483,7 +484,7 @@ otherwise OpenProject refuses with a permission or validation error.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | ID of the work package the time is logged on |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | The work package the time is logged on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 | `hours` | number | yes |  | > 0 | Hours spent, in decimal hours (1.5 = 1h30) |
 | `spent_on` | string | yes |  |  | Day the time was spent (YYYY-MM-DD) |
 | `activity_id` | integer | yes |  | > 0 | Activity ID; list the allowed ones with list_time_entry_activities(work_package_id=...) |
@@ -507,7 +508,7 @@ work package, user, activity and comment, followed by the total hours.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | no | `None` | > 0 | Only time logged on this work package (ID). Omitted: any work package. |
+| `work_package_id` | integer or string | no | `None` | > 0, max length 120 | Only time logged on this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Omitted: any work package. |
 | `user_id` | integer | no | `None` | > 0 | Only time logged by this user (ID; see list_users, or check_permissions for your own). Omitted: any user. |
 | `from_date` | string | no | `None` |  | Only time spent on or after this date (YYYY-MM-DD, inclusive). Omitted: no lower bound. |
 | `to_date` | string | no | `None` |  | Only time spent on or before this date (YYYY-MM-DD, inclusive). Omitted: no upper bound. |
@@ -523,7 +524,7 @@ create_time_entry and update_time_entry.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | no | `None` | > 0 | Work package the time will be logged on (ID; most precise). Takes precedence over project_id. |
+| `work_package_id` | integer or string | no | `None` | > 0, max length 120 | Work package the time will be logged on (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; most precise). Takes precedence over project_id. |
 | `project_id` | integer | no | `None` | > 0 | Project the time will be logged in (ID; see list_projects). Used only when work_package_id is omitted. |
 
 ### `update_time_entry`
@@ -684,6 +685,22 @@ the instance allows them). Needs the "Manage news" permission.
 | `summary` | string | yes |  | min length 1 | Short summary shown in news lists |
 | `description` | string | yes |  |  | Main content (Markdown) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | News entry ID. |
+| `title` | string | Headline. |
+| `summary` | string or null | Short summary shown in news lists; null when it has none. |
+| `project` | object or null | The project it is published in; null if OpenProject sends none. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `author` | object or null | Who published it; null if OpenProject sends none. |
+| `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) or null | When it was published; null if OpenProject sends no time. |
+| `description` | string or null | Main content, as raw Markdown; null when it has none. |
+
 ### `delete_news`
 
 Delete a news entry permanently. This cannot be undone.
@@ -694,6 +711,12 @@ Needs the "Manage news" permission in the project.
 |---|---|---|---|---|---|
 | `news_id` | integer | yes |  | > 0 | ID of the news entry to delete (see list_news) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID of the deleted news entry. |
+
 ### `get_news`
 
 Get a news entry with its full content.
@@ -701,6 +724,22 @@ Get a news entry with its full content.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `news_id` | integer | yes |  | > 0 | News ID (see list_news) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | News entry ID. |
+| `title` | string | Headline. |
+| `summary` | string or null | Short summary shown in news lists; null when it has none. |
+| `project` | object or null | The project it is published in; null if OpenProject sends none. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `author` | object or null | Who published it; null if OpenProject sends none. |
+| `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) or null | When it was published; null if OpenProject sends no time. |
+| `description` | string or null | Main content, as raw Markdown; null when it has none. |
 
 ### `list_news`
 
@@ -710,8 +749,35 @@ List news entries (project announcements), a page at a time.
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` | > 0 | Only this project's news (project ID). Omit for the news of all projects. |
 | `sort_by_created` | boolean | no | `True` |  | Newest first (true, the default); false uses OpenProject's default order |
-| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first entry to show; the footer gives the offset of the next page |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first entry to show; the result's page.next_offset (the footer, in the text) gives the offset of the next page |
 | `page_size` | integer | no | `20` | ≥ 1 | Number of entries to show |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The news entries on this page. |
+| `items[].id` | integer | News entry ID. |
+| `items[].title` | string | Headline. |
+| `items[].summary` | string or null | Short summary shown in news lists; null when it has none. |
+| `items[].project` | object or null | The project it is published in; null if OpenProject sends none. |
+| `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].author` | object or null | Who published it; null if OpenProject sends none. |
+| `items[].author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].created_at` | string (date-time) or null | When it was published; null if OpenProject sends no time. |
+| `page` | object | Where this page sits in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `update_news`
 
@@ -726,6 +792,22 @@ Needs the "Manage news" permission in the project.
 | `title` | string | no | `None` | min length 1, max length 255 | New headline |
 | `summary` | string | no | `None` | min length 1 | New summary |
 | `description` | string | no | `None` |  | New content (Markdown); replaces the current one |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | News entry ID. |
+| `title` | string | Headline. |
+| `summary` | string or null | Short summary shown in news lists; null when it has none. |
+| `project` | object or null | The project it is published in; null if OpenProject sends none. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `author` | object or null | Who published it; null if OpenProject sends none. |
+| `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) or null | When it was published; null if OpenProject sends no time. |
+| `description` | string or null | Main content, as raw Markdown; null when it has none. |
 
 ## Attachments
 
@@ -766,7 +848,7 @@ content type, description, author and creation time.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | Work package ID |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 
 ### `upload_attachment`
 
@@ -774,7 +856,7 @@ Upload a local file as an attachment to a work package.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
-| `work_package_id` | integer | yes |  | > 0 | ID of the work package to attach the file to |
+| `work_package_id` | integer or string | yes |  | > 0, max length 120 | The work package to attach the file to: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 | `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on; ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only files inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. |
 | `file_name` | string | no | `None` |  | File name to store it under (also used to guess the content type). Omit to use the local file's name. |
 | `description` | string | no | `None` |  | Attachment description. Omit for none. |

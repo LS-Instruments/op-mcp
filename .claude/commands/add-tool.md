@@ -66,9 +66,9 @@ per pull request.
      field later is easy, removing one is breaking). Follow the conventions
      table (ADR 0002, part 5):
      - snake_case names, never OpenProject's (`_links`, `_embedded`, `_type`,
-       hrefs, camelCase); a field matching a parameter has its name
-       (`due_date`); a link is a `Ref` named after the parameter without
-       `_id` (`status_id` → `status: Ref | None`);
+       hrefs, camelCase) in a published field; a field matching a parameter
+       has its name (`due_date`); a link is a `Ref` named after the parameter
+       without `_id` (`status_id` → `status: Ref | None`);
      - `id: int` for every resource; absence is `null`, declared nullable
        from the start, and lists are `[]`; a field is non-null only where
        OpenProject 15–18 guarantee it;
@@ -76,7 +76,8 @@ per pull request.
        names, notice codes) are `str` with the known values in the
        description, never `enum`; `Literal` only for sets that can't grow;
      - dates are `date`, timestamps `datetime` named `*_at`, durations
-       `float` hours named `*_hours`, formattable text its raw Markdown;
+       `float` hours named `*_hours` (except as ADR 0005 allows),
+       formattable text its raw Markdown;
      - data that depends on the OpenProject version is nullable, with "null
        before OpenProject X" in its description;
      - custom fields are `custom_fields: list[...]` of `{key, name, value}`,
@@ -88,6 +89,20 @@ per pull request.
      - never `alias`, `serialization_alias`, `serialize_by_alias`,
        `model_construct`, field or model serializers, `PlainSerializer` or
        `extra="forbid"` (`tests/test_results.py`).
+     - a value only the Markdown needs is a hidden field,
+       `Field(exclude=True)`, of a kind ADR 0004 allows
+       (`docs/adr/0004-render-only-hidden-fields.md`, D1): a presentation
+       flag; a value OpenProject sent, in the form the text prints it (a
+       link's href or title, raw text such as `createdAt`); a value the call
+       gave that the text echoes. The payload carries the same fact in its
+       own form (a `Ref`, `created_at`, the call's arguments). A hidden field
+       is never in the schema or `structuredContent` (G1, G2), only
+       presentation reads it (G3), the mapper fills it and it has no default
+       (G4), it is typed as loosely as OpenProject may send it (`str | None`,
+       `SentLink | None` for a link) (G5), and its description ends "Not
+       sent." (G6). Never `PrivateAttr` or `exclude_if`. Sent or given
+       values are added only by an area's #277 migration, to keep its
+       Markdown byte-identical; a new tool uses the payload and flags only.
    - **Mapper** in `openproject_mcp/mapping/<area>.py`: a pure function from
      the gateway's TypedDict (`api/types.py`) to the model. Use the shared
      ones in `openproject_mcp.mapping`: `ref_of_link` (null link → `None`,
@@ -99,7 +114,8 @@ per pull request.
    - **Renderer** in `openproject_mcp/presentation/<area>.py` (a new module is
      imported in `openproject_mcp/presentation/__init__.py`), registered
      with `@render.register`: the Markdown text, a pure function of the
-     model. The text holds no fact the model lacks; "Unassigned", "not set"
+     model. The text holds no fact the published fields lack, except as
+     ADR 0004 allows (the hidden fields above); "Unassigned", "not set"
      and "Unknown" exist only here. Use the shared pieces:
      `pagination_footer(page, noun)`, `truncation_warning(page, noun, hint)`,
      `notices_block(notices)`, `yes_no`, `display_value`. Presentation

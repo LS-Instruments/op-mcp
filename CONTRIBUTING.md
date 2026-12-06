@@ -116,6 +116,7 @@ uv run mypy                          # strict type check of openproject_mcp/
 uv run pytest --cov=openproject_mcp              # unit tests; fails below the coverage floor
 uv run pytest --mcp-era legacy                   # again, in the legacy MCP protocol era
 uv run python scripts/schema_compat.py           # output schemas against the last release
+uv run python scripts/plugin_constraints.py --check  # the plugin's pins against their release's uv.lock
 ```
 
 - Integration tests are skipped unless you ask for them (see below), so the
@@ -195,6 +196,52 @@ uv run python scripts/schema_compat.py           # output schemas against the la
   `--allow-breaking` reports breaking changes without failing on them. No
   release up to 1.1.0 has the snapshot, so until 2.0.0 every published
   schema is additive.
+- **The plugin's pins** (`scripts/plugin_constraints.py`, #284):
+  `plugins/op-mcp/constraints.txt` pins op-mcp and its runtime dependencies,
+  at the versions in the `uv.lock` of the version it pins, so that a plugin
+  install gets the same versions as the Docker image (ADR 0001, decision 7).
+  `--check` compares it with that lock: the tag's (`git show vX.Y.Z:uv.lock`)
+  when the version in `pyproject.toml` is released, which is the case on
+  `main` between releases, so the file keeps the released set while
+  `uv.lock` moves on; the working tree's on the release pull request (see
+  "Releasing"). Without `--check` it writes the file; anywhere but on a
+  release pull request that writes the released pins back. CI runs it in
+  "Lint and type check", on every pull request and push. Locally it needs
+  the tags (`git fetch --tags`): a released version whose tag is missing
+  reads as unreleased, and the check then compares with the working
+  `uv.lock`.
+- **The landing page** (#346), <https://ls-instruments.github.io/op-mcp/>, is
+  built from `landing/` by `scripts/build_site.py`, which fills in the facts
+  that change per release (the version, the tools and their areas, the
+  supported OpenProject majors, the Python version, the error categories)
+  from their sources in the repository. Don't write those numbers into
+  `landing/` by hand. `tests/test_build_site.py` builds it and checks the
+  facts, the head tags and JSON-LD, the links and the `--python` pins. The
+  deployed page takes its facts from the latest published release, so write
+  only what that release does. To look at it, or to redraw the social
+  preview after changing `landing/og-image.svg` (needs Chrome or Chromium;
+  commit both files):
+
+  ```bash
+  uv run python scripts/build_site.py                      # into build/landing
+  uv run python scripts/build_site.py --facts-from vX.Y.Z  # as deployed: the latest release
+  uv run python -m http.server -d build/landing            # http://localhost:8000/
+  uv run python scripts/render_og_image.py                 # landing/og-image.png
+  ```
+
+  The *Pages* workflow (`.github/workflows/pages.yml`) deploys it on a push
+  to `main` that changes it, by hand, and nightly when the live site differs
+  from a build of the latest release. The Release workflow publishes with
+  the workflow token, which starts no other workflow, so a new release shows
+  on the page after the next nightly run, up to about a day later; run the
+  workflow by hand to show it sooner. A build without `--facts-from` pairs
+  the last release's version with the working tree's other facts, which no
+  release has between releases: it checks the template, it isn't deployed.
+  On pull requests that change it, its *Lighthouse* job runs Lighthouse,
+  pinned in `.github/lighthouse/`, and fails below the thresholds in
+  `scripts/lighthouse_check.py` (SEO 100, accessibility and best practices
+  95, performance 90); the reports are the run's `lighthouse` artifact. It is
+  informational, not a required check.
 - Report a check as passing only if you ran it.
 
 ## Code layout
@@ -202,11 +249,12 @@ uv run python scripts/schema_compat.py           # output schemas against the la
 | Where | What |
 |---|---|
 | `openproject_mcp/tools/` | The MCP tools, one module per area. A tool validates its input, calls the services, the client and the mappers, and returns a result model; the registration helper renders it. A tool that fails raises a `ToolError` (see [Compatibility rules](#compatibility-rules-for-api-work)); it never returns an error as text. Tools not yet moved to result models (#277) return their Markdown as `str`. |
-| `openproject_mcp/results/` | The result models, the output contract ([ADR 0002](docs/adr/0002-output-contract.md)): models only, importing nothing else from op-mcp, so a diff here changes an output schema. `ResultModel` is the base; `Ref`, `Page` and `Notice` are shared by every tool. |
+| `openproject_mcp/results/` | The result models, the output contract ([ADR 0002](docs/adr/0002-output-contract.md)): models only, importing nothing else from op-mcp, so a diff here changes an output schema, unless it touches only hidden fields. `ResultModel` is the base; `Ref`, `Page` and `Notice` are shared by every tool. A hidden field (`Field(exclude=True)`) is out of the schema and `structuredContent`, and only the renderer reads it: [ADR 0004](docs/adr/0004-render-only-hidden-fields.md) allows presentation flags, values OpenProject sent in the form the text prints them, and values the call gave that the text echoes, when the payload carries the same fact (G1-G6 there). Hidden values other than flags are added only by #277's area migrations. |
 | `openproject_mcp/mapping/` | Pure functions from the gateways' typed responses (`api/types.py`) to result models; they import only `results`, `api.types` and `compat`. |
 | `openproject_mcp/presentation/` | The Markdown text: one renderer per result model, registered with `@render.register`, and the shared pieces (the paging footer, the notices, `yes_no`). Imports only `results`. |
 | `openproject_mcp/services/` | OpenProject query logic (filter JSON) as pure functions. Tools don't build filters themselves. |
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
+| `openproject_mcp/client_factory.py` | Where the tools' clients come from: `Credentials` (the OpenProject URL, key and proxy; the key and the URLs' userinfo are never shown or logged) and `ClientFactory`, one client per credentials, each with its own HTTP session and compat cache. The server's lifespan yields the factory; `deps.request_credentials` decides whose credentials a call uses (today always the server's own). |
 | `openproject_mcp/registry.py` | `Area.tool`, the one way to register a tool (below). |
 | `openproject_mcp/tool_errors.py` | How tools fail: `tool_error(...)`, `invalid_input(...)` and `failure(...)` build the `ToolError` with its fixed category. Only the caller's mistakes are "Invalid input"; any other exception, a plain `ValueError` included, is "Internal error". |
 | `openproject_mcp/arguments.py` | `InvalidArgument`, raised by code below the tools (services, paging) for a value the caller got wrong: the tool reports it as "Invalid input". |
@@ -215,6 +263,7 @@ uv run python scripts/schema_compat.py           # output schemas against the la
 | `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
 | `docs/compatibility.md` | The OpenProject version table, generated from the code and the recorded API specs. Don't edit by hand. |
+| `landing/` | The landing page's template and assets; `scripts/build_site.py` builds the page (see "Checks to run locally"). |
 
 Tools take flat parameters (`Annotated[..., Field(description=...)]`).
 
@@ -277,6 +326,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 | HTTP | `tests/test_client_http.py` and others using `aioresponses` | The client: URLs, payloads, retries, error handling. |
 | Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 15–18 instances. |
 | MCP end to end | `tests/test_mcp_e2e.py`, `tests/test_error_matrix.py`, `tests/test_mcp_eras.py` and other tests using the `mcp_session` or `call_tool` fixture | The full path through an in-memory MCP client, in the run's protocol era (`--mcp-era`). |
+| Wire | `tests/test_wire_errors.py`, with `tests/mcp_servers.py` and `tests/fake_openproject.py` | op-mcp as a real process over stdio and over HTTP, in the run's era, with a fake OpenProject: every error category as a client receives it, client keys over HTTP, the OpenProject key the server sends. Everything stays on 127.0.0.1, so these run with the unit tests. |
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |
 | Docker image | `tests/test_docker_image.py` (skipped unless `OP_MCP_IMAGE` is set) | The built image: non-root, HTTP with a healthcheck, authentication. `docker build -t op-mcp:dev . && OP_MCP_IMAGE=op-mcp:dev uv run pytest tests/test_docker_image.py`; CI builds and checks the image on every PR. |
 | MCP conformance | `scripts/conformance.py`, `.github/conformance/` (needs Node) | The official MCP conformance suite against op-mcp over HTTP, at each protocol revision op-mcp serves. CI's *MCP conformance* job; see below. |
@@ -394,7 +444,10 @@ op-mcp supports **one Python version**, today 3.14, named in
   `pyproject.toml`) follow it. Apply what ruff's pyupgrade rules then report.
   CI reads the file and needs no change. Refresh `uv.lock` with `uv lock` (it
   records `requires-python`), upgrading any locked package that has no wheel
-  for the new version.
+  for the new version. The plugin's pins follow at the next release: the
+  plugin runs `--python` with this version (`tests/test_plugin_version.py`),
+  and where `uv.lock` holds two versions of a runtime package,
+  `scripts/plugin_constraints.py` pins the one for this version.
 - **Checks:** CI runs everything on that version; the *Clean install*
   workflow installs the newest release from PyPI (and, on pull requests that
   change the dependencies, the pull request's wheel) on fresh Windows, macOS
@@ -441,12 +494,21 @@ checked; this section is how to work with it.
   Python on the supported minor version; the actions, minor and patch updates
   together and each new major on its own; the Claude Code that validates the
   plugin in CI (`.github/plugin-validator/`); the MCP conformance suite
-  (`.github/conformance/`); and the ruff pre-commit hook.
+  (`.github/conformance/`); the Lighthouse that checks the landing page
+  (`.github/lighthouse/`); and the ruff pre-commit hook.
   The lock refresh also updates the audit's own tools, pip-audit and zizmor
   (the `audit` dependency group). Version updates wait 7 days after a
   release; security updates don't. Dependabot alerts and security updates
   are on too. Review them like any pull request: CI and the audit run on
   each.
+- **The plugin gets a lock refresh with the next release.** Its
+  `plugins/op-mcp/constraints.txt` pins the released `uv.lock`'s versions
+  (see "Checks to run locally"), so a refresh changes nothing for plugin
+  users until it is released (ADR 0001, decision 7: from 2.0.0, a refresh
+  leads to a patch release at least monthly). A pinned version that PyPI
+  yanks keeps being installed, and one that is deleted stops the plugin's
+  server from starting, until the next release replaces the pins: another
+  reason to release refreshes on that cadence.
 - **The conformance suite** is a prerelease (`0.2.0-alpha.N`, the line that
   knows the 2026-07-28 revision). Dependabot proposes the next prereleases of
   that line and final releases, not a new prerelease line (`0.3.0-alpha.0`);
@@ -468,13 +530,16 @@ checked; this section is how to work with it.
   workflows are called with `uses: $/.github/workflows/...`.
   `tests/test_supply_chain.py` checks all of it.
 - **The audit** (`.github/workflows/audit.yml`) fails on: a known
-  vulnerability in the locked runtime dependencies or in a fresh resolution of
-  the ranges (pip-audit); a High or Critical vulnerability with a fix in the
-  Docker image (Grype); a finding of zizmor's in the workflows; an expired
-  accepted advisory. It runs on pull requests that change the dependencies,
+  vulnerability in the locked runtime dependencies, in a fresh resolution of
+  the ranges or, from 2.0.0, in the plugin's pins (pip-audit); a High or
+  Critical vulnerability with a fix in the Docker image (Grype); a finding of
+  zizmor's in the workflows; an expired accepted advisory. It runs on pull requests that change the dependencies,
   the Dockerfile or the workflows, in the release build before anything is
   published, and nightly on `main`, where a failure opens an issue (or
-  comments on the open one).
+  comments on the open one). On a pull request other than the release pull
+  request, a finding in the plugin's pins is a warning, not a failure: only
+  the release pull request changes them, so fix the advisory in `uv.lock`
+  and the next release pins the fix.
 - **When the audit fails:** fix the cause (update the dependency or the base
   image, or fix the workflow). An advisory that can't be fixed yet goes in
   `.github/accepted-advisories.toml`, with the reason and an expiry date; from
@@ -610,6 +675,11 @@ When in doubt, ask in the issue.
 5. **An accepted record isn't rewritten.** To change a decision, write a new
    record that supersedes it. In the old record, only the Status line (to
    *Superseded by ADR NNNN*), the Revisit line and its index row change.
+   A new record may instead amend part of an accepted one, as ADR 0003 and
+   ADR 0004 amend ADR 0002: the accepted record's text stays as it is, its
+   Status line gains "Amended by ADR NNNN" with the parts amended, and a note
+   under the index in [docs/adr/README.md](docs/adr/README.md) says which
+   records amend which.
 
 The six-monthly dependency review (#263) covers every runtime dependency and
 upper cap, whether or not a record covers it, and goes through the revisit
@@ -641,15 +711,37 @@ on their own.
    adds the `CHANGELOG.md` entry, written from the commits since the last
    release; its description holds the same notes, which become the GitHub
    release's. `tests/test_plugin_version.py` fails if a plugin file falls
-   behind `pyproject.toml`.
-2. **Its checks.** release-please opens and updates it with the workflow's
+   behind `pyproject.toml`. It doesn't pin the plugin's dependencies: that is
+   the next step.
+2. **Pin the plugin's dependencies** (#284). The release pull request fails
+   "Lint and type check" and "Unit tests" until the plugin's dependencies are
+   pinned for its version (`tests/test_plugin_constraints.py` names the
+   stamp in `plugins/op-mcp/constraints.txt`). Right before merging, on its
+   branch:
+
+   ```bash
+   uv run python scripts/plugin_constraints.py
+   git commit -m "chore(release): pin the plugin's dependencies for X.Y.Z" plugins/op-mcp/constraints.txt
+   git push
+   ```
+
+   Do it last: whenever something releasable lands on `main`, release-please
+   rewrites the branch and drops the commit, and the checks fail again. A
+   commit that changes `uv.lock` without changing the notes (a `ci` or
+   `test` one) leaves the branch alone, but the merged release would then
+   hold another lock than the one pinned: if one landed after you pinned,
+   update the branch with `main` and pin again. The release build checks the
+   pins against the tag's `uv.lock` and leaves a release whose pins differ
+   as a draft (step 6), which spends the version. Your push also starts the
+   pull request's checks.
+3. **Its checks.** release-please opens and updates it with the workflow's
    token, so its workflow runs wait for approval: on the pull request, choose
    *Approve workflows to run* (or close and reopen it) to run CI, including
    the clean-install test, before merging. The ruleset on `main` requires
    their checks, so it can't be merged before they pass. When it is merged, the
    release run repeats the tests, the package checks and the image checks
    before publishing; lint and types run on `main` after the merge.
-3. **Editing the notes.** release-please regenerates the pull request, both
+4. **Editing the notes.** release-please regenerates the pull request, both
    `CHANGELOG.md` and the description, whenever something releasable lands on
    `main`, and discards hand edits. To change the notes, edit both
    `CHANGELOG.md` (on the release pull request's branch) and the
@@ -658,15 +750,15 @@ on their own.
    editor's "Update CHANGELOG.md" included, counts as a releasable change
    (below), and the release pull request then needs a new release
    candidate.
-4. **Merging it is the release, and only a maintainer does it, by hand.**
+5. **Merging it is the release, and only a maintainer does it, by hand.**
    Automation and AI agents may prepare and check the release pull request but
    never merge it: a version published to PyPI can't be withdrawn or
    re-uploaded. release-please tags `vX.Y.Z` and creates
-   the GitHub release as a draft. The same run then builds and checks the tag,
-   publishes to PyPI (with attestations) and GHCR (linux/amd64 and
-   linux/arm64, with a provenance attestation; the amd64 image is checked
-   again right before the push, from the same build), attaches the wheel, the
-   sdist and the skill zip (`openproject-project-management.zip`, for
+   the GitHub release as a draft. The same run then builds and checks the tag
+   (the plugin's pins against its `uv.lock` too), publishes to PyPI (with
+   attestations) and GHCR (linux/amd64 and linux/arm64, with a provenance
+   attestation; the amd64 image is checked again right before the push, from
+   the same build), attaches the wheel, the sdist and the skill zip (`openproject-project-management.zip`, for
    claude.ai) to the release, fast-forwards the `release` branch to the tag,
    and only then makes the release public. Merge it only after its release
    candidate was tested, and only while `main` has no releasable change since
@@ -680,7 +772,7 @@ on their own.
    not published. Once the release is merged, its tag exists for good and no
    candidate can follow it, so the run that publishes it only warns about a
    missing candidate or a change since it, and publishes.
-5. **If a check or a publish job fails**, the release stays a draft and
+6. **If a check or a publish job fails**, the release stays a draft and
    nothing is public that shouldn't be. Fix the cause, then either re-run the
    failed jobs, or run the Release workflow on the tag (Actions → Release →
    *Run workflow* → *Use workflow from* → Tags → `vX.Y.Z`). A run on a tag
@@ -688,7 +780,7 @@ on their own.
    can't be pushed again. PyPI never accepts a file twice (the upload skips
    files already there); a broken version that reached PyPI is fixed with a
    new patch release.
-6. **Image tags:** a version `2.1.0` gets `2.1.0`, `2.1`, `2` and `latest`;
+7. **Image tags:** a version `2.1.0` gets `2.1.0`, `2.1`, `2` and `latest`;
    a release candidate `2.1.0rc1` only `2.1.0rc1`.
    **The `release` branch** is the plugin marketplace users add
    (`LS-Instruments/op-mcp@release`): it only moves forward, to each final
@@ -696,9 +788,9 @@ on their own.
    pins, and only after that version is on PyPI. Only the Release workflow
    moves it. To try the plugin as it is on `main`, add the marketplace without
    the `@release`, or load a checkout with
-   `claude --plugin-dir plugins/op-mcp`; until the next release its pin still
-   names the last released server.
-7. **To choose the version** (the first release, say), put
+   `claude --plugin-dir plugins/op-mcp`; until the next release its pins still
+   name the last released server and its dependencies.
+8. **To choose the version** (the first release, say), put
    `Release-As: 2.1.0` in the body of a commit on `main`; the release pull
    request then proposes that version. release-please makes final releases
    only (it would turn `Release-As: 2.1.0rc1` into a final `2.1.0`); release
@@ -781,7 +873,7 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
     `!`, no `BREAKING CHANGE:` footer). The run that publishes the final only
     warns about these: its tag exists by then, and refusing would lose the
     version. So re-run the release pull request's check right before merging
-    (step 4 above).
+    (step 5 above).
 
   These checks catch mistakes; they don't limit who can publish: a run on a
   tag uses the tag's own copy of the workflow and of the script. Write
@@ -845,7 +937,7 @@ go to another remote):
    gh workflow run release.yml --ref v2.1.0rc1 -R LS-Instruments/op-mcp
    ```
 
-   This is the recovery path of step 5 above: a run on a tag publishes only
+   This is the recovery path of step 6 above: a run on a tag publishes only
    a draft. If the run refuses the candidate, delete its draft (release-please
    reads the releases) and make the next number.
 
@@ -866,7 +958,7 @@ go to another remote):
      `--source-ref refs/tags/v2.1.0rc1`.
 
 5. **Then the final release:** re-run the release pull request's Release
-   workflow, then merge it (step 4 above). If `main` gained a releasable
+   workflow, then merge it (step 5 above). If `main` gained a releasable
    change since the candidate's base, make `rc2` from the new `main` and test
    again.
 
@@ -916,6 +1008,22 @@ this list (and, for the rulesets, the files) should say what they are.
   mistakes only. Today only admins have write access. Revisit this (required
   reviewers on `pypi`, or `v*` tag creation limited to admins) before anyone
   else gets write access.
+- **GitHub Pages** (Settings → Pages) builds from GitHub Actions: the *Pages*
+  workflow deploys the landing page through the `github-pages` environment,
+  which deploys only from `main` and `v*` tags (Settings → Environments; a
+  release published by hand deploys from its tag). Until Pages builds from
+  GitHub Actions the workflow doesn't deploy: scheduled runs skip with a
+  warning, other runs fail. The About box links the page.
+- **Search engines** (optional, outside the repository): the page lives
+  under a path of `ls-instruments.github.io`, so crawlers never read its
+  `robots.txt` and nothing announces `sitemap.xml`. Verify a Google Search
+  Console URL-prefix property for <https://ls-instruments.github.io/op-mcp/>
+  and submit `sitemap.xml` there; Google's HTML verification file can go in
+  `landing/` (the build copies every file there, and it holds no secret).
+  Google shows one favicon per host, taken from the host's home page, so
+  results show a generic icon rather than `favicon.svg` unless an
+  organisation site (`LS-Instruments/ls-instruments.github.io`) or a custom
+  domain serves one; #346 decided against a custom domain.
 
 ## Code from others
 

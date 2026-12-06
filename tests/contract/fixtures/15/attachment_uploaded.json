@@ -29,7 +29,7 @@
     "_type": "User",
     "admin": true,
     "avatar": "",
-    "createdAt": "2026-12-01T22:55:13.176Z",
+    "createdAt": "2026-12-06T09:39:52.061Z",
     "firstName": "",
     "id": 1,
     "identityUrl": null,
@@ -38,7 +38,7 @@
     "login": "",
     "name": "System",
     "status": "active",
-    "updatedAt": "2026-12-01T22:55:13.176Z"
+    "updatedAt": "2026-12-06T09:39:52.061Z"
    },
    "container": {
     "_links": {
@@ -50,7 +50,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/projects/contract-3aca0a6d/work_packages",
+      "href": "/api/v3/projects/contract-1b8c7e03/work_packages",
       "method": "post",
       "title": "Add child of Contract fixture (edited)"
      },
@@ -124,7 +124,7 @@
      },
      "customActions": [],
      "customFields": {
-      "href": "/projects/contract-3aca0a6d/settings/custom_fields",
+      "href": "/projects/contract-1b8c7e03/settings/custom_fields",
       "title": "Custom fields",
       "type": "text/html"
      },
@@ -189,7 +189,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-3aca0a6d"
+      "title": "contract-1b8c7e03"
      },
      "relations": {
       "href": "/api/v3/work_packages/37/relations"
@@ -246,7 +246,7 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-01T22:56:04.121Z",
+    "createdAt": "2026-12-06T09:40:30.124Z",
     "derivedDueDate": null,
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
@@ -271,7 +271,7 @@
     "spentTime": "PT0S",
     "startDate": null,
     "subject": "Contract fixture (edited)",
-    "updatedAt": "2026-12-01T22:56:25.705Z"
+    "updatedAt": "2026-12-06T09:41:07.581Z"
    }
   },
   "_links": {
@@ -300,7 +300,7 @@
   },
   "_type": "Attachment",
   "contentType": "text/plain",
-  "createdAt": "2026-12-01T22:56:25.695Z",
+  "createdAt": "2026-12-06T09:41:07.572Z",
   "description": {
    "format": "plain",
    "html": "",

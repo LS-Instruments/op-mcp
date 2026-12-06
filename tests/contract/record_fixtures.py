@@ -392,7 +392,9 @@ def record(image: str) -> Path:
 # one is reported, the others still record, and record() fails at the end.
 # They create data in the disposable container only (projects, users, a
 # group, memberships, versions, sprints, a project module); no instance-wide
-# setting changes besides set_status_based_progress, which runs after them.
+# setting changes besides set_status_based_progress, which runs after the
+# areas through projects: attachments, activities and time entries record
+# after it, in status-based progress mode.
 
 
 class Areas:
@@ -596,8 +598,10 @@ def record_people(instance, save, project_id: int) -> None:
     project_roles = user_queries.project_role_filters()
     member = seeded_role(instance, project_roles, "Member")
     reader = seeded_role(instance, project_roles, "Reader")
+    # Not "Standard global role": OpenProject seeds it as a built-in role,
+    # gives it to every user and refuses to grant it (422 roles: ungrantable).
     global_role = seeded_role(
-        instance, user_queries.global_role_filters(), "Standard global role"
+        instance, user_queries.global_role_filters(), "Staff and projects manager"
     )
     save("role", *instance.call("GET", f"/roles/{member}"))
 
@@ -638,10 +642,11 @@ def record_people(instance, save, project_id: int) -> None:
     save("membership_group_created", status, by_group)
     assert status == 201, by_group
     # A global membership: no project, a global role (admin only).
-    save(
-        "membership_global_created",
-        *create(f"/api/v3/users/{user['id']}", [global_role], in_project=False),
+    status, global_membership = create(
+        f"/api/v3/users/{user['id']}", [global_role], in_project=False
     )
+    save("membership_global_created", status, global_membership)
+    assert status == 201, global_membership
 
     def memberships(filters) -> str:
         return (
@@ -927,24 +932,30 @@ def record_work_package_writes(
     )
 
     # get_work_package_allowed_values: the edit form with a status change,
-    # a type change and an invalid change, and the create form.
-    statuses = instance.request("GET", "/statuses")["_embedded"]["elements"]
+    # a type change and an invalid change, and the create form. The status
+    # change goes to one the workflow allows from the child's status, read
+    # from its own form: another open status may not be (status_transition_invalid).
+    plain = instance.request(
+        "POST", f"/work_packages/{child['id']}/form", {"lockVersion": lock(child["id"])}
+    )["_embedded"]
+    current_status = plain["payload"]["_links"]["status"]["href"]
+    allowed_statuses = plain["schema"]["status"]["_links"]["allowedValues"]
     target = next(
-        (s for s in statuses if not s.get("isDefault") and not s.get("isClosed")),
-        None,
+        (s["href"] for s in allowed_statuses if s["href"] != current_status), None
     )
     if target is None:
-        raise RuntimeError("no seeded status is open and not the default")
+        raise RuntimeError(f"the child can't leave status {current_status}")
     status, form = instance.call(
         "POST",
         f"/work_packages/{child['id']}/form",
         {
             "lockVersion": lock(child["id"]),
-            "_links": {"status": {"href": f"/api/v3/statuses/{target['id']}"}},
+            "_links": {"status": {"href": target}},
         },
     )
     save("work_package_form_status_change", status, form)
     assert status == 200, form
+    assert not (form.get("_embedded") or {}).get("validationErrors"), form
     save(
         "work_package_form_type_change",
         *instance.call(

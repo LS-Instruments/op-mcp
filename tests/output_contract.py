@@ -3,6 +3,7 @@ shared by tests/test_tool_contract.py (op-mcp's tools),
 tests/test_result_tools.py (the test area) and tests/test_result_samples.py.
 """
 
+import copy
 import json
 import re
 from collections.abc import Iterator
@@ -32,6 +33,21 @@ def _schemas(schema: dict[str, Any], path: str = "$") -> Iterator[tuple[str, Any
             yield from _schemas(sub, path)
     for name, sub in (schema.get("$defs") or {}).items():
         yield from _schemas(sub, f"$defs.{name}")
+
+
+def closed(schema: dict[str, Any]) -> dict[str, Any]:
+    """A copy of ``schema`` with every object closed
+    (``additionalProperties: false``), so a payload validates against it only
+    if it has no key the schema doesn't publish, at any depth (ADR 0004, G2).
+    The published schemas stay open (ADR 0002, part 5); only tests close them.
+    """
+    copied = copy.deepcopy(schema)
+    for _, node in _schemas(copied):
+        if isinstance(node, dict) and (
+            node.get("type") == "object" or "properties" in node
+        ):
+            node["additionalProperties"] = False
+    return copied
 
 
 def schema_violations(schema: dict[str, Any] | None) -> list[str]:

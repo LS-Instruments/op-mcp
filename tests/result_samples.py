@@ -9,9 +9,12 @@ renders differently.
 """
 
 import importlib
+import inspect
 import pkgutil
 from datetime import UTC, datetime
 from pathlib import Path
+
+from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
 from openproject_mcp.results import Notice, Page, Ref, ResultModel, SentLink
@@ -130,3 +133,20 @@ def result_models() -> list[type[ResultModel]]:
             if model.__module__.startswith(results.__name__ + "."):
                 found.add(model)
     return sorted(found, key=lambda m: (m.__module__, m.__name__))
+
+
+def hidden_fields() -> dict[str, FieldInfo]:
+    """Every hidden field (``Field(exclude=True)``) of the result models, by
+    where it is declared: "news.NewsItem.self_link" (ADR 0004). A field a
+    model inherits counts once, at the model that declares it."""
+    found = {}
+    for model in result_models():
+        for name, field in model.model_fields.items():
+            if not field.exclude:
+                continue
+            owner = next(
+                cls for cls in model.__mro__ if name in inspect.get_annotations(cls)
+            )
+            area = owner.__module__.removeprefix(results.__name__ + ".")
+            found[f"{area}.{owner.__qualname__}.{name}"] = owner.model_fields[name]
+    return found

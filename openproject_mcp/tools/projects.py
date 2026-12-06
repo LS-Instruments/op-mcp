@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp.api.errors import AuthError, NotFound
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import id_of_href
@@ -81,6 +82,19 @@ async def list_projects(
         return format_project_list(projects, total=total)
 
     return _format_project_hierarchy(projects, total=total)
+
+
+def _is_about_the_parent(exc: NotFound | AuthError) -> bool:
+    """Whether a failed parent lookup is about the parent: OpenProject has no
+    such project this key can see (404, which OpenProject 15-18 send for a
+    missing or hidden project, and to a non-admin for an archived one), or
+    refused it as a missing permission (403 MissingPermission: 15-18 don't
+    send it for GET /projects/{id}, but #409 decided it names the parent
+    should one come). A 401, a 407 or another 403 is about the key, the
+    proxy or the token instead (#409)."""
+    return isinstance(exc, NotFound) or (
+        exc.status == 403 and exc.has("MissingPermission")
+    )
 
 
 def _parent_id(project: Mapping[str, Any]) -> int | None:
@@ -276,10 +290,18 @@ async def create_project(
         data["public"] = public
     if parent_id is not None:
         # Checked first, so a missing or archived parent is named as such
-        # rather than as a failed create.
+        # rather than as a failed create. Only an answer about the parent
+        # itself is named as a parent failure: a 404, or a 403
+        # MissingPermission (_is_about_the_parent). Any other failure says
+        # nothing about the parent and reaches the registration as "Failed to
+        # create project", with its own category and hint: a rejected key
+        # (401), a proxy login (407), a token scope or other 403, no
+        # connection, a server error, an answer that isn't JSON.
         try:
             parent = await client.get_project(parent_id)
-        except Exception as e:
+        except (NotFound, AuthError) as e:
+            if not _is_about_the_parent(e):
+                raise
             raise tool_error(
                 e, f"Parent project #{parent_id} not found or inaccessible: {e}"
             ) from e

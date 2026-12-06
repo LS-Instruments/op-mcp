@@ -10,7 +10,6 @@ from pydantic import Field
 
 from openproject_mcp import compat
 from openproject_mcp.api.types import Collection, WorkPackage
-from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.client import OpenProjectClient, ValidationError
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import id_of_href
@@ -341,37 +340,32 @@ async def list_work_packages(
         else await work_package_refs.resolve_optional(client, parent_id)
     )
 
-    try:
-        order = wp_queries.sort_order(sort_by or ("due_date" if dated else None))
-        filters = encode(
-            wp_queries.list_filters(
-                active_only=active_only,
-                status_ids=status_ids,
-                overdue_only=overdue_only,
-                assignee_id=assignee_id,
-                unassigned_only=unassigned_only,
-                priority_ids=priority_ids,
-                type_ids=type_ids,
-                version_ids=version_ids,
-                due_before=due_before,
-                due_after=due_after,
-                due_within_days=due_within_days,
-                created_after=created_after,
-                created_within_days=created_within_days,
-                updated_after=updated_after,
-                today=today,
-                percentage_done_min=percentage_done_min,
-                percentage_done_max=percentage_done_max,
-                author_id=author_id,
-                parent_id=parent,
-                no_parent_only=no_parent_only,
-            )
+    order = wp_queries.sort_order(sort_by or ("due_date" if dated else None))
+    filters = encode(
+        wp_queries.list_filters(
+            active_only=active_only,
+            status_ids=status_ids,
+            overdue_only=overdue_only,
+            assignee_id=assignee_id,
+            unassigned_only=unassigned_only,
+            priority_ids=priority_ids,
+            type_ids=type_ids,
+            version_ids=version_ids,
+            due_before=due_before,
+            due_after=due_after,
+            due_within_days=due_within_days,
+            created_after=created_after,
+            created_within_days=created_within_days,
+            updated_after=updated_after,
+            today=today,
+            percentage_done_min=percentage_done_min,
+            percentage_done_max=percentage_done_max,
+            author_id=author_id,
+            parent_id=parent,
+            no_parent_only=no_parent_only,
         )
-        at_most_max = wp_queries.percentage_check(
-            percentage_done_min, percentage_done_max
-        )
-    except InvalidArgument as e:
-        raise invalid_input(str(e)) from e
+    )
+    at_most_max = wp_queries.percentage_check(percentage_done_min, percentage_done_max)
 
     # Validate pagination parameters
     if offset < 0:

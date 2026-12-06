@@ -72,9 +72,10 @@ breaking change). Read the sections that apply to the change.
   `Connection failed:`, `OpenProject server error:`, `OpenProject error:`,
   `Internal error:`). `category_of` maps an exception to its category;
   `Area.tool`'s wrapper (`registry.py`) reports whatever a tool body raises
-  that way, as "Failed to <failing>: ..." (`to_tool_error`), and the
-  `ErrorCategories` middleware what fails outside the body (arguments the
-  schema rejects). `invalid_input(message)`, `failure(category, message)`,
+  that way, as "Failed to <failing>: ..." (`to_tool_error`). The
+  `ErrorCategories` middleware reports what fails outside the body, without
+  that prefix: arguments the schema rejects as "Invalid input: <parameter>:
+  <why>", anything else with its category (`to_tool_error`). `invalid_input(message)`, `failure(category, message)`,
   `after_write(exc, done, check)` and `tool_error(exc, message)` build one in
   a tool; it passes the wrapper unchanged.
 - `openproject_mcp/params.py`: shared parameter types (`IdList`, `NameList`)

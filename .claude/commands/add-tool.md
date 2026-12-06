@@ -210,7 +210,9 @@ per pull request.
      what went wrong:
      - `invalid_input("...")` for a value the tool checks itself; code below
        the tools (services, paging) raises `InvalidArgument`
-       (`openproject_mcp/arguments.py`) instead;
+       (`openproject_mcp/arguments.py`) instead. An exception with no
+       category of its own (`category_of`), a plain `ValueError` included,
+       reads "Internal error" (#275);
      - `failure(<category>, "...")` for a failure without an exception, such
        as a delete OpenProject didn't confirm (`OPENPROJECT_ERROR`);
      - `after_write(e, done, check)` when reading OpenProject's answer fails
@@ -222,8 +224,7 @@ per pull request.
      Catch an exception only for one of these, or to carry on without what
      failed: a best-effort extra that mustn't fail the call
      (`tools/connection.py`), a retry without a field OpenProject refuses
-     (`tools/work_packages.py`). Any other exception, a plain `ValueError`
-     included, reads "Internal error" (#275). Never return an error as text.
+     (`tools/work_packages.py`). Never return an error as text.
    - Lists: `offset`/`page_size` with `fetch_window`
      (`openproject_mcp/utils/paging.py`) and `page_of_window(result, offset)`,
      whose `next_offset` is the paging advice the caller gets; or a fetch-all

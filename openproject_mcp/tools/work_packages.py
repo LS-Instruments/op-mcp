@@ -10,6 +10,7 @@ from pydantic import Field
 
 from openproject_mcp import compat
 from openproject_mcp.api.types import Collection, WorkPackage
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.client import ValidationError
 from openproject_mcp.deps import get_client
 from openproject_mcp.params import (
@@ -152,7 +153,8 @@ async def list_work_packages(
         IdList,
         Field(
             description="Only these statuses (IDs; see list_statuses). Replaces "
-            "active_only and the open-only condition of overdue_only"
+            "active_only and the open-only condition of overdue_only; an empty "
+            "list means every status"
         ),
     ] = None,
     version_ids: Annotated[
@@ -294,7 +296,7 @@ async def list_work_packages(
         priority_ids: Priority IDs, as a list
         type_ids: Type IDs, as a list
         status_ids: Status IDs, as a list (replaces active_only, and the
-            open-only condition of overdue_only)
+            open-only condition of overdue_only; [] means every status)
         version_ids: Version IDs, as a list
         due_before: Due on or before this date (YYYY-MM-DD)
         due_after: Due on or after this date (YYYY-MM-DD)
@@ -358,8 +360,8 @@ async def list_work_packages(
             at_most_max = wp_queries.percentage_check(
                 percentage_done_min, percentage_done_max
             )
-        except ValueError as e:
-            raise tool_error(e, str(e)) from e
+        except InvalidArgument as e:
+            raise invalid_input(str(e)) from e
 
         # Validate pagination parameters
         if offset < 0:

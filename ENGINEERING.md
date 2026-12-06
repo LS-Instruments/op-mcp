@@ -87,7 +87,9 @@ module. Which file holds which layer is in CONTRIBUTING.md,
 The server is **safe by construction**:
 
 - settings are typed and validated at start-up, and the API key is a secret
-  that never appears in logs or error messages;
+  that never appears in logs or error messages. Every setting is a field of
+  the one settings model (`settings.py`), read once at start-up and passed
+  down; nothing else reads the environment;
 - the network transport (HTTP) refuses to start without authentication
   unless it is switched off explicitly;
 - errors are typed: a tool that fails raises an MCP error whose message starts

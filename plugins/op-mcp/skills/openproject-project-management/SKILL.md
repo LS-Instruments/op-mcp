@@ -315,7 +315,9 @@ Never say "listed above" unless it is.
 - **Failed calls**: op-mcp's error starts with a category such as "Not
   found" or "Invalid input" (the call itself is wrong). Read it, fix the
   call, and don't retry blindly. "Internal error" is a fault of op-mcp, not
-  of the call: report it instead of trying other values.
+  of the call: report it instead of trying other values. After an "Internal
+  error" on a write, check whether the change was made (get or list it)
+  before retrying: OpenProject may have applied it.
 
 ## Which server
 

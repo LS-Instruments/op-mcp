@@ -6,7 +6,9 @@
 Settings (OPENPROJECT_URL, OPENPROJECT_API_KEY, ...) come from the environment
 and from one ``.env`` file: the one ``--env-file`` names, otherwise the current
 directory's, if any. Only that one file is read. Real environment variables
-win over the file.
+win over the file. The file sets op-mcp's settings only: it is not copied into
+the process environment, so other programs' variables belong in the
+environment (op-mcp names any it finds in the file).
 
 The network transport (http, MCP's streamable HTTP) requires client API keys
 (MCP_API_KEYS) and refuses to start without them unless
@@ -15,12 +17,16 @@ in 2.0 (#281): the MCP specification deprecated it in 2025-03-26.
 """
 
 import argparse
-import os
 import sys
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
-from openproject_mcp.settings import use_env_file
+from openproject_mcp.settings import (
+    ConfigurationError,
+    Settings,
+    load_settings,
+    warn_about_other_variables,
+)
 from openproject_mcp.version import __version__
 
 Transport = Literal["stdio", "http"]
@@ -54,12 +60,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--host",
         help="--transport http: address to listen on (default: $MCP_HTTP_HOST "
-        "or 0.0.0.0).",
+        'or 0.0.0.0; "" listens on every interface, IPv4 and IPv6).',
     )
     parser.add_argument(
         "--port",
         type=int,
-        help="--transport http: port to listen on (default: $MCP_HTTP_PORT or 8000).",
+        help="--transport http: port to listen on (default: $MCP_HTTP_PORT or "
+        "8000; 0 picks a free port).",
     )
     parser.add_argument(
         "--env-file",
@@ -82,34 +89,15 @@ def _chosen_env_file(path: Path | None) -> Path | None:
     return default if default.is_file() else None
 
 
-def _network_options(host: str | None, port: int | None) -> dict[str, Any]:
-    """host/port for mcp.run over http, with the documented defaults."""
-    return {
-        "host": host or os.getenv("MCP_HTTP_HOST", "0.0.0.0"),
-        "port": port or int(os.getenv("MCP_HTTP_PORT", "8000")),
-    }
-
-
-def serve(
-    transport: Transport, *, host: str | None = None, port: int | None = None
-) -> int:
-    """Run the server; settings must already be in place (see use_env_file)."""
-    from openproject_mcp.settings import ConfigurationError, get_settings
-
-    # Check the settings before serving: one readable line instead of a
-    # traceback from inside the server, and before a network port is bound.
-    try:
-        get_settings()
-    except ConfigurationError as exc:
-        raise SystemExit(f"op-mcp: {exc}") from None
-
-    # Imported after the environment is set: the server reads LOG_LEVEL at import.
+def serve(transport: Transport, settings: Settings) -> int:
+    """Run the server with the settings read at start-up (see main), --host
+    and --port included."""
     from openproject_mcp import server
     from openproject_mcp.auth import require_network_auth
 
-    # A server of its own, built now: its client-key check comes from the
-    # environment as it is now (.env loaded), its client from these settings.
-    mcp = server.create_server(get_settings())
+    # A server of its own, from these settings: its client-key check, its
+    # files directory and its client.
+    mcp = server.create_server(settings)
 
     if transport == "stdio":
         mcp.run(transport="stdio")
@@ -117,22 +105,41 @@ def serve(
 
     # Exits with a clear message if no keys are configured (unless explicitly
     # allowed): the server would reject every request.
-    authentication = require_network_auth()
-    options = _network_options(host, port)
+    authentication = require_network_auth(settings)
+    host, port = settings.mcp_http_host, settings.mcp_http_port
     print(
         f"🚀 OpenProject MCP server {__version__} ({transport}) on "
-        f"{options['host']}:{options['port']}; "
+        f"{host}:{port}; "
         f"authentication: {authentication or 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}",
         file=sys.stderr,
     )
-    mcp.run(transport=transport, **options)
+    mcp.run(transport=transport, host=host, port=port)
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    use_env_file(_chosen_env_file(args.env_file))
-    return serve(args.transport, host=args.host, port=args.port)
+    env_file = _chosen_env_file(args.env_file)
+    # Every setting, read once and checked before serving, whatever the
+    # transport: one readable line instead of a traceback from inside the
+    # server, and before a network port is bound. --host and --port win over
+    # MCP_HTTP_HOST and MCP_HTTP_PORT, and are checked like them.
+    try:
+        settings = load_settings(
+            Settings,
+            env_file=env_file,
+            labels={"mcp_http_host": "--host", "mcp_http_port": "--port"},
+            mcp_http_host=args.host,
+            mcp_http_port=args.port,
+        )
+    except ConfigurationError as exc:
+        raise SystemExit(f"op-mcp: {exc}") from None
+    from openproject_mcp.server import configure_logging
+
+    configure_logging(settings.log_level)
+    # The file sets op-mcp's settings only: name what else it holds.
+    warn_about_other_variables(env_file)
+    return serve(args.transport, settings)
 
 
 if __name__ == "__main__":

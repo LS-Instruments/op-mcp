@@ -203,8 +203,8 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   `--check` compares it with that lock: the tag's (`git show vX.Y.Z:uv.lock`)
   when the version in `pyproject.toml` is released, which is the case on
   `main` between releases, so the file keeps the released set while
-  `uv.lock` moves on; the working tree's on the release pull request (see
-  "Releasing"). Without `--check` it writes the file; anywhere but on a
+  `uv.lock` moves on; the working tree's on the release pull request and on
+  a release candidate's version commit (see "Releasing"). Without `--check` it writes the file; anywhere but on a
   release pull request that writes the released pins back. CI runs it in
   "Lint and type check", on every pull request and push. Locally it needs
   the tags (`git fetch --tags`): a released version whose tag is missing
@@ -301,6 +301,14 @@ server with every area; `tests/test_registration.py` fails on a tool
 registered any other way, and `tests/snapshots/tools_list.json` pins what
 clients see in `tools/list` (`UPDATE_SNAPSHOTS=1` rewrites it when a change
 is meant).
+
+A new setting is a field of the settings model,
+`openproject_mcp/settings.py`, read once at start-up and passed down through
+`create_server(settings)`: nothing else reads the environment
+(`tests/test_settings.py` fails if something does). It is part of the
+operator interface, so `docs/versioning.md` lists it
+(`tests/test_operator_interface.py`), and the README and `env_example.txt`
+describe it.
 
 Behaviour of OpenProject that spans several tools (relation storage,
 rescheduling, cascading deletes, list defaults) goes in the server
@@ -713,7 +721,9 @@ Releases are automated with [release-please](https://github.com/googleapis/relea
 (#51) and published by `.github/workflows/release.yml` (#50): the package to
 PyPI as `op-mcp`, the Docker image to GHCR as `ghcr.io/ls-instruments/op-mcp`,
 the project-management skill as a zip on the GitHub release, and the Claude
-Code plugin on the `release` branch (#185).
+Code plugin on the `release` branch (#185). **Every release is tested as a
+release candidate first** (ENGINEERING.md, "Engineering practices" 5; #286):
+see "Release candidates" below.
 
 **Commit messages decide the version** (Conventional Commits): `feat:` bumps
 the minor version, and `feat!:` or a `BREAKING CHANGE:` footer the major one
@@ -765,7 +775,11 @@ on their own.
    `CHANGELOG.md` and the description, whenever something releasable lands on
    `main`, and discards hand edits. To change the notes, edit both
    `CHANGELOG.md` (on the release pull request's branch) and the
-   description, right before merging.
+   description, right before merging. Give every commit you add to the
+   release pull request a `docs:` or `chore:` message: any other, the web
+   editor's "Update CHANGELOG.md" included, counts as a releasable change
+   (below), and the release pull request then needs a new release
+   candidate.
 5. **Merging it is the release, and only a maintainer does it, by hand.**
    Automation and AI agents may prepare and check the release pull request but
    never merge it: a version published to PyPI can't be withdrawn or
@@ -776,7 +790,20 @@ on their own.
    attestation; the amd64 image is checked again right before the push, from
    the same build), attaches the wheel, the sdist and the skill zip (`openproject-project-management.zip`, for
    claude.ai) to the release, fast-forwards the `release` branch to the tag,
-   and only then makes the release public.
+   and only then makes the release public. Merge it only after its release
+   candidate was tested, and only while `main` has no releasable change since
+   that candidate's base ("Release candidates", below). Its "Release result"
+   checks both, but only as of its last run: nothing re-runs it when a
+   candidate is tagged or published, or when a commit lands on `main` that
+   leaves the release pull request as it was. So, right before merging, after
+   the last candidate is published, re-run its Release workflow (Checks →
+   Release → *Re-run all jobs*); the re-run reads the tags, the releases and
+   `main` as they are then. Never merge while a newer candidate is tagged but
+   not published. Once the release is merged, its tag exists for good and no
+   candidate can follow it, so the run that publishes it only warns about a
+   missing candidate or a change since it, and publishes. A failure to read
+   the tags or releases still fails that run, since it decides nothing: re-run
+   its failed jobs (step 6).
 6. **If a check or a publish job fails**, the release stays a draft and
    nothing is public that shouldn't be. Fix the cause, then either re-run the
    failed jobs, or run the Release workflow on the tag (Actions → Release →
@@ -785,10 +812,11 @@ on their own.
    can't be pushed again. PyPI never accepts a file twice (the upload skips
    files already there); a broken version that reached PyPI is fixed with a
    new patch release.
-7. **Image tags:** a version `2.1.0` gets `2.1.0`, `2.1`, `2` and `latest`.
+7. **Image tags:** a version `2.1.0` gets `2.1.0`, `2.1`, `2` and `latest`;
+   a release candidate `2.1.0rc1` only `2.1.0rc1`.
    **The `release` branch** is the plugin marketplace users add
-   (`LS-Instruments/op-mcp@release`): it only moves forward, to each released
-   tag, so users get the plugin and skill of the server version the plugin
+   (`LS-Instruments/op-mcp@release`): it only moves forward, to each final
+   release's tag (never a release candidate's), so users get the plugin and skill of the server version the plugin
    pins, and only after that version is on PyPI. Only the Release workflow
    moves it. To try the plugin as it is on `main`, add the marketplace without
    the `@release`, or load a checkout with
@@ -796,8 +824,9 @@ on their own.
    name the last released server and its dependencies.
 8. **To choose the version** (the first release, say), put
    `Release-As: 2.1.0` in the body of a commit on `main`; the release pull
-   request then proposes that version. Pre-releases are not supported by this
-   setup: release-please would turn `2.1.0rc1` into a final `2.1.0`.
+   request then proposes that version. release-please makes final releases
+   only (it would turn `Release-As: 2.1.0rc1` into a final `2.1.0`); release
+   candidates are made by hand, below.
 
 **The skill checks** (optional; they don't gate the release). If the release
 changes the project-management skill, the server instructions or the tool
@@ -811,7 +840,7 @@ block the release: file an issue.
 Pushing a tag by hand publishes nothing. Pull requests that change the
 release setup (`release.yml`, `release-please-config.json`,
 `.release-please-manifest.json`), and manual runs of the Release workflow on
-a branch, are dry runs: the build and checks, plus the release pull request
+a branch, are dry runs (a release candidate's included): the build and checks, plus the release pull request
 release-please would open from that branch; nothing is published. The
 workflow starts on every pull request, and skips the dry run on one that
 changes none of those files (nor `changes.yml` or `audit.yml`, which it
@@ -835,8 +864,8 @@ their merge commits carried the pull request title.
   no API token is ever stored.
 - **GitHub environment `pypi`** (Settings → Environments): deploys only from
   `main`, where releases run, and from `v*` tags, for a recovery run on a tag
-  (see "Repository settings"). Add yourself as a required reviewer if each
-  PyPI upload should be approved by hand.
+  and for release candidates (see "Repository settings"). Add yourself as a
+  required reviewer if each PyPI upload should be approved by hand.
 - **Actions may create pull requests** (Settings → Actions → General →
   "Allow GitHub Actions to create and approve pull requests"): release-please
   needs it for the release pull request. It is on for this repository.
@@ -844,6 +873,137 @@ their merge commits carried the pull request title.
   public in the organization's Packages → `op-mcp` → Package settings. The
   image's `org.opencontainers.image.source` label links it to this
   repository.
+
+### Release candidates
+
+Every release gets a release candidate `X.Y.ZrcN` (PEP 440: `rc`, N from 1;
+no alpha, beta, dev or post releases), tested end to end before the release
+pull request is merged (ENGINEERING.md, "Engineering practices" 5;
+[docs/manual-testing.md](docs/manual-testing.md); for a release that changes
+the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
+
+- **What it publishes:** the wheel and sdist on PyPI, and the image on GHCR
+  under its own version only (`2.1.0rc1`; never `2.1`, `2` or `latest`).
+  Its GitHub release is a prerelease, never "Latest", with the wheel, the
+  sdist and the skill zip. The `release` branch doesn't move. So users of
+  `uvx op-mcp` without a pin, of the `latest` image and of the plugin don't
+  get it: uv installs a pre-release only when the requirement names one
+  (`op-mcp==2.1.0rc1`) or every version of the package is one; pip also
+  takes one when no final release satisfies the requirement (`op-mcp>=3`
+  while only `3.0.0rcN` exists).
+- **What it is:** one commit, a commit of `main` plus its version
+  (`scripts/set_version.py`), reachable only from its tag. Like the release
+  pull request after step 2, it pins the plugin's dependencies from its own
+  `uv.lock`, and the release build checks them. It is never
+  merged: `main`, `CHANGELOG.md`, `.release-please-manifest.json` and the
+  release pull request stay as they are, and its notes live only on its
+  GitHub release.
+- **What the Release workflow refuses** (`scripts/release_checks.py`, in the
+  build job of every run, dry runs included):
+  - a candidate that is not exactly `scripts/set_version.py X.Y.ZrcN` applied
+    to a commit of `main` (by the parent's own script; trees compared, so a
+    changed, added or removed file fails), whose final `vX.Y.Z` exists
+    already (release-please reads `vX.Y.ZrcN` as `X.Y.Z`; a candidate after
+    its final would corrupt the next changelog), or that a run on `main` or
+    a pull request builds;
+  - a final release that is not a commit of `main`;
+  - in the release pull request's dry run, a final release that has no
+    candidate, whose last candidate (the highest N) has no published
+    prerelease, or when `main` (the pull request's merge commit, and `main`
+    as it is at the run) has a releasable change since that candidate's
+    base. Every commit counts but merge commits and those whose type is
+    `docs`, `test`, `ci`, `refactor`, `style` or `chore` (not breaking: no
+    `!`, no `BREAKING CHANGE:` footer). The run that publishes the final only
+    warns about these: its tag exists by then, and refusing would lose the
+    version. So re-run the release pull request's check right before merging
+    (step 5 above).
+
+  These checks catch mistakes; they don't limit who can publish: a run on a
+  tag uses the tag's own copy of the workflow and of the script. Write
+  access bounds who can publish (see "Repository settings").
+- **The base** must be a `main` commit that has release candidates (#286):
+  a run on the tag uses the tag's workflow, and an older one would move
+  `release` and mark the candidate latest; `scripts/set_version.py` refuses
+  such a base. A 2.0.0 candidate fails its tests while a tool is still
+  pending (#277, `test_no_tool_is_pending_from_2_0_0`).
+- **Only a maintainer publishes one, by hand.** Automation and AI agents may
+  prepare the version commit and run its checks, but never push the tag,
+  create the release or run the workflow on the tag. A `v*` tag can never be
+  moved or deleted, and a published release never changes, so a broken
+  candidate is followed by the next number, never re-tagged.
+
+The steps, for `2.1.0rc1` (pushes name the repository's URL, so they never
+go to another remote):
+
+1. **The version commit,** from the `main` commit to test:
+
+   ```bash
+   git switch --detach <main commit>
+   uv run --no-project scripts/set_version.py 2.1.0rc1
+   uv run --locked pytest
+   git commit -m "chore: 2.1.0rc1" -- pyproject.toml uv.lock README.md \
+     plugins/op-mcp/.claude-plugin/plugin.json plugins/op-mcp/constraints.txt \
+     plugins/op-mcp/skills/openproject-project-management/SKILL.md
+   ```
+
+2. **Dry run it** on a branch (recommended: a mistake there costs a branch,
+   not a candidate number):
+
+   ```bash
+   git push https://github.com/LS-Instruments/op-mcp.git HEAD:refs/heads/rc/2.1.0rc1
+   gh workflow run release.yml --ref rc/2.1.0rc1 -R LS-Instruments/op-mcp
+   ```
+
+   Wait for the run to finish: its jobs read the branch, so deleting it
+   earlier fails the run.
+
+   ```bash
+   gh run list --workflow release.yml --branch rc/2.1.0rc1 -R LS-Instruments/op-mcp
+   gh run watch <run id> --exit-status -R LS-Instruments/op-mcp
+   ```
+
+   When it has passed, delete the branch:
+
+   ```bash
+   git push https://github.com/LS-Instruments/op-mcp.git --delete rc/2.1.0rc1
+   ```
+
+3. **Tag it, draft its release, publish it.** The notes say what changed
+   since the last release and what to test, and that Claude Code needs
+   `MCP_PROTOCOL_NEGOTIATION=auto` (below):
+
+   ```bash
+   git tag v2.1.0rc1
+   git push https://github.com/LS-Instruments/op-mcp.git v2.1.0rc1
+   gh release create v2.1.0rc1 --verify-tag --draft --prerelease \
+     --title v2.1.0rc1 --notes-file notes.md -R LS-Instruments/op-mcp
+   gh workflow run release.yml --ref v2.1.0rc1 -R LS-Instruments/op-mcp
+   ```
+
+   This is the recovery path of step 6 above: a run on a tag publishes only
+   a draft. If the run refuses the candidate, delete its draft (release-please
+   reads the releases) and make the next number.
+
+4. **Test it** in Claude Desktop, Claude Code and claude.ai:
+   - **Claude Code:** start it as `MCP_PROTOCOL_NEGOTIATION=auto claude`;
+     without it, Claude Code can skip asking a stdio server about a newer
+     protocol revision for up to seven days (ADR 0001). The server:
+     `claude mcp add openproject-rc -e OPENPROJECT_URL=… -e OPENPROJECT_API_KEY=… -- uvx --python 3.14 op-mcp==2.1.0rc1`.
+     The plugin: remove the `LS-Instruments/op-mcp@release` marketplace
+     (`/plugin marketplace remove op-mcp`; one marketplace per name), then
+     `/plugin marketplace add LS-Instruments/op-mcp@v2.1.0rc1`; add the
+     `@release` one back afterwards.
+   - **Claude Desktop:** `"args": ["--python", "3.14", "op-mcp==2.1.0rc1"]`.
+   - **claude.ai:** the image `ghcr.io/ls-instruments/op-mcp:2.1.0rc1`,
+     served where claude.ai can reach it, and the skill zip from
+     `https://github.com/LS-Instruments/op-mcp/releases/download/v2.1.0rc1/openproject-project-management.zip`.
+   - **The attestation:** as in the README, with
+     `--source-ref refs/tags/v2.1.0rc1`.
+
+5. **Then the final release:** re-run the release pull request's Release
+   workflow, then merge it (step 5 above). If `main` gained a releasable
+   change since the candidate's base, make `rc2` from the new `main` and test
+   again.
 
 ## Repository settings
 
@@ -864,7 +1024,8 @@ this list (and, for the rulesets, the files) should say what they are.
     Renaming a required job means changing the ruleset in the same pull
     request. Its bypass list is empty.
   - `release-tags.json`: a `v*` tag can be created (release-please does it
-    with the workflow token) but never moved or deleted.
+    with the workflow token, and maintainers push release-candidate tags)
+    but never moved or deleted.
   - `release-branch.json`: the `release` branch can't be deleted and only
     moves forward (the Release workflow fast-forwards it).
 
@@ -883,7 +1044,13 @@ this list (and, for the rulesets, the files) should say what they are.
   published, a release's files and tag can't change, so a fix is always a
   new version. Drafts stay editable, which the Release workflow relies on:
   it attaches the files to the draft before publishing it.
-- **The `pypi` environment** deploys only from `main` and `v*` tags.
+- **The `pypi` environment** deploys only from `main` and `v*` tags (release
+  candidates included), with no required reviewers. So write access bounds
+  who can publish: whoever can push a `v*` tag can run the Release workflow
+  on it, with that tag's own workflow file, and the workflow's checks catch
+  mistakes only. Today only admins have write access. Revisit this (required
+  reviewers on `pypi`, or `v*` tag creation limited to admins) before anyone
+  else gets write access.
 - **GitHub Pages** (Settings → Pages) builds from GitHub Actions: the *Pages*
   workflow deploys the landing page through the `github-pages` environment,
   which deploys only from `main` and `v*` tags (Settings → Environments; a

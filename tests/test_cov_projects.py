@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastmcp.exceptions import ToolError
 
-from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.api.errors import OpenProjectAPIError, TransportError
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import projects as pj
 
@@ -402,6 +402,16 @@ async def test_create_subproject_minimal_payload(tool_text):
         (
             {"project_error": OpenProjectAPIError(403, "Forbidden")},
             "Access denied: Parent project #98 not found or inaccessible: Forbidden",
+        ),
+        # Any other failure of the lookup says nothing about the parent: it is
+        # reported as a failed create, with its own category (#409).
+        (
+            {"project_error": TransportError("Connection refused")},
+            "Connection failed: Failed to create project: Connection refused",
+        ),
+        (
+            {"project_error": OpenProjectAPIError(503, "Service Unavailable")},
+            "OpenProject server error: Failed to create project: Service Unavailable",
         ),
     ],
 )

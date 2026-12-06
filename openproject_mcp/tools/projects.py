@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp.api.errors import AuthError, NotFound
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import id_of_href
@@ -276,10 +277,12 @@ async def create_project(
         data["public"] = public
     if parent_id is not None:
         # Checked first, so a missing or archived parent is named as such
-        # rather than as a failed create.
+        # rather than as a failed create. Only a parent OpenProject says is
+        # missing or hidden is named; any other failure (no connection, a
+        # server error) reaches the registration as "Failed to create project".
         try:
             parent = await client.get_project(parent_id)
-        except Exception as e:
+        except (NotFound, AuthError) as e:
             raise tool_error(
                 e, f"Parent project #{parent_id} not found or inaccessible: {e}"
             ) from e

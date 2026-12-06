@@ -19,11 +19,7 @@ from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import invalid_input
 from openproject_mcp.utils.formatting import format_work_package_list
-from openproject_mcp.utils.paging import (
-    fetch_window,
-    pagination_footer,
-    truncation_warning,
-)
+from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
 AREA = Area("sprints", "Sprints and backlog (OpenProject 17.3+)")
 
@@ -31,9 +27,11 @@ SprintStatus = Literal["in_planning", "active", "completed"]
 _STATUS_ICONS = {"in_planning": "📋", "active": "🟢", "completed": "✅"}
 _VALID_STATUS = set(get_args(SprintStatus))
 
-# Filtering by status reads every sprint, up to this many: the sprint status
-# is a link, not an attribute, and no API filter for it is known (none is
-# recorded in the contract fixtures), so it is filtered here.
+# Filtering by status reads every sprint, up to this many, and filters here.
+# OpenProject 17.4 added a `status` filter to its sprint query
+# (modules/backlogs/app/models/queries/sprints.rb); 17.3 has none. The filter
+# is not in OpenProject's API docs and no contract fixture records it, so until
+# it is checked against a live server the scan is used on every version.
 _ALL_SPRINTS_CAP = 1000
 _ALL_SPRINTS_PAGE = 100
 
@@ -75,8 +73,8 @@ def _format_sprint(sprint: dict[str, Any]) -> str:
     name = sprint.get("name", "Unnamed")
     status = _sprint_status(sprint)
     icon = _STATUS_ICONS.get(status, "❓")
-    start = sprint.get("startDate", "—")
-    finish = sprint.get("finishDate", "—")
+    start = sprint.get("startDate")
+    finish = sprint.get("finishDate")
     project = ((sprint.get("_links") or {}).get("definingWorkspace") or {}).get(
         "title", ""
     )
@@ -85,8 +83,12 @@ def _format_sprint(sprint: dict[str, Any]) -> str:
     text += f"  Status: {status}\n"
     if project:
         text += f"  Project: {project}\n"
-    if start != "—" or finish != "—":
-        text += f"  Dates: {start} → {finish}\n"
+    # OpenProject always sends both dates, null when unset. Only an active
+    # sprint must have them: one in planning, or a completed one (such as a
+    # closed version migrated to a sprint in 17.3), may lack either (#357).
+    # No dates: no line. One date: the other is "not set".
+    if start or finish:
+        text += f"  Dates: {start or 'not set'} → {finish or 'not set'}\n"
     return text
 
 
@@ -94,7 +96,9 @@ async def _all_sprints(client: Any, project_id: int | None) -> dict[str, Any]:
     """Every sprint (up to _ALL_SPRINTS_CAP), following the API's pagination.
 
     Returns a collection dict: ``_embedded.elements``, ``total`` (the API's
-    count) and ``count`` (fetched; lower than total only at the cap).
+    count) and ``count`` (fetched). ``count`` is lower than ``total`` at the
+    cap, or when the scan stopped early: a page came back empty or with
+    nothing new (an ignored offset, or sprints removed while paging).
     """
     sprints: list[dict[str, Any]] = []
     seen: set[Any] = set()
@@ -184,6 +188,7 @@ async def list_sprints(
         raise invalid_input("page_size must be between 1 and 100")
 
     warning = ""
+    at_least = False
     if status is None:
         result = await fetch_window(
             lambda page, size: client.get_sprints(
@@ -195,7 +200,7 @@ async def list_sprints(
         sprints = result.get("_embedded", {}).get("elements", [])
         total = result.get("total", len(sprints))
     else:
-        # No server-side status filter for sprints (see _ALL_SPRINTS_CAP):
+        # No server-side status filter is used (see _ALL_SPRINTS_CAP):
         # read them all, filter, then cut the requested window. Filtering
         # one fetched page missed the matches on the other pages.
         everything = await _all_sprints(client, project_id)
@@ -207,11 +212,27 @@ async def list_sprints(
         ]
         sprints = matching[offset : offset + page_size]
         total = len(matching)
-        warning = truncation_warning(
-            everything, "sprints", "Sprints past the limit were not searched."
-        )
+        # Fewer scanned than reported (the cap, or a scan that stopped
+        # early): total counts the matches among the sprints scanned only,
+        # so it is a lower bound (#357). Only the cap is the safety limit,
+        # and only then does narrowing to a project help.
+        scanned, reported = everything["count"], everything["total"]
+        at_least = scanned < reported
+        if at_least:
+            capped = scanned >= _ALL_SPRINTS_CAP
+            why = "safety limit" if capped else "the server returned no more"
+            narrow = (
+                " Pass project_id to narrow the search."
+                if capped and not project_id
+                else ""
+            )
+            warning = (
+                f"⚠️ Only the first {scanned} of {reported} sprints were "
+                f"checked for status '{wanted}' ({why}); {total} of "
+                f"them have it.{narrow}\n\n"
+            )
 
-    footer = pagination_footer(offset, len(sprints), total)
+    footer = pagination_footer(offset, len(sprints), total, at_least=at_least)
     if not sprints:
         scope = f"project #{project_id}" if project_id else "all projects"
         note = f" with status '{status}'" if status else ""

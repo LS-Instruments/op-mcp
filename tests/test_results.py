@@ -18,7 +18,7 @@ from result_samples import hidden_fields, result_models
 
 import openproject_mcp.results as results
 from openproject_mcp.results import ResultModel
-from openproject_mcp.results.news import NewsItem
+from openproject_mcp.results.news import NewsItem, UpdatedNews
 
 RESULTS = Path(results.__file__).parent
 
@@ -100,12 +100,38 @@ NOT_SENT = "Not sent."
 @pytest.mark.parametrize("model", MODELS, ids=lambda m: m.__name__)
 async def test_hidden_fields_are_not_published(model):
     """The schema a client lists for the model has exactly its fields that
-    aren't ``exclude=True`` (ADR 0004, G1). Its nested models are checked as
-    models of their own."""
+    aren't ``exclude=True``, and none of the fields ``HIDDEN`` lists for it,
+    declared or inherited (ADR 0004, G1). The second check doesn't read
+    ``exclude``, so it fails if a listed field loses it. Nested models are
+    checked as models of their own."""
     published = {name for name, f in model.model_fields.items() if not f.exclude}
+    hidden = listed_hidden(model)
+    assert hidden <= set(model.model_fields), f"{model.__name__}: HIDDEN is stale"
     schema = await schema_of(model)
     assert schema is not None
+    leaked = hidden & set(schema["properties"])
+    assert not leaked, f"{model.__name__}: hidden fields in the schema: {leaked}"
     assert set(schema["properties"]) == published
+
+
+def listed_hidden(model: type[ResultModel]) -> set[str]:
+    """The names of the fields ``HIDDEN`` lists for ``model`` or a class it
+    inherits from."""
+    prefix = results.__name__ + "."
+    owners = {
+        f"{cls.__module__.removeprefix(prefix)}.{cls.__qualname__}"
+        for cls in model.__mro__
+    }
+    return {
+        name
+        for owner, _, name in (where.rpartition(".") for where in HIDDEN)
+        if owner in owners
+    }
+
+
+def test_the_listed_hidden_fields_are_found():
+    """``listed_hidden`` finds a hidden field where it is inherited too."""
+    assert {"self_link", "summary_changed"} <= listed_hidden(UpdatedNews)
 
 
 def test_hidden_fields_are_listed():

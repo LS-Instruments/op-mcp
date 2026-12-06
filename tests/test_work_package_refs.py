@@ -17,7 +17,9 @@ from pydantic import ValidationError as PydanticValidationError
 from tool_args import validate_args
 
 from openproject_mcp import compat, params
+from openproject_mcp import tool_errors as te
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.services import work_package_refs
 from openproject_mcp.tools import (
     attachments,
@@ -433,6 +435,16 @@ async def test_a_numeric_id_is_returned_without_a_request():
     fake = FakeClient()
     assert await work_package_refs.resolve(fake, "#0042") == 42
     assert await work_package_refs.resolve_optional(fake, None) is None
+    assert fake.calls == []
+
+
+async def test_the_service_refuses_a_bad_id_as_the_callers_mistake():
+    # Below the tools, a bad value is InvalidArgument: "Invalid input", not
+    # "Internal error" (#275), and the service knows nothing of the tools.
+    fake = FakeClient()
+    with pytest.raises(InvalidArgument, match="pass a work package ID") as caught:
+        await work_package_refs.resolve(fake, "not an id")
+    assert te.category_of(caught.value) == te.INVALID_INPUT
     assert fake.calls == []
 
 

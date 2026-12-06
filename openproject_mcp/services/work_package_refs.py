@@ -25,16 +25,17 @@ from typing import Any
 from openproject_mcp import compat
 from openproject_mcp.api.errors import NotFound, OpenProjectAPIError
 from openproject_mcp.api.types import WorkPackage
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.params import not_a_work_package_ref, work_package_ref
-from openproject_mcp.tool_errors import invalid_input
 
 
 def parse(ref: Any) -> int | str:
     """``ref`` as the schema validation leaves it (params.work_package_ref);
-    for direct calls, which skip that validation."""
+    for direct calls, which skip that validation. A value that isn't a work
+    package ID raises ``InvalidArgument``: "Invalid input" (#275)."""
     parsed = work_package_ref(ref)
     if parsed is None:
-        raise invalid_input(not_a_work_package_ref(ref))
+        raise InvalidArgument(not_a_work_package_ref(ref))
     return parsed
 
 
@@ -63,7 +64,7 @@ async def lookup(client: Any, ref: Any) -> tuple[int, WorkPackage | None]:
     """The numeric ID of the work package ``ref`` names, and the work package
     when it had to be read to find out (a project-based ID), else None.
 
-    Raises: invalid input for a value that isn't a work package ID; a
+    Raises: ``InvalidArgument`` for a value that isn't a work package ID; a
     not-found error for a project-based ID OpenProject doesn't find (with a
     hint at the case); "Unavailable" where the server is older than 17.4.
     """

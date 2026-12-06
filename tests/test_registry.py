@@ -1,8 +1,10 @@
 """Registering tools with Area.tool, and the client dependency (#274)."""
 
 import asyncio
+import gc
 import inspect
 import logging
+import warnings
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -14,7 +16,11 @@ from pydantic import Field
 
 import openproject_mcp.server as server
 from openproject_mcp import deps
-from openproject_mcp.api.errors import OpenProjectAPIError, TransportError
+from openproject_mcp.api.errors import (
+    FeatureUnavailable,
+    OpenProjectAPIError,
+    TransportError,
+)
 from openproject_mcp.client_factory import ClientFactory
 from openproject_mcp.params import DESTRUCTIVE, READ_ONLY
 from openproject_mcp.registry import Area, default_title
@@ -301,3 +307,110 @@ async def test_get_client_in_a_server_whose_lifespan_yields_nothing(monkeypatch)
     async with Client(app) as session:
         result = await session.call_tool("whoami", {})
     assert result.content[0].text == "process"
+
+
+# --- requires=: a tool that needs a newer OpenProject ------------------------
+
+
+class _Server:
+    """A fake OpenProject client: its version (None: hidden from this key)
+    and what get_sprint does."""
+
+    def __init__(self, version: str | None, error: Exception | None = None):
+        self.version, self.error, self.sprint_calls = version, error, 0
+
+    async def test_connection(self):
+        return {"coreVersion": self.version} if self.version else {}
+
+    async def get_sprint(self, sprint_id):
+        self.sprint_calls += 1
+        if self.error:
+            raise self.error
+        return {"id": sprint_id}
+
+
+def _gated_area() -> Area:
+    area = Area("gated", "Gated")
+
+    @area.tool(annotations=READ_ONLY, requires="sprints", failing="get #{sprint_id}")
+    async def get_gated(sprint_id: int, client=deps.CLIENT) -> str:
+        """Doc."""
+        return f"sprint {(await client.get_sprint(sprint_id))['id']}"
+
+    return area
+
+
+GATED = _gated_area()
+
+
+async def test_requires_refuses_before_the_body_runs():
+    old = _Server("16.6.10")
+    with pytest.raises(OpError) as caught:
+        await GATED.tools[0](1, client=old)
+    assert str(caught.value) == (
+        "Unavailable: Sprints and backlogs need OpenProject 17.3 or later; "
+        "this server runs 16.6.10."
+    )
+    assert isinstance(caught.value.__cause__, FeatureUnavailable)
+    assert old.sprint_calls == 0
+
+
+async def test_a_refused_call_leaves_no_coroutine_unawaited():
+    # The wrapper creates the body's coroutine before the gate refuses the
+    # call; left unawaited, Python warns when it is collected.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(OpError):
+            await GATED.tools[0](1, client=_Server("16.6.10"))
+        gc.collect()
+    assert not [w for w in caught if issubclass(w.category, RuntimeWarning)], [
+        str(w.message) for w in caught
+    ]
+
+
+async def test_requires_lets_a_new_enough_server_through():
+    assert await GATED.tools[0](7, client=_Server("17.9.8")) == "sprint 7"
+    # A 404 there is about the resource, not the feature.
+    with pytest.raises(OpError) as caught:
+        await GATED.tools[0](
+            7, client=_Server("17.9.8", OpenProjectAPIError(404, "no such sprint"))
+        )
+    assert str(caught.value) == "Not found: Failed to get #7: no such sprint"
+
+
+async def test_requires_explains_a_404_when_the_version_is_hidden():
+    hidden = _Server(None, OpenProjectAPIError(404, "x"))
+    with pytest.raises(OpError) as caught:
+        await GATED.tools[0](sprint_id=1, client=hidden)
+    assert str(caught.value).startswith(
+        "Unavailable: Sprints and backlogs are not available here: they need "
+        "OpenProject 17.3 or later"
+    )
+    assert hidden.sprint_calls == 1
+
+
+async def test_requires_gates_with_the_servers_client():
+    async with Client(_app(_Server("15.5.1"), GATED)) as session:
+        result = await session.call_tool(
+            "get_gated", {"sprint_id": 1}, raise_on_error=False
+        )
+    assert result.is_error
+    assert result.content[0].text.startswith("Unavailable: Sprints and backlogs need")
+    async with Client(_app(_Server("17.9.8"), GATED)) as session:
+        result = await session.call_tool("get_gated", {"sprint_id": 3})
+    assert result.content[0].text == "sprint 3"
+
+
+def test_requires_names_a_known_feature_and_needs_the_client():
+    async def no_client(sprint_id: int) -> str:
+        """Doc."""
+        return ""
+
+    async def with_client(client=deps.CLIENT) -> str:
+        """Doc."""
+        return ""
+
+    with pytest.raises(TypeError, match="client parameter"):
+        Area("x", "X").tool(annotations=None, requires="sprints")(no_client)
+    with pytest.raises(TypeError, match="compat.FEATURES"):
+        Area("x", "X").tool(annotations=None, requires="wikis")(with_client)

@@ -20,11 +20,6 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    list_work_packages,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -61,7 +56,7 @@ async def _set_due(wp_id: int, due_date: str) -> None:
     assert saved.get("dueDate") == due_date, saved
 
 
-async def test_due_date_and_created_filters(openproject_target):
+async def test_due_date_and_created_filters(openproject_target, op_tool):
     # The disposable server and CI run in UTC; "<t-" is relative to the server,
     # and due_within_days counts from the MCP server's today.
     today = datetime.now(UTC).date()
@@ -80,12 +75,15 @@ async def test_due_date_and_created_filters(openproject_target):
     created = []
 
     async def listed(**filters) -> set:
-        text = await list_work_packages(project_id=pid, page_size=100, **filters)
+        text = await op_tool(
+            "list_work_packages", project_id=pid, page_size=100, **filters
+        )
         return _listed(text, marker)
 
     try:
         for label, due_date in due.items():
-            text = await create_work_package(
+            text = await op_tool(
+                "create_work_package",
                 project_id=pid,
                 subject=f"{marker} {label}",
                 type_id=tid,
@@ -131,4 +129,4 @@ async def test_due_date_and_created_filters(openproject_target):
         assert await listed(created_after="2999-01-01") == set()
     finally:
         for wp_id in created:
-            await delete_work_package(work_package_id=wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)

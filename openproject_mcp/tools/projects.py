@@ -86,9 +86,12 @@ async def list_projects(
 
 def _is_about_the_parent(exc: NotFound | AuthError) -> bool:
     """Whether a failed parent lookup is about the parent: OpenProject has no
-    such project this key can see (404), or the key's user may not see it
-    (403 MissingPermission). A 401, a 407 or another 403 is about the key,
-    the proxy or the token instead (#409)."""
+    such project this key can see (404, which OpenProject 15-18 send for a
+    missing or hidden project, and to a non-admin for an archived one), or
+    refused it as a missing permission (403 MissingPermission: 15-18 don't
+    send it for GET /projects/{id}, but #409 decided it names the parent
+    should one come). A 401, a 407 or another 403 is about the key, the
+    proxy or the token instead (#409)."""
     return isinstance(exc, NotFound) or (
         exc.status == 403 and exc.has("MissingPermission")
     )

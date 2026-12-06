@@ -403,8 +403,10 @@ def _error_body(identifier, message):
 
 
 # The parent lookup's failures as the client reports them, hint included:
-# what OpenProject sends for a project the user may not see, for a rejected
-# API key and for an OAuth token without the API's scope (as in
+# OpenProject's 403 MissingPermission answer (15-18 answer a project the user
+# may not see with a 404 instead, but #409 decided this answer names the
+# parent should one come), what OpenProject sends for a rejected API key and
+# for an OAuth token without the API's scope (as in
 # tests/test_auth_error_hints.py), what a proxy sends for its login, and a 403
 # page from something in front of OpenProject.
 _HTTP = OpenProjectClient("https://op.test", "k")

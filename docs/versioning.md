@@ -135,15 +135,19 @@ nullable" when no supported OpenProject version ever sent `null`.
 
 *What a result holds* (ADR 0002, D1 and part 1): from 2.0.0 on, a successful
 call returns the structured content and one Markdown text block rendered from
-the same result model, so the text holds no fact the structured content
-lacks. This departs on purpose from the MCP specification, under which a tool
-that returns structured content SHOULD also return it serialized as JSON in a
-`TextContent` block: the Markdown is what op-mcp's answers, skill and tests
-are built on, and a second block with the JSON would roughly double the
-tokens of clients that forward every block. The text block stays outside the
-contract (above). A failed call returns `isError` with text content only, its
-category first, and no structured content. No result carries op-mcp's own
-`_meta`.
+the same result model, so the text holds no fact the structured content lacks,
+except as [ADR 0004](adr/0004-render-only-hidden-fields.md) allows: the
+model's hidden fields, which the output schema and the structured content
+leave out, hold only presentation flags, and values OpenProject sent or the
+call gave, in the form the text prints them, whose facts the structured
+content or the call's own arguments carry. This departs on purpose from the
+MCP specification, under which a tool that returns structured content SHOULD
+also return it serialized as JSON in a `TextContent` block: the Markdown is
+what op-mcp's answers, skill and tests are built on, and a second block with
+the JSON would roughly double the tokens of clients that forward every block.
+The text block stays outside the contract (above). A failed call returns
+`isError` with text content only, its category first, and no structured
+content. No result carries op-mcp's own `_meta`.
 
 *Experimental tools* are outside semantic versioning: they may change or go
 away in a minor release. They carry the FastMCP tag `experimental`, say so at

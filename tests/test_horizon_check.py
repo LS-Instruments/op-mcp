@@ -1,0 +1,147 @@
+"""The six-monthly horizon check (#263; ADR 0001, section 6 and decision 10).
+
+The Horizon check workflow opens its issue when ENGINEERING.md and
+CONTRIBUTING.md say it does, January and July; scripts/horizon_check.py writes
+the issue's body: the checklist decision 10 names, what op-mcp uses today, the
+upper caps and the decision records due. No network.
+"""
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = ROOT / ".github" / "workflows" / "horizon-check.yml"
+
+_spec = importlib.util.spec_from_file_location(
+    "horizon_check", ROOT / "scripts" / "horizon_check.py"
+)
+assert _spec and _spec.loader
+horizon = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = horizon  # dataclasses look their module up
+_spec.loader.exec_module(horizon)
+
+
+def _workflow() -> dict:
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+
+
+def test_the_workflow_opens_the_check_in_january_and_july():
+    # PyYAML reads the "on:" key as True.
+    crons = [s["cron"] for s in _workflow()[True]["schedule"]]
+    assert len(crons) == 1
+    minute, hour, day, month, weekday = crons[0].split()
+    assert (day, month, weekday) == ("1", "1,7", "*")
+
+
+def test_the_docs_name_the_same_months():
+    for doc in ("ENGINEERING.md", "CONTRIBUTING.md"):
+        assert "January and July" in (ROOT / doc).read_text(encoding="utf-8"), doc
+    contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert "1 January and 1 July" in contributing
+
+
+def test_the_workflow_writes_the_body_with_the_script():
+    (step,) = [
+        step for step in _workflow()["jobs"]["open-issue"]["steps"] if "run" in step
+    ]
+    assert 'title="Horizon check $month"' in step["run"]
+    assert 'scripts/horizon_check.py body "$month"' in step["run"]
+
+
+def test_the_checklist_covers_what_decision_10_names():
+    """ADR 0001, section 6: end of life (Python, Debian, Node, fastmcp, mcp,
+    OpenProject), capped majors, the MCP specification, the positioning, the
+    support window, the records due; and the vulnerability deadlines."""
+    body = horizon.body("2027-01")
+    for item in (
+        "**End of life:**",
+        "**Capped majors:**",
+        "**MCP specification:**",
+        "**Positioning:**",
+        "**Support window:**",
+        "**Decision records due:**",
+        "**Vulnerability deadlines,** from 2.0.0 on",
+    ):
+        assert f"- [ ] {item}" in body, item
+    for line in ("Python", "Debian", "Node", "fastmcp", "mcp", "OpenProject"):
+        assert f"\n| {line}" in body, line
+    assert "7 days" in body and "30 days" in body
+
+
+def test_every_lookup_reads_this_repository():
+    """What op-mcp uses today, the caps and the records come from the files
+    they live in: if one moves, this fails rather than the issue saying
+    "check by hand"."""
+    assert horizon.BY_HAND not in horizon.body("2027-07")
+
+
+def test_every_runtime_cap_is_listed_with_its_review_issue():
+    import tomllib
+
+    runtime = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    listed = {cap.requirement: cap for cap in horizon.caps()}
+    for requirement in runtime["project"]["dependencies"]:
+        assert listed[requirement].issue, requirement
+    assert "requires-python >=3.14,<3.15" in listed
+
+
+@pytest.fixture
+def repository(tmp_path: Path) -> Path:
+    adr = tmp_path / "docs" / "adr"
+    adr.mkdir(parents=True)
+
+    def record(number: str, status: str, revisit: str) -> None:
+        (adr / f"{number}-x.md").write_text(
+            f"# ADR {number}: Record {number}\n\n"
+            f"- **Status:** {status}\n"
+            f"- **Issue:** [#1](https://example.test/issues/1)\n"
+            f"- **Revisit:** {revisit}\n",
+            encoding="utf-8",
+        )
+
+    record(
+        "0001",
+        "Accepted, 2026-01-01.",
+        "2027-01: [#10](https://example.test/issues/10).",
+    )
+    record(
+        "0002",
+        "Accepted, 2026-01-01.",
+        "2027-07, with ADR 0001 (#263): [#11](https://example.test/issues/11).",
+    )
+    record("0003", "Proposed", "2026-06")
+    record(
+        "0004",
+        "Superseded by ADR 0002",
+        "2026-06: [#12](https://example.test/issues/12).",
+    )
+    return tmp_path
+
+
+def test_a_record_is_due_from_its_revisit_month(repository: Path):
+    assert [r.number for r in horizon.due("2026-12", repository)] == []
+    assert [r.number for r in horizon.due("2027-01", repository)] == ["0001"]
+    due = horizon.due("2027-07", repository)
+    assert [(r.number, r.revisit, r.issue) for r in due] == [
+        ("0001", "2027-01", "10"),
+        ("0002", "2027-07", "11"),
+    ]
+
+
+def test_what_cannot_be_read_is_said_and_the_body_still_comes(repository: Path):
+    """The issue must open even if a file moved: each lookup that fails says
+    so in the body."""
+    body = horizon.body("2027-01", repository)
+    assert "| Python | (not found: check by hand) |" in body
+    assert "## Upper caps\n\n- (not found: check by hand)" in body
+    assert "- [ ] ADR 0001, Record 0001: revisit 2027-01, #10" in body
+
+
+def test_the_month_must_be_a_month():
+    with pytest.raises(ValueError):
+        horizon.body("2027-13")
+    assert horizon.main(["body", "2027-1"]) == 2

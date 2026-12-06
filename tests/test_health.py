@@ -11,10 +11,13 @@ from starlette.testclient import TestClient
 from openproject_mcp.auth import server_auth
 from openproject_mcp.health import HEALTH_PATH
 from openproject_mcp.server import mcp
+from openproject_mcp.settings import ServerSettings
 
 
 def _client() -> TestClient:
-    mcp.auth = server_auth()  # from the environment the test set
+    mcp.auth = server_auth(
+        ServerSettings(_env_file=None)
+    )  # from the test's environment
     return TestClient(mcp.http_app())
 
 

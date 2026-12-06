@@ -22,7 +22,10 @@ fixes problems that only it has.
   **admin** API keys (checked on 15–18). Which endpoints a server offers is
   therefore read from its OpenAPI spec (`/api/v3/spec.json`), which any key can
   read; filter/field differences use try-and-fall-back. The version only adds
-  detail ("this server runs 16.6.10") for admin keys.
+  detail ("this server runs 16.6.10") for admin keys. A `coreVersion` that
+  doesn't start with MAJOR.MINOR ("dev", "18.x") is unknown too:
+  `test_connection` says so instead of calling it supported, and the
+  version-gated features fall back as for a hidden one.
 - Version differences live in **one compat module**
   (`openproject_mcp/compat.py`), preferring feature detection with fallback
   over version-number checks.
@@ -170,15 +173,25 @@ on (ADR 0001, decision 4). The interface is:
 - **The command:** `op-mcp` with `--transport stdio` (the default) or
   `--transport http`, `--host`, `--port`, `--env-file`, `--version` and
   `--help`. Over HTTP, MCP is served as streamable HTTP at `/mcp`, by default
-  on `0.0.0.0:8000`. (SSE was removed in 2.0.0.)
+  on `0.0.0.0:8000`; `--host` and `--port` win over `MCP_HTTP_HOST` and
+  `MCP_HTTP_PORT`, port `0` picks a free port, and an empty host listens on
+  every interface, IPv4 and IPv6. (SSE was removed in 2.0.0.)
 - **Settings,** from the environment and one settings file (`--env-file`,
-  otherwise `.env` in the current directory; the environment wins):
-  `OPENPROJECT_URL`, `OPENPROJECT_API_KEY`, `OPENPROJECT_PROXY`, `LOG_LEVEL`,
-  `MCP_API_KEYS`, `MCP_ALLOW_UNAUTHENTICATED`, `MCP_HTTP_HOST`,
-  `MCP_HTTP_PORT` and `OP_MCP_FILES_DIR`, with the meanings and defaults the
-  README gives. Without `MCP_API_KEYS`, `op-mcp` refuses to serve HTTP unless
-  `MCP_ALLOW_UNAUTHENTICATED=1`. `FASTMCP_SERVER_AUTH` is not supported: set
-  without `MCP_API_KEYS`, it makes `op-mcp` refuse to serve HTTP, even with
+  otherwise `.env` in the current directory; the environment wins), by
+  their exact upper-case names: `OPENPROJECT_URL`, `OPENPROJECT_API_KEY`,
+  `OPENPROJECT_PROXY`, `LOG_LEVEL`, `MCP_API_KEYS`,
+  `MCP_ALLOW_UNAUTHENTICATED`, `MCP_ALLOWED_HOSTS`, `MCP_HTTP_HOST`,
+  `MCP_HTTP_PORT` and `OP_MCP_FILES_DIR`, with the meanings, defaults and
+  accepted values the README gives (`MCP_ALLOWED_HOSTS` is checked, and
+  applied to the HTTP transport from #280). The settings file sets op-mcp's
+  settings only: it is not copied into the process environment, and a
+  warning names any other variable it holds. Every setting is checked when `op-mcp`
+  starts, on every transport (`--host` and `--port` too), and when the entry
+  point's server object is first used: an invalid value stops it with a
+  message naming the variable, never its value. Without `MCP_API_KEYS`,
+  `op-mcp` refuses to serve HTTP unless `MCP_ALLOW_UNAUTHENTICATED=1`.
+  `FASTMCP_SERVER_AUTH` is not supported: set without `MCP_API_KEYS`, it
+  makes `op-mcp` refuse to serve HTTP, even with
   `MCP_ALLOW_UNAUTHENTICATED=1`.
 - **Over HTTP:** clients send their key as `Authorization: Bearer <key>` or
   `X-API-Key: <key>`; a missing or wrong key gets 401. `GET` and `HEAD
@@ -214,7 +227,9 @@ lines, of the startup line and of error messages; new image tags.
 and that op-mcp passes on: which protocol revisions are served, how long an
 idle HTTP session lives (today 30 minutes) and how many sessions may be open
 (today 10,000), and FastMCP's own `FASTMCP_*` settings (other than
-`FASTMCP_SERVER_AUTH`, which op-mcp refuses, above). When an op-mcp release
+`FASTMCP_SERVER_AUTH`, which op-mcp refuses, above). FastMCP reads those
+itself, from the environment and from `.env` in the current directory;
+`--env-file` doesn't reach them. When an op-mcp release
 changes any of them, its release notes name the change.
 
 ## The plugin and the skill

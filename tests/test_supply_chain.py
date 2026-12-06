@@ -98,6 +98,23 @@ def test_dependabot_updates_every_pinned_ecosystem():
     }
 
 
+def test_the_audit_runs_when_an_npm_pin_changes():
+    """Every npm pin Dependabot updates triggers the audit, as uv.lock does;
+    the dependencies nobody commits (node_modules) don't."""
+    audit = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")
+    )
+    patterns = audit["jobs"]["changes"]["with"]["patterns"].split()
+
+    def matched(path: str) -> bool:
+        return any(re.search(pattern, path) for pattern in patterns)
+
+    for directory in _dependabot()["npm"]["directories"]:
+        for name in ("package.json", "package-lock.json"):
+            assert matched(f"{directory.lstrip('/')}/{name}"), (directory, name)
+    assert not matched(".github/lighthouse/node_modules/lighthouse/package.json")
+
+
 def test_dependabot_refreshes_the_lock_inside_the_ranges():
     """Indirect dependencies too, and never a range (lockfile-only: auto
     would widen an upper bound when a new major ships)."""

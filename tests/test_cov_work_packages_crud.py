@@ -35,6 +35,8 @@ EMBEDDED = {
     "assignee": {"id": 3, "name": "Ada Lovelace"},
 }
 
+USER_NAMES = {3: "Ada Lovelace"}
+
 FULL_RESULT = {
     "id": 101,
     "subject": "Calibrate laser module",
@@ -124,6 +126,10 @@ class _Client:
         self.calls.append(("activities", wp_id))
         self._maybe_fail()
         return self.result
+
+    async def get_user(self, user_id):
+        # Who made an activity: OpenProject links the user by href alone (#355).
+        return {"_type": "User", "id": user_id, "name": USER_NAMES[user_id]}
 
     async def get_types(self, project_id=None, scope="projects"):
         self.calls.append(("types", project_id, scope))
@@ -1023,7 +1029,7 @@ async def test_add_comment_passes_arguments_and_reports(tool_text):
         "comment": {"raw": "Done with alignment"},
         "internal": True,  # as OpenProject 16.1+ answer what they stored (#349)
         "createdAt": "2026-11-30T10:00:00Z",
-        "_links": {"user": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
+        "_links": {"user": {"href": "/api/v3/users/3"}},
     }
     fake = _Client(result=activity)
     result = await tool_text(
@@ -1085,7 +1091,7 @@ async def test_activities_listing(tool_text):
             "createdAt": "2026-11-29T09:00:00Z",
             "comment": {"raw": "y" * 160},
             "internal": True,
-            "_links": {"user": {"title": "Ada Lovelace"}},
+            "_links": {"user": {"href": "/api/v3/users/3"}},
         },
         {
             "id": 2,

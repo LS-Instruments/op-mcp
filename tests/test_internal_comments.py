@@ -122,6 +122,14 @@ def _posted(http) -> list[dict]:
     ]
 
 
+def _poster(http, major: int, body: dict) -> str:
+    """Answer the lookup of the poster's name that the tool makes after
+    posting (#355), with the user recorded from ``major``: its URL."""
+    url = f"{BASE}{body['_links']['user']['href']}"
+    http.get(url, payload=_recorded(major, "users_me")["body"])
+    return url
+
+
 @pytest.fixture
 def post_comment(client, tool_text) -> Callable[..., Awaitable[str]]:
     """Call add_work_package_comment over MCP with the real client: its text,
@@ -186,8 +194,17 @@ async def test_refused_from_the_spec(post_comment, http, major, shape):
 async def test_posted_on_16_1_and_later(post_comment, http, major):
     http.get(API, payload=_root(major))
     http.get(f"{API}/spec.json", payload=_spec(major, "16.1.0"))
-    http.post(POST_URL, payload=_stored_internal(major), status=201)
+    stored = _stored_internal(major)
+    http.post(POST_URL, payload=stored, status=201)
+    poster = _poster(http, major, stored)
     text = await post_comment()
+    # The checks, the post, then the poster's name (#355): nothing else.
+    assert _requests(http) == [
+        ("GET", API),
+        ("GET", f"{API}/spec.json"),
+        ("POST", POST_URL),
+        ("GET", poster),
+    ]
     assert _posted(http) == [
         {
             "comment": {"format": "markdown", "raw": "Contract internal comment"},
@@ -195,6 +212,7 @@ async def test_posted_on_16_1_and_later(post_comment, http, major):
         }
     ]
     assert "**Internal**: Yes\n" in text
+    assert "**Posted by**: System\n" in text
     assert "posted publicly" not in text
 
 
@@ -203,8 +221,12 @@ async def test_posted_from_16_1_0(post_comment, http, version):
     """An admin key on the first releases that store ``internal``."""
     http.get(API, payload=_root(16, version))
     http.get(f"{API}/spec.json", payload=_spec(16, "16.1.0"))
-    http.post(POST_URL, payload=_stored_internal(16), status=201)
-    assert "**Internal**: Yes\n" in await post_comment()
+    stored = _stored_internal(16)
+    http.post(POST_URL, payload=stored, status=201)
+    _poster(http, 16, stored)
+    text = await post_comment()
+    assert "**Internal**: Yes\n" in text
+    assert "**Posted by**: System\n" in text
     assert len(_posted(http)) == 1
 
 
@@ -213,8 +235,12 @@ async def test_posted_when_the_spec_lists_it(post_comment, http, major):
     """A non-admin key on 16.1+: the spec says the server stores it."""
     http.get(API, payload=_member_root(major))
     http.get(f"{API}/spec.json", payload=_spec(major, "16.1.0"))
-    http.post(POST_URL, payload=_stored_internal(major), status=201)
-    assert "**Internal**: Yes\n" in await post_comment()
+    stored = _stored_internal(major)
+    http.post(POST_URL, payload=stored, status=201)
+    _poster(http, major, stored)
+    text = await post_comment()
+    assert "**Internal**: Yes\n" in text
+    assert "**Posted by**: System\n" in text
     assert len(_posted(http)) == 1
 
 
@@ -249,9 +275,11 @@ async def test_a_comment_stored_publicly_is_reported_as_public(
     http.get(API, payload=_member_root(15))
     http.get(f"{API}/spec.json", status=spec_status, payload={"message": "no"})
     http.post(POST_URL, payload=recorded["body"], status=201)
+    _poster(http, 15, recorded["body"])
     text = await post_comment()
     assert len(_posted(http)) == 1
     assert "**Internal**: No\n" in text
+    assert "**Posted by**: System\n" in text
     assert "**Internal**: Yes" not in text
     assert "⚠️ The comment was posted publicly" in text
 
@@ -261,9 +289,12 @@ async def test_unknown_version_and_spec_post_and_report_what_was_stored(
 ):
     http.get(API, payload=_member_root(17))
     http.get(f"{API}/spec.json", status=403, payload={"message": "no"})
-    http.post(POST_URL, payload=_stored_internal(17), status=201)
+    stored = _stored_internal(17)
+    http.post(POST_URL, payload=stored, status=201)
+    _poster(http, 17, stored)
     text = await post_comment()
     assert "**Internal**: Yes\n" in text
+    assert "**Posted by**: System\n" in text
     assert "posted publicly" not in text
 
 
@@ -274,12 +305,15 @@ async def test_unknown_version_and_spec_post_and_report_what_was_stored(
 async def test_a_public_comment_needs_no_check(post_comment, http, major):
     recorded = _recorded(major, "activity_comment_created")
     http.post(POST_URL, payload=recorded["body"], status=201)
+    poster = _poster(http, major, recorded["body"])
     text = await post_comment(internal=False)
-    assert _requests(http) == [("POST", POST_URL)]
+    # No version or spec check: the post, then the poster's name (#355).
+    assert _requests(http) == [("POST", POST_URL), ("GET", poster)]
     assert _posted(http) == [
         {"comment": {"format": "markdown", "raw": "Contract internal comment"}}
     ]
     assert "**Internal**: No\n" in text
+    assert "**Posted by**: System\n" in text
     assert "posted publicly" not in text
 
 

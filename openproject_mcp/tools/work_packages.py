@@ -13,6 +13,7 @@ from openproject_mcp.api.types import Collection, WorkPackage
 from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.client import OpenProjectClient, ValidationError
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import id_of_href
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -25,6 +26,7 @@ from openproject_mcp.params import (
 )
 from openproject_mcp.registry import Area
 from openproject_mcp.services import deletion, rescheduling, work_package_refs
+from openproject_mcp.services import users as user_queries
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
@@ -1839,14 +1841,39 @@ async def add_work_package_comment(
 
     # Show author info if available
     links = result.get("_links", {})
-    user_link = links.get("user", {})
+    user_link = links.get("user") or {}
     if user_link:
-        text += f"**Posted by**: {user_link.get('title', 'Unknown')}\n"
+        # A failed lookup leaves "Unknown" (user_queries.names): the comment
+        # is posted, and a reported failure would invite posting it twice.
+        names = await user_queries.names(client, _untitled_user_ids([result]))
+        text += f"**Posted by**: {_user_name(user_link, names)}\n"
 
     if result.get("createdAt"):
         text += f"**Created**: {result['createdAt']}\n"
 
     return text
+
+
+def _untitled_user_ids(activities: Iterable[Mapping[str, Any]]) -> list[int]:
+    """The users of these activities whose link has no title: on 15-18, all
+    of them (OpenProject links an activity's user by its href alone, #355)."""
+    ids = []
+    for activity in activities:
+        link = (activity.get("_links") or {}).get("user") or {}
+        user_id = None if link.get("title") else id_of_href(link.get("href"))
+        if user_id is not None:
+            ids.append(user_id)
+    return ids
+
+
+def _user_name(link: Mapping[str, Any], names: Mapping[int, str]) -> str:
+    """Who made an activity: the user link's title, else the name looked up
+    (user_queries.names), else "Unknown" (no link, or a user the API key
+    can't see)."""
+    if link.get("title"):
+        return str(link["title"])
+    user_id = id_of_href(link.get("href"))
+    return names.get(user_id, "Unknown") if user_id is not None else "Unknown"
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list activities")
@@ -1877,6 +1904,7 @@ async def list_work_package_activities(
         return f"No activities found for work package #{wp_id}."
 
     text = format_success(f"Work Package #{wp_id} Activities ({len(activities)}):\n\n")
+    names = await user_queries.names(client, _untitled_user_ids(activities))
 
     for activity in activities:
         activity_id = activity.get("id", "N/A")
@@ -1885,8 +1913,7 @@ async def list_work_package_activities(
 
         # Get user from _links
         links = activity.get("_links", {})
-        user_link = links.get("user", {})
-        user_name = user_link.get("title", "Unknown")
+        user_name = _user_name(links.get("user") or {}, names)
 
         text += f"**Activity #{activity_id}** - {activity_type}\n"
         text += f"  By: {user_name}\n"

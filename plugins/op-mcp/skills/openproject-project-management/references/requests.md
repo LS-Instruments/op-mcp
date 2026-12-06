@@ -107,9 +107,8 @@ in SKILL.md: propose a change set first, verify after.
   `list_memberships(project_id)`, then `list_work_packages(project_id,
   assignee_id, page_size=1)` per member.
 - "Hours logged on `<project>` this month, and by `<person>`."
-  `list_time_entries` has no project filter, and its entries name the work
-  package by subject only. So list the project's work packages
-  (`list_work_packages(project_id, active_only=false)`), then call
+  `list_time_entries` has no project filter. So list the project's work
+  packages (`list_work_packages(project_id, active_only=false)`), then call
   `list_time_entries(work_package_id, from_date, to_date)` for each, adding
   `user_id` for one person.
 - "Log my time for today: #`<a>` 3 h development, #`<b>` 2 h testing."

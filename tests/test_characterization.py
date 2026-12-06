@@ -11,7 +11,6 @@ the same PR, so the change is visible in review.
 import pytest
 from fixtures import hal
 
-from openproject_mcp.tools import projects as pj
 from openproject_mcp.tools import time_entries as te
 from openproject_mcp.tools import users as us
 from openproject_mcp.tools import versions as vs
@@ -58,8 +57,9 @@ class _FakeClient:
 @pytest.fixture(autouse=True)
 def fake_client(monkeypatch):
     client = _FakeClient()
-    for module in (wp, pj, us, te, vs):
+    for module in (wp, us, te, vs):
         monkeypatch.setattr(module, "get_client", lambda: client)
+    return client
 
 
 EXPECTED = {
@@ -77,8 +77,6 @@ EXPECTED = {
 
 CALLS = {
     "list_work_packages": lambda: wp.list_work_packages(project_id=98),
-    "list_projects": lambda: pj.list_projects(),
-    "get_project": lambda: pj.get_project(project_id=98),
     "list_statuses": lambda: wp.list_statuses(),
     "list_types": lambda: wp.list_types(),
     "list_priorities": lambda: wp.list_priorities(),
@@ -88,6 +86,17 @@ CALLS = {
 }
 
 
+# The tools that take the client (#274), called over MCP: their arguments.
+MCP_CALLS = {
+    "list_projects": {},
+    "get_project": {"project_id": 98},
+}
+
+
 @pytest.mark.parametrize("tool", sorted(EXPECTED))
-async def test_tool_output_is_unchanged(tool):
-    assert await CALLS[tool]() == EXPECTED[tool]
+async def test_tool_output_is_unchanged(tool, fake_client, tool_text):
+    if tool in MCP_CALLS:
+        text = await tool_text(tool, fake_client, **MCP_CALLS[tool])
+    else:
+        text = await CALLS[tool]()
+    assert text == EXPECTED[tool]

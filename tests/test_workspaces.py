@@ -15,7 +15,6 @@ from aioresponses import aioresponses
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
-from openproject_mcp.tools import projects as pj
 from openproject_mcp.tools import sprints
 from openproject_mcp.tools import versions as vs
 from openproject_mcp.tools import work_packages as wp
@@ -195,7 +194,7 @@ TOOL_CALLS = [
 
 
 def _use(monkeypatch, fake):
-    for module in (wp, vs, sprints, pj):
+    for module in (wp, vs, sprints):
         monkeypatch.setattr(module, "get_client", lambda: fake)
     return fake
 
@@ -290,7 +289,7 @@ def test_the_label_names_the_kind_unless_it_is_a_project():
     )
 
 
-async def test_list_projects_marks_portfolios_and_programs(monkeypatch):
+async def test_list_projects_marks_portfolios_and_programs(tool_text):
     class _Projects:
         async def get_all_projects(self, filters=None):
             elements = [
@@ -301,13 +300,13 @@ async def test_list_projects_marks_portfolios_and_programs(monkeypatch):
             ]
             return {"total": 4, "_embedded": {"elements": elements}}
 
-    _use(monkeypatch, _Projects())
-    flat = await pj.list_projects()
+    fake = _Projects()
+    flat = await tool_text("list_projects", fake)
     assert "- **Strategy** (portfolio, ID: 1, identifier: space-1)\n" in flat
     assert "- **Launch** (program, ID: 2, identifier: space-2)\n" in flat
     assert "- **Website** (ID: 3, identifier: space-3)\n" in flat
 
-    tree = await pj.list_projects(show_hierarchy=True)
+    tree = await tool_text("list_projects", fake, show_hierarchy=True)
     assert "  - **Launch** (program, ID: 2" in tree
     assert "    - **Website** (ID: 3" in tree
     assert "  Parent: portfolio 99 (not in this list)\n" in tree
@@ -335,13 +334,12 @@ async def test_list_projects_marks_portfolios_and_programs(monkeypatch):
     ],
 )
 async def test_get_project_says_what_it_is_and_what_its_parent_is(
-    monkeypatch, workspace, heading, parent
+    tool_text, workspace, heading, parent
 ):
     class _One:
         async def get_project(self, project_id):
             return workspace
 
-    _use(monkeypatch, _One())
-    text = await pj.get_project(project_id=7)
+    text = await tool_text("get_project", _One(), project_id=7)
     assert text.startswith(heading + "\n\n"), text
     assert f"**Parent**: {parent}\n" in text, text

@@ -14,7 +14,6 @@ from fastmcp.exceptions import ToolError
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError
 from openproject_mcp.services import work_package_refs
-from openproject_mcp.tools import connection, sprints
 
 # Values a server could send that name no version op-mcp can read. The git
 # hash starts with a letter but holds digits, which the old parser read as
@@ -150,13 +149,8 @@ def test_a_version_not_reported_gets_no_warning(version):
     assert compat.support_warning(version) is None
 
 
-async def _test_connection(monkeypatch, client):
-    monkeypatch.setattr(connection, "get_client", lambda: client)
-    return await connection.test_connection()
-
-
-async def test_connection_says_the_version_is_unknown(monkeypatch):
-    text = await _test_connection(monkeypatch, _Server("dev"))
+async def test_connection_says_the_version_is_unknown(tool_text):
+    text = await tool_text("test_connection", _Server("dev"))
     assert text == (
         "✅ API connection successful!\n\n"
         "**Instance**: Test\n"
@@ -169,10 +163,10 @@ async def test_connection_says_the_version_is_unknown(monkeypatch):
 
 @pytest.mark.parametrize("version", UNREADABLE)
 async def test_connection_never_calls_an_unreadable_version_supported(
-    monkeypatch, version
+    tool_text, version
 ):
     client = _Server(version)
-    text = await _test_connection(monkeypatch, client)
+    text = await tool_text("test_connection", client)
     assert "**Supported**: yes" not in text
     assert f"**OpenProject version**: {version}\n" in text
     assert "is unknown; version-specific checks are skipped." in text
@@ -180,8 +174,8 @@ async def test_connection_never_calls_an_unreadable_version_supported(
     assert client.calls == ["test_connection"]
 
 
-async def test_connection_reads_an_empty_version_as_not_reported(monkeypatch):
-    text = await _test_connection(monkeypatch, _Server(""))
+async def test_connection_reads_an_empty_version_as_not_reported(tool_text):
+    text = await tool_text("test_connection", _Server(""))
     assert "**OpenProject version**: not reported to this API key" in text
     assert "Supported" not in text
 
@@ -210,11 +204,10 @@ async def test_a_sprint_404_is_explained_as_for_a_hidden_version(version):
     )
 
 
-async def test_a_sprint_tool_on_an_unreadable_version(monkeypatch):
+async def test_a_sprint_tool_on_an_unreadable_version(tool_text):
     client = _Server("18.x")
-    monkeypatch.setattr(sprints, "get_client", lambda: client)
     with pytest.raises(ToolError, match=r"^Unavailable: ") as caught:
-        await sprints.list_sprints()
+        await tool_text("list_sprints", client)
     assert "need OpenProject 17.3 or later" in str(caught.value)
     assert "Its version '18.x' couldn't be read" in str(caught.value)
     assert "get_sprints" in client.calls  # not refused from the version

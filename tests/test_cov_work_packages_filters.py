@@ -361,6 +361,36 @@ async def test_blank_status_ids_send_no_filter_at_all(client):
     assert client.calls[0]["filters"] is None
 
 
+@pytest.mark.parametrize("blank", [[], " , ", ""])
+async def test_blank_status_ids_over_mcp_send_no_filter_at_all(call_tool, blank):
+    """Over MCP a blank status_ids arrives as [] (params.as_id_list), and still
+    means every status, not the default open-only one (#314)."""
+    fake = _Client()
+    result = await call_tool("list_work_packages", {"status_ids": blank}, fake)
+    assert not result.is_error, result.content
+    assert fake.calls[0]["filters"] is None
+
+
+async def test_blank_status_ids_over_mcp_win_over_overdue_only(call_tool):
+    fake = _Client()
+    arguments = {"status_ids": [], "overdue_only": True}
+    result = await call_tool("list_work_packages", arguments, fake)
+    assert not result.is_error, result.content
+    assert json.loads(fake.calls[0]["filters"]) == [OVERDUE]
+
+
+async def test_omitted_status_ids_over_mcp_keep_open_only(call_tool):
+    fake = _Client()
+    result = await call_tool("list_work_packages", {}, fake)
+    assert not result.is_error, result.content
+    assert json.loads(fake.calls[0]["filters"]) == [OPEN]
+
+
+def test_empty_status_ids_send_no_status_filter():
+    assert wp_queries.list_filters(status_ids=[]) == []
+    assert wp_queries.list_filters(status_ids=None) == [OPEN]
+
+
 async def test_all_filters_combined(client):
     await wp.list_work_packages(
         project_id=5,

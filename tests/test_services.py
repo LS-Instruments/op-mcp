@@ -9,6 +9,7 @@ from datetime import date
 
 import pytest
 
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.services import (
     news,
     projects,
@@ -182,9 +183,9 @@ def test_list_filters_precedence(kwargs, expected):
     ],
 )
 def test_list_filters_rejects_bad_percentages(kwargs, message):
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(InvalidArgument, match=message):
         wp.list_filters(**kwargs)
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(InvalidArgument, match=message):
         wp.percentage_check(
             kwargs.get("percentage_done_min"), kwargs.get("percentage_done_max")
         )
@@ -403,7 +404,7 @@ def test_sort_order_without_sort_by_leaves_the_server_order():
 
 @pytest.mark.parametrize("sort_by", ["subject", "-subject", "dueDate", "-"])
 def test_sort_order_rejects_unknown_fields(sort_by):
-    with pytest.raises(ValueError, match="sort_by must be one of due_date, "):
+    with pytest.raises(InvalidArgument, match="sort_by must be one of due_date, "):
         wp.sort_order(sort_by)
 
 
@@ -468,5 +469,5 @@ def test_order_by():
 
 
 def test_sort_order_takes_one_minus_only():
-    with pytest.raises(ValueError, match="sort_by must be one of"):
+    with pytest.raises(InvalidArgument, match="sort_by must be one of"):
         wp.sort_order("--due_date")

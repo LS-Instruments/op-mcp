@@ -13,7 +13,8 @@ name: Clean install
 #   3.15). Its install steps may fail without failing the job, so its check
 #   stays green; a failure shows as a warning and in the job summary.
 #
-# On pull requests, both also install the wheel built from the pull request.
+# On pull requests, both also install the wheel built from the pull request,
+# even when the steps that install from PyPI fail (#234).
 #
 # pinned also installs op-mcp as the Claude Code plugin does (#284):
 # `uvx --python <.python-version> --constraints plugins/op-mcp/constraints.txt
@@ -90,17 +91,22 @@ jobs:
         with:
           enable-cache: false
 
+      # Separate from the PyPI lookup below: the steps that test the pull
+      # request's wheel need it even when PyPI fails.
+      - name: Which Python
+        id: python
+        run: |
+          pinned=$(tr -d '[:space:]' < .python-version)
+          if [ "$MODE" = pinned ]; then args="--python $pinned"; else args=""; fi
+          echo "Python: ${args:-the one uv picks}"
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+
       - name: What to install
         id: what
         run: |
-          pinned=$(tr -d '[:space:]' < .python-version)
           latest=$(curl -fsSL https://pypi.org/pypi/op-mcp/json | jq -r .info.version)
-          if [ "$MODE" = pinned ]; then args="--python $pinned"; else args=""; fi
-          echo "Python: ${args:-the one uv picks}; op-mcp on PyPI: $latest"
-          {
-            echo "python-args=$args"
-            echo "latest=$latest"
-          } >> "$GITHUB_OUTPUT"
+          echo "op-mcp on PyPI: $latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
       # Outside the checkout, so no project file (.python-version, uv.lock)
       # influences uvx: the users' situation.
@@ -115,7 +121,7 @@ jobs:
         continue-on-error: ${{ matrix.python == 'uv-default' || github.event_name == 'pull_request' }}
         working-directory: ${{ runner.temp }}
         env:
-          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          PYTHON_ARGS: ${{ steps.python.outputs.args }}
           VERSION: ${{ steps.what.outputs.latest }}
           SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
         run: |
@@ -138,7 +144,7 @@ jobs:
         continue-on-error: ${{ github.event_name == 'pull_request' }}
         working-directory: ${{ runner.temp }}
         env:
-          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          PYTHON_ARGS: ${{ steps.python.outputs.args }}
           VERSION: ${{ steps.what.outputs.latest }}
           CONSTRAINTS: ${{ github.workspace }}/plugins/op-mcp/constraints.txt
           SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
@@ -157,20 +163,26 @@ jobs:
           python=$(grep "^python:" "$RUNNER_TEMP/plugin.log" | cut -d " " -f2)
           echo "- $RUNNER_OS, $MODE: op-mcp $VERSION from PyPI with the plugin's pins on Python $python: ok" >> "$GITHUB_STEP_SUMMARY"
 
+      # The pull request's own wheel is tested whatever happened to the PyPI
+      # steps above (#234): !cancelled() runs a step after a failed one too.
+      # The failure is still reported: a failed PyPI lookup fails the job, and
+      # "Report a failure" below warns about a failed install.
       - name: Build the wheel
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         id: wheel
         run: |
           uv build --wheel --out-dir "$RUNNER_TEMP/dist"
           echo "version=$(uv version --short)" >> "$GITHUB_OUTPUT"
 
       - name: op-mcp from this pull request's wheel
-        if: github.event_name == 'pull_request'
+        if: >-
+          !cancelled() && github.event_name == 'pull_request' &&
+          steps.python.outcome == 'success' && steps.wheel.outcome == 'success'
         id: pr
         continue-on-error: ${{ matrix.python == 'uv-default' }}
         working-directory: ${{ runner.temp }}
         env:
-          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          PYTHON_ARGS: ${{ steps.python.outputs.args }}
           VERSION: ${{ steps.wheel.outputs.version }}
           SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py
         run: |
@@ -190,12 +202,13 @@ jobs:
       # then ("Lint and type check" and "Unit tests" fail on it instead).
       - name: op-mcp from this pull request's wheel, as the plugin installs it
         if: >-
-          github.event_name == 'pull_request' && matrix.python == 'pinned' &&
-          startsWith(github.head_ref, 'release-please--')
+          !cancelled() && github.event_name == 'pull_request' && matrix.python == 'pinned' &&
+          startsWith(github.head_ref, 'release-please--') &&
+          steps.python.outcome == 'success' && steps.wheel.outcome == 'success'
         id: pr-plugin
         working-directory: ${{ runner.temp }}
         env:
-          PYTHON_ARGS: ${{ steps.what.outputs.python-args }}
+          PYTHON_ARGS: ${{ steps.python.outputs.args }}
           VERSION: ${{ steps.wheel.outputs.version }}
           CONSTRAINTS: ${{ github.workspace }}/plugins/op-mcp/constraints.txt
           SCRIPT: ${{ github.workspace }}/scripts/mcp_stdio_smoke.py

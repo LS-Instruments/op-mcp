@@ -483,8 +483,9 @@ op-mcp supports **one Python version**, today 3.14, named in
   version.
 - **Checks:** CI runs everything on that version; the *Clean install*
   workflow installs the newest release from PyPI (and, on pull requests that
-  change the dependencies, the pull request's wheel) on fresh Windows, macOS
-  and Linux runners, as the README tells users to. Its *uv-default* jobs
+  change the dependencies, the pull request's wheel, even when the install
+  from PyPI fails) on fresh Windows, macOS and Linux runners, as the README
+  tells users to. Its *uv-default* jobs
   install without `--python`, on the Python uv picks by itself; they are
   informational: when that install fails, the job still passes and shows a
   warning.

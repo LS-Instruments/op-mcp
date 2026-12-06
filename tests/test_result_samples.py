@@ -14,7 +14,7 @@ import pytest
 import result_area as ra
 from fastmcp import Client, FastMCP
 from jsonschema import Draft202012Validator
-from output_contract import schema_of
+from output_contract import closed, schema_of
 from result_samples import SAMPLES, result_models
 
 import openproject_mcp.server as server
@@ -52,6 +52,36 @@ async def test_a_sample_validates_against_its_schema(sample, op_mcp_schemas):
     Draft202012Validator(schema).validate(sample.model_dump(mode="json"))
     if model in op_mcp_schemas or has_renderer(model):
         assert render(sample).strip()
+
+
+@pytest.mark.parametrize("sample", SAMPLES, ids=lambda s: type(s).__name__)
+async def test_a_sample_payload_has_only_published_keys(sample, op_mcp_schemas):
+    """The dump validates against its schema with every object closed: no
+    hidden value, nor any other key the schema doesn't list, is sent at any
+    depth (ADR 0004, G2)."""
+    model = type(sample)
+    schema = op_mcp_schemas.get(model) or await schema_of(model)
+    Draft202012Validator(closed(schema)).validate(sample.model_dump(mode="json"))
+
+
+def test_a_closed_schema_rejects_a_key_it_doesnt_list():
+    schema = {
+        "type": "object",
+        "properties": {
+            "project": {
+                "anyOf": [
+                    {"type": "object", "properties": {"id": {"type": "integer"}}},
+                    {"type": "null"},
+                ]
+            }
+        },
+    }
+    payload = {"project": {"id": 1, "href": "/api/v3/projects/1"}}
+    assert Draft202012Validator(schema).is_valid(payload), "published: open"
+    [error] = Draft202012Validator(closed(schema)).iter_errors(payload)
+    assert list(error.path) == ["project"]
+    assert any("'href' was unexpected" in e.message for e in error.context)
+    assert "additionalProperties" not in schema, "the original stays open"
 
 
 async def test_the_test_areas_samples_validate_against_its_listing():

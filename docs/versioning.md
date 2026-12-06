@@ -22,7 +22,10 @@ fixes problems that only it has.
   **admin** API keys (checked on 15–18). Which endpoints a server offers is
   therefore read from its OpenAPI spec (`/api/v3/spec.json`), which any key can
   read; filter/field differences use try-and-fall-back. The version only adds
-  detail ("this server runs 16.6.10") for admin keys.
+  detail ("this server runs 16.6.10") for admin keys. A `coreVersion` that
+  doesn't start with MAJOR.MINOR ("dev", "18.x") is unknown too:
+  `test_connection` says so instead of calling it supported, and the
+  version-gated features fall back as for a hidden one.
 - Version differences live in **one compat module**
   (`openproject_mcp/compat.py`), preferring feature detection with fallback
   over version-number checks.
@@ -135,15 +138,21 @@ nullable" when no supported OpenProject version ever sent `null`.
 
 *What a result holds* (ADR 0002, D1 and part 1): from 2.0.0 on, a successful
 call returns the structured content and one Markdown text block rendered from
-the same result model, so the text holds no fact the structured content
-lacks. This departs on purpose from the MCP specification, under which a tool
-that returns structured content SHOULD also return it serialized as JSON in a
+the same result model, so the text holds no fact the structured content lacks,
+except as [ADR 0004](adr/0004-render-only-hidden-fields.md) allows: the
+model's hidden fields, which the output schema and the structured content
+leave out, hold only presentation flags, and values OpenProject sent or the
+call gave, in the form the text prints them, whose facts the structured
+content or the call's own arguments carry, save the one exception ADR 0004
+names (a program's or portfolio's kind, which `get_project` gives). This
+departs on purpose from the MCP specification, under which a tool that
+returns structured content SHOULD also return it serialized as JSON in a
 `TextContent` block: the Markdown is what op-mcp's answers, skill and tests
 are built on, and a second block with the JSON would roughly double the
-tokens of clients that forward every block. The text block stays outside the
-contract (above). A failed call returns `isError` with text content only, its
-category first, and no structured content. No result carries op-mcp's own
-`_meta`.
+tokens of clients that forward every block.
+The text block stays outside the contract (above). A failed call returns
+`isError` with text content only, its category first, and no structured
+content. No result carries op-mcp's own `_meta`.
 
 *Experimental tools* are outside semantic versioning: they may change or go
 away in a minor release. They carry the FastMCP tag `experimental`, say so at
@@ -164,19 +173,27 @@ on (ADR 0001, decision 4). The interface is:
 - **The command:** `op-mcp` with `--transport stdio` (the default) or
   `--transport http`, `--host`, `--port`, `--env-file`, `--version` and
   `--help`. Over HTTP, MCP is served as streamable HTTP at `/mcp`, by default
-  on `127.0.0.1:8000`. (SSE was removed in 2.0.0.)
+  on `127.0.0.1:8000`; `--host` and `--port` win over `MCP_HTTP_HOST` and
+  `MCP_HTTP_PORT`, port `0` picks a free port, and an empty host listens on
+  every interface, IPv4 and IPv6. (SSE was removed in 2.0.0.)
 - **Settings,** from the environment and one settings file (`--env-file`,
-  otherwise `.env` in the current directory; the environment wins):
-  `OPENPROJECT_URL`, `OPENPROJECT_API_KEY`, `OPENPROJECT_PROXY`, `LOG_LEVEL`,
-  `MCP_API_KEYS`, `MCP_ALLOW_UNAUTHENTICATED`, `MCP_HTTP_HOST`,
-  `MCP_HTTP_PORT`, `MCP_ALLOWED_HOSTS` and `OP_MCP_FILES_DIR`, with the
-  meanings and defaults the README gives. Without `MCP_API_KEYS`, `op-mcp`
-  refuses to serve HTTP unless `MCP_ALLOW_UNAUTHENTICATED=1`. Listening on
-  any address other than loopback (`127.0.0.0/8`, `::1`, `localhost`), it
-  refuses to serve HTTP without `MCP_ALLOWED_HOSTS`, and with a malformed one
-  on any address. `MCP_ALLOWED_HOSTS` is a comma-separated list of host
-  names, IP addresses and `*.`-patterns (`*.example.com`), or `*`, which
-  turns the Host check off and leaves the Origin check on.
+  otherwise `.env` in the current directory; the environment wins), by
+  their exact upper-case names: `OPENPROJECT_URL`, `OPENPROJECT_API_KEY`,
+  `OPENPROJECT_PROXY`, `LOG_LEVEL`, `MCP_API_KEYS`,
+  `MCP_ALLOW_UNAUTHENTICATED`, `MCP_ALLOWED_HOSTS`, `MCP_HTTP_HOST`,
+  `MCP_HTTP_PORT` and `OP_MCP_FILES_DIR`, with the meanings, defaults and
+  accepted values the README gives. The settings file sets op-mcp's
+  settings only: it is not copied into the process environment, and a
+  warning names any other variable it holds. Every setting is checked when `op-mcp`
+  starts, on every transport (`--host` and `--port` too), and when the entry
+  point's server object is first used: an invalid value stops it with a
+  message naming the variable, never its value. Without `MCP_API_KEYS`,
+  `op-mcp` refuses to serve HTTP unless `MCP_ALLOW_UNAUTHENTICATED=1`.
+  Listening on any address other than loopback (`127.0.0.0/8`, `::1`,
+  `localhost`; the empty host is every interface), it refuses to serve HTTP
+  without `MCP_ALLOWED_HOSTS`. `MCP_ALLOWED_HOSTS` is a comma-separated list
+  of host names, IP addresses and `*.`-patterns (`*.example.com`), or `*`,
+  which turns the Host check off and leaves the Origin check on.
   `FASTMCP_SERVER_AUTH` is not supported: set without `MCP_API_KEYS`, it
   makes `op-mcp` refuse to serve HTTP, even with
   `MCP_ALLOW_UNAUTHENTICATED=1`.
@@ -195,8 +212,9 @@ on (ADR 0001, decision 4). The interface is:
   /health` answer 200 with `{"status": "ok"}`, without a key. `/mcp` is
   stateless: the server assigns no `Mcp-Session-Id` and needs none, and
   `GET` and `DELETE /mcp` answer 405.
-- **The Docker image** `ghcr.io/ls-instruments/op-mcp`: tags `X.Y.Z` for every
-  release and `X.Y`, `X` and `latest` for final ones; `linux/amd64` and
+- **The Docker image** `ghcr.io/ls-instruments/op-mcp`: tags `X.Y.Z`, `X.Y`,
+  `X` and `latest` for final releases, and only `X.Y.ZrcN` for a release
+  candidate (see *Pre-releases* below); `linux/amd64` and
   `linux/arm64`; it runs as UID and GID 10001, serves `--transport http` on
   port 8000 (`MCP_HTTP_PORT`) of every interface (`MCP_HTTP_HOST=0.0.0.0`,
   so it needs `MCP_ALLOWED_HOSTS`), and its healthcheck calls `/health`.
@@ -227,8 +245,10 @@ lines, of the startup line and of error messages; new image tags.
 and that op-mcp passes on: which protocol revisions are served, the bodies
 and headers of the 405 answers, and FastMCP's own `FASTMCP_*` settings (other
 than `FASTMCP_SERVER_AUTH`, which op-mcp refuses, above; none of them makes
-`op-mcp` keep HTTP sessions or changes its Host and Origin checks). When an
-op-mcp release changes any of them, its release notes name the change.
+`op-mcp` keep HTTP sessions or changes its Host and Origin checks). FastMCP
+reads those itself, from the environment and from `.env` in the current
+directory; `--env-file` doesn't reach them. When an op-mcp release changes
+any of them, its release notes name the change.
 
 ## The plugin and the skill
 
@@ -236,7 +256,7 @@ The Claude Code plugin (`plugins/op-mcp/`) and the project-management skill
 in it share op-mcp's version (#185): each release pins the server to its own
 version and ships the skill written for that version's tools, so the three
 always match. Users get them from the `release` branch, which moves only to
-released tags.
+the tags of final releases.
 
 - *Breaking:* renaming the plugin, its marketplace, its MCP server
   (`openproject`, part of every tool's name: `mcp__plugin_op-mcp_openproject__…`)
@@ -249,7 +269,9 @@ released tags.
 
 op-mcp is an application: `uvx`, the Docker image and the plugin each install
 it with its own Python and its own copy of its dependencies, so nobody else's
-code has to agree with its version ranges.
+code has to agree with its version ranges. The Docker image and the plugin
+install the versions in the release's `uv.lock`; `uvx op-mcp` and `pip`
+resolve the newest versions the ranges allow.
 
 - **Ranges:** `pyproject.toml` declares the packages op-mcp imports, each with
   a floor and a cap on the next major (ADR 0001, decision 7); every cap names
@@ -266,3 +288,21 @@ code has to agree with its version ranges.
   judged by the rules above, and what it changes upstream is named in the
   release notes. Moving to the next Python is a minor release
   ([ENGINEERING.md](../ENGINEERING.md#python)).
+
+## Pre-releases
+
+Every release is first published as a release candidate, `X.Y.ZrcN` (#286;
+PEP 440, the same string on PyPI, in the git tag `vX.Y.ZrcN` and in the image
+tag; no alpha, beta or dev releases), for testing in real MCP clients.
+
+- **No compatibility promise:** a release candidate may change in any way
+  before its final release, and the rules above apply from the final release
+  on.
+- **Only when asked for:** the image gets only its own tag, `X.Y.ZrcN`, never
+  `X.Y`, `X` or `latest`; a release candidate is never GitHub's latest
+  release; the plugin's `release` branch doesn't move, so the plugin gets one
+  only from its own marketplace ref (`LS-Instruments/op-mcp@vX.Y.ZrcN`); and
+  uv installs one only when the requirement names it (`op-mcp==X.Y.ZrcN`).
+- **What it is:** the `main` commit it was made from, plus its version. A
+  final release ships only when `main` has no releasable change since its
+  last release candidate's base; otherwise a new candidate comes first.

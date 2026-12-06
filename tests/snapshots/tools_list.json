@@ -193,11 +193,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Only the direct children of this work package (ID). Ignored when no_parent_only is set"
+          "description": "Only the direct children of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Ignored when no_parent_only is set"
         },
         "percentage_done_max": {
           "anyOf": [
@@ -493,11 +498,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Create it as a child of this work package (ID)"
+          "description": "Create it as a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+)"
         },
         "priority_id": {
           "anyOf": [
@@ -671,11 +681,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Make it a child of this work package (to remove the parent, use clear=['parent'])"
+          "description": "Make it a child of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; to remove the parent, use clear=['parent'])"
         },
         "percentage_done": {
           "anyOf": [
@@ -795,9 +810,18 @@
           "description": "Version/milestone ID to assign work package to"
         },
         "work_package_id": {
-          "description": "Work package ID to update",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to update: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -829,9 +853,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "Work package ID to retrieve",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to retrieve: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -923,11 +956,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Existing work package to check (uses its edit form). Omit to check a new work package in project_id (create form)."
+          "description": "Existing work package to check (uses its edit form): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+). Omit to check a new work package in project_id (create form)."
         }
       },
       "type": "object"
@@ -956,9 +994,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "ID of the work package to delete",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to delete: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -1072,7 +1119,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Add a comment to a work package's activity, e.g. a progress update or\na note for the team.\n\nArgs:\n    work_package_id: ID of the work package to comment on\n    comment: Comment text (markdown)\n    internal: Post it as an internal comment (default: False)\n\nReturns:\n    Success message with the created comment details\n\nExample:\n    A progress update:\n    {\n        \"work_package_id\": 123,\n        \"comment\": \"## Progress\\n\\n- Migration done\\n- API integration started\"\n    }",
+    "description": "Add a comment to a work package's activity, e.g. a progress update or\na note for the team.\n\nArgs:\n    work_package_id: ID of the work package to comment on\n    comment: Comment text (markdown)\n    internal: Post it as an internal comment (default: False); fails\n        where OpenProject can't store one, or reports that it was posted\n        publicly\n\nReturns:\n    Success message with the created comment details\n\nExample:\n    A progress update:\n    {\n        \"work_package_id\": 123,\n        \"comment\": \"## Progress\\n\\n- Migration done\\n- API integration started\"\n    }",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1084,13 +1131,22 @@
         },
         "internal": {
           "default": false,
-          "description": "Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). OpenProject may reject it where internal comments are not enabled",
+          "description": "Post it as an internal comment, visible only to users allowed to see internal comments (default false: visible to everyone who can see the work package). The call fails, and nothing is posted, where op-mcp can tell OpenProject is older than 16.1, which would store it publicly (from its version or API spec; if neither can be read, the comment is posted and the answer says if it was stored publicly), and where OpenProject refuses it (it needs its Enterprise plan, the permission to add internal comments in the project and, from 17.1, internal comments enabled in the project)",
           "type": "boolean"
         },
         "work_package_id": {
-          "description": "ID of the work package to comment on",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package to comment on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -1123,9 +1179,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "Work package ID",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -1572,7 +1637,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "Get one role: its name, whether it can be given in a project membership\nand, when OpenProject includes them, up to 10 of its permissions.",
+    "description": "Get one role: its name and whether it can be given in a project membership.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1884,9 +1949,18 @@
           "type": "integer"
         },
         "work_package_id": {
-          "description": "ID of the parent work package",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The parent work package: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -1930,9 +2004,18 @@
           "description": "Free-text note on the relation. Omitted or empty: none."
         },
         "from_id": {
-          "description": "ID of the work package the relation starts from (A in \"A <type> B\")",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the relation starts from (A in \"A <type> B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         },
         "lag": {
           "anyOf": [
@@ -1947,9 +2030,18 @@
           "description": "Working days between the predecessor's finish and the successor's start; only meaningful for precedes/follows. Omitted: OpenProject's default (no lag)."
         },
         "to_id": {
-          "description": "ID of the work package the relation points to (B in \"A <type> B\")",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the relation points to (B in \"A <type> B\"): its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         },
         "type": {
           "description": "How from_id relates to to_id, read as \"from_id <type> to_id\"; e.g. \"follows\": from_id starts after to_id finishes. The tool description lists every type.",
@@ -2000,9 +2092,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "Work package ID; relations from and to it are listed",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+); relations from and to it are listed"
         }
       },
       "required": [
@@ -2197,11 +2298,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Only time logged on this work package (ID). Omitted: any work package."
+          "description": "Only time logged on this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Omitted: any work package."
         }
       },
       "type": "object"
@@ -2269,9 +2375,18 @@
           "description": "Log the time on behalf of this user (ID; see list_users). Omitted: the authenticated user. Requires the 'Log time for other users' project permission; the target user must be a project member."
         },
         "work_package_id": {
-          "description": "ID of the work package the time is logged on",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package the time is logged on: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -2437,11 +2552,16 @@
               "type": "integer"
             },
             {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Work package the time will be logged on (ID; most precise). Takes precedence over project_id."
+          "description": "Work package the time will be logged on (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; most precise). Takes precedence over project_id."
         }
       },
       "type": "object"
@@ -2599,7 +2719,7 @@
       "properties": {
         "offset": {
           "default": 0,
-          "description": "0-based index of the first entry to show; the footer gives the offset of the next page",
+          "description": "0-based index of the first entry to show; the result's page.next_offset (the footer, in the text) gives the offset of the next page",
           "minimum": 0,
           "type": "integer"
         },
@@ -2631,7 +2751,232 @@
       "type": "object"
     },
     "name": "list_news",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "One page of news entries.",
+      "properties": {
+        "items": {
+          "description": "The news entries on this page.",
+          "items": {
+            "description": "A news entry as lists show it: without its content (see get_news).",
+            "properties": {
+              "author": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Who published it; null if OpenProject sends none."
+              },
+              "created_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it was published; null if OpenProject sends no time."
+              },
+              "id": {
+                "description": "News entry ID.",
+                "type": "integer"
+              },
+              "project": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The project it is published in; null if OpenProject sends none."
+              },
+              "summary": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Short summary shown in news lists; null when it has none."
+              },
+              "title": {
+                "description": "Headline.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "summary",
+              "project",
+              "author",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where this page sits in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List News"
   },
   {
@@ -2683,7 +3028,143 @@
       "type": "object"
     },
     "name": "create_news",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The news entry create_news published.",
+      "properties": {
+        "author": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who published it; null if OpenProject sends none."
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was published; null if OpenProject sends no time."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Main content, as raw Markdown; null when it has none."
+        },
+        "id": {
+          "description": "News entry ID.",
+          "type": "integer"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project it is published in; null if OpenProject sends none."
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Short summary shown in news lists; null when it has none."
+        },
+        "title": {
+          "description": "Headline.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "summary",
+        "project",
+        "author",
+        "created_at",
+        "description"
+      ],
+      "type": "object"
+    },
     "title": "Create News"
   },
   {
@@ -2717,7 +3198,143 @@
       "type": "object"
     },
     "name": "get_news",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A news entry with its full content.",
+      "properties": {
+        "author": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who published it; null if OpenProject sends none."
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was published; null if OpenProject sends no time."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Main content, as raw Markdown; null when it has none."
+        },
+        "id": {
+          "description": "News entry ID.",
+          "type": "integer"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project it is published in; null if OpenProject sends none."
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Short summary shown in news lists; null when it has none."
+        },
+        "title": {
+          "description": "Headline.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "summary",
+        "project",
+        "author",
+        "created_at",
+        "description"
+      ],
+      "type": "object"
+    },
     "title": "Get News"
   },
   {
@@ -2784,7 +3401,143 @@
       "type": "object"
     },
     "name": "update_news",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The news entry update_news changed, as it is now.",
+      "properties": {
+        "author": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who published it; null if OpenProject sends none."
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was published; null if OpenProject sends no time."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Main content, as raw Markdown; null when it has none."
+        },
+        "id": {
+          "description": "News entry ID.",
+          "type": "integer"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project it is published in; null if OpenProject sends none."
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Short summary shown in news lists; null when it has none."
+        },
+        "title": {
+          "description": "Headline.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "summary",
+        "project",
+        "author",
+        "created_at",
+        "description"
+      ],
+      "type": "object"
+    },
     "title": "Update News"
   },
   {
@@ -2818,7 +3571,19 @@
       "type": "object"
     },
     "name": "delete_news",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The news entry delete_news deleted.",
+      "properties": {
+        "id": {
+          "description": "ID of the deleted news entry.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "title": "Delete News"
   },
   {
@@ -2841,9 +3606,18 @@
       "additionalProperties": false,
       "properties": {
         "work_package_id": {
-          "description": "Work package ID",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [
@@ -2983,9 +3757,18 @@
           "type": "string"
         },
         "work_package_id": {
-          "description": "ID of the work package to attach the file to",
-          "exclusiveMinimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*-[0-9]+$",
+              "type": "string"
+            }
+          ],
+          "description": "The work package to attach the file to: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+)"
         }
       },
       "required": [

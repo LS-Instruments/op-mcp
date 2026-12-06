@@ -84,7 +84,7 @@ class AttachmentsGateway(Transport):
                 "GET", location, allow_redirects=True, timeout=ATTACHMENT_TIMEOUT
             )
         if response.status >= 400:
-            raise self._api_error(response.status, response.text)
+            raise self._api_error(response.status, response.text, response.headers)
         content = response.body
 
         return {

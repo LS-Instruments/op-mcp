@@ -28,6 +28,18 @@ name: Release
 # Publishing runs in this workflow because the tag and release release-please
 # creates with GITHUB_TOKEN cannot trigger another workflow.
 #
+# Release candidates X.Y.ZrcN (#286) are made by hand: one version commit
+# (scripts/set_version.py) on a commit of main, its tag vX.Y.ZrcN, a draft
+# prerelease, then a run of this workflow on the tag. A candidate gets only its
+# own version (PyPI, and the image tag X.Y.ZrcN, never X.Y, X or latest), is
+# published as a prerelease that is never GitHub's latest release, and never
+# moves the `release` branch. Every release gets a candidate first: a final
+# release is published only from main, and the release pull request's dry run
+# fails while main has a releasable change since its last candidate's base
+# (scripts/release_checks.py; when publishing, that is only a warning, since
+# the tag exists by then). The checks catch mistakes; they don't limit who can
+# publish, since a run on a tag uses the tag's own copy of this file.
+#
 # Pull requests that change the release setup, and manual runs on a branch,
 # are dry runs: the build and checks plus a release-please dry run; nothing is
 # published. The workflow starts on every pull request (#309): on one that
@@ -174,11 +186,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      kind: ${{ steps.kind.outputs.kind }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           persist-credentials: false
           ref: ${{ needs.plan.outputs.tag }}  # empty: this run's commit
+          fetch-depth: 0  # main and the tags, for the release checks below
 
       # No dependency cache: a release is built from scratch.
       # No python-version: uv reads .python-version.
@@ -189,6 +203,24 @@ jobs:
       - name: Read the version
         id: version
         run: echo "version=$(uv version --short)" >> "$GITHUB_OUTPUT"
+
+      # PEP 440 on every channel, release candidates only (#286): no alpha,
+      # beta, dev, post or local versions.
+      - name: Final release or release candidate
+        id: kind
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            kind=final
+          elif [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+rc[1-9][0-9]*$ ]]; then
+            kind=rc
+          else
+            echo "::error::$VERSION is neither a final version X.Y.Z nor a release candidate X.Y.ZrcN."
+            exit 1
+          fi
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "$VERSION: $kind"
 
       # The tag names this version and is this run's commit, so the
       # attestations (made from this run's identity) describe what was built.
@@ -206,6 +238,35 @@ jobs:
             echo "::error::$TAG is $(git rev-parse HEAD), but this run is for $GITHUB_SHA. Publish it with a run on the tag (see the header of this file)."
             exit 1
           fi
+
+      # Every run, dry runs included (the maintainer's dry run of a candidate,
+      # the release pull request's): a candidate is a commit of main plus its
+      # version, before its final; a final is a commit of main, after a
+      # candidate and with no releasable change since its base (refused by the
+      # release pull request's dry run, a warning when publishing). The
+      # script's docstring has the rules; CONTRIBUTING.md, "Releasing", the
+      # steps.
+      - name: What is released is main, or main plus its version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ steps.kind.outputs.kind }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+        run: |
+          case "$KIND" in
+            final | rc) uv run --no-project scripts/release_checks.py "$KIND" "$VERSION" ;;
+            *) echo "::error::Unknown release kind '$KIND'."; exit 1 ;;
+          esac
+
+      # The plugin installs the dependencies this tag's uv.lock holds (#284;
+      # ADR 0001, decision 7). A release pull request merged without pinning
+      # them, or with a uv.lock that changed on main after they were pinned,
+      # stays a draft: the version is spent, and the fix is the next one. A
+      # release candidate's version commit pins them (scripts/set_version.py).
+      # --lock: this checkout's own uv.lock, the tag's, whichever tags it holds.
+      - name: The plugin's dependencies are this tag's uv.lock
+        if: needs.plan.outputs.publish == 'true'
+        run: uv run --locked python scripts/plugin_constraints.py --check --lock uv.lock
 
       - name: Run the tests
         run: |
@@ -411,18 +472,35 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # X.Y.Z always; X.Y, X and latest for a final X.Y.Z version (anything
-      # else, e.g. a hand-made pre-release, gets only its own version).
+      # X.Y.Z, X.Y, X and latest for a final release; only its own version
+      # for a release candidate (#286). Anything else publishes nothing.
       - name: Image tags
         id: tags
         env:
           VERSION: ${{ needs.build.outputs.version }}
+          KIND: ${{ needs.build.outputs.kind }}
         run: |
-          tags="$IMAGE:$VERSION"
-          if [[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
-            major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]}
-            tags="$tags,$IMAGE:$major.$minor,$IMAGE:$major,$IMAGE:latest"
-          fi
+          case "$KIND" in
+            final)
+              if ! [[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+                echo "::error::$VERSION is not a final version X.Y.Z."
+                exit 1
+              fi
+              major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]}
+              tags="$IMAGE:$VERSION,$IMAGE:$major.$minor,$IMAGE:$major,$IMAGE:latest"
+              ;;
+            rc)
+              if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+rc[1-9][0-9]*$ ]]; then
+                echo "::error::$VERSION is not a release candidate X.Y.ZrcN."
+                exit 1
+              fi
+              tags="$IMAGE:$VERSION"
+              ;;
+            *)
+              echo "::error::Unknown release kind '$KIND'."
+              exit 1
+              ;;
+          esac
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "$tags"
 
@@ -464,6 +542,34 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Again from the version, against the build's answer and the tag: the
+      # steps below decide by this, and anything unexpected stops here,
+      # before anything is attached.
+      - name: Final release or release candidate
+        id: kind
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          BUILD_KIND: ${{ needs.build.outputs.kind }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            kind=final
+          elif [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+rc[1-9][0-9]*$ ]]; then
+            kind=rc
+          else
+            echo "::error::$VERSION is neither a final version X.Y.Z nor a release candidate X.Y.ZrcN."
+            exit 1
+          fi
+          if [ "$BUILD_KIND" != "$kind" ]; then
+            echo "::error::The build says '$BUILD_KIND', the version $VERSION says $kind."
+            exit 1
+          fi
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Release $TAG does not match the version $VERSION."
+            exit 1
+          fi
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           name: dist
@@ -482,29 +588,59 @@ jobs:
 
       # The plugin marketplace is added as LS-Instruments/op-mcp@release, so
       # users get the plugin and skill of a released version, whose server
-      # (pinned in plugins/op-mcp/constraints.txt) is now on PyPI. Only ever
+      # (pinned in plugins/op-mcp/constraints.txt, with its dependencies at
+      # this tag's uv.lock) is now on PyPI. Only ever
       # fast-forwarded (force=false): a run that would move it backwards, to
-      # an older tag, fails here and the release stays a draft.
+      # an older tag, fails here and the release stays a draft. Never to a
+      # release candidate (#286): its commit is not on main, so a later final
+      # could never fast-forward it, and nobody can bypass the ruleset.
       - name: Move the release branch to the tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
+          KIND: ${{ steps.kind.outputs.kind }}
         run: |
-          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release" --silent 2>/dev/null; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/release" \
-              -f sha="$sha" -F force=false --silent
-          else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref=refs/heads/release -f sha="$sha" --silent
-          fi
-          echo "release → $TAG ($sha)"
+          case "$KIND" in
+            final)
+              sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+              if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release" --silent 2>/dev/null; then
+                gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/release" \
+                  -f sha="$sha" -F force=false --silent
+              else
+                gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+                  -f ref=refs/heads/release -f sha="$sha" --silent
+              fi
+              echo "release → $TAG ($sha)"
+              ;;
+            rc)
+              echo "$TAG is a release candidate: the release branch stays where it is."
+              ;;
+            *)
+              echo "::error::Unknown release kind '$KIND'."
+              exit 1
+              ;;
+          esac
 
+      # A final release becomes GitHub's latest release; a release candidate
+      # is a prerelease, never the latest (README's releases/latest links).
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          KIND: ${{ steps.kind.outputs.kind }}
+        run: |
+          case "$KIND" in
+            final)
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
+              ;;
+            rc)
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+              ;;
+            *)
+              echo "::error::Unknown release kind '$KIND'."
+              exit 1
+              ;;
+          esac
 
   # The required check on main (#309): every job passed or was skipped. A
   # push skips the dry-run jobs and, without a release, the publishing ones;

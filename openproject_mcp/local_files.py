@@ -24,8 +24,9 @@ import tempfile
 from pathlib import Path
 
 from fastmcp.exceptions import ToolError
-from fastmcp.server.dependencies import get_http_request
+from fastmcp.server.dependencies import get_context, get_http_request
 
+from openproject_mcp.settings import files_dir_outside_a_request
 from openproject_mcp.tool_errors import (
     ACCESS_DENIED,
     INTERNAL_ERROR,
@@ -37,6 +38,8 @@ from openproject_mcp.tool_errors import (
 )
 
 FILES_DIR_ENV = "OP_MCP_FILES_DIR"
+# The lifespan context's entry for the server's OP_MCP_FILES_DIR (server.py).
+FILES_DIR_KEY = "files_dir"
 
 
 def over_network() -> bool:
@@ -48,11 +51,30 @@ def over_network() -> bool:
     return True
 
 
+def _files_dir_setting() -> Path | None:
+    """OP_MCP_FILES_DIR of the server handling the call: its lifespan puts
+    it in the lifespan context (server.py). A call with a context but no
+    setting in it fails rather than run unconfined."""
+    try:
+        context = get_context()
+    except RuntimeError:  # not in an MCP request: a tool function called directly
+        return files_dir_outside_a_request()
+    lifespan = context.lifespan_context
+    if not isinstance(lifespan, dict) or FILES_DIR_KEY not in lifespan:
+        raise failure(
+            INTERNAL_ERROR,
+            f"the server's {FILES_DIR_ENV} is unknown, so no files can be read or "
+            "written",
+        )
+    value: Path | None = lifespan[FILES_DIR_KEY]
+    return value
+
+
 def _files_dir() -> Path | None:
-    value = os.getenv(FILES_DIR_ENV, "").strip()
-    if not value:
+    value = _files_dir_setting()
+    if value is None:
         return None
-    base = Path(value).expanduser()
+    base = value.expanduser()
     if not base.is_dir():
         raise failure(
             UNAVAILABLE,

@@ -1,0 +1,33 @@
+{
+ "body": {
+  "_embedded": {
+   "errors": [
+    {
+     "_embedded": {
+      "details": {
+       "attribute": "journalInternal"
+      }
+     },
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+     "message": "Internal Journal requires at least the Professional enterprise plan."
+    },
+    {
+     "_embedded": {
+      "details": {
+       "attribute": "journalInternal"
+      }
+     },
+     "_type": "Error",
+     "errorIdentifier": "urn:openproject-org:api:v3:errors:PropertyConstraintViolation",
+     "message": "Internal Journal is disabled for this project."
+    }
+   ]
+  },
+  "_type": "Error",
+  "errorIdentifier": "urn:openproject-org:api:v3:errors:MultipleErrors",
+  "message": "Multiple field constraints have been violated."
+ },
+ "coreVersion": "17.9.10",
+ "status": 422
+}

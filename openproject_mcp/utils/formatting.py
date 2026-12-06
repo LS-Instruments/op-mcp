@@ -21,6 +21,24 @@ def assignee_label(links: Mapping[str, Any]) -> str:
     return assignee.get("title") or "Unknown"
 
 
+def version_links(links: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """A work package's version links, from its ``_links``, each version once.
+
+    Up to OpenProject 17.6 it is the ``version`` link. 17.7 adds
+    ``targetVersions``, a list, next to it; from 17.8 the list replaces
+    ``version`` while the work_package_multiple_versions setting is on, its
+    default, and with the setting off ``version`` repeats the first of the
+    list (#161, #350).
+    """
+    seen: set[str] = set()
+    result = []
+    for link in [links.get("version"), *(links.get("targetVersions") or [])]:
+        if isinstance(link, Mapping) and link.get("href") and link["href"] not in seen:
+            seen.add(link["href"])
+            result.append(link)
+    return result
+
+
 def is_milestone(wp: Mapping[str, Any]) -> bool:
     """Whether a work package is a milestone.
 
@@ -310,7 +328,13 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
     Returns:
         Formatted markdown string
     """
-    text = f"✅ Work Package #{wp.get('id')}\n\n"
+    # displayId (17.4+) is the numeric ID as text, unless the instance uses
+    # project-based IDs ("PROJ-42", #283): then it leads, with the number.
+    display_id = wp.get("displayId")
+    if display_id and str(display_id) != str(wp.get("id")):
+        text = f"✅ Work Package {display_id} (#{wp.get('id')})\n\n"
+    else:
+        text = f"✅ Work Package #{wp.get('id')}\n\n"
     text += f"**Subject**: {wp.get('subject', 'No title')}\n\n"
 
     # Extract data from both _embedded and _links
@@ -351,15 +375,11 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
         )
     else:
         text += "**Parent**: none (top-level, or one you can't see)\n"
-    # OpenProject 17.9+ has targetVersions (a list) instead of version (#161).
-    version_links = [links["version"]] if links.get("version") else []
-    version_links += list(links.get("targetVersions") or [])
-    for version_link in version_links:
-        if version_link.get("href"):
-            text += (
-                f"**Version**: {version_link.get('title', 'Unknown')} "
-                f"(ID: {_id_from_href(version_link['href'])})\n"
-            )
+    for version_link in version_links(links):
+        text += (
+            f"**Version**: {version_link.get('title', 'Unknown')} "
+            f"(ID: {_id_from_href(version_link['href'])})\n"
+        )
 
     # Dates: a milestone's single date shows as "Date" (#174)
     for label, _, value in date_fields(wp):

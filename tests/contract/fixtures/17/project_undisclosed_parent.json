@@ -1,0 +1,78 @@
+{
+ "body": {
+  "_links": {
+   "ancestors": [
+    {
+     "href": "urn:openproject-org:api:v3:undisclosed",
+     "title": "Undisclosed - The ancestor is invisible because of lacking permissions."
+    }
+   ],
+   "categories": {
+    "href": "/api/v3/workspaces/7/categories"
+   },
+   "createWorkPackage": {
+    "href": "/api/v3/workspaces/7/work_packages/form",
+    "method": "post"
+   },
+   "createWorkPackageImmediately": {
+    "href": "/api/v3/workspaces/7/work_packages",
+    "method": "post"
+   },
+   "favor": {
+    "href": "/api/v3/workspaces/7/favorite",
+    "method": "post"
+   },
+   "memberships": {
+    "href": "/api/v3/memberships?filters=%5B%7B%22project%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%227%22%5D%7D%7D%5D"
+   },
+   "parent": {
+    "href": "urn:openproject-org:api:v3:undisclosed",
+    "title": "Undisclosed - The parent is invisible because of lacking permissions."
+   },
+   "projectStorages": {
+    "href": "/api/v3/project_storages?filters=%5B%7B%22projectId%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%227%22%5D%7D%7D%5D"
+   },
+   "schema": {
+    "href": "/api/v3/workspaces/schema"
+   },
+   "self": {
+    "href": "/api/v3/projects/7",
+    "title": "contract-visible-0ca25cb5"
+   },
+   "status": {
+    "href": null
+   },
+   "storages": [],
+   "types": {
+    "href": "/api/v3/workspaces/7/types"
+   },
+   "versions": {
+    "href": "/api/v3/workspaces/7/versions"
+   },
+   "workPackages": {
+    "href": "/api/v3/workspaces/7/work_packages"
+   }
+  },
+  "_type": "Project",
+  "active": true,
+  "createdAt": "2026-12-06T09:42:27.592Z",
+  "description": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "favorited": false,
+  "id": 7,
+  "identifier": "contract-visible-0ca25cb5",
+  "name": "contract-visible-0ca25cb5",
+  "public": false,
+  "statusExplanation": {
+   "format": "markdown",
+   "html": "",
+   "raw": ""
+  },
+  "updatedAt": "2026-12-06T09:42:27.618Z"
+ },
+ "coreVersion": "17.9.10",
+ "status": 200
+}

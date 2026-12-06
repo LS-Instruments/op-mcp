@@ -80,17 +80,39 @@ def test_dependabot_has_one_entry_per_ecosystem():
 
 def test_dependabot_updates_every_pinned_ecosystem():
     """uv.lock, the base images, the actions, the npm packages CI runs (the
-    Claude Code that validates the plugin, .github/plugin-validator, and the
-    MCP conformance suite, .github/conformance) and the pre-commit hooks."""
+    Claude Code that validates the plugin, .github/plugin-validator, the MCP
+    conformance suite, .github/conformance, and the Lighthouse that checks
+    the landing page, .github/lighthouse) and the pre-commit hooks."""
     updates = _dependabot()
     assert set(updates) == {"uv", "docker", "github-actions", "npm", "pre-commit"}
     npm = updates["npm"]
     assert "directory" not in npm
-    assert npm["directories"] == ["/.github/plugin-validator", "/.github/conformance"]
+    assert npm["directories"] == [
+        "/.github/plugin-validator",
+        "/.github/conformance",
+        "/.github/lighthouse",
+    ]
     lockfiles = {path.parent for path in (ROOT / ".github").glob("*/package-lock.json")}
     assert lockfiles == {
         ROOT / directory.lstrip("/") for directory in npm["directories"]
     }
+
+
+def test_the_audit_runs_when_an_npm_pin_changes():
+    """Every npm pin Dependabot updates triggers the audit, as uv.lock does;
+    the dependencies nobody commits (node_modules) don't."""
+    audit = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "audit.yml").read_text(encoding="utf-8")
+    )
+    patterns = audit["jobs"]["changes"]["with"]["patterns"].split()
+
+    def matched(path: str) -> bool:
+        return any(re.search(pattern, path) for pattern in patterns)
+
+    for directory in _dependabot()["npm"]["directories"]:
+        for name in ("package.json", "package-lock.json"):
+            assert matched(f"{directory.lstrip('/')}/{name}"), (directory, name)
+    assert not matched(".github/lighthouse/node_modules/lighthouse/package.json")
 
 
 def test_dependabot_refreshes_the_lock_inside_the_ranges():

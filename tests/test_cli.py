@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastmcp import Client
-from fastmcp.client.transports import StdioTransport
+from conftest import assert_era
+from mcp_servers import StdioServer, server_env, session
 
 import openproject_mcp.server as server
 from openproject_mcp import cli, settings
@@ -25,11 +25,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class _Runs(list):
-    """The run() calls of the servers main() builds, and those servers."""
+    """The run() calls of the servers main() builds, those servers and the
+    settings they were built from."""
 
     def __init__(self):
         super().__init__()
         self.servers = []
+        self.settings = []
 
 
 @pytest.fixture
@@ -38,10 +40,11 @@ def runs(monkeypatch):
     calls = _Runs()
     build = server.create_server
 
-    def create_server(*args, **kwargs):
-        app = build(*args, **kwargs)
+    def create_server(settings=None, **kwargs):
+        app = build(settings, **kwargs)
         monkeypatch.setattr(app, "run", lambda **options: calls.append(options))
         calls.servers.append(app)
+        calls.settings.append(settings)
         return app
 
     monkeypatch.setattr(server, "create_server", create_server)
@@ -51,13 +54,12 @@ def runs(monkeypatch):
 @pytest.fixture
 def clean_env(monkeypatch, tmp_path):
     """Valid OpenProject settings and no MCP_* ones; run in an empty directory;
-    the settings-file choice and cached settings restored afterwards."""
+    the cached settings cleared before and afterwards."""
     for name in list(os.environ):
         if name.startswith(("MCP_", "OPENPROJECT_")):
             monkeypatch.delenv(name)
     monkeypatch.setenv("OPENPROJECT_URL", "https://op.example")
     monkeypatch.setenv("OPENPROJECT_API_KEY", "op-key")
-    monkeypatch.setattr(settings, "_env_file", settings.DEFAULT_ENV_FILE)
     monkeypatch.chdir(tmp_path)
     settings.get_settings.cache_clear()
     yield tmp_path
@@ -93,7 +95,7 @@ def test_missing_settings_stop_with_one_readable_line(
     with pytest.raises(SystemExit) as caught:
         cli.main(["--transport", transport])
     message = str(caught.value)
-    assert message.startswith("op-mcp: OpenProject MCP server is not configured")
+    assert message.startswith("op-mcp: invalid settings: ")
     assert "OPENPROJECT_URL (missing)" in message
     assert runs == []
 
@@ -240,15 +242,14 @@ def test_http_startup_line_names_the_allowed_hosts(
     assert capsys.readouterr().err.rstrip().endswith(f"allowed hosts: {described}")
 
 
-def test_env_file_in_the_current_directory_is_read(runs, clean_env, monkeypatch):
+def test_env_file_in_the_current_directory_is_read(runs, clean_env):
     (clean_env / ".env").write_text(
         "MCP_API_KEYS=k1:FromFile\nOPENPROJECT_PROXY=http://proxy.example:3128\n"
     )
     cli.main(["--transport", "http"])
-    assert os.environ["MCP_API_KEYS"] == "k1:FromFile"
-    assert settings.get_settings().openproject_proxy == "http://proxy.example:3128"
-    monkeypatch.delenv("MCP_API_KEYS")
-    monkeypatch.delenv("OPENPROJECT_PROXY")
+    assert "MCP_API_KEYS" not in os.environ  # the file sets op-mcp's settings only
+    assert runs.servers[-1].auth.keys.valid_keys == {"k1": "FromFile"}
+    assert runs.settings[-1].openproject_proxy == "http://proxy.example:3128"
 
 
 def test_explicit_env_file_replaces_the_current_directory_one(
@@ -263,11 +264,44 @@ def test_explicit_env_file_replaces_the_current_directory_one(
     monkeypatch.setenv("MCP_HTTP_PORT", "9400")  # a real variable beats the file
     cli.main(["--transport", "http", "--env-file", str(other)])
     assert runs[0]["port"] == 9400
-    assert os.environ["MCP_API_KEYS"] == "k1:FromFile"
-    current = settings.get_settings()
+    assert "MCP_API_KEYS" not in os.environ
+    assert runs.servers[-1].auth.keys.valid_keys == {"k1": "FromFile"}
+    current = runs.settings[-1]
     assert current.openproject_proxy is None
     assert current.log_level == "INFO"
-    monkeypatch.delenv("MCP_API_KEYS")
+
+
+def test_no_settings_file_reaches_the_environment_of_a_fresh_process(tmp_path):
+    """Neither --env-file nor the current directory's .env is copied into
+    the environment, also not by the server module imported afterwards."""
+    (tmp_path / ".env").write_text("STRAY_FROM_DOT_ENV=1\nLOG_LEVEL=verbose\n")
+    (tmp_path / "other.env").write_text("CHOSEN=1\n")
+    probe = (
+        "import json, os, sys\n"
+        "from openproject_mcp import cli\n"
+        "try:\n"
+        "    cli.main(['--transport', 'http', '--env-file', 'other.env'])\n"
+        "except SystemExit:\n"
+        "    pass\n"
+        "print(json.dumps([os.environ.get('CHOSEN'),\n"
+        "                  os.environ.get('STRAY_FROM_DOT_ENV')]))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=tmp_path,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONPATH": str(ROOT),
+            "OPENPROJECT_URL": "https://op.example",
+            "OPENPROJECT_API_KEY": "k",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Traceback" not in result.stderr
+    assert json.loads(result.stdout.strip().splitlines()[-1]) == [None, None]
 
 
 def test_missing_env_file_is_an_error(clean_env):
@@ -316,20 +350,11 @@ async def test_stdio_server_lists_its_tools_end_to_end(tmp_path, mode):
     """`python -m openproject_mcp` (what op-mcp runs) speaks MCP over stdio, in
     both protocol eras: the sessionless one a current client negotiates
     ("auto") and the initialize handshake older clients use ("legacy")."""
-    env = {
-        "PATH": os.environ.get("PATH", ""),
-        "PYTHONPATH": str(ROOT),
-        "OPENPROJECT_URL": "https://op.invalid",  # no request is made to list tools
-        "OPENPROJECT_API_KEY": "unused",
-        "LOG_LEVEL": "WARNING",
-    }
-    transport = StdioTransport(
-        command=sys.executable,
-        args=["-m", "openproject_mcp"],
-        env=env,
-        cwd=str(tmp_path),
-    )
-    async with Client(transport, mode=mode) as client:
+    # No request is made to OpenProject to list tools.
+    env = server_env("https://op.invalid", "unused")
+    stdio = StdioServer(env, tmp_path)
+    async with session(stdio, stdio.transport(), mode) as client:
+        assert_era(client, mode)
         tools = {t.name for t in await client.list_tools()}
         info = client.server_info
     assert info is not None

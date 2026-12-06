@@ -4,6 +4,9 @@ Unit tests never use the real OpenProject client: a guard client is installed
 for the whole run (see _NoNetworkClient), so a test that forgets to fake the
 client fails loudly instead of possibly reaching a server configured in .env.
 No credentials or environment variables are needed to import the server.
+Unit tests never read a developer's ./.env either: each runs in its own empty
+directory (_no_dot_env), the ``mcp`` entry point is built in one, and the
+servers ``mcp_session`` builds read their settings from the environment only.
 
 Integration tests (marked ``integration``) use the ``openproject_target``
 fixture, which needs one of:
@@ -16,15 +19,21 @@ fixture, which needs one of:
 
 Without either they are skipped, so the default run stays network-free.
 
-Tests that go through the MCP protocol use ``mcp_session`` or ``call_tool``
-(below): an in-memory MCP client on op-mcp's server, with a fake OpenProject
-client behind it. The client negotiates the protocol era the run selects,
+Tests call tools through the MCP protocol: ``tool_text`` (unit tests, a fake
+OpenProject client) and ``op_tool`` (integration tests, the target's real
+client) return the text a client sees and raise a ToolError for an error
+result; ``mcp_session`` and ``call_tool`` give the whole session or result.
+Each opens an in-memory MCP client on a new op-mcp server that has the given
+OpenProject client. The client negotiates the protocol era the run selects,
 ``--mcp-era auto|legacy`` (or ``OP_MCP_TEST_ERA``; default ``auto``), and
 the fixtures check it got that era. CI runs the unit tests in both (#276).
 """
 
+import contextlib
 import inspect
+import logging
 import os
+import tempfile
 import types
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -37,8 +46,22 @@ import fastmcp
 import pytest
 from fastmcp import Client
 from fastmcp.client.client import CallToolResult
+from fastmcp.exceptions import ToolError
+from mcp.types import TextContent
 
 import openproject_mcp.server as server
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.settings import ServerSettings, load_settings
+
+
+@pytest.fixture(autouse=True)
+def _root_log_level_restored():
+    """op-mcp sets the root log level from LOG_LEVEL where it reads its
+    settings (cli.main, the entry point): put it back after each test."""
+    root = logging.getLogger()
+    level = root.level
+    yield
+    root.setLevel(level)
 
 
 def _patch_aioresponses_for_aiohttp_3_14() -> None:
@@ -83,12 +106,30 @@ class _NoNetworkClient:
     def __getattr__(self, name):
         raise RuntimeError(
             f"a unit test used the real OpenProject client (.{name}); pass a fake "
-            "to the mcp_session or call_tool fixture (tests/conftest.py), "
-            "monkeypatch the tool module's get_client, or use openproject_target"
+            "to the tool_text, call_tool or mcp_session fixture "
+            "(tests/conftest.py), or use openproject_target and op_tool"
         )
 
 
 server.set_client(_NoNetworkClient())
+
+# The entry point `server.mcp`, which test modules import at collection, built
+# now in an empty directory: built on first use, it reads ./.env, and a
+# developer's .env must not configure it, or stop the run with a value op-mcp
+# refuses (#279).
+with tempfile.TemporaryDirectory() as _empty, contextlib.chdir(_empty):
+    server.mcp  # noqa: B018
+
+
+@pytest.fixture(autouse=True)
+def _no_dot_env(request, monkeypatch):
+    """Each unit test runs in its own empty directory (its tmp_path), so op-mcp
+    never reads a developer's ./.env there; a test of .env writes one in it
+    (#279). Integration tests keep the directory: a live run may take its
+    credentials from ./.env."""
+    if request.node.get_closest_marker("integration") is None:
+        monkeypatch.chdir(request.getfixturevalue("tmp_path"))
+
 
 # The camelCase aliases fastmcp still adds to the mcp types (``inputSchema``
 # beside ``input_schema``) are off for the whole run, as in CI
@@ -102,6 +143,7 @@ fastmcp.settings.mcp_camelcase_compat = False
 
 McpSession = Callable[..., AbstractAsyncContextManager[Client]]
 CallTool = Callable[..., Awaitable[CallToolResult]]
+ToolText = Callable[..., Awaitable[str]]
 
 # The protocol version each client mode must negotiate with op-mcp: "auto"
 # the current era (server/discover, no initialize handshake), "legacy" the
@@ -149,8 +191,11 @@ def mcp_session(mcp_era) -> McpSession:
     ) -> AsyncIterator[Client]:
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(fastmcp.settings, "mask_error_details", mask_error_details)
+            # Settings from the environment only: monkeypatch.setenv/delenv
+            # decide, never a developer's ./.env (#279).
             app = server.create_server(
-                client=openproject if openproject is not None else _NoNetworkClient()
+                load_settings(ServerSettings, env_file=None),
+                client=openproject if openproject is not None else _NoNetworkClient(),
             )
         async with Client(app, mode=mcp_era) as client:
             assert_era(client, mcp_era)
@@ -177,6 +222,60 @@ def call_tool(mcp_session) -> CallTool:
             return await client.call_tool(name, arguments or {}, raise_on_error=False)
 
     return call
+
+
+def text_of(result: CallToolResult) -> str:
+    """The text of ``result``'s text blocks, as a client shows it. An error
+    result raises ``ToolError`` with that text: the message a direct call of
+    the tool raised, its category first ("Not found: ...")."""
+    text = "\n".join(
+        block.text for block in result.content if isinstance(block, TextContent)
+    )
+    if result.is_error:
+        raise ToolError(text)
+    return text
+
+
+@pytest.fixture
+def tool_text(mcp_session) -> ToolText:
+    """Call one tool over MCP, with ``fake`` as the server's OpenProject
+    client, and return its text; an error result raises ``ToolError``:
+
+        text = await tool_text("list_versions", fake, project_id=1)
+        with pytest.raises(ToolError, match=r"^Not found: "):
+            await tool_text("list_versions", fake, project_id=1)
+
+    The arguments are the tool's, as keywords; they go through its input
+    schema, as a client's do. Without ``fake`` the tools get the guard, which
+    fails the test if one uses it. The session is in the run's era (as
+    ``mcp_session``). For the structured content or the whole result, use
+    ``call_tool``.
+    """
+
+    async def call(name: str, openproject: Any = None, /, **arguments: Any) -> str:
+        async with mcp_session(openproject) as client:
+            result = await client.call_tool(name, arguments, raise_on_error=False)
+        return text_of(result)
+
+    return call
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A failed test with an op-mcp process (tests/mcp_servers.py) among its
+    fixture values, or a value with ``server_log()``, gets that server's log
+    in its report. A server that isn't one (a local variable, or a fixture
+    whose setup failed) is covered by ``mcp_servers.session`` instead."""
+    report = yield
+    if report.failed:
+        logs = {}
+        for value in getattr(item, "funcargs", {}).values():
+            server_log = getattr(value, "server_log", None)
+            if callable(server_log):
+                logs.setdefault(server_log(), None)
+        for log in logs:
+            report.sections.append(("op-mcp server log", log))
+    return report
 
 
 DOCKER = os.getenv("OPENPROJECT_DOCKER") == "1"
@@ -221,6 +320,7 @@ class OpenProjectTarget:
     project_id: int
     type_id: int
     source: str  # "docker" or "live"
+    client: OpenProjectClient  # the real client: op_tool's, and for setup
     core_version: str | None = None
 
 
@@ -259,15 +359,13 @@ def openproject_scratch(openproject_instance):
 async def openproject_target(openproject_instance, openproject_scratch, monkeypatch):
     """Point the server's client at a real OpenProject and return a scratch target."""
     if openproject_instance is not None:
-        from openproject_mcp.client import OpenProjectClient
-
         client = OpenProjectClient(
             openproject_instance.url, openproject_instance.api_key
         )
         monkeypatch.setattr(server, "_client", client)
         project_id, type_id = openproject_scratch
         yield OpenProjectTarget(
-            project_id, type_id, "docker", openproject_instance.core_version
+            project_id, type_id, "docker", client, openproject_instance.core_version
         )
         await client.aclose()
         return
@@ -278,6 +376,7 @@ async def openproject_target(openproject_instance, openproject_scratch, monkeypa
             int(os.environ["OPENPROJECT_TEST_PROJECT_ID"]),
             int(os.getenv("OPENPROJECT_TEST_TYPE_ID", "1")),
             "live",
+            client,
         )
         await client.aclose()
         return
@@ -285,3 +384,23 @@ async def openproject_target(openproject_instance, openproject_scratch, monkeypa
         "integration test: set OPENPROJECT_DOCKER=1 (disposable container) or "
         "OPENPROJECT_SMOKE=1 + OPENPROJECT_TEST_PROJECT_ID and real credentials"
     )
+
+
+@pytest.fixture
+def op_tool(openproject_target, tool_text) -> ToolText:
+    """``tool_text`` for integration tests: the server's client is the real
+    one ``openproject_target`` connects to, unless another is given (a
+    client with another user's key, say):
+
+        text = await op_tool("list_versions", project_id=target.project_id)
+        text = await op_tool("delete_work_package", as_user, work_package_id=7)
+
+    The server doesn't close the client: ``openproject_target`` does, after
+    the test.
+    """
+
+    async def call(name: str, openproject: Any = None, /, **arguments: Any) -> str:
+        client = openproject if openproject is not None else openproject_target.client
+        return await tool_text(name, client, **arguments)
+
+    return call

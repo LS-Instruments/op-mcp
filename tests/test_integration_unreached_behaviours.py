@@ -41,17 +41,6 @@ import pytest
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.relations import (
-    create_work_package_relation,
-    update_work_package_relation,
-)
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    list_work_packages,
-    search_work_packages,
-    update_work_package,
-)
 
 integration = pytest.mark.integration
 
@@ -115,13 +104,14 @@ async def _read(wp_id: int) -> dict[str, Any]:
 
 
 @pytest.fixture
-async def new_wp(openproject_target):
+async def new_wp(openproject_target, op_tool):
     """create(subject, **kwargs) -> id via the tool; deletes them all afterwards."""
     created: list[int] = []
 
     async def create(subject: str, **kwargs: Any) -> int:
         kwargs.setdefault("type_id", openproject_target.type_id)
-        text = await create_work_package(
+        text = await op_tool(
+            "create_work_package",
             project_id=openproject_target.project_id,
             subject=f"[unreached] {subject}",
             **kwargs,
@@ -132,7 +122,7 @@ async def new_wp(openproject_target):
     yield create
     for wp_id in reversed(created):
         with contextlib.suppress(Exception):
-            await delete_work_package(wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)
 
 
 async def _set_dates(wp_id: int, start: str, due: str) -> dict[str, Any]:
@@ -236,15 +226,22 @@ async def as_member(openproject_target, openproject_instance, monkeypatch):
 
 
 @integration
-async def test_status_id_on_create_allowed_and_refused(openproject_target, as_member):
+async def test_status_id_on_create_allowed_and_refused(
+    openproject_target, as_member, op_tool
+):
     client = get_client()  # the member's
     pid, tid = openproject_target.project_id, openproject_target.type_id
     created: list[int] = []
 
     async def create(subject: str, **kwargs: Any) -> int:
         # A refused status is not an error: no ToolError here.
-        text = await create_work_package(
-            project_id=pid, subject=f"[unreached] {subject}", type_id=tid, **kwargs
+        text = await op_tool(
+            "create_work_package",
+            client,
+            project_id=pid,
+            subject=f"[unreached] {subject}",
+            type_id=tid,
+            **kwargs,
         )
         created.append(_wp_id(text))
         return created[-1]
@@ -286,11 +283,11 @@ async def test_status_id_on_create_allowed_and_refused(openproject_target, as_me
 
 
 @integration
-async def test_precedes_is_stored_as_follows_the_other_way_round(new_wp):
+async def test_precedes_is_stored_as_follows_the_other_way_round(op_tool, new_wp):
     a = await new_wp("precedes a")
     b = await new_wp("precedes b")
 
-    await create_work_package_relation(from_id=a, to_id=b, type="precedes")
+    await op_tool("create_work_package_relation", from_id=a, to_id=b, type="precedes")
 
     stored = await _only_relation(a, b)
     # "a precedes b" is stored as "b follows a".
@@ -302,21 +299,23 @@ async def test_precedes_is_stored_as_follows_the_other_way_round(new_wp):
 
 
 @integration
-async def test_lag_on_create_and_update(openproject_target, new_wp):
+async def test_lag_on_create_and_update(op_tool, openproject_target, new_wp):
     a = await new_wp("lag predecessor")
     await _set_dates(a, PRED_START, PRED_DUE)
     b = await new_wp("lag successor")  # no dates: scheduled from a
 
-    await create_work_package_relation(from_id=b, to_id=a, type="follows", lag=2)
+    await op_tool(
+        "create_work_package_relation", from_id=b, to_id=a, type="follows", lag=2
+    )
     relation = await _only_relation(a, b)
     assert relation["lag"] == 2, relation
     start_lag_2 = (await _read(b)).get("startDate")
 
-    await update_work_package_relation(relation_id=relation["id"], lag=5)
+    await op_tool("update_work_package_relation", relation_id=relation["id"], lag=5)
     assert (await get_client().get_work_package_relation(relation["id"]))["lag"] == 5
     start_lag_5 = (await _read(b)).get("startDate")
 
-    await update_work_package_relation(relation_id=relation["id"], lag=0)
+    await op_tool("update_work_package_relation", relation_id=relation["id"], lag=0)
     stored = await get_client().get_work_package_relation(relation["id"])
     assert stored.get("lag") in (0, None), stored  # 0 removes the lag
 
@@ -332,7 +331,7 @@ async def test_lag_on_create_and_update(openproject_target, new_wp):
 
 @integration
 async def test_dateless_work_package_switches_to_automatic_with_predecessor(
-    openproject_target, new_wp
+    op_tool, openproject_target, new_wp
 ):
     a = await new_wp("predecessor")
     await _set_dates(a, PRED_START, PRED_DUE)
@@ -340,7 +339,7 @@ async def test_dateless_work_package_switches_to_automatic_with_predecessor(
     before = await _read(b)
     assert (before.get("startDate"), before.get("dueDate")) == (None, None)
 
-    await create_work_package_relation(from_id=b, to_id=a, type="follows")
+    await op_tool("create_work_package_relation", from_id=b, to_id=a, type="follows")
     after = await _read(b)
 
     # Whatever else differs, a successor never starts before its predecessor
@@ -360,7 +359,9 @@ async def test_dateless_work_package_switches_to_automatic_with_predecessor(
 
 @integration
 async def test_manual_dated_work_package_switches_to_automatic_with_predecessor(
-    openproject_target, new_wp
+    openproject_target,
+    new_wp,
+    op_tool,
 ):
     """The server instructions (#183): a new predecessor switches even a
     dated, manually scheduled successor to automatic and moves it."""
@@ -369,11 +370,11 @@ async def test_manual_dated_work_package_switches_to_automatic_with_predecessor(
     b = await new_wp("manual successor")
     # Monday to Wednesday of the predecessor's week: 3 working days.
     await _set_dates(b, PRED_START, "2026-09-02")
-    await update_work_package(work_package_id=b, schedule_manually=True)
+    await op_tool("update_work_package", work_package_id=b, schedule_manually=True)
     before = await _read(b)
     assert before.get("scheduleManually") is True, before.get("scheduleManually")
 
-    await create_work_package_relation(from_id=b, to_id=a, type="follows")
+    await op_tool("create_work_package_relation", from_id=b, to_id=a, type="follows")
     after = await _read(b)
 
     # Automatic, moved after Friday. _set_dates ignores non-working days, so B
@@ -421,7 +422,9 @@ async def test_child_created_without_dates_under_a_parent_with_dates(
 
 @integration
 async def test_assignee_and_version_set_on_create_and_cleared(
-    openproject_target, new_wp
+    openproject_target,
+    new_wp,
+    op_tool,
 ):
     client = get_client()
     pid = openproject_target.project_id
@@ -456,13 +459,15 @@ async def test_assignee_and_version_set_on_create_and_cleared(
         assert _link(stored, "assignee") == user, stored["_links"].get("assignee")
         assert _version(stored) == version["id"], stored["_links"]
 
-        await update_work_package(work_package_id=wp, clear=["assignee", "version"])
+        await op_tool(
+            "update_work_package", work_package_id=wp, clear=["assignee", "version"]
+        )
         cleared = await _read(wp)
         assert _link(cleared, "assignee") is None, cleared["_links"].get("assignee")
         assert _version(cleared) is None, cleared["_links"]
     finally:
         if wp is not None:  # the version can only go once nothing uses it
-            await delete_work_package(wp)
+            await op_tool("delete_work_package", work_package_id=wp)
         with contextlib.suppress(Exception):
             await client._request("DELETE", f"/versions/{version['id']}")
         if membership is not None:
@@ -474,26 +479,28 @@ async def test_assignee_and_version_set_on_create_and_cleared(
 
 @integration
 async def test_duplicate_check_finds_closed_work_only_with_active_only_false(
-    openproject_target, new_wp
+    openproject_target,
+    new_wp,
+    op_tool,
 ):
     client = get_client()
     token = f"dupcheck-{secrets.token_hex(4)}"
     wp = await new_wp(f"{token} already done")
     statuses = (await client._request("GET", "/statuses"))["_embedded"]["elements"]
     closed = min(s["id"] for s in statuses if s.get("isClosed"))
-    await update_work_package(work_package_id=wp, status_id=closed)
+    await op_tool("update_work_package", work_package_id=wp, status_id=closed)
     assert _link(await _read(wp), "status") == closed
 
     def shows(text: str) -> bool:
         return re.search(rf"#{wp}\b", text) is not None
 
-    assert not shows(await search_work_packages(query=token))
-    assert shows(await search_work_packages(query=token, active_only=False))
+    assert not shows(await op_tool("search_work_packages", query=token))
+    assert shows(await op_tool("search_work_packages", query=token, active_only=False))
 
     pid = openproject_target.project_id
     listing = {"project_id": pid, "page_size": 100, "sort_by": "-created_at"}
-    assert not shows(await list_work_packages(**listing))
-    assert shows(await list_work_packages(active_only=False, **listing))
+    assert not shows(await op_tool("list_work_packages", **listing))
+    assert shows(await op_tool("list_work_packages", active_only=False, **listing))
 
 
 # --- the recording helper (no server needed) ----------------------------------

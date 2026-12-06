@@ -38,11 +38,6 @@ import pytest
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    list_work_packages,
-    update_work_package,
-)
 
 integration = pytest.mark.integration
 
@@ -172,7 +167,7 @@ async def _set(wp_id: int, **attributes: Any) -> dict[str, Any]:
     return saved
 
 
-async def _build(ds: Dataset, type_id: int, instance: Any) -> None:
+async def _build(op_tool: Any, ds: Dataset, type_id: int, instance: Any) -> None:
     client = get_client()
     pid = ds.project_id
 
@@ -221,8 +216,11 @@ async def _build(ds: Dataset, type_id: int, instance: Any) -> None:
 
     async def create(label: str, **kwargs: Any) -> int:
         kwargs.setdefault("type_id", type_id)
-        text = await create_work_package(
-            project_id=pid, subject=f"{ds.marker} {label}", **kwargs
+        text = await op_tool(
+            "create_work_package",
+            project_id=pid,
+            subject=f"{ds.marker} {label}",
+            **kwargs,
         )
         ds.ids[label] = _wp_id(text)
         return ds.ids[label]
@@ -233,16 +231,22 @@ async def _build(ds: Dataset, type_id: int, instance: Any) -> None:
     await create("kid2", parent_id=top)
     await create("late", priority_id=highest, assignee_id=ds.assignee)
     await _set(ds.ids["late"], dueDate=late)
-    await update_work_package(work_package_id=ds.ids["late"], percentage_done=30)
+    await op_tool(
+        "update_work_package", work_package_id=ds.ids["late"], percentage_done=30
+    )
     await create("soon", version_id=ds.version, type_id=ds.other_type)
     await _set(ds.ids["soon"], dueDate=(ds.today + timedelta(days=5)).isoformat())
-    await update_work_package(work_package_id=ds.ids["soon"], percentage_done=80)
+    await op_tool(
+        "update_work_package", work_package_id=ds.ids["soon"], percentage_done=80
+    )
     await create("later", priority_id=lowest)
     await _set(ds.ids["later"], dueDate=(ds.today + timedelta(days=60)).isoformat())
     await create("done")
     await _set(ds.ids["done"], dueDate=late)
-    await update_work_package(
-        work_package_id=ds.ids["done"], status_id=ds.closed_status
+    await op_tool(
+        "update_work_package",
+        work_package_id=ds.ids["done"],
+        status_id=ds.closed_status,
     )
     user_client = OpenProjectClient(instance.url, user["api_key"])
     try:
@@ -297,7 +301,7 @@ def _dataset_cleanup(openproject_instance):
 
 @pytest.fixture
 async def dataset(
-    openproject_target, openproject_instance, _dataset_cleanup
+    openproject_target, openproject_instance, _dataset_cleanup, op_tool
 ) -> Dataset:
     if openproject_target.source != "docker":
         pytest.skip("needs a disposable instance: other work could match the filters")
@@ -309,7 +313,7 @@ async def dataset(
             today=datetime.now(UTC).date(),
         )
         _DATASETS[ds.project_id] = ds  # registered first: cleanup sees partial builds
-        await _build(ds, openproject_target.type_id, openproject_instance)
+        await _build(op_tool, ds, openproject_target.type_id, openproject_instance)
     return ds
 
 
@@ -456,20 +460,22 @@ def _listed_ids(text: str) -> list[int]:
     return [int(i) for i in dict.fromkeys(re.findall(r"#(\d+):", text))]
 
 
-async def _list(ds: Dataset, **kwargs: Any) -> list[str]:
+async def _list(op_tool: Any, ds: Dataset, **kwargs: Any) -> list[str]:
     """The dataset's labels in a list_work_packages answer, in its order."""
-    text = await list_work_packages(project_id=ds.project_id, page_size=100, **kwargs)
+    text = await op_tool(
+        "list_work_packages", project_id=ds.project_id, page_size=100, **kwargs
+    )
     labels = [ds.label(i) for i in _listed_ids(text)]
     return [label for label in labels if label is not None]
 
 
 @integration
 @pytest.mark.parametrize("name", _filter_params())
-async def test_filter_runs_live_and_results_meet_it(name, dataset):
+async def test_filter_runs_live_and_results_meet_it(name, dataset, op_tool):
     case = CASES.get(name)
     assert case, f"list_work_packages.{name} has no live case in CASES (#179)"
     kwargs, meets = case(dataset)
-    listed = await _list(dataset, **kwargs)  # a ToolError fails the test
+    listed = await _list(op_tool, dataset, **kwargs)  # a ToolError fails the test
 
     state = await dataset.state()
     expected = {label for label, wp in state.items() if meets(dataset, wp)}
@@ -478,15 +484,19 @@ async def test_filter_runs_live_and_results_meet_it(name, dataset):
     assert len(listed) == len(set(listed)), listed
 
     if name in NONE_MATCH and (none_kwargs := NONE_MATCH[name](dataset)):
-        assert await _list(dataset, **none_kwargs) == [], none_kwargs
+        assert await _list(op_tool, dataset, **none_kwargs) == [], none_kwargs
 
 
 @integration
-async def test_created_within_days_wins_over_created_after(dataset):
+async def test_created_within_days_wins_over_created_after(dataset, op_tool):
     """created_after is ignored when created_within_days is set (as documented):
     a created_after no work meets doesn't empty the answer."""
     listed = await _list(
-        dataset, created_within_days=1, created_after="2999-01-01", active_only=False
+        op_tool,
+        dataset,
+        created_within_days=1,
+        created_after="2999-01-01",
+        active_only=False,
     )
     state = await dataset.state()
     assert set(listed) == set(state) - {"old"}, sorted(listed)
@@ -513,12 +523,12 @@ _SORT_KEYS: dict[str, Callable[[Dataset, dict[str, Any]], Any]] = {
 
 @integration
 @pytest.mark.parametrize("sort_by", _sort_values())
-async def test_sort_by_runs_live_and_orders_results(sort_by, dataset):
+async def test_sort_by_runs_live_and_orders_results(sort_by, dataset, op_tool):
     field_name = sort_by.removeprefix("-")
     key = _SORT_KEYS.get(field_name)
     assert key, f"sort_by={sort_by!r} has no live case in _SORT_KEYS (#179)"
 
-    listed = await _list(dataset, active_only=False, sort_by=sort_by)
+    listed = await _list(op_tool, dataset, active_only=False, sort_by=sort_by)
     state = await dataset.state()
     assert set(listed) == set(state), (sort_by, listed)
 

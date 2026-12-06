@@ -12,17 +12,23 @@ import sys
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 from starlette.testclient import TestClient
 
 from openproject_mcp.auth import (
     APIKeyAuth,
     APIKeyVerifier,
     extract_bearer_token,
-    load_api_keys_from_env,
     require_network_auth,
     server_auth,
 )
 from openproject_mcp.server import mcp
+from openproject_mcp.settings import ServerSettings
+
+
+def _from_environment() -> ServerSettings:
+    return ServerSettings(_env_file=None)
+
 
 INITIALIZE = {
     "jsonrpc": "2.0",
@@ -58,7 +64,7 @@ def configure(monkeypatch):
             monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
         if fastmcp_auth is not None:
             monkeypatch.setenv("FASTMCP_SERVER_AUTH", fastmcp_auth)
-        mcp.auth = server_auth()
+        mcp.auth = server_auth(_from_environment())
 
     yield _configure
     mcp.auth = original
@@ -130,7 +136,7 @@ def test_fastmcp_server_auth_is_refused_not_ignored(configure, monkeypatch, allo
     assert _post_initialize().status_code == 401
     assert _post_initialize({"Authorization": "Bearer t"}).status_code == 401
     with pytest.raises(SystemExit, match="FASTMCP_SERVER_AUTH is set"):
-        require_network_auth()
+        require_network_auth(_from_environment())
 
 
 def test_client_keys_apply_and_fastmcp_server_auth_is_reported(configure, caplog):
@@ -140,7 +146,7 @@ def test_client_keys_apply_and_fastmcp_server_auth_is_reported(configure, caplog
     assert "FASTMCP_SERVER_AUTH is set but not used" in caplog.text
     assert _post_initialize({"Authorization": "Bearer t"}).status_code == 401
     assert _post_initialize({"Authorization": "Bearer alice-key"}).status_code == 200
-    assert require_network_auth() == "API keys"
+    assert require_network_auth(_from_environment()) == "API keys"
 
 
 def test_rejecting_everything_names_fastmcp_server_auth(configure, caplog):
@@ -209,8 +215,11 @@ async def test_the_user_name_is_the_tokens_client_id():
 
 
 def test_key_parsing(monkeypatch):
-    monkeypatch.setenv("MCP_API_KEYS", " k1 : Alice ,bad, k2:Bob,:nobody")
-    assert load_api_keys_from_env() == {"k1": "Alice", "k2": "Bob"}
+    monkeypatch.setenv("MCP_API_KEYS", " k1 : Alice ,, k2:Bob,")
+    assert _from_environment().api_keys == {"k1": "Alice", "k2": "Bob"}
+    monkeypatch.setenv("MCP_API_KEYS", "k1:Alice,bad")
+    with pytest.raises(ValidationError, match="entry 2 is not key:Name"):
+        _from_environment()
     assert extract_bearer_token("Bearer  abc ") == "abc"
     assert extract_bearer_token("bearer abc") == "abc"
     assert extract_bearer_token("Basic abc") is None
@@ -223,13 +232,13 @@ def test_op_mcp_refuses_to_start_without_keys(monkeypatch):
     monkeypatch.delenv("MCP_API_KEYS", raising=False)
     monkeypatch.delenv("MCP_ALLOW_UNAUTHENTICATED", raising=False)
     with pytest.raises(SystemExit, match="Refusing to start without authentication"):
-        require_network_auth()
+        require_network_auth(_from_environment())
 
 
 def test_op_mcp_starts_when_keys_or_explicitly_unauthenticated(monkeypatch):
     monkeypatch.delenv("FASTMCP_SERVER_AUTH", raising=False)
     monkeypatch.setenv("MCP_API_KEYS", "k:Alice")
-    assert require_network_auth() == "API keys"
+    assert require_network_auth(_from_environment()) == "API keys"
     monkeypatch.delenv("MCP_API_KEYS")
     monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
-    assert require_network_auth() is None
+    assert require_network_auth(_from_environment()) is None

@@ -11,12 +11,13 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import BeforeValidator, Field
 
 from openproject_mcp import compat
-from openproject_mcp.deps import get_client
+from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.deps import CLIENT
 from openproject_mcp.params import READ_ONLY, IdList
 from openproject_mcp.registry import Area
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.tool_errors import UNAVAILABLE, failure, invalid_input, tool_error
+from openproject_mcp.tool_errors import invalid_input
 from openproject_mcp.utils.formatting import format_work_package_list
 from openproject_mcp.utils.paging import (
     fetch_window,
@@ -48,15 +49,24 @@ def _status_arg(value: Any) -> Any:
     return _norm_status(value) if isinstance(value, str) else value
 
 
-def _sprint_status(sprint: dict[str, Any]) -> str:
-    """Read a sprint's status.
+# OpenProject 17.3+ links a sprint's status as this URN followed by its value
+# (in_planning, active or completed). The link's title is translated (into the
+# API user's language, else the request's Accept-Language, else the instance's
+# default language), so the status is read from the href.
+_STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
 
-    The API exposes status via ``_links.status`` (title), not a top-level field.
+
+def _sprint_status(sprint: dict[str, Any]) -> str:
+    """Read a sprint's status from the URN of ``_links.status``.
+
+    Returns the value after the URN prefix, as sent, so a value OpenProject
+    adds later is shown rather than hidden. Returns "unknown" when the link,
+    its href or the value is missing, or the href isn't the status URN.
     """
-    status = sprint.get("status")
-    if not status:
-        status = sprint.get("_links", {}).get("status", {}).get("title", "")
-    return _norm_status(status) or "unknown"
+    href = ((sprint.get("_links") or {}).get("status") or {}).get("href")
+    if isinstance(href, str) and href.startswith(_STATUS_URN):
+        return href.removeprefix(_STATUS_URN) or "unknown"
+    return "unknown"
 
 
 def _format_sprint(sprint: dict[str, Any]) -> str:
@@ -67,7 +77,9 @@ def _format_sprint(sprint: dict[str, Any]) -> str:
     icon = _STATUS_ICONS.get(status, "❓")
     start = sprint.get("startDate", "—")
     finish = sprint.get("finishDate", "—")
-    project = sprint.get("_links", {}).get("definingWorkspace", {}).get("title", "")
+    project = ((sprint.get("_links") or {}).get("definingWorkspace") or {}).get(
+        "title", ""
+    )
 
     text = f"{icon} **{name}** (ID: {sid})\n"
     text += f"  Status: {status}\n"
@@ -111,7 +123,7 @@ async def _all_sprints(client: Any, project_id: int | None) -> dict[str, Any]:
     }
 
 
-@AREA.tool(annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, requires="sprints")
 async def list_sprints(
     project_id: Annotated[
         int | None,
@@ -142,6 +154,7 @@ async def list_sprints(
     page_size: Annotated[
         int, Field(ge=1, le=100, description="Maximum sprints to return (1-100).")
     ] = 25,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """List sprints, optionally of one project and with one status.
 
@@ -162,72 +175,63 @@ async def list_sprints(
         Active sprints in project #5: {"project_id": 5, "status": "active"}
         All sprints: {}
     """
-    try:
-        if status is not None and _norm_status(status) not in _VALID_STATUS:
-            allowed = ", ".join(sorted(_VALID_STATUS))
-            raise invalid_input(f"Invalid status '{status}'. Must be one of: {allowed}")
-        if offset < 0:
-            raise invalid_input("offset must be >= 0")
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
+    if status is not None and _norm_status(status) not in _VALID_STATUS:
+        allowed = ", ".join(sorted(_VALID_STATUS))
+        raise invalid_input(f"Invalid status '{status}'. Must be one of: {allowed}")
+    if offset < 0:
+        raise invalid_input("offset must be >= 0")
+    if page_size < 1 or page_size > 100:
+        raise invalid_input("page_size must be between 1 and 100")
 
-        client = get_client()
-        await compat.require(client, "sprints")
-        warning = ""
-        if status is None:
-            result = await fetch_window(
-                lambda page, size: client.get_sprints(
-                    project_id=project_id, offset=page, page_size=size
-                ),
-                offset,
-                page_size,
-            )
-            sprints = result.get("_embedded", {}).get("elements", [])
-            total = result.get("total", len(sprints))
-        else:
-            # No server-side status filter for sprints (see _ALL_SPRINTS_CAP):
-            # read them all, filter, then cut the requested window. Filtering
-            # one fetched page missed the matches on the other pages.
-            everything = await _all_sprints(client, project_id)
-            wanted = _norm_status(status)
-            matching = [
-                s
-                for s in everything["_embedded"]["elements"]
-                if _sprint_status(s) == wanted
-            ]
-            sprints = matching[offset : offset + page_size]
-            total = len(matching)
-            warning = truncation_warning(
-                everything, "sprints", "Sprints past the limit were not searched."
-            )
-
-        footer = pagination_footer(offset, len(sprints), total)
-        if not sprints:
-            scope = f"project #{project_id}" if project_id else "all projects"
-            note = f" with status '{status}'" if status else ""
-            return f"{warning}No sprints found for {scope}{note}.{footer}"
-
-        scope_label = f"Project #{project_id}" if project_id else "All Projects"
-        status_label = f" ({status})" if status else ""
-        text = (
-            f"{warning}🏃 **Sprints — {scope_label}{status_label}** "
-            f"({len(sprints)} shown)\n\n"
+    warning = ""
+    if status is None:
+        result = await fetch_window(
+            lambda page, size: client.get_sprints(
+                project_id=project_id, offset=page, page_size=size
+            ),
+            offset,
+            page_size,
         )
-        for sprint in sprints:
-            text += _format_sprint(sprint) + "\n"
-        return text + footer
+        sprints = result.get("_embedded", {}).get("elements", [])
+        total = result.get("total", len(sprints))
+    else:
+        # No server-side status filter for sprints (see _ALL_SPRINTS_CAP):
+        # read them all, filter, then cut the requested window. Filtering
+        # one fetched page missed the matches on the other pages.
+        everything = await _all_sprints(client, project_id)
+        wanted = _norm_status(status)
+        matching = [
+            s
+            for s in everything["_embedded"]["elements"]
+            if _sprint_status(s) == wanted
+        ]
+        sprints = matching[offset : offset + page_size]
+        total = len(matching)
+        warning = truncation_warning(
+            everything, "sprints", "Sprints past the limit were not searched."
+        )
 
-    except compat.FeatureUnavailable as e:
-        raise tool_error(e, str(e)) from e
-    except Exception as e:
-        if explained := await compat.explain_unavailable(get_client(), "sprints", e):
-            raise failure(UNAVAILABLE, explained) from e
-        raise tool_error(e, f"Failed to list sprints: {str(e)}") from e
+    footer = pagination_footer(offset, len(sprints), total)
+    if not sprints:
+        scope = f"project #{project_id}" if project_id else "all projects"
+        note = f" with status '{status}'" if status else ""
+        return f"{warning}No sprints found for {scope}{note}.{footer}"
+
+    scope_label = f"Project #{project_id}" if project_id else "All Projects"
+    status_label = f" ({status})" if status else ""
+    text = (
+        f"{warning}🏃 **Sprints — {scope_label}{status_label}** "
+        f"({len(sprints)} shown)\n\n"
+    )
+    for sprint in sprints:
+        text += _format_sprint(sprint) + "\n"
+    return text + footer
 
 
-@AREA.tool(annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, requires="sprints", failing="get sprint #{sprint_id}")
 async def get_sprint(
     sprint_id: Annotated[int, Field(gt=0, description="Sprint ID (see list_sprints).")],
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """Get details of a single sprint by ID.
 
@@ -237,26 +241,16 @@ async def get_sprint(
     Returns:
         Full sprint details including status, dates, and project.
     """
-    try:
-        client = get_client()
-        await compat.require(client, "sprints")
-        sprint = await client.get_sprint(sprint_id)
+    sprint = await client.get_sprint(sprint_id)
 
-        text = "🏃 **Sprint Details**\n\n"
-        text += _format_sprint(sprint)
-        text += f"\n**Created**: {sprint.get('createdAt', 'N/A')}\n"
-        text += f"**Updated**: {sprint.get('updatedAt', 'N/A')}\n"
-        return text
-
-    except compat.FeatureUnavailable as e:
-        raise tool_error(e, str(e)) from e
-    except Exception as e:
-        if explained := await compat.explain_unavailable(get_client(), "sprints", e):
-            raise failure(UNAVAILABLE, explained) from e
-        raise tool_error(e, f"Failed to get sprint #{sprint_id}: {str(e)}") from e
+    text = "🏃 **Sprint Details**\n\n"
+    text += _format_sprint(sprint)
+    text += f"\n**Created**: {sprint.get('createdAt', 'N/A')}\n"
+    text += f"**Updated**: {sprint.get('updatedAt', 'N/A')}\n"
+    return text
 
 
-@AREA.tool(annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, requires="sprints")
 async def list_sprint_work_packages(
     sprint_id: Annotated[int, Field(gt=0, description="Sprint ID (see list_sprints).")],
     project_id: Annotated[
@@ -283,6 +277,7 @@ async def list_sprint_work_packages(
             "first page is returned; the result says when there are more.",
         ),
     ] = 50,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """List the work packages assigned to a sprint.
 
@@ -296,43 +291,33 @@ async def list_sprint_work_packages(
     Returns:
         Formatted list of the sprint's work packages.
     """
-    try:
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
+    if page_size < 1 or page_size > 100:
+        raise invalid_input("page_size must be between 1 and 100")
 
-        client = get_client()
-        await compat.require(client, "sprints")
-        filters = sprint_queries.sprint_work_package_filters(sprint_id, active_only)
+    filters = sprint_queries.sprint_work_package_filters(sprint_id, active_only)
 
-        result = await client.get_work_packages(
-            project_id=project_id,
-            filters=encode(filters),
-            page_size=page_size,
-            scope=await compat.project_scope(client),
-        )
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", len(work_packages))
+    result = await client.get_work_packages(
+        project_id=project_id,
+        filters=encode(filters),
+        page_size=page_size,
+        scope=await compat.project_scope(client),
+    )
+    work_packages = result.get("_embedded", {}).get("elements", [])
+    total = result.get("total", len(work_packages))
 
-        if not work_packages:
-            return f"No work packages found in sprint #{sprint_id}."
+    if not work_packages:
+        return f"No work packages found in sprint #{sprint_id}."
 
-        text = format_work_package_list(
-            work_packages,
-            heading=f"📋 **Sprint #{sprint_id} Work Packages**: {total} work package(s)",
-        )
-        if total > page_size:
-            text += f"\n📄 Showing first {page_size} of {total}.\n"
-        return text
-
-    except compat.FeatureUnavailable as e:
-        raise tool_error(e, str(e)) from e
-    except Exception as e:
-        if explained := await compat.explain_unavailable(get_client(), "sprints", e):
-            raise failure(UNAVAILABLE, explained) from e
-        raise tool_error(e, f"Failed to list sprint work packages: {str(e)}") from e
+    text = format_work_package_list(
+        work_packages,
+        heading=f"📋 **Sprint #{sprint_id} Work Packages**: {total} work package(s)",
+    )
+    if total > len(work_packages):
+        text += f"\n📄 Showing first {len(work_packages)} of {total}.\n"
+    return text
 
 
-@AREA.tool(annotations=READ_ONLY)
+@AREA.tool(annotations=READ_ONLY, requires="sprints", failing="list backlog")
 async def list_backlog_work_packages(
     project_id: Annotated[
         int,
@@ -370,6 +355,7 @@ async def list_backlog_work_packages(
             "first page is returned; the result says when there are more.",
         ),
     ] = 50,
+    client: OpenProjectClient = CLIENT,
 ) -> str:
     """List the work packages in a project's product backlog (in no sprint).
 
@@ -383,38 +369,28 @@ async def list_backlog_work_packages(
     Returns:
         Formatted backlog list (work packages with no sprint).
     """
-    try:
-        if page_size < 1 or page_size > 100:
-            raise invalid_input("page_size must be between 1 and 100")
+    if page_size < 1 or page_size > 100:
+        raise invalid_input("page_size must be between 1 and 100")
 
-        client = get_client()
-        await compat.require(client, "sprints")
-        filters = sprint_queries.backlog_filters(active_only, type_ids, priority_ids)
+    filters = sprint_queries.backlog_filters(active_only, type_ids, priority_ids)
 
-        result = await client.get_work_packages(
-            project_id=project_id,
-            filters=encode(filters),
-            page_size=page_size,
-            scope=await compat.project_scope(client),
-        )
-        work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", len(work_packages))
+    result = await client.get_work_packages(
+        project_id=project_id,
+        filters=encode(filters),
+        page_size=page_size,
+        scope=await compat.project_scope(client),
+    )
+    work_packages = result.get("_embedded", {}).get("elements", [])
+    total = result.get("total", len(work_packages))
 
-        if not work_packages:
-            return f"Product backlog for project #{project_id} is empty."
+    if not work_packages:
+        return f"Product backlog for project #{project_id} is empty."
 
-        text = format_work_package_list(
-            work_packages,
-            heading=f"📥 **Product Backlog — Project #{project_id}**: "
-            f"{total} work package(s)",
-        )
-        if total > page_size:
-            text += f"\n📄 Showing first {page_size} of {total}.\n"
-        return text
-
-    except compat.FeatureUnavailable as e:
-        raise tool_error(e, str(e)) from e
-    except Exception as e:
-        if explained := await compat.explain_unavailable(get_client(), "sprints", e):
-            raise failure(UNAVAILABLE, explained) from e
-        raise tool_error(e, f"Failed to list backlog: {str(e)}") from e
+    text = format_work_package_list(
+        work_packages,
+        heading=f"📥 **Product Backlog — Project #{project_id}**: "
+        f"{total} work package(s)",
+    )
+    if total > len(work_packages):
+        text += f"\n📄 Showing first {len(work_packages)} of {total}.\n"
+    return text

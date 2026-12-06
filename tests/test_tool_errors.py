@@ -16,7 +16,6 @@ from openproject_mcp.api.errors import (
 from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.results import Ref
 from openproject_mcp.server import mcp
-from openproject_mcp.tools import work_packages as wp
 
 TOOLS = Path(__file__).resolve().parent.parent / "openproject_mcp" / "tools"
 
@@ -73,17 +72,14 @@ def test_without_a_message_the_exception_text_is_used():
     assert str(te.tool_error(RuntimeError())) == "Internal error: RuntimeError"
 
 
-async def test_clients_receive_an_error_result_with_the_category(
-    mcp_session, monkeypatch
-):
+async def test_clients_receive_an_error_result_with_the_category(mcp_session):
     """Over MCP, a failing tool is an error result (isError), not text."""
 
     class _Failing:
         async def get_work_package(self, work_package_id):
             raise OpenProjectAPIError(404, "The work package does not exist.")
 
-    monkeypatch.setattr(wp, "get_client", lambda: _Failing())
-    async with mcp_session() as client:
+    async with mcp_session(_Failing()) as client:
         result = await client.call_tool(
             "get_work_package", {"work_package_id": 7}, raise_on_error=False
         )
@@ -112,11 +108,15 @@ def test_no_tool_returns_failure_text():
     [
         (
             {"work_package_id": 0},
-            "Invalid input: work_package_id: Input should be greater than 0",
+            "Invalid input: work_package_id: pass a work package ID: a number "
+            "such as 42, or a project-based ID such as 'PROJ-42' (OpenProject "
+            "17.4+) (got 0)",
         ),
         (
             {"work_package_id": "x"},
-            "Invalid input: work_package_id: Input should be a valid integer",
+            "Invalid input: work_package_id: pass a work package ID: a number "
+            "such as 42, or a project-based ID such as 'PROJ-42' (OpenProject "
+            "17.4+) (got 'x')",
         ),
         ({"work_package_id": 7, "bogus": 1}, "Invalid input: bogus: unknown parameter"),
         ({}, "Invalid input: work_package_id: Missing required argument"),
@@ -158,6 +158,49 @@ def test_an_op_error_carries_its_category_and_log_level(category, level):
     assert str(error) == f"{category}: Failed to do it: details"
     assert error.category == category
     assert logging.getLevelName(error.log_level) == level
+
+
+def test_after_a_write_the_error_says_it_happened():
+    """A write OpenProject applied, whose answer op-mcp couldn't read: still
+    "Internal error" (#275), but the message tells the caller to check
+    before retrying (#277, Q6)."""
+    import logging
+
+    error = te.after_write(
+        _pydantic_error(), "created news entry #12", "Check it with get_news"
+    )
+    assert isinstance(error, te.OpError)
+    assert error.category == te.INTERNAL_ERROR
+    assert logging.getLevelName(error.log_level) == "ERROR"
+    assert str(error) == (
+        "Internal error: OpenProject created news entry #12, but op-mcp "
+        "couldn't read its answer (id: Input should be a valid integer, unable "
+        "to parse string as an integer). Check it with get_news before retrying."
+    )
+
+
+@pytest.mark.parametrize(
+    "exc, reason",
+    [
+        (KeyError("title"), "KeyError: 'title'"),
+        (
+            ValueError("Invalid isoformat string: 'soon'"),
+            "ValueError: Invalid isoformat string: 'soon'",
+        ),
+        (RuntimeError(), "RuntimeError"),
+    ],
+)
+def test_after_a_write_the_reason_is_on_one_line(exc, reason):
+    error = te.after_write(exc, "deleted attachment #3", "Check list_attachments")
+    assert str(error) == (
+        "Internal error: OpenProject deleted attachment #3, but op-mcp couldn't "
+        f"read its answer ({reason}). Check list_attachments before retrying."
+    )
+    # Whatever the exception: an op-mcp fault, never the caller's.
+    invalid = te.after_write(
+        InvalidArgument("x"), "updated news entry #1", "Check it with get_news"
+    )
+    assert invalid.category == te.INTERNAL_ERROR
 
 
 def test_to_tool_error_categorises_the_exception_the_tool_raised():
@@ -286,9 +329,7 @@ async def test_descriptions_keep_the_sections_of_the_docstring():
         (RuntimeError("a bug"), "ERROR"),
     ],
 )
-async def test_only_internal_errors_are_logged_as_errors(
-    mcp_session, monkeypatch, error, level
-):
+async def test_only_internal_errors_are_logged_as_errors(mcp_session, error, level):
     """fastmcp 4 logs each failed call; an expected failure such as Not found
     must not read as a server fault in the operator's log (#262)."""
     import logging
@@ -304,9 +345,8 @@ async def test_only_internal_errors_are_logged_as_errors(
     fastmcp_logger.addHandler(handler)
     old_level = fastmcp_logger.level
     fastmcp_logger.setLevel(logging.DEBUG)
-    monkeypatch.setattr(wp, "get_client", lambda: _Failing())
     try:
-        async with mcp_session() as client:
+        async with mcp_session(_Failing()) as client:
             result = await client.call_tool(
                 "get_work_package", {"work_package_id": 1}, raise_on_error=False
             )

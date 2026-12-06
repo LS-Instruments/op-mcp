@@ -6,7 +6,9 @@
 Settings (OPENPROJECT_URL, OPENPROJECT_API_KEY, ...) come from the environment
 and from one ``.env`` file: the one ``--env-file`` names, otherwise the current
 directory's, if any. Only that one file is read. Real environment variables
-win over the file.
+win over the file. The file sets op-mcp's settings only: it is not copied into
+the process environment, so other programs' variables belong in the
+environment (op-mcp names any it finds in the file).
 
 The network transport (http, MCP's streamable HTTP) requires client API keys
 (MCP_API_KEYS) and refuses to start without them unless
@@ -19,7 +21,6 @@ the names clients reach it by. The older SSE transport was removed in 2.0
 """
 
 import argparse
-import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,15 +28,13 @@ from typing import Any, Literal
 
 from starlette.middleware import Middleware
 
-from openproject_mcp.http_guard import (
-    ALLOWED_HOSTS_ENV,
-    ANY_HOST,
-    AllowedHostsError,
-    HostOriginGuard,
-    allowed_hosts,
-    is_loopback,
+from openproject_mcp.http_guard import ANY_HOST, HostOriginGuard, is_loopback
+from openproject_mcp.settings import (
+    ConfigurationError,
+    Settings,
+    load_settings,
+    warn_about_other_variables,
 )
-from openproject_mcp.settings import use_env_file
 from openproject_mcp.version import __version__
 
 Transport = Literal["stdio", "http"]
@@ -69,12 +68,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--host",
         help="--transport http: address to listen on (default: $MCP_HTTP_HOST "
-        "or 127.0.0.1). Any other than loopback needs MCP_ALLOWED_HOSTS.",
+        'or 127.0.0.1; "" listens on every interface, IPv4 and IPv6). Any '
+        "other than loopback needs MCP_ALLOWED_HOSTS.",
     )
     parser.add_argument(
         "--port",
         type=int,
-        help="--transport http: port to listen on (default: $MCP_HTTP_PORT or 8000).",
+        help="--transport http: port to listen on (default: $MCP_HTTP_PORT or "
+        "8000; 0 picks a free port).",
     )
     parser.add_argument(
         "--env-file",
@@ -97,18 +98,11 @@ def _chosen_env_file(path: Path | None) -> Path | None:
     return default if default.is_file() else None
 
 
-def _network_options(host: str | None, port: int | None) -> dict[str, Any]:
-    """host/port for mcp.run over http, with the documented defaults."""
-    return {
-        "host": host or os.getenv("MCP_HTTP_HOST", "127.0.0.1"),
-        "port": port or int(os.getenv("MCP_HTTP_PORT", "8000")),
-    }
-
-
 def http_app_options(hosts: Sequence[str] = ()) -> dict[str, Any]:
     """How op-mcp serves its HTTP app: the arguments it passes to mcp.run(),
     which hands them to mcp.http_app(). Tests build the app with them, so it
-    is configured as the one served. ``hosts``: MCP_ALLOWED_HOSTS, parsed.
+    is configured as the one served. ``hosts``: MCP_ALLOWED_HOSTS, as the
+    settings parsed it (ServerSettings.mcp_allowed_hosts).
 
     Stateless (ADR 0001, decision 2; #280): op-mcp keeps nothing between
     requests that needs a session, so the server assigns no Mcp-Session-Id,
@@ -130,23 +124,21 @@ def http_app_options(hosts: Sequence[str] = ()) -> dict[str, Any]:
     }
 
 
-def _hosts_for(bind: str) -> tuple[str, ...]:
-    """MCP_ALLOWED_HOSTS for a server listening on ``bind``.
+def _allowed_hosts(settings: Settings) -> tuple[str, ...]:
+    """MCP_ALLOWED_HOSTS (checked with every other setting at start-up) for
+    a server listening on MCP_HTTP_HOST.
 
     Raises:
-        SystemExit: when the setting is malformed, or empty while ``bind``
-            isn't loopback (#280, decision A1): the names clients use must be
+        SystemExit: when the setting is empty while the server doesn't listen
+            on loopback (#280, decision A1): the names clients use must be
             listed before anyone outside this machine can reach the server.
     """
-    try:
-        hosts = allowed_hosts()
-    except AllowedHostsError as exc:
-        raise SystemExit(f"Refusing to start: {exc}.") from None
+    bind, hosts = settings.mcp_http_host, settings.mcp_allowed_hosts
     if not hosts and not is_loopback(bind):
         raise SystemExit(
             f"Refusing to start: listening on {bind or 'every interface'} needs "
-            f"{ALLOWED_HOSTS_ENV}, the host names clients use to reach this server "
-            f"(e.g. {ALLOWED_HOSTS_ENV}=mcp.example.com); requests for other "
+            "MCP_ALLOWED_HOSTS, the host names clients use to reach this server "
+            "(e.g. MCP_ALLOWED_HOSTS=mcp.example.com); requests for other "
             "names get 421."
         )
     return hosts
@@ -165,26 +157,15 @@ def _describe(hosts: Sequence[str]) -> str:
     return f"any (Host not checked; Origin checked: browser requests only to {named})"
 
 
-def serve(
-    transport: Transport, *, host: str | None = None, port: int | None = None
-) -> int:
-    """Run the server; settings must already be in place (see use_env_file)."""
-    from openproject_mcp.settings import ConfigurationError, get_settings
-
-    # Check the settings before serving: one readable line instead of a
-    # traceback from inside the server, and before a network port is bound.
-    try:
-        get_settings()
-    except ConfigurationError as exc:
-        raise SystemExit(f"op-mcp: {exc}") from None
-
-    # Imported after the environment is set: the server reads LOG_LEVEL at import.
+def serve(transport: Transport, settings: Settings) -> int:
+    """Run the server with the settings read at start-up (see main), --host
+    and --port included."""
     from openproject_mcp import server
     from openproject_mcp.auth import require_network_auth
 
-    # A server of its own, built now: its client-key check comes from the
-    # environment as it is now (.env loaded), its client from these settings.
-    mcp = server.create_server(get_settings())
+    # A server of its own, from these settings: its client-key check, its
+    # files directory and its client.
+    mcp = server.create_server(settings)
 
     if transport == "stdio":
         mcp.run(transport="stdio")
@@ -192,24 +173,43 @@ def serve(
 
     # Exits with a clear message if no keys are configured (unless explicitly
     # allowed): the server would reject every request.
-    authentication = require_network_auth()
-    options = _network_options(host, port)
-    hosts = _hosts_for(options["host"])
+    authentication = require_network_auth(settings)
+    host, port = settings.mcp_http_host, settings.mcp_http_port
+    hosts = _allowed_hosts(settings)
     print(
         f"🚀 OpenProject MCP server {__version__} ({transport}, stateless) on "
-        f"{options['host']}:{options['port']}; "
+        f"{host}:{port}; "
         f"authentication: {authentication or 'DISABLED (MCP_ALLOW_UNAUTHENTICATED=1)'}; "
         f"allowed hosts: {_describe(hosts)}",
         file=sys.stderr,
     )
-    mcp.run(transport=transport, **options, **http_app_options(hosts))
+    mcp.run(transport=transport, host=host, port=port, **http_app_options(hosts))
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    use_env_file(_chosen_env_file(args.env_file))
-    return serve(args.transport, host=args.host, port=args.port)
+    env_file = _chosen_env_file(args.env_file)
+    # Every setting, read once and checked before serving, whatever the
+    # transport: one readable line instead of a traceback from inside the
+    # server, and before a network port is bound. --host and --port win over
+    # MCP_HTTP_HOST and MCP_HTTP_PORT, and are checked like them.
+    try:
+        settings = load_settings(
+            Settings,
+            env_file=env_file,
+            labels={"mcp_http_host": "--host", "mcp_http_port": "--port"},
+            mcp_http_host=args.host,
+            mcp_http_port=args.port,
+        )
+    except ConfigurationError as exc:
+        raise SystemExit(f"op-mcp: {exc}") from None
+    from openproject_mcp.server import configure_logging
+
+    configure_logging(settings.log_level)
+    # The file sets op-mcp's settings only: name what else it holds.
+    warn_about_other_variables(env_file)
+    return serve(args.transport, settings)
 
 
 if __name__ == "__main__":

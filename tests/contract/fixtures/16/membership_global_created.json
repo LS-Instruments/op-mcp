@@ -1,0 +1,87 @@
+{
+ "body": {
+  "_embedded": {
+   "principal": {
+    "_links": {
+     "lock": {
+      "href": "/api/v3/users/6/lock",
+      "method": "post",
+      "title": "Set lock on contract-7b8c1811"
+     },
+     "memberships": {
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%226%22%5D%7D%7D%5D",
+      "title": "Memberships"
+     },
+     "self": {
+      "href": "/api/v3/users/6",
+      "title": "Contract Fixture"
+     },
+     "showUser": {
+      "href": "/users/6",
+      "type": "text/html"
+     },
+     "updateImmediately": {
+      "href": "/api/v3/users/6",
+      "method": "patch",
+      "title": "Update contract-7b8c1811"
+     }
+    },
+    "_type": "User",
+    "admin": false,
+    "avatar": "http://gravatar.com/avatar/25e079333d5fb14f6f1f348307fb9220?default=404&secure=false",
+    "createdAt": "2026-12-06T09:41:49.890Z",
+    "email": "contract-7b8c1811@example.test",
+    "firstName": "Contract",
+    "id": 6,
+    "identityUrl": null,
+    "language": "en",
+    "lastName": "Fixture",
+    "login": "contract-7b8c1811",
+    "name": "Contract Fixture",
+    "status": "active",
+    "updatedAt": "2026-12-06T09:41:49.890Z"
+   },
+   "roles": [
+    {
+     "_links": {
+      "self": {
+       "href": "/api/v3/roles/11",
+       "title": "Staff and projects manager"
+      }
+     },
+     "_type": "Role",
+     "id": 11,
+     "name": "Staff and projects manager"
+    }
+   ]
+  },
+  "_links": {
+   "principal": {
+    "href": "/api/v3/users/6",
+    "title": "Contract Fixture"
+   },
+   "project": {
+    "href": null
+   },
+   "roles": [
+    {
+     "href": "/api/v3/roles/11",
+     "title": "Staff and projects manager"
+    }
+   ],
+   "schema": {
+    "href": "/api/v3/memberships/schema"
+   },
+   "self": {
+    "href": "/api/v3/memberships/6",
+    "title": "Contract Fixture"
+   }
+  },
+  "_type": "Membership",
+  "createdAt": "2026-12-06T09:41:50.634Z",
+  "id": 6,
+  "updatedAt": "2026-12-06T09:41:50.637Z"
+ },
+ "coreVersion": "16.6.10",
+ "status": 201
+}

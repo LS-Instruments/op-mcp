@@ -33,8 +33,9 @@ modern, fully typed and well-tested Python service that:
 The code is layered. A tool call passes through these layers in order, from
 the network to the answer the caller reads:
 
-1. **Transport:** one pooled HTTP session, with authentication, retries, and
-   HTTP errors mapped to typed exceptions in one place.
+1. **Transport:** one pooled HTTP session per OpenProject credentials, from
+   a client factory, with authentication, retries, and HTTP errors mapped to
+   typed exceptions in one place.
 2. **Typed API gateways:** one per OpenProject area, returning typed
    responses (OpenProject's HAL shapes).
 3. **Services:** the domain logic (filters, payloads, links) as pure
@@ -51,8 +52,14 @@ The **result models** are the output contract
 op-mcp's own names, never OpenProject's HAL. A tool sends its result model
 twice: as JSON in `structuredContent`, described by the output schema
 inferred from the model, and as the Markdown that presentation renders from
-it. The text holds no fact the model lacks, because some clients give the
-model only the JSON.
+it. The text holds no fact the JSON lacks, except as
+[ADR 0004](docs/adr/0004-render-only-hidden-fields.md) allows, because some
+clients give the model only the JSON. ADR 0004's hidden fields
+(`Field(exclude=True)`), which the schema and `structuredContent` leave out
+and only presentation reads, hold only presentation flags, and values
+OpenProject sent or the call gave in the form the text prints them, when the
+JSON or the call's own arguments carry the same fact, save the one exception
+ADR 0004 names (a program's or portfolio's kind, which `get_project` gives).
 
 Who calls whom:
 
@@ -63,12 +70,12 @@ Who calls whom:
 - Transport knows nothing of the gateways, and the gateways, services,
   mappers and presentation know nothing of the tools.
 - The result models import nothing else from op-mcp, so a diff in them is a
-  change to the contract. A published schema can also change when a tool
-  returns another model, or when a fastmcp or pydantic upgrade generates it
-  differently; the `tools/list` snapshot (`tests/snapshots/tools_list.json`)
-  shows every such change. The mappers import only the result models, the
-  typed responses and the compat module; presentation imports only the result
-  models (`tests/test_layers.py`).
+  change to the contract, unless it touches only hidden fields. A published
+  schema can also change when a tool returns another model, or when a fastmcp
+  or pydantic upgrade generates it differently; the `tools/list` snapshot
+  (`tests/snapshots/tools_list.json`) shows every such change. The mappers
+  import only the result models, the typed responses and the compat module;
+  presentation imports only the result models (`tests/test_layers.py`).
 
 Until every area has moved to result models (#277), some tools still build
 their Markdown themselves and return it as text, with no output schema.
@@ -80,7 +87,9 @@ module. Which file holds which layer is in CONTRIBUTING.md,
 The server is **safe by construction**:
 
 - settings are typed and validated at start-up, and the API key is a secret
-  that never appears in logs or error messages;
+  that never appears in logs or error messages. Every setting is a field of
+  the one settings model (`settings.py`), read once at start-up and passed
+  down; nothing else reads the environment;
 - the network transport (HTTP) refuses to start without authentication
   unless it is switched off explicitly;
 - errors are typed: a tool that fails raises an MCP error whose message starts
@@ -173,7 +182,8 @@ A change is done when it keeps all of this true:
 - **Code:**
   - `ruff` and `mypy --strict` are clean, and there is no bare `except`;
   - one pooled transport with a gateway per OpenProject area, typed settings
-    and secrets, and a client that is injected, not an import-time global;
+    and secrets, and a client that is injected from a factory keyed by
+    credentials, not an import-time global;
   - a typed error taxonomy, including "feature not available on this
     version";
   - one input convention for tools: flat, annotated parameters;

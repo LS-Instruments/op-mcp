@@ -11,11 +11,14 @@ imports, so importing it registers every renderer before any tool is
 registered: the helper refuses a tool whose result model has none.
 """
 
+# An area's module registers its renderers when imported.
+from openproject_mcp.presentation import news as news
 from openproject_mcp.presentation.base import has_renderer, render
 from openproject_mcp.presentation.common import (
     display_value,
     notices_block,
     pagination_footer,
+    sent_time,
     truncation_warning,
     yes_no,
 )
@@ -26,6 +29,7 @@ __all__ = [
     "notices_block",
     "pagination_footer",
     "render",
+    "sent_time",
     "truncation_warning",
     "yes_no",
 ]

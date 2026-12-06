@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<!--
+  The landing page, https://ls-instruments.github.io/op-mcp/ (#346), built by
+  scripts/build_site.py, which fills in the facts that change per release.
+  The deployed page takes them from the latest release: write only what that
+  release does.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>op-mcp: OpenProject MCP server for Claude and AI agents</title>
+  <meta name="description" content="{{description}}">
+  <link rel="canonical" href="{{site_url}}">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="sitemap" type="application/xml" href="sitemap.xml">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="op-mcp">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:url" content="{{site_url}}">
+  <meta property="og:title" content="op-mcp: OpenProject MCP server for Claude and AI agents">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:image" content="{{site_url}}og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="op-mcp: an OpenProject MCP server, a project-management skill and a Claude Code plugin">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="op-mcp: OpenProject MCP server for Claude and AI agents">
+  <meta name="twitter:description" content="{{description}}">
+  <meta name="twitter:image" content="{{site_url}}og-image.png">
+  <meta name="twitter:image:alt" content="op-mcp: an OpenProject MCP server, a project-management skill and a Claude Code plugin">
+
+  <script type="application/ld+json">
+{{json_ld}}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the content</a>
+
+  <header class="site-header">
+    <nav class="wrap nav" aria-label="Main">
+      <a class="brand" href="#top" aria-label="op-mcp, top of the page">
+        <img src="favicon.svg" alt="" width="28" height="28">
+        <span>op-mcp</span>
+      </a>
+      <ul>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#skill">Skill</a></li>
+        <li><a href="#comparison">Comparison</a></li>
+        <li><a href="#quick-start">Quick start</a></li>
+        <li><a href="{{repo_url}}">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="wrap">
+        <p class="eyebrow">OpenProject MCP server · project-management skill · Claude Code plugin</p>
+        <h1 id="hero-title">Agentic project management on OpenProject</h1>
+        <p class="lead">
+          op-mcp connects Claude and other AI agents to your OpenProject
+          instance through the Model Context Protocol (MCP). It comes with a
+          skill that teaches the agent a careful way of working: propose the
+          change, wait for your go-ahead, then check what OpenProject did.
+        </p>
+        <p class="actions">
+          <a class="button" href="#quick-start">Quick start</a>
+          <a class="button button-quiet" href="{{repo_url}}">Source on GitHub</a>
+        </p>
+        <ul class="facts" aria-label="At a glance">
+          <li><strong>{{tool_count}}</strong> MCP tools</li>
+          <li>OpenProject <strong>{{op_range}}</strong></li>
+          <li>Release <strong>{{version}}</strong></li>
+          <li>Open source, <strong>MIT</strong></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="parts" aria-labelledby="parts-title">
+      <div class="wrap">
+        <h2 id="parts-title">An OpenProject MCP server, a skill and a plugin</h2>
+        <p>
+          op-mcp is one release of three parts that are built and tested
+          together, so an agent gets both the tools and a method for using
+          them.
+        </p>
+        <div class="cards">
+          <article class="card">
+            <h3>The MCP server</h3>
+            <p>
+              {{tool_count}} tools over OpenProject's API v3, for any MCP client.
+              It runs locally over stdio, started by the client, or as an
+              HTTP server for several clients, from PyPI or as a Docker image.
+            </p>
+          </article>
+          <article class="card">
+            <h3>The project-management skill</h3>
+            <p>
+              <code>openproject-project-management</code>, a Claude skill
+              with a working method: change sets before writes, checks after
+              them, and the order of calls that keeps dates right.
+            </p>
+          </article>
+          <article class="card">
+            <h3>The Claude Code plugin</h3>
+            <p>
+              Installs the server and the skill together, at the same
+              version, so the skill always matches the tools it describes.
+              You enter your OpenProject URL and API key once.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">What an agent can do in OpenProject</h2>
+        <p>
+          The tools cover {{area_count_words}} areas of OpenProject. The
+          <a href="{{docs_url}}/docs/tools.md">tool reference</a> lists every
+          tool with its parameters.
+        </p>
+        <ul class="areas">
+          {{areas}}
+        </ul>
+
+        <div class="cards">
+          <article class="card">
+            <h3>Rescheduling reports</h3>
+            <p>
+              When a write moves dates, OpenProject reschedules successors,
+              parents and children on its own. op-mcp's answer lists the work
+              packages it moved, and a delete lists what went with it, so the
+              agent doesn't have to find out later.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Lock versions handled</h3>
+            <p>
+              op-mcp reads the lock version before each update and, on a
+              conflict, reads again and retries once with only the fields
+              being changed. The agent never handles a lock version.
+            </p>
+          </article>
+          <article class="card">
+            <h3>A fixed error contract</h3>
+            <p>
+              A failed call is an MCP error whose message starts with one of
+              {{error_categories}} fixed categories, such as
+              <code>Not found:</code>, <code>Invalid input:</code> or
+              <code>Conflict:</code>, so an agent can tell its own mistake
+              from a missing permission or an unreachable server.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Semantic versioning</h3>
+            <p>
+              Tool names, parameters and how failures are reported follow
+              <a href="{{docs_url}}/docs/versioning.md">semantic versioning</a>:
+              a breaking change comes only with a new major version.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Server instructions</h3>
+            <p>
+              Every MCP client receives short instructions on how OpenProject
+              behaves across tools: how it stores relations, when it
+              reschedules, which dates a new work package inherits and what a
+              delete takes with it.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Version-aware</h3>
+            <p>
+              <code>test_connection</code> reports the OpenProject version,
+              and whether it is supported, to an administrator's API key.
+              With any key, version-gated tools check the instance's API
+              description to see whether it offers them. Sprints need
+              OpenProject 17.3 or later, and older servers get a clear
+              message instead of a raw error.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="skill" aria-labelledby="skill-title">
+      <div class="wrap">
+        <h2 id="skill-title">A working method, not only tools</h2>
+        <p>
+          The project-management skill sits on top of the tools. It sets two
+          hard rules and the routines that follow from them:
+        </p>
+        <ol class="steps">
+          <li>
+            <strong>Propose before writing.</strong> Nothing is created,
+            changed, related, closed or deleted until you have seen the change
+            set and said yes.
+          </li>
+          <li>
+            <strong>Verify after writing.</strong> The agent reads the result
+            back and reports what changed, including what OpenProject changed
+            on its own.
+          </li>
+          <li>
+            <strong>Deletes on their own.</strong> A delete is confirmed in a
+            change set of its own, after the agent has listed everything that
+            goes with it: descendants, relations and logged time.
+          </li>
+          <li>
+            <strong>Dates that hold.</strong> Phases, tasks, relations and
+            pinned dates are created in the order that keeps the plan's dates
+            right.
+          </li>
+          <li>
+            <strong>No duplicates.</strong> Running the same plan again finds
+            what already exists and creates only what is missing.
+          </li>
+        </ol>
+        <p>
+          In Claude Code the plugin brings the skill along. For claude.ai,
+          each release carries the skill as
+          <a href="{{repo_url}}/releases/latest/download/openproject-project-management.zip"><code>openproject-project-management.zip</code></a>
+          to upload; it needs op-mcp's tools in the same chat.
+        </p>
+      </div>
+    </section>
+
+    <section id="workflows" aria-labelledby="workflows-title">
+      <div class="wrap">
+        <h2 id="workflows-title">Who it is for</h2>
+        <p>
+          Teams that run their projects in OpenProject, cloud or self-hosted,
+          and want an AI agent to do the bookkeeping: project managers, team
+          leads and the people who maintain the plan. Typical requests:
+        </p>
+        <div class="cards">
+          <article class="card">
+            <h3>Plan a project from a brief</h3>
+            <p>
+              Turn a brief into phases, tasks, milestones and dependencies,
+              with the fixed dates pinned, and see the whole change set before
+              anything is created.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Status reports and news</h3>
+            <p>
+              Weekly status, stand-ups, sprint reviews and one-page summaries,
+              built from the work packages and logged time, and posted as
+              project news if you ask.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Time tracking</h3>
+            <p>
+              Log, correct and list time entries against work packages, with
+              the activities the project allows.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Backlog and sprints</h3>
+            <p>
+              Read sprints and the backlog (OpenProject 17.3 or later), then
+              re-prioritise, re-assign or move work packages between versions.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Restructure and clean up</h3>
+            <p>
+              Re-parent work, change dependencies and remove what is no longer
+              needed, with every side effect listed before and after.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Run it your way</h3>
+            <p>
+              On your own machine over stdio, or as a shared HTTP server with
+              client keys, from the Docker image for linux/amd64 and
+              linux/arm64.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="comparison" aria-labelledby="comparison-title">
+      <div class="wrap">
+        <h2 id="comparison-title">op-mcp and OpenProject's own MCP server</h2>
+        <p>
+          OpenProject has its own MCP server, built into OpenProject: an
+          Enterprise add-on from 17.2, and part of the Community edition since
+          18.0. It needs nothing installed, offers 25 tools, and lets each
+          person connect as themselves. op-mcp is a companion to it, not a
+          replacement, and the two can be connected side by side.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <caption>Which one to use</caption>
+            <thead>
+              <tr><th scope="col">You need</th><th scope="col">Use</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Many people, each acting as themselves, on OpenProject 18 or later</td><td>OpenProject's server</td></tr>
+              <tr><td>Labels, custom-field discovery or display IDs</td><td>OpenProject's server</td></tr>
+              <tr><td>Nothing extra to install or run</td><td>OpenProject's server</td></tr>
+              <tr><td>Creating, changing or deleting projects; deleting work packages; creating versions; memberships, news, attachments, sprints and backlog</td><td>op-mcp</td></tr>
+              <tr><td>Work-package filters by dates, overdue, priority, parent or % complete, and sorting</td><td>op-mcp</td></tr>
+              <tr><td>A report of what OpenProject rescheduled after a write</td><td>op-mcp</td></tr>
+              <tr><td>A tool interface under semantic versioning</td><td>op-mcp</td></tr>
+              <tr><td>The project-management skill and the Claude Code plugin</td><td>op-mcp</td></tr>
+              <tr><td>OpenProject {{before_native}}, where the Community edition has no MCP server</td><td>op-mcp</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          op-mcp acts as one OpenProject user, the owner of its API key. The
+          facts about OpenProject's server were checked against OpenProject
+          18.0.1 in December 2026;
+          <a href="{{repo_url}}/blob/main/docs/native-mcp.md">the full comparison</a>
+          goes tool by tool, with sources.
+        </p>
+      </div>
+    </section>
+
+    <section id="quick-start" aria-labelledby="quick-start-title">
+      <div class="wrap">
+        <h2 id="quick-start-title">Quick start</h2>
+        <p>
+          You need an OpenProject API key (in OpenProject: My account, then
+          Access tokens) and <a href="https://docs.astral.sh/uv/">uv</a>,
+          which also downloads Python {{python}}, the one version op-mcp
+          supports. Replace <code>https://openproject.example.com</code> with
+          your instance's address.
+        </p>
+
+        <h3>Claude Code: the plugin (server and skill)</h3>
+        <pre tabindex="0" role="region" aria-label="Commands: the Claude Code plugin"><code>claude plugin marketplace add LS-Instruments/op-mcp@release
+claude plugin install op-mcp@op-mcp --config openproject_url=https://openproject.example.com
+echo '{"openproject_api_key": "&lt;your API key&gt;"}' | claude plugin configure op-mcp@op-mcp --values-stdin</code></pre>
+        <p>The API key is kept in the system's credential store. Restart Claude Code afterwards.</p>
+
+        <h3>Claude Code: the server alone</h3>
+        <pre tabindex="0" role="region" aria-label="Command: the server alone in Claude Code"><code>claude mcp add -s user openproject \
+  -e OPENPROJECT_URL=https://openproject.example.com \
+  -e OPENPROJECT_API_KEY=your-api-key \
+  -- uvx --python {{python}} op-mcp=={{version}}</code></pre>
+
+        <h3>Claude Desktop</h3>
+        <p>
+          In Settings, Developer, Edit Config, add the server to
+          <code>claude_desktop_config.json</code>, with the full path of
+          <code>uvx</code> (<code>which uvx</code> or <code>where uvx</code>),
+          then quit and reopen Claude Desktop:
+        </p>
+        <pre tabindex="0" role="region" aria-label="claude_desktop_config.json"><code>{
+  "mcpServers": {
+    "openproject": {
+      "command": "/Users/you/.local/bin/uvx",
+      "args": ["--python", "{{python}}", "op-mcp=={{version}}"],
+      "env": {
+        "OPENPROJECT_URL": "https://openproject.example.com",
+        "OPENPROJECT_API_KEY": "your-api-key"
+      }
+    }
+  }
+}</code></pre>
+
+        <h3>An HTTP server with Docker</h3>
+        <p>
+          The image runs <code>op-mcp --transport http</code> on port 8000 as
+          a non-root user. Over HTTP it refuses to start without client keys:
+        </p>
+        <pre tabindex="0" role="region" aria-label="Commands: the HTTP server with Docker"><code>docker run -d --name op-mcp -p 8000:8000 \
+  -e OPENPROJECT_URL=https://openproject.example.com \
+  -e OPENPROJECT_API_KEY=your-api-key \
+  -e MCP_API_KEYS="key-for-alice:Alice,key-for-bob:Bob" \
+  {{image}}:{{version}}
+
+claude mcp add --transport http openproject http://your-server:8000/mcp \
+  -H "Authorization: Bearer key-for-alice"</code></pre>
+        <p>
+          Put a reverse proxy that terminates HTTPS in front of it when
+          clients reach it over a network.
+        </p>
+
+        <h3>Any other MCP client</h3>
+        <p>
+          Have the client start the server over stdio with this command, and
+          set <code>OPENPROJECT_URL</code> and <code>OPENPROJECT_API_KEY</code>
+          in the environment it gives the server (the server stops at startup
+          without them):
+        </p>
+        <pre tabindex="0" role="region" aria-label="Command: any other MCP client"><code>uvx --python {{python}} op-mcp=={{version}}</code></pre>
+        <p>
+          Or install the <code>op-mcp</code> command, and check it with
+          <code>op-mcp --version</code>:
+        </p>
+        <pre tabindex="0" role="region" aria-label="Command: install op-mcp"><code>uv tool install --python {{python}} op-mcp</code></pre>
+        <p>
+          The <a href="{{docs_url}}/README.md">README</a> covers every
+          setting, the HTTP transport's client keys and troubleshooting.
+        </p>
+      </div>
+    </section>
+
+    <section id="compatibility" aria-labelledby="compatibility-title">
+      <div class="wrap">
+        <h2 id="compatibility-title">Supported versions</h2>
+        <ul class="plain">
+          <li>
+            <strong>OpenProject {{op_majors}}</strong>: the last four major
+            versions; each release is tested against each of them. The
+            <a href="{{docs_url}}/docs/compatibility.md">compatibility table</a>
+            gives each tool's minimum version and the API endpoints it uses.
+          </li>
+          <li>
+            <strong>Python {{python}}</strong>, the one version op-mcp
+            supports. The <code>uvx</code> examples above pin it, and the
+            Docker image brings its own.
+          </li>
+          <li>
+            <strong>Windows, Linux and macOS on Apple Silicon.</strong> A
+            fresh install is tested on each.
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="links" aria-labelledby="links-title">
+      <div class="wrap">
+        <h2 id="links-title">Links</h2>
+        <ul class="link-list">
+          <li><a href="{{repo_url}}">Source code on GitHub</a></li>
+          <li><a href="{{repo_url}}/releases">Releases and release notes</a></li>
+          <li><a href="{{pypi_url}}">op-mcp on PyPI</a></li>
+          <li><a href="{{image_url}}">Container image <code>{{image}}</code></a></li>
+          <li><a href="{{docs_url}}/docs/tools.md">Tool reference</a></li>
+          <li><a href="{{docs_url}}/docs/compatibility.md">Compatibility table</a></li>
+          <li><a href="{{docs_url}}/docs/versioning.md">Versioning policy</a></li>
+          <li><a href="{{docs_url}}/CHANGELOG.md">Changelog</a></li>
+          <li><a href="{{repo_url}}/issues">Issues</a></li>
+          <li><a href="{{docs_url}}/LICENSE">MIT License</a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>
+        op-mcp {{version}} is open source under the MIT License, maintained by
+        LS Instruments AG. It is a fork of
+        <a href="https://github.com/AndyEverything/openproject-mcp-server">AndyEverything/openproject-mcp-server</a>;
+        the repository was called <code>openproject-mcp-server</code> until
+        December 2026. op-mcp is not affiliated with OpenProject GmbH.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

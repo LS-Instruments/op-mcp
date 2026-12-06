@@ -17,6 +17,7 @@ the entry point does at import) run a short Python subprocess.
 """
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -26,10 +27,8 @@ import pytest
 from fastmcp import Client
 
 import openproject_mcp.server as server
-from openproject_mcp import cli, local_files, settings
+from openproject_mcp import cli, deps, settings
 from openproject_mcp.auth import APIKeyVerifier
-from openproject_mcp.settings import load_settings
-from openproject_mcp.tool_errors import ToolError
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -74,7 +73,8 @@ def env(monkeypatch, tmp_path):
             monkeypatch.delenv(name)
     monkeypatch.setenv("OPENPROJECT_URL", "https://op.example")
     monkeypatch.setenv("OPENPROJECT_API_KEY", "op-key")
-    monkeypatch.setattr(settings, "_env_file", settings.DEFAULT_ENV_FILE)
+    # raising=False: the module global may go (#279 PR 1), the fixture stays.
+    monkeypatch.setattr(settings, "_env_file", settings.DEFAULT_ENV_FILE, raising=False)
     monkeypatch.chdir(tmp_path)
     settings.get_settings.cache_clear()
     yield monkeypatch
@@ -103,6 +103,48 @@ def runs(monkeypatch):
 
     monkeypatch.setattr(server, "create_server", create_server)
     return calls
+
+
+@pytest.fixture
+def started(env):
+    """Run the lifespan of a server main() built for real: it creates the
+    OpenProject client and sets the root log level from the settings, as
+    serving does. The process-wide client and the root level are restored."""
+    env.setattr(server, "_client", None)
+    root = logging.getLogger()
+    level = root.level
+    yield
+    root.setLevel(level)
+
+
+async def _served(app) -> dict:
+    """What the client the server's tools get was built with, and the root
+    log level, while the server runs."""
+
+    @app.tool
+    async def settings_probe(client=deps.CLIENT) -> dict:
+        return {
+            "url": client.base_url,
+            "api_key": client.api_key,
+            "proxy": client.proxy,
+            "log_level": logging.getLogger().level,
+        }
+
+    async with Client(app) as session:
+        result = await session.call_tool("settings_probe", {})
+    return result.structured_content
+
+
+async def _upload_error(session, path: str) -> str:
+    """The error upload_attachment gives for a local ``path``: its path check
+    runs before any request to OpenProject."""
+    result = await session.call_tool(
+        "upload_attachment",
+        {"work_package_id": 1, "file_path": path},
+        raise_on_error=False,
+    )
+    assert result.is_error
+    return result.content[0].text
 
 
 def _rejects_everything(app) -> bool:
@@ -218,15 +260,20 @@ def test_today_lower_case_http_address_names_are_ignored(runs, env, tmp_path, so
 
 
 @POSIX_NAMES
-def test_today_lower_case_files_dir_name_is_ignored(env, tmp_path):
-    env.setenv("op_mcp_files_dir", str(tmp_path))
-    assert local_files._files_dir() is None
+async def test_today_lower_case_files_dir_name_is_ignored(runs, env, started, tmp_path):
+    """A missing directory would fail the call if the name were read."""
+    env.setenv("op_mcp_files_dir", str(tmp_path / "files"))
+    assert cli.main([]) == 0
+    async with Client(runs.servers[-1]) as session:
+        error = await _upload_error(session, "x.txt")
+    assert error.startswith("Not found: File not found:")
+    assert "OP_MCP_FILES_DIR" not in error
 
 
 @POSIX_NAMES
 @pytest.mark.parametrize("source", ["environment", "file"])
-def test_today_lower_case_openproject_and_log_level_names_are_read(
-    runs, env, tmp_path, source
+async def test_today_lower_case_openproject_and_log_level_names_are_read(
+    runs, env, started, tmp_path, source
 ):
     """Unlike the names above: Settings matches its four names in any case."""
     env.delenv("OPENPROJECT_URL")
@@ -243,11 +290,12 @@ def test_today_lower_case_openproject_and_log_level_names_are_read(
         },
     )
     assert cli.main([]) == 0
-    current = settings.get_settings()
-    assert current.openproject_url == "https://lower.example"
-    assert current.openproject_api_key.get_secret_value() == "lower-key"
-    assert current.openproject_proxy == "http://proxy.example:3128"
-    assert current.log_level == "WARNING"
+    assert await _served(runs.servers[-1]) == {
+        "url": "https://lower.example",
+        "api_key": "lower-key",
+        "proxy": "http://proxy.example:3128",
+        "log_level": logging.WARNING,
+    }
 
 
 # --- MCP_HTTP_HOST / MCP_HTTP_PORT, --host / --port --------------------------
@@ -394,27 +442,40 @@ def test_today_only_malformed_api_keys_is_reported_as_no_keys(runs, env):
 
 
 @pytest.mark.parametrize("transport", ["stdio", "http"])
-def test_today_a_missing_files_dir_starts_and_fails_per_call(
-    runs, env, tmp_path, transport
+async def test_today_a_missing_files_dir_starts_and_fails_per_call(
+    runs, env, started, tmp_path, transport
 ):
+    """The calls go to the server main() built, in process (no HTTP request)."""
     missing = tmp_path / "files"
     env.setenv("MCP_API_KEYS", "k1:Alice")
     env.setenv("OP_MCP_FILES_DIR", str(missing))
     assert cli.main(["--transport", transport]) == 0
-    with pytest.raises(ToolError, match="OP_MCP_FILES_DIR is set on the server"):
-        local_files._files_dir()
-    missing.mkdir()  # created after the start: used from the next call on
-    assert local_files._files_dir() == missing.resolve()
+    async with Client(runs.servers[-1]) as session:
+        error = await _upload_error(session, "x.txt")
+        assert error.startswith(
+            "Unavailable: OP_MCP_FILES_DIR is set on the server but is not a directory"
+        )
+        missing.mkdir()  # created after the start: used from the next call on
+        error = await _upload_error(session, "x.txt")
+    assert error.startswith("Not found: File not found:")
+    assert str(missing.resolve() / "x.txt") in error
 
 
-def test_today_a_relative_files_dir_is_resolved_at_each_call(env, tmp_path):
+async def test_today_a_relative_files_dir_is_resolved_at_each_call(
+    runs, env, started, tmp_path
+):
+    """Against the working directory of each call, not of the start."""
     (tmp_path / "a" / "files").mkdir(parents=True)
     (tmp_path / "b" / "files").mkdir(parents=True)
     env.setenv("OP_MCP_FILES_DIR", "files")
-    env.chdir(tmp_path / "a")
-    assert local_files._files_dir() == (tmp_path / "a" / "files").resolve()
-    env.chdir(tmp_path / "b")
-    assert local_files._files_dir() == (tmp_path / "b" / "files").resolve()
+    assert cli.main([]) == 0
+    async with Client(runs.servers[-1]) as session:
+        env.chdir(tmp_path / "a")
+        in_a = await _upload_error(session, "x.txt")
+        env.chdir(tmp_path / "b")
+        in_b = await _upload_error(session, "x.txt")
+    assert str((tmp_path / "a" / "files" / "x.txt").resolve()) in in_a
+    assert str((tmp_path / "b" / "files" / "x.txt").resolve()) in in_b
 
 
 # --- OPENPROJECT_PROXY: anything but empty is taken as it is -----------------
@@ -432,17 +493,21 @@ def test_today_a_relative_files_dir_is_resolved_at_each_call(env, tmp_path):
         "  ",
     ],
 )
-def test_today_any_non_empty_proxy_is_accepted_unchanged(runs, env, value):
+async def test_today_any_non_empty_proxy_is_accepted_unchanged(
+    runs, env, started, value
+):
     env.setenv("OPENPROJECT_PROXY", value)
-    assert load_settings(_env_file=None).openproject_proxy == value
     assert cli.main([]) == 0
+    assert (await _served(runs.servers[-1]))["proxy"] == value
 
 
-def test_today_an_empty_proxy_variable_hides_the_files_proxy(runs, env, tmp_path):
+async def test_today_an_empty_proxy_variable_hides_the_files_proxy(
+    runs, env, started, tmp_path
+):
     (tmp_path / ".env").write_text("OPENPROJECT_PROXY=http://file-proxy.example:3128\n")
     env.setenv("OPENPROJECT_PROXY", "")
-    cli.main([])
-    assert settings.get_settings().openproject_proxy is None
+    assert cli.main([]) == 0
+    assert (await _served(runs.servers[-1]))["proxy"] is None
 
 
 # --- The settings file is copied into os.environ, whole ----------------------

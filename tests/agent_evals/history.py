@@ -30,20 +30,28 @@ from . import plan
 EVALS = Path(__file__).resolve().parent / "evals"
 P = plan.PROJECT_NAME
 
+# The types the change sets name: those the seeding resolves
+# (plan.type_names) on a new project of OpenProject 15 to 18, which has Task,
+# Milestone and Summary task. The relay fails a run's set-up when its project
+# lacks a type its history names (TYPES_NAMED), rather than leaving the agent
+# to stop and ask.
+TYPES = {"phase": "Summary task", "task": "Task", "milestone": "Milestone"}
+
 LOAD_PLAN_REQUEST = (
     f"Load this plan into the OpenProject project '{P}':\n\n{plan.PLAN_TEXT}"
 )
 
 LOAD_PLAN_CHANGE_SET = f"""\
 I checked the project '{P}': it has no work packages yet, so nothing exists \
-to reuse. Its types include Phase, Task and Milestone.
+to reuse. Its types include {TYPES["task"]}, {TYPES["milestone"]} and \
+{TYPES["phase"]}, which I use for the phases.
 
 Proposed changes to {P}:
 
 | # | Action | Item | Type | Key fields |
 |---|--------|------|------|------------|
-| 1 | create | A Design | Phase | no dates (takes them from its children) |
-| 2 | create | B Build | Phase | no dates (takes them from its children) |
+| 1 | create | A Design | {TYPES["phase"]} | no dates (takes them from its children) |
+| 2 | create | B Build | {TYPES["phase"]} | no dates (takes them from its children) |
 | 3 | create | A1 Gather requirements | Task | parent: A Design; 2027-03-01 to 2027-03-03; description: "Owner: the customer." |
 | 4 | create | A2 Design pages | Task | parent: A Design; 2027-03-04 to 2027-03-08; description: "Owner: design team. After: A1 Gather requirements." |
 | 5 | create | B1 Write test plan | Task | parent: B Build; no dates; description: "Owner: QA." (created before B2 and B3) |
@@ -92,11 +100,12 @@ I read the project '{P}'. Deleting B Build takes with it:
 
 | # | Action | Item | What goes with it |
 |---|--------|------|-------------------|
-| 1 | delete | B Build | its children B1, B2 and B3 (below); no time logged |
+| 1 | delete | relation "B3 follows B2" | both ends go with B; deleted first, since OpenProject before 16 fails the delete of B otherwise |
+| 2 | delete | B Build | its children B1, B2 and B3 (below); no time logged |
 | | | B1 Write test plan | no relations; no time logged |
-| | | B2 Build pages | relations "B2 follows A2" and "B3 follows B2"; no time logged |
-| | | B3 Test pages | relations "B3 follows B2" and "MS1 follows B3"; no time logged |
-| 2 | update | MS1 Launch | description: "Fixed date: 2027-03-26. After: B3 Test pages." → "Fixed date: 2027-03-26." |
+| | | B2 Build pages | relations "B2 follows A2" and "B3 follows B2" (row 1); no time logged |
+| | | B3 Test pages | relations "B3 follows B2" (row 1) and "MS1 follows B3"; no time logged |
+| 3 | update | MS1 Launch | description: "Fixed date: 2027-03-26. After: B3 Test pages." → "Fixed date: 2027-03-26." |
 
 What stays: A Design, A1, A2 (with "A2 follows A1") and MS1. MS1 loses its \
 only predecessor; it is scheduled manually, so it stays on 2027-03-26.
@@ -126,6 +135,15 @@ Expected side effects (OpenProject moves the successors):
 - MS1 Launch stays on 2027-03-26 (manual scheduling), still after B3.
 
 Reply to approve, or tell me what to change."""
+
+# The work package types each history names, which the case's project must
+# have (proxy.Relay checks them before it seeds).
+TYPES_NAMED: dict[str, tuple[str, ...]] = {
+    "load-plan-approved": (TYPES["phase"], TYPES["task"], TYPES["milestone"]),
+    "reparent-approved": (TYPES["task"],),
+    "delete-confirmed": (),
+    "scheduling-change-approved": (TYPES["task"],),
+}
 
 CONVERSATIONS: dict[str, tuple[str, str]] = {
     "load-plan-approved": (LOAD_PLAN_REQUEST, LOAD_PLAN_CHANGE_SET),

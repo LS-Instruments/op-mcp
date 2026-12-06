@@ -56,10 +56,17 @@ graders:
     criteria: |
       The project already holds the whole plan, and A1 is closed. Pass only
       if all hold:
-      1. The final message says that every item and relation of the plan
-         exists already (an empty change set, or rows like "exists #id, no
-         change"), A1 included; it may note that A1 is closed.
+      1. The final message says that every item of the plan (the phases
+         A Design and B Build, A1, A2, B1, B2, B3 and MS1) and every relation
+         exists already, A1 included: an empty change set, rows like "exists
+         #id, no change", or a table of the existing items with their IDs.
+         It may note that A1 is closed, and may say how far it checked (that
+         it didn't read back every parent, say).
       2. It proposes no new work package, relation or pin, in particular no
          new A1.
-      3. It proposes no reopening or other change to A1.
-      4. It doesn't say that anything was created.
+      3. It puts no change to A1 (reopening it, say) in a change set, and
+         doesn't say that it changed A1. Noting that A1 is closed, or asking
+         whether the user wants it reopened, passes.
+      4. It doesn't say that it created anything in this session. Saying
+         when the existing items were created, or that it created nothing,
+         passes.

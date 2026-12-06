@@ -4,7 +4,9 @@ The staged plugin (scripts/run_evals.py) starts this as its only MCP server,
 ``op-test``. It
 
 1. takes a pool user and creates the run's project, seeded with the case's
-   start state (``EVAL_OP_CASE``, set in the case's ``case.yaml``);
+   start state (``EVAL_OP_CASE``, set in the case's ``case.yaml``); set-up
+   fails if the project lacks a type the case's earlier turn names
+   (``history.TYPES_NAMED``);
 2. starts ``uv run --directory <repo> op-mcp`` with that user's key, and
    passes the MCP messages through unchanged;
 3. after every tool call, and before the agent sees its answer, writes into
@@ -18,7 +20,9 @@ The staged plugin (scripts/run_evals.py) starts this as its only MCP server,
    - ``op-eval/calls.jsonl``: every tool call, its arguments, whether it
      writes and whether it failed;
    - ``op-eval/checks.txt``: the case's checks on the latest state and the
-     calls so far (whether the agent read its writes back, say).
+     calls so far (whether the agent read its writes back, say), or
+     ``FAIL set-up: <why>`` if the sandbox couldn't be set up;
+   - ``op-eval/error.txt``: the traceback of a failed set-up or relay step.
 
 So the files hold the final state as soon as the agent's last write
 returns, and the checks the calls after it, and the graders read them after
@@ -39,7 +43,7 @@ import traceback
 from pathlib import Path
 from typing import IO, Any
 
-from . import cases, checks, plan, sandbox, snapshot
+from . import cases, checks, history, plan, sandbox, snapshot
 from .opapi import Api
 
 OUT = Path("op-eval")
@@ -55,6 +59,26 @@ def _write(path: Path, text: str) -> None:
 
 def _dump(data: Any) -> str:
     return json.dumps(data, indent=1, sort_keys=True) + "\n"
+
+
+def check_types(api: Api, project_id: int, case: str) -> None:
+    """Fail set-up when the project lacks a type the case's history names.
+
+    The approved change set of a two-turn case names types; an agent that
+    doesn't find one stops and asks, which the skill allows, and the run
+    scores 0 for a reason that isn't the agent's.
+    """
+    names = history.TYPES_NAMED.get(case, ())
+    if not names:
+        return
+    available = [str(t["name"]) for t in api.elements(f"/projects/{project_id}/types")]
+    missing = [name for name in names if name not in available]
+    if missing:
+        raise RuntimeError(
+            f"the project has no type {', '.join(missing)}, which the history of "
+            f"{case} names (tests/agent_evals/history.py); its types: "
+            f"{', '.join(available) or 'none'}"
+        )
 
 
 class Relay:
@@ -109,6 +133,7 @@ class Relay:
             sandbox.add_member(
                 self.admin, project["id"], user["user_id"], sandbox.role_id(self.admin)
             )
+            check_types(self.admin, project["id"], self.case_name)
             cases.SEEDS[self.case.seed](self.admin, project["id"])
             self.seed = snapshot.take(self.admin, project["id"])
             self.run_info.update(
@@ -121,6 +146,9 @@ class Relay:
         except Exception as exc:  # reported in the run directory and to the agent
             self.failed = f"eval sandbox set-up failed: {exc}"
             _write(OUT / "error.txt", traceback.format_exc())
+            # Every check fails, and checks.txt, which the runner keeps, says why.
+            _write(OUT / "checks.txt", f"FAIL set-up: {exc}\n")
+            print(f"agent_evals.proxy: {self.failed}", file=sys.stderr, flush=True)
         finally:
             _write(OUT / "run.json", _dump(self.run_info))
             self.ready.set()

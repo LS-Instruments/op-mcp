@@ -479,7 +479,9 @@ async def test_offset_is_translated_to_page_number_and_footer(tool_text):
     fake = _Client([_wp(i, f"Task {i}") for i in range(1, 46)])
     result = await tool_text("list_work_packages", fake, offset=20, page_size=10)
     assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(3, 10)]
-    assert "### 📋 #21: Task 21" in result and "#31:" not in result
+    # The header counts the whole result, not the page of 10 (#233).
+    assert result.startswith("✅ Found 45 work package(s):\n\n### 📋 #21: Task 21")
+    assert "#31:" not in result
     assert "Showing 21-30 of 45 total" in result
     assert "Use `offset=30` to see the next page" in result
 
@@ -492,6 +494,17 @@ async def test_list_output_without_footer_when_everything_fits(tool_text):
 
 async def test_list_empty(client, tool_text):
     assert await tool_text("list_work_packages", client) == "No work packages found."
+
+
+async def test_list_page_past_the_end_keeps_the_total(tool_text):
+    """45 work packages, asked for offset 60: not "none found", but the 45
+    and where the page is (#233)."""
+    fake = _Client([_wp(i, f"Task {i}") for i in range(1, 46)])
+    result = await tool_text("list_work_packages", fake, offset=60)
+    assert result == (
+        "✅ Found 45 work package(s)\n"
+        "\n📄 **Pagination**: offset 60 is past the end (45 total)\n"
+    )
 
 
 UNSET_NOTE = (
@@ -613,6 +626,17 @@ async def test_search_paging(tool_text):
     )
     assert fake.calls[0]["offset"] == 2
     assert "Showing 11-20 of 30 total" in result
+
+
+async def test_search_page_past_the_end_keeps_the_total(tool_text):
+    """30 hits, asked for offset 40: not "no match", but the 30 and where the
+    page is (#233)."""
+    fake = _Client([_wp(i, f"Hit {i}") for i in range(1, 31)])
+    result = await tool_text("search_work_packages", fake, query="Hit", offset=40)
+    assert result == (
+        "🔍 **Search Results for 'Hit'**: Found 30 work package(s)\n"
+        "\n📄 **Pagination**: offset 40 is past the end (30 total)\n"
+    )
 
 
 @pytest.mark.parametrize(
@@ -939,6 +963,25 @@ async def test_no_parent_only_says_when_the_scan_was_cut(tool_text):
         "Only the first 2000 of 2500 matching work packages were checked for a "
         "parent (safety limit), so there are at least 4 top-level ones."
     ) in result
+
+
+async def test_no_parent_only_page_past_the_end_keeps_the_lower_bound(tool_text):
+    """Past the end of a scan cut at the safety limit: the header gives the
+    lower bound, not "none found" (#233)."""
+    rows = [_row(i, None if i % 2 else 7) for i in range(1, 2501)]
+    result = await tool_text(
+        "list_work_packages",
+        _Client(rows),
+        no_parent_only=True,
+        offset=1100,
+        page_size=5,
+    )
+    assert result.startswith(
+        "✅ Found at least 1000 work package(s)\n"
+        "\n📄 **Pagination**: offset 1100 is past the end (at least 1000)\n"
+    )
+    assert "safety limit" in result
+    assert "No work packages found" not in result
 
 
 async def test_no_parent_only_with_no_top_level_rows(tool_text):

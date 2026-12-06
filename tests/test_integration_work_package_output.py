@@ -124,6 +124,8 @@ async def test_no_parent_only_pages_over_top_level_work_packages(
     await new_wp("paged top 1")
     await new_wp("paged top 2")
 
+    # Both calls sort explicitly: without sort_by, a loaded server returned
+    # the rows in another order on the second call (#233).
     everything = _listed_ids(
         await op_tool(
             "list_work_packages",
@@ -131,6 +133,7 @@ async def test_no_parent_only_pages_over_top_level_work_packages(
             active_only=False,
             no_parent_only=True,
             page_size=100,
+            sort_by="created_at",
         )
     )
     assert len(everything) >= 3
@@ -141,6 +144,7 @@ async def test_no_parent_only_pages_over_top_level_work_packages(
         no_parent_only=True,
         offset=1,
         page_size=1,
+        sort_by="created_at",
     )
     assert _listed_ids(second) == everything[1:2]
     assert f"Showing 2-2 of {len(everything)} total" in second, second

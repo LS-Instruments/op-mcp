@@ -302,6 +302,45 @@ registered any other way, and `tests/snapshots/tools_list.json` pins what
 clients see in `tools/list` (`UPDATE_SNAPSHOTS=1` rewrites it when a change
 is meant).
 
+**The text and the JSON carry the same facts**
+([ADR 0006](docs/adr/0006-text-and-structured-content-parity.md)): Claude
+Code gives its model only the JSON, Claude Desktop only the text. Every fact
+the JSON publishes is readable in the text, a reference's ID included, and
+the text holds none the JSON lacks. What may stay in one form is an
+exemption of one of four kinds (ADR 0004's forms; a value a list abridges,
+saying so, and its detail tool gives whole; a notice's code and field; the
+workspace kind), each with its reason. A value the call gave is printed from
+the published field, not echoed. Tool and parameter descriptions, the server
+instructions and the skill point at neither form alone: no JSON field path
+(`page.next_offset`), no "footer" (a tool still returning `str` has only its
+text, so its description may, until its area moves). `tests/test_parity.py`
+checks it:
+
+- every tool with an output schema has a case in `tests/result_cases.py`,
+  the adapter that runs it on the recorded responses (which fixture each
+  client method returns, the call's arguments, one case per value of an
+  argument that changes what the text shows);
+- the check changes each leaf of those responses, then each argument alone,
+  runs the tool again and fails when only one form changes, or when a change
+  valid for the leaf's type makes the tool raise. A pull request's run
+  changes one leaf per path pattern; the nightly *Parity* workflow
+  (`.github/workflows/parity.yml`) changes every leaf
+  (`uv run pytest tests/test_parity.py --parity-leaves every`);
+- it also checks the samples (`tests/result_samples.py`, whose values must be
+  distinctive, IDs such as 7301, to be found by value), that every list
+  renderer prints the notices, the truncation warning and the pagination
+  footer, that "..." follows only a shortened value, and the descriptions;
+- what it finds must be listed in `tests/parity_lists.py`: `EXEMPT` (kind
+  and reason, for review to approve), `GAPS` (what is missing today and what
+  closes it) or, for descriptions, `DESCRIPTIONS_ALLOWED`. A finding that
+  isn't listed fails, and so does an entry nothing finds any more.
+
+An area's migration keeps its Markdown byte-identical and lists its gaps in
+`GAPS`; its parity text pull request closes them, as a `fix`, before the
+next area starts, and moves the area's byte-identity tests off
+`utils/formatting.py` (ADR 0006, Q7 and Q8). `GAPS` is empty before the
+2.0.0 release pull request.
+
 A new setting is a field of the settings model,
 `openproject_mcp/settings.py`, read once at start-up and passed down through
 `create_server(settings)`: nothing else reads the environment
@@ -333,6 +372,7 @@ checks each SKILL.md's frontmatter and the plugin manifests, and CI runs
 | Unit | `tests/test_*.py` | Tools, services and formatting. Call a tool with the `tool_text` fixture and a fake client; a guard in `tests/conftest.py` fails any test that reaches the real client. |
 | HTTP | `tests/test_client_http.py` and others using `aioresponses` | The client: URLs, payloads, retries, error handling. |
 | Contract | `tests/contract/` | Parsing and formatting against responses recorded from real OpenProject 15–18 instances. |
+| Parity | `tests/test_parity.py`, with `tests/parity.py`, `tests/result_cases.py` and `tests/parity_lists.py` | The text and the structured content carry the same facts, on the recorded responses and the samples ([ADR 0006](docs/adr/0006-text-and-structured-content-parity.md); "What a tool returns", above). Every leaf nightly in the *Parity* workflow. |
 | MCP end to end | `tests/test_mcp_e2e.py`, `tests/test_error_matrix.py`, `tests/test_mcp_eras.py` and other tests using the `mcp_session` or `call_tool` fixture | The full path through an in-memory MCP client, in the run's protocol era (`--mcp-era`). |
 | Wire | `tests/test_wire_errors.py`, with `tests/mcp_servers.py` and `tests/fake_openproject.py` | op-mcp as a real process over stdio and over HTTP, in the run's era, with a fake OpenProject: every error category as a client receives it, client keys over HTTP, the OpenProject key the server sends. Everything stays on 127.0.0.1, so these run with the unit tests. |
 | Integration | `tests/test_integration_*.py` (marked `integration`) | Real behaviour against a disposable OpenProject in Docker. |

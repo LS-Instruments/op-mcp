@@ -61,6 +61,19 @@ OpenProject sent or the call gave in the form the text prints them, when the
 JSON or the call's own arguments carry the same fact, save the one exception
 ADR 0004 names (a program's or portfolio's kind, which `get_project` gives).
 
+The two forms carry the **same facts**
+([ADR 0006](docs/adr/0006-text-and-structured-content-parity.md)), because
+each reaches an agent alone: Claude Code gives its model only the JSON,
+Claude Desktop only the text. So the rule also runs the other way: every
+fact the JSON carries is readable in the text, IDs of references included,
+except what an exemption of ADR 0006's four kinds allows (ADR 0004's forms,
+a value a list abridges and says so, a notice's code and field, the
+workspace kind), each with its reason. A value the call gave is printed from
+the published field, not echoed. Descriptions, the server instructions and
+the skill point at neither form alone. The parity check
+(`tests/test_parity.py`) holds both directions on the recorded responses and
+the samples; what it can't see, whether a fact reads right, is for review.
+
 Who calls whom:
 
 - The tool adapters drive the work: they call the gateways, services and

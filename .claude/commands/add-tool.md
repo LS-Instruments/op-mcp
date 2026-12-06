@@ -116,14 +116,38 @@ per pull request.
      with `@render.register`: the Markdown text, a pure function of the
      model. The text holds no fact the published fields lack, except as
      ADR 0004 allows (the hidden fields above); "Unassigned", "not set"
-     and "Unknown" exist only here. Use the shared pieces:
-     `pagination_footer(page, noun)`, `truncation_warning(page, noun, hint)`,
-     `notices_block(notices)`, `yes_no`, `display_value`. Presentation
-     imports only `results`. When an existing tool moves to a model, its
-     Markdown stays byte-identical, so its tests keep passing unchanged.
+     and "Unknown" exist only here. And the other way round (ADR 0006,
+     `docs/adr/0006-text-and-structured-content-parity.md`): every
+     published fact is readable in the text, since Claude Desktop's agent
+     reads only the text. That includes a reference's ID (not only its
+     name), an ID labelled as one (`#7`, `ID: 7`, not `7.`), a timestamp's
+     date in a list and its full precision in a detail, and a value the
+     call gave printed from the published field, not echoed. "..." follows
+     only a value that was shortened. A list renderer prints all three
+     shared pieces: `pagination_footer(page, noun)`,
+     `truncation_warning(page, noun, hint)`, `notices_block(notices)`; also
+     `yes_no`, `display_value`. Presentation imports only `results`. When
+     an existing tool moves to a model, its Markdown stays byte-identical,
+     so its tests keep passing unchanged, and what it lacks goes in `GAPS`
+     (below).
    - **Sample**: add one of each new model to `tests/result_samples.py`
      (`tests/test_result_samples.py` validates it against the tool's listed
-     schema and fails for a model without one).
+     schema and fails for a model without one), with distinctive values
+     (IDs such as 7301, not 1 or 3), and the cases the recordings lack: a
+     list with a notice and items, a value the call gave that differs from
+     the stored one, a flag that hides a field.
+   - **Result case**: add the tool to `tests/result_cases.py`: which
+     recorded fixture each client method it calls returns, and the call's
+     arguments (one case per value of an argument that changes what the
+     text shows). The contract test validates its results on every
+     recorded major, and the parity check (`tests/test_parity.py`, ADR
+     0006) changes each leaf and each argument and fails when only the
+     JSON or only the text changes. List what it finds in
+     `tests/parity_lists.py`: in `EXEMPT` only of the kinds ADR 0006 allows
+     (ADR 0004's forms; a value a list abridges, saying so, that the detail
+     tool gives whole; a notice's code and field; the workspace kind), each
+     with its reason; for a migration, the rest in `GAPS` with what closes
+     it, the area's parity text pull request. A new tool has no gaps.
    - **The tool:** register it with `@AREA.tool(annotations=...)`, with the
      annotation from `openproject_mcp/params.py` for its name prefix
      (`tests/test_tool_contract.py` checks it): `get_*`, `list_*`,
@@ -152,7 +176,11 @@ per pull request.
    - Docstring: MCP clients see the whole docstring as the tool's
      description, so keep all of it client-oriented; `docs/tools.md` shows it
      without the `Args:`/`Returns:`/`Raises:`/`Example(s):`/`Yields:`
-     sections.
+     sections. The description and the parameters' are form-neutral
+     (ADR 0006, Q9): no JSON field path (`page.next_offset`), result field
+     name or "footer", "structuredContent", "JSON"; say "the next page's
+     offset", which both forms give. `tests/test_parity.py` checks it, with
+     its allow-list in `tests/parity_lists.py`.
    - If the tool changes what the server instructions
      (`openproject_mcp/instructions.py`) say, such as list defaults, paging or
      what a delete takes with it, update them in the same change. A renamed

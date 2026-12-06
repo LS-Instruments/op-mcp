@@ -292,3 +292,65 @@ def test_a_newer_release_of_a_tested_major_names_the_newest():
     (found,) = canaries.openproject(releases, TESTED, RUN)
     assert found["title"] == "Canary: OpenProject 17.9.10 is not the newest 17.x"
     assert found["state"] == "newest: 17.10.0"
+
+
+# --- the MCP conformance suite (#276) -------------------------------------------
+
+PIN = "0.2.0-alpha.12"
+
+
+def _registry(**tags: str) -> dict:
+    return {"name": canaries.SUITE_PACKAGE, "dist-tags": tags}
+
+
+def test_the_pin_read_is_the_one_ci_installs():
+    lock = json.loads(
+        (ROOT / ".github" / "conformance" / "package-lock.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    package = f"node_modules/{canaries.SUITE_PACKAGE}"
+    assert canaries.suite_pin() == lock["packages"][package]["version"]
+    with pytest.raises(ValueError, match="not a version"):
+        canaries.suite_pin(json.dumps({"dependencies": {canaries.SUITE_PACKAGE: "^1"}}))
+
+
+def test_versions_are_ordered_as_semver_orders_them():
+    ordered = [
+        "0.1.16",
+        "0.2.0-alpha.2",
+        "0.2.0-alpha.12",
+        "0.2.0-beta",
+        "0.2.0",
+        "0.3.0-alpha.0",
+        "1.0.0",
+    ]
+    assert sorted(ordered, key=canaries._npm_version) == ordered
+
+
+def test_what_dependabot_proposes_is_no_finding():
+    """Final releases and the pin's own prerelease line come as Dependabot
+    pull requests; an older release under another tag isn't newer."""
+    registry = _registry(latest="0.2.0", alpha="0.2.0-alpha.13", old="0.1.16")
+    assert canaries.conformance(registry, PIN, RUN) == []
+    assert canaries.conformance(_registry(alpha=PIN), PIN, RUN) == []
+
+
+def test_a_prerelease_on_a_new_line_is_found():
+    registry = _registry(latest="0.1.16", alpha="0.3.0-alpha.1", next="0.3.0-alpha.0")
+    (found,) = canaries.conformance(registry, PIN, RUN)
+    assert found["title"] == f"Canary: MCP conformance suite past the pin ({PIN})"
+    assert found["state"] == "newest: 0.3.0-alpha.1"
+    assert found["labels"] == ["area:distribution"]
+    assert "`alpha`" in found["body"] and "expected failures" in found["body"]
+    # After a final pin, any newer prerelease is one Dependabot won't propose.
+    (found,) = canaries.conformance(_registry(alpha="0.3.0-alpha.0"), "0.2.0", RUN)
+    assert found["state"] == "newest: 0.3.0-alpha.0"
+
+
+def test_the_conformance_canary_runs_in_the_workflow():
+    jobs = WORKFLOW["jobs"]
+    assert "conformance" in jobs["report"]["needs"]
+    script = "\n".join(s.get("run", "") for s in jobs["conformance"]["steps"])
+    assert "registry.npmjs.org/@modelcontextprotocol%2fconformance" in script
+    assert "scripts/canaries.py conformance" in script

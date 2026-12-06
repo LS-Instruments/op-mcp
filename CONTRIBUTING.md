@@ -414,8 +414,9 @@ checked; this section is how to work with it.
   each.
 - **The conformance suite** is a prerelease (`0.2.0-alpha.N`, the line that
   knows the 2026-07-28 revision). Dependabot proposes the next prereleases of
-  that line and final releases, not a new prerelease line (`0.3.0-alpha.0`):
-  move the pin to one by hand. A pull request that moves the pin,
+  that line and final releases, not a new prerelease line (`0.3.0-alpha.0`);
+  the nightly *Canaries* workflow opens an issue "Canary: MCP conformance
+  suite past the pin (*version*)" for one. A pull request that moves the pin,
   Dependabot's too, regenerates both revisions' expected failures in the same
   pull request (see "Tests", MCP conformance).
 - **Commit types:** a lock refresh, Dependabot's or yours, is `build(deps)`

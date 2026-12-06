@@ -22,6 +22,11 @@ library only.
         prints a finding (one JSON line) for each major newer than the
         integration matrix (.github/workflows/integration.yml), and for each
         major in it with a release newer than the one the matrix runs.
+    python scripts/canaries.py conformance < registry
+        Reads the npm registry's document for the MCP conformance suite
+        (JSON) and prints a finding (one JSON line) when a release newer than
+        the pin in .github/conformance/package.json is one Dependabot doesn't
+        propose: a prerelease on another line than the pin's.
     python scripts/canaries.py report < findings
         Reads findings (JSON, one per line) and, with gh, opens an issue for
         each, or comments on the open one, when what it reports has changed.
@@ -56,6 +61,9 @@ SPEC = "https://github.com/modelcontextprotocol/modelcontextprotocol"
 OPENPROJECT = "https://github.com/opf/openproject"
 INTEGRATION = ROOT / ".github" / "workflows" / "integration.yml"
 RELEASE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+SUITE = ROOT / ".github" / "conformance" / "package.json"
+SUITE_PACKAGE = "@modelcontextprotocol/conformance"
+NPM_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?")
 
 Version = tuple[int, int, int]
 
@@ -257,6 +265,77 @@ def openproject(
     return found
 
 
+# --- the MCP conformance suite (#276) -----------------------------------------
+
+
+def _npm_version(version: str) -> tuple[Version, tuple[tuple[int, int | str], ...]]:
+    """A version as semver orders it: a release after its prereleases, and
+    prerelease identifiers numeric before alphanumeric. ValueError if it isn't
+    one."""
+    match = NPM_VERSION.fullmatch(version)
+    if not match:
+        raise ValueError(f"not a version: {version!r}")
+    major, minor, patch = (int(n) for n in match.groups()[:3])
+    if match[4] is None:
+        return (major, minor, patch), ((2, 0),)  # a release: after any prerelease
+    identifiers = tuple(
+        (0, int(part)) if part.isdigit() else (1, part) for part in match[4].split(".")
+    )
+    return (major, minor, patch), identifiers
+
+
+def suite_pin(package_json: str | None = None) -> str:
+    """The conformance suite's version in .github/conformance/package.json."""
+    text = package_json if package_json is not None else SUITE.read_text("utf-8")
+    pin = str(json.loads(text)["dependencies"][SUITE_PACKAGE])
+    _npm_version(pin)  # an exact version, or ValueError
+    return pin
+
+
+def conformance(registry: dict[str, Any], pin: str, run: str) -> list[Finding]:
+    """A finding for the newest release of the suite, among its npm dist-tags,
+    that is newer than the pin and that Dependabot doesn't propose.
+
+    Dependabot proposes final releases and, for a prerelease pin, the next
+    prereleases of the same version (0.2.0-alpha.13 after 0.2.0-alpha.12);
+    not a prerelease of another one (0.3.0-alpha.0), which is how the suite
+    ships what a new revision of the specification needs.
+    """
+    pinned = _npm_version(pin)
+    tags: dict[str, str] = {}
+    for tag, version in (registry.get("dist-tags") or {}).items():
+        if NPM_VERSION.fullmatch(version) and _npm_version(version) > pinned:
+            tags.setdefault(version, tag)
+    unproposed = [
+        version
+        for version in tags
+        if "-" in version and _npm_version(version)[0] != pinned[0]
+    ]
+    if not unproposed:
+        return []
+    newest = max(unproposed, key=_npm_version)
+    body = (
+        f"{SUITE_PACKAGE} {newest} is out (npm dist-tag `{tags[newest]}`), newer "
+        f"than the {pin} that .github/conformance/package.json pins for CI's "
+        f'"MCP conformance" job. Dependabot doesn\'t propose it: it proposes '
+        f"final releases and the pin's own prerelease line only.\n\n"
+        f"To move the pin: change package.json, refresh the lockfile "
+        f"(`npm install --package-lock-only --ignore-scripts` in "
+        f".github/conformance), run the suite at both revisions and regenerate "
+        f'their expected failures (CONTRIBUTING.md, "Tests"). Read what the '
+        f"release adds first: a new scenario or revision can need a change in "
+        f"op-mcp.\n\nRun: {run}"
+    )
+    return [
+        _finding(
+            f"MCP conformance suite past the pin ({pin})",
+            f"newest: {newest}",
+            body,
+            ["area:distribution"],
+        )
+    ]
+
+
 # --- issues -------------------------------------------------------------------
 
 Gh = Callable[[list[str], str | None], str]
@@ -331,6 +410,9 @@ def main(argv: list[str]) -> int:
             print(json.dumps(finding))
     elif command == "openproject" and not args:
         for finding in openproject(_json_lines(sys.stdin), matrix(), run):
+            print(json.dumps(finding))
+    elif command == "conformance" and not args:
+        for finding in conformance(json.load(sys.stdin), suite_pin(), run):
             print(json.dumps(finding))
     elif command == "report" and not args:
         repo = os.environ["GITHUB_REPOSITORY"]

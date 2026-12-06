@@ -188,22 +188,26 @@ The server is **safe by construction**:
    starts, and it names when it is revisited. 1.0.0 shipped on an unsupported
    framework because no such evaluation was made
    ([ADR 0001](docs/adr/0001-platform-baseline.md)).
-10. **Every six months, review the dependencies: new versions, end of life,
-    known vulnerabilities, and whether to move.** Nothing else catches a
-    dependency line quietly going out of support: op-mcp still required
-    fastmcp 2.x months after fastmcp stopped supporting it, and it was found
-    by chance (#262). The nightly checks only say whether the newest versions
-    still pass the tests; the lock, which CI and the Docker image use, is
-    never refreshed by itself. So each January and July:
-    - every dependency is checked: the Python packages, direct and
-      transitive, the dev tools, Python, the Docker images, GitHub Actions,
-      the pinned CI tools and the OpenProject versions;
-    - for each: is there a newer version? Is ours still supported, and until
-      when? Is there a known vulnerability? Is there an opportunity (features,
-      fixes, simpler code) or a need (end of life, security) to move?
-    - each move worth making becomes an issue, and the lock is refreshed.
+10. **Every six months, a horizon check: what is about to end or change
+    around op-mcp.** Dependabot keeps the dependencies current inside their
+    ranges, the audit blocks known vulnerabilities, and the nightly canaries
+    report a release past a cap, a new MCP specification revision and a new
+    OpenProject release (CONTRIBUTING.md, "Dependency updates and audits").
+    None of them sees a supported line heading for its end of life while it
+    still gets updates, or a decision whose time to be revisited has come:
+    op-mcp still required fastmcp 2.x months after its support ended, and it
+    was found by chance (#262). So each January and July the horizon check
+    looks at:
+    - the end-of-life dates of Python, Debian (the Docker base), Node,
+      fastmcp, mcp and OpenProject;
+    - the capped majors and their review dates;
+    - the MCP specification's revisions and extensions;
+    - op-mcp's positioning next to OpenProject's native MCP server;
+    - the support window;
+    - the architecture decision records whose revisit month has come.
 
-    How: [CONTRIBUTING.md](CONTRIBUTING.md#dependency-review).
+    Each move it finds becomes an issue, and a decision to reopen gets a
+    record (9). How: [CONTRIBUTING.md](CONTRIBUTING.md#horizon-check).
 
 ## Quality bar
 

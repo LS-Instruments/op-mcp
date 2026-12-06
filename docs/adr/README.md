@@ -27,8 +27,8 @@ plan. The plan is the GitHub issues and milestones (CONTRIBUTING.md,
   says which records amend which.
 - **Revisit:** every record names the month it is checked again, and the
   event that would reopen it earlier. An accepted record links its revisit
-  issue; the six-monthly dependency review (#263) goes through those that are
-  due.
+  issue; the six-monthly horizon check (#263, CONTRIBUTING.md, "Horizon
+  check") goes through those that are due.
 - **An issue that needs a record** has the `needs-adr` label until the record
   is accepted.
 

@@ -24,7 +24,7 @@ from openproject_mcp.presentation import render
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.tools import connection, users, work_packages
+from openproject_mcp.tools import connection, time_entries, users, work_packages
 from openproject_mcp.utils.formatting import (
     format_news_detail,
     format_news_list,
@@ -404,6 +404,48 @@ async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
             if role["id"] not in special:
                 note = "not a project role: can't be given in a project"
                 assert f"{line} ({note})\n" in others, text
+
+
+# --- time entries (#354) -----------------------------------------------------------
+
+
+def recorded_time_entries(version):
+    """The time entries of the recorded work package: the collection of the
+    work-package filter this major accepts (compat._time_entry_wp_filters)."""
+    for name in ("time_entries_by_entity", "time_entries_by_work_package"):
+        recorded = load(version, name)
+        if recorded["status"] == 200:
+            return recorded["body"]
+    pytest.fail(f"no time-entry filter recorded with 200 for OpenProject {version}")
+
+
+async def test_list_time_entries_prints_the_linked_names(version, monkeypatch):
+    """A time-entry collection embeds nothing (15-18): the work package, user
+    and activity lines come from each entry's links."""
+    body = recorded_time_entries(version)
+    elements = body["_embedded"]["elements"]
+    assert elements, "the recorded work package has a time entry"
+
+    class _Client:
+        async def get_time_entries(self, filters=None):
+            return normalize_collection(json.loads(json.dumps(body)))
+
+    monkeypatch.setattr(time_entries, "get_client", lambda: _Client())
+    text = await time_entries.list_time_entries()
+    for entry in elements:
+        assert "_embedded" not in entry
+        links = entry["_links"]
+        wp_id = links["workPackage"]["href"].rsplit("/", 1)[-1]
+        user_id = links["user"]["href"].rsplit("/", 1)[-1]
+        activity_id = links["activity"]["href"].rsplit("/", 1)[-1]
+        assert (
+            f"  Date: {entry['spentOn']}\n"
+            f"  Work Package: #{wp_id} {links['workPackage']['title']}\n"
+            f"  User: {links['user']['title']} (ID: {user_id})\n"
+            f"  Activity: {links['activity']['title']} (ID: {activity_id})\n"
+        ) in text, text
+        if "entity" in links:  # 16+: the same work package
+            assert links["entity"]["href"] == links["workPackage"]["href"]
 
 
 # --- results: real responses map into the published output schemas (ADR 0002) ----

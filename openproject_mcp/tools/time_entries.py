@@ -6,6 +6,7 @@ from pydantic import Field
 
 from openproject_mcp import compat
 from openproject_mcp.deps import get_client
+from openproject_mcp.mapping import ref_of_link
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -29,6 +30,36 @@ from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
 
 AREA = Area("time_entries", "Time tracking")
+
+
+def _linked_lines(links: dict[str, Any]) -> str:
+    """A listed entry's Work Package, User and Activity lines, from its links:
+    OpenProject's time-entry lists embed no resources (15-18). The link's
+    title is the name and its href gives the ID. No line for a missing link
+    or a null href (no activity, an entry on no work package)."""
+    work_package = links.get("workPackage")
+    entity = links.get("entity") or {}
+    # 16+ deprecate workPackage for entity, which may be a meeting instead:
+    # the path segment before the ID says which ("/api/v3/work_packages/38").
+    kind = str(entity.get("href") or "").rstrip("/").rsplit("/", 2)[-2:-1]
+    if work_package is None and kind == ["work_packages"]:
+        work_package = entity
+    text = ""
+    for label, link in (
+        ("Work Package", work_package),
+        ("User", links.get("user")),
+        ("Activity", links.get("activity")),
+    ):
+        ref = ref_of_link(link)
+        if ref is None:
+            continue
+        if ref.id is None:  # 17+: a work package the API key can't see
+            text += f"  {label}: one you can't see (undisclosed)\n"
+        elif label == "Work Package":
+            text += f"  {label}: #{ref.id}{f' {ref.name}' if ref.name else ''}\n"
+        else:
+            text += f"  {label}: {ref.name or 'Unknown'} (ID: {ref.id})\n"
+    return text
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -103,13 +134,7 @@ async def list_time_entries(
             text += f"  Hours: {round(hours, 2)}\n"
             text += f"  Date: {entry.get('spentOn', 'N/A')}\n"
 
-            embedded = entry.get("_embedded", {})
-            if "workPackage" in embedded:
-                text += f"  Work Package: {embedded['workPackage'].get('subject', 'Unknown')}\n"
-            if "user" in embedded:
-                text += f"  User: {embedded['user'].get('name', 'Unknown')}\n"
-            if "activity" in embedded:
-                text += f"  Activity: {embedded['activity'].get('name', 'Unknown')}\n"
+            text += _linked_lines(entry.get("_links") or {})
 
             if entry.get("comment", {}).get("raw"):
                 text += f"  Comment: {entry['comment']['raw']}\n"

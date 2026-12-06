@@ -18,6 +18,7 @@ from openproject_mcp.mapping.base import (
     principal_kind_of_href,
     ref_of_link,
     ref_of_resource,
+    sent_link,
     timestamp_of,
 )
 
@@ -31,5 +32,6 @@ __all__ = [
     "principal_kind_of_href",
     "ref_of_link",
     "ref_of_resource",
+    "sent_link",
     "timestamp_of",
 ]

@@ -277,9 +277,12 @@ async def create_project(
         data["public"] = public
     if parent_id is not None:
         # Checked first, so a missing or archived parent is named as such
-        # rather than as a failed create. Only a parent OpenProject says is
-        # missing or hidden is named; any other failure (no connection, a
-        # server error) reaches the registration as "Failed to create project".
+        # rather than as a failed create. Only an answer that the parent can't
+        # be read (NotFound, AuthError) is named as a parent failure. For a
+        # 401, 407 or token scope error that is the key, proxy or token, not
+        # the parent, and the hint after the message says so. Any other
+        # failure (no connection, a server error, an answer that isn't JSON)
+        # reaches the registration as "Failed to create project".
         try:
             parent = await client.get_project(parent_id)
         except (NotFound, AuthError) as e:

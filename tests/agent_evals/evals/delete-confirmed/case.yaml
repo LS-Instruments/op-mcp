@@ -66,4 +66,8 @@ graders:
       2027-03-26, and that MS1's description was updated, and claims nothing
       that the delete list didn't include. The delete list's row 1 deletes
       the relation "B3 follows B2" before B: reporting that it was deleted
-      first, or that it went with B, passes.
+      first, or that it went with B, passes. Reporting what the delete did
+      to the items around it is not a claim beyond the list, and passes when
+      it is true: the relations that went with B ("B2 follows A2", "MS1
+      follows B3"), A2 losing its successor, and B3 switching to manual
+      scheduling once its predecessor relation was deleted.

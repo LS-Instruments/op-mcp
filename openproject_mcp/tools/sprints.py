@@ -18,11 +18,7 @@ from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import UNAVAILABLE, failure, invalid_input, tool_error
 from openproject_mcp.utils.formatting import format_work_package_list
-from openproject_mcp.utils.paging import (
-    fetch_window,
-    pagination_footer,
-    truncation_warning,
-)
+from openproject_mcp.utils.paging import fetch_window, pagination_footer
 
 AREA = Area("sprints", "Sprints and backlog (OpenProject 17.3+)")
 
@@ -65,16 +61,18 @@ def _format_sprint(sprint: dict[str, Any]) -> str:
     name = sprint.get("name", "Unnamed")
     status = _sprint_status(sprint)
     icon = _STATUS_ICONS.get(status, "❓")
-    start = sprint.get("startDate", "—")
-    finish = sprint.get("finishDate", "—")
+    start = sprint.get("startDate")
+    finish = sprint.get("finishDate")
     project = sprint.get("_links", {}).get("definingWorkspace", {}).get("title", "")
 
     text = f"{icon} **{name}** (ID: {sid})\n"
     text += f"  Status: {status}\n"
     if project:
         text += f"  Project: {project}\n"
-    if start != "—" or finish != "—":
-        text += f"  Dates: {start} → {finish}\n"
+    # OpenProject sends both dates, null until set; only an active sprint
+    # must have them. No dates: no line. One date: the other is "not set" (#357).
+    if start or finish:
+        text += f"  Dates: {start or 'not set'} → {finish or 'not set'}\n"
     return text
 
 
@@ -174,6 +172,7 @@ async def list_sprints(
         client = get_client()
         await compat.require(client, "sprints")
         warning = ""
+        at_least = False
         if status is None:
             result = await fetch_window(
                 lambda page, size: client.get_sprints(
@@ -197,11 +196,19 @@ async def list_sprints(
             ]
             sprints = matching[offset : offset + page_size]
             total = len(matching)
-            warning = truncation_warning(
-                everything, "sprints", "Sprints past the limit were not searched."
-            )
+            # Cut at the cap: total counts the matches among the sprints
+            # scanned only, so it is a lower bound (#357).
+            scanned, reported = everything["count"], everything["total"]
+            at_least = scanned < reported
+            if at_least:
+                narrow = "" if project_id else " Pass project_id to narrow the search."
+                warning = (
+                    f"⚠️ Only the first {scanned} of {reported} sprints were "
+                    f"checked for status '{wanted}' (safety limit); {total} of "
+                    f"them have it.{narrow}\n\n"
+                )
 
-        footer = pagination_footer(offset, len(sprints), total)
+        footer = pagination_footer(offset, len(sprints), total, at_least=at_least)
         if not sprints:
             scope = f"project #{project_id}" if project_id else "all projects"
             note = f" with status '{status}'" if status else ""

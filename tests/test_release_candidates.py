@@ -75,11 +75,14 @@ class Ran:
             line.split("=", 1) for line in out.read_text().splitlines() if line
         )
         self.gh = log.read_text().splitlines() if log.exists() else []
+        uv = log.with_name("uv.log")
+        self.uv = uv.read_text().splitlines() if uv.exists() else []
 
 
 def _run(job: str, name: str, tmp_path: Path, **env: str) -> Ran:
     """A step's run block as GitHub runs it (bash -eo pipefail), with a fake
-    gh on PATH that logs each call and answers `.sha` for commits/."""
+    gh on PATH that logs each call and answers `.sha` for commits/, and a
+    fake uv that logs each call and exits with UV_STATUS (default 0)."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     gh = bin_dir / "gh"
@@ -92,15 +95,20 @@ def _run(job: str, name: str, tmp_path: Path, **env: str) -> Ran:
         "esac\n"
     )
     gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    uv = bin_dir / "uv"
+    uv.write_text('#!/bin/sh\necho "$*" >> "$UV_LOG"\nexit "${UV_STATUS:-0}"\n')
+    uv.chmod(uv.stat().st_mode | stat.S_IEXEC)
     out = tmp_path / "output"
     out.write_text("")
     log = tmp_path / "gh.log"
     log.unlink(missing_ok=True)
+    (tmp_path / "uv.log").unlink(missing_ok=True)
     full_env = {
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         "GITHUB_OUTPUT": str(out),
         "GITHUB_REPOSITORY": "LS-Instruments/op-mcp",
         "GH_LOG": str(log),
+        "UV_LOG": str(tmp_path / "uv.log"),
         "IMAGE": IMAGE,
         **env,
     }
@@ -160,11 +168,25 @@ def test_the_build_hands_its_kind_to_the_release_checks():
     assert checkout["with"]["persist-credentials"] is False
 
 
+@pytest.mark.parametrize(("kind", "version"), [("final", "2.1.0"), ("rc", "2.0.0rc1")])
+@pytest.mark.parametrize("status", ["0", "1"])
+def test_the_release_checks_step_runs_the_checks_of_its_kind(
+    kind: str, version: str, status: str, tmp_path: Path
+):
+    """The workflow runs scripts/release_checks.py only here: for both kinds,
+    and its refusal fails the build."""
+    name = "What is released is main, or main plus its version"
+    ran = _run("build", name, tmp_path, KIND=kind, VERSION=version, UV_STATUS=status)
+    assert ran.uv == [f"run --no-project scripts/release_checks.py {kind} {version}"]
+    assert ran.status == int(status)
+
+
 def test_the_release_checks_step_refuses_an_unknown_kind(tmp_path: Path):
     name = "What is released is main, or main plus its version"
     for kind in ("", "Final", "pre"):
         ran = _run("build", name, tmp_path, KIND=kind, VERSION="2.1.0", PUBLISH="true")
         assert ran.status == 1, kind
+        assert ran.uv == [], kind
 
 
 @pytest.mark.parametrize(
@@ -630,14 +652,19 @@ def test_the_final_tag_lookup_fails_closed(repo: Path):
         ("workflow_dispatch", "refs/tags/v2.0.0rc2", True),
         ("workflow_dispatch", "refs/heads/rc/x", True),
         ("workflow_dispatch", "refs/tags/v2.0.0rc1", False),
+        # The right ref, but not a manual run.
+        ("push", "refs/tags/v2.0.0rc1", True),
+        ("pull_request", "refs/heads/rc/x", False),
     ],
 )
 def test_a_release_candidate_is_built_only_by_a_manual_run_off_main(
     repo: Path, event: str, ref: str, publish: bool
 ):
     _candidate(repo, RC)
-    with pytest.raises(release_checks.Refused):
+    with pytest.raises(release_checks.Refused) as refused:
         _check_candidate(RC, FakeGitHub(), event=event, ref=ref, publish=publish)
+    if event != "workflow_dispatch":
+        assert "only by a manual run" in str(refused.value)
 
 
 # --- final releases -----------------------------------------------------------
@@ -758,6 +785,18 @@ def test_the_last_candidate_was_published(repo: Path):
     _final(repo)
     with pytest.raises(release_checks.Refused, match="no published prerelease"):
         _check_final(FakeGitHub(tags={f"v{RC}"}))
+
+
+def test_the_last_candidate_is_in_the_history_of_the_final(repo: Path):
+    """A candidate made from a later commit of main doesn't cover a final
+    made before it."""
+    older = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, "docs: later on main", "later.txt")
+    _publish_main(repo)
+    _candidate(repo, RC)
+    _git(repo, "switch", "-q", "--detach", older)
+    with pytest.raises(release_checks.Refused, match="not in the history"):
+        _check_final(_published(f"v{RC}"))
 
 
 def test_a_final_release_is_a_commit_of_main(repo: Path):

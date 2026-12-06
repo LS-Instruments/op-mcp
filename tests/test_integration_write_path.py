@@ -19,13 +19,6 @@ import pytest
 
 from openproject_mcp.server import get_client
 from openproject_mcp.tools.versions import create_version
-from openproject_mcp.tools.work_packages import (
-    create_work_package,
-    delete_work_package,
-    get_work_package,
-    list_work_packages,
-    update_work_package,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -68,12 +61,13 @@ def _allowed_ids(field_schema: dict[str, Any]) -> list[int]:
 
 
 @pytest.fixture
-async def new_wp(openproject_target):
+async def new_wp(openproject_target, op_tool):
     """create(subject, **kwargs) -> id via the tool; deletes them all afterwards."""
     created: list[int] = []
 
     async def create(subject: str, **kwargs: Any) -> int:
-        text = await create_work_package(
+        text = await op_tool(
+            "create_work_package",
             project_id=openproject_target.project_id,
             subject=f"[write-path] {subject}",
             type_id=openproject_target.type_id,
@@ -89,7 +83,7 @@ async def new_wp(openproject_target):
     # already deleted one is not an error here.
     for wp_id in reversed(created):
         with contextlib.suppress(Exception):
-            await delete_work_package(wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)
 
 
 async def _read(wp_id: int) -> dict[str, Any]:
@@ -144,23 +138,27 @@ async def _assignable_admin(project_id: int, wp_id: int) -> tuple[int, int | Non
     return me, membership["id"]
 
 
-async def test_clear_assignee_unassigns(openproject_target, new_wp):
+async def test_clear_assignee_unassigns(openproject_target, new_wp, op_tool):
     wp = await new_wp("assignee")
     me, membership = await _assignable_admin(openproject_target.project_id, wp)
     try:
-        await update_work_package(work_package_id=wp, assignee_id=me)
+        await op_tool("update_work_package", work_package_id=wp, assignee_id=me)
         assert _link(await _read(wp), "assignee") == me
 
-        await update_work_package(work_package_id=wp, clear=["assignee"])
+        await op_tool("update_work_package", work_package_id=wp, clear=["assignee"])
         after = await _read(wp)
         assert _link(after, "assignee") is None, after["_links"].get("assignee")
-        assert "**Assignee**: Unassigned" in await get_work_package(wp)
+        assert "**Assignee**: Unassigned" in await op_tool(
+            "get_work_package", work_package_id=wp
+        )
     finally:
         if membership is not None:
             await get_client().delete_membership(membership)
 
 
-async def test_version_set_on_create_and_update_and_cleared(openproject_target, new_wp):
+async def test_version_set_on_create_and_update_and_cleared(
+    openproject_target, new_wp, op_tool
+):
     """On every supported version, including 17.9+ where the work package has
     targetVersions instead of a version link (#161)."""
     text = await create_version(
@@ -174,64 +172,74 @@ async def test_version_set_on_create_and_update_and_cleared(openproject_target, 
     try:
         assert _version(await _read(created)) == version
 
-        await update_work_package(work_package_id=wp, version_id=version)
+        await op_tool("update_work_package", work_package_id=wp, version_id=version)
         assert _version(await _read(wp)) == version
-        assert f"(ID: {version})" in await get_work_package(wp)
+        assert f"(ID: {version})" in await op_tool(
+            "get_work_package", work_package_id=wp
+        )
 
-        listed = await list_work_packages(
-            project_id=openproject_target.project_id, version_ids=[version]
+        listed = await op_tool(
+            "list_work_packages",
+            project_id=openproject_target.project_id,
+            version_ids=[version],
         )
         assert f"#{wp}" in listed and f"#{created}" in listed, listed
 
-        await update_work_package(work_package_id=wp, clear=["version"])
+        await op_tool("update_work_package", work_package_id=wp, clear=["version"])
         after = await _read(wp)
         assert _version(after) is None, after["_links"]
     finally:
         # The version can only go once nothing uses it.
-        await delete_work_package(wp)
-        await delete_work_package(created)
+        await op_tool("delete_work_package", work_package_id=wp)
+        await op_tool("delete_work_package", work_package_id=created)
         await get_client()._request("DELETE", f"/versions/{version}")
 
 
-async def test_clear_dates_empties_both(new_wp):
+async def test_clear_dates_empties_both(new_wp, op_tool):
     wp = await new_wp("dates", start_date="2026-03-02", due_date="2026-03-06")
     before = await _read(wp)
     assert (before["startDate"], before["dueDate"]) == ("2026-03-02", "2026-03-06")
 
-    await update_work_package(work_package_id=wp, clear=["start_date", "due_date"])
+    await op_tool(
+        "update_work_package", work_package_id=wp, clear=["start_date", "due_date"]
+    )
     after = await _read(wp)
     assert after.get("startDate") is None, after.get("startDate")
     assert after.get("dueDate") is None, after.get("dueDate")
 
 
-async def test_clear_one_date_keeps_the_other(new_wp):
+async def test_clear_one_date_keeps_the_other(new_wp, op_tool):
     wp = await new_wp("one date", start_date="2026-03-02", due_date="2026-03-06")
 
-    await update_work_package(work_package_id=wp, clear=["due_date"])
+    await op_tool("update_work_package", work_package_id=wp, clear=["due_date"])
     after = await _read(wp)
     assert after.get("startDate") == "2026-03-02"
     assert after.get("dueDate") is None, after.get("dueDate")
 
 
-async def test_clear_description_empties_it(new_wp):
+async def test_clear_description_empties_it(new_wp, op_tool):
     wp = await new_wp("description", description="Text that is about to go.")
     assert (await _read(wp))["description"]["raw"] == "Text that is about to go."
 
-    await update_work_package(work_package_id=wp, clear=["description"])
+    await op_tool("update_work_package", work_package_id=wp, clear=["description"])
     after = await _read(wp)
     assert not (after.get("description") or {}).get("raw"), after.get("description")
-    assert "**Description**" not in await get_work_package(wp)
+    assert "**Description**" not in await op_tool(
+        "get_work_package", work_package_id=wp
+    )
 
 
-async def test_parent_id_sets_and_clear_parent_removes(new_wp):
+async def test_parent_id_sets_and_clear_parent_removes(new_wp, op_tool):
     parent = await new_wp("parent")
     child = await new_wp("child")
 
-    await update_work_package(work_package_id=child, parent_id=parent)
+    await op_tool("update_work_package", work_package_id=child, parent_id=parent)
     assert _link(await _read(child), "parent") == parent
-    assert f"**Parent**: #{parent}" in await get_work_package(child)
+    assert f"**Parent**: #{parent}" in await op_tool(
+        "get_work_package", work_package_id=child
+    )
 
-    await update_work_package(work_package_id=child, clear=["parent"])
+    await op_tool("update_work_package", work_package_id=child, clear=["parent"])
     after = await _read(child)
     assert _link(after, "parent") is None, after["_links"].get("parent")
 

@@ -27,7 +27,6 @@ from openproject_mcp.tools.relations import (
     list_work_package_relations,
     update_work_package_relation,
 )
-from openproject_mcp.tools.work_packages import create_work_package, delete_work_package
 
 pytestmark = pytest.mark.integration
 
@@ -51,10 +50,11 @@ def _blocks(listing: str) -> dict[int, str]:
 
 
 @pytest.fixture
-async def three_work_packages(openproject_target):
+async def three_work_packages(openproject_target, op_tool):
     created: list[int] = []
     for name in ("A", "B", "C"):
-        text = await create_work_package(
+        text = await op_tool(
+            "create_work_package",
             project_id=openproject_target.project_id,
             subject=f"[relations] {name}",
             type_id=openproject_target.type_id,
@@ -63,7 +63,7 @@ async def three_work_packages(openproject_target):
     yield created
     for wp_id in reversed(created):
         with contextlib.suppress(Exception):  # best-effort cleanup
-            await delete_work_package(work_package_id=wp_id)
+            await op_tool("delete_work_package", work_package_id=wp_id)
 
 
 async def test_list_shows_both_work_packages_and_the_stored_direction(

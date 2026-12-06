@@ -855,6 +855,31 @@ def test_a_glob_that_matches_no_case_stops_the_runner_first(monkeypatch, globs):
         runner.main(argv)
 
 
+def test_the_runner_names_the_cases_it_selected(tmp_path, monkeypatch, capsys):
+    runner = _runner()
+
+    class Selected(Exception):
+        pass
+
+    def stop(*args, **kwargs):
+        raise Selected
+
+    monkeypatch.setattr(runner, "STATE", tmp_path)
+    monkeypatch.setattr(
+        runner, "check_instance", lambda: {"url": "https://op.example.test"}
+    )
+    monkeypatch.setattr(runner.sandbox, "load_pool", lambda *a: [object()])
+    monkeypatch.setattr(runner, "check_subscription", lambda: "Pro")
+    # Stops main() before it stages, runs or cleans anything up.
+    monkeypatch.setattr(runner.tempfile, "mkdtemp", stop)
+    with pytest.raises(Selected):
+        runner.main(["--case", "delete-*", "--case", "rerun-no-duplicates"])
+    assert (
+        "3 case(s): delete-confirmed, delete-propose, rerun-no-duplicates"
+        in capsys.readouterr().err
+    )
+
+
 def test_the_stage_holds_only_the_selected_cases(tmp_path, monkeypatch):
     runner = _runner()
     monkeypatch.setattr(runner, "_uv_dir", lambda *a: "/uv")
@@ -995,9 +1020,10 @@ def test_the_runner_wants_a_claude_ai_subscription(
     assert "someone@example.test" not in capsys.readouterr().err
 
 
-# The layouts of a run directory: Claude Code 2.1.311 on macOS seals home/
-# and tmp/ in sealed/ (mode 000) and leaves the run directory itself r-x;
-# older versions have home/ (mode 100) and tmp/ (mode 000) at the top.
+# The layouts of a run directory: Claude Code 2.1.311 seals home/ and tmp/ in
+# sealed/ (mode 000) and leaves the run directory itself r-x (on every
+# platform but Windows, unless it runs as root); older versions have home/
+# (mode 100) and tmp/ (mode 000) at the top.
 LAYOUTS = ["sealed", "home"]
 
 
@@ -1204,6 +1230,66 @@ def test_evidence_is_not_read_through_a_symlinked_directory(
     assert not (out / "runs").exists()
     for path in behind:
         path.chmod(stat.S_IRWXU)
+
+
+def test_evidence_is_not_read_through_a_symlinked_run_directory(tmp_path, monkeypatch):
+    runner = _runner()
+    base, work, out = tmp_path / "tmp", tmp_path / "work", tmp_path / "results"
+    base.mkdir()
+    work.mkdir()
+    monkeypatch.setattr(runner, "SCAFFOLD_BASE", base)
+    # A run directory's name linked to a directory laid out as one, beside the
+    # runs; its directories can't be listed by their owner: a chmod would show.
+    outside = base / "victim"
+    rest = Path("sealed/home/cwd/op-eval")
+    (outside / rest).mkdir(parents=True)
+    (outside / rest / "checks.txt").write_text("FAIL from outside\n")
+    (outside / "out").mkdir()
+    (outside / "out" / "trace.jsonl").write_text("{}\n")
+    behind = [outside / p for p in reversed(rest.parents)]  # outside/, ...
+    for path in reversed(behind):
+        path.chmod(0o311)
+    root = base / "e-1"
+    root.symlink_to(outside)
+    trace = root / "out" / "trace.jsonl"
+    data = {"cases": [{"name": "c1", "arms": {"with": [{"tracePath": str(trace)}]}}]}
+    assert not runner._run_dir_place(root, work)
+    assert runner._relay_dir(root) is None
+    assert runner.keep_evidence("with-skill", data, out, work) == 0
+    assert runner.run_dirs({"with-skill": data}, work, set()) == set()
+    assert [stat.S_IMODE(p.stat().st_mode) for p in behind] == [0o311] * len(behind)
+    assert not (out / "runs").exists()
+    for path in behind:
+        path.chmod(stat.S_IRWXU)
+
+
+def test_a_directory_swapped_for_a_link_after_its_check_isnt_chmodded_through(
+    tmp_path, monkeypatch
+):
+    runner = _runner()
+    if not runner._CHMOD_NOFOLLOW:
+        pytest.skip("no chmod that leaves a link's target alone here (lchmod)")
+    root = tmp_path / "e-1"
+    (root / "sealed" / "home" / "cwd" / "op-eval").mkdir(parents=True)
+    (root / "sealed").chmod(0)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    outside.chmod(0o300)
+    sealed = root / "sealed"
+    real_chmod = runner.os.chmod
+
+    def chmod(path, mode, **kwargs):
+        # A process left in the run swaps sealed/ for a link once it's checked.
+        if Path(path) == sealed and not sealed.is_symlink():
+            sealed.rename(root / "sealed-real")
+            sealed.symlink_to(outside)
+        return real_chmod(path, mode, **kwargs)
+
+    monkeypatch.setattr(runner.os, "chmod", chmod)
+    assert runner._relay_dir(root) is None
+    monkeypatch.undo()
+    assert stat.S_IMODE(outside.stat().st_mode) == 0o300
+    (root / "sealed-real").chmod(stat.S_IRWXU)
 
 
 def test_a_run_that_cant_be_kept_doesnt_stop_the_others(tmp_path, monkeypatch, capsys):

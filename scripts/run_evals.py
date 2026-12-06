@@ -494,14 +494,24 @@ def _isolated(facts: dict[str, Any]) -> bool:
 
 # Where a run's relay writes its files, below the run directory: op-eval/ in
 # the agent's working directory, <home>/cwd (agent_evals/proxy.py, OUT). The
-# run directories of Claude Code 2.1.311 on macOS are <run>/{config,out,sealed}
-# with <home> at sealed/home and sealed/ mode 000; older ones have home/ at
-# the top, mode 100.
+# run directories Claude Code 2.1.311 keeps are <run>/{config,out,sealed} with
+# <home> at sealed/home and sealed/ mode 000 (the harness seals them on every
+# platform but Windows, unless it runs as root); older versions, and unsealed
+# runs, have home/ at the top (mode 100 in older versions).
 RELAY_DIRS = (
     Path("sealed") / "home" / "cwd" / "op-eval",
     Path("home") / "cwd" / "op-eval",
 )
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# Whether a chmod can leave a symbolic link's target alone (lchmod: macOS, not
+# Linux). Where it can, a directory swapped for a link after it was checked
+# gets the chmod on the link itself, never on what it points to.
+_CHMOD_NOFOLLOW = os.chmod in os.supports_follow_symlinks
+
+
+def _chmod_dir(path: Path, mode: int) -> None:
+    """Chmod a directory just checked with lstat, not following a link."""
+    os.chmod(path, mode, follow_symlinks=not _CHMOD_NOFOLLOW)
 
 
 def _arm_dir(label: str, arm: str) -> str:
@@ -517,21 +527,28 @@ def evidence_dir(out: Path, label: str, arm: str, case: str, run: int) -> Path:
 def _relay_dir(root: Path) -> Path | None:
     """A run's op-eval/ directory, opened for reading; None if it isn't there.
 
-    Tries each of RELAY_DIRS in turn. Walks it one component at a time and
-    stops at the first symlink or non-directory, so nothing outside the run
-    is chmodded or read through a link. The harness seals the directories on
-    the way (sealed/ is mode 000, an older home/ mode 100): each is opened
-    for its owner (u+rx) only after it has been checked.
+    Tries each of RELAY_DIRS in turn. Checks the run directory itself, then
+    walks each one component at a time and stops at the first symlink or
+    non-directory, so nothing outside the run is chmodded or read through a
+    link. The harness seals the directories on the way (sealed/ is mode 000,
+    an older home/ mode 100): each is opened for its owner (u+rx) only after
+    it has been checked, with the mode that one lstat saw.
     """
+    if root.is_symlink() or not root.is_dir():
+        return None
     for relative in RELAY_DIRS:
         path = root
         for part in relative.parts:
             path = path / part
-            if path.is_symlink() or not path.is_dir():
+            try:
+                st = path.lstat()
+            except OSError:
+                break
+            if not stat.S_ISDIR(st.st_mode):  # a symlink, or not a directory
                 break
             if part != relative.name:
-                mode = stat.S_IMODE(path.lstat().st_mode)
-                path.chmod(mode | stat.S_IRUSR | stat.S_IXUSR)
+                mode = stat.S_IMODE(st.st_mode)
+                _chmod_dir(path, mode | stat.S_IRUSR | stat.S_IXUSR)
         else:
             return path
     return None
@@ -806,7 +823,14 @@ def run_dirs(
 
 
 def _run_dir_place(path: Path, work: Path) -> bool:
-    """Whether a path read from a result may be deleted as a run directory."""
+    """Whether a path read from a result may be deleted as a run directory.
+
+    A symbolic link is never one: remove_tree wouldn't delete it, and the
+    evidence walk mustn't chmod or read what it points to. Only the last
+    component is checked: /tmp itself is a link on macOS.
+    """
+    if path.is_symlink():
+        return False
     resolved, base = path.resolve(), work.resolve()
     if resolved != base and resolved.is_relative_to(base):
         return True
@@ -821,12 +845,12 @@ def remove_tree(root: Path) -> None:
     """Delete a directory the harness sealed (mode 000 directories inside)."""
     if root.is_symlink() or not root.is_dir():
         return
-    root.chmod(stat.S_IRWXU)
+    _chmod_dir(root, stat.S_IRWXU)
     for dirpath, dirnames, _ in os.walk(root):
         for name in dirnames:
             path = Path(dirpath, name)
-            if not path.is_symlink():
-                path.chmod(stat.S_IRWXU)
+            if stat.S_ISDIR(path.lstat().st_mode):  # not a symlink
+                _chmod_dir(path, stat.S_IRWXU)
     shutil.rmtree(root)
 
 

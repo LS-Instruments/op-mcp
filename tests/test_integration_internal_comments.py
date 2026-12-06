@@ -5,8 +5,8 @@ store it for everyone to see, so add_work_package_comment(internal=True)
 refuses there with "Unavailable" and posts nothing. From 16.1 on OpenProject
 reads the parameter and refuses a comment it can't store as internal itself:
 without the Enterprise plan that includes them (CI's containers have no
-Enterprise token), and on recent versions where the project has them
-switched off. Either way, a comment meant to be internal is never stored
+Enterprise token), without the permission to add them in the project, and
+from 17.1 on where the project has them switched off. Either way, a comment meant to be internal is never stored
 publicly. Each test reads the activities back from the server instead of
 trusting the tool's answer.
 
@@ -56,8 +56,10 @@ async def _comments(wp_id: int) -> list[dict]:
     ]
 
 
-async def test_the_spec_lists_internal_exactly_from_16_1(openproject_target):
-    """The signal a non-admin key relies on: ActivityModel's ``internal``."""
+async def test_the_spec_takes_internal_exactly_from_16_1(openproject_target):
+    """The signal a non-admin key relies on: ``internal`` in the request model
+    for a new comment, ActivityCommentWriteModel (16.0.1's ActivityModel
+    already lists it, but its POST ignores it)."""
     version = compat.parse_version(openproject_target.core_version)
     if version is None:
         pytest.skip("server version unknown")

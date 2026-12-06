@@ -5,11 +5,12 @@ OpenProject 15.x and 16.0.x ignore ``internal`` on POST
 (activities_by_work_package_api.rb reads it from v16.1.0 on; recorded on
 15.5.1: 201 without ``internal``). add_work_package_comment(internal=True)
 refuses there before posting, with "Unavailable": from the version (admin
-keys) or from the API spec, whose ActivityModel lists ``internal`` from 16.1
-on (any key). When neither can be read, it posts and reports what
-OpenProject stored, never the argument. From 16.1 on OpenProject refuses
-what it can't store itself (422, recorded on 16.6.10, 17.9.10 and 18.0.1
-without an Enterprise token).
+keys) or from the API spec, whose request model ActivityCommentWriteModel
+lists ``internal`` from 16.1.0 on (any key; 16.0.1's ActivityModel already
+lists it, but its POST ignores it). When neither can be read, it posts and
+reports what OpenProject stored, never the argument. From 16.1 on OpenProject
+refuses what it can't store itself (422, recorded on 16.6.10, 17.9.10 and
+18.0.1 without an Enterprise token).
 
 The requests go through the real client over a faked aiohttp, answered with
 the responses recorded from each supported major
@@ -35,27 +36,36 @@ WP = 37
 POST_URL = f"{API}/work_packages/{WP}/activities"
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
 
-# ActivityModel's properties as activity_model.yml declares them: 15.5.1 and
-# 16.0.0 without ``internal``, 16.1.0 on with it.
+# A subset of ActivityModel's properties (with the anchor ``comment``) as
+# activity_model.yml declares them: 15.5.1 and 16.0.0 without ``internal``,
+# 16.0.1 on with it.
 ACTIVITY_PROPERTIES = ["id", "version", "comment", "details", "createdAt"]
-ACTIVITY_PROPERTIES_16_1 = [*ACTIVITY_PROPERTIES, "internal"]
+ACTIVITY_PROPERTIES_INTERNAL = [*ACTIVITY_PROPERTIES, "internal"]
+
+# The two models as each release's source declares them (activity_model.yml,
+# activity_comment_write_model.yml): (ActivityModel's properties,
+# ActivityCommentWriteModel's, or None where there is no write model).
+SHAPES: dict[str, tuple[list[str], list[str] | None]] = {
+    "15.5.1": (ACTIVITY_PROPERTIES, None),
+    "16.0.0": (ACTIVITY_PROPERTIES, ["comment"]),
+    "16.0.1": (ACTIVITY_PROPERTIES_INTERNAL, ["comment"]),
+    "16.1.0": (ACTIVITY_PROPERTIES_INTERNAL, ["comment", "internal"]),
+}
 
 
 def _recorded(major: int, name: str) -> dict:
     return json.loads((CONTRACT / str(major) / f"{name}.json").read_text())
 
 
-def _spec(major: int, *, internal: bool) -> dict:
-    """The spec recorded from ``major`` (its paths), with ActivityModel as
-    that major's source declares it."""
+def _spec(major: int, shape: str) -> dict:
+    """The spec recorded from ``major`` (its paths), with the activity models
+    as release ``shape``'s source declares them."""
     paths = _recorded(major, "api_spec_paths")["body"]["paths"]
-    properties = ACTIVITY_PROPERTIES_16_1 if internal else ACTIVITY_PROPERTIES
-    return {
-        "paths": {path: {} for path in paths},
-        "components": {
-            "schemas": {"ActivityModel": {"properties": {p: {} for p in properties}}}
-        },
-    }
+    activity, written = SHAPES[shape]
+    schemas: dict = {"ActivityModel": {"properties": {p: {} for p in activity}}}
+    if written is not None:
+        schemas["ActivityCommentWriteModel"] = {"properties": {p: {} for p in written}}
+    return {"paths": {path: {} for path in paths}, "components": {"schemas": schemas}}
 
 
 def _root(major: int, version: str | None = None) -> dict:
@@ -122,7 +132,7 @@ async def _comment(internal: bool = True) -> str:
 # --- refused before posting -------------------------------------------------------
 
 
-@pytest.mark.parametrize("major, version", [(15, None), (16, "16.0.0"), (16, "16.0.4")])
+@pytest.mark.parametrize("major, version", [(15, None), (16, "16.0.0"), (16, "16.0.1")])
 async def test_refused_from_the_version(client, http, major, version):
     """An admin key reads the version: 15.x and 16.0.x are refused before
     anything is posted, without reading the spec."""
@@ -140,12 +150,15 @@ async def test_refused_from_the_version(client, http, major, version):
     assert _requests(http) == [("GET", API)]
 
 
-@pytest.mark.parametrize("major", [15, 16])
-async def test_refused_from_the_spec(client, http, major):
-    """A non-admin key doesn't see the version; the spec of 15.5.1 and 16.0.0
-    has no ``internal`` in ActivityModel."""
+@pytest.mark.parametrize(
+    "major, shape", [(15, "15.5.1"), (16, "16.0.0"), (16, "16.0.1")]
+)
+async def test_refused_from_the_spec(client, http, major, shape):
+    """A non-admin key doesn't see the version; the spec of 15.x and 16.0.x
+    has no ``internal`` in the request model, even where 16.0.1's
+    ActivityModel lists it (its POST ignores it)."""
     http.get(API, payload=_member_root(major))
-    http.get(f"{API}/spec.json", payload=_spec(major, internal=False))
+    http.get(f"{API}/spec.json", payload=_spec(major, shape))
     with pytest.raises(ToolError) as caught:
         await _comment()
     message = str(caught.value)
@@ -162,7 +175,7 @@ async def test_refused_from_the_spec(client, http, major):
 @pytest.mark.parametrize("major", [16, 17, 18])
 async def test_posted_on_16_1_and_later(client, http, major):
     http.get(API, payload=_root(major))
-    http.get(f"{API}/spec.json", payload=_spec(major, internal=True))
+    http.get(f"{API}/spec.json", payload=_spec(major, "16.1.0"))
     http.post(POST_URL, payload=_stored_internal(major), status=201)
     text = await _comment()
     assert _posted(http) == [
@@ -175,11 +188,21 @@ async def test_posted_on_16_1_and_later(client, http, major):
     assert "posted publicly" not in text
 
 
+@pytest.mark.parametrize("version", ["16.1.0", "16.1.1"])
+async def test_posted_from_16_1_0(client, http, version):
+    """An admin key on the first releases that store ``internal``."""
+    http.get(API, payload=_root(16, version))
+    http.get(f"{API}/spec.json", payload=_spec(16, "16.1.0"))
+    http.post(POST_URL, payload=_stored_internal(16), status=201)
+    assert "**Internal**: Yes\n" in await _comment()
+    assert len(_posted(http)) == 1
+
+
 @pytest.mark.parametrize("major", [16, 17, 18])
 async def test_posted_when_the_spec_lists_it(client, http, major):
     """A non-admin key on 16.1+: the spec says the server stores it."""
     http.get(API, payload=_member_root(major))
-    http.get(f"{API}/spec.json", payload=_spec(major, internal=True))
+    http.get(f"{API}/spec.json", payload=_spec(major, "16.1.0"))
     http.post(POST_URL, payload=_stored_internal(major), status=201)
     assert "**Internal**: Yes\n" in await _comment()
     assert len(_posted(http)) == 1
@@ -193,7 +216,7 @@ async def test_openproject_refuses_what_it_cannot_store(client, http, major):
     recorded = _recorded(major, "activity_comment_internal")
     assert recorded["status"] == 422
     http.get(API, payload=_root(major))
-    http.get(f"{API}/spec.json", payload=_spec(major, internal=True))
+    http.get(f"{API}/spec.json", payload=_spec(major, "16.1.0"))
     http.post(POST_URL, payload=recorded["body"], status=422)
     with pytest.raises(ToolError) as caught:
         await _comment()
@@ -254,9 +277,46 @@ async def test_a_public_comment_needs_no_check(client, http, major):
 @pytest.mark.parametrize(
     "spec, expected",
     [
-        (_spec(15, internal=False), False),
-        (_spec(16, internal=False), False),
-        (_spec(16, internal=True), True),
+        (_spec(15, "15.5.1"), False),
+        (_spec(16, "16.0.0"), False),
+        (_spec(16, "16.0.1"), False),
+        (_spec(16, "16.1.0"), True),
+        # The write model decides, whatever ActivityModel lists.
+        (
+            {
+                "components": {
+                    "schemas": {
+                        "ActivityCommentWriteModel": {
+                            "properties": {"comment": {}, "internal": {}}
+                        }
+                    }
+                }
+            },
+            True,
+        ),
+        # No write model: only an ActivityModel without ``internal`` (15.x)
+        # says no; one with it can't tell.
+        (
+            {
+                "components": {
+                    "schemas": {
+                        "ActivityModel": {"properties": {"comment": {}, "internal": {}}}
+                    }
+                }
+            },
+            None,
+        ),
+        (
+            {
+                "components": {
+                    "schemas": {
+                        "ActivityCommentWriteModel": {"properties": {}},
+                        "ActivityModel": {"properties": {"comment": {}}},
+                    }
+                }
+            },
+            False,
+        ),
         (
             {
                 "components": {
@@ -280,7 +340,7 @@ def test_internal_in_the_spec(spec, expected):
 
 
 async def test_the_spec_is_read_once_for_every_fact(client, http):
-    spec = _spec(17, internal=True)
+    spec = _spec(17, "16.1.0")
     spec["components"]["schemas"]["WorkPackageModel"] = {
         "properties": {"subject": {}, "displayId": {}}
     }

@@ -57,14 +57,20 @@ SEMANTIC_IDS = (17, 4)
 SEMANTIC_IDS_LABEL = "Work package IDs like 'PROJ-42'"
 
 # Internal comments (#349): POST /work_packages/{id}/activities reads
-# ``internal`` from OpenProject 16.1 on, and the spec's ActivityModel lists it
-# from then on (activities_by_work_package_api.rb and activity_model.yml in
-# v15.5.1, v16.0.0 and v16.1.0). 15.x and 16.0.x ignore the parameter and
-# store the comment for everyone to see (recorded on 15.5.1), so op-mcp
-# refuses it there before posting. From 16.1 on OpenProject refuses one it
-# can't store itself (422): without the Enterprise plan that includes them,
-# and on later versions where the project has them switched off (recorded on
-# 16.6.10, 17.9.10 and 18.0.1).
+# ``internal`` from OpenProject 16.1.0 on, and the spec's request model for it,
+# ActivityCommentWriteModel, lists it from then on. 16.0.x's write model has
+# only ``comment``, and 15.x has none. ActivityModel, the answer, already
+# lists ``internal`` in 16.0.1, whose POST still ignores it, so the write
+# model decides (activities_by_work_package_api.rb, activity_model.yml and
+# activity_comment_write_model.yml in v15.5.1, v16.0.0, v16.0.1 and v16.1.0).
+# 15.x and 16.0.x store the comment for everyone to see (recorded on 15.5.1),
+# so op-mcp refuses it there before posting, where it can tell. From 16.1 on
+# OpenProject refuses one it can't store itself (422, on ``internal``):
+# without the Enterprise plan that includes them (recorded on 16.6.10, 17.9.10
+# and 18.0.1), without the add_internal_comments permission in the project,
+# and from 17.1 on where the project has them switched off (recorded on
+# 17.9.10 and 18.0.1; create_note_contract.rb in v16.1.0, v17.0.0 and
+# v17.1.0).
 INTERNAL_COMMENTS = (16, 1)
 INTERNAL_COMMENTS_LABEL = "Internal comments"
 
@@ -166,9 +172,20 @@ def _lists_display_id(spec: Any) -> bool | None:
 
 
 def _lists_activity_internal(spec: Any) -> bool | None:
-    """Whether the spec's activity model has ``internal`` (16.1+, #349); None
-    when the model isn't there in a shape this knows."""
-    return _model_lists(spec, "ActivityModel", "comment", "internal")
+    """Whether the spec says POST /work_packages/{id}/activities takes
+    ``internal`` (16.1+, #349); None when it can't tell.
+
+    The request model ActivityCommentWriteModel lists it from 16.1.0 on; in
+    16.0.x it has only ``comment``, although 16.0.1's ActivityModel already
+    lists ``internal``. 15.x has no write model, and its ActivityModel has no
+    ``internal``.
+    """
+    written = _model_lists(spec, "ActivityCommentWriteModel", "comment", "internal")
+    if written is not None:
+        return written
+    if _model_lists(spec, "ActivityModel", "comment", "internal") is False:
+        return False
+    return None
 
 
 async def lists_display_id(client: Any) -> bool | None:
@@ -182,8 +199,8 @@ async def lists_display_id(client: Any) -> bool | None:
 
 
 async def lists_activity_internal(client: Any) -> bool | None:
-    """Whether the server's activities have ``internal``, from its API spec
-    (any key, read once per client with ``api_paths``); None if unknown."""
+    """Whether the server takes ``internal`` on a new comment, from its API
+    spec (any key, read once per client with ``api_paths``); None if unknown."""
     cache = _cache(client)
     if "activity_internal" not in cache:
         await api_paths(client)
@@ -362,10 +379,11 @@ async def require_internal_comments(client: Any) -> None:
     comment publicly: it is older than 16.1, which ignore ``internal`` (#349).
 
     1. Version (admin keys only): a precise message naming it.
-    2. API spec (any key): its activity model has no ``internal``, which came
-       with the parameter in 16.1.
-    Otherwise the comment is posted, and the tool reports what the answer
-    says was stored.
+    2. API spec (any key): its request model for a new comment has no
+       ``internal``, which came with the parameter in 16.1.0 (16.0.1's
+       answer model already lists it).
+    When neither can be read, the comment is posted, and the tool reports
+    what the answer says was stored.
     """
     needed = ".".join(map(str, INTERNAL_COMMENTS))
     version, parsed = await _known_version(client)

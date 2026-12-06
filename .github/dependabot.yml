@@ -79,17 +79,21 @@ updates:
         patterns: ["*"]
 
   # The npm packages CI runs: the Claude Code whose validator checks the
-  # plugin and the MCP conformance suite (#276), in ci.yml, and the
-  # Lighthouse that checks the landing page (#346), in pages.yml. One entry
-  # for all: Dependabot takes one entry per ecosystem and directory set. The
-  # suite is a prerelease (0.2.0-alpha.N); Dependabot proposes the next ones
-  # on that line and a final release. A conformance bump regenerates its
-  # expected failures in the same pull request (CONTRIBUTING.md, Tests).
+  # plugin and the MCP conformance suite (#276), in ci.yml, the Lighthouse
+  # that checks the landing page (#346), in pages.yml, and the mcpb CLI that
+  # validates and packs the Claude Desktop extension (#203; ADR 0007, Q4), in
+  # release.yml, ci.yml and install-smoke.yml. One entry for all: Dependabot
+  # takes one entry per ecosystem and directory set. The suite is a
+  # prerelease (0.2.0-alpha.N); Dependabot proposes the next ones on that
+  # line and a final release. A conformance bump regenerates its expected
+  # failures in the same pull request (CONTRIBUTING.md, Tests). mcpb's open
+  # advisories, which only an mcpb release can fix: .github/mcpb/README.md.
   - package-ecosystem: "npm"
     directories:
       - "/.github/plugin-validator"
       - "/.github/conformance"
       - "/.github/lighthouse"
+      - "/.github/mcpb"
     schedule:
       interval: "weekly"
     cooldown:

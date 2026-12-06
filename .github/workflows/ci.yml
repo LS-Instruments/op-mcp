@@ -193,6 +193,93 @@ jobs:
           "$claude" plugin validate --strict .
           "$claude" plugin validate --strict plugins/op-mcp
 
+  # Does this pull request change the Claude Desktop extension, or what
+  # scripts/build_bundle.py reads to write it (the version in pyproject.toml,
+  # .python-version, the pins and their reader)? Anything but a pull request
+  # always checks it (changes.yml).
+  bundle-changes:
+    name: Bundle changes
+    uses: $/.github/workflows/changes.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      patterns: |
+        ^bundle/
+        ^scripts/build_bundle\.py$
+        ^scripts/plugin_constraints\.py$
+        ^plugins/op-mcp/constraints\.txt$
+        ^pyproject\.toml$
+        ^\.python-version$
+        ^\.github/mcpb/
+        ^\.github/workflows/(ci|changes)\.yml$
+
+  # The Claude Desktop extension's template (#203; ADR 0007): bundle/, and
+  # the bundle scripts/build_bundle.py writes from it, validated and packed
+  # by the pinned mcpb CLI (.github/mcpb/, its package.json and lockfile,
+  # which Dependabot updates), on Node 26. Without its uv.lock (--no-lock,
+  # no network): the release builds the real one, and install-smoke.yml
+  # installs and starts it. tests/test_build_bundle.py checks the rest.
+  bundle:
+    name: Claude Desktop extension
+    needs: bundle-changes
+    if: needs.bundle-changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: 26
+
+      # --ignore-scripts: the CLI and its dependencies need no install script.
+      - name: Install the pinned mcpb CLI
+        run: npm ci --prefix .github/mcpb --ignore-scripts --no-audit --no-fund
+
+      - name: Validate the template
+        run: .github/mcpb/node_modules/.bin/mcpb validate bundle/manifest.json
+
+      # The script reads only the standard library for these: --no-project.
+      - name: Build, validate and pack the bundle
+        run: |
+          mcpb=.github/mcpb/node_modules/.bin/mcpb
+          out="$RUNNER_TEMP/bundle"
+          uv run --no-project python scripts/build_bundle.py --no-lock --out "$out"
+          "$mcpb" validate "$out/manifest.json"
+          "$mcpb" pack "$out" "$RUNNER_TEMP/op-mcp.mcpb"
+          uv run --no-project python scripts/build_bundle.py \
+            --check-archive "$RUNNER_TEMP/op-mcp.mcpb" --out "$out"
+
+  # The extension's required check on main (#203, decided on the issue:
+  # https://github.com/LS-Instruments/op-mcp/issues/203#issuecomment-7462552971),
+  # like "Release result". The extension job runs only when what the bundle
+  # is built from changed, and it would be skipped, which counts as passing,
+  # if "Bundle changes" failed, so it can't be the required check itself.
+  # This one always reports: it passes when both jobs passed or were skipped,
+  # and fails when either failed or was cancelled.
+  bundle-result:
+    name: Claude Desktop extension result
+    needs:
+      - bundle-changes
+      - bundle
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null
+
   # The official MCP conformance suite against op-mcp, at each protocol
   # revision it serves (#276). scripts/conformance.py starts op-mcp from its
   # command line on 127.0.0.1, without client authentication and without an

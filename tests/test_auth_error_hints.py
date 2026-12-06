@@ -10,6 +10,7 @@ is told apart from a missing permission. The category stays "Access denied".
 """
 
 import json
+from pathlib import Path
 
 import pytest
 from aioresponses import aioresponses
@@ -101,8 +102,19 @@ async def test_a_rejected_key_names_expiry_and_where_to_make_a_new_one(client, h
     for cause in ("wrong", "revoked", "expired", "OpenProject 18", "locked"):
         assert cause in hint
     assert "My account > Access tokens" in hint
-    assert "OPENPROJECT_API_KEY" in hint
     assert "secret-key" not in str(error)
+
+
+def test_the_hint_names_both_places_the_key_is_set():
+    """One hint in every mode (ADR 0007, Q11): op-mcp can't tell whether it
+    runs as the Claude Desktop extension, so the hint names the setting and
+    the extension's field, by the title its settings show."""
+    hint = AUTHENTICATION_FAILED_HINT
+    assert "OPENPROJECT_API_KEY" in hint
+    assert "Claude Desktop" in hint
+    manifest = Path(__file__).resolve().parent.parent / "bundle" / "manifest.json"
+    fields = json.loads(manifest.read_text(encoding="utf-8"))["user_config"]
+    assert f'"{fields["openproject_api_key"]["title"]}"' in hint
 
 
 @pytest.mark.parametrize(

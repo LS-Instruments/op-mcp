@@ -89,4 +89,5 @@ async def test_not_found_asks_to_check_the_id(openproject_target, op_tool):
     text = str(caught.value)
     assert text.startswith("Not found: "), text
     assert "Check the ID" in text, text
-    assert "URL" not in text, text
+    # It names the OPENPROJECT_URL setting (#203), but never asks for a URL.
+    assert "URL" not in text.replace("OPENPROJECT_URL", ""), text

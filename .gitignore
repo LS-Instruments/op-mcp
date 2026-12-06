@@ -221,3 +221,6 @@ node_modules/
 # `claude plugin eval` would write; run the suite through scripts/run_evals.py.
 .op-evals/
 evals/results/
+
+# MCP Bundles (scripts/build_bundle.py builds into build/bundle)
+*.mcpb

@@ -142,7 +142,7 @@ class AttachmentsGateway(Transport):
         response = await self._send(
             "POST", url, headers=headers, data=form, timeout=ATTACHMENT_TIMEOUT
         )
-        return self._parse_json_response(response)
+        return self._parse_json_response(response, "POST", url)
 
     async def delete_attachment(self, attachment_id: int) -> bool:
         """

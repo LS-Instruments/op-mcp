@@ -124,6 +124,43 @@ Don't put your overlay inside op-mcp's plugin: a changed copy of the plugin
 is a fork by another name, and a plugin update installs op-mcp's folder
 without your skill.
 
+## A Desktop extension with your address
+
+From op-mcp 2.0.0, Claude Desktop and Cowork users install op-mcp as an
+extension, `op-mcp.mcpb` (README, [Claude Desktop and Cowork](../README.md#claude-desktop-and-cowork)),
+which asks each user for the OpenProject address and their token. An
+organisation on a Team or Enterprise plan can give its members a copy with
+its address filled in, so they enter only their token: an Owner uploads it
+under Organization settings → Connectors, and members install it from the
+organisation's extensions.
+
+Build it from a clone, at the tag of the release you want, with
+[uv](https://docs.astral.sh/uv/) and Node.js 26 installed:
+
+```bash
+git clone --branch v<version> https://github.com/LS-Instruments/op-mcp.git
+cd op-mcp
+uv run python scripts/build_bundle.py --url https://openproject.example.com --out build/bundle
+npm ci --prefix .github/mcpb --ignore-scripts
+.github/mcpb/node_modules/.bin/mcpb validate build/bundle/manifest.json
+.github/mcpb/node_modules/.bin/mcpb pack build/bundle op-mcp.mcpb
+```
+
+- `--url` is read as op-mcp reads `OPENPROJECT_URL` (README,
+  [the address](../README.md#the-openproject-address)): one copied from a
+  project, work package, My page, admin or API page is cut back to the
+  instance address; otherwise, give the instance address itself. The script
+  prints the one it uses, and refuses an address with a user name or
+  password in it.
+- Everything else is the release's: the same name, `op-mcp`, the same
+  version, and the same pinned packages, so its tools have the same names
+  (`mcp__op-mcp__<tool>`) as the released extension's, and your overlay's
+  rules match both.
+- The version must be on PyPI: the script locks op-mcp from there.
+- **To update**, build the new release's the same way and upload it with
+  "Upload new version": Desktop requires the same name and a higher version.
+- Try the install on one member's computer before announcing it.
+
 ## The update model
 
 - **The general skill updates with op-mcp.** Its `metadata.version` is

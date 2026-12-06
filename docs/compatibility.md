@@ -38,7 +38,7 @@ where the server offers it; older versions get the one it replaces.
 
 | Tool | OpenProject | API endpoints | Notes |
 |---|---|---|---|
-| `add_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` |  |
+| `add_work_package_comment` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` |  |
 | `create_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/form`, `/api/v3/work_packages/{id}` |  |
 | `delete_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
 | `get_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` |  |
@@ -46,7 +46,7 @@ where the server offers it; older versions get the one it replaces.
 | `list_priorities` | all (15+) | `/api/v3/priorities` |  |
 | `list_statuses` | all (15+) | `/api/v3/statuses` |  |
 | `list_types` | all (15+) | `/api/v3/spec.json`, `/api/v3/types`, `/api/v3/workspaces/{id}/types` (17+; before: `/api/v3/projects/{id}/types`) |  |
-| `list_work_package_activities` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` |  |
+| `list_work_package_activities` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/users/{id}`, `/api/v3/work_packages/{id}`, `/api/v3/work_packages/{id}/activities` |  |
 | `list_work_packages` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/work_packages/{id}`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `search_work_packages` | all (15+) | `/api/v3/spec.json`, `/api/v3/work_packages`, `/api/v3/workspaces/{id}/work_packages` (17+; before: `/api/v3/projects/{id}/work_packages`) |  |
 | `update_work_package` | all (15+) | `/api/v3`, `/api/v3/spec.json`, `/api/v3/work_packages/{id}` | `percentage_done` is read-only in status-based progress mode; it is then skipped (see the README). |

@@ -1,8 +1,10 @@
 """User queries (issue #43)."""
 
-from collections.abc import Mapping
+import asyncio
+from collections.abc import Iterable, Mapping
 from typing import Any
 
+from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.services.filters import Filter, compact, where
 
 
@@ -52,3 +54,46 @@ SYSTEM_USER_NOTE = (
 def is_system_user(user: Mapping[str, Any]) -> bool:
     """Whether a user resource (e.g. /users/me) is OpenProject's System user."""
     return "login" in user and not user["login"]
+
+
+# Who made a change (#355). OpenProject links an activity's user with its
+# href alone (15.5.1, 16.6.10, 17.9.10, 18.0.1:
+# lib/api/v3/activities/activity_representer.rb), and the activities
+# collection can't embed it. The principals collection's ``id`` filter can't
+# stand in for the lookups: it refuses the whole request (400) when one ID
+# isn't visible to the API key (Queries::Principals::Filters::IdFilter checks
+# every value against Principal.visible), and it never returns the System or
+# the Deleted user (not_builtin). So each distinct user is read once, with
+# GET /users/{id}, a few at a time.
+
+NAME_LOOKUPS = 4  # users read at the same time
+
+
+async def names(client: Any, user_ids: Iterable[int]) -> dict[int, str]:
+    """The names of these users, by ID: one GET /users/{id} per distinct ID,
+    at most ``NAME_LOOKUPS`` at the same time.
+
+    A user the API key can't see has no entry: OpenProject answers 404 from
+    16.6.2 on (403 is taken the same way), and shows every user to every key
+    before. The built-in users have names of their own ("System", "Deleted
+    user", in the key's language) where the key can see them. Other errors
+    are raised.
+    """
+    gate = asyncio.Semaphore(NAME_LOOKUPS)
+
+    async def name_of(user_id: int) -> str | None:
+        async with gate:
+            try:
+                user = await client.get_user(user_id)
+            except OpenProjectAPIError as exc:
+                if exc.status in (403, 404):
+                    return None
+                raise
+        name = user.get("name")
+        return name if isinstance(name, str) and name else None
+
+    distinct = sorted(set(user_ids))
+    found = await asyncio.gather(*(name_of(user_id) for user_id in distinct))
+    return {
+        user_id: name for user_id, name in zip(distinct, found, strict=True) if name
+    }

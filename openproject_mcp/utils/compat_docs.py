@@ -76,6 +76,8 @@ SERVICE_CALLS = {
         name: _WORK_PACKAGE_REF_CALLS
         for name in ("lookup", "resolve", "resolve_optional", "fetch")
     },
+    # The activities' users are read by ID for their names (#355).
+    "user_queries": {"names": {"get_user"}},
 }
 
 # Behaviour that differs between supported versions or instances, per tool.

@@ -20,24 +20,13 @@ import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Self
-from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import SecretStr
 
+from openproject_mcp.api.transport import without_userinfo
 from openproject_mcp.client import OpenProjectClient
 
 _HIDDEN = "SecretStr('**********')"
-
-
-def _redacted(url: str | None) -> str | None:
-    """``url`` without its userinfo: ``http://u:pw@proxy:3128`` ->
-    ``http://proxy:3128``."""
-    if not url:
-        return url
-    parts = urlsplit(url)
-    if "@" not in parts.netloc:
-        return url
-    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -60,8 +49,8 @@ class Credentials:
 
     def __repr__(self) -> str:
         return (
-            f"Credentials(url={_redacted(self.url)!r}, api_key={_HIDDEN}, "
-            f"proxy={_redacted(self.proxy)!r})"
+            f"Credentials(url={without_userinfo(self.url)!r}, api_key={_HIDDEN}, "
+            f"proxy={without_userinfo(self.proxy)!r})"
         )
 
 

@@ -214,11 +214,15 @@ async def test_aclose_tolerates_a_client_without_aclose():
 
 
 async def test_the_key_is_never_logged(caplog):
+    proxy = f"http://u:{PASSWORD}@px:3128"
     with caplog.at_level(logging.DEBUG):
         clients = ClientFactory(
-            _credentials(proxy="http://px:3128"), build=build_client
+            _credentials(url=f"https://u:{PASSWORD}@op.example", proxy=proxy),
+            build=build_client,
         )
-        clients.get(_credentials(key=KEY + "-2"))
+        clients.get(_credentials(key=KEY + "-2", proxy=proxy))
         await clients.aclose()
-    assert "OpenProject Client initialized" in caplog.text
+    assert "OpenProject Client initialized for: https://op.example" in caplog.text
+    assert "Using proxy: http://px:3128" in caplog.text
     assert KEY not in caplog.text
+    assert PASSWORD not in caplog.text

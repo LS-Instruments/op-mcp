@@ -10,11 +10,12 @@ import asyncio
 import base64
 import json
 import logging
+import re
 import ssl
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit, urlunsplit
 
 import aiohttp
 from multidict import CIMultiDict
@@ -31,6 +32,27 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 30  # seconds per API request
 ATTACHMENT_TIMEOUT = 120  # seconds for attachment downloads/uploads
+
+
+def without_userinfo(url: str | None) -> str | None:
+    """``url`` without its userinfo, to log or show it:
+    ``http://u:pw@proxy:3128`` -> ``http://proxy:3128``."""
+    if not url:
+        return url
+    parts = urlsplit(url)
+    if "@" not in parts.netloc:
+        return url
+    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
+# The userinfo of any URL in a text: "https://u:pw@host" -> "https://host".
+_USERINFO = re.compile(r"(?<=://)[^/\s?#]*@")
+
+
+def without_userinfo_in(text: str) -> str:
+    """``text`` with the userinfo of every URL in it removed, e.g. an
+    aiohttp error message that quotes the request URL."""
+    return _USERINFO.sub("", text)
 
 
 def normalize_collection(result: dict[str, Any]) -> dict[str, Any]:
@@ -87,9 +109,12 @@ class Transport:
         self._session: aiohttp.ClientSession | None = None
         self._session_loop: asyncio.AbstractEventLoop | None = None
 
-        logger.info(f"OpenProject Client initialized for: {self.base_url}")
+        # Never the userinfo of the URLs: a proxy's password (#282).
+        logger.info(
+            "OpenProject Client initialized for: %s", without_userinfo(self.base_url)
+        )
         if self.proxy:
-            logger.info(f"Using proxy: {self.proxy}")
+            logger.info("Using proxy: %s", without_userinfo(self.proxy))
 
     def _encode_api_key(self) -> str:
         """Encode API key for Basic Auth"""
@@ -115,7 +140,7 @@ class Transport:
         """
         url = f"{self.base_url}/api/v3{endpoint}"
 
-        logger.debug(f"API Request: {method} {url}")
+        logger.debug("API Request: %s %s", method, without_userinfo(url))
         if data:
             logger.debug(f"Request body: {json.dumps(data, indent=2)}")
 
@@ -231,9 +256,12 @@ class Transport:
                     await response.read(),
                 )
         except (TimeoutError, aiohttp.ClientError) as e:
-            reason = str(e) or type(e).__name__  # a timeout has no message
+            # A timeout has no message; aiohttp's may quote the URL.
+            reason = without_userinfo_in(str(e) or type(e).__name__)
             logger.error(f"Network error: {reason}")
-            raise TransportError(f"Network error accessing {url}: {reason}") from e
+            raise TransportError(
+                f"Network error accessing {without_userinfo(url)}: {reason}"
+            ) from e
 
     @staticmethod
     def _describe_api_error(error: dict[str, Any]) -> str:

@@ -12,6 +12,7 @@ from typing import Any
 
 from fastmcp import FastMCP
 
+from openproject_mcp.api.transport import without_userinfo
 from openproject_mcp.auth import server_auth
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.client_factory import ClientFactory, Credentials, build_client
@@ -63,8 +64,8 @@ def create_client(settings: Settings | None = None) -> OpenProjectClient:
     client = build_client(credentials_from(settings))
     logger.info(
         "✅ OpenProject client ready for %s (proxy: %s)",
-        settings.openproject_url,
-        settings.openproject_proxy or "none",
+        without_userinfo(settings.openproject_url),
+        without_userinfo(settings.openproject_proxy) or "none",
     )
     return client
 

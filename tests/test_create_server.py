@@ -1,5 +1,7 @@
 """create_server: each server is built whole, with its own client (#274)."""
 
+import logging
+
 from fastmcp import Client
 from fastmcp.server.dependencies import get_context
 from pydantic import SecretStr
@@ -127,3 +129,17 @@ async def test_the_lifespan_serves_the_client_from_a_factory(monkeypatch):
 
     async with Client(app) as session:
         assert (await session.call_tool("factory", {})).content[0].text == "ok"
+
+
+def test_the_startup_log_hides_the_urls_passwords(caplog):
+    settings = Settings(
+        _env_file=None,
+        openproject_url="https://u:ur1-pa55@given.example",
+        openproject_api_key="k",
+        openproject_proxy="http://u:pr0xy-pa55@px:3128",
+    )
+    with caplog.at_level(logging.INFO):
+        server.create_client(settings)
+    assert "ready for https://given.example (proxy: http://px:3128)" in caplog.text
+    assert "ur1-pa55" not in caplog.text
+    assert "pr0xy-pa55" not in caplog.text

@@ -1,0 +1,830 @@
+"""Release candidates leave latest, the release branch and the latest release
+alone, and what is released is main, or main plus its version (#286).
+
+The publishing steps of .github/workflows/release.yml run here in bash, from
+the parsed workflow, with a fake `gh` that logs its arguments; the release
+checks (scripts/release_checks.py) run in scratch git repositories with a
+fake GitHub API; scripts/set_version.py on copies of the repository's files.
+No network. CONTRIBUTING.md, "Releasing", has the maintainer's steps.
+"""
+
+import importlib.util
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = yaml.safe_load(
+    (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+)
+JOBS = WORKFLOW["jobs"]
+IMAGE = "ghcr.io/ls-instruments/op-mcp"
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+set_version = _load("set_version")
+release_checks = _load("release_checks")
+
+FINALS = ["2.1.0", "0.0.1", "10.20.30"]
+CANDIDATES = ["2.0.0rc1", "2.0.0rc12"]
+NEITHER = [
+    "2.0.0rc0",
+    "2.0.0rc01",
+    "2.0.0a1",
+    "2.0.0b2",
+    "2.0.0.dev1",
+    "2.0.0.post1",
+    "2.0.0+local",
+    "2.0.0rc1+local",
+    "2.0",
+    "2.0.0-rc.1",
+    "v2.0.0",
+    "",
+]
+
+
+# --- the workflow's steps, in bash --------------------------------------------
+
+
+def _step(job: str, name: str) -> dict:
+    (step,) = [s for s in JOBS[job]["steps"] if s.get("name") == name]
+    return step
+
+
+class Ran:
+    def __init__(self, done: subprocess.CompletedProcess, out: Path, log: Path):
+        self.status = done.returncode
+        self.stdout = done.stdout
+        self.outputs = dict(
+            line.split("=", 1) for line in out.read_text().splitlines() if line
+        )
+        self.gh = log.read_text().splitlines() if log.exists() else []
+
+
+def _run(job: str, name: str, tmp_path: Path, **env: str) -> Ran:
+    """A step's run block as GitHub runs it (bash -eo pipefail), with a fake
+    gh on PATH that logs each call and answers `.sha` for commits/."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/bin/sh\n"
+        'echo "$*" >> "$GH_LOG"\n'
+        'case "$*" in\n'
+        "  *commits/*) echo 0123456789abcdef ;;\n"
+        '  *git/ref/heads/release*) exit "${RELEASE_BRANCH_MISSING:-0}" ;;\n'
+        "esac\n"
+    )
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    out = tmp_path / "output"
+    out.write_text("")
+    log = tmp_path / "gh.log"
+    log.unlink(missing_ok=True)
+    full_env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "GITHUB_OUTPUT": str(out),
+        "GITHUB_REPOSITORY": "LS-Instruments/op-mcp",
+        "GH_LOG": str(log),
+        "IMAGE": IMAGE,
+        **env,
+    }
+    done = subprocess.run(
+        [
+            "bash",
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            _step(job, name)["run"],
+        ],
+        env=full_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return Ran(done, out, log)
+
+
+def test_no_run_block_reads_an_expression_directly():
+    """Every value reaches the publishing steps through env: (zizmor's
+    template-injection rule), so the bash run here is the bash run there."""
+    for job in ("build", "ghcr", "make-public"):
+        for step in JOBS[job]["steps"]:
+            assert "${{" not in step.get("run", ""), (job, step.get("name"))
+
+
+@pytest.mark.parametrize("version", FINALS + CANDIDATES + NEITHER)
+def test_a_version_is_final_or_a_release_candidate(version: str, tmp_path: Path):
+    expected = "final" if version in FINALS else "rc" if version in CANDIDATES else None
+    ran = _run("build", "Final release or release candidate", tmp_path, VERSION=version)
+    if expected:
+        assert ran.status == 0
+        assert ran.outputs == {"kind": expected}
+        assert release_checks.kind(version) == expected
+    else:
+        assert ran.status == 1
+        assert ran.outputs == {}
+        with pytest.raises(release_checks.Refused):
+            release_checks.kind(version)
+
+
+def test_the_build_hands_its_kind_to_the_release_checks():
+    assert JOBS["build"]["outputs"]["kind"] == "${{ steps.kind.outputs.kind }}"
+    step = _step("build", "What is released is main, or main plus its version")
+    assert "if" not in step  # every run, dry runs included
+    assert step["env"]["PUBLISH"] == "${{ needs.plan.outputs.publish }}"
+    assert "scripts/release_checks.py" in step["run"]
+    names = [s.get("name") for s in JOBS["build"]["steps"]]
+    assert names.index("What is released is main, or main plus its version") < (
+        names.index("Run the tests")
+    )
+    checkout = JOBS["build"]["steps"][0]
+    assert checkout["with"]["fetch-depth"] == 0
+    assert checkout["with"]["persist-credentials"] is False
+
+
+def test_the_release_checks_step_refuses_an_unknown_kind(tmp_path: Path):
+    name = "What is released is main, or main plus its version"
+    for kind in ("", "Final", "pre"):
+        ran = _run("build", name, tmp_path, KIND=kind, VERSION="2.1.0", PUBLISH="true")
+        assert ran.status == 1, kind
+
+
+@pytest.mark.parametrize(
+    ("version", "kind", "tags"),
+    [
+        ("2.1.0", "final", ["2.1.0", "2.1", "2", "latest"]),
+        ("10.0.3", "final", ["10.0.3", "10.0", "10", "latest"]),
+        ("2.0.0rc1", "rc", ["2.0.0rc1"]),
+    ],
+)
+def test_image_tags(version: str, kind: str, tags: list[str], tmp_path: Path):
+    ran = _run("ghcr", "Image tags", tmp_path, VERSION=version, KIND=kind)
+    assert ran.status == 0
+    assert ran.outputs["tags"].split(",") == [f"{IMAGE}:{tag}" for tag in tags]
+
+
+@pytest.mark.parametrize(
+    ("version", "kind"),
+    [
+        ("2.0.0rc1", "final"),
+        ("2.1.0", "rc"),
+        ("2.1.0", ""),
+        ("2.0.0rc1", ""),
+        ("2.0.0a1", "rc"),
+        ("2.0.0-rc.1", "rc"),
+        ("", "final"),
+    ],
+)
+def test_image_tags_fail_closed(version: str, kind: str, tmp_path: Path):
+    ran = _run("ghcr", "Image tags", tmp_path, VERSION=version, KIND=kind)
+    assert ran.status == 1
+    assert ran.outputs == {}
+
+
+def test_the_image_labels_never_add_latest():
+    """docker/metadata-action makes only the labels; its tags aren't pushed."""
+    labels = _step("ghcr", "Image labels")
+    assert labels["with"]["flavor"] == "latest=false"
+    push = _step("ghcr", "Build and push (linux/amd64, linux/arm64)")
+    assert push["with"]["tags"] == "${{ steps.tags.outputs.tags }}"
+
+
+@pytest.mark.parametrize(
+    ("version", "tag", "kind"),
+    [("2.1.0", "v2.1.0", "final"), ("2.0.0rc1", "v2.0.0rc1", "rc")],
+)
+def test_make_public_classifies_again(
+    version: str, tag: str, kind: str, tmp_path: Path
+):
+    ran = _run(
+        "make-public",
+        "Final release or release candidate",
+        tmp_path,
+        VERSION=version,
+        TAG=tag,
+        BUILD_KIND=kind,
+    )
+    assert ran.status == 0
+    assert ran.outputs == {"kind": kind}
+
+
+@pytest.mark.parametrize(
+    ("version", "tag", "build_kind"),
+    [
+        ("2.1.0", "v2.1.0", ""),
+        ("2.1.0", "v2.1.0", "rc"),
+        ("2.0.0rc1", "v2.0.0rc1", "final"),
+        ("2.0.0rc1", "v2.0.0", "rc"),
+        ("2.1.0", "v2.1.1", "final"),
+        ("2.1.0", "", "final"),
+        ("2.0.0a1", "v2.0.0a1", "rc"),
+        ("", "v", "final"),
+    ],
+)
+def test_make_public_classifies_fail_closed(
+    version: str, tag: str, build_kind: str, tmp_path: Path
+):
+    ran = _run(
+        "make-public",
+        "Final release or release candidate",
+        tmp_path,
+        VERSION=version,
+        TAG=tag,
+        BUILD_KIND=build_kind,
+    )
+    assert ran.status == 1
+    assert ran.outputs == {}
+
+
+def test_make_public_decides_by_its_own_kind():
+    steps = JOBS["make-public"]["steps"]
+    assert steps[0]["name"] == "Final release or release candidate"
+    for name in ("Move the release branch to the tag", "Publish the release"):
+        step = _step("make-public", name)
+        assert "if" not in step, name
+        assert step["env"]["KIND"] == "${{ steps.kind.outputs.kind }}", name
+
+
+def test_a_release_candidate_never_moves_the_release_branch(tmp_path: Path):
+    name = "Move the release branch to the tag"
+    ran = _run("make-public", name, tmp_path, KIND="rc", TAG="v2.0.0rc1")
+    assert ran.status == 0
+    assert ran.gh == []
+
+    ran = _run("make-public", name, tmp_path, KIND="final", TAG="v2.1.0")
+    assert ran.status == 0
+    assert any(
+        "-X PATCH" in call
+        and "git/refs/heads/release" in call
+        and "force=false" in call
+        for call in ran.gh
+    ), ran.gh
+
+    ran = _run(
+        "make-public",
+        name,
+        tmp_path,
+        KIND="final",
+        TAG="v2.1.0",
+        RELEASE_BRANCH_MISSING="1",
+    )
+    assert ran.status == 0
+    assert any("-X POST" in call and "refs/heads/release" in call for call in ran.gh)
+
+    for kind in ("", "Final", "rc1"):
+        ran = _run("make-public", name, tmp_path, KIND=kind, TAG="v2.1.0")
+        assert ran.status == 1, kind
+        assert ran.gh == [], kind
+
+
+def test_publishing_a_release_candidate_never_marks_it_latest(tmp_path: Path):
+    name = "Publish the release"
+    ran = _run("make-public", name, tmp_path, KIND="rc", TAG="v2.0.0rc1")
+    assert ran.status == 0
+    (call,) = ran.gh
+    assert call.split() == [
+        "release", "edit", "v2.0.0rc1", "--repo", "LS-Instruments/op-mcp",
+        "--draft=false", "--prerelease", "--latest=false",
+    ]  # fmt: skip
+
+    ran = _run("make-public", name, tmp_path, KIND="final", TAG="v2.1.0")
+    assert ran.status == 0
+    (call,) = ran.gh
+    assert call.split() == [
+        "release", "edit", "v2.1.0", "--repo", "LS-Instruments/op-mcp",
+        "--draft=false", "--prerelease=false", "--latest",
+    ]  # fmt: skip
+
+    for kind in ("", "latest"):
+        ran = _run("make-public", name, tmp_path, KIND=kind, TAG="v2.1.0")
+        assert ran.status == 1, kind
+        assert ran.gh == [], kind
+
+
+# --- scripts/set_version.py ---------------------------------------------------
+
+VERSIONED = [*set_version.FILES, ".release-please-manifest.json"]
+SETUP = [
+    *VERSIONED,
+    "release-please-config.json",
+    set_version.RELEASE_WORKFLOW,
+    "scripts/set_version.py",
+]
+
+
+def _manifest_version(root: Path = ROOT) -> str:
+    return json.loads((root / ".release-please-manifest.json").read_text())["."]
+
+
+def _copy(root: Path, names=SETUP) -> Path:
+    """The files as a commit of main has them. In a release candidate's own
+    build this checkout is at X.Y.ZrcN: back to the manifest's version."""
+    current = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    released = _manifest_version()
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        text = (ROOT / name).read_bytes().decode()
+        if name in set_version.FILES and current != released:
+            text = text.replace(current, released)
+        (root / name).write_bytes(text.encode())
+    return root
+
+
+def _candidate_of(version: str) -> str:
+    major, minor, patch = (int(n) for n in version.split("."))
+    return f"{major}.{minor + 1}.0rc1"
+
+
+def test_set_version_sets_what_release_please_sets():
+    config = json.loads((ROOT / "release-please-config.json").read_text())
+    extra = {f["path"] for f in config["packages"]["."]["extra-files"]}
+    assert set(set_version.FILES) == {"pyproject.toml"} | extra
+
+
+def test_the_release_workflow_has_the_step_set_version_looks_for():
+    assert set_version.RC_STEP in (ROOT / set_version.RELEASE_WORKFLOW).read_text()
+
+
+def test_set_version_changes_only_the_version(tmp_path: Path):
+    root = _copy(tmp_path)
+    old = _manifest_version(root)
+    new = _candidate_of(old)
+    main = {name: (root / name).read_text().splitlines() for name in set_version.FILES}
+    assert set_version.main([new, "--root", str(root)]) == 0
+    for name, before in main.items():
+        after = (root / name).read_text().splitlines()
+        assert len(before) == len(after), name
+        changed = [(b, a) for b, a in zip(before, after, strict=True) if b != a]
+        assert changed, name
+        for b, a in changed:
+            assert old in b, (name, b)
+            assert a == b.replace(old, new), (name, a)
+    assert _manifest_version(root) == old  # release-please's, untouched
+    # The invariants the release build's tests check.
+    pyproject = (root / "pyproject.toml").read_text()
+    assert re.search(rf'^version = "{re.escape(new)}"$', pyproject, re.M)
+    lock = (root / "uv.lock").read_text()
+    assert f'name = "op-mcp"\nversion = "{new}"\n' in lock
+    plugin = json.loads((root / set_version.PLUGIN_JSON).read_text())
+    assert plugin["version"] == new
+    constraints = (root / "plugins/op-mcp/constraints.txt").read_text()
+    assert f"op-mcp=={new}  # x-release-please-version" in constraints
+    readme = (root / "README.md").read_text()
+    assert f"op-mcp=={new}" in readme and f"op-mcp=={old}" not in readme
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "2.0.0",
+        "2.0.0-rc.1",
+        "2.0.0a1",
+        "2.0.0b1",
+        "2.0",
+        "2.0.0rc0",
+        "2.0.0rc1.dev1",
+        "",
+    ],
+)
+def test_set_version_makes_only_release_candidates(version: str, tmp_path: Path):
+    root = _copy(tmp_path)
+    with pytest.raises(set_version.Refused, match="not a release candidate"):
+        set_version.plan(root, version)
+
+
+def test_set_version_needs_a_version_above_the_last_release(tmp_path: Path):
+    root = _copy(tmp_path)
+    old = _manifest_version(root)
+    with pytest.raises(set_version.Refused, match="not above"):
+        set_version.plan(root, f"{old}rc1")
+
+
+def test_set_version_starts_from_a_commit_of_main(tmp_path: Path):
+    """Twice in a row, or on a root whose version isn't its manifest's."""
+    root = _copy(tmp_path)
+    new = _candidate_of(_manifest_version(root))
+    assert set_version.main([new, "--root", str(root)]) == 0
+    assert set_version.main([new.replace("rc1", "rc2"), "--root", str(root)]) == 1
+
+
+def test_set_version_refuses_a_base_without_release_candidates(tmp_path: Path):
+    """A run on the candidate's tag uses the tag's release.yml: an older one
+    would move the release branch and mark the candidate latest."""
+    root = _copy(tmp_path)
+    workflow = root / set_version.RELEASE_WORKFLOW
+    workflow.write_text(
+        workflow.read_text().replace(set_version.RC_STEP, "name: Other")
+    )
+    with pytest.raises(set_version.Refused, match="predates release candidates"):
+        set_version.plan(root, _candidate_of(_manifest_version(root)))
+
+
+def test_set_version_refuses_files_release_please_would_not_set(tmp_path: Path):
+    root = _copy(tmp_path)
+    config = root / "release-please-config.json"
+    data = json.loads(config.read_text())
+    data["packages"]["."]["extra-files"].append({"type": "generic", "path": "x.txt"})
+    config.write_text(json.dumps(data))
+    with pytest.raises(set_version.Refused, match="extra-files"):
+        set_version.plan(root, _candidate_of(_manifest_version(root)))
+
+
+def test_set_version_refuses_another_version_between_the_markers(tmp_path: Path):
+    """release-please would rewrite it too; the script doesn't guess."""
+    root = _copy(tmp_path)
+    readme = root / "README.md"
+    readme.write_text(
+        readme.read_text().replace(
+            "<!-- x-release-please-end -->",
+            "pip install other==3.2.1\n<!-- x-release-please-end -->",
+            1,
+        )
+    )
+    with pytest.raises(set_version.Refused, match="3.2.1"):
+        set_version.plan(root, _candidate_of(_manifest_version(root)))
+
+
+# --- scripts/release_checks.py: scratch repositories --------------------------
+
+REPO = "LS-Instruments/op-mcp"
+NOT_FOUND = (1, "", "gh: Not Found (HTTP 404)\n")
+
+
+class FakeGitHub:
+    """gh api answers: tags that exist, published prereleases; logs calls."""
+
+    def __init__(self, tags=(), prereleases=(), error: str | None = None):
+        self.tags, self.prereleases, self.error = set(tags), set(prereleases), error
+        self.calls: list[list[str]] = []
+
+    def __call__(self, args: list[str]) -> tuple[int, str, str]:
+        self.calls.append(args)
+        if self.error:
+            return 1, "", self.error
+        path = args[1]
+        if match := re.fullmatch(rf"repos/{REPO}/git/ref/tags/(.+)", path):
+            return (0, "", "") if match[1] in self.tags else NOT_FOUND
+        if match := re.fullmatch(rf"repos/{REPO}/releases/tags/(.+)", path):
+            return (
+                (0, "[false,true]\n", "") if match[1] in self.prereleases else NOT_FOUND
+            )
+        raise AssertionError(f"unexpected gh call {args}")
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def _commit(repo: Path, message: str, change: str | None = None) -> str:
+    if change:
+        (repo / change).write_text(f"{message}\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "--allow-empty", "-q", "-m", message)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _publish_main(repo: Path) -> None:
+    """origin/main, as the workflow's checkout (fetch-depth: 0) has it."""
+    _git(repo, "update-ref", release_checks.MAIN, "main")
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A copy of the release setup on main, the checkout as the cwd."""
+    config = tmp_path / "gitconfig"
+    config.write_text(
+        "[user]\n\tname = Test\n\temail = test@example.com\n"
+        "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n"
+        "[init]\n\tdefaultBranch = main\n"
+    )
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    root = tmp_path / "repo"
+    root.mkdir()
+    _copy(root)
+    _git(root, "init", "-q")
+    _commit(root, "feat: the release setup")
+    _publish_main(root)
+    monkeypatch.chdir(root)
+    return root
+
+
+def _candidate(repo: Path, version: str, *, extra=None) -> str:
+    """The candidate's version commit on top of HEAD, as CONTRIBUTING says."""
+    _git(repo, "switch", "-q", "--detach")
+    assert set_version.main([version, "--root", str(repo)]) == 0
+    if extra:
+        extra(repo)
+    sha = _commit(repo, f"chore: {version}")
+    _git(repo, "tag", f"v{version}")
+    return sha
+
+
+def _check_candidate(version: str, gh: FakeGitHub, **kw) -> None:
+    args = {"event": "workflow_dispatch", "ref": "refs/heads/rc/x", "publish": False}
+    release_checks.check_candidate(version, repo=REPO, gh=gh, **(args | kw))
+
+
+RC = "2.0.0rc1"
+
+
+def test_a_release_candidate_is_main_plus_its_version(repo: Path):
+    _candidate(repo, RC)
+    gh = FakeGitHub()
+    _check_candidate(RC, gh)
+    _check_candidate(RC, gh, ref=f"refs/tags/v{RC}", publish=True)
+    # The singular endpoint: the plural one would match v2.0.0rc1 itself.
+    assert gh.calls[0][:2] == ["api", f"repos/{REPO}/git/ref/tags/v2.0.0"]
+    assert "--silent" in gh.calls[0]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        lambda r: (r / "README.md").write_text(
+            (r / "README.md").read_text() + "more\n"
+        ),
+        lambda r: (r / "new-file.txt").write_text("added\n"),
+        lambda r: (r / "release-please-config.json").unlink(),
+        lambda r: (r / "uv.lock").write_text(
+            (r / "uv.lock").read_text().replace('version = "', 'version = "9', 1)
+        ),
+    ],
+    ids=["changed", "added", "removed", "lock"],
+)
+def test_a_release_candidate_with_anything_else_is_refused(repo: Path, extra):
+    _candidate(repo, RC, extra=extra)
+    with pytest.raises(release_checks.Refused, match="not its parent plus"):
+        _check_candidate(RC, FakeGitHub())
+
+
+def test_a_release_candidate_is_made_from_a_commit_of_main(repo: Path):
+    _git(repo, "switch", "-q", "-c", "topic")
+    _commit(repo, "fix: not merged yet", "topic.txt")
+    _candidate(repo, RC)
+    with pytest.raises(release_checks.Refused, match="not a commit of main"):
+        _check_candidate(RC, FakeGitHub())
+
+
+def test_a_release_candidate_is_one_commit(repo: Path):
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "switch", "-q", "-c", "side")
+    _commit(repo, "docs: side", "side.txt")
+    _git(repo, "switch", "-q", "--detach", base)
+    _git(repo, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
+    with pytest.raises(release_checks.Refused, match="2 parents"):
+        _check_candidate(RC, FakeGitHub())
+
+
+def test_a_release_candidate_needs_a_base_that_knows_them(repo: Path):
+    (repo / "scripts" / "set_version.py").unlink()
+    _commit(repo, "chore: an old main")
+    _publish_main(repo)
+    _git(repo, "switch", "-q", "--detach")
+    _copy(repo, ["scripts/set_version.py"])
+    assert set_version.main([RC, "--root", str(repo)]) == 0
+    (repo / "scripts" / "set_version.py").unlink()
+    _commit(repo, f"chore: {RC}")
+    with pytest.raises(release_checks.Refused, match="predates release candidates"):
+        _check_candidate(RC, FakeGitHub())
+
+
+def test_no_release_candidate_after_its_final(repo: Path):
+    _candidate(repo, RC)
+    with pytest.raises(release_checks.Refused, match="v2.0.0 exists"):
+        _check_candidate(RC, FakeGitHub(tags={"v2.0.0"}))
+
+
+def test_the_final_tag_lookup_fails_closed(repo: Path):
+    _candidate(repo, RC)
+    with pytest.raises(release_checks.Refused, match="Could not tell"):
+        _check_candidate(RC, FakeGitHub(error="gh: Server Error (HTTP 502)"))
+
+
+@pytest.mark.parametrize(
+    ("event", "ref", "publish"),
+    [
+        ("pull_request", "refs/pull/1/merge", False),
+        ("push", "refs/heads/main", True),
+        ("workflow_dispatch", "refs/heads/main", False),
+        ("workflow_dispatch", "refs/tags/v2.0.0rc2", True),
+        ("workflow_dispatch", "refs/heads/rc/x", True),
+        ("workflow_dispatch", "refs/tags/v2.0.0rc1", False),
+    ],
+)
+def test_a_release_candidate_is_built_only_by_a_manual_run_off_main(
+    repo: Path, event: str, ref: str, publish: bool
+):
+    _candidate(repo, RC)
+    with pytest.raises(release_checks.Refused):
+        _check_candidate(RC, FakeGitHub(), event=event, ref=ref, publish=publish)
+
+
+# --- final releases -----------------------------------------------------------
+
+FINAL = "2.0.0"
+
+
+def _final(repo: Path, *messages: str) -> None:
+    """Back on main after a candidate: these commits, then the release."""
+    _git(repo, "switch", "-q", "main")
+    for i, message in enumerate(messages):
+        _commit(repo, message, f"change-{i}.txt")
+    _commit(repo, f"chore: release {FINAL}", "CHANGELOG.md")
+    _publish_main(repo)
+
+
+def _check_final(gh: FakeGitHub, publish: bool = True) -> None:
+    release_checks.check_final(FINAL, publish=publish, repo=REPO, gh=gh)
+
+
+def _published(*tags: str) -> FakeGitHub:
+    return FakeGitHub(tags={f"v{FINAL}", *tags}, prereleases=set(tags))
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        [],
+        ["docs: a", "test: b", "ci: c", "refactor(api): d", "style: e", "chore: f"],
+        ["Docs: capitalised"],
+    ],
+)
+def test_a_final_release_after_its_candidate(repo: Path, messages: list[str]):
+    _candidate(repo, RC)
+    _final(repo, *messages)
+    _check_final(_published(f"v{RC}"))
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "feat: a",
+        "fix(news): b",
+        "security: c",
+        "perf: d",
+        "build: e",
+        "revert: f",
+        'Revert "docs: g"',
+        "refactor!: h",
+        "docs(api)!: i",
+        "chore: j\n\nBREAKING CHANGE: k",
+        "test: l\n\nBREAKING-CHANGE: m",
+        "wip",
+        "feature: unknown type",
+    ],
+)
+def test_a_final_release_with_a_releasable_change_needs_a_new_candidate(
+    repo: Path, message: str
+):
+    _candidate(repo, RC)
+    _final(repo, "docs: fine", message)
+    with pytest.raises(
+        release_checks.Refused, match="new release candidate"
+    ) as refused:
+        _check_final(_published(f"v{RC}"))
+    assert message.splitlines()[0] in str(refused.value)
+    assert "docs: fine" not in str(refused.value)
+
+
+def test_merge_commits_count_by_their_parents(repo: Path):
+    _candidate(repo, RC)
+    _git(repo, "switch", "-q", "main")
+    _git(repo, "switch", "-q", "-c", "topic")
+    _commit(repo, "docs: on a branch", "topic.txt")
+    _git(repo, "switch", "-q", "main")
+    _git(
+        repo,
+        "merge",
+        "-q",
+        "--no-ff",
+        "-m",
+        "Merge pull request #1 from x/topic",
+        "topic",
+    )
+    _final(repo)
+    _check_final(_published(f"v{RC}"))
+
+
+def test_the_last_candidate_is_the_one_that_counts(repo: Path):
+    _candidate(repo, RC)
+    _final(repo, "fix: after rc1")
+    _git(repo, "reset", "-q", "--hard", "HEAD^")  # drop the release commit
+    _publish_main(repo)
+    _candidate(repo, "2.0.0rc2")
+    _final(repo, "docs: after rc2")
+    _check_final(_published(f"v{RC}", "v2.0.0rc2"))
+    # Not rc10 < rc2 by text: rc10 is the last.
+    _git(repo, "tag", "v2.0.0rc10", f"v{RC}")
+    with pytest.raises(release_checks.Refused, match="v2.0.0rc10"):
+        _check_final(_published(f"v{RC}", "v2.0.0rc2"))
+
+
+def test_every_release_gets_a_candidate(repo: Path):
+    _final(repo)
+    _git(repo, "tag", "v2.0.1rc1")  # another version's candidate
+    with pytest.raises(release_checks.Refused, match="has no release candidate"):
+        _check_final(_published())
+
+
+def test_the_last_candidate_was_published(repo: Path):
+    """A refused candidate's tag stays; its draft is deleted: make the next."""
+    _candidate(repo, RC)
+    _final(repo)
+    with pytest.raises(release_checks.Refused, match="no published prerelease"):
+        _check_final(FakeGitHub(tags={f"v{FINAL}", f"v{RC}"}))
+
+
+def test_a_final_release_is_a_commit_of_main(repo: Path):
+    _candidate(repo, RC)
+    _final(repo)
+    _git(repo, "update-ref", release_checks.MAIN, "main^")
+    with pytest.raises(release_checks.Refused, match="not a commit of main"):
+        _check_final(_published(f"v{RC}"))
+
+
+def test_the_release_pull_request_dry_run_checks_the_candidate(repo: Path):
+    """Not released yet: refused before its tag exists, so no version is lost."""
+    _candidate(repo, RC)
+    _final(repo, "fix: late")
+    gh = FakeGitHub(prereleases={f"v{RC}"})
+    with pytest.raises(release_checks.Refused, match="new release candidate"):
+        _check_final(gh, publish=False)
+    assert gh.calls[0][1] == f"repos/{REPO}/git/ref/tags/v{FINAL}"
+
+
+def test_a_dry_run_of_a_released_version_checks_nothing(repo: Path):
+    _final(repo, "feat: no candidate at all")
+    _check_final(FakeGitHub(tags={f"v{FINAL}"}), publish=False)
+
+
+def test_a_dry_run_fails_closed_on_the_tag_lookup(repo: Path):
+    _final(repo)
+    with pytest.raises(release_checks.Refused, match="Could not tell"):
+        _check_final(FakeGitHub(error="gh: Forbidden (HTTP 403)"), publish=False)
+
+
+# --- the entry point ----------------------------------------------------------
+
+
+@pytest.fixture
+def actions_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/rc/x")
+    monkeypatch.setenv("PUBLISH", "false")
+
+
+def test_main_runs_the_checks_of_the_kind(repo: Path, actions_env, capsys):
+    _candidate(repo, RC)
+    assert release_checks.main(["rc", RC], gh=FakeGitHub()) == 0
+    assert release_checks.main(["final", RC], gh=FakeGitHub()) == 1
+    assert "2.0.0rc1 is a release candidate, not 'final'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("PUBLISH", ""),
+        ("PUBLISH", "True"),
+        ("PUBLISH", None),
+        ("GITHUB_REPOSITORY", None),
+    ],
+)
+def test_main_fails_closed_on_its_environment(
+    repo: Path, actions_env, monkeypatch: pytest.MonkeyPatch, variable, value
+):
+    _candidate(repo, RC)
+    if value is None:
+        monkeypatch.delenv(variable)
+    else:
+        monkeypatch.setenv(variable, value)
+    assert release_checks.main(["rc", RC], gh=FakeGitHub()) == 1
+
+
+@pytest.mark.parametrize(
+    "argv", [[], ["rc"], ["beta", "2.0.0b1"], ["final", "2.0.0a1"]]
+)
+def test_main_fails_closed_on_its_arguments(argv, actions_env, capsys):
+    assert release_checks.main(argv, gh=FakeGitHub()) == 1
+    assert "::error::" in capsys.readouterr().out

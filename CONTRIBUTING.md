@@ -471,12 +471,16 @@ op-mcp supports **one Python version**, today 3.14, named in
   Docker base image, the package classifiers, the `requires-python` floor and
   the ruff and mypy targets (`target-version`, `python_version` in
   `pyproject.toml`) follow it. Apply what ruff's pyupgrade rules then report.
-  CI reads the file and needs no change. Refresh `uv.lock` with `uv lock` (it
-  records `requires-python`), upgrading any locked package that has no wheel
-  for the new version. The plugin's pins follow at the next release: the
-  plugin runs `--python` with this version (`tests/test_plugin_version.py`),
-  and where `uv.lock` holds two versions of a runtime package,
-  `scripts/plugin_constraints.py` pins the one for this version.
+  CI reads the file and needs no change; the same test fails when a workflow,
+  a composite action, the Dockerfile or a script CI runs overrides it
+  (`UV_PYTHON`, `--python` or `-p`, `uv python install`, a `python-version`
+  input), unless its `ALLOWED` list names the override and why it stays.
+  Refresh `uv.lock` with `uv lock` (it records `requires-python`), upgrading
+  any locked package that has no wheel for the new version. The plugin's pins
+  follow at the next release: the plugin runs `--python` with this version
+  (`tests/test_plugin_version.py`), and where `uv.lock` holds two versions of
+  a runtime package, `scripts/plugin_constraints.py` pins the one for this
+  version.
 - **Checks:** CI runs everything on that version; the *Clean install*
   workflow installs the newest release from PyPI (and, on pull requests that
   change the dependencies, the pull request's wheel) on fresh Windows, macOS

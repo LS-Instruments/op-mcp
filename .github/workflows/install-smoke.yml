@@ -228,7 +228,7 @@ jobs:
         run: |
           echo "- $RUNNER_OS, $MODE: **failed**, see the log" >> "$GITHUB_STEP_SUMMARY"
           if [ "$MODE" = uv-default ]; then
-            echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp without --python fails (informational; the README pins the Python)."
+            echo "::warning title=Install with uv's default Python fails::On $RUNNER_OS, installing op-mcp on uv's default Python (no --python) fails (informational; the README pins the Python)."
           elif [ "$PYPI" = failure ] && [ "$EVENT" = pull_request ]; then
             echo "::warning title=The newest op-mcp on PyPI no longer installs::On $RUNNER_OS, the published op-mcp fails to install or start; only a new release fixes it (this pull request's wheel is checked separately)."
           elif [ "$PLUGIN" = failure ] && [ "$EVENT" = pull_request ]; then

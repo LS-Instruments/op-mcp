@@ -722,13 +722,24 @@ async def create_work_package(
     status_href = result.get("_links", {}).get("status", {}).get("href")
     if status_id is not None and _href_id(status_href) != str(status_id):
         try:
-            result = await client.update_work_package(
+            updated = await client.update_work_package(
                 created_id, {"status_id": status_id}, current=result
             )
         except Exception as e:
             status_note = (
                 f"\n⚠️ Created, but the status could not be set to #{status_id}: {e}\n"
             )
+        else:
+            # An answer with no work package says nothing about the status:
+            # keep reporting the created one, and don't claim it was set.
+            if updated.get("id") is not None:
+                result = updated
+            else:
+                status_note = (
+                    f"\n⚠️ Created, but OpenProject's answer to setting the "
+                    f"status to #{status_id} was empty: check it with "
+                    f"get_work_package (work_package_id={created_id}).\n"
+                )
 
     return (
         _create_answer(result, data)

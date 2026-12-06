@@ -358,6 +358,37 @@ async def test_no_status_is_set_on_a_work_package_that_came_back_empty(
     assert not [key for key in http.requests if key[0] == "PATCH"]
 
 
+async def test_an_empty_answer_to_the_status_update_keeps_the_created_one(
+    client, http, tool_text
+):
+    """The work package was created; an empty answer to setting its status
+    must not turn the report into "Work package #None created"."""
+    http.post(f"{API}/work_packages/form", payload={"payload": {"_links": {}}})
+    http.post(
+        f"{API}/work_packages",
+        status=201,
+        payload={
+            "id": 77,
+            "subject": "S",
+            "lockVersion": 0,
+            "_links": {"status": {"href": "/api/v3/statuses/1"}},
+        },
+    )
+    http.patch(f"{API}/work_packages/77", status=200, body="")
+    text = await tool_text(
+        "create_work_package",
+        client,
+        project_id=1,
+        subject="S",
+        type_id=2,
+        status_id=7,
+    )
+    assert text.startswith("✅ Work package #77 created successfully!")
+    assert "#None" not in text
+    assert "setting the status to #7 was empty" in text
+    assert "get_work_package (work_package_id=77)" in text
+
+
 async def test_a_created_item_is_reported_as_before(client, http, tool_text):
     http.post(
         f"{API}/versions",

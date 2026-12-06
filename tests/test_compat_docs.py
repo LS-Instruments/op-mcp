@@ -64,6 +64,20 @@ def test_recordings_cover_the_supported_range():
     )
 
 
+def test_requires_names_the_feature_a_tool_needs():
+    def first(source: str) -> ast.AST:
+        return ast.parse(source).body[0]
+
+    gated = first(
+        '@AREA.tool(annotations=None, requires="sprints")\n'
+        "async def t(client=CLIENT): ..."
+    )
+    plain = first("@AREA.tool(annotations=None)\nasync def t(): ...")
+    assert cd._required_feature(gated) == "sprints"
+    assert cd._required_feature(plain) is None
+    assert cd._required_feature(first("async def helper(): ...")) is None
+
+
 def test_version_gated_tools_get_the_feature_minimum(tools):
     sprints = {n for n, t in tools.items() if t.module == "sprints"}
     assert sprints, "the sprint tools are analysed"

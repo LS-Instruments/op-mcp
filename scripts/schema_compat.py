@@ -691,6 +691,8 @@ def load_corrections(read: Reader) -> list[Correction]:
     corrections: list[Correction] = []
     for number, entry in enumerate(tables, start=1):
         where = f"{CORRECTIONS}, correction {number}"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{where}: each entry is a [[correction]] table")
         missing = sorted(CORRECTION_KEYS - set(entry))
         extra = sorted(set(entry) - CORRECTION_KEYS)
         if missing or extra:

@@ -768,6 +768,8 @@ def test_the_corrections_files_example_is_a_valid_entry():
             "changes lists a change twice",
         ),
         ("[correction]\ntool = 't'\n", "each entry is a [[correction]] table"),
+        ("correction = [1]\n", "correction 1: each entry is a [[correction]] table"),
+        ('correction = ["a"]\n', "correction 1: each entry is a [[correction]] table"),
         ("[[corrections]]\ntool = 't'\n", "unknown keys ['corrections']"),
         ("[[correction]\n", "not TOML"),
     ],

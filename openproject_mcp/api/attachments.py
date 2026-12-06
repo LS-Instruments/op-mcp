@@ -96,7 +96,8 @@ class AttachmentsGateway(Transport):
         the same scheme, host and port as OPENPROJECT_URL, never to another
         (#421, decided on the issue). A redirect that ends on a web page where
         the attachment isn't one, such as a storage's sign-in page, raises
-        UnreadableAnswer naming only that address's scheme and host. A network
+        UnreadableAnswer naming only that address's scheme and host, whatever
+        the page's status. A network
         error on a redirect ("Connection failed") and a Location op-mcp can't
         follow ("Internal error") name only a scheme and host too. The
         request to OpenProject has ATTACHMENT_TIMEOUT, and the redirects after
@@ -159,11 +160,13 @@ class AttachmentsGateway(Transport):
                 timeout=remaining,
                 shown_url=_shown_origin(url),
             )
-        if response.status >= 400:
-            raise self._api_error(response.status, response.text, response.headers)
+        # The page check comes first: a storage's sign-in or error page often
+        # has an error status, which isn't OpenProject's (#421, as proposed).
         answered = _media_type(response.headers.get("Content-Type"))
         if redirects and answered in _HTML and _media_type(content_type) not in _HTML:
             raise self._page_for_a_file(attachment_id, url, response.status, answered)
+        if response.status >= 400:
+            raise self._api_error(response.status, response.text, response.headers)
 
         return {
             "content": response.body,

@@ -1089,6 +1089,46 @@ async def test_download_redirected_to_a_page_is_an_error(client, http, content_t
     assert category_of(exc.value) == INTERNAL_ERROR
 
 
+@pytest.mark.parametrize("status", [401, 403, 404, 500])
+async def test_download_redirected_to_an_error_page_is_the_same_error(
+    client, http, status
+):
+    """A storage's sign-in or error page often has an error status. It isn't
+    OpenProject's: no API key went there, so it gets the page's error, not
+    OpenProject's hints about the key, permissions or OPENPROJECT_URL."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(
+        PRESIGNED, status=status, body=SIGN_IN, headers={"Content-Type": "text/html"}
+    )
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client.download_attachment(5)
+    text = str(exc.value)
+    assert text.startswith(
+        f"The download of attachment #5 was redirected to {STORAGE}, which "
+        f"answered with a web page (HTTP {status}, text/html),"
+    )
+    for hidden in ("API key", "permissions", "OPENPROJECT_URL", "X-Amz", "Sign in"):
+        assert hidden not in text
+    assert category_of(exc.value) == INTERNAL_ERROR
+
+
+async def test_download_without_a_redirect_keeps_openprojects_error(client, http):
+    """OpenProject's own error page, with no redirect, is OpenProject's error."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content",
+        status=403,
+        body=SIGN_IN,
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client.download_attachment(5)
+    assert exc.value.status == 403
+
+
 async def test_download_names_the_storage_without_its_credentials(client, http):
     target = "https://user:pw@storage.example:9000/b/f.pdf?sig=x"
     http.get(f"{API}/attachments/5", payload=META)

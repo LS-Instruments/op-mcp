@@ -7,6 +7,7 @@ paths of test_connection's extra request.
 
 import pytest
 from aioresponses import aioresponses
+from fastmcp.exceptions import ToolError
 
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
@@ -41,6 +42,19 @@ async def test_check_permissions_without_a_login(tool_text):
     text = await tool_text("check_permissions", _Client())
     assert "**Login**: N/A\n" in text
     assert SYSTEM_USER_NOTE not in text
+
+
+async def test_check_permissions_with_no_answer(tool_text):
+    class _Client:
+        async def check_permissions(self):
+            return {}  # what the gateway returns when /users/me fails
+
+    with pytest.raises(
+        ToolError,
+        match=r"^OpenProject error: OpenProject returned no information about "
+        r"this API key$",
+    ):
+        await tool_text("check_permissions", _Client())
 
 
 class _Root:

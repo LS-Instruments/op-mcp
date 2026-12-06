@@ -35,16 +35,6 @@ class FakeClient:
         }
 
 
-@pytest.fixture
-def use(monkeypatch):
-    def install(**kwargs):
-        fake = FakeClient(**kwargs)
-        monkeypatch.setattr(hierarchy, "get_client", lambda: fake)
-        return fake
-
-    return install
-
-
 def child(i):
     return {"id": i, "subject": f"Child {i}", "_links": {"status": {"title": "New"}}}
 
@@ -103,10 +93,14 @@ async def test_list_children_empty(tool_text):
 
 
 @pytest.mark.parametrize("kwargs", [{"offset": -1}, {"page_size": 0}])
-async def test_list_children_invalid_window_is_an_error(use, kwargs):
-    fake = use(children=[child(1)])
+async def test_list_children_invalid_window_is_an_error(kwargs):
+    """fetch_window's own check, behind the schema's (test_children_paging_limits):
+    only a direct call reaches it, so the client is passed directly."""
+    fake = FakeClient(children=[child(1)])
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await hierarchy.list_work_package_children(work_package_id=100, **kwargs)
+        await hierarchy.list_work_package_children(
+            work_package_id=100, client=fake, **kwargs
+        )
     assert "Failed to list children" in str(caught.value)
     assert fake.calls == []
 

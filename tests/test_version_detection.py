@@ -7,6 +7,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
+from openproject_mcp.api.errors import TransportError
 from openproject_mcp.client import OpenProjectAPIError
 from openproject_mcp.tools import sprints
 
@@ -125,6 +126,17 @@ async def test_connection_reports_version_and_support(tool_text, version, expect
     assert expected in result
     assert await compat.server_version(client) == version  # remembered, no extra call
     assert client.calls == 1
+
+
+async def test_connection_failure_keeps_its_category(tool_text):
+    """The registration maps a failed connection test (#274): the category
+    of the client's error, and what the tool was doing."""
+    client = _Root(error=TransportError("Cannot connect to host op.test:443"))
+    with pytest.raises(
+        ToolError,
+        match=r"^Connection failed: Failed to test connection: Cannot connect",
+    ):
+        await tool_text("test_connection", client)
 
 
 def test_supported_range_matches_ci_matrix():

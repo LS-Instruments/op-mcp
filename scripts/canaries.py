@@ -299,17 +299,26 @@ def conformance(registry: dict[str, Any], pin: str, run: str) -> list[Finding]:
     Dependabot proposes final releases and, for a prerelease pin, the next
     prereleases of the same version (0.2.0-alpha.13 after 0.2.0-alpha.12);
     not a prerelease of another one (0.3.0-alpha.0), which is how the suite
-    ships what a new revision of the specification needs.
+    ships what a new revision of the specification needs. Nor a prerelease
+    that a newer final release supersedes: npm leaves a dist-tag where it was,
+    so `alpha` can still name 0.3.0-alpha.9 once `latest` is 0.3.0, which
+    Dependabot proposes.
     """
     pinned = _npm_version(pin)
     tags: dict[str, str] = {}
     for tag, version in (registry.get("dist-tags") or {}).items():
         if NPM_VERSION.fullmatch(version) and _npm_version(version) > pinned:
             tags.setdefault(version, tag)
+    final = max(
+        (_npm_version(version) for version in tags if "-" not in version),
+        default=None,
+    )
     unproposed = [
         version
         for version in tags
-        if "-" in version and _npm_version(version)[0] != pinned[0]
+        if "-" in version
+        and _npm_version(version)[0] != pinned[0]
+        and (final is None or _npm_version(version) > final)
     ]
     if not unproposed:
         return []

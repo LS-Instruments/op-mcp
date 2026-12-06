@@ -336,6 +336,20 @@ def test_what_dependabot_proposes_is_no_finding():
     assert canaries.conformance(_registry(alpha=PIN), PIN, RUN) == []
 
 
+@pytest.mark.parametrize("pin", [PIN, "0.2.0"])
+def test_a_prerelease_a_newer_final_release_supersedes_is_no_finding(pin: str):
+    """npm doesn't move `alpha` when a final ships: Dependabot proposes the
+    final, which is newer than the prerelease the stale tag still names."""
+    registry = _registry(latest="0.3.0", alpha="0.3.0-alpha.9")
+    assert canaries.conformance(registry, pin, RUN) == []
+    registry = _registry(latest="0.4.0", alpha="0.3.0-alpha.9")
+    assert canaries.conformance(registry, pin, RUN) == []
+    # A prerelease newer than the newest final is still one to report.
+    registry = _registry(latest="0.3.0", alpha="0.4.0-alpha.0")
+    (found,) = canaries.conformance(registry, pin, RUN)
+    assert found["state"] == "newest: 0.4.0-alpha.0"
+
+
 def test_a_prerelease_on_a_new_line_is_found():
     registry = _registry(latest="0.1.16", alpha="0.3.0-alpha.1", next="0.3.0-alpha.0")
     (found,) = canaries.conformance(registry, PIN, RUN)

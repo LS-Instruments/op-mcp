@@ -323,8 +323,9 @@ that applies at the revision.
   which op-mcp doesn't have, or features op-mcp doesn't declare.
   `.github/conformance/expected-failures-<revision>.yml` lists each such
   check, with the reason on its line. The run fails on a failure that isn't
-  listed, on a listed one that now passes, and on a scenario that wrote no
-  result. When your change makes an entry pass (#280's Host and Origin check
+  listed, on a listed one that no longer fails (it passes, is skipped, or
+  is gone after a suite update), and on a scenario that wrote no result.
+  When your change makes an entry pass (#280's Host and Origin check
   does), regenerate the file in the same pull request.
 - **Passes that prove little:** `tools-call-simple-text` and
   `tools-call-error` pass because fastmcp answers a call to an unknown tool

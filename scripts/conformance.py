@@ -15,8 +15,9 @@ revision op-mcp serves; the job is informational for now (CONTRIBUTING.md,
         at each revision (default: all of REVISIONS) against it, with that
         revision's expected failures. Results go to DIR/REV, the server's log
         to DIR/op-mcp-REV.log. Fails when the suite reports a failure that
-        isn't expected, an expected failure that now passes (a stale entry),
-        or when a scenario the suite should have run wrote no result.
+        isn't expected, an expected failure that no longer fails (a stale
+        entry: it passes, was skipped or wasn't run), or when a scenario the
+        suite should have run wrote no result.
     python scripts/conformance.py baseline --spec-version REV --from DIR/REV
         Rewrites .github/conformance/expected-failures-REV.yml from a run's
         results: the checks that failed, each with the reason the file gave
@@ -56,9 +57,14 @@ PACKAGE = "@modelcontextprotocol/conformance"
 REVISIONS = ("2025-11-25", "2026-07-28")
 
 HOST = "127.0.0.1"  # never 0.0.0.0: the server runs without authentication
+# The time limits. A whole revision, LIST + HEALTH + SUITE + twice STOP (a
+# kill after SIGTERM), stays well inside its CI step's timeout-minutes, so a
+# hang ends in this script's error and op-mcp's log, not in the step being
+# cancelled (tests/test_conformance_script.py checks it). A revision's suite
+# run takes seconds.
 HEALTH_TIMEOUT = 30.0  # seconds for op-mcp to answer /health
-LIST_TIMEOUT = 60.0  # seconds for `conformance list`
-SUITE_TIMEOUT = 240.0  # seconds for one revision's run, every scenario
+LIST_TIMEOUT = 30.0  # seconds for `conformance list`
+SUITE_TIMEOUT = 120.0  # seconds for one revision's run, every scenario
 SCENARIO_TIMEOUT_MS = 20_000  # the suite's own limit per scenario
 STOP_TIMEOUT = 10.0  # seconds for op-mcp to stop after SIGTERM
 
@@ -312,16 +318,36 @@ def parse_list(output: str) -> list[str]:
     ]
 
 
+def _text(output: str | bytes | None) -> str:
+    """A process's captured output, which a timeout can leave as bytes."""
+    if isinstance(output, bytes):
+        return output.decode("utf-8", errors="replace")
+    return output or ""
+
+
 def applicable(suite: Path, revision: str) -> list[str]:
     """The scenarios `server --suite all --spec-version REV` runs: the same
-    filter as `list --server --spec-version REV`."""
-    listed = subprocess.run(
-        list_command(suite, revision),
-        capture_output=True,
-        text=True,
-        timeout=LIST_TIMEOUT,
-        check=True,
-    )
+    filter as `list --server --spec-version REV`. A failure keeps what the
+    suite said (an unknown revision, a Node too old for it), since op-mcp
+    hasn't started and has no log to read."""
+    try:
+        listed = subprocess.run(
+            list_command(suite, revision),
+            capture_output=True,
+            text=True,
+            timeout=LIST_TIMEOUT,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ConformanceError(
+            f"`conformance list` didn't finish within {LIST_TIMEOUT:.0f} s:\n"
+            f"{_text(exc.stdout)}{_text(exc.stderr)}"
+        ) from None
+    if listed.returncode != 0:
+        raise ConformanceError(
+            f"`conformance list` exited {listed.returncode}:\n"
+            f"{listed.stdout}{listed.stderr}"
+        )
     scenarios = parse_list(listed.stdout)
     if not scenarios:
         raise ConformanceError(
@@ -358,12 +384,17 @@ def stop(server: subprocess.Popen[bytes]) -> None:
 
 
 def unaccounted(
-    expected: Iterable[str], results: Mapping[str, object], baseline: Iterable[str]
+    expected: Iterable[str],
+    results: Mapping[str, Sequence[Mapping[str, Any]]],
+    baseline: Iterable[str],
 ) -> list[str]:
     """What makes a run untrustworthy though the suite may exit 0: a scenario
-    that applies but wrote no result, and a baseline entry for a scenario that
-    doesn't apply (the suite ignores it)."""
+    that applies but wrote no result, a baseline entry for a scenario that
+    doesn't apply, and a `<scenario>:<check-id>` entry whose check didn't
+    fail, because it wasn't run, was skipped or passed. The suite ignores the
+    first two kinds of entry, and reports only a check that passed as stale."""
     expected = set(expected)
+    baseline = sorted(baseline)
     problems = [
         f"{scenario}: applies at this revision but wrote no checks.json"
         for scenario in sorted(expected - set(results))
@@ -373,6 +404,17 @@ def unaccounted(
         "revision; remove it (python scripts/conformance.py baseline)"
         for scenario in sorted(scenarios_of(baseline) - expected)
     ]
+    for entry in baseline:
+        scenario, _, check_id = entry.partition(":")
+        if not check_id or scenario not in results:
+            continue
+        status = worst(results[scenario]).get(check_id)
+        if status not in FAILING:
+            problems.append(
+                f"{entry}: in the expected failures but no longer fails at this "
+                f"revision ({status or 'not run'}); regenerate the file "
+                "(python scripts/conformance.py baseline)"
+            )
     return problems
 
 
@@ -471,7 +513,8 @@ def run_revision(revision: str, out: Path, suite: Path, python: str) -> Leg:
     return Leg(revision, returncode, problems, len(results), len(baseline), log_path)
 
 
-def run(revisions: Sequence[str], out: Path, suite: Path = SUITE_BIN) -> int:
+def run(revisions: Sequence[str], out: Path, suite: Path | None = None) -> int:
+    suite = suite or SUITE_BIN
     if not suite.is_file():
         raise ConformanceError(
             f"{suite} is missing; install the pinned suite with "

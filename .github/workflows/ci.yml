@@ -177,14 +177,16 @@ jobs:
   # OpenProject, and runs the suite pinned in .github/conformance/ (its
   # package.json and lockfile, which Dependabot updates) against it with the
   # revision's expected failures. A failure the baseline doesn't list, an entry
-  # that now passes, or a scenario that wrote no result fails the step.
+  # that no longer fails, or a scenario that wrote no result fails the step.
+  # The script's own time limits fit inside each step's timeout-minutes, and
+  # the steps' inside the job's.
   # Informational for now: it isn't in the required checks
   # (.github/rulesets/main.json). It has no job-level if, needs or strategy, so
   # it can become one.
   conformance:
     name: MCP conformance
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:

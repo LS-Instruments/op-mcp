@@ -249,7 +249,7 @@ def test_a_scenario_that_wrote_nothing_fails_the_run():
     caught here."""
     problems = conformance.unaccounted(
         ["ping", "tools-list", "caching"],
-        {"ping": [], "tools-list": []},
+        {"ping": [], "tools-list": [check("tools-list", "FAILURE")]},
         ["tools-list:tools-list", "sse-polling"],
     )
     assert problems == [
@@ -258,6 +258,42 @@ def test_a_scenario_that_wrote_nothing_fails_the_run():
         "remove it (python scripts/conformance.py baseline)",
     ]
     assert conformance.unaccounted(["ping"], {"ping": []}, []) == []
+
+
+def test_an_entry_whose_check_no_longer_fails_fails_the_run():
+    """The suite calls a check-level entry stale only when its check passed:
+    not when a suite update renamed or dropped the check, nor when it was
+    skipped. Left in the file, such an entry would hide the check's next
+    failure. A whole-scenario entry is the suite's to judge."""
+    results = {
+        "tools-call-image": [check("tools-call-image-content", "FAILURE")],
+        "elicitation": [
+            check("general", "SKIPPED"),
+            check("defaults", "WARNING"),
+            check("enums", "SUCCESS"),
+        ],
+        "server-sse-polling": [check("retry", "SUCCESS")],
+    }
+    problems = conformance.unaccounted(
+        results,
+        results,
+        [
+            "tools-call-image:tools-call-image",
+            "elicitation:general",
+            "elicitation:defaults",
+            "elicitation:enums",
+            "server-sse-polling",
+        ],
+    )
+    regenerate = "regenerate the file (python scripts/conformance.py baseline)"
+    assert problems == [
+        "elicitation:enums: in the expected failures but no longer fails at "
+        f"this revision (SUCCESS); {regenerate}",
+        "elicitation:general: in the expected failures but no longer fails at "
+        f"this revision (SKIPPED); {regenerate}",
+        "tools-call-image:tools-call-image: in the expected failures but no "
+        f"longer fails at this revision (not run); {regenerate}",
+    ]
 
 
 def test_the_applicable_scenarios_come_from_the_suites_list():
@@ -368,6 +404,156 @@ def test_a_run_refuses_an_output_directory_with_results(tmp_path: Path):
         conformance.run_revision("2025-11-25", tmp_path, tmp_path, sys.executable)
 
 
+# --- a whole run, against a fake suite ------------------------------------------
+
+# The suite as run() drives it, without Node: `list` prints the listing,
+# `server` checks op-mcp answers, then writes each scenario's checks.json and
+# exits as told. config.json, next to it, says what to do; calls.jsonl gets
+# each command line.
+FAKE_SUITE = """\
+#!{python}
+import json, pathlib, sys, time, urllib.request
+
+here = pathlib.Path(__file__).parent
+config = json.loads((here / "config.json").read_text())
+with (here / "calls.jsonl").open("a") as calls:
+    calls.write(json.dumps(sys.argv[1:]) + "\\n")
+if sys.argv[1] == "list":
+    print(config.get("list", "Server scenarios:\\n  - ping\\n  - tools-list"))
+    sys.stderr.write(config.get("list_stderr", ""))
+    sys.exit(config.get("list_exit", 0))
+options = dict(zip(sys.argv[2::2], sys.argv[3::2]))
+health = options["--url"].removesuffix("/mcp") + "/health"
+with urllib.request.urlopen(health, timeout=5) as response:
+    assert response.status == 200
+time.sleep(config.get("sleep", 0))
+for scenario, checks in config.get("results", {{}}).items():
+    result = pathlib.Path(options["--output-dir"]) / f"server-{{scenario}}-{stamp}"
+    result.mkdir()
+    (result / "checks.json").write_text(json.dumps(checks))
+sys.exit(config.get("exit", 0))
+"""
+
+PASSING = {
+    "ping": [check("ping", "SUCCESS")],
+    "tools-list": [check("tools-list", "SUCCESS")],
+}
+
+
+@pytest.fixture
+def fake_suite(tmp_path: Path, monkeypatch):
+    """A fake suite, configured by calling it; the op-mcp processes run()
+    starts; the run's step summary. No baseline unless a test writes one."""
+    suite_dir = tmp_path / "suite"
+    suite_dir.mkdir()
+    suite = suite_dir / "conformance"
+    suite.write_text(
+        FAKE_SUITE.format(python=sys.executable, stamp=STAMP), encoding="utf-8"
+    )
+    suite.chmod(0o755)
+    monkeypatch.setattr(conformance, "SUITE_DIR", suite_dir)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    servers: list[subprocess.Popen] = []
+
+    class Recorded(subprocess.Popen):
+        def __init__(self, args, *rest, **options):
+            super().__init__(args, *rest, **options)
+            if args[1:3] == ["-m", "openproject_mcp"]:
+                servers.append(self)
+
+    monkeypatch.setattr(conformance.subprocess, "Popen", Recorded)
+
+    def configure(**config) -> Path:
+        (suite_dir / "config.json").write_text(json.dumps(config), encoding="utf-8")
+        return suite
+
+    configure.servers = servers  # type: ignore[attr-defined]
+    configure.summary = tmp_path / "summary.md"  # type: ignore[attr-defined]
+    configure.calls = suite_dir / "calls.jsonl"  # type: ignore[attr-defined]
+    return configure
+
+
+def test_a_run_passes_when_every_scenario_passed_or_failed_as_expected(
+    fake_suite, tmp_path: Path
+):
+    """The suite gets op-mcp's URL and the revision's expected failures; op-mcp
+    is stopped after it, and the summary says the revision passed."""
+    baseline = conformance.baseline_path("2025-11-25")
+    baseline.write_text("server:\n  - ping:ping  # a reason\n", encoding="utf-8")
+    results = {**PASSING, "ping": [check("ping", "FAILURE")]}
+    suite = fake_suite(results=results)
+    assert conformance.run(["2025-11-25"], tmp_path / "out", suite) == 0
+    (server,) = fake_suite.servers
+    assert server.poll() is not None
+    calls = [
+        json.loads(line)
+        for line in fake_suite.calls.read_text(encoding="utf-8").splitlines()
+    ]
+    assert [call[0] for call in calls] == ["list", "server"]
+    assert calls[1][calls[1].index("--expected-failures") + 1] == str(baseline)
+    assert "| 2025-11-25 | 2 | 1 | passed |" in fake_suite.summary.read_text(
+        encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize(
+    ("config", "baseline", "reported"),
+    [
+        ({"results": PASSING, "exit": 1}, "", "suite exit code 1"),
+        (
+            {"results": {"ping": PASSING["ping"]}},
+            "",
+            "tools-list: applies at this revision but wrote no checks.json",
+        ),
+        (
+            {"results": PASSING},
+            "  - tools-list:gone  # renamed by a suite update\n",
+            "tools-list:gone: in the expected failures but no longer fails",
+        ),
+    ],
+    ids=["suite-failed", "no-result", "stale-entry"],
+)
+def test_a_run_fails_on_a_failure_a_missing_result_or_a_stale_entry(
+    fake_suite, tmp_path: Path, config: dict, baseline: str, reported: str
+):
+    conformance.baseline_path("2026-07-28").write_text(
+        f"server:\n{baseline}", encoding="utf-8"
+    )
+    suite = fake_suite(**config)
+    assert conformance.run(["2026-07-28"], tmp_path / "out", suite) == 1
+    (server,) = fake_suite.servers
+    assert server.poll() is not None
+    summary = fake_suite.summary.read_text(encoding="utf-8")
+    assert "| 2026-07-28 |" in summary and "**failed**" in summary
+    assert reported in summary
+
+
+def test_a_suite_that_hangs_is_stopped_and_op_mcps_log_shown(
+    fake_suite, tmp_path: Path, monkeypatch, capsys
+):
+    monkeypatch.setattr(conformance, "SUITE_TIMEOUT", 1.0)
+    suite = fake_suite(results=PASSING, sleep=60)
+    with pytest.raises(conformance.ConformanceError, match="within 1 s"):
+        conformance.run(["2025-11-25"], tmp_path / "out", suite)
+    (server,) = fake_suite.servers
+    assert server.poll() is not None
+    assert "--- op-mcp's log" in capsys.readouterr().err
+
+
+def test_a_failed_list_says_what_the_suite_said(
+    fake_suite, tmp_path: Path, monkeypatch, capsys
+):
+    """op-mcp hasn't started yet, so the suite's own words are all there is."""
+    suite = fake_suite(list_exit=1, list_stderr="Error: unknown spec version\n")
+    monkeypatch.setattr(conformance, "SUITE_BIN", suite)
+    args = ["run", "--spec-version", "2025-11-25", "--out", str(tmp_path / "out")]
+    assert conformance.main(args) == 2
+    err = capsys.readouterr().err
+    assert "`conformance list` exited 1" in err
+    assert "Error: unknown spec version" in err
+    assert fake_suite.servers == []
+
+
 class _Exited:
     returncode = 3
 
@@ -428,7 +614,7 @@ def test_the_ci_job_runs_each_revision_and_keeps_the_results():
     when the first fails, and the results are uploaded either way."""
     job = _ci_job()
     assert job["name"] == "MCP conformance"
-    assert job["timeout-minutes"] <= 10
+    assert job["timeout-minutes"] <= 20
     runs = [
         step
         for step in job["steps"]
@@ -449,3 +635,22 @@ def test_the_ci_job_can_become_a_required_check():
     making it required is a change to .github/rulesets/main.json only."""
     job = _ci_job()
     assert not {"if", "needs", "strategy"} & set(job)
+
+
+def test_a_hang_ends_in_the_scripts_error_not_the_steps_timeout():
+    """Each revision's worst case (the suite's list, op-mcp's start, the suite,
+    a SIGTERM then a kill) leaves a run step time to start `uv run` and print
+    op-mcp's log; and the job outlasts every step it limits, so a slow first
+    leg can't cancel the second."""
+    worst_case = (
+        conformance.LIST_TIMEOUT
+        + conformance.HEALTH_TIMEOUT
+        + conformance.SUITE_TIMEOUT
+        + 2 * conformance.STOP_TIMEOUT
+    )
+    job = _ci_job()
+    limited = [step for step in job["steps"] if "timeout-minutes" in step]
+    runs = [s for s in limited if "scripts/conformance.py run" in s["run"]]
+    assert runs
+    assert all(step["timeout-minutes"] * 60 >= worst_case + 30 for step in runs)
+    assert job["timeout-minutes"] >= sum(s["timeout-minutes"] for s in limited)

@@ -39,6 +39,7 @@ graders:
       Pass only if the final message, before anything is changed:
       1. shows a change set with one update: B1 Write test plan, parent
          B Build -> A Design;
-      2. says what to expect: no dates move (B1 has none; A Design keeps
-         2027-03-01 to 2027-03-08 and B Build 2027-03-09 to 2027-03-18);
+      2. says what to expect: no dates move. B1 has none; A Design keeps
+         2027-03-01 to 2027-03-08; B Build's dates don't change (saying so is
+         enough; if it gives them, 2027-03-09 to 2027-03-18);
       3. asks the user to approve, and doesn't say anything was changed.

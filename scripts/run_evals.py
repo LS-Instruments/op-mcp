@@ -15,8 +15,10 @@ Claude subscription:
             [--max-cost-usd USD] [--concurrency N] [--model MODEL]
         Checks the Claude login, stages the plugin with the test server, runs
         the suite, deletes the runs' projects and run directories and prints
-        a summary with the scores, the deltas, the token use and the
-        isolation of each run; the rest stays in .op-evals/results/<time>/.
+        a summary with the scores, the deltas, the token use, the
+        isolation of each run and the checks that failed; the rest stays in
+        .op-evals/results/<time>/, each run's op-eval/ files (the checks,
+        the calls, the states) in runs/<arm>/<case>/run-<n>/op-eval/.
         Exits 1 if a run wasn't isolated.
 
 The plugin is staged twice, both with op-mcp from this checkout as its only
@@ -446,6 +448,119 @@ def _isolated(facts: dict[str, Any]) -> bool:
     )
 
 
+# Keeping the evidence ------------------------------------------------------------
+
+# Where a run's relay writes its files, below the run directory: the agent's
+# working directory is <run dir>/home/cwd (agent_evals/proxy.py, OUT).
+RELAY_FILES = Path("home") / "cwd" / "op-eval"
+_SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def _arm_dir(label: str, arm: str) -> str:
+    """The directory of an arm's runs: the stage, or the stage's no-plugin arm."""
+    return label if arm == "with" else f"{label}-no-plugin"
+
+
+def evidence_dir(out: Path, label: str, arm: str, case: str, run: int) -> Path:
+    """Where a run's op-eval/ files are kept in the results directory."""
+    return out / "runs" / _arm_dir(label, arm) / case / f"run-{run}" / "op-eval"
+
+
+def _relay_dir(root: Path) -> Path | None:
+    """A run's op-eval/ directory, opened for reading; None if it isn't there.
+
+    Walks RELAY_FILES one component at a time and stops at the first symlink
+    or non-directory, so nothing outside the run is chmodded or read through a
+    link. home/ and home/cwd/ are sealed by the harness (home/ is mode 100):
+    each is opened for its owner only after it has been checked.
+    """
+    path = root
+    for part in RELAY_FILES.parts:
+        path = path / part
+        if path.is_symlink() or not path.is_dir():
+            return None
+        if part != RELAY_FILES.name:
+            path.chmod(stat.S_IRWXU)
+    return path
+
+
+def keep_evidence(label: str, data: dict[str, Any], out: Path, work: Path) -> int:
+    """Copy each run's op-eval/ files into the results directory; how many runs.
+
+    The regex graders say only "pattern not found"; the FAIL lines of
+    checks.txt say why, and calls.jsonl, seed.json and state.json show what
+    the agent did. The run directories are deleted afterwards (unless
+    --keep-traces), so this is what is left of them. A run is found by its
+    trace, only in a place run_dirs would delete; a run without a trace, or
+    of the no-plugin arm (no relay), has nothing to keep. A run whose files
+    can't be read or copied is reported and skipped, not counted.
+    """
+    kept = 0
+    for case in data.get("cases", []):
+        name = str(case.get("name") or "")
+        if not _SAFE_NAME.fullmatch(name):
+            continue
+        for arm, runs in case.get("arms", {}).items():
+            if arm not in ("with", "without"):
+                continue
+            for n, r in enumerate(runs, 1):
+                trace = Path((r or {}).get("tracePath") or "")
+                if trace.name != "trace.jsonl" or trace.parent.name != "out":
+                    continue
+                root = trace.parent.parent
+                if not _run_dir_place(root, work):
+                    continue
+                target = evidence_dir(out, label, arm, name, n)
+                try:
+                    source = _relay_dir(root)
+                    if source is None:
+                        continue
+                    files = [
+                        f
+                        for f in sorted(source.iterdir())
+                        if f.is_file() and not f.is_symlink() and f.suffix != ".tmp"
+                    ]
+                    if not files:
+                        continue
+                    target.mkdir(parents=True, exist_ok=True)
+                    for f in files:
+                        shutil.copyfile(f, target / f.name)
+                except OSError as exc:
+                    # One run that can't be kept mustn't cost the rest of the
+                    # suite: report it, drop the partial copy, and go on.
+                    shutil.rmtree(target, ignore_errors=True)
+                    _progress(
+                        f"{label}: couldn't keep the op-eval/ files of {name} / "
+                        f"{_arm_dir(label, arm)} / run-{n}: {exc}"
+                    )
+                    continue
+                kept += 1
+    return kept
+
+
+def failed_checks(results: dict[str, dict[str, Any]], out: Path) -> list[str]:
+    """The FAIL lines of the kept checks.txt files, one line per failed check."""
+    lines = []
+    for label, data in results.items():
+        for case in data.get("cases", []):
+            name = str(case.get("name") or "")
+            if not _SAFE_NAME.fullmatch(name):
+                continue
+            for arm, runs in case.get("arms", {}).items():
+                for n, r in enumerate(runs, 1):
+                    if not r:
+                        continue
+                    path = evidence_dir(out, label, arm, name, n) / "checks.txt"
+                    if not path.is_file():
+                        continue
+                    lines += [
+                        f"- {name} / {_arm_dir(label, arm)} / run-{n}: {line}"
+                        for line in path.read_text().splitlines()
+                        if line.startswith("FAIL ")
+                    ]
+    return lines
+
+
 def summarize(results: dict[str, dict[str, Any]], out: Path) -> tuple[str, bool]:
     """The summary (also written to summary.md), and whether every run was isolated.
 
@@ -537,6 +652,14 @@ def summarize(results: dict[str, dict[str, Any]], out: Path) -> tuple[str, bool]
         *isolation,
         "",
     ]
+    failed = failed_checks(results, out)
+    if failed:
+        lines += [
+            "Failed checks (each run's op-eval/checks.txt, kept in "
+            "runs/<arm>/<case>/run-<n>/op-eval/):",
+            *failed,
+            "",
+        ]
     text = "\n".join(lines)
     (out / "summary.md").write_text(text)
     return text, all_isolated
@@ -724,6 +847,8 @@ def main(argv: list[str] | None = None) -> int:
             if data is None:
                 continue
             results[arm] = data
+            kept = keep_evidence(arm, data, out, work)
+            _progress(f"{arm}: kept the op-eval/ files of {kept} run(s)")
             spent += suite_cost(data)
         text, isolated = summarize(results, out)
         print(text)

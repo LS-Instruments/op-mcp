@@ -6,9 +6,9 @@ refuses there with "Unavailable" and posts nothing. From 16.1 on OpenProject
 reads the parameter and refuses a comment it can't store as internal itself:
 without the Enterprise plan that includes them (CI's containers have no
 Enterprise token), without the permission to add them in the project, and
-from 17.1 on where the project has them switched off. Either way, a comment meant to be internal is never stored
-publicly. Each test reads the activities back from the server instead of
-trusting the tool's answer.
+from 17.1 on where the project has them switched off. Either way, a comment
+meant to be internal is never stored publicly. Each test reads the activities
+back from the server instead of trusting the tool's answer.
 
     OPENPROJECT_DOCKER=1 uv run pytest tests/test_integration_internal_comments.py -m integration -v
 """

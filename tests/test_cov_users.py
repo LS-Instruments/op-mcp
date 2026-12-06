@@ -1,6 +1,6 @@
 """Unit tests for the user and role tools (openproject_mcp/tools/users.py) and the users
-gateway (openproject_mcp/api/users.py). Network-free: tools get a fake client, the gateway
-is tested over aiohttp faked with aioresponses."""
+gateway (openproject_mcp/api/users.py). Network-free: the tools are called over MCP with
+a fake client (tool_text), the gateway is tested over aiohttp faked with aioresponses."""
 
 import json
 import re
@@ -95,16 +95,6 @@ class FakeClient:
         return await self._answer("get_role", role_id)
 
 
-@pytest.fixture
-def use(monkeypatch):
-    def install(**kwargs):
-        fake = FakeClient(**kwargs)
-        monkeypatch.setattr(users, "get_client", lambda: fake)
-        return fake
-
-    return install
-
-
 # --- list_users --------------------------------------------------------------------
 
 
@@ -131,10 +121,10 @@ async def test_list_users_status_is_an_enum_of_user_statuses():
         ),
     ],
 )
-async def test_list_users_filters(use, kwargs, filters):
-    fake = use(response=collection(USERS))
+async def test_list_users_filters(kwargs, filters, tool_text):
+    fake = FakeClient(response=collection(USERS))
 
-    text = await users.list_users(**kwargs)
+    text = await tool_text("list_users", fake, **kwargs)
 
     ((_, sent),) = fake.calls
     assert (json.loads(sent) if sent else None) == filters
@@ -145,14 +135,14 @@ async def test_list_users_filters(use, kwargs, filters):
 
 
 @pytest.mark.parametrize("response", [{}, collection([])])
-async def test_list_users_empty(use, response):
-    use(response=response)
-    assert await users.list_users(name="nobody") == "No users found."
+async def test_list_users_empty(response, tool_text):
+    fake = FakeClient(response=response)
+    assert await tool_text("list_users", fake, name="nobody") == "No users found."
 
 
-async def test_list_users_warns_when_truncated(use):
-    use(response=collection(USERS, total=39))
-    text = await users.list_users()
+async def test_list_users_warns_when_truncated(tool_text):
+    fake = FakeClient(response=collection(USERS, total=39))
+    text = await tool_text("list_users", fake)
     assert "⚠️ Showing 2 of 39 users" in text
     assert "Narrow the list with the status or name filters." in text
 
@@ -161,11 +151,11 @@ async def test_list_users_warns_when_truncated(use):
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_get_user_from_real_response(use, major):
+async def test_get_user_from_real_response(major, tool_text):
     body = contract_body(major, "users_me")
-    fake = use(response=body)
+    fake = FakeClient(response=body)
 
-    text = await users.get_user(user_id=body["id"])
+    text = await tool_text("get_user", fake, user_id=body["id"])
 
     assert fake.calls == [("get_user", body["id"])]
     assert text.startswith(f"✅ **User #{body['id']}**")
@@ -176,9 +166,9 @@ async def test_get_user_from_real_response(use, major):
     assert f"**Updated**: {body['updatedAt']}" in text
 
 
-async def test_get_user_minimal(use):
-    use(response={"id": 4, "name": "Alan Turing"})
-    text = await users.get_user(user_id=4)
+async def test_get_user_minimal(tool_text):
+    fake = FakeClient(response={"id": 4, "name": "Alan Turing"})
+    text = await tool_text("get_user", fake, user_id=4)
     assert "**Email**: N/A" in text
     assert "**Admin**: No" in text
     assert "**Created**" not in text and "**Updated**" not in text
@@ -187,12 +177,12 @@ async def test_get_user_minimal(use):
 # --- roles -------------------------------------------------------------------------
 
 
-async def test_list_roles(use):
-    fake = use(
+async def test_list_roles(tool_text):
+    fake = FakeClient(
         response=collection([{"id": 3, "name": "Project admin"}, {"id": 4}]),
         role_kinds={"project": [3, 4]},
     )
-    text = await users.list_roles()
+    text = await tool_text("list_roles", fake)
     assert fake.calls == [
         ("get_roles",),
         ("get_roles", "project"),
@@ -205,10 +195,10 @@ async def test_list_roles(use):
     assert "**Other roles**" not in text
 
 
-async def test_list_roles_lists_project_roles_first_and_marks_the_others(use):
+async def test_list_roles_lists_project_roles_first_and_marks_the_others(tool_text):
     """Built-in and global roles can't be given in a project; say so (#196)."""
-    use(response=SEEDED_ROLES, role_kinds=SEEDED_KINDS)
-    text = await users.list_roles()
+    fake = FakeClient(response=SEEDED_ROLES, role_kinds=SEEDED_KINDS)
+    text = await tool_text("list_roles", fake)
     project, _, others = text.partition("**Other roles**")
     assert "**Project roles** (for role_ids in create_membership" in project
     assert "- **Member** (ID: 3)\n" in project
@@ -226,9 +216,9 @@ async def test_list_roles_lists_project_roles_first_and_marks_the_others(use):
     ]
 
 
-async def test_list_roles_without_visible_project_roles(use):
-    use(response=SEEDED_ROLES, role_kinds={"builtin": [1, 2]})
-    text = await users.list_roles()
+async def test_list_roles_without_visible_project_roles(tool_text):
+    fake = FakeClient(response=SEEDED_ROLES, role_kinds={"builtin": [1, 2]})
+    text = await tool_text("list_roles", fake)
     assert "update_membership):\n- none visible to this API key\n" in text
     assert "- **Member** (ID: 3) (not a project role" in text
 
@@ -237,24 +227,24 @@ async def test_list_roles_without_visible_project_roles(use):
     "error",
     [OpenProjectAPIError(400, "Filter unknown"), TransportError("timed out")],
 )
-async def test_list_roles_unmarked_when_the_filters_fail(use, error):
+async def test_list_roles_unmarked_when_the_filters_fail(error, tool_text):
     """A server that rejects the roles filters still gets its roles listed."""
-    use(response=SEEDED_ROLES, role_error=error)
-    text = await users.list_roles()
+    fake = FakeClient(response=SEEDED_ROLES, role_error=error)
+    text = await tool_text("list_roles", fake)
     assert "Couldn't find out which of these are project roles" in text
     assert "**Project roles**" not in text and "**Other roles**" not in text
     assert "- **Non member** (ID: 1)\n" in text
     assert "- **Member** (ID: 3)\n" in text
 
 
-async def test_list_roles_empty(use):
-    use(response=collection([]))
-    assert await users.list_roles() == "No roles found."
+async def test_list_roles_empty(tool_text):
+    fake = FakeClient(response=collection([]))
+    assert await tool_text("list_roles", fake) == "No roles found."
 
 
-async def test_get_role_shows_first_ten_permissions(use):
-    fake = use(response=ROLE, role_kinds={"project": [3]})
-    text = await users.get_role(role_id=3)
+async def test_get_role_shows_first_ten_permissions(tool_text):
+    fake = FakeClient(response=ROLE, role_kinds={"project": [3]})
+    text = await tool_text("get_role", fake, role_id=3)
     assert fake.calls == [
         ("get_role", 3),
         ("get_roles", "project"),
@@ -280,9 +270,9 @@ async def test_get_role_shows_first_ten_permissions(use):
         {"id": 5, "name": "Reader", "_embedded": {"permissions": [{"name": "view"}]}},
     ],
 )
-async def test_get_role_permission_variants(use, role):
-    use(response=role)
-    text = await users.get_role(role_id=5)
+async def test_get_role_permission_variants(role, tool_text):
+    fake = FakeClient(response=role)
+    text = await tool_text("get_role", fake, role_id=5)
     assert "**Name**: Reader" in text
     perms = role.get("_embedded", {}).get("permissions")
     assert ("**Permissions** (1):" in text) == bool(perms)
@@ -297,18 +287,18 @@ async def test_get_role_permission_variants(use, role):
         (12, "global role: not for project memberships"),
     ],
 )
-async def test_get_role_says_why_a_project_cant_use_it(use, role_id, kind):
-    use(response={"id": role_id, "name": "x"}, role_kinds=SEEDED_KINDS)
-    text = await users.get_role(role_id=role_id)
+async def test_get_role_says_why_a_project_cant_use_it(role_id, kind, tool_text):
+    fake = FakeClient(response={"id": role_id, "name": "x"}, role_kinds=SEEDED_KINDS)
+    text = await tool_text("get_role", fake, role_id=role_id)
     assert f"**Kind**: {kind}\n" in text
 
 
-async def test_get_role_without_kind_when_the_filters_fail(use):
-    use(
+async def test_get_role_without_kind_when_the_filters_fail(tool_text):
+    fake = FakeClient(
         response={"id": 1, "name": "Non member"},
         role_error=OpenProjectAPIError(400, "Filter unknown"),
     )
-    text = await users.get_role(role_id=1)
+    text = await tool_text("get_role", fake, role_id=1)
     assert "**Name**: Non member" in text
     assert "**Kind**" not in text
 
@@ -330,20 +320,38 @@ async def test_membership_listing_lives_in_list_memberships():
 
 
 @pytest.mark.parametrize(
-    "call,message",
+    "tool,arguments,message",
     [
-        (lambda: users.list_users(), "Failed to list users"),
-        (lambda: users.get_user(user_id=1), "Failed to get user"),
-        (lambda: users.list_roles(), "Failed to list roles"),
-        (lambda: users.get_role(role_id=1), "Failed to get role"),
+        ("list_users", {}, "Failed to list users"),
+        ("get_user", {"user_id": 1}, "Failed to get user"),
+        ("list_roles", {}, "Failed to list roles"),
+        ("get_role", {"role_id": 1}, "Failed to get role"),
     ],
 )
-async def test_client_errors_become_error_messages(use, call, message):
-    use(error=OpenProjectAPIError(403, "denied"))
+async def test_client_errors_become_error_messages(tool_text, tool, arguments, message):
+    fake = FakeClient(error=OpenProjectAPIError(403, "denied"))
     with pytest.raises(ToolError, match=r"^Access denied: ") as caught:
-        await call()
+        await tool_text(tool, fake, **arguments)
     assert message in str(caught.value)
     assert "denied" in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "error, text",
+    [
+        (
+            OpenProjectAPIError(500, ""),
+            "OpenProject server error: Failed to list users: ServerError",
+        ),
+        (ValueError(), "Internal error: Failed to list users: ValueError"),
+    ],
+)
+async def test_an_error_without_a_message_is_named_by_its_class(tool_text, error, text):
+    # Since the tools take the client (#274) the wrapper reports their errors:
+    # one with no message of its own ends with its class name, not with ": ".
+    with pytest.raises(ToolError) as caught:
+        await tool_text("list_users", FakeClient(error=error))
+    assert str(caught.value) == text
 
 
 # --- gateway (openproject_mcp/api/users.py) ----------------------------------------------------

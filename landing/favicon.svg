@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>op-mcp</title>
+  <rect width="64" height="64" rx="14" fill="#0b5cad"/>
+  <path d="M17 21h30M17 32h22M17 43h13" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="44" cy="43" r="7" fill="#7be0a4"/>
+</svg>

@@ -13,7 +13,6 @@ from fixtures import hal
 
 from openproject_mcp.tools import projects as pj
 from openproject_mcp.tools import time_entries as te
-from openproject_mcp.tools import users as us
 from openproject_mcp.tools import versions as vs
 from openproject_mcp.tools import work_packages as wp
 
@@ -58,7 +57,7 @@ class _FakeClient:
 @pytest.fixture(autouse=True)
 def fake_client(monkeypatch):
     client = _FakeClient()
-    for module in (wp, pj, us, te, vs):
+    for module in (wp, pj, te, vs):
         monkeypatch.setattr(module, "get_client", lambda: client)
 
 
@@ -82,12 +81,22 @@ CALLS = {
     "list_statuses": lambda: wp.list_statuses(),
     "list_types": lambda: wp.list_types(),
     "list_priorities": lambda: wp.list_priorities(),
-    "list_users": lambda: us.list_users(),
     "list_time_entries": lambda: te.list_time_entries(),
     "list_versions": lambda: vs.list_versions(project_id=98),
 }
 
 
+# The tools that take the client as a dependency (#274), called over MCP with
+# these arguments.
+OVER_MCP = {
+    "list_users": {},
+}
+
+
 @pytest.mark.parametrize("tool", sorted(EXPECTED))
-async def test_tool_output_is_unchanged(tool):
-    assert await CALLS[tool]() == EXPECTED[tool]
+async def test_tool_output_is_unchanged(tool, tool_text):
+    if tool in OVER_MCP:
+        text = await tool_text(tool, _FakeClient(), **OVER_MCP[tool])
+    else:
+        text = await CALLS[tool]()
+    assert text == EXPECTED[tool]

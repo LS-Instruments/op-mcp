@@ -9,7 +9,7 @@ import json
 from urllib.parse import parse_qs, unquote, urlparse
 
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.tools import memberships, time_entries
+from openproject_mcp.tools import time_entries
 from openproject_mcp.utils.paging import truncation_warning
 
 
@@ -106,24 +106,22 @@ class _FakeClient:
         return self._result({"id": 1, "hours": "PT1H", "_embedded": {}})
 
 
-async def test_list_memberships_filters_by_user(monkeypatch):
+async def test_list_memberships_filters_by_user(tool_text):
     """A user's projects (formerly list_user_projects): the user filter reaches the client."""
     fake = _FakeClient(count=2, total=2)
-    monkeypatch.setattr(memberships, "get_client", lambda: fake)
 
-    result = await memberships.list_memberships(user_id=3)
+    result = await tool_text("list_memberships", fake, user_id=3)
 
     assert fake.membership_kwargs == [{"project_id": None, "user_id": 3}]
     assert result.startswith("✅ **Found 2 membership(s):**")
     assert "Showing" not in result
 
 
-async def test_tools_warn_when_capped(monkeypatch):
+async def test_tools_warn_when_capped(monkeypatch, tool_text):
     fake = _FakeClient(count=3, total=3455)
-    monkeypatch.setattr(memberships, "get_client", lambda: fake)
     monkeypatch.setattr(time_entries, "get_client", lambda: fake)
 
-    listed = await memberships.list_memberships()
+    listed = await tool_text("list_memberships", fake)
     hours = await time_entries.list_time_entries()
 
     assert "Showing 3 of 3455 memberships" in listed

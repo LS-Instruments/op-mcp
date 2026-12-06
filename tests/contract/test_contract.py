@@ -18,7 +18,7 @@ from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.tools import connection, users, work_packages
+from openproject_mcp.tools import connection, work_packages
 from openproject_mcp.utils.formatting import (
     format_project_list,
     format_work_package_detail,
@@ -341,7 +341,7 @@ async def test_capabilities_from_the_real_spec(version):
 # --- roles (#196) ------------------------------------------------------------------
 
 
-async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
+async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
     """The roles filters tell project roles from built-in and global ones."""
     responses = {None: load(version, "roles_collection")}
     for name, filters in (
@@ -356,8 +356,7 @@ async def test_list_roles_marks_the_seeded_special_roles(version, monkeypatch):
         async def get_roles(self, filters=None):
             return normalize_collection(responses[filters]["body"])
 
-    monkeypatch.setattr(users, "get_client", lambda: _Client())
-    text = await users.list_roles()
+    text = await tool_text("list_roles", _Client())
     project, _, others = text.partition("**Other roles**")
 
     assert "- **Member** (ID: " in project

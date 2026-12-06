@@ -13,8 +13,6 @@ import re
 
 import pytest
 
-from openproject_mcp.tools.users import get_role, list_roles
-
 pytestmark = pytest.mark.integration
 
 
@@ -30,11 +28,11 @@ def _role_id(text: str, name: str) -> int:
     return int(match.group(1))
 
 
-async def test_seeded_special_roles_are_marked(openproject_target):
+async def test_seeded_special_roles_are_marked(openproject_target, op_tool):
     if openproject_target.source != "docker":
         pytest.skip("needs the seeded roles of a fresh container")
 
-    text = await list_roles()
+    text = await op_tool("list_roles")
     project, others = _sections(text)
 
     assert re.search(r"- \*\*Member\*\* \(ID: \d+\)\n", project), text
@@ -54,14 +52,14 @@ async def test_seeded_special_roles_are_marked(openproject_target):
         ), text
 
 
-async def test_get_role_says_whether_a_project_can_use_it(openproject_target):
+async def test_get_role_says_whether_a_project_can_use_it(openproject_target, op_tool):
     if openproject_target.source != "docker":
         pytest.skip("needs the seeded roles of a fresh container")
 
-    listed = await list_roles()
+    listed = await op_tool("list_roles")
 
-    member = await get_role(role_id=_role_id(listed, "Member"))
+    member = await op_tool("get_role", role_id=_role_id(listed, "Member"))
     assert "**Kind**: project role: use it in create_membership" in member, member
 
-    non_member = await get_role(role_id=_role_id(listed, "Non member"))
+    non_member = await op_tool("get_role", role_id=_role_id(listed, "Non member"))
     assert "**Kind**: built-in: can't be given in a project" in non_member, non_member

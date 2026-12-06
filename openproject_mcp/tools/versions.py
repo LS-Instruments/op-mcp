@@ -9,7 +9,10 @@ from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.params import ADDITIVE, READ_ONLY
 from openproject_mcp.registry import Area
-from openproject_mcp.utils.formatting import format_success
+from openproject_mcp.utils.formatting import (
+    format_created_version,
+    format_version_list,
+)
 
 AREA = Area("versions", "Versions")
 
@@ -32,36 +35,7 @@ async def list_versions(
         project_id, scope=await compat.project_scope(client)
     )
     versions = result.get("_embedded", {}).get("elements", [])
-
-    if not versions:
-        return f"No versions found for project #{project_id}."
-
-    text = f"✅ **Versions for Project #{project_id} ({len(versions)}):**\n\n"
-    for version in versions:
-        text += (
-            f"**{version.get('name', 'Unnamed')}** (ID: {version.get('id', 'N/A')})\n"
-        )
-
-        if version.get("description", {}).get("raw"):
-            text += f"  Description: {version['description']['raw']}\n"
-
-        if version.get("startDate"):
-            text += f"  Start: {version['startDate']}\n"
-        if version.get("endDate"):
-            text += f"  End: {version['endDate']}\n"
-
-        text += f"  Status: {version.get('status', 'Unknown')}\n"
-
-        # OpenProject links the defining project (_links); older shapes embed it.
-        project_name = (version.get("_links", {}).get("definingProject") or {}).get(
-            "title"
-        ) or (version.get("_embedded", {}).get("definingProject") or {}).get("name")
-        if project_name:
-            text += f"  Project: {project_name}\n"
-
-        text += "\n"
-
-    return text
+    return format_version_list(project_id, versions)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -122,18 +96,4 @@ async def create_version(
 
     result = await client.create_version(project_id, data)
 
-    text = format_success("Version created successfully!\n\n")
-    text += f"**Name**: {result.get('name', 'N/A')}\n"
-    text += f"**ID**: #{result.get('id', 'N/A')}\n"
-
-    if result.get("description", {}).get("raw"):
-        text += f"**Description**: {result['description']['raw']}\n"
-
-    if result.get("startDate"):
-        text += f"**Start Date**: {result['startDate']}\n"
-    if result.get("endDate"):
-        text += f"**End Date**: {result['endDate']}\n"
-
-    text += f"**Status**: {result.get('status', 'Unknown')}\n"
-
-    return text
+    return format_created_version(result)

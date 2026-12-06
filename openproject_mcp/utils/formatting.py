@@ -449,3 +449,55 @@ def format_success(message: str) -> str:
         Formatted success string with ✅ prefix
     """
     return f"✅ {message}"
+
+
+def format_version_list(project_id: int, versions: Sequence[Mapping[str, Any]]) -> str:
+    """list_versions' text: the versions available in project ``project_id``."""
+    if not versions:
+        return f"No versions found for project #{project_id}."
+
+    text = f"✅ **Versions for Project #{project_id} ({len(versions)}):**\n\n"
+    for version in versions:
+        text += (
+            f"**{version.get('name', 'Unnamed')}** (ID: {version.get('id', 'N/A')})\n"
+        )
+
+        if version.get("description", {}).get("raw"):
+            text += f"  Description: {version['description']['raw']}\n"
+
+        if version.get("startDate"):
+            text += f"  Start: {version['startDate']}\n"
+        if version.get("endDate"):
+            text += f"  End: {version['endDate']}\n"
+
+        text += f"  Status: {version.get('status', 'Unknown')}\n"
+
+        # OpenProject links the defining project (_links); older shapes embed it.
+        project_name = (version.get("_links", {}).get("definingProject") or {}).get(
+            "title"
+        ) or (version.get("_embedded", {}).get("definingProject") or {}).get("name")
+        if project_name:
+            text += f"  Project: {project_name}\n"
+
+        text += "\n"
+
+    return text
+
+
+def format_created_version(version: Mapping[str, Any]) -> str:
+    """create_version's text: the version OpenProject created."""
+    text = format_success("Version created successfully!\n\n")
+    text += f"**Name**: {version.get('name', 'N/A')}\n"
+    text += f"**ID**: #{version.get('id', 'N/A')}\n"
+
+    if version.get("description", {}).get("raw"):
+        text += f"**Description**: {version['description']['raw']}\n"
+
+    if version.get("startDate"):
+        text += f"**Start Date**: {version['startDate']}\n"
+    if version.get("endDate"):
+        text += f"**End Date**: {version['endDate']}\n"
+
+    text += f"**Status**: {version.get('status', 'Unknown')}\n"
+
+    return text

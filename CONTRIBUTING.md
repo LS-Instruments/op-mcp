@@ -203,8 +203,8 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
   `--check` compares it with that lock: the tag's (`git show vX.Y.Z:uv.lock`)
   when the version in `pyproject.toml` is released, which is the case on
   `main` between releases, so the file keeps the released set while
-  `uv.lock` moves on; the working tree's on the release pull request (see
-  "Releasing"). Without `--check` it writes the file; anywhere but on a
+  `uv.lock` moves on; the working tree's on the release pull request and on
+  a release candidate's version commit (see "Releasing"). Without `--check` it writes the file; anywhere but on a
   release pull request that writes the released pins back. CI runs it in
   "Lint and type check", on every pull request and push. Locally it needs
   the tags (`git fetch --tags`): a released version whose tag is missing
@@ -851,7 +851,9 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
   takes one when no final release satisfies the requirement (`op-mcp>=3`
   while only `3.0.0rcN` exists).
 - **What it is:** one commit, a commit of `main` plus its version
-  (`scripts/set_version.py`), reachable only from its tag. It is never
+  (`scripts/set_version.py`), reachable only from its tag. Like the release
+  pull request after step 2, it pins the plugin's dependencies from its own
+  `uv.lock`, and the release build checks them. It is never
   merged: `main`, `CHANGELOG.md`, `.release-please-manifest.json` and the
   release pull request stay as they are, and its notes live only on its
   GitHub release.

@@ -261,7 +261,8 @@ jobs:
       # The plugin installs the dependencies this tag's uv.lock holds (#284;
       # ADR 0001, decision 7). A release pull request merged without pinning
       # them, or with a uv.lock that changed on main after they were pinned,
-      # stays a draft: the version is spent, and the fix is the next one.
+      # stays a draft: the version is spent, and the fix is the next one. A
+      # release candidate's version commit pins them (scripts/set_version.py).
       # --lock: this checkout's own uv.lock, the tag's, whichever tags it holds.
       - name: The plugin's dependencies are this tag's uv.lock
         if: needs.plan.outputs.publish == 'true'

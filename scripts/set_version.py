@@ -5,8 +5,13 @@
 Writes the version where release-please writes a release's: `[project].version`
 in pyproject.toml and the `extra-files` of release-please-config.json (op-mcp's
 entry in uv.lock, the pins between the README's markers, the plugin's
-plugin.json, constraints.txt and the skill's `metadata.version`). Text edits
-only: no network, standard library only.
+plugin.json, constraints.txt and the skill's `metadata.version`), and pins
+the plugin's dependencies in constraints.txt from the root's uv.lock, as the
+release pull request does with scripts/plugin_constraints.py (#284): the
+release build checks a candidate's pins against its tag's uv.lock too. Text
+edits only: no network, standard library only (scripts/plugin_constraints.py,
+beside this script, needs `packaging` only when uv.lock holds two versions of
+a runtime package; without it, this script refuses such a lock).
 
 It refuses:
 
@@ -28,11 +33,13 @@ check that the candidate is that commit plus its version and nothing else
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
 import tomllib
 from pathlib import Path
+from types import ModuleType
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,11 +54,12 @@ RC_STEP = "name: Final release or release candidate"
 PYPROJECT = "pyproject.toml"
 LOCK = "uv.lock"
 PLUGIN_JSON = "plugins/op-mcp/.claude-plugin/plugin.json"
+CONSTRAINTS = "plugins/op-mcp/constraints.txt"
 # release-please's generic updater: lines marked x-release-please-version, and
 # the lines between x-release-please-start-version and x-release-please-end.
 GENERIC = (
     "README.md",
-    "plugins/op-mcp/constraints.txt",
+    CONSTRAINTS,
     "plugins/op-mcp/skills/openproject-project-management/SKILL.md",
 )
 FILES = (PYPROJECT, LOCK, PLUGIN_JSON, *GENERIC)
@@ -176,7 +184,36 @@ def plan(root: Path, version: str) -> dict[str, str]:
     )
     for name in GENERIC:
         new[name] = _generic(texts[name], old, version, name)
+    # The whole file, as scripts/plugin_constraints.py writes it on the
+    # release pull request; the generic update above still checks its
+    # release-please marker.
+    new[CONSTRAINTS] = _pinned(root, version, new[LOCK])
     return new
+
+
+def _plugin_constraints() -> ModuleType:
+    """scripts/plugin_constraints.py beside this script: the same commit's."""
+    path = Path(__file__).resolve().parent / "plugin_constraints.py"
+    spec = importlib.util.spec_from_file_location("_set_version_pins", path)
+    if spec is None or spec.loader is None or not path.is_file():
+        raise Refused(f"{path} is missing: it pins the plugin's dependencies.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look their module up
+    spec.loader.exec_module(module)
+    return module
+
+
+def _pinned(root: Path, version: str, lock: str) -> str:
+    """constraints.txt for `version`, its dependencies pinned from `lock`."""
+    pins = _plugin_constraints()
+    try:
+        python = _read(root, ".python-version").strip()
+    except Refused:
+        python = None
+    try:
+        return pins.render(version, pins.runtime_pins(tomllib.loads(lock), python))
+    except (pins.LockError, ImportError) as error:
+        raise Refused(f"{CONSTRAINTS}: can't pin from {LOCK}: {error}") from None
 
 
 def main(argv: list[str] | None = None) -> int:

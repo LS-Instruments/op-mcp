@@ -40,6 +40,7 @@ def _load(name: str):
 
 set_version = _load("set_version")
 release_checks = _load("release_checks")
+plugin_constraints = _load("plugin_constraints")
 
 FINALS = ["2.1.0", "0.0.1", "10.20.30"]
 CANDIDATES = ["2.0.0rc1", "2.0.0rc12"]
@@ -348,7 +349,9 @@ SETUP = [
     *VERSIONED,
     "release-please-config.json",
     set_version.RELEASE_WORKFLOW,
+    ".python-version",
     "scripts/set_version.py",
+    "scripts/plugin_constraints.py",
 ]
 
 
@@ -389,7 +392,11 @@ def test_set_version_changes_only_the_version(tmp_path: Path):
     root = _copy(tmp_path)
     old = _manifest_version(root)
     new = _candidate_of(old)
-    main = {name: (root / name).read_text().splitlines() for name in set_version.FILES}
+    main = {
+        name: (root / name).read_text().splitlines()
+        for name in set_version.FILES
+        if name != set_version.CONSTRAINTS  # below
+    }
     assert set_version.main([new, "--root", str(root)]) == 0
     for name, before in main.items():
         after = (root / name).read_text().splitlines()
@@ -409,8 +416,36 @@ def test_set_version_changes_only_the_version(tmp_path: Path):
     assert plugin["version"] == new
     constraints = (root / "plugins/op-mcp/constraints.txt").read_text()
     assert f"op-mcp=={new}  # x-release-please-version" in constraints
+    assert plugin_constraints.pinned_for(constraints) == new
     readme = (root / "README.md").read_text()
     assert f"op-mcp=={new}" in readme and f"op-mcp=={old}" not in readme
+
+
+def test_set_version_pins_the_plugins_dependencies_from_the_lock(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    """As the release pull request does (#284), so the release build's check
+    of the pins against the tag's uv.lock passes for a candidate too."""
+    root = _copy(tmp_path)
+    new = _candidate_of(_manifest_version(root))
+    lock = (root / "uv.lock").read_text()
+    assert set_version.main([new, "--root", str(root)]) == 0
+    pins = plugin_constraints.runtime_pins(
+        tomllib.loads(lock), (root / ".python-version").read_text().strip()
+    )
+    constraints = (root / set_version.CONSTRAINTS).read_text()
+    assert constraints == plugin_constraints.render(new, pins)
+    # The release build's step, on the candidate's tree.
+    check = ["--check", "--lock", str(root / "uv.lock")]
+    assert plugin_constraints.main(check, root=root) == 0, capsys.readouterr()
+
+
+def test_set_version_refuses_a_lock_it_cant_pin_from(tmp_path: Path):
+    root = _copy(tmp_path)
+    lock = root / "uv.lock"
+    lock.write_text(lock.read_text().replace("version = 1\n", "version = 9\n", 1))
+    with pytest.raises(set_version.Refused, match="can't pin from uv.lock"):
+        set_version.plan(root, _candidate_of(_manifest_version(root)))
 
 
 @pytest.mark.parametrize(

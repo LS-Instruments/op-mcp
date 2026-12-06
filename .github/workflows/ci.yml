@@ -257,6 +257,29 @@ jobs:
           uv run --no-project python scripts/build_bundle.py \
             --check-archive "$RUNNER_TEMP/op-mcp.mcpb" --out "$out"
 
+  # The extension's required check on main (#203, decided on the issue:
+  # https://github.com/LS-Instruments/op-mcp/issues/203#issuecomment-7462552971),
+  # like "Release result". The extension job runs only when what the bundle
+  # is built from changed, and it would be skipped, which counts as passing,
+  # if "Bundle changes" failed, so it can't be the required check itself.
+  # This one always reports: it passes when both jobs passed or were skipped,
+  # and fails when either failed or was cancelled.
+  bundle-result:
+    name: Claude Desktop extension result
+    needs:
+      - bundle-changes
+      - bundle
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null
+
   # The official MCP conformance suite against op-mcp, at each protocol
   # revision it serves (#276). scripts/conformance.py starts op-mcp from its
   # command line on 127.0.0.1, without client authentication and without an

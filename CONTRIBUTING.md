@@ -1110,12 +1110,13 @@ this list (and, for the rulesets, the files) should say what they are.
   (`tests/test_rulesets.py` checks them against the workflows):
   - `main.json`: no deletion or force-push; changes only through a pull
     request, merged with a merge commit; the required checks are the CI jobs
-    (except *MCP conformance*, informational for now) and the result jobs of
-    the audit, integration, newest-dependencies,
+    (except *MCP conformance*, informational for now, and *Claude Desktop
+    extension*, required through *Claude Desktop extension result*, #203)
+    and the result jobs of the audit, integration, newest-dependencies,
     clean-install and release workflows, reported by GitHub Actions. Those
     workflows start on every pull request and skip their real jobs when
     nothing they are about changed (`changes.yml`), so their result job always
-    reports.
+    reports; CI does the same for its extension job alone.
     Renaming a required job means changing the ruleset in the same pull
     request. Its bypass list is empty.
   - `release-tags.json`: a `v*` tag can be created (release-please does it

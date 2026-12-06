@@ -588,11 +588,10 @@ jobs:
         id: uv
         run: echo "version=$(uv --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
 
-      # Node 26 (ADR 0001, section 2). zizmor's cache-poisoning finding is
-      # wrong here: setup-node v4 caches only when `cache:` is set, and it
-      # isn't.
+      # Node 26 (ADR 0001, section 2). No cache: setup-node v4 caches only
+      # when `cache:` is set, and it isn't.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
-        with:  # zizmor: ignore[cache-poisoning]
+        with:
           node-version: 26
 
       # --ignore-scripts: the CLI and its dependencies need no install script.

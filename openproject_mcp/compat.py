@@ -69,7 +69,10 @@ def parse_version(text: str | None) -> Version | None:
     match = _VERSION.match(text) if isinstance(text, str) else None
     if match is None:
         return None
-    return tuple(int(n) for n in match.groups() if n is not None)
+    try:
+        return tuple(int(n) for n in match.groups() if n is not None)
+    except ValueError:  # a part longer than int() reads (4300 digits): unknown
+        return None
 
 
 _CACHE_ATTR = "_compat_cache"

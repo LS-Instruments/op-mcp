@@ -18,8 +18,20 @@ from openproject_mcp.tools import connection, sprints
 
 # Values a server could send that name no version op-mcp can read. The git
 # hash starts with a letter but holds digits, which the old parser read as
-# version 1.2.3; "18.x" and "18" have no minor version to gate features on.
-UNREADABLE = ["dev", "18.x", "18", "a1b2c3d4e", "unknown", "١٨.٠.١"]
+# version 1.2.3; "18.x" and "18" have no minor version to gate features on. A
+# part longer than int() reads (4300 digits) made the old parser raise
+# ValueError.
+UNREADABLE = [
+    "dev",
+    "18.x",
+    "18",
+    "a1b2c3d4e",
+    "unknown",
+    "١٨.٠.١",
+    pytest.param("9" * 5000 + ".0", id="overlong-major"),
+    pytest.param("17." + "9" * 5000, id="overlong-minor"),
+    pytest.param("17.9." + "9" * 5000, id="overlong-patch"),
+]
 
 SPRINTS_SPEC = {"paths": {"/api/v3/sprints": {}}}
 NO_SPRINTS_SPEC = {"paths": {"/api/v3/work_packages": {}}}

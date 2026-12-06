@@ -191,8 +191,11 @@ is missing, show the empty change set and say so.
 
 ## Change work
 
-1. Restate the request as concrete operations, with the description edits and
-   date pins they imply.
+1. Read each item you change with `get_work_package`: its parent, dates,
+   scheduling mode and description (the list tools show neither parent nor
+   description). The change set's "before" comes from that read. Restate
+   the request as concrete operations, with the description edits and date
+   pins they imply.
 2. **Check allowed values first** when changing status, type, project,
    assignee or version: `get_work_package_allowed_values(work_package_id,
    status_id=..., type_id=..., project_id=...)` previews the change without
@@ -202,14 +205,28 @@ is missing, show the empty change set and say so.
 How to make common changes:
 
 - **Re-parent**: `update_work_package(work_package_id, parent_id=<new
-  parent>)`; to make it top-level, `clear=["parent"]`.
+  parent>)`; to make it top-level, `clear=["parent"]`. First read the new
+  parent's relations with `list_work_package_relations`, and those of the
+  parents above it that are scheduled automatically. If none of them
+  follows a work package with dates, a child without dates keeps none and
+  changes neither parent's dates. If one does, a child without dates gets a
+  start date after that predecessor, and a due date too if it kept a
+  duration (its dates were cleared); a child scheduled automatically can
+  move to that date. A child with dates, or one that just got them, can
+  change the dates of each parent scheduled automatically, the old one and
+  the new. From OpenProject 15 on, a new parent still in manual scheduling,
+  with no other child and no predecessor, switches to automatic. List both
+  parents' dates, and the child's, in the side effects, even when they
+  don't change.
 - **Empty a field**: name it in `clear` (`assignee`, `parent`, `version`,
   `start_date`, `due_date`, `description`). A parameter left out is left
   unchanged; it never empties a field.
 - **Change a relation's type or direction**: delete it and create a new one.
   `update_work_package_relation` changes only `lag` and `description`.
-- **Move a date in a chain**: moving a predecessor moves its successors. List
-  the expected moves in the change set and check them in the answer.
+- **Move a date in a chain**: moving a predecessor moves its successors and
+  the parents scheduled automatically above them. List every item that
+  moves, parents included, with its dates before → after, and check them in
+  the answer.
 - **Unpin**: `update_work_package(work_package_id, schedule_manually=false)`
   lets the item follow its predecessors again. It can move to the date they
   allow: say so in the change set, and read its dates in the answer. A work
@@ -228,11 +245,15 @@ everything that will go, item by item:
   with it, and every relation of the deleted items. Before asking, walk the
   tree with `list_work_package_children`, run `list_work_package_relations`
   on each item that goes and `list_time_entries(work_package_id)` on each, and
-  name them all. Put the description edits of surviving items that mention
-  those dependencies, and any pins they need, in the same change set. When
-  one item that goes follows another that goes, delete that relation first
-  with `delete_work_package_relation` (it goes anyway): OpenProject before
-  16 fails the delete otherwise.
+  name them all, with "no time logged" for each item without time, the
+  deleted parent included. Then read with `get_work_package` each surviving
+  item at the other end of those relations, and any other whose description
+  may name an item that goes: the list tools show no descriptions. Put an
+  edit of each description that names an item that goes, and any pins the
+  survivors need, in the same change set. When one item that goes follows
+  another that goes, delete that relation first with
+  `delete_work_package_relation` (it goes anyway): OpenProject before 16
+  fails the delete otherwise.
 - **A relation**: the successor loses a predecessor; if it was the last one,
   it can go back to manual scheduling with the dates it has at that moment.
   Update a description that lists the dependency in the same change set.

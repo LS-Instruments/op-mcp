@@ -34,8 +34,10 @@ breaking change). Read the sections that apply to the change.
   `AREA = Area(...)` and registers its tools with `@AREA.tool(annotations=...)`
   (`openproject_mcp/registry.py`), which publishes the whole docstring as
   the description (fastmcp 4 would cut it at the first section) and wraps
-  the function so what it raises becomes a categorised error. Tools get the
-  client from `get_client()` (`openproject_mcp/deps.py`).
+  the function so what it raises becomes a categorised error. Tools take
+  the client as `client: OpenProjectClient = CLIENT`
+  (`openproject_mcp/deps.py`), which FastMCP fills in from the server's
+  client factory; no tool calls `get_client()`.
 - The output contract (`docs/adr/0002-output-contract.md`): a tool returns a
   result model from `openproject_mcp/results/` (models only, base
   `ResultModel`, shared `Ref`, `Page`, `Notice`), built by a pure mapper in
@@ -228,9 +230,9 @@ breaking change). Read the sections that apply to the change.
 7. **Tests**
    - Tool tests call the tool over MCP with the `tool_text` fixture and a
      fake client (`await tool_text("<tool>", fake, project_id=1)`), integration
-     tests with `op_tool`; a tool that takes `client = CLIENT` can't be called
-     directly. Until its area moves (#274), a tool that calls `get_client()`
-     may still be called directly with `get_client` faked in its module (a
+     tests with `op_tool`. Every tool takes `client = CLIENT` and no tool
+     calls `get_client()`; a test calls a tool directly, passing
+     `client=fake`, only to reach what the input schema refuses first (a
      tool returning a result model then returns a `ToolResult`, checked on
      `structured_content` and the text). Errors are checked with
      `pytest.raises(ToolError, match=r"^<Category>: ...")`.

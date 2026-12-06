@@ -315,16 +315,16 @@ example `tests/test_cov_versions.py`) and follow its style.
   The keyword arguments are the tool's; they go through its input schema, as
   a client's do. It returns the text a client sees, and an error result
   raises a `ToolError` with the message a direct call raises. Without `fake`
-  the tools get the guard client, which fails the test. A tool that takes
-  `client: OpenProjectClient = CLIENT` (#274) is called this way only:
-  called directly, it gets no client.
-- Until its area moves (#274), a tool that calls `get_client()` may still be
-  called directly, as `await <module>.<tool>(...)`, with the fake installed
-  by `monkeypatch.setattr(<tool module>, "get_client", lambda: fake)`.
-  `@AREA.tool` returns a wrapper that calls it and raises its failures as
-  categorised errors. For a tool that returns a result model, the wrapper
-  returns fastmcp's `ToolResult`: the text is `result.content[0].text`, the
-  JSON `result.structured_content`. Async tests need no marker
+  the tools get the guard client, which fails the test. Every tool takes
+  `client: OpenProjectClient = CLIENT` (#274), so this is the way to call
+  one: called directly, it gets no client.
+- Call a tool directly only to reach what its input schema refuses first,
+  passing the fake yourself:
+  `await <module>.<tool>(..., client=fake)`. `@AREA.tool` returns a wrapper
+  that calls it and raises its failures as categorised errors. For a tool
+  that returns a result model, the wrapper returns fastmcp's `ToolResult`:
+  the text is `result.content[0].text`, the JSON
+  `result.structured_content`. Async tests need no marker
   (`asyncio_mode = "auto"`). A direct call skips the parameter validation;
   check limits with `validate_args` from `tests/tool_args.py`, or read the
   published schema with `await mcp.get_tool("<tool>")`. For the structured

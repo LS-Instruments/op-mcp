@@ -13,7 +13,6 @@ from fastmcp.exceptions import ToolError
 from pydantic import BaseModel
 
 import openproject_mcp.server as server
-from openproject_mcp.tools import news as news_module
 
 
 async def _tools():
@@ -65,7 +64,7 @@ async def test_invalid_arguments_are_rejected_over_mcp(mcp_session):
     assert "project_id" in str(exc.value)
 
 
-async def test_flat_arguments_work_over_mcp(mcp_session, monkeypatch):
+async def test_flat_arguments_work_over_mcp(mcp_session):
     class _Client:
         async def create_time_entry(self, data):
             return {"id": 7, "hours": "PT1H", "_embedded": {}}
@@ -74,7 +73,6 @@ async def test_flat_arguments_work_over_mcp(mcp_session, monkeypatch):
             return {"id": 9, "title": data["title"]}
 
     fake = _Client()
-    monkeypatch.setattr(news_module, "get_client", lambda: fake)
     async with mcp_session(fake) as client:
         entry = await client.call_tool(
             "create_time_entry",

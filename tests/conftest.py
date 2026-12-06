@@ -90,8 +90,7 @@ class _NoNetworkClient:
         raise RuntimeError(
             f"a unit test used the real OpenProject client (.{name}); pass a fake "
             "to the tool_text, call_tool or mcp_session fixture "
-            "(tests/conftest.py), monkeypatch the tool module's get_client, or "
-            "use openproject_target and op_tool"
+            "(tests/conftest.py), or use openproject_target and op_tool"
         )
 
 

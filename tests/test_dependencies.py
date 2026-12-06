@@ -2,9 +2,11 @@
 
 Each runtime dependency is a package that ``openproject_mcp`` imports, with a
 floor and an upper cap, and each cap names the issue it is reviewed in
-(ADR 0001, section 2 and decision 7). A package that is imported but only
-arrives through another dependency breaks when that dependency drops it; one
-that is declared but never imported is weight and attack surface for nothing.
+(ADR 0001, section 2 and decision 7), as does every other upper cap: the
+extras', the dependency groups' and the bundle's. A package that is imported
+but only arrives through another dependency breaks when that dependency drops
+it; one that is declared but never imported is weight and attack surface for
+nothing.
 """
 
 import ast
@@ -94,3 +96,41 @@ def test_every_cap_names_its_review_issue():
     assert len(lines) == len(_declared())
     for line in lines:
         assert re.search(r"#.*\bcap: #\d+", line), line
+
+
+# The files whose upper caps the horizon check lists (scripts/horizon_check.py).
+PYPROJECTS = ("pyproject.toml", "bundle/pyproject.toml")
+
+
+def _capped(text: str) -> list[str]:
+    """Each requirement with an upper bound, as written: the dependencies,
+    the extras, the dependency groups and requires-python."""
+    data = tomllib.loads(text)
+    project = data.get("project", {})
+    requirements = list(project.get("dependencies", []))
+    for extra in project.get("optional-dependencies", {}).values():
+        requirements += extra
+    for group in data.get("dependency-groups", {}).values():
+        requirements += [r for r in group if isinstance(r, str)]
+    capped = [
+        r
+        for r in requirements
+        if {s.operator for s in Requirement(r).specifier} & {"<", "<=", "~="}
+    ]
+    if "<" in project.get("requires-python", ""):
+        capped.append(project["requires-python"])
+    return capped
+
+
+def test_every_upper_cap_names_its_review_issue():
+    """ADR 0001, decision 7: every upper cap carries its review issue, in a
+    `cap: #N` comment on its line, where the horizon check reads it."""
+    found = 0
+    for name in PYPROJECTS:
+        text = (ROOT / name).read_text(encoding="utf-8")
+        for requirement in _capped(text):
+            found += 1
+            line = re.search(rf'^.*"{re.escape(requirement)}".*$', text, re.M)
+            assert line, (name, requirement)
+            assert re.search(r"#.*\bcap: #\d+", line.group(0)), (name, line.group(0))
+    assert found >= 11  # the 7 runtime caps, ruff, pip-audit, zizmor, the bundle

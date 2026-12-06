@@ -87,13 +87,19 @@ async def list_projects(
 
 
 def _parent_id(project: Mapping[str, Any]) -> int | None:
-    """Return the parent project ID from a project's _links, or None."""
+    """Return the parent project ID from a project's _links, or None.
+
+    Only the ASCII digits 0-9 make an ID (#358): ``int()`` also reads "١٢",
+    "+12" and " 12". This is ``mapping.id_of_href``'s rule; the projects
+    area moves to the mappers with #277.
+    """
     href = (project.get("_links", {}).get("parent") or {}).get("href")
-    if not href:
+    tail = str(href or "").rstrip("/").rsplit("/", 1)[-1]
+    if not (tail.isascii() and tail.isdigit()):
         return None
     try:
-        return int(href.rstrip("/").split("/")[-1])
-    except ValueError:
+        return int(tail)
+    except ValueError:  # more digits than int() converts
         return None
 
 

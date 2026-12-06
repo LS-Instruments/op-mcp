@@ -1,0 +1,94 @@
+"""Only the ASCII digits 0-9 make an ID in a link (#358). Network-free.
+
+``str.isdigit()`` is true for "²", which ``int()`` refuses, and for "١٢" or
+"１２", which ``int()`` reads as 12. Every function that reads an ID from an
+href, or from an embedded resource's ``id``, takes ASCII digits only and
+answers None for anything else, instead of raising or reading a number
+OpenProject never sends.
+"""
+
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from openproject_mcp.mapping import id_of_href as mapping_id_of_href
+from openproject_mcp.services import deletion, relations, rescheduling
+from openproject_mcp.services.links import ascii_id
+from openproject_mcp.services.links import id_of_href as service_id_of_href
+from openproject_mcp.tools import projects
+
+# The last segment of an href (or an embedded ``id``), and the ID it gives.
+CASES = [
+    ("42", 42),
+    ("0", 0),
+    ("²", None),  # superscript two: isdigit(), but int() raises
+    ("١٢", None),  # Arabic-Indic twelve: int() reads 12
+    ("１２", None),  # full-width twelve: int() reads 12
+    ("", None),
+    ("+12", None),
+    ("-12", None),
+    (" 12", None),
+    ("1_2", None),
+    ("9" * 5000, None),  # more digits than int() converts: it raises
+]
+IDS = [repr(tail) if len(tail) < 10 else "5000 digits" for tail, _ in CASES]
+
+
+def _href(tail: str) -> str:
+    return f"/api/v3/work_packages/{tail}"
+
+
+def _parent(tail: str) -> dict[str, Any]:
+    return {"_links": {"parent": {"href": _href(tail)}}}
+
+
+READERS: dict[str, Callable[[str], int | None]] = {
+    "mapping.id_of_href": lambda tail: mapping_id_of_href(_href(tail)),
+    "services.links.id_of_href": lambda tail: service_id_of_href(_href(tail)),
+    "services.links.ascii_id": ascii_id,
+    "deletion._parent_of": lambda tail: deletion._parent_of(_parent(tail)),
+    "deletion._entry_work_package": lambda tail: deletion._entry_work_package(
+        {"_links": {"workPackage": {"href": _href(tail)}}}
+    ),
+    "rescheduling._parent_id": lambda tail: rescheduling._parent_id(_parent(tail)),
+    "relations.end (link)": lambda tail: relations.end(
+        {"_links": {"from": {"href": _href(tail), "title": "A"}}}, "from"
+    )[0],
+    "relations.end (embedded)": lambda tail: relations.end(
+        {"_embedded": {"from": {"id": tail, "subject": "A"}}}, "from"
+    )[0],
+    "projects._parent_id": lambda tail: projects._parent_id(
+        {"_links": {"parent": {"href": f"/api/v3/projects/{tail}"}}}
+    ),
+}
+
+
+@pytest.mark.parametrize("reader", sorted(READERS))
+@pytest.mark.parametrize(("tail", "expected"), CASES, ids=IDS)
+def test_only_ascii_digits_make_an_id(reader, tail, expected):
+    assert READERS[reader](tail) == expected
+
+
+def test_a_trailing_slash_is_ignored():
+    assert mapping_id_of_href("/api/v3/projects/42/") == 42
+    assert service_id_of_href("/api/v3/work_packages/42/") == 42
+
+
+def test_no_href_is_no_id():
+    assert mapping_id_of_href(None) is None
+    assert service_id_of_href(None) is None
+    assert projects._parent_id({"_links": {"parent": {"href": None}}}) is None
+
+
+def test_an_embedded_non_id_falls_back_to_the_link():
+    relation = {
+        "_embedded": {"from": {"id": "²", "subject": "Embedded"}},
+        "_links": {"from": {"href": _href("7"), "title": "Linked"}},
+    }
+    assert relations.end(relation, "from") == (7, "Linked")
+
+
+def test_an_embedded_integer_id_is_read():
+    relation = {"_embedded": {"from": {"id": 42, "subject": "A"}}}
+    assert relations.end(relation, "from") == (42, "A")

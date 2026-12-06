@@ -9,7 +9,9 @@ shows up here rather than in production.
 
 import json
 import re
+from collections.abc import Callable
 from datetime import datetime
+from typing import Any
 
 import pytest
 import result_cases
@@ -29,8 +31,6 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
-    format_connection,
-    format_current_user,
     format_project_list,
     format_work_package_detail,
     format_work_package_list,
@@ -337,6 +337,8 @@ async def test_connection_warns_about_the_system_user(version, tool_text):
     root = load(version, "root")["body"]
     text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
+    assert f"**OpenProject version**: {root['coreVersion']}\n" in text, text
+    assert "**Supported**: yes\n" in text, text
     assert text.endswith(f"\n⚠️ {SYSTEM_USER_NOTE}\n"), text
 
 
@@ -347,6 +349,7 @@ async def test_connection_says_nothing_about_a_real_user(version, tool_text):
     text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
     assert "not reported to this API key" in text, text
+    assert "**Supported**: unknown\n" in text, text
     assert "System user" not in text
 
 
@@ -665,16 +668,11 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
 
 
 # What each migrated tool wrote before it returned a result model (#277): an
-# area's migration keeps its Markdown byte-identical (ADR 0002, part 6), and
-# its parity text pull request moves its tools off this table (ADR 0006, Q8).
-TEXT_BEFORE = {
-    "test_connection": lambda bodies, arguments: format_connection(
-        bodies["test_connection"], bodies["check_permissions"]
-    ),
-    "check_permissions": lambda bodies, arguments: format_current_user(
-        bodies["check_permissions"]
-    ),
-}
+# area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
+# adds its tools here, and its parity text pull request moves them off this
+# table (ADR 0006, Q8). Empty between areas: news and versions and
+# connection have moved off it.
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {}
 
 
 @pytest.mark.parametrize(

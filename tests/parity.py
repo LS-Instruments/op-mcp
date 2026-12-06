@@ -40,6 +40,13 @@ The checks (ADR 0006, Q6):
   gives, which the recordings tie to the response.
 - ``ellipsis_findings``: "..." follows only a value that was shortened,
   also written after a space or an opening bracket (" ...", " (...)").
+
+In a list, whitespace is layout (maintainers' decision of 2026-12-06 on
+#419): for a list result (``is_list``) both sample checks compare a string
+value with its whitespace collapsed (``" ".join(value.split())``), so a list
+may print a value's lines joined with spaces, as Q2 lets it give a timestamp
+as its date. A detail and a confirmation are compared exactly: they print a
+value as OpenProject sent it.
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
   footer's statement of a complete list included, and a list that says so
@@ -562,6 +569,13 @@ def _labelled(text: str, value: int) -> bool:
     return re.search(rf"(?:#|/|\bID\b\W{{0,4}}){value}\b", text) is not None
 
 
+def layout(value: str) -> str:
+    """``value`` with its whitespace collapsed, as a list is compared: in a
+    list, whitespace is layout (maintainers' decision of 2026-12-06 on
+    #419)."""
+    return " ".join(value.split())
+
+
 def _abridged(text: str, value: str) -> bool:
     """Whether the text shows ``value`` shortened, with an ellipsis after it."""
     return any(
@@ -581,12 +595,18 @@ def sample_findings(
     which a list may give alone), a number in digits. An ``id`` must read as
     one. ``page`` is left to ``list_piece_findings`` and the shared pieces'
     tests, booleans to the differential check. A number below 100 is not
-    distinctive enough to be found by value: the sample must change it."""
+    distinctive enough to be found by value: the sample must change it.
+
+    In a list, a string and the text are compared with their whitespace
+    collapsed (``layout``), so a list may join a value's lines, and a value
+    of whitespace only may print nothing; a detail or a confirmation must
+    print the value exactly (#419)."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
             continue
-        text = render(sample)
+        listed = is_list(type(sample))
+        text = layout(render(sample)) if listed else render(sample)
         for path, value in leaves(sample.model_dump(mode="json")):
             where = pattern(path)
             if where == "page" or where.startswith("page.") or value is None:
@@ -603,14 +623,16 @@ def sample_findings(
             elif ISO_TIME.match(value):
                 spelled = value[:10]
             else:
-                spelled = value
+                spelled = layout(value) if listed else value
             evidence = f"sample {type(sample).__name__}: {where} = {value!r}"
             if spelled in text:
                 if path[-1] == "id" and not _labelled(text, int(value)):
                     effect = UNLABELLED
                 else:
                     continue
-            elif isinstance(value, str) and _abridged(text, value):
+            elif isinstance(value, str) and _abridged(
+                text, layout(value) if listed else value
+            ):
                 effect = ABRIDGED
             else:
                 effect = NOT_IN_TEXT
@@ -643,16 +665,23 @@ def ellipsis_findings(
     text shows whole, followed by an ellipsis (also after a space or an
     opening bracket: " ...", " (...)"), says it was cut when it wasn't.
     Every string of the samples counts, hidden ones too, since the text may
-    print those (a link's title)."""
+    print those (a link's title). In a list a value's words may be parted by
+    any whitespace, its lines joined or not (#419); an ellipsis on the next
+    line still doesn't count."""
     for sample in samples:
         scopes = tools.get(type(sample))
         if not scopes:
             continue
+        listed = is_list(type(sample))
         text = render(sample)
         for path, value in _strings(sample):
-            if len(value) < 4:
+            if len(layout(value) if listed else value) < 4:
                 continue
-            if re.search(re.escape(value) + _AFTER, text):
+            if listed:
+                whole = r"\s+".join(map(re.escape, value.split()))
+            else:
+                whole = re.escape(value)
+            if re.search(whole + _AFTER, text):
                 for scope in scopes:
                     findings.add(
                         (scope, pattern(path), FALSE_ELLIPSIS),

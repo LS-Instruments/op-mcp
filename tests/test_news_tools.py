@@ -583,6 +583,17 @@ def test_a_list_keeps_each_entry_on_its_own_lines(summary):
         assert f"## Summary\n\n{summary}\n\n" in render(result)
 
 
+def test_a_summary_of_whitespace_only_prints_no_line_in_a_list():
+    """A summary that says nothing prints no summary line in a list; get_news
+    prints it as sent (maintainers' decision of 2026-12-06 on #419)."""
+    window = {"_embedded": {"elements": [_news(1, summary=" \n\t "), _news(2)]}}
+    listed = render(news_mapping.news_list(window, 0))
+    assert listed.count("   📝 ") == 1
+    assert "   📅 Created: 2025-12-11\n\n**Test News** (ID: 2)" in listed
+    detail = render(news_mapping.news_entry(_news(summary=" \n\t ")))
+    assert "## Summary\n\n \n\t \n\n" in detail
+
+
 def test_a_list_joins_a_summary_s_lines_before_it_cuts_it():
     """The 150 characters are those of the joined summary (#419)."""
     summary = ("Word " * 10 + "\r\n\t") * 5

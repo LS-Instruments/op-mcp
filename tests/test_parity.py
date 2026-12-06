@@ -35,6 +35,7 @@ from parity import (
     description_texts,
     differential,
     ellipsis_findings,
+    layout,
     list_piece_findings,
     pattern,
     published_fields,
@@ -51,7 +52,7 @@ from parity_lists import (
 )
 from pydantic import Field
 from result_cases import FIXTURES, RESULT_CASES, VERSIONS, ResultCase, tools_by_name
-from result_samples import SAMPLES, result_models
+from result_samples import SAMPLES, SPACED_NEWS, result_models
 from test_tool_contract import PENDING, _release
 
 from openproject_mcp.mapping import page_of_fetch_all
@@ -64,6 +65,7 @@ from openproject_mcp.presentation import (
 )
 from openproject_mcp.registry import Area
 from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.results.news import NewsEntry
 from openproject_mcp.server import mcp
 from openproject_mcp.version import __version__
 
@@ -770,6 +772,118 @@ def test_a_sample_number_must_be_distinctive():
     probe = _Probe(id=7, name="Seven", owner_id=None, kind="alpha", self_href="")
     with pytest.raises(ValueError, match="distinctive"):
         sample_findings(Findings(), [probe], {_Probe: ["get_probe"]})
+
+
+# In a list, whitespace is layout (maintainers' decision of 2026-12-06 on
+# #419): a list may print a value's lines joined with spaces; a detail and a
+# confirmation print it exactly.
+SPACED = "Two lines:\nthe second\twith a tab"
+
+
+class _Joined(ResultModel):
+    """A detail whose text joins its name's lines."""
+
+    name: str = Field(description="Name.")
+
+
+@render.register
+def _(result: _Joined) -> str:
+    return f"Name: {layout(result.name)}\n"
+
+
+class _SpacedList(ResultModel):
+    """A list that prints its names joined or as they are, then ``style``."""
+
+    items: list[_Named] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+    joined: bool = Field(exclude=True, description="Join the lines. Not sent.")
+    style: str = Field(exclude=True, description="After a name. Not sent.")
+
+
+@render.register
+def _(result: _SpacedList) -> str:
+    return "".join(
+        f"- {layout(item.name) if result.joined else item.name}{result.style}"
+        f" (ID: {item.id})\n"
+        for item in result.items
+    ) + pagination_footer(result.page, "names", say_complete=True)
+
+
+def _spaced_list(name: str, *, joined: bool, style: str = "") -> _SpacedList:
+    page = Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    )
+    return _SpacedList(
+        items=[_Named(id=7331, name=name)],
+        page=page,
+        notices=[],
+        joined=joined,
+        style=style,
+    )
+
+
+@pytest.mark.parametrize("joined", [True, False], ids=["joined", "as sent"])
+def test_in_a_list_whitespace_is_layout(joined):
+    """A list may join a value's lines, or print them; a value of
+    whitespace only may print nothing (#419)."""
+    tools = {_SpacedList: ["list_spaced"]}
+    for name in (SPACED, " \n\t "):
+        findings = Findings()
+        sample_findings(findings, [_spaced_list(name, joined=joined)], tools)
+        ellipsis_findings(findings, [_spaced_list(name, joined=joined)], tools)
+        assert findings.keys() == set(), name
+
+
+def test_a_detail_that_joins_a_value_s_lines_leaves_the_value_out():
+    """A detail is compared exactly: joined, the value is not in its text
+    (#419)."""
+    findings = Findings()
+    sample_findings(findings, [_Joined(name=SPACED)], {_Joined: ["get_joined"]})
+    assert findings.keys() == {("get_joined", "name", NOT_IN_TEXT)}
+
+
+class _JoinedNews(NewsEntry):
+    """A news entry whose text joins the summary's lines, as a list does."""
+
+
+@render.register
+def _(result: _JoinedNews) -> str:
+    fields = {name: getattr(result, name) for name in NewsEntry.model_fields}
+    entry = NewsEntry.model_construct(**{**fields, "summary": layout(result.summary)})
+    return render(entry)
+
+
+def test_get_news_must_print_a_multi_line_summary_exactly():
+    """get_news prints the summary as OpenProject sent it: a renderer that
+    joined its lines, as list_news does, is a finding (#419)."""
+    assert "\n" in SPACED_NEWS.summary and "\t" in SPACED_NEWS.summary
+    tools = {NewsEntry: ["get_news"], _JoinedNews: ["get_news"]}
+    findings = Findings()
+    sample_findings(findings, [SPACED_NEWS], tools)
+    assert findings.keys() == set()
+    joined = _JoinedNews(
+        **SPACED_NEWS.model_dump(),
+        project_link=SPACED_NEWS.project_link,
+        author_link=SPACED_NEWS.author_link,
+        created_at_text=SPACED_NEWS.created_at_text,
+    )
+    sample_findings(findings, [joined], tools)
+    assert findings.keys() == {("get_news", "summary", NOT_IN_TEXT)}
+
+
+@pytest.mark.parametrize(
+    ("style", "false"), [("...", True), (" (...)", True), ("\n...", False)]
+)
+def test_in_a_list_an_ellipsis_after_a_joined_value_is_found(style, false):
+    """A list that joins a whole value's lines and puts "..." after it says
+    it was cut when it wasn't; an ellipsis on the next line doesn't (#419)."""
+    for joined in (True, False):
+        findings = Findings()
+        sample = _spaced_list(SPACED, joined=joined, style=style)
+        ellipsis_findings(findings, [sample], {_SpacedList: ["list_spaced"]})
+        found = ("list_spaced", "items[].name", FALSE_ELLIPSIS) in findings
+        assert found is false, joined
 
 
 # --- the shared pieces state each fact of a page and of the notices ------------------------

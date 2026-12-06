@@ -167,9 +167,33 @@ UNDISCLOSED_VERSION = {
 # someone who can see it: they cache a version's answer for all users).
 UNLINKED_VERSION = {**HOTFIX, "id": 185, "_links": {}}
 
+# Versions whose link has no title, or an empty one: the name comes from the
+# embedded project when there is one, as the text took it before (#277). The
+# link's ID is kept either way.
+TITLELESS_VERSIONS = [
+    {
+        **HOTFIX,
+        "id": 186,
+        "_links": {"definingProject": {"href": "/api/v3/projects/98"}},
+        "_embedded": {"definingProject": {"id": 98, "name": "CS Tasks"}},
+    },
+    {
+        **HOTFIX,
+        "id": 187,
+        "_links": {"definingProject": {"href": "/api/v3/projects/98", "title": ""}},
+        "_embedded": {"definingProject": {"id": 98, "name": "CS Tasks"}},
+    },
+    {
+        **HOTFIX,
+        "id": 188,
+        "_links": {"definingProject": {"href": "/api/v3/projects/98"}},
+    },
+]
+
 LISTS = {
     "the shapes": collection(VERSIONS + [VERSION_EMBEDDED]),
     "undisclosed": collection([UNDISCLOSED_VERSION, UNLINKED_VERSION]),
+    "titleless links": collection(TITLELESS_VERSIONS),
     "empty": collection([]),
     "no collection": {},
 }
@@ -243,6 +267,17 @@ async def test_a_project_the_key_cant_see(call_tool):
     text = result.content[0].text
     assert "  Project: Undisclosed - The project is invisible" in text
     assert "_links" not in str(result.structured_content)
+
+
+async def test_a_link_without_a_title_takes_the_embedded_name(call_tool):
+    fake = FakeClient(response=LISTS["titleless links"])
+    result = await call_tool("list_versions", {"project_id": 98}, fake)
+    assert [item["project"] for item in result.structured_content["items"]] == [
+        {"id": 98, "name": "CS Tasks"},
+        {"id": 98, "name": "CS Tasks"},
+        {"id": 98, "name": None},
+    ]
+    assert result.content[0].text.count("  Project: CS Tasks\n") == 2
 
 
 async def test_create_publishes_the_version_openproject_returned(call_tool):

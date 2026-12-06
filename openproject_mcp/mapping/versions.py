@@ -6,6 +6,7 @@ project's link as OpenProject sent it, an undisclosed project's included,
 whose title the text prints.
 """
 
+from collections.abc import Mapping
 from typing import Any
 
 from openproject_mcp.api.types import Collection, Version
@@ -16,18 +17,34 @@ from openproject_mcp.mapping.base import (
     ref_of_resource,
     sent_link,
 )
+from openproject_mcp.results.base import Ref
 from openproject_mcp.results.versions import CreatedVersion, VersionList
 from openproject_mcp.results.versions import Version as VersionResult
 
 
+def _defining_project(
+    link: Mapping[str, Any] | None, resource: Mapping[str, Any] | None
+) -> Ref | None:
+    """The defining project, from its link or its embedded resource.
+    OpenProject links it; a version that embeds it instead is read from
+    there, and so is the name of a linked project whose link has no title,
+    as the text named it before (ADR 0002, part 6)."""
+    linked = ref_of_link(link)
+    embedded_ref = ref_of_resource(resource)
+    if linked is None:
+        return embedded_ref
+    if linked.name is None and linked.id is not None and embedded_ref is not None:
+        return Ref(id=linked.id, name=embedded_ref.name)
+    return linked
+
+
 def _fields(version: Version) -> dict[str, Any]:
     """The fields of ``Version``. OpenProject sends "" for a version without
-    a description, which is null here. It links the defining project; a
-    version that embeds it instead is read from there."""
+    a description, which is null here."""
     links = version.get("_links") or {}
     embedded = version.get("_embedded") or {}
-    project = ref_of_link(links.get("definingProject")) or ref_of_resource(
-        embedded.get("definingProject")
+    project = _defining_project(
+        links.get("definingProject"), embedded.get("definingProject")
     )
     return {
         "id": version["id"],

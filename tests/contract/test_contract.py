@@ -552,33 +552,30 @@ def test_sprint_status_is_read_from_the_urn(version):
     ],
 )
 async def test_list_sprints_filters_real_responses_in_german(
-    version, monkeypatch, status, shown
+    version, tool_text, status, shown
 ):
     """For a German API user the filter matched nothing (#351)."""
     body = load(version, "sprints_all_collection")["body"]
     german = [_in_german(s) for s in body["_embedded"]["elements"]]
     client = _SprintsClient(version, german)
-    monkeypatch.setattr(sprints, "get_client", lambda: client)
-    text = await sprints.list_sprints(status=status)
+    text = await tool_text("list_sprints", client, status=status)
     assert "(1 shown)" in text, text
     assert shown in text
     assert f"  Status: {status}\n" in text
     assert "❓" not in text
 
-    none = await sprints.list_sprints(status="completed")
+    none = await tool_text("list_sprints", client, status="completed")
     assert none == "No sprints found for all projects with status 'completed'."
 
 
-async def test_get_sprint_of_a_real_response_in_german(version, monkeypatch):
+async def test_get_sprint_of_a_real_response_in_german(version, tool_text):
     sprint = _in_german(load(version, "sprint")["body"])
-    monkeypatch.setattr(
-        sprints, "get_client", lambda: _SprintsClient(version, [sprint])
-    )
-    text = await sprints.get_sprint(sprint["id"])
+    client = _SprintsClient(version, [sprint])
+    text = await tool_text("get_sprint", client, sprint_id=sprint["id"])
     assert f"🟢 **{sprint['name']}** (ID: {sprint['id']})\n  Status: active\n" in text
 
 
-async def test_sprint_work_packages_count_what_came_back(version, monkeypatch):
+async def test_sprint_work_packages_count_what_came_back(version, tool_text):
     """A recorded page of one work package, with more on the server than the
     requested page size, says "Showing first 1", not the page size (#351)."""
     body = json.loads(
@@ -588,6 +585,7 @@ async def test_sprint_work_packages_count_what_came_back(version, monkeypatch):
     assert returned == body["count"] >= 1
     body["total"] = 60
     client = _SprintsClient(version, work_packages=body)
-    monkeypatch.setattr(sprints, "get_client", lambda: client)
-    text = await sprints.list_sprint_work_packages(sprint_id=1, page_size=50)
+    text = await tool_text(
+        "list_sprint_work_packages", client, sprint_id=1, page_size=50
+    )
     assert text.endswith(f"\n📄 Showing first {returned} of 60.\n"), text

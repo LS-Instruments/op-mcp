@@ -117,45 +117,6 @@ def test_format_sprint_without_project_or_dates():
     )
 
 
-@pytest.mark.parametrize(
-    "start,finish,dates",
-    [
-        (None, None, None),  # OpenProject sends both keys, null until set
-        ("2026-09-01", None, "  Dates: 2026-09-01 → not set\n"),
-        (None, "2026-09-14", "  Dates: not set → 2026-09-14\n"),
-    ],
-    ids=["no dates", "start only", "finish only"],
-)
-def test_format_sprint_with_unset_dates(start, finish, dates):
-    """A sprint in planning printed "Dates: None → None" (#357)."""
-    text = _format_sprint(
-        _sprint(4, "Planned", "in_planning", start=start, finish=finish)
-    )
-    assert "None" not in text
-    assert text == (
-        "📋 **Planned** (ID: 4)\n"
-        "  Status: in_planning\n"
-        "  Project: Demo Project\n"
-        f"{dates or ''}"
-    )
-
-
-_CONTRACT_FIXTURES = Path(__file__).parent / "contract" / "fixtures"
-
-
-@pytest.mark.parametrize(
-    "path",
-    sorted(_CONTRACT_FIXTURES.glob("*/sprint_planned.json")),
-    ids=lambda path: path.parent.name,
-)
-def test_format_recorded_sprint_without_dates(path):
-    """OpenProject 17 and 18 send a sprint in planning with null dates."""
-    sprint = json.loads(path.read_text())["body"]
-    assert sprint["startDate"] is None and sprint["finishDate"] is None
-    text = _format_sprint(sprint)
-    assert "Dates" not in text and "None" not in text
-
-
 async def test_list_sprints_filters_status_client_side(use_client):
     client = use_client(
         sprint_list=[
@@ -263,6 +224,48 @@ async def test_list_sprints_no_match(use_client):
     use_client(sprint_list=[_sprint(1, "Planning one", "in_planning")])
     result = await sprints.list_sprints(project_id=5, status="completed")
     assert result == "No sprints found for project #5 with status 'completed'."
+
+
+@pytest.mark.parametrize(
+    "start,finish,dates",
+    [
+        (None, None, None),  # OpenProject sends both keys, null when unset
+        ("2026-09-01", None, "  Dates: 2026-09-01 → not set\n"),
+        (None, "2026-09-14", "  Dates: not set → 2026-09-14\n"),
+    ],
+    ids=["no dates", "start only", "finish only"],
+)
+def test_format_sprint_with_unset_dates(start, finish, dates):
+    """A sprint in planning printed "Dates: None → None" (#357)."""
+    text = _format_sprint(
+        _sprint(4, "Planned", "in_planning", start=start, finish=finish)
+    )
+    assert "None" not in text
+    assert text == (
+        "📋 **Planned** (ID: 4)\n"
+        "  Status: in_planning\n"
+        "  Project: Demo Project\n"
+        f"{dates or ''}"
+    )
+
+
+_CONTRACT_FIXTURES = Path(__file__).parent / "contract" / "fixtures"
+_SPRINT_PLANNED = sorted(_CONTRACT_FIXTURES.glob("*/sprint_planned.json"))
+
+
+def test_sprint_planned_fixtures_are_recorded():
+    """Sprints exist from OpenProject 17.3: the recorded null-dates check below
+    must not turn into a silent skip if the fixtures move."""
+    assert {"17", "18"} <= {path.parent.name for path in _SPRINT_PLANNED}
+
+
+@pytest.mark.parametrize("path", _SPRINT_PLANNED, ids=lambda path: path.parent.name)
+def test_format_recorded_sprint_without_dates(path):
+    """OpenProject 17 and 18 send a sprint in planning with null dates."""
+    sprint = json.loads(path.read_text())["body"]
+    assert sprint["startDate"] is None and sprint["finishDate"] is None
+    text = _format_sprint(sprint)
+    assert "Dates" not in text and "None" not in text
 
 
 async def test_list_sprints_pagination_hint(use_client):

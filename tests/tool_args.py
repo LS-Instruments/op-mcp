@@ -10,10 +10,14 @@ import inspect
 
 from pydantic import create_model
 
+from openproject_mcp.deps import CLIENT
+
 
 def args_model(tool):
     fields = {}
     for name, param in inspect.signature(tool).parameters.items():
+        if param.default is CLIENT:  # given by the server, not an argument
+            continue
         default = ... if param.default is inspect.Parameter.empty else param.default
         fields[name] = (param.annotation, default)
     return create_model(f"{tool.__name__}_arguments", **fields)

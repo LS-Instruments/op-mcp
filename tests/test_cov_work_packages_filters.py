@@ -77,10 +77,8 @@ class _Failing:
 
 
 @pytest.fixture
-def client(monkeypatch):
-    fake = _Client()
-    monkeypatch.setattr(wp, "get_client", lambda: fake)
-    return fake
+def client():
+    return _Client()
 
 
 def _filters(fake, call=0):
@@ -358,7 +356,7 @@ async def test_created_within_days_wins_over_created_after(client, tool_text):
 
 async def test_blank_status_ids_send_no_filter_at_all(client):
     # Called directly: over MCP the schema turns " , " into [] first.
-    await wp.list_work_packages(status_ids=" , ")
+    await wp.list_work_packages(status_ids=" , ", client=client)
     assert client.calls[0]["filters"] is None
 
 
@@ -418,7 +416,7 @@ async def test_percentage_min_above_max_is_rejected_without_calling_api(
 async def test_list_validation_errors_do_not_call_api(client, kwargs, message):
     # Called directly: over MCP the schema rejects these values first.
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.list_work_packages(**kwargs)
+        await wp.list_work_packages(**kwargs, client=client)
     assert str(caught.value) == f"Invalid input: {message}"
     assert client.calls == []
 
@@ -437,7 +435,9 @@ async def test_percentage_range_out_of_bounds_is_rejected(client, bounds, named)
     Called directly: over MCP the schema rejects these values first."""
     low, high = bounds
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.list_work_packages(percentage_done_min=low, percentage_done_max=high)
+        await wp.list_work_packages(
+            percentage_done_min=low, percentage_done_max=high, client=client
+        )
     assert f"{named} must be between 0 and 100" in str(caught.value)
     assert client.calls == []
 
@@ -526,7 +526,7 @@ async def test_search_rejects_a_blank_query(client, tool_text):
 async def test_search_rejects_an_empty_query(client):
     # Called directly: over MCP the schema (min_length=1) rejects "" first.
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.search_work_packages(query="")
+        await wp.search_work_packages(query="", client=client)
     assert str(caught.value) == "Invalid input: Search query cannot be empty"
     assert client.calls == []
 
@@ -596,7 +596,7 @@ async def test_search_paging(tool_text):
 async def test_search_paging_validation(client, kwargs, message):
     # Called directly: over MCP the schema rejects these values first.
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.search_work_packages(query="x", **kwargs)
+        await wp.search_work_packages(query="x", **kwargs, client=client)
     assert str(caught.value) == f"Invalid input: {message}"
     assert client.calls == []
 
@@ -697,7 +697,7 @@ async def test_sort_order_is_sent_with_every_page_fetched(tool_text):
 async def test_invalid_sort_by_is_rejected_without_calling_api(client, sort_by):
     # A direct call skips FastMCP's schema check, so this reaches the service's own.
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
-        await wp.list_work_packages(sort_by=sort_by)
+        await wp.list_work_packages(sort_by=sort_by, client=client)
     assert str(caught.value) == (
         "Invalid input: sort_by must be one of due_date, created_at, updated_at, "
         "priority, percentage_done (prefix - to reverse)"

@@ -3,8 +3,9 @@
 The app here is built with the options `op-mcp --transport http` passes
 (`cli.http_app_options()`), so it is the one served. These tests pin what
 clients see on the wire in both protocol eras, as fastmcp 4 and the MCP SDK
-answer today: no `Mcp-Session-Id`, requests without one accepted, and
-`GET /mcp` refused with 405 before the client key is checked. The last test
+answer today: no `Mcp-Session-Id`, requests without one accepted, tool
+calls served by one lifespan and its client, and `GET /mcp` refused with 405
+before the client key is checked. The last test
 starts the real `op-mcp` and checks that FastMCP's own setting can't turn
 sessions back on. Network-free, except that one, which listens on loopback.
 """
@@ -55,6 +56,19 @@ MODERN_TOOLS_LIST = {
     },
 }
 SESSION = "mcp-session-id"
+CALL = {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {"name": "test_connection", "arguments": {}},
+}
+# A tools/call in each era, with no session and (2025-11-25) no handshake.
+CALLS = {
+    "2025": (CALL, LEGACY),
+    "2026": (
+        {**CALL, "params": {**CALL["params"], **MODERN_TOOLS_LIST["params"]}},
+        {**MODERN, "Mcp-Method": "tools/call", "Mcp-Name": "test_connection"},
+    ),
+}
 
 
 class _Client:
@@ -62,6 +76,36 @@ class _Client:
 
     async def aclose(self):
         pass
+
+
+class _OpenProject:
+    """A fake OpenProject client that counts the tool calls it answers and
+    how often it is closed."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.closed = 0
+
+    async def test_connection(self) -> dict[str, str]:
+        self.calls += 1
+        return {"instanceName": "Test", "coreVersion": "17.0.0"}
+
+    async def check_permissions(self) -> dict[str, object]:
+        return {"id": 1, "name": "Tester", "login": "tester"}
+
+    async def aclose(self) -> None:
+        self.closed += 1
+
+
+def _keys(monkeypatch, *, unauthenticated: bool = False) -> None:
+    """Client keys for the HTTP app (`unauthenticated=True`:
+    MCP_ALLOW_UNAUTHENTICATED=1), whatever the environment says."""
+    for name in ("MCP_API_KEYS", "MCP_ALLOW_UNAUTHENTICATED", "FASTMCP_SERVER_AUTH"):
+        monkeypatch.delenv(name, raising=False)
+    if unauthenticated:
+        monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
+    else:
+        monkeypatch.setenv("MCP_API_KEYS", "k1:Tester")
 
 
 def _allow(headers: Mapping[str, str]) -> set[str]:
@@ -76,16 +120,7 @@ def served(monkeypatch):
     clients = []
 
     def _served(*, unauthenticated: bool = False, **options) -> TestClient:
-        for name in (
-            "MCP_API_KEYS",
-            "MCP_ALLOW_UNAUTHENTICATED",
-            "FASTMCP_SERVER_AUTH",
-        ):
-            monkeypatch.delenv(name, raising=False)
-        if unauthenticated:
-            monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "1")
-        else:
-            monkeypatch.setenv("MCP_API_KEYS", "k1:Tester")
+        _keys(monkeypatch, unauthenticated=unauthenticated)
         app = server.create_server(client=_Client()).http_app(
             **{**cli.http_app_options(), **options}
         )
@@ -134,6 +169,49 @@ def test_modern_requests_carry_no_session(served):
     assert response.status_code == 200
     assert '"name":"test_connection"' in response.text
     assert SESSION not in response.headers
+
+
+def _call_twice(client: TestClient, era: str) -> None:
+    """Two tools/call test_connection requests, each answered with the
+    tool's result and no session."""
+    body, headers = CALLS[era]
+    for id in (3, 4):
+        response = client.post(
+            "/mcp", json={**body, "id": id}, headers={**KEY, **ACCEPT, **headers}
+        )
+        assert response.status_code == 200
+        assert '"isError":false' in response.text
+        assert "API connection successful" in response.text
+        assert SESSION not in response.headers
+
+
+@pytest.mark.parametrize("era", CALLS)
+def test_tool_calls_share_one_lifespan(monkeypatch, era):
+    """Stateless, the MCP SDK builds a transport for each request, but the
+    server's lifespan runs once: every call gets the process-wide client,
+    which is closed when the app stops, not after each call."""
+    _keys(monkeypatch)
+    openproject = _OpenProject()
+    monkeypatch.setattr(server, "_client", openproject)
+    app = server.create_server().http_app(**cli.http_app_options())
+    with TestClient(app) as client:  # runs the lifespan
+        _call_twice(client, era)
+        assert (openproject.calls, openproject.closed) == (2, 0)
+    assert openproject.closed == 1
+
+
+@pytest.mark.parametrize("era", CALLS)
+def test_tool_calls_get_the_client_from_the_lifespan(monkeypatch, era):
+    """The tools' client comes from the lifespan's context in every request,
+    not from deps.get_client's process-wide fallback."""
+    _keys(monkeypatch)
+    lent, fallback = _OpenProject(), _OpenProject()
+    monkeypatch.setattr(server, "_client", fallback)
+    app = server.create_server(client=lent).http_app(**cli.http_app_options())
+    with TestClient(app) as client:
+        _call_twice(client, era)
+    assert (lent.calls, fallback.calls) == (2, 0)
+    assert lent.closed == fallback.closed == 0  # the server doesn't close a lent client
 
 
 @pytest.mark.parametrize(

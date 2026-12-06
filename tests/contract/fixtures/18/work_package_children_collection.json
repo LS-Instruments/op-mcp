@@ -12,7 +12,7 @@
        "method": "post"
       },
       "addChild": {
-       "href": "/api/v3/workspaces/contract-555a0cf2/work_packages",
+       "href": "/api/v3/workspaces/contract-a407d499/work_packages",
        "method": "post",
        "title": "Add child of Contract child"
       },
@@ -59,8 +59,8 @@
        "href": "/api/v3/work_packages/40/attachments"
       },
       "author": {
-       "href": "/api/v3/users/1",
-       "title": "System"
+       "href": "/api/v3/users/4",
+       "title": "OpenProject Admin"
       },
       "availableRelationCandidates": {
        "href": "/api/v3/work_packages/40/available_relation_candidates",
@@ -155,7 +155,7 @@
       },
       "project": {
        "href": "/api/v3/projects/3",
-       "title": "contract-555a0cf2"
+       "title": "contract-a407d499"
       },
       "projectPhaseDefinition": {
        "href": null
@@ -200,7 +200,7 @@
        "title": "Task"
       },
       "unwatch": {
-       "href": "/api/v3/work_packages/40/watchers/1",
+       "href": "/api/v3/work_packages/40/watchers/4",
        "method": "delete"
       },
       "update": {
@@ -216,7 +216,7 @@
       }
      },
      "_type": "WorkPackage",
-     "createdAt": "2026-12-06T09:41:40.059Z",
+     "createdAt": "2026-12-06T13:47:29.929Z",
      "derivedDueDate": null,
      "derivedEstimatedTime": null,
      "derivedPercentageDone": null,
@@ -243,7 +243,7 @@
      "startDate": "2026-10-27",
      "storyPoints": null,
      "subject": "Contract child",
-     "updatedAt": "2026-12-06T09:41:40.059Z"
+     "updatedAt": "2026-12-06T13:47:29.929Z"
     }
    ],
    "schemas": {

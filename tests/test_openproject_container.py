@@ -269,6 +269,63 @@ def test_delete_api_tokens(monkeypatch):
         instance.delete_api_tokens(5)
 
 
+def test_the_harness_token_is_the_seeded_admins(monkeypatch):
+    # Not OpenProject's System user, the first admin by ID (#249).
+    calls = _fake_rails(monkeypatch, "TOKEN=opapi-abc ID=12\n")
+    assert oc.mint_api_token("c") == "opapi-abc"
+    (args,) = calls
+    assert args[:3] == ("exec", "-u", "app") and "c" in args
+    assert 'User.find_by!(login: "admin")' in args[-1]
+    assert "Token::API.create!(user: user)" in args[-1]
+
+
+def test_a_token_for_another_login_or_the_system_user(monkeypatch):
+    calls = _fake_rails(monkeypatch, "TOKEN=t ID=7\n")
+    assert oc.mint_api_token("c", "mcp-user-1") == "t"
+    assert oc.mint_system_token("c") == ("t", 7)
+    assert 'User.find_by!(login: "mcp-user-1")' in calls[0][-1]
+    assert "user = User.system;" in calls[1][-1]
+    assert "ID=#{token.id}" in calls[1][-1]
+
+
+def test_delete_one_api_token(monkeypatch):
+    instance = oc.OpenProjectInstance("http://x", "k", container="c")
+    calls = _fake_rails(monkeypatch, "DELETED=1\n")
+    instance.delete_api_token(7)
+    assert "Token::API.where(id: 7).delete_all" in calls[0][-1]
+    _fake_rails(monkeypatch, "DELETED=0\n")
+    with pytest.raises(oc.OpenProjectHarnessError, match="could not delete"):
+        instance.delete_api_token(7)
+    with pytest.raises(oc.OpenProjectHarnessError, match="needs the container"):
+        oc.OpenProjectInstance("http://x", "k").delete_api_token(7)
+
+
+def test_minting_fails_loudly_without_a_token(monkeypatch):
+    _fake_rails(monkeypatch, "nothing\n")
+    with pytest.raises(oc.OpenProjectHarnessError, match="for 'admin'"):
+        oc.mint_api_token("c")
+    with pytest.raises(oc.OpenProjectHarnessError, match="for the System user"):
+        oc.mint_system_token("c")
+
+
+def test_a_user_without_a_token_needs_no_container(monkeypatch):
+    # The list sweep's bystander: a member whose key is never used.
+    instance = oc.OpenProjectInstance("http://x", "k")
+    posted = []
+
+    def request(method, path, body=None):
+        posted.append((method, path, body))
+        return {"id": 9, "login": body["login"]}
+
+    monkeypatch.setattr(instance, "request", request)
+    monkeypatch.setattr(oc, "_docker", lambda *a, **k: pytest.fail("no Rails boot"))
+    user = instance.create_user_with_token(token=False)
+    assert user["id"] == 9 and "api_key" not in user
+    assert posted[0][:2] == ("POST", "/users")
+    with pytest.raises(oc.OpenProjectHarnessError, match="needs the container"):
+        instance.create_user_with_token()
+
+
 # The kept container's API token, created once (#366).
 
 CONTAINER_A = "a" * 64
@@ -347,12 +404,12 @@ def test_cached_token_file_is_private_and_named_after_the_container(
 ):
     fake = FakeContainer(monkeypatch, tmp_path)
     _kept_token()
-    token_file = fake.cache / f"{NAME}.first-admin.token"
+    token_file = fake.cache / f"{NAME}.admin.token"
     assert token_file.read_text() == f"{CONTAINER_A}\ntoken-1\n"
     assert stat.S_IMODE(token_file.stat().st_mode) == 0o600
     lock = fake.cache / f"{NAME}.token.lock"
     assert stat.S_IMODE(lock.stat().st_mode) == 0o600
-    assert fake.logins == [None]  # the first admin, as the file name says
+    assert fake.logins == ["admin"]  # the seeded admin, as the file name says
 
 
 def test_revoked_cached_token_is_replaced(monkeypatch, tmp_path):
@@ -372,10 +429,10 @@ def test_recreated_container_does_not_reuse_the_old_token(monkeypatch, tmp_path)
     assert fake.checks == []  # the old container's token isn't even tried
     # The new token replaces the old one: the cache doesn't grow per container.
     assert sorted(path.name for path in fake.cache.iterdir()) == [
-        f"{NAME}.first-admin.token",
+        f"{NAME}.admin.token",
         f"{NAME}.token.lock",
     ]
-    token_file = fake.cache / f"{NAME}.first-admin.token"
+    token_file = fake.cache / f"{NAME}.admin.token"
     assert token_file.read_text() == f"{CONTAINER_B}\ntoken-2\n"
     assert _kept_token() == "token-2"
     assert fake.checks == ["token-2"]
@@ -383,19 +440,29 @@ def test_recreated_container_does_not_reuse_the_old_token(monkeypatch, tmp_path)
 
 def test_unreadable_cache_entry_is_replaced(monkeypatch, tmp_path):
     fake = FakeContainer(monkeypatch, tmp_path)
-    (fake.cache / f"{NAME}.first-admin.token").write_text("garbage")
+    (fake.cache / f"{NAME}.admin.token").write_text("garbage")
     assert _kept_token() == "token-1"
     assert fake.checks == []
 
 
 def test_token_cached_for_another_user_is_not_reused(monkeypatch, tmp_path):
     fake = FakeContainer(monkeypatch, tmp_path)
+    # A session before #249 cached the System user's token, the first admin's,
+    # for this very container: it still authenticates, but isn't the admin's.
+    fake.valid.add("system-token")
+    old = fake.cache / f"{NAME}.first-admin.token"
+    old.write_text(f"{CONTAINER_A}\nsystem-token\n")
     assert _kept_token() == "token-1"
-    monkeypatch.setattr(oc, "HARNESS_TOKEN_LOGIN", "admin")  # as #249 will
-    assert _kept_token() == "token-2"
-    assert fake.checks == []  # the first admin's token isn't even tried
-    assert fake.logins == [None, "admin"]  # minted for the user it's filed under
+    assert fake.checks == []  # the System user's token isn't even tried
+    assert fake.logins == ["admin"]  # minted for the user it's filed under
     assert (fake.cache / f"{NAME}.admin.token").exists()
+    assert old.read_text() == f"{CONTAINER_A}\nsystem-token\n"  # left alone
+    # Another harness user files its token apart from the admin's too.
+    monkeypatch.setattr(oc, "HARNESS_TOKEN_LOGIN", "mcp-user-1")
+    assert _kept_token() == "token-2"
+    assert fake.checks == []
+    assert fake.logins == ["admin", "mcp-user-1"]
+    assert (fake.cache / f"{NAME}.mcp-user-1.token").exists()
 
 
 def test_parallel_sessions_start_one_runner_between_them(monkeypatch, tmp_path):
@@ -520,10 +587,10 @@ def test_container_that_is_not_kept_mints_its_own_token(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(oc, "_cache_dir", lambda: pytest.fail("cache used"))
     assert _start(monkeypatch, keep=False).api_key == "t"
-    monkeypatch.setattr(oc, "HARNESS_TOKEN_LOGIN", "admin")
+    monkeypatch.setattr(oc, "HARNESS_TOKEN_LOGIN", "mcp-user-1")
     assert _start(monkeypatch, keep=False).api_key == "t"
     # The same user as a kept container's token (see kept_api_token).
-    assert minted == [(NAME, None), (NAME, "admin")]
+    assert minted == [(NAME, "admin"), (NAME, "mcp-user-1")]
 
 
 def test_kept_container_takes_the_cached_token(monkeypatch):
@@ -629,7 +696,7 @@ class FakeRunners:
         with self.counter:
             self.running -= 1
         ruby = args[-1]
-        out = "TOKEN=t\n" if "Token::API.create!" in ruby else "BACKDATED=1\n"
+        out = "TOKEN=t ID=1\n" if "Token::API.create!" in ruby else "BACKDATED=1\n"
         return subprocess.CompletedProcess(args, 0, out, "")
 
 
@@ -711,7 +778,23 @@ def test_minting_the_kept_token_takes_the_runner_lock_too(monkeypatch):
     assert tokens == ["t"]
     assert runners.runs == 1
     assert sorted(path.name for path in oc._cache_dir().iterdir()) == [
-        f"{NAME}.first-admin.token",
+        f"{NAME}.admin.token",
         f"{NAME}.runner.lock",
         f"{NAME}.token.lock",
     ]
+
+
+def test_a_system_token_is_never_cached(monkeypatch):
+    """mint_system_token takes the runner lock like any runner, but neither
+    reads nor writes the harness's cached token (#249, #366)."""
+    runners = FakeRunners(monkeypatch)
+    monkeypatch.setattr(oc, "kept_api_token", lambda *a, **k: pytest.fail("cache"))
+    cached = oc._cache_dir() / "c.admin.token"
+    cached.write_text(f"{CONTAINER_A}\nadmin-token\n")
+    assert oc.mint_system_token("c") == ("t", 1)
+    assert runners.runs == 1
+    assert sorted(path.name for path in oc._cache_dir().iterdir()) == [
+        "c.admin.token",
+        "c.runner.lock",
+    ]
+    assert cached.read_text() == f"{CONTAINER_A}\nadmin-token\n"

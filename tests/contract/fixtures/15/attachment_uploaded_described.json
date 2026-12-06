@@ -4,41 +4,42 @@
    "author": {
     "_links": {
      "lock": {
-      "href": "/api/v3/users/1/lock",
+      "href": "/api/v3/users/4/lock",
       "method": "post",
-      "title": "Set lock on "
+      "title": "Set lock on admin"
      },
      "memberships": {
-      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%221%22%5D%7D%7D%5D",
+      "href": "/api/v3/memberships?filters=%5B%7B%22principal%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%224%22%5D%7D%7D%5D",
       "title": "Memberships"
      },
      "self": {
-      "href": "/api/v3/users/1",
-      "title": "System"
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
      },
      "showUser": {
-      "href": "/users/1",
+      "href": "/users/4",
       "type": "text/html"
      },
      "updateImmediately": {
-      "href": "/api/v3/users/1",
+      "href": "/api/v3/users/4",
       "method": "patch",
-      "title": "Update "
+      "title": "Update admin"
      }
     },
     "_type": "User",
     "admin": true,
-    "avatar": "",
-    "createdAt": "2026-12-06T09:39:52.061Z",
-    "firstName": "",
-    "id": 1,
+    "avatar": "http://gravatar.com/avatar/cb4f282fed12016bd18a879c1f27ff97?default=404&secure=false",
+    "createdAt": "2026-12-06T13:44:55.147Z",
+    "email": "admin@example.net",
+    "firstName": "OpenProject",
+    "id": 4,
     "identityUrl": null,
-    "language": "",
-    "lastName": "System",
-    "login": "",
-    "name": "System",
+    "language": "en",
+    "lastName": "Admin",
+    "login": "admin",
+    "name": "OpenProject Admin",
     "status": "active",
-    "updatedAt": "2026-12-06T09:39:52.061Z"
+    "updatedAt": "2026-12-06T13:44:55.147Z"
    },
    "container": {
     "_links": {
@@ -50,7 +51,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/projects/contract-1b8c7e03/work_packages",
+      "href": "/api/v3/projects/contract-32a20c6c/work_packages",
       "method": "post",
       "title": "Add child of Contract fixture (edited)"
      },
@@ -91,8 +92,8 @@
       "href": "/api/v3/work_packages/37/attachments"
      },
      "author": {
-      "href": "/api/v3/users/1",
-      "title": "System"
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
      },
      "availableRelationCandidates": {
       "href": "/api/v3/work_packages/37/available_relation_candidates",
@@ -124,7 +125,7 @@
      },
      "customActions": [],
      "customFields": {
-      "href": "/projects/contract-1b8c7e03/settings/custom_fields",
+      "href": "/projects/contract-32a20c6c/settings/custom_fields",
       "title": "Custom fields",
       "type": "text/html"
      },
@@ -189,7 +190,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1b8c7e03"
+      "title": "contract-32a20c6c"
      },
      "relations": {
       "href": "/api/v3/work_packages/37/relations"
@@ -227,7 +228,7 @@
       "title": "Task"
      },
      "unwatch": {
-      "href": "/api/v3/work_packages/37/watchers/1",
+      "href": "/api/v3/work_packages/37/watchers/4",
       "method": "delete"
      },
      "update": {
@@ -246,7 +247,7 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-06T09:40:30.124Z",
+    "createdAt": "2026-12-06T13:45:54.304Z",
     "derivedDueDate": null,
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
@@ -271,13 +272,13 @@
     "spentTime": "PT0S",
     "startDate": null,
     "subject": "Contract fixture (edited)",
-    "updatedAt": "2026-12-06T09:41:07.661Z"
+    "updatedAt": "2026-12-06T13:47:18.322Z"
    }
   },
   "_links": {
    "author": {
-    "href": "/api/v3/users/1",
-    "title": "System"
+    "href": "/api/v3/users/4",
+    "title": "OpenProject Admin"
    },
    "container": {
     "href": "/api/v3/work_packages/37",
@@ -300,7 +301,7 @@
   },
   "_type": "Attachment",
   "contentType": "text/plain",
-  "createdAt": "2026-12-06T09:41:07.656Z",
+  "createdAt": "2026-12-06T13:47:18.313Z",
   "description": {
    "format": "plain",
    "html": "<p>Contract attachment description</p>",

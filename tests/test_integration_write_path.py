@@ -10,10 +10,8 @@ the server instead of trusting the tool's answer, and deletes what it created.
 """
 
 import contextlib
-import json
 import re
 from typing import Any
-from urllib.parse import quote
 
 import pytest
 
@@ -89,30 +87,21 @@ async def _read(wp_id: int) -> dict[str, Any]:
     return await get_client().get_work_package(wp_id)
 
 
-async def _admin_user_id() -> int:
-    """The admin user to assign: the API user, unless that is OpenProject's
-    built-in System user (the disposable container's token), which cannot be
-    a project member; then the seeded user with login 'admin'."""
-    client = get_client()
-    me = await client._request("GET", "/users/me")
-    if me.get("login"):
-        return me["id"]
-    login_filter = json.dumps([{"login": {"operator": "=", "values": ["admin"]}}])
-    users = await client._request("GET", f"/users?filters={quote(login_filter)}")
-    elements = (users.get("_embedded") or {}).get("elements") or []
-    if not elements:
-        pytest.skip("the API user is not a real user and there is no 'admin' user")
-    return elements[0]["id"]
+async def _my_user_id() -> int:
+    """The API user's ID: the harness mints its token for the seeded admin,
+    a real user who can be a project member and an assignee (#249)."""
+    return int((await get_client()._request("GET", "/users/me"))["id"])
 
 
-async def _assignable_admin(project_id: int, wp_id: int) -> tuple[int, int | None]:
-    """(admin user id, membership id to delete afterwards or None).
+async def _assignable_me(project_id: int, wp_id: int) -> tuple[int, int | None]:
+    """(the API user's id, membership id to delete afterwards or None).
 
-    The assignee must be a project member with an assignable role. The admin
-    is not always one in the scratch project; then add a membership.
+    The assignee must be a project member with an assignable role. OpenProject
+    makes no admin a member of the projects it creates, so the API user is
+    not always one in the scratch project; then add a membership.
     """
     client = get_client()
-    me = await _admin_user_id()
+    me = await _my_user_id()
     form = await client.get_work_package_form(wp_id)
     schema = (form.get("_embedded") or {}).get("schema") or {}
     assignee = schema.get("assignee") or {}
@@ -139,7 +128,7 @@ async def _assignable_admin(project_id: int, wp_id: int) -> tuple[int, int | Non
 
 async def test_clear_assignee_unassigns(openproject_target, new_wp, op_tool):
     wp = await new_wp("assignee")
-    me, membership = await _assignable_admin(openproject_target.project_id, wp)
+    me, membership = await _assignable_me(openproject_target.project_id, wp)
     try:
         await op_tool("update_work_package", work_package_id=wp, assignee_id=me)
         assert _link(await _read(wp), "assignee") == me

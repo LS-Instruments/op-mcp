@@ -14,7 +14,7 @@
      },
      "self": {
       "href": "/api/v3/groups/7",
-      "title": "Contract group 21bf0451"
+      "title": "Contract group 4f38ef2e"
      },
      "updateImmediately": {
       "href": "/api/v3/groups/7",
@@ -22,10 +22,10 @@
      }
     },
     "_type": "Group",
-    "createdAt": "2026-12-06T09:40:47.058Z",
+    "createdAt": "2026-12-06T13:46:43.901Z",
     "id": 7,
-    "name": "Contract group 21bf0451",
-    "updatedAt": "2026-12-06T09:40:47.058Z"
+    "name": "Contract group 4f38ef2e",
+    "updatedAt": "2026-12-06T13:46:43.901Z"
    },
    "project": {
     "_links": {
@@ -59,7 +59,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-1b8c7e03"
+      "title": "contract-32a20c6c"
      },
      "status": {
       "href": null
@@ -85,22 +85,22 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T09:40:29.784Z",
+    "createdAt": "2026-12-06T13:45:53.663Z",
     "description": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
     "id": 3,
-    "identifier": "contract-1b8c7e03",
-    "name": "contract-1b8c7e03",
+    "identifier": "contract-32a20c6c",
+    "name": "contract-32a20c6c",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T09:40:29.860Z"
+    "updatedAt": "2026-12-06T13:45:53.791Z"
    },
    "roles": [
     {
@@ -119,11 +119,11 @@
   "_links": {
    "principal": {
     "href": "/api/v3/groups/7",
-    "title": "Contract group 21bf0451"
+    "title": "Contract group 4f38ef2e"
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-1b8c7e03"
+    "title": "contract-32a20c6c"
    },
    "roles": [
     {
@@ -136,7 +136,7 @@
    },
    "self": {
     "href": "/api/v3/memberships/5",
-    "title": "Contract group 21bf0451"
+    "title": "Contract group 4f38ef2e"
    },
    "update": {
     "href": "/api/v3/memberships/5/form",
@@ -148,9 +148,9 @@
    }
   },
   "_type": "Membership",
-  "createdAt": "2026-12-06T09:40:47.156Z",
+  "createdAt": "2026-12-06T13:46:44.282Z",
   "id": 5,
-  "updatedAt": "2026-12-06T09:40:47.156Z"
+  "updatedAt": "2026-12-06T13:46:44.285Z"
  },
  "coreVersion": "15.5.1",
  "status": 201

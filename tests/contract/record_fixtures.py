@@ -229,7 +229,14 @@ def record(image: str) -> Path:
         save("priorities_collection", *instance.call("GET", "/priorities"))
         record_roles(instance, save)
         record_news(instance, save, pid)
+        # The harness's key is the seeded admin's (#249); test_connection and
+        # check_permissions warn about a System-user key (#236), so record that
+        # user's too.
         save("users_me", *instance.call("GET", "/users/me"))
+        system = dataclasses.replace(
+            instance, api_key=oc.mint_system_token(instance.container)[0]
+        )
+        save("users_me_system", *system.call("GET", "/users/me"))
 
         # Every area's results (#277), in work-based progress mode.
         areas = Areas()

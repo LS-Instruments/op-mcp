@@ -11,7 +11,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/projects/contract-0fed905b/work_packages",
+      "href": "/api/v3/projects/contract-9aa83361/work_packages",
       "method": "post",
       "title": "Add child of Contract relation successor"
      },
@@ -52,8 +52,8 @@
       "href": "/api/v3/work_packages/46/attachments"
      },
      "author": {
-      "href": "/api/v3/users/1",
-      "title": "System"
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
      },
      "availableRelationCandidates": {
       "href": "/api/v3/work_packages/46/available_relation_candidates",
@@ -85,7 +85,7 @@
      },
      "customActions": [],
      "customFields": {
-      "href": "/projects/contract-0fed905b/settings/custom_fields",
+      "href": "/projects/contract-9aa83361/settings/custom_fields",
       "title": "Custom fields",
       "type": "text/html"
      },
@@ -150,7 +150,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-0fed905b"
+      "title": "contract-9aa83361"
      },
      "projectPhaseDefinition": {
       "href": null,
@@ -192,7 +192,7 @@
       "title": "Task"
      },
      "unwatch": {
-      "href": "/api/v3/work_packages/46/watchers/1",
+      "href": "/api/v3/work_packages/46/watchers/4",
       "method": "delete"
      },
      "update": {
@@ -211,7 +211,7 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-06T09:41:58.226Z",
+    "createdAt": "2026-12-06T13:49:01.106Z",
     "derivedDueDate": null,
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
@@ -236,7 +236,7 @@
     "spentTime": "PT0S",
     "startDate": null,
     "subject": "Contract relation successor",
-    "updatedAt": "2026-12-06T09:41:58.546Z"
+    "updatedAt": "2026-12-06T13:49:01.351Z"
    },
    "to": {
     "_links": {
@@ -248,7 +248,7 @@
       "method": "post"
      },
      "addChild": {
-      "href": "/api/v3/projects/contract-0fed905b/work_packages",
+      "href": "/api/v3/projects/contract-9aa83361/work_packages",
       "method": "post",
       "title": "Add child of Contract relation predecessor"
      },
@@ -289,8 +289,8 @@
       "href": "/api/v3/work_packages/45/attachments"
      },
      "author": {
-      "href": "/api/v3/users/1",
-      "title": "System"
+      "href": "/api/v3/users/4",
+      "title": "OpenProject Admin"
      },
      "availableRelationCandidates": {
       "href": "/api/v3/work_packages/45/available_relation_candidates",
@@ -322,7 +322,7 @@
      },
      "customActions": [],
      "customFields": {
-      "href": "/projects/contract-0fed905b/settings/custom_fields",
+      "href": "/projects/contract-9aa83361/settings/custom_fields",
       "title": "Custom fields",
       "type": "text/html"
      },
@@ -387,7 +387,7 @@
      },
      "project": {
       "href": "/api/v3/projects/3",
-      "title": "contract-0fed905b"
+      "title": "contract-9aa83361"
      },
      "projectPhaseDefinition": {
       "href": null,
@@ -429,7 +429,7 @@
       "title": "Task"
      },
      "unwatch": {
-      "href": "/api/v3/work_packages/45/watchers/1",
+      "href": "/api/v3/work_packages/45/watchers/4",
       "method": "delete"
      },
      "update": {
@@ -448,7 +448,7 @@
      }
     },
     "_type": "WorkPackage",
-    "createdAt": "2026-12-06T09:41:58.080Z",
+    "createdAt": "2026-12-06T13:49:01.006Z",
     "derivedDueDate": null,
     "derivedEstimatedTime": null,
     "derivedPercentageDone": null,
@@ -473,7 +473,7 @@
     "spentTime": "PT0S",
     "startDate": null,
     "subject": "Contract relation predecessor",
-    "updatedAt": "2026-12-06T09:41:58.108Z"
+    "updatedAt": "2026-12-06T13:49:01.027Z"
    }
   },
   "_links": {

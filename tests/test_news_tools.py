@@ -864,13 +864,19 @@ async def test_an_answer_that_cant_be_read_says_the_write_happened(
 async def test_an_answer_that_cant_be_read_keeps_the_mapping_error_as_cause(
     name, arguments, answer, cause
 ):
-    """The traceback shows where the answer failed to map: the OpError's
-    cause is the mapping error, not the OpError itself."""
+    """The error that says the write happened keeps the mapping error as its
+    cause, so the traceback shows where the answer failed to map."""
+    # Called directly: over MCP the result carries only the error's text, not
+    # the OpError's __cause__.
     tool = getattr(news_module, name)
 
     with pytest.raises(OpError) as raised:
         await tool(**arguments, client=_Answering(answer))
 
+    # after_write's error, not the registry's "Failed to ..." one, which
+    # would have the mapping error as its cause too.
+    assert str(raised.value).startswith("Internal error: OpenProject ")
+    assert str(raised.value).endswith(" before retrying.")
     assert raised.value.__cause__ is not raised.value
     assert isinstance(raised.value.__cause__, cause)
 

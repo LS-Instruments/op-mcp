@@ -139,7 +139,9 @@ def after_write(exc: BaseException, done: str, check: str) -> OpError:
     message says that the write happened and how to see it, so that the
     caller checks before retrying instead of creating a duplicate or failing
     on an item it already deleted. A failure of the request itself is not
-    one of these: report it with ``tool_error``.
+    one of these: leave it to the tool's registration (``Area.tool`` in
+    registry.py), which reports it as "Failed to <what the tool does>: ..."
+    with its category (see ``failing=``).
 
     ``done`` is what OpenProject did ("created news entry #12"); ``check`` is
     how to see it ("Check it with get_news"), finished by "before retrying.":

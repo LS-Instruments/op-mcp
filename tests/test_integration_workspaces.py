@@ -18,18 +18,6 @@ import pytest
 
 from openproject_mcp import compat
 from openproject_mcp.server import get_client
-from openproject_mcp.tools.projects import (
-    create_project,
-    get_project,
-    list_projects,
-)
-from openproject_mcp.tools.versions import list_versions
-from openproject_mcp.tools.work_packages import (
-    get_work_package_allowed_values,
-    list_types,
-    list_work_packages,
-    search_work_packages,
-)
 
 pytestmark = pytest.mark.integration
 
@@ -57,17 +45,21 @@ def requests_made(monkeypatch):
 
 
 async def test_project_scoped_calls_use_the_prefix_of_the_version(
-    openproject_target, requests_made
+    openproject_target,
+    requests_made,
+    op_tool,
 ):
     major = _major(openproject_target)
     project_id = openproject_target.project_id
     prefix = "/workspaces" if major >= 17 else "/projects"
 
-    await list_work_packages(project_id=project_id)
-    await search_work_packages(query="nothing-matches-this", project_id=project_id)
-    types = await list_types(project_id=project_id)
-    await list_versions(project_id=project_id)
-    form = await get_work_package_allowed_values(project_id=project_id)
+    await op_tool("list_work_packages", project_id=project_id)
+    await op_tool(
+        "search_work_packages", query="nothing-matches-this", project_id=project_id
+    )
+    types = await op_tool("list_types", project_id=project_id)
+    await op_tool("list_versions", project_id=project_id)
+    form = await op_tool("get_work_package_allowed_values", project_id=project_id)
 
     assert "Task" in types, types
     assert "Allowed values for a new work package" in form, form
@@ -87,8 +79,10 @@ async def test_project_scoped_calls_use_the_prefix_of_the_version(
     ]
 
 
-async def _new_project(name: str, parent_id: int | None = None) -> int:
-    text = await create_project(name=name, identifier=name, parent_id=parent_id)
+async def _new_project(op_tool, name: str, parent_id: int | None = None) -> int:
+    text = await op_tool(
+        "create_project", name=name, identifier=name, parent_id=parent_id
+    )
     match = re.search(r"\*\*ID\*\*: #(\d+)", text)
     assert match, text
     return int(match.group(1))
@@ -111,7 +105,7 @@ def created(openproject_instance):
 
 
 async def test_portfolios_and_programs_are_reported_as_such(
-    openproject_instance, openproject_target, created
+    openproject_instance, openproject_target, op_tool, created
 ):
     if openproject_instance is None:
         pytest.skip("making a portfolio needs the container")
@@ -119,35 +113,35 @@ async def test_portfolios_and_programs_are_reported_as_such(
         pytest.skip("portfolios and programs are new in OpenProject 17")
 
     tag = secrets.token_hex(4)
-    portfolio = await _new_project(f"mcp-portfolio-{tag}")
+    portfolio = await _new_project(op_tool, f"mcp-portfolio-{tag}")
     created.append(portfolio)
     openproject_instance.make_workspace(portfolio, "portfolio")
-    program = await _new_project(f"mcp-program-{tag}", parent_id=portfolio)
+    program = await _new_project(op_tool, f"mcp-program-{tag}", parent_id=portfolio)
     created.append(program)
     openproject_instance.make_workspace(program, "program")
     # A plain project under a program: the Community edition allows it.
-    project = await _new_project(f"mcp-in-program-{tag}", parent_id=program)
+    project = await _new_project(op_tool, f"mcp-in-program-{tag}", parent_id=program)
     created.append(project)
 
-    listed = await list_projects(name_contains=tag)
+    listed = await op_tool("list_projects", name_contains=tag)
     assert f"**mcp-portfolio-{tag}** (portfolio, ID: {portfolio}, " in listed, listed
     assert f"**mcp-program-{tag}** (program, ID: {program}, " in listed, listed
     assert f"**mcp-in-program-{tag}** (ID: {project}, " in listed, listed
 
-    tree = await list_projects(name_contains=tag, show_hierarchy=True)
+    tree = await op_tool("list_projects", name_contains=tag, show_hierarchy=True)
     assert f"  - **mcp-program-{tag}** (program, ID: {program}" in tree, tree
     assert f"    - **mcp-in-program-{tag}** (ID: {project}" in tree, tree
 
-    shown = await get_project(project_id=portfolio)
+    shown = await op_tool("get_project", project_id=portfolio)
     assert shown.startswith(f"✅ Portfolio #{portfolio}\n"), shown
     assert "**Parent**: none (top-level portfolio)\n" in shown, shown
-    shown = await get_project(project_id=program)
+    shown = await op_tool("get_project", project_id=program)
     assert shown.startswith(f"✅ Program #{program}\n"), shown
     assert f"(portfolio #{portfolio})\n" in shown, shown
-    shown = await get_project(project_id=project)
+    shown = await op_tool("get_project", project_id=project)
     assert shown.startswith(f"✅ Project #{project}\n"), shown
     assert f"**Parent**: mcp-program-{tag} (program #{program})\n" in shown, shown
 
     # Work in a portfolio is read through /workspaces like a project's.
-    listed = await list_work_packages(project_id=portfolio)
+    listed = await op_tool("list_work_packages", project_id=portfolio)
     assert "No work packages found." in listed, listed

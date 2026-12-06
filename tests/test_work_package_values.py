@@ -84,34 +84,36 @@ class _FormClient:
         return _body(self.major, "allowed_assignees")
 
 
-async def _allowed(monkeypatch, major, current, form=None, **kwargs):
+async def _allowed(tool_text, major, current, form=None, **kwargs):
     form = form or _body(major, "work_package_form_with_version")
-    monkeypatch.setattr(wp, "get_client", lambda: _FormClient(major, current, form))
-    return await wp.get_work_package_allowed_values(
-        work_package_id=current["id"], **kwargs
+    return await tool_text(
+        "get_work_package_allowed_values",
+        _FormClient(major, current, form),
+        work_package_id=current["id"],
+        **kwargs,
     )
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_allowed_values_print_the_current_version(monkeypatch, major):
+async def test_allowed_values_print_the_current_version(tool_text, major):
     # The default fields include the version: on 17.8+, with the default
     # setting, every default call printed "none" for it, whatever the work
     # package's target versions.
     field = _version_field(major)
     label = "Version" if field == "version" else "Target versions"
 
-    result = await _allowed(monkeypatch, major, _body(major, "work_package_full"))
+    result = await _allowed(tool_text, major, _body(major, "work_package_full"))
 
     assert f"**{label}** (`{field}`): {_version_text(major)}\n" in result
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_allowed_values_print_a_proposed_version(monkeypatch, major):
+async def test_allowed_values_print_a_proposed_version(tool_text, major):
     # The same work package before its version was set: the form proposes it.
     current = _without_version(_body(major, "work_package_full"))
     field = _version_field(major)
 
-    result = await _allowed(monkeypatch, major, current, fields=[field])
+    result = await _allowed(tool_text, major, current, fields=[field])
 
     assert (
         f"(`{field}`): none → **{_version_text(major)}** after the change\n" in result
@@ -119,10 +121,10 @@ async def test_allowed_values_print_a_proposed_version(monkeypatch, major):
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_allowed_values_print_a_long_text_field(monkeypatch, major):
+async def test_allowed_values_print_a_long_text_field(tool_text, major):
     # The description is formattable on every major, current and proposed.
     result = await _allowed(
-        monkeypatch, major, _body(major, "work_package_full"), fields=["description"]
+        tool_text, major, _body(major, "work_package_full"), fields=["description"]
     )
 
     assert "**Description** (`description`): Contract **description**\n" in result
@@ -165,11 +167,11 @@ def _with_custom_fields(major):
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_allowed_values_print_custom_fields_of_every_kind(monkeypatch, major):
+async def test_allowed_values_print_custom_fields_of_every_kind(tool_text, major):
     current, form = _with_custom_fields(major)
 
     result = await _allowed(
-        monkeypatch,
+        tool_text,
         major,
         current,
         form,
@@ -197,20 +199,20 @@ async def test_allowed_values_print_custom_fields_of_every_kind(monkeypatch, maj
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_allowed_values_unchanged_long_text_is_no_change(monkeypatch, major):
+async def test_allowed_values_unchanged_long_text_is_no_change(tool_text, major):
     # A text field the form leaves as it is gets no "after the change", even
     # when it is longer than the excerpt.
     current, form = _with_custom_fields(major)
     current["customField6"] = LONG_TEXT
 
-    result = await _allowed(monkeypatch, major, current, form, fields=["customField6"])
+    result = await _allowed(tool_text, major, current, form, fields=["customField6"])
 
     assert f"**Summary** (`customField6`): {_excerpt(LONG_TEXT)}\n" in result
 
 
 @pytest.mark.parametrize("major", MAJORS)
 async def test_allowed_values_text_changed_past_the_excerpt_is_a_change(
-    monkeypatch, major
+    tool_text, major
 ):
     # Decided on the text, not on its excerpt: both sides print the same.
     # The form sets both fields to LONG_TEXT; one differs in its spacing,
@@ -220,7 +222,7 @@ async def test_allowed_values_text_changed_past_the_excerpt_is_a_change(
     current["customField6"] = LONG_TEXT + " Again."
 
     result = await _allowed(
-        monkeypatch, major, current, form, fields=["customField5", "customField6"]
+        tool_text, major, current, form, fields=["customField5", "customField6"]
     )
 
     for line in (
@@ -237,13 +239,13 @@ async def test_allowed_values_text_changed_past_the_excerpt_is_a_change(
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_allowed_values_reordered_options_are_no_change(monkeypatch, major):
+async def test_allowed_values_reordered_options_are_no_change(tool_text, major):
     current, form = _with_custom_fields(major)
     options = form["_embedded"]["payload"]["_links"]["customField4"]
     current["_links"]["customField4"] = options
     form["_embedded"]["payload"]["_links"]["customField4"] = options[::-1]
 
-    result = await _allowed(monkeypatch, major, current, form, fields=["customField4"])
+    result = await _allowed(tool_text, major, current, form, fields=["customField4"])
 
     assert (
         "**Components** (`customField4`): "
@@ -265,24 +267,22 @@ LIST_MAJORS = [m for m in MAJORS if _version_field(m) == "targetVersions"]
 
 
 @pytest.mark.parametrize("major", LIST_MAJORS)
-async def test_allowed_values_reordered_target_versions_are_no_change(
-    monkeypatch, major
-):
+async def test_allowed_values_reordered_target_versions_are_no_change(tool_text, major):
     current, form, first, second = _two_target_versions(major)
     form["_embedded"]["payload"]["_links"]["targetVersions"] = [second, first]
 
-    result = await _allowed(monkeypatch, major, current, form)
+    result = await _allowed(tool_text, major, current, form)
 
     assert f"(`targetVersions`): {_version_text(major)}, Later (ID: 999)\n" in result
 
 
 @pytest.mark.parametrize("major", LIST_MAJORS)
-async def test_allowed_values_a_dropped_target_version_is_a_change(monkeypatch, major):
+async def test_allowed_values_a_dropped_target_version_is_a_change(tool_text, major):
     # A project move, say, keeps only the versions the new project can use.
     current, form, first, _ = _two_target_versions(major)
     form["_embedded"]["payload"]["_links"]["targetVersions"] = [first]
 
-    result = await _allowed(monkeypatch, major, current, form)
+    result = await _allowed(tool_text, major, current, form)
 
     assert (
         f"(`targetVersions`): {_version_text(major)}, Later (ID: 999) → "
@@ -316,12 +316,14 @@ def _text_fields_set(work_package):
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_update_excerpts_every_custom_field_string(monkeypatch, major):
+async def test_update_excerpts_every_custom_field_string(tool_text, major):
     before = _body(major, "work_package_updated_links")
     after = _text_fields_set(before)
-    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+    client = _UpdateClient(before, after)
 
-    result = await wp.update_work_package(
+    result = await tool_text(
+        "update_work_package",
+        client,
         work_package_id=before["id"],
         custom_fields={
             "customField5": {"raw": MULTILINE},
@@ -357,17 +359,20 @@ def test_create_excerpts_every_custom_field_string(major):
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_update_reports_a_version_it_did_not_ask_for(monkeypatch, major):
+async def test_update_reports_a_version_it_did_not_ask_for(tool_text, major):
     # OpenProject clears a version on its own, e.g. when a work package moves
     # to a project the version isn't shared with. Here it is the only change.
     before = _body(major, "work_package_updated_links")
     after = _without_version(before)
     after["lockVersion"] += 1
     field = _version_field(major)
-    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+    client = _UpdateClient(before, after)
 
-    result = await wp.update_work_package(
-        work_package_id=before["id"], subject=before["subject"]
+    result = await tool_text(
+        "update_work_package",
+        client,
+        work_package_id=before["id"],
+        subject=before["subject"],
     )
 
     changes = result.split("Also changed by OpenProject (not requested):\n")[1]
@@ -375,13 +380,13 @@ async def test_update_reports_a_version_it_did_not_ask_for(monkeypatch, major):
 
 
 @pytest.mark.parametrize("major", MAJORS)
-async def test_update_reports_no_version_change_it_asked_for(monkeypatch, major):
+async def test_update_reports_no_version_change_it_asked_for(tool_text, major):
     before = _body(major, "work_package_updated_links")
     after = _without_version(before)
-    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+    client = _UpdateClient(before, after)
 
-    result = await wp.update_work_package(
-        work_package_id=before["id"], clear=["version"]
+    result = await tool_text(
+        "update_work_package", client, work_package_id=before["id"], clear=["version"]
     )
 
     assert "not requested" not in result
@@ -421,14 +426,17 @@ def _with_both_version_links(work_package):
 
 
 @pytest.mark.parametrize("major", LIST_MAJORS)
-async def test_update_reports_a_cleared_version_once(monkeypatch, major):
+async def test_update_reports_a_cleared_version_once(tool_text, major):
     before = _with_both_version_links(_body(major, "work_package_updated_links"))
     after = _without_version(before)
     after["lockVersion"] += 1
-    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+    client = _UpdateClient(before, after)
 
-    result = await wp.update_work_package(
-        work_package_id=before["id"], subject=before["subject"]
+    result = await tool_text(
+        "update_work_package",
+        client,
+        work_package_id=before["id"],
+        subject=before["subject"],
     )
 
     changes = result.split("Also changed by OpenProject (not requested):\n")[1]
@@ -459,7 +467,7 @@ OBSERVED_MAJORS = [
 
 
 @pytest.mark.parametrize("major", OBSERVED_MAJORS)
-async def test_update_reports_observed_in_versions_a_move_drops(monkeypatch, major):
+async def test_update_reports_observed_in_versions_a_move_drops(tool_text, major):
     # A project move keeps only the observed-in versions the new project
     # can use; no parameter sets them, so the report always shows a change.
     before = copy.deepcopy(_body(major, "work_package_updated_links"))
@@ -469,10 +477,13 @@ async def test_update_reports_observed_in_versions_a_move_drops(monkeypatch, maj
     after = copy.deepcopy(before)
     after["_links"]["observedInVersions"] = [kept]
     after["lockVersion"] += 1
-    monkeypatch.setattr(wp, "get_client", lambda: _UpdateClient(before, after))
+    client = _UpdateClient(before, after)
 
-    result = await wp.update_work_package(
-        work_package_id=before["id"], subject=before["subject"]
+    result = await tool_text(
+        "update_work_package",
+        client,
+        work_package_id=before["id"],
+        subject=before["subject"],
     )
 
     changes = result.split("Also changed by OpenProject (not requested):\n")[1]
@@ -480,7 +491,10 @@ async def test_update_reports_observed_in_versions_a_move_drops(monkeypatch, maj
         "  - observedInVersions: R1 (ID: 6), R2 (ID: 7) → R1 (ID: 6)\nCheck "
     )
     after["_links"]["observedInVersions"] = [dropped, kept]
-    reordered = await wp.update_work_package(
-        work_package_id=before["id"], subject=before["subject"]
+    reordered = await tool_text(
+        "update_work_package",
+        client,
+        work_package_id=before["id"],
+        subject=before["subject"],
     )
     assert "not requested" not in reordered

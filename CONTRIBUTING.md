@@ -670,9 +670,16 @@ on their own.
    claude.ai) to the release, fast-forwards the `release` branch to the tag,
    and only then makes the release public. Merge it only after its release
    candidate was tested, and only while `main` has no releasable change since
-   that candidate's base ("Release candidates", below): its "Release result"
-   fails until both hold, and a final release the Release workflow refuses
-   keeps its tag and is never published, so its version is lost.
+   that candidate's base ("Release candidates", below). Its "Release result"
+   checks both, but only as of its last run: nothing re-runs it when a
+   candidate is tagged or published, or when a commit lands on `main` that
+   leaves the release pull request as it was. So, right before merging, after
+   the last candidate is published, re-run its Release workflow (Checks →
+   Release → *Re-run all jobs*); the re-run reads the tags, the releases and
+   `main` as they are then. Never merge while a newer candidate is tagged but
+   not published. Once the release is merged, its tag exists for good and no
+   candidate can follow it, so the run that publishes it only warns about a
+   missing candidate or a change since it, and publishes.
 5. **If a check or a publish job fails**, the release stays a draft and
    nothing is public that shouldn't be. Fix the cause, then either re-run the
    failed jobs, or run the Release workflow on the tag (Actions → Release →
@@ -764,14 +771,17 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
     already (release-please reads `vX.Y.ZrcN` as `X.Y.Z`; a candidate after
     its final would corrupt the next changelog), or that a run on `main` or
     a pull request builds;
-  - a final release that is not a commit of `main`, that has no candidate,
-    whose last candidate (the highest N) has no published prerelease, or
-    when `main` has a releasable change since that candidate's base. Every
-    commit counts but merge commits and those whose type is `docs`, `test`,
-    `ci`, `refactor`, `style` or `chore` (not breaking: no `!`, no
-    `BREAKING CHANGE:` footer). The release pull request's dry run checks
-    this too, so it can't be merged before a new candidate covers the
-    change.
+  - a final release that is not a commit of `main`;
+  - in the release pull request's dry run, a final release that has no
+    candidate, whose last candidate (the highest N) has no published
+    prerelease, or when `main` (the pull request's merge commit, and `main`
+    as it is at the run) has a releasable change since that candidate's
+    base. Every commit counts but merge commits and those whose type is
+    `docs`, `test`, `ci`, `refactor`, `style` or `chore` (not breaking: no
+    `!`, no `BREAKING CHANGE:` footer). The run that publishes the final only
+    warns about these: its tag exists by then, and refusing would lose the
+    version. So re-run the release pull request's check right before merging
+    (step 4 above).
 
   These checks catch mistakes; they don't limit who can publish: a run on a
   tag uses the tag's own copy of the workflow and of the script. Write
@@ -842,9 +852,10 @@ go to another remote):
    - **The attestation:** as in the README, with
      `--source-ref refs/tags/v2.1.0rc1`.
 
-5. **Then the final release:** merge the release pull request (step 4
-   above). If `main` gained a releasable change since the candidate's base,
-   make `rc2` from the new `main` and test again.
+5. **Then the final release:** re-run the release pull request's Release
+   workflow, then merge it (step 4 above). If `main` gained a releasable
+   change since the candidate's base, make `rc2` from the new `main` and test
+   again.
 
 ## Repository settings
 

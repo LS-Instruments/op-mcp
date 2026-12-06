@@ -23,9 +23,9 @@ A release candidate X.Y.ZrcN (CONTRIBUTING.md, "Releasing"):
   parent's with scripts/set_version.py X.Y.ZrcN applied (the parent's own
   script), and nothing else.
 
-A final release X.Y.Z, when it is published:
+A final release X.Y.Z:
 
-- is a commit of `main`;
+- is a commit of `main`, when it is published;
 - had a release candidate (every release gets one): the highest
   `vX.Y.ZrcN` tag, whose GitHub release is published;
 - has no releasable change since that candidate's base, the `main` commit it
@@ -34,10 +34,14 @@ A final release X.Y.Z, when it is published:
   breaking ("!" or a BREAKING CHANGE footer); merge commits are skipped,
   their parents are counted. Otherwise make a new candidate first.
 
-A dry run of a final version that is not released yet (the release pull
-request's) checks the last two points, so the release pull request can't be
-merged before they hold: a refused final would leave its tag behind and lose
-the version. A dry run of a version already released checks nothing.
+The last two points are the release pull request's: its dry run (a final
+version not released yet) refuses them, counting the commits of `main` as
+it is at the run too, since a re-run keeps the pull request's old merge
+commit. That check is only as fresh as its last run: re-run it right before
+merging. When the final is published they are only reported, as a warning:
+by then release-please has made its tag, which can't be deleted, and a
+candidate can't follow it, so a refusal would lose the version for good.
+A dry run of a version already released checks nothing.
 
 These checks catch mistakes; they don't limit who can publish: a run on a tag
 uses the tag's own workflow file and this script from the tag.
@@ -229,16 +233,33 @@ def _with_version(parent: str, version: str) -> str:
 
 
 def check_final(version: str, *, publish: bool, repo: str, gh: Gh) -> None:
-    if publish:
-        if not _is_ancestor("HEAD", MAIN):
-            raise Refused(f"v{version} is not a commit of main: only main is released.")
-    elif tag_exists(repo, f"v{version}", gh):
-        print(f"{version} is released already: a dry run, nothing to check.")
+    if not publish:
+        if tag_exists(repo, f"v{version}", gh):
+            print(f"{version} is released already: a dry run, nothing to check.")
+            return
+        # The release pull request: what merging it now would release.
+        _check_candidate_covers(version, repo=repo, gh=gh, also=MAIN)
         return
-    _check_candidate_covers(version, repo=repo, gh=gh)
+    if not _is_ancestor("HEAD", MAIN):
+        raise Refused(f"v{version} is not a commit of main: only main is released.")
+    try:
+        _check_candidate_covers(version, repo=repo, gh=gh)
+    except Refused as missed:
+        # Its tag exists already and no candidate can follow it: refusing
+        # would lose the version. The release pull request's dry run is the
+        # gate; this says that it was passed stale.
+        message = (
+            f"Published anyway (its tag v{version} exists; refusing would lose "
+            f"the version), but the release pull request's check was stale: {missed}"
+        )
+        print(f"::warning::{message.splitlines()[0]}")
+        print(message, file=sys.stderr)
 
 
-def _check_candidate_covers(version: str, *, repo: str, gh: Gh) -> None:
+def _check_candidate_covers(
+    version: str, *, repo: str, gh: Gh, also: str | None = None
+) -> None:
+    """`also`: a ref whose commits since the candidate's base count too."""
     numbers = []
     for tag in _git("tag", "--list", f"v{version}rc*").split():
         match = CANDIDATE.match(tag.removeprefix("v"))
@@ -258,7 +279,8 @@ def _check_candidate_covers(version: str, *, repo: str, gh: Gh) -> None:
     base = _single_parent(f"{last}^{{commit}}")
     if not _is_ancestor(base, "HEAD"):
         raise Refused(f"{last}'s base {base} is not in the history of {version}.")
-    log = _git("log", "--no-merges", "--format=%H%x1f%B%x1e", f"{base}..HEAD")
+    tips = ["HEAD", also] if also else ["HEAD"]
+    log = _git("log", "--no-merges", "--format=%H%x1f%B%x1e", *tips, f"^{base}")
     counted = []
     for entry in log.split("\x1e"):
         entry = entry.strip("\n")

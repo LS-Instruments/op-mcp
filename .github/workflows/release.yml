@@ -34,10 +34,11 @@ name: Release
 # own version (PyPI, and the image tag X.Y.ZrcN, never X.Y, X or latest), is
 # published as a prerelease that is never GitHub's latest release, and never
 # moves the `release` branch. Every release gets a candidate first: a final
-# release is published only from main, and only when main has no releasable
-# change since its last candidate's base (scripts/release_checks.py). The
-# checks catch mistakes; they don't limit who can publish, since a run on a
-# tag uses the tag's own copy of this file.
+# release is published only from main, and the release pull request's dry run
+# fails while main has a releasable change since its last candidate's base
+# (scripts/release_checks.py; when publishing, that is only a warning, since
+# the tag exists by then). The checks catch mistakes; they don't limit who can
+# publish, since a run on a tag uses the tag's own copy of this file.
 #
 # Pull requests that change the release setup, and manual runs on a branch,
 # are dry runs: the build and checks plus a release-please dry run; nothing is
@@ -241,8 +242,10 @@ jobs:
       # Every run, dry runs included (the maintainer's dry run of a candidate,
       # the release pull request's): a candidate is a commit of main plus its
       # version, before its final; a final is a commit of main, after a
-      # candidate and with no releasable change since its base. The script's
-      # docstring has the rules; CONTRIBUTING.md, "Releasing", the steps.
+      # candidate and with no releasable change since its base (refused by the
+      # release pull request's dry run, a warning when publishing). The
+      # script's docstring has the rules; CONTRIBUTING.md, "Releasing", the
+      # steps.
       - name: What is released is main, or main plus its version
         env:
           GH_TOKEN: ${{ github.token }}

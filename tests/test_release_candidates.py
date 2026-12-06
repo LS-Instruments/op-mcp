@@ -654,12 +654,16 @@ def _final(repo: Path, *messages: str) -> None:
     _publish_main(repo)
 
 
-def _check_final(gh: FakeGitHub, publish: bool = True) -> None:
+def _check_final(gh: FakeGitHub, publish: bool = False) -> None:
+    """The release pull request's dry run by default: vX.Y.Z doesn't exist."""
     release_checks.check_final(FINAL, publish=publish, repo=REPO, gh=gh)
 
 
-def _published(*tags: str) -> FakeGitHub:
-    return FakeGitHub(tags={f"v{FINAL}", *tags}, prereleases=set(tags))
+def _published(*tags: str, final: bool = False) -> FakeGitHub:
+    """Published candidates; with final, vX.Y.Z exists (it is publishing)."""
+    return FakeGitHub(
+        tags={*tags, *([f"v{FINAL}"] if final else [])}, prereleases=set(tags)
+    )
 
 
 @pytest.mark.parametrize(
@@ -674,6 +678,7 @@ def test_a_final_release_after_its_candidate(repo: Path, messages: list[str]):
     _candidate(repo, RC)
     _final(repo, *messages)
     _check_final(_published(f"v{RC}"))
+    _check_final(_published(f"v{RC}", final=True), publish=True)
 
 
 @pytest.mark.parametrize(
@@ -752,7 +757,7 @@ def test_the_last_candidate_was_published(repo: Path):
     _candidate(repo, RC)
     _final(repo)
     with pytest.raises(release_checks.Refused, match="no published prerelease"):
-        _check_final(FakeGitHub(tags={f"v{FINAL}", f"v{RC}"}))
+        _check_final(FakeGitHub(tags={f"v{RC}"}))
 
 
 def test_a_final_release_is_a_commit_of_main(repo: Path):
@@ -760,7 +765,7 @@ def test_a_final_release_is_a_commit_of_main(repo: Path):
     _final(repo)
     _git(repo, "update-ref", release_checks.MAIN, "main^")
     with pytest.raises(release_checks.Refused, match="not a commit of main"):
-        _check_final(_published(f"v{RC}"))
+        _check_final(_published(f"v{RC}", final=True), publish=True)
 
 
 def test_the_release_pull_request_dry_run_checks_the_candidate(repo: Path):
@@ -769,8 +774,44 @@ def test_the_release_pull_request_dry_run_checks_the_candidate(repo: Path):
     _final(repo, "fix: late")
     gh = FakeGitHub(prereleases={f"v{RC}"})
     with pytest.raises(release_checks.Refused, match="new release candidate"):
-        _check_final(gh, publish=False)
+        _check_final(gh)
     assert gh.calls[0][1] == f"repos/{REPO}/git/ref/tags/v{FINAL}"
+
+
+def test_the_dry_run_counts_main_as_it_is_now(repo: Path):
+    """A re-run keeps the pull request's old merge commit; a change merged to
+    main since then is in the release all the same."""
+    _candidate(repo, RC)
+    _final(repo)
+    pull_request = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, "fix: merged after the pull request's merge commit", "late.txt")
+    _publish_main(repo)
+    _git(repo, "switch", "-q", "--detach", pull_request)
+    with pytest.raises(release_checks.Refused, match="fix: merged after"):
+        _check_final(_published(f"v{RC}"))
+
+
+@pytest.mark.parametrize(
+    ("setup", "warning"),
+    [
+        (lambda repo: _final(repo, "fix: late"), "new release candidate"),
+        (lambda repo: (_final(repo), _candidate(repo, "2.0.0rc2")), "v2.0.0rc2"),
+    ],
+    ids=["releasable-change", "unpublished-candidate"],
+)
+def test_publishing_a_final_only_warns_about_its_candidate(
+    repo: Path, setup, warning: str, capsys
+):
+    """When the release pull request was merged on a stale check, its tag
+    exists and no candidate can follow it: refusing would lose the version."""
+    _candidate(repo, RC)
+    setup(repo)
+    _git(repo, "switch", "-q", "main")
+    capsys.readouterr()  # set_version's output
+    _check_final(_published(f"v{RC}", final=True), publish=True)
+    captured = capsys.readouterr()
+    assert captured.out.startswith("::warning::Published anyway")
+    assert warning in captured.err
 
 
 def test_a_dry_run_of_a_released_version_checks_nothing(repo: Path):

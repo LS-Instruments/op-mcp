@@ -1,7 +1,8 @@
-"""The mappers every area shares: references from HAL links, and the ``Page``
-of each way op-mcp pages a list (utils/paging.py)."""
+"""The mappers every area shares: references from HAL links, timestamps, and
+the ``Page`` of each way op-mcp pages a list (utils/paging.py)."""
 
 from collections.abc import Mapping, Sequence, Sized
+from datetime import datetime
 from typing import Any, Protocol
 
 from openproject_mcp.api.types import Collection
@@ -50,6 +51,18 @@ def ref_of_link(link: Mapping[str, Any] | None) -> Ref | None:
     if href == UNDISCLOSED:
         return Ref(id=None, name=None)
     return Ref(id=id_of_href(href), name=link.get("title") or None)
+
+
+def timestamp_of(value: str | None) -> datetime | None:
+    """A timestamp as OpenProject sends it ("2025-12-11T10:30:45.123Z"); None
+    for none or "".
+
+    OpenProject 15-18 write every timestamp in UTC with milliseconds
+    (``utc.iso8601(3)``); ``presentation.sent_time`` writes it back in that
+    form. Any ISO 8601 string is read, with its offset when it has one; one
+    without an offset gives a naive ``datetime``.
+    """
+    return datetime.fromisoformat(value) if value else None
 
 
 def ref_of_resource(resource: Mapping[str, Any] | None) -> Ref | None:

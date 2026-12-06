@@ -15,9 +15,21 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 import pytest
 from aioresponses import aioresponses
+from multidict import CIMultiDict
 
-from openproject_mcp.api.transport import NOT_FOUND_HINT, without_userinfo_in
-from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
+from openproject_mcp.api.transport import (
+    NOT_FOUND_HINT,
+    Transport,
+    _HTTPResponse,
+    without_userinfo_in,
+)
+from openproject_mcp.client import (
+    OpenProjectAPIError,
+    OpenProjectClient,
+    OpenProjectError,
+    UnreadableAnswer,
+)
+from openproject_mcp.tool_errors import INTERNAL_ERROR, category_of
 from openproject_mcp.version import __version__
 
 BASE = "https://op.test"
@@ -84,11 +96,163 @@ async def test_post_sends_json_body(client, http):
     assert kwargs["json"] == {"name": "X"}
 
 
-async def test_empty_and_invalid_json_bodies_become_empty_dicts(client, http):
+async def test_an_empty_body_is_an_empty_dict(client, http):
+    """A delete's 204 No Content, or any other success without a body."""
     http.delete(f"{API}/news/1", status=204, body="")
-    http.get(f"{API}/broken", status=200, body="<html>not json</html>")
+    http.post(f"{API}/news/2/ack", status=200, body="  \n")
     assert await client._request("DELETE", "/news/1") == {}
-    assert await client._request("GET", "/broken") == {}
+    assert await client._request("POST", "/news/2/ack") == {}
+
+
+@pytest.mark.parametrize(
+    "method,endpoint",
+    [
+        ("delete_attachment", "attachments"),
+        ("delete_membership", "memberships"),
+        ("delete_work_package_relation", "relations"),
+        ("delete_news", "news"),
+        ("delete_project", "projects"),
+        ("delete_time_entry", "time_entries"),
+        ("delete_work_package", "work_packages"),
+    ],
+)
+async def test_every_delete_takes_no_content(client, http, method, endpoint):
+    http.delete(f"{API}/{endpoint}/5", status=204, body="")
+    assert await getattr(client, method)(5) is True
+
+
+# A success answer that isn't OpenProject's JSON: the address isn't its API
+# (#203). Content type and body as a sign-in page, a proxy or a JSON array send.
+NOT_JSON = [
+    ("text/html; charset=utf-8", "<!DOCTYPE html><html><title>Sign in</title></html>"),
+    ("application/json", "<html>not json</html>"),
+    ("text/plain", "OK"),
+    ("application/json", "[1, 2]"),
+    ("application/json", '"ok"'),
+]
+
+
+@pytest.mark.parametrize("content_type,body", NOT_JSON)
+async def test_a_success_answer_that_isnt_json_names_the_address(
+    client, http, content_type, body
+):
+    """Not ``{}``, an empty result, as before #203: an error naming the
+    setting and the extension's field, the request and what came back."""
+    http.get(
+        f"{API}/projects?filters=%5B%5D",
+        status=200,
+        body=body,
+        headers={"Content-Type": content_type},
+    )
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client._request("GET", "/projects?filters=[]")
+    text = str(exc.value)
+    kind = content_type.split(";")[0]
+    assert text.startswith(f"The answer to GET {API}/projects (HTTP 200, {kind}) ")
+    assert "OPENPROJECT_URL" in text
+    assert '"OpenProject address"' in text
+    assert "filters" not in text  # the address, not the query
+    assert "before retrying" not in text  # a read changed nothing
+
+
+async def test_an_answer_that_isnt_json_has_no_body_in_the_error(client, http):
+    http.get(f"{API}/projects", status=200, body="<html>secret-page</html>")
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client._request("GET", "/projects")
+    assert "secret-page" not in str(exc.value)
+
+
+def test_an_answer_that_isnt_json_has_no_credentials_in_the_error():
+    response = _HTTPResponse(200, CIMultiDict(), b"<html></html>")
+    url = "https://u:pw@op.test/api/v3/projects?filters=x"
+    error = Transport._unreadable_answer(response, "GET", url)
+    assert str(error).startswith(
+        f"The answer to GET {API}/projects (HTTP 200, no content type) "
+    )
+    assert "pw" not in str(error)
+
+
+@pytest.mark.parametrize("method", ["POST", "PATCH", "DELETE"])
+async def test_a_write_answered_by_a_page_may_have_been_applied(client, http, method):
+    """A write's answer that isn't JSON says nothing of the write: check it
+    before retrying (the after_write rule, openproject_mcp/tool_errors.py)."""
+    http.add(
+        f"{API}/news/3",
+        method,
+        status=200,
+        body="<html>Sign in</html>",
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client._request(method, "/news/3", {"title": "x"})
+    assert str(exc.value).endswith(
+        "OpenProject may have applied the change all the same: check before retrying."
+    )
+
+
+async def test_an_upload_answered_by_a_page_is_an_error(client, http):
+    http.post(
+        f"{API}/work_packages/7/attachments",
+        status=201,
+        body="<html>Sign in</html>",
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(UnreadableAnswer, match="before retrying"):
+        await client.upload_attachment(7, b"data", "notes.txt")
+
+
+async def test_an_answer_that_isnt_json_is_an_internal_error(client, http, tool_text):
+    """A response op-mcp can't handle is "Internal error" (docs/versioning.md,
+    *Error categories*), with the tool's context."""
+    from fastmcp.exceptions import ToolError
+
+    http.get(
+        f"{API}/work_packages/42",
+        status=200,
+        body="<html>Sign in</html>",
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(ToolError) as exc:
+        await tool_text("get_work_package", client, work_package_id=42)
+    text = str(exc.value)
+    assert text.startswith("Internal error: ")
+    assert "OPENPROJECT_URL" in text
+
+
+async def test_a_write_tool_answered_by_a_page_says_to_check_first(
+    client, http, tool_text
+):
+    """create_news formerly read the page as ``{}`` and failed reading it;
+    now the request's error says the entry may exist (Internal error both
+    times)."""
+    from fastmcp.exceptions import ToolError
+
+    http.post(
+        f"{API}/news",
+        status=200,
+        body="<html>Sign in</html>",
+        headers={"Content-Type": "text/html"},
+    )
+    with pytest.raises(ToolError) as exc:
+        await tool_text(
+            "create_news",
+            client,
+            project_id=1,
+            title="T",
+            summary="S",
+            description="D",
+        )
+    text = str(exc.value)
+    assert text.startswith("Internal error: ")
+    assert "OPENPROJECT_URL" in text
+    assert text.endswith("check before retrying.")
+
+
+def test_an_answer_that_isnt_json_is_an_openproject_error():
+    """The best-effort lookups that catch OpenProjectError (user names,
+    role kinds) skip it as they skip any other failed request."""
+    assert issubclass(UnreadableAnswer, OpenProjectError)
+    assert category_of(UnreadableAnswer("x")) == INTERNAL_ERROR
 
 
 @pytest.mark.parametrize(

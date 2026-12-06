@@ -24,6 +24,7 @@ from openproject_mcp.api.errors import (
     Conflict,
     OpenProjectAPIError,
     TransportError,
+    UnreadableAnswer,
     error_details,
 )
 from openproject_mcp.version import __version__  # single source: pyproject.toml
@@ -242,19 +243,56 @@ class Transport:
 
         response = await self._send(method, url, headers=self.headers, json=data)
         logger.debug(f"Response status: {response.status}")
-        return self._parse_json_response(response)
+        return self._parse_json_response(response, method, url)
 
-    def _parse_json_response(self, response: _HTTPResponse) -> dict[str, Any]:
-        """JSON body of a response, or OpenProjectAPIError for status >= 400."""
+    def _parse_json_response(
+        self, response: _HTTPResponse, method: str, url: str
+    ) -> dict[str, Any]:
+        """The JSON object a response holds.
+
+        An error status (>= 400) raises its OpenProjectAPIError. An empty body
+        is ``{}``: a delete's 204 No Content. Any other body must be a JSON
+        object, as every answer of OpenProject's API is; one that isn't, such
+        as an HTML sign-in or error page from an address that isn't
+        OpenProject's API, raises UnreadableAnswer instead of reading as an
+        empty result (#203).
+        """
         text = response.text
-        try:
-            response_json = json.loads(text) if text else {}
-        except json.JSONDecodeError:
-            logger.error(f"Invalid JSON response: {text[:200]}...")
-            response_json = {}
         if response.status >= 400:
             raise self._api_error(response.status, text, response.headers)
-        return response_json
+        if not text.strip():
+            return {}
+        try:
+            response_json = json.loads(text)
+        except json.JSONDecodeError:
+            response_json = None
+        if isinstance(response_json, dict):
+            return response_json
+        logger.debug("Answer that isn't a JSON object: %s...", text[:200])
+        raise self._unreadable_answer(response, method, url)
+
+    @staticmethod
+    def _unreadable_answer(
+        response: _HTTPResponse, method: str, url: str
+    ) -> UnreadableAnswer:
+        """The error for a success answer that isn't a JSON object. A write
+        may have been applied all the same, so it says to check first."""
+        content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
+        kind = f"HTTP {response.status}, {content_type or 'no content type'}"
+        # The address it went to, without a query (filters) or credentials.
+        where = without_userinfo(urlunsplit(urlsplit(url)._replace(query="")))
+        message = (
+            f"The answer to {method} {where} ({kind}) isn't "
+            "OpenProject's JSON, as from a sign-in or error page. Check "
+            f"{_ADDRESS_SETTING}: it should be OpenProject's address, such as "
+            "https://openproject.example.com."
+        )
+        if method.upper() != "GET":
+            message += (
+                " OpenProject may have applied the change all the same: check "
+                "before retrying."
+            )
+        return UnreadableAnswer(message)
 
     def _api_error(
         self,

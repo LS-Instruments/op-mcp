@@ -857,9 +857,16 @@ on their own.
    release) to the release, fast-forwards the `release` branch to the tag,
    and only then makes the release public. A failure in the extension's
    jobs leaves the release a draft with the version already on PyPI and
-   GHCR: fix it and re-run them (step 6). The release pull request's dry run
-   builds the extension from the run's own wheel, so it shows a broken one
-   first. Merge it only after its release
+   GHCR. Re-run them (step 6) when the cause is outside the tag, such as
+   PyPI not yet listing the new file, or an npm or PyPI outage. A cause in
+   the tag's own files (`bundle/`, `scripts/build_bundle.py`,
+   `.github/mcpb/`, the pins) fails again on every re-run, because a run on
+   a tag uses the tag's copy: fix it on `main` and release the next patch
+   version. This version stays on PyPI and GHCR, its GitHub release stays a
+   draft, and the `release` branch doesn't move to it. The release pull
+   request's dry run builds the extension from the run's own wheel, so it
+   shows a broken one first; it doesn't lock op-mcp from PyPI, as the
+   release does. Merge it only after its release
    candidate was tested, and only while `main` has no releasable change since
    that candidate's base ("Release candidates", below). Its "Release result"
    checks both, but only as of its last run: nothing re-runs it when a
@@ -873,8 +880,10 @@ on their own.
    missing candidate or a change since it, and publishes. A failure to read
    the tags or releases still fails that run, since it decides nothing: re-run
    its failed jobs (step 6).
-6. **If a check or a publish job fails**, the release stays a draft and
-   nothing is public that shouldn't be. Fix the cause, then either re-run the
+6. **If a check or a publish job fails**, the release stays a draft. A
+   failure before the pypi job leaves nothing public; one after it leaves
+   the version on PyPI (and on GHCR, once pushed), see step 5. Fix the
+   cause, then either re-run the
    failed jobs, or run the Release workflow on the tag (Actions → Release →
    *Run workflow* → *Use workflow from* → Tags → `vX.Y.Z`). A run on a tag
    publishes only while its GitHub release is a draft, so a published version

@@ -119,7 +119,7 @@ OPENPROJECT_API_KEY=your-api-key-here
 
 | Variable | Required | Description | Example |
 |----------|----------|-------------|---------|
-| `OPENPROJECT_URL` | Yes | Your OpenProject address. An address copied from the browser works: `https://` is added when it has no scheme, and it is cut before an OpenProject page (see [the address](#the-openproject-address)) | `https://mycompany.openproject.com` |
+| `OPENPROJECT_URL` | Yes | Your OpenProject address. `https://` is added when it has no scheme; an address copied from a project, work package, My page, admin or API page is cut back to the instance address; otherwise, enter the instance address itself (see [the address](#the-openproject-address)) | `https://mycompany.openproject.com` |
 | `OPENPROJECT_API_KEY` | Yes | API key from your OpenProject user profile | `8169846b42461e6e...` |
 | `OPENPROJECT_PROXY` | No | HTTP proxy, as `http://host[:port]` or `https://host[:port]` (credentials allowed: `http://user:password@host:port`); empty: none | `http://proxy.company.com:8080` |
 | `LOG_LEVEL` | No | Logging level: DEBUG, INFO, WARNING, ERROR or CRITICAL, in any case (empty: INFO) | `INFO` |
@@ -133,11 +133,13 @@ Settings are read from the environment and from one file: the one `--env-file` n
 
 ### The OpenProject address
 
-op-mcp reads `OPENPROJECT_URL` as users paste it, whichever way it is set (the environment, a settings file, the extension's or the plugin's address field):
+`OPENPROJECT_URL` is the address of your OpenProject, such as `https://openproject.example.com`. op-mcp reads it the same way whichever way it is set (the environment, a settings file, the extension's or the plugin's address field):
 
 - without a scheme, it adds `https://` (`openproject.example.com` → `https://openproject.example.com`);
 - it cuts the address at the first OpenProject page in its path, `projects`, `work_packages`, `my`, `admin` or `api` (`https://openproject.example.com/projects/demo/work_packages/42` → `https://openproject.example.com`), and drops a query, a fragment and trailing slashes;
 - it keeps any other path, for an OpenProject installed under a sub-path (`https://example.com/openproject`).
+
+So an address copied from a project, a work package, My page, an admin or an API page is cut back to the instance address, but one copied from any other page (such as `/notifications` or `/news`) is not: enter the instance address itself. With such a path, every call fails: as `Not found`, or as `Internal error` when a web page answers instead of OpenProject's API, and both messages name `OPENPROJECT_URL`.
 
 An OpenProject installed under a sub-path named like one of those pages (`https://example.com/projects`) is therefore cut too, and can't be used. At start-up op-mcp logs the address it uses, and why it differs from the one set (a cut is logged as a warning); it never logs the token. An address with another scheme (`ftp://`), without a host, with a space in its host, or with an invalid port stops the server, like any invalid setting.
 
@@ -223,7 +225,9 @@ Two command-line values are now taken as given (#279):
 
 The settings file (`--env-file`, or `.env`) now sets op-mcp's settings only (#279). 1.x copied the whole file into the process environment, so a `SSL_CERT_FILE`, `SSL_CERT_DIR`, `FORWARDED_ALLOW_IPS` or (with `--env-file`) `FASTMCP_*` in it reached OpenSSL, uvicorn or FastMCP. Set those in the environment instead (`docker run -e`, or Docker's own `--env-file`); op-mcp's warning names the ones it finds in the file.
 
-**`OPENPROJECT_URL` is read as users paste it from 2.0** (#203, see [the address](#the-openproject-address)): an address without a scheme gets `https://` (1.x refused it), and an address is cut before the first OpenProject page in its path (`projects`, `work_packages`, `my`, `admin` or `api`), losing its query and fragment. 1.x used such an address as given, so an OpenProject installed under a sub-path with one of those names (`https://example.com/projects`) can't be used from 2.0. An address with a space in its host now stops the server. op-mcp logs the address it uses at start-up.
+**`OPENPROJECT_URL` is read more leniently from 2.0** (#203, see [the address](#the-openproject-address)): an address without a scheme gets `https://` (1.x refused it), and an address is cut before the first OpenProject page in its path (`projects`, `work_packages`, `my`, `admin` or `api`), losing its query and fragment. 1.x used such an address as given, so an OpenProject installed under a sub-path with one of those names (`https://example.com/projects`) can't be used from 2.0. An address with a space in its host now stops the server. op-mcp logs the address it uses at start-up.
+
+**An answer that isn't JSON is an error from 2.0** (#203): when the address answers a request with success but with something other than OpenProject's JSON, such as an HTML sign-in or error page, the call fails with `Internal error`, naming `OPENPROJECT_URL`. 1.x read such an answer as an empty result, so a read could succeed with nothing in it. After such an error from a tool that writes, check whether the change was made before retrying.
 
 **Coming from the old entry scripts?** `openproject-mcp-fastmcp.py`, `openproject-mcp-http.py` and `openproject-mcp-sse.py` were removed in the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)). Replace `python openproject-mcp-fastmcp.py` with `op-mcp` (see [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) for client configs), and both `python openproject-mcp-http.py` and `python openproject-mcp-sse.py` with `op-mcp --transport http` (op-mcp 2.0 removed SSE). They read the `.env` next to the script; `op-mcp` reads the one in the current directory, or pass `--env-file /path/to/.env`.
 
@@ -236,7 +240,7 @@ From op-mcp 2.0.0, each release comes with a **Claude Desktop extension**, `op-m
 1. Download [`op-mcp.mcpb`](https://github.com/LS-Instruments/op-mcp/releases/latest/download/op-mcp.mcpb) from the latest release.
 2. Open it with Claude Desktop: double-click it, or drag it into the window of Desktop's Extensions settings.
 3. Fill in the two fields:
-   - **OpenProject address**: copy it from your browser's address bar while OpenProject is open. Only its start is used (see [the address](#the-openproject-address)).
+   - **OpenProject address**: your OpenProject's address, such as `https://openproject.example.com`. One copied from a project, a work package, My page, an admin or an API page is cut back to it; from any other page, enter just that address (see [the address](#the-openproject-address)).
    - **OpenProject API token**: your personal [API token](#getting-an-api-key), created at `<your OpenProject address>/my/access_tokens`.
 4. Check that the extension is switched on. Its tools are named `mcp__op-mcp__<tool>`.
 
@@ -245,7 +249,7 @@ The first start downloads Python and op-mcp's packages, so it takes a while and 
 - **Remove a manual `openproject` entry** from `claude_desktop_config.json` (see [below](#connecting-an-mcp-client-claude-code-claude-desktop)) if you added one before, or every tool appears twice.
 - **Installing uv is recommended**, not required ([Installation](#installation)). Desktop uses a uv it finds on your computer; without one, it downloads its own, older uv, which installs Python 3.14.0 rather than the latest 3.14 release with its security fixes.
 - **Intel Macs** aren't supported: the first start fails building cryptography (see [Troubleshooting](#starting-the-server-from-an-mcp-client)).
-- **A wrong token or address** shows at the first tool call: a wrong token as `Access denied`, with a hint that names the extension's "OpenProject API token" setting, a wrong address as a connection error (`test_connection` checks both). Change them in the extension's settings, where Desktop lists it.
+- **A wrong token or address** shows at the first tool call: a wrong token as `Access denied`, with a hint that names the extension's "OpenProject API token" setting, a wrong address as a connection error, or as `Not found` or `Internal error` with a message naming the extension's "OpenProject address" when a server answers at it (`test_connection` checks both). Change them in the extension's settings, where Desktop lists it.
 - **To update**, download the new `op-mcp.mcpb` and open it the same way; Desktop doesn't update an extension installed from a file. Then check its settings. Only the latest release gets fixes ([docs/versioning.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/versioning.md#the-claude-desktop-extension)).
 - **Organisations** (Team and Enterprise): an Owner can upload a bundle with the organisation's OpenProject address filled in, so members enter only their token, under Organization settings → Connectors. [docs/skill-overlays.md](https://github.com/LS-Instruments/op-mcp/blob/main/docs/skill-overlays.md#a-desktop-extension-with-your-address) says how to build it. Where the organisation turned on the extension allowlist, members can't install a file themselves: they use the organisation's extension, or the manual configuration.
 - **To check the file** was built by this repository's release workflow, from `main`: `gh attestation verify op-mcp.mcpb -R LS-Instruments/op-mcp --signer-workflow LS-Instruments/op-mcp/.github/workflows/release.yml --source-ref refs/heads/main` (for a release candidate, `--source-ref refs/tags/v<version>`). The extension isn't signed: Desktop's signature check doesn't work yet, so it shows as unsigned.

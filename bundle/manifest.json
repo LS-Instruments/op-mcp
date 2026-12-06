@@ -31,7 +31,7 @@
     "openproject_url": {
       "type": "string",
       "title": "OpenProject address",
-      "description": "Copy it from your browser's address bar while OpenProject is open, e.g. https://openproject.example.com. Only the start of the address is used.",
+      "description": "Your OpenProject's address, e.g. https://openproject.example.com. One copied from a project, a work package, My page, an admin or an API page is cut back to it; from any other page, enter just that address.",
       "required": true
     },
     "openproject_api_key": {

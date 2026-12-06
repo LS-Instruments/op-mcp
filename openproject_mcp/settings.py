@@ -328,7 +328,8 @@ def _proxy_url(value: Any) -> Any:
 
 
 # The first path segment of an OpenProject page or of its API: an address
-# copied from the browser is cut there (ADR 0007, Q10; #203). An
+# copied from such a page is cut there (ADR 0007, Q10; #203), one copied from
+# another page is not (decided on #203, comment 7462552971). An
 # installation under a sub-path (https://host/openproject) keeps it, unless
 # the sub-path itself is named like one of these.
 OPENPROJECT_PAGE_PATHS = ("projects", "work_packages", "my", "admin", "api")
@@ -344,13 +345,13 @@ class OpenProjectAddress(NamedTuple):
 
 
 def openproject_address(value: str) -> OpenProjectAddress:
-    """OPENPROJECT_URL as users paste it, read as the address of OpenProject.
+    """OPENPROJECT_URL read as the address of OpenProject.
 
     Surrounding spaces and trailing slashes go. Without a scheme, https:// is
     added. The address is cut at the first OpenProject page path (a segment
     in OPENPROJECT_PAGE_PATHS: /projects, /work_packages, /my, /admin, /api),
-    and a query or fragment is dropped, so an address copied from the
-    browser's address bar works; a sub-path before it stays. Credentials in
+    and a query or fragment is dropped, so an address copied from one of
+    those pages is cut back to OpenProject's; a sub-path before it stays. Credentials in
     the address are kept, and never named in ``changes``.
 
     Raises:

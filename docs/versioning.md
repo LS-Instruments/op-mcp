@@ -200,11 +200,13 @@ on (ADR 0001, decision 4). The interface is:
   `OPENPROJECT_PROXY`, `LOG_LEVEL`, `MCP_API_KEYS`,
   `MCP_ALLOW_UNAUTHENTICATED`, `MCP_ALLOWED_HOSTS`, `MCP_HTTP_HOST`,
   `MCP_HTTP_PORT` and `OP_MCP_FILES_DIR`, with the meanings, defaults and
-  accepted values the README gives. `OPENPROJECT_URL` is read as users
-  paste it (#203): `https://` is added when it has no scheme; it is cut
+  accepted values the README gives. `OPENPROJECT_URL` is the address of
+  OpenProject (#203): `https://` is added when it has no scheme; it is cut
   before the first path segment named like an OpenProject page (`projects`,
-  `work_packages`, `my`, `admin`, `api`), and any other path is kept; a
-  query, a fragment and trailing slashes are dropped. op-mcp logs the address
+  `work_packages`, `my`, `admin`, `api`), so an address copied from such a
+  page is cut back to the instance address, and any other path is kept, so
+  one copied from another page is not; a query, a fragment and trailing
+  slashes are dropped. op-mcp logs the address
   it uses at start-up, never the token. The settings file sets op-mcp's
   settings only: it is not copied into the process environment, and a
   warning names any other variable it holds. Every setting is checked when `op-mcp`

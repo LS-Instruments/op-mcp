@@ -94,7 +94,9 @@ def test_the_names_are_the_contracts():
 
 
 def test_the_settings_dialog_has_203s_texts():
-    """#203 point 1's titles and descriptions; the token masked and kept in
+    """#203 point 1's titles and descriptions, the address's as the
+    maintainers decided on #203 (comment 7462552971): it promises no more
+    than settings.OPENPROJECT_PAGE_PATHS cut; the token masked and kept in
     the system's store; both required; no address filled in (only an
     organisation's bundle has one, --url)."""
     url = _manifest()["user_config"]["openproject_url"]
@@ -102,9 +104,10 @@ def test_the_settings_dialog_has_203s_texts():
     assert url == {
         "type": "string",
         "title": "OpenProject address",
-        "description": "Copy it from your browser's address bar while OpenProject "
-        "is open, e.g. https://openproject.example.com. Only the start of the "
-        "address is used.",
+        "description": "Your OpenProject's address, e.g. "
+        "https://openproject.example.com. One copied from a project, a work "
+        "package, My page, an admin or an API page is cut back to it; from any "
+        "other page, enter just that address.",
         "required": True,
     }
     assert key == {

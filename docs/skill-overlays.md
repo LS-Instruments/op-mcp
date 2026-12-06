@@ -147,9 +147,11 @@ npm ci --prefix .github/mcpb --ignore-scripts
 ```
 
 - `--url` is read as op-mcp reads `OPENPROJECT_URL` (README,
-  [the address](../README.md#the-openproject-address)): an address copied
-  from the browser is fine, and the script prints the one it uses. It
-  refuses an address with a user name or password in it.
+  [the address](../README.md#the-openproject-address)): one copied from a
+  project, work package, My page, admin or API page is cut back to the
+  instance address; otherwise, give the instance address itself. The script
+  prints the one it uses, and refuses an address with a user name or
+  password in it.
 - Everything else is the release's: the same name, `op-mcp`, the same
   version, and the same pinned packages, so its tools have the same names
   (`mcp__op-mcp__<tool>`) as the released extension's, and your overlay's

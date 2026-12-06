@@ -48,8 +48,9 @@ async def list_news(
         int,
         Field(
             ge=0,
-            description="0-based index of the first entry to show; the footer "
-            "gives the offset of the next page",
+            description="0-based index of the first entry to show; the "
+            "result's page.next_offset (the footer, in the text) gives the "
+            "offset of the next page",
         ),
     ] = 0,
     page_size: Annotated[

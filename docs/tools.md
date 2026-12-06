@@ -748,7 +748,7 @@ List news entries (project announcements), a page at a time.
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` | > 0 | Only this project's news (project ID). Omit for the news of all projects. |
 | `sort_by_created` | boolean | no | `True` |  | Newest first (true, the default); false uses OpenProject's default order |
-| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first entry to show; the footer gives the offset of the next page |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first entry to show; the result's page.next_offset (the footer, in the text) gives the offset of the next page |
 | `page_size` | integer | no | `20` | ≥ 1 | Number of entries to show |
 
 **Output** (`structuredContent`; every field is always present):

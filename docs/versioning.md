@@ -22,7 +22,10 @@ fixes problems that only it has.
   **admin** API keys (checked on 15–18). Which endpoints a server offers is
   therefore read from its OpenAPI spec (`/api/v3/spec.json`), which any key can
   read; filter/field differences use try-and-fall-back. The version only adds
-  detail ("this server runs 16.6.10") for admin keys.
+  detail ("this server runs 16.6.10") for admin keys. A `coreVersion` that
+  doesn't start with MAJOR.MINOR ("dev", "18.x") is unknown too:
+  `test_connection` says so instead of calling it supported, and the
+  version-gated features fall back as for a hidden one.
 - Version differences live in **one compat module**
   (`openproject_mcp/compat.py`), preferring feature detection with fallback
   over version-number checks.

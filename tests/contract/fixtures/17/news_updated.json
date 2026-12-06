@@ -29,7 +29,7 @@
     "_type": "User",
     "admin": true,
     "avatar": null,
-    "createdAt": "2026-12-06T00:51:12.485Z",
+    "createdAt": "2026-12-06T09:40:06.506Z",
     "firstName": "",
     "id": 1,
     "identityUrl": null,
@@ -38,7 +38,7 @@
     "login": "",
     "name": "System",
     "status": "active",
-    "updatedAt": "2026-12-06T00:51:12.485Z"
+    "updatedAt": "2026-12-06T09:40:06.506Z"
    },
    "project": {
     "_links": {
@@ -72,7 +72,7 @@
      },
      "self": {
       "href": "/api/v3/projects/3",
-      "title": "contract-67670a27"
+      "title": "contract-7b468068"
      },
      "status": {
       "href": null
@@ -98,7 +98,7 @@
     },
     "_type": "Project",
     "active": true,
-    "createdAt": "2026-12-06T00:52:17.075Z",
+    "createdAt": "2026-12-06T09:41:18.382Z",
     "description": {
      "format": "markdown",
      "html": "",
@@ -106,15 +106,15 @@
     },
     "favorited": false,
     "id": 3,
-    "identifier": "contract-67670a27",
-    "name": "contract-67670a27",
+    "identifier": "contract-7b468068",
+    "name": "contract-7b468068",
     "public": false,
     "statusExplanation": {
      "format": "markdown",
      "html": "",
      "raw": ""
     },
-    "updatedAt": "2026-12-06T00:52:17.282Z"
+    "updatedAt": "2026-12-06T09:41:18.637Z"
    }
   },
   "_links": {
@@ -128,7 +128,7 @@
    },
    "project": {
     "href": "/api/v3/projects/3",
-    "title": "contract-67670a27"
+    "title": "contract-7b468068"
    },
    "self": {
     "href": "/api/v3/news/3",
@@ -140,7 +140,7 @@
    }
   },
   "_type": "News",
-  "createdAt": "2026-12-06T00:52:19.280Z",
+  "createdAt": "2026-12-06T09:41:20.906Z",
   "description": {
    "format": "markdown",
    "html": "<p class=\"op-uc-p\">Contract <strong>body</strong></p>",
@@ -149,7 +149,7 @@
   "id": 3,
   "summary": "Contract summary",
   "title": "Contract fixture (edited)",
-  "updatedAt": "2026-12-06T00:52:19.410Z"
+  "updatedAt": "2026-12-06T09:41:21.047Z"
  },
  "coreVersion": "17.9.10",
  "status": 200

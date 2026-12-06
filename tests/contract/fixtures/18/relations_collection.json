@@ -1,0 +1,89 @@
+{
+ "body": {
+  "_embedded": {
+   "elements": [
+    {
+     "_links": {
+      "delete": {
+       "href": "/api/v3/relations/12",
+       "method": "delete",
+       "title": "Remove relation"
+      },
+      "from": {
+       "href": "/api/v3/work_packages/48",
+       "title": "Contract relation predecessor"
+      },
+      "self": {
+       "href": "/api/v3/relations/12"
+      },
+      "to": {
+       "href": "/api/v3/work_packages/50",
+       "title": "Contract relation other"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/relations/12",
+       "method": "patch"
+      }
+     },
+     "_type": "Relation",
+     "description": null,
+     "id": 12,
+     "name": "related to",
+     "reverseType": "relates",
+     "type": "relates"
+    },
+    {
+     "_links": {
+      "delete": {
+       "href": "/api/v3/relations/10",
+       "method": "delete",
+       "title": "Remove relation"
+      },
+      "from": {
+       "href": "/api/v3/work_packages/49",
+       "title": "Contract relation successor"
+      },
+      "self": {
+       "href": "/api/v3/relations/10"
+      },
+      "to": {
+       "href": "/api/v3/work_packages/48",
+       "title": "Contract relation predecessor"
+      },
+      "updateImmediately": {
+       "href": "/api/v3/relations/10",
+       "method": "patch"
+      }
+     },
+     "_type": "Relation",
+     "description": "",
+     "id": 10,
+     "lag": 0,
+     "name": "follows",
+     "reverseType": "precedes",
+     "type": "follows"
+    }
+   ]
+  },
+  "_links": {
+   "changeSize": {
+    "href": "/api/v3/relations?filters=%5B%7B%22involved%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2248%22%5D%7D%7D%5D&offset=1&pageSize=%7Bsize%7D",
+    "templated": true
+   },
+   "jumpTo": {
+    "href": "/api/v3/relations?filters=%5B%7B%22involved%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2248%22%5D%7D%7D%5D&offset=%7Boffset%7D&pageSize=100",
+    "templated": true
+   },
+   "self": {
+    "href": "/api/v3/relations?filters=%5B%7B%22involved%22%3A%7B%22operator%22%3A%22%3D%22%2C%22values%22%3A%5B%2248%22%5D%7D%7D%5D&offset=1&pageSize=100"
+   }
+  },
+  "_type": "Collection",
+  "count": 2,
+  "offset": 1,
+  "pageSize": 100,
+  "total": 2
+ },
+ "coreVersion": "18.0.1",
+ "status": 200
+}

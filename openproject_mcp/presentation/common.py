@@ -22,9 +22,9 @@ def one_line(text: str) -> str:
     """A value as a list prints it: its lines joined with single spaces.
 
     Every run of whitespace (LF, CRLF, a lone CR, U+2028, tabs, spaces)
-    becomes one space and the ends lose theirs, so a line break in a name, a
-    title or a description can't start a line at the margin that reads as
-    another entry (#419, #423). Whitespace only gives "". A detail prints
+    becomes one space and the ends lose theirs, so a line break in a value
+    (a name, a title, a subject, a description, a comment) can't start a
+    line at the margin that reads as another entry (#419, #423). Whitespace only gives "". A detail prints
     the value as OpenProject sent it.
     """
     return " ".join(text.split())

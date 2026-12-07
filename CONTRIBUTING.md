@@ -1276,7 +1276,12 @@ takes no signed pushes and a `push.gpgSign` setting would fail them;
 
 3. **Tag it, draft its release, publish it.** The notes say what changed
    since the last release and what to test, and that Claude Code needs
-   `MCP_PROTOCOL_NEGOTIATION=auto` (below):
+   `MCP_PROTOCOL_NEGOTIATION=auto` (below). Write them to `notes.md` from
+   `scripts/release_candidate_notes.md`, the template `release_candidate.py
+   prepare` fills in, replacing its placeholders by hand: `$version`
+   (2.1.0rc1), `$final` (2.1.0), `$tag` (v2.1.0rc1), `$last` (the last
+   release's tag, from `.release-please-manifest.json`), `$python`
+   (`.python-version`) and `$changes` (the releasable commits since `$last`):
 
    ```bash
    git tag --no-sign v2.1.0rc1

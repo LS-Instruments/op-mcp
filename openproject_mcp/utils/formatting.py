@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from openproject_mcp.mapping import UNDISCLOSED, ref_of_link
+from openproject_mcp.mapping import UNDISCLOSED, principal_kind_of_href, ref_of_link
 
 # Shared with the renderers; defined in presentation, where they stay when this
 # module goes (ADR 0002, part 2).
@@ -450,9 +450,7 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
 # --- users, roles and memberships (tools/users.py, tools/memberships.py) ---------
 #
 # The text those tools wrote before they returned result models (#277), moved
-# here unchanged so that their renderers can be compared with it byte for
-# byte. The imports these functions need are made in them, so this block
-# stays apart from the rest of the module.
+# here unchanged so that their renderers can be compared with it byte for byte.
 
 # Role kinds (#196): whether a role can be given in a project membership and, if
 # not, why. Shown next to the role as a suffix.
@@ -471,8 +469,6 @@ KIND_NOTES = {
 
 def format_user_list(result: Mapping[str, Any]) -> str:
     """list_users' text for the users collection ``result``."""
-    from openproject_mcp.utils.paging import truncation_warning
-
     users = result.get("_embedded", {}).get("elements", [])
 
     if not users:
@@ -593,8 +589,6 @@ def format_membership(member: Mapping[str, Any]) -> str:
     so other lists print them as sent; this one joins the project's anyway,
     as it joins the other names on the entry.
     """
-    from openproject_mcp.mapping import principal_kind_of_href
-
     links = member.get("_links", {})
     principal = links.get("principal", {})
     href = principal.get("href") or ""
@@ -619,8 +613,6 @@ def format_membership(member: Mapping[str, Any]) -> str:
 
 def format_membership_list(result: Mapping[str, Any]) -> str:
     """list_memberships' text for the memberships collection ``result``."""
-    from openproject_mcp.utils.paging import truncation_warning
-
     memberships = result.get("_embedded", {}).get("elements", [])
 
     if not memberships:

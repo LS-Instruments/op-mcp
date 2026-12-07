@@ -290,9 +290,13 @@ without a field to change), as the code below it does (services, paging,
 `check_paging`), and the wrapper words it "Invalid input: Failed to <what
 the tool does>: <why>". The why says what is wrong and how to fix the call.
 Only the arguments the input schema rejects read otherwise, before the tool
-runs: "Invalid input: <parameter>: <why>". An error a tool builds with
+runs: "Invalid input: <parameter>: <why>". "Not found" and "Access denied"
+come from exceptions too, so they read "Failed to ...: <why>" the same way:
+OpenProject's, and for a local file path `local_files.MissingPath` and
+`RefusedPath` (#460). An error a tool builds with
 `tool_errors` passes unchanged, without that lead; it builds one only where
-no exception says what went wrong, never for an argument error:
+no exception says what went wrong, never for an argument error, a "Not
+found" or an "Access denied":
 `failure(category, ...)` for a failure without an exception (a delete
 OpenProject didn't confirm), `after_write(exc, done, check)` when reading
 the answer fails after OpenProject applied a write (`tools/news.py`),

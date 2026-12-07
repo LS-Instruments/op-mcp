@@ -1,21 +1,26 @@
-"""Every argument error a tool raises reads one way (#440).
+"""Every argument error a tool raises reads one way (#440), and so does every
+"Not found" and "Access denied" (#460).
 
 A value a tool was given that turns out wrong -- checked by the tool itself,
 or by the code it calls (services, paging, local files) -- raises
 ``InvalidArgument``. The tool's registration then adds what the tool was
 doing: "Invalid input: Failed to <what the tool does>: <why>". Only the
 arguments the input schema rejects read otherwise, before the tool runs
-("Invalid input: <parameter>: <why>", built in ``tool_errors``).
+("Invalid input: <parameter>: <why>", built in ``tool_errors``). A thing the
+caller named that isn't there, or that it may not use, is an exception too:
+OpenProject's ``NotFound`` and ``AuthError``, and for a local file
+``local_files.MissingPath`` and ``RefusedPath``; the registration words them
+"Not found: Failed to ...: <why>" and "Access denied: Failed to ...: <why>".
 
-An "Invalid input" error built anywhere else would pass the registration
-unchanged, without that lead, and the tool would word its argument errors
-two ways. This scan fails if any module but ``tool_errors.py`` builds one:
-it names the category (``INVALID_INPUT``, or its text), builds an
-``OpError`` itself, picks a category with ``category_of``, or calls
-``tool_error`` with a message that doesn't start with the "Failed to " lead
-(``tool_error`` keeps the caught error's category, which may be "Invalid
-input"). The one ``tool_error`` without the lead is named in
-``OTHER_LEADS``, with why.
+An error of one of those categories built anywhere else would pass the
+registration unchanged, without that lead, and the tool would word its
+errors two ways. This scan fails if any module but ``tool_errors.py`` builds
+one: it names the category (``INVALID_INPUT``, ``NOT_FOUND``,
+``ACCESS_DENIED``, or their text), builds an ``OpError`` itself, picks a
+category with ``category_of``, or calls ``tool_error`` with a message that
+doesn't start with the "Failed to " lead (``tool_error`` keeps the caught
+error's category, which may be any of them). The one ``tool_error`` without
+the lead is named in ``OTHER_LEADS``, with why.
 """
 
 import ast
@@ -24,14 +29,24 @@ from pathlib import Path
 import pytest
 
 import openproject_mcp
+from openproject_mcp import local_files
 from openproject_mcp import tool_errors as te
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 
 PACKAGE = Path(openproject_mcp.__file__).parent
-# The one module that builds "Invalid input" errors: category_of and the
+# The one module that builds errors of these categories: category_of and the
 # schema's own form (ErrorCategories).
 ALLOWED = {PACKAGE / "tool_errors.py"}
-FORBIDDEN_NAMES = {"INVALID_INPUT", "OpError", "invalid_input", "category_of"}
+FORBIDDEN_NAMES = {
+    "INVALID_INPUT",
+    "NOT_FOUND",
+    "ACCESS_DENIED",
+    "OpError",
+    "invalid_input",
+    "category_of",
+}
+# The categories whose errors come from exceptions, with the tool's lead.
+LEAD_CATEGORIES = {te.INVALID_INPUT, te.NOT_FOUND, te.ACCESS_DENIED}
 # tool_error messages without the "Failed to " lead, by module: each wraps
 # only errors that are never "Invalid input".
 OTHER_LEADS = {
@@ -64,8 +79,8 @@ def _is_tool_error(call: ast.Call) -> bool:
 
 
 def other_forms(source: str, other_leads: tuple[str, ...] = ()) -> list[str]:
-    """Where ``source`` builds an "Invalid input" error itself, or may, as
-    ``line: what``. A ``tool_error`` message starting with one of
+    """Where ``source`` builds an "Invalid input", "Not found" or "Access
+    denied" error itself, or may, as ``line: what``. A ``tool_error`` message starting with one of
     ``other_leads`` passes."""
     found = []
     for node in ast.walk(ast.parse(source)):
@@ -83,7 +98,7 @@ def other_forms(source: str, other_leads: tuple[str, ...] = ()) -> list[str]:
                 for alias in node.names
                 if alias.name in FORBIDDEN_NAMES
             )
-        elif isinstance(node, ast.Constant) and node.value == te.INVALID_INPUT:
+        elif isinstance(node, ast.Constant) and node.value in LEAD_CATEGORIES:
             found.append(f"{node.lineno}: {node.value!r}")
     return found
 
@@ -101,12 +116,14 @@ def test_the_scan_covers_the_tools_and_the_code_they_call():
 @pytest.mark.parametrize(
     "module", _modules(), ids=lambda p: p.relative_to(PACKAGE).as_posix()
 )
-def test_no_module_builds_an_invalid_input_error_itself(module):
+def test_no_module_builds_an_error_that_skips_the_lead(module):
     other_leads = OTHER_LEADS.get(module.relative_to(PACKAGE).as_posix(), ())
     assert other_forms(module.read_text(encoding="utf-8"), other_leads) == [], (
-        f"{module.relative_to(PACKAGE)} builds an 'Invalid input' error that "
-        "skips the tool's 'Failed to ...:' lead: raise InvalidArgument instead, "
-        "or start the tool_error message with the lead"
+        f"{module.relative_to(PACKAGE)} builds an 'Invalid input', 'Not found' "
+        "or 'Access denied' error that skips the tool's 'Failed to ...:' lead: "
+        "raise an exception of that category instead (InvalidArgument; "
+        "local_files.MissingPath, RefusedPath), or start the tool_error message "
+        "with the lead"
     )
 
 
@@ -124,6 +141,11 @@ def test_no_module_builds_an_invalid_input_error_itself(module):
         "raise te.tool_error(e, f'{e}')\n",
         "raise tool_error(e, message=why)\n",
         "raise tool_error(e)\n",
+        "from openproject_mcp.tool_errors import NOT_FOUND, failure\n",
+        "raise failure(NOT_FOUND, 'File not found: x')\n",
+        "raise te.failure(te.ACCESS_DENIED, 'x is a symlink')\n",
+        "raise failure('Not found', 'x')\n",
+        "raise failure('Access denied', 'x')\n",
     ],
 )
 def test_the_scan_finds_the_other_form(source):
@@ -159,6 +181,20 @@ def test_the_scan_lets_invalid_argument_pass():
 def test_the_registration_adds_the_lead_to_an_invalid_argument():
     error = te.to_tool_error(InvalidArgument("why"), "Failed to update project")
     assert str(error) == "Invalid input: Failed to update project: why"
+
+
+@pytest.mark.parametrize(
+    ("exception", "category"),
+    [
+        (local_files.MissingPath, te.NOT_FOUND),
+        (local_files.RefusedPath, te.ACCESS_DENIED),
+        (local_files.FileSystemFault, te.INTERNAL_ERROR),
+    ],
+)
+def test_the_registration_adds_the_lead_to_a_path_error(exception, category):
+    """The local files' errors read like the tool's others (#460)."""
+    error = te.to_tool_error(exception("why"), "Failed to upload attachment")
+    assert str(error) == f"{category}: Failed to upload attachment: why"
 
 
 def test_nothing_to_update_lists_the_fields_to_pass():

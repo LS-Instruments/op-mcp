@@ -171,6 +171,29 @@ def test_hours_of_refuses_an_unreadable_duration(value):
         hours_of(value)
 
 
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        # The 0.33 hours a user logged, which OpenProject sends in whole
+        # seconds: added up in floats, its parts make 0.32999999999999996.
+        ("PT19M48S", 0.33),
+        ("PT1H1M3S", 1.0175),
+        ("PT20M", 1 / 3),
+        ("PT0.5H", 0.5),
+        ("1.25", 1.25),
+        ("1/3", None),  # no number float reads: refused
+    ],
+)
+def test_hours_of_is_the_float_nearest_the_duration(value, expected):
+    """Exactly, not approximately: the JSON gives every digit, and the text
+    prints the same number (#277 area 3)."""
+    if expected is None:
+        with pytest.raises(ValueError, match="^unreadable duration: "):
+            hours_of(value)
+    else:
+        assert hours_of(value) == expected
+
+
 def test_sent_link():
     """A link as sent, for a hidden field (ADR 0004): its title and href as
     they are, the undisclosed URN and a null href included."""

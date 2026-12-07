@@ -394,6 +394,23 @@ async def test_a_list_publishes_its_entries_and_their_total(call_tool):
     assert data["notices"] == []
 
 
+async def test_a_list_adds_up_its_hours_without_float_noise(call_tool):
+    """The total is the float nearest the exact sum of the durations, as each
+    entry's hours are the float nearest its own: 6 and 12 minutes make 0.3
+    hours, not 0.30000000000000004, and a running timer counts as 0 (#277
+    area 3)."""
+    elements = [
+        {**ENTRY, "id": 506, "hours": "PT6M"},
+        {**ENTRY, "id": 507, "hours": "PT12M"},
+        BARE,
+    ]
+    result = {"_embedded": {"elements": elements}}
+    listed = await call_tool("list_time_entries", {}, _Client(listed=result))
+    data = listed.structured_content
+    assert [item["hours"] for item in data["items"]] == [0.1, 0.2, None]
+    assert data["total_hours"] == 0.3
+
+
 @pytest.mark.parametrize(
     "tool, arguments",
     [

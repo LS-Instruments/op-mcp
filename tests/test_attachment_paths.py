@@ -690,3 +690,31 @@ async def test_download_the_system_fails_to_write(
     )
     assert error == f"Internal error: {DOWNLOAD}: 'x.txt': Input/output error"
     assert [p.name for p in files_dir.iterdir()] == []  # the temporary file went
+
+
+@pytest.mark.parametrize("name", ["", "missing/"], ids=["existing", "missing"])
+async def test_a_directory_outside_is_refused_whether_or_not_it_exists(
+    client, tool_text, network, files_dir, tmp_path, name
+):
+    """A missing directory outside the allowed one isn't "Not found": that
+    would tell the client which directories exist on the server (#460)."""
+    save_path = f"{tmp_path}/{name}"
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path=save_path
+    )
+    assert error == (
+        f"Access denied: {DOWNLOAD}: {save_path!r} is outside the allowed "
+        "directory; pass a path inside it"
+    )
+
+
+async def test_a_missing_directory_inside_is_not_found(
+    client, tool_text, network, files_dir
+):
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path="new/"
+    )
+    assert error == (
+        f"Not found: {DOWNLOAD}: no directory at 'new/'; pass an existing "
+        "directory, or the path of a file in one"
+    )

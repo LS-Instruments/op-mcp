@@ -224,12 +224,14 @@ def target(user_path: str, default_name: str) -> Path:
             directory, name = path.parent.resolve(), path.name
     except OSError as exc:
         raise _os_failure(exc, path, "write") from exc
+    # Checked first: whether a directory outside the allowed one exists is
+    # none of the caller's business (#460).
+    _check_inside(directory, user_path, base, network)
     if name is None:
         raise MissingPath(
             f"no directory at {user_path!r}; pass an existing directory, or the "
             "path of a file in one"
         )
-    _check_inside(directory, user_path, base, network)
     return directory / name
 
 

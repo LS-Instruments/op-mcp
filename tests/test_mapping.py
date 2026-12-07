@@ -8,6 +8,7 @@ import pytest
 from openproject_mcp.mapping import (
     UNDISCLOSED,
     date_of,
+    hours_of,
     id_of_href,
     page_of_fetch_all,
     page_of_list,
@@ -118,6 +119,27 @@ def test_ref_of_resource():
 )
 def test_date_of(value, expected):
     assert date_of(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("PT1H30M", 1.5),
+        ("P1DT2H", 26.0),
+        ("PT20M", 1 / 3),
+        (2, 2.0),
+        ("1.25", 1.25),
+        ("garbage", 0.0),
+        ("inf", 0.0),
+        (None, None),
+    ],
+)
+def test_hours_of(value, expected):
+    """None stays None: a time entry whose timer runs has no hours yet (#277).
+    tests/test_time_entry_hours.py has the other forms."""
+    assert hours_of(value) == (
+        expected if expected is None else pytest.approx(expected)
+    )
 
 
 def test_sent_link():

@@ -1,6 +1,8 @@
 """The mappers every area shares: references from HAL links, timestamps, and
 the ``Page`` of each way op-mcp pages a list (utils/paging.py)."""
 
+import math
+import re
 from collections.abc import Mapping, Sequence, Sized
 from datetime import date, datetime
 from typing import Any, Protocol
@@ -104,6 +106,37 @@ def timestamp_of(value: str | None) -> datetime | None:
 def date_of(value: str | None) -> date | None:
     """A date as OpenProject sends it ("2026-12-31"); None for none or ""."""
     return date.fromisoformat(value) if value else None
+
+
+# An ISO 8601 duration as OpenProject writes one ("PT1H30M", "P1DT2H").
+_ISO8601_DURATION = re.compile(
+    r"^P(?:([\d.]+)D)?(?:T(?:([\d.]+)H)?(?:([\d.]+)M)?(?:([\d.]+)S)?)?$"
+)
+
+
+def hours_of(value: Any) -> float | None:
+    """A duration as OpenProject sends it, in decimal hours ("PT1H30M" ->
+    1.5; "P1DT2H" -> 26.0, a day being 24 hours, as OpenProject writes
+    hours); None for none (a time entry whose timer is running).
+
+    A number, or a string holding one, passes through. An unreadable value
+    is 0.0, so one malformed entry can't break a whole list: the time-entry
+    text has always counted it so.
+    """
+    if value is None:
+        return None
+    if isinstance(value, int | float):
+        return float(value)
+    text = str(value).strip()
+    match = _ISO8601_DURATION.match(text)
+    if not match:
+        try:
+            number = float(text)
+        except ValueError:
+            return 0.0
+        return number if math.isfinite(number) else 0.0
+    days, hours, minutes, seconds = (float(g) if g else 0.0 for g in match.groups())
+    return days * 24 + hours + minutes / 60 + seconds / 3600
 
 
 def ref_of_resource(resource: Mapping[str, Any] | None) -> Ref | None:

@@ -8,6 +8,7 @@ from openproject_mcp import compat
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import time_entries as time_entries_mapping
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -16,22 +17,23 @@ from openproject_mcp.params import (
     WorkPackageRef,
 )
 from openproject_mcp.registry import Area
+from openproject_mcp.results.time_entries import (
+    CreatedTimeEntry,
+    DeletedTimeEntry,
+    TimeEntryActivityList,
+    TimeEntryList,
+    UpdatedTimeEntry,
+)
 from openproject_mcp.services import time_entries as time_entry_queries
 from openproject_mcp.services import work_package_refs
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     UNAVAILABLE,
+    after_write,
     failure,
     require_created,
     require_updated,
-)
-from openproject_mcp.utils.formatting import (
-    format_created_time_entry,
-    format_deleted_time_entry,
-    format_time_entries,
-    format_time_entry_activities,
-    format_updated_time_entry,
 )
 
 AREA = Area("time_entries", "Time tracking")
@@ -70,11 +72,12 @@ async def list_time_entries(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> TimeEntryList:
     """List time entries, optionally filtered by work package, user and dates.
 
-    The filters combine (all must match). Each entry shows its ID, hours, date,
-    work package, user, activity and comment, followed by the total hours.
+    The filters combine (all must match). The answer gives each entry's ID,
+    hours, date, work package, user, activity and comment, and the total of
+    the hours listed.
     """
     filters = time_entry_queries.list_filters(user_id, from_date, to_date)
 
@@ -86,7 +89,7 @@ async def list_time_entries(
         result = await compat.get_time_entries_for_work_package(client, wp_id, filters)
     else:
         result = await client.get_time_entries(encode(filters))
-    return format_time_entries(result)
+    return time_entries_mapping.time_entry_list(result)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -123,7 +126,7 @@ async def create_time_entry(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> CreatedTimeEntry:
     """Log time on a work package.
 
     Activity IDs differ per instance and project: get the allowed ones with
@@ -163,7 +166,17 @@ async def create_time_entry(
         f"Look for it with list_time_entries (work_package_id={wp_id})",
     )
 
-    return format_created_time_entry(result, entry_id)
+    # A failure of the request is the registry's to report; one reading its
+    # answer is not: OpenProject has logged the time by then.
+    try:
+        return time_entries_mapping.created_time_entry(result)
+    except Exception as e:
+        # Say that it was logged, so that a retry doesn't log it twice.
+        raise after_write(
+            e,
+            f"logged time entry #{entry_id} on work package #{wp_id}",
+            f"Look for it with list_time_entries (work_package_id={wp_id})",
+        ) from e
 
 
 @AREA.tool(annotations=None)
@@ -198,7 +211,7 @@ async def update_time_entry(
         Field(description='New comment; "" clears it. Omitted: unchanged.'),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> UpdatedTimeEntry:
     """Update a time entry's hours, date, activity or comment.
 
     At least one field is required. The work package and the user cannot be
@@ -221,14 +234,16 @@ async def update_time_entry(
     result = await client.update_time_entry(time_entry_id, update_data)
     # An answer with no time entry: the change may be made all the same
     # (#431).
-    require_updated(
-        result,
-        f"updated time entry #{time_entry_id}",
+    check = (
         f"Look for time entry #{time_entry_id} with list_time_entries, "
-        "filtered by its work_package_id, user_id or from_date/to_date",
+        "filtered by its work_package_id, user_id or from_date/to_date"
     )
+    require_updated(result, f"updated time entry #{time_entry_id}", check)
 
-    return format_updated_time_entry(result, time_entry_id)
+    try:
+        return time_entries_mapping.updated_time_entry(result)
+    except Exception as e:
+        raise after_write(e, f"updated time entry #{time_entry_id}", check) from e
 
 
 @AREA.tool(annotations=DESTRUCTIVE)
@@ -237,12 +252,12 @@ async def delete_time_entry(
         int, Field(description="Time entry ID (see list_time_entries)", gt=0)
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> DeletedTimeEntry:
     """Delete a time entry."""
     success = await client.delete_time_entry(time_entry_id)
 
     if success:
-        return format_deleted_time_entry(time_entry_id)
+        return time_entries_mapping.deleted_time_entry(time_entry_id)
     else:
         raise failure(
             OPENPROJECT_ERROR, f"Failed to delete time entry #{time_entry_id}"
@@ -268,7 +283,7 @@ async def list_time_entry_activities(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> TimeEntryActivityList:
     """List the time entry activities OpenProject allows, with their IDs.
 
     Activities are configured per instance and can be enabled per project, so
@@ -295,4 +310,4 @@ async def list_time_entry_activities(
             + ("work package's project." if wp_id else "project."),
         )
 
-    return format_time_entry_activities(activities, wp_id, project_id)
+    return time_entries_mapping.activity_list(activities, wp_id, project_id)

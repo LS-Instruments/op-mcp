@@ -52,7 +52,14 @@ from parity_lists import (
     GAPS,
 )
 from pydantic import Field
-from result_cases import FIXTURES, RESULT_CASES, VERSIONS, ResultCase, tools_by_name
+from result_cases import (
+    FIXTURES,
+    RESULT_CASES,
+    VERSIONS,
+    ResultCase,
+    load,
+    tools_by_name,
+)
 from result_samples import SAMPLES, SPACED_NEWS, result_models
 from test_tool_contract import PENDING, _release
 
@@ -96,13 +103,14 @@ async def test_every_tool_with_an_output_schema_has_a_result_case():
 
 @pytest.mark.parametrize("case", RESULT_CASES, ids=lambda case: case.name)
 def test_a_result_case_names_recorded_responses(case):
-    """Each fixture a case names is recorded on at least one major, and its
-    tool returns a result model."""
+    """Each fixture a case names is recorded on at least one major (each of
+    its alternatives, "a|b"), a success on one at least, and its tool returns
+    a result model."""
     assert result_model_of(tools_by_name()[case.tool]) is not None
     for fixture in case.responses.values():
-        assert any((FIXTURES / v / f"{fixture}.json").exists() for v in VERSIONS), (
-            fixture
-        )
+        for name in fixture.split("|"):
+            assert any((FIXTURES / v / f"{name}.json").exists() for v in VERSIONS), name
+        assert any(load(v, fixture) is not None for v in VERSIONS), fixture
 
 
 def test_cases_of_one_tool_are_told_apart():

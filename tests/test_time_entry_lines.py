@@ -10,6 +10,7 @@ its href. The contract tests run the tool on the recorded collections.
 import pytest
 
 from openproject_mcp.mapping import UNDISCLOSED
+from openproject_mcp.utils.formatting import format_time_entries
 
 WORK_PACKAGE = {"href": "/api/v3/work_packages/37", "title": "Align optics"}
 USER = {"href": "/api/v3/users/5", "title": "Ada Lovelace"}
@@ -187,3 +188,45 @@ async def test_a_link_whose_href_gives_no_id(tool_text):
         "  Work Package: Align optics",
         "  User: Ada Lovelace (ID: 5)",
     ]
+
+
+# Every link shape above, as the text before the result models wrote it
+# (utils.formatting.format_time_entries): the renderer's is byte-identical
+# (#277, ADR 0006 Q7).
+SHAPES = {
+    "15": {"workPackage": WORK_PACKAGE, "activity": ACTIVITY},
+    "16": {"entity": WORK_PACKAGE, "workPackage": WORK_PACKAGE},
+    "17.5-18": {"entity": {**WORK_PACKAGE, "displayId": "37"}},
+    "no-links": {},
+    "null-work-package": {"workPackage": {"href": None}},
+    "null-entity": {"entity": {"href": None}, "activity": {"href": None}},
+    "meeting": {"entity": {"href": "/api/v3/meetings/4", "title": "Weekly"}},
+    "undisclosed-entity": {"entity": {"href": UNDISCLOSED, "title": "Undisclosed"}},
+    "undisclosed": {
+        "entity": {"href": UNDISCLOSED, "title": "Undisclosed - not visible"},
+        "workPackage": {"href": UNDISCLOSED, "title": "Undisclosed - not visible"},
+    },
+    "title-only": {"workPackage": {"title": "Align optics"}},
+    "no-titles": {
+        "workPackage": {"href": "/api/v3/work_packages/37"},
+        "user": {"href": "/api/v3/users/5"},
+        "activity": {"href": "/api/v3/time_entries/activities/2", "title": ""},
+    },
+    "instance-path": {
+        "entity": {"href": "/op/api/v3/work_packages/37", "title": "Align optics"},
+        "user": {"href": "/op/api/v3/users/5", "title": "Ada Lovelace"},
+    },
+    "no-id": {
+        "workPackage": {
+            "href": "/api/v3/work_packages/PROJ-42",
+            "title": "Align optics",
+        },
+        "activity": {"href": "/api/v3/time_entries/activities/default"},
+    },
+}
+
+
+async def test_the_text_is_todays_for_every_link_shape(tool_text):
+    entries = [{**_entry(**links), "id": i} for i, links in enumerate(SHAPES.values())]
+    text = await tool_text("list_time_entries", _Client(entries))
+    assert text == format_time_entries({"_embedded": {"elements": entries}})

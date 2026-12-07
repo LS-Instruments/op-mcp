@@ -67,6 +67,11 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   maintainer merges it by hand, because publishing to PyPI can't be undone.
   Prepare and check it, then hand it over; afterwards check PyPI, GHCR and the
   GitHub release.
+- **Release candidates:** you may run
+  `scripts/release_candidate.py prepare X.Y.ZrcN` (the version commit, its
+  tests, the `rc/` branch and its dry run), **never `publish`**: it tags and
+  publishes for good, and only a maintainer runs it (CONTRIBUTING.md,
+  "Release candidates").
 
 ## Python
 

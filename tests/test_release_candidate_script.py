@@ -1,0 +1,609 @@
+"""scripts/release_candidate.py: prepare and publish a release candidate (#457).
+
+Each test works in a scratch git repository holding the release setup, with a
+bare repository standing in for GitHub: the script's pushes and fetches name
+the repository's URL, and the fake runner below sends them to the bare one
+instead. gh is faked too (tags, releases, runs), and so is the unit-test run
+prepare starts. No network. CONTRIBUTING.md, "Release candidates", has the
+manual steps the script carries out.
+"""
+
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(
+        f"_test_{name}", ROOT / "scripts" / f"{name}.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+script = _load("release_candidate")
+set_version = _load("set_version")
+
+REPO = "LS-Instruments/op-mcp"
+URL = "https://github.com/LS-Instruments/op-mcp.git"
+RC = "2.0.0rc1"
+TAG = f"v{RC}"
+NOT_FOUND = (1, "", "gh: Not Found (HTTP 404)\n")
+
+SETUP = [
+    *set_version.FILES,
+    ".release-please-manifest.json",
+    "release-please-config.json",
+    set_version.RELEASE_WORKFLOW,
+    ".python-version",
+    "scripts/set_version.py",
+    "scripts/plugin_constraints.py",
+]
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def _copy(root: Path) -> None:
+    """The release setup as a commit of main has it (in a candidate's own
+    build this checkout is at X.Y.ZrcN: back to the manifest's version)."""
+    current = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    released = json.loads((ROOT / ".release-please-manifest.json").read_text())["."]
+    for name in SETUP:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        text = (ROOT / name).read_bytes().decode()
+        if name in set_version.FILES and current != released:
+            text = text.replace(current, released)
+        (root / name).write_bytes(text.encode())
+
+
+class Fake:
+    """The runner: gh and uv faked, git run for real with the repository's
+    URL replaced by the bare repository; every command logged."""
+
+    def __init__(self, remote: Path):
+        self.remote = remote
+        self.log: list[list[str]] = []
+        self.tags: set[str] = set()  # tags GitHub has besides the remote's
+        self.releases: dict[str, bool] = {}  # tag -> draft
+        self.runs: list[dict] = []
+        self.tests_status = 0
+        self.dispatched = ("completed", "success")  # what a new run becomes
+        self.fail: set[str] = set()  # "tag push", "release create", "workflow run"
+
+    def remote_has(self, ref: str) -> str | None:
+        done = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            cwd=self.remote,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    def __call__(self, args: list[str], live: bool) -> tuple[int, str, str]:
+        self.log.append(list(args))
+        if args[0] == "uv":
+            return self.tests_status, "", ""
+        if args[0] == "gh":
+            return self.gh(args[1:])
+        tag_push = args[:2] == ["git", "push"] and any("refs/tags/" in a for a in args)
+        if tag_push and "tag push" in self.fail:
+            return 1, "", "rejected"
+        real = [str(self.remote) if arg == URL else arg for arg in args]
+        done = subprocess.run(real, capture_output=True, text=True, check=False)
+        return done.returncode, done.stdout, done.stderr
+
+    def gh(self, args: list[str]) -> tuple[int, str, str]:
+        if args[0] == "api" and (
+            match := re.fullmatch(rf"repos/{REPO}/git/ref/tags/(.+)", args[1])
+        ):
+            tag = match[1]
+            found = tag in self.tags or self.remote_has(f"refs/tags/{tag}")
+            return (0, "", "") if found else NOT_FOUND
+        if args[0] == "api" and args[1] == f"repos/{REPO}/releases":
+            (tag,) = re.findall(r'tag_name == "([^"]+)"', args[args.index("--jq") + 1])
+            return 0, (f"{tag}\n" if tag in self.releases else ""), ""
+        if args[:2] == ["run", "list"]:
+            branch = args[args.index("--branch") + 1]
+            runs = [run for run in self.runs if run["headBranch"] == branch]
+            return 0, json.dumps(runs), ""
+        if args[:2] == ["workflow", "run"]:
+            if "workflow run" in self.fail:
+                return 1, "", "HTTP 500"
+            ref = args[args.index("--ref") + 1]
+            sha = self.remote_has(f"refs/heads/{ref}") or self.remote_has(
+                f"refs/tags/{ref}"
+            )
+            assert sha, f"no {ref} on the remote"
+            number = len(self.runs) + 1
+            status, conclusion = self.dispatched
+            self.runs.append(
+                {
+                    "databaseId": number,
+                    "headBranch": ref,
+                    "headSha": sha,
+                    "status": status,
+                    "conclusion": conclusion,
+                    "url": f"https://github.com/{REPO}/actions/runs/{number}",
+                }
+            )
+            return 0, "", ""
+        if args[:2] == ["release", "create"]:
+            tag = args[2]
+            if "release create" in self.fail:
+                return 1, "", "HTTP 502"
+            assert "--verify-tag" in args
+            if not self.remote_has(f"refs/tags/{tag}"):
+                return 1, "", f"tag {tag} doesn't exist"
+            self.releases[tag] = "--draft" in args
+            return 0, "", ""
+        raise AssertionError(f"unexpected gh call {args}")
+
+    def writes(self) -> list[list[str]]:
+        """The commands that change something outside this clone, and the
+        tag itself."""
+        return [
+            command
+            for command in self.log
+            if command[:2] in (["git", "push"], ["git", "tag"])
+            and "--delete" not in command
+            or command[:3] in (["gh", "release", "create"], ["gh", "workflow", "run"])
+        ]
+
+
+@pytest.fixture
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """A checkout of main with the release setup, at main's tip, and its
+    stand-in GitHub."""
+    config = tmp_path / "gitconfig"
+    config.write_text(
+        "[user]\n\tname = Test\n\temail = test@example.com\n"
+        "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n"
+        "[init]\n\tdefaultBranch = main\n"
+    )
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    remote = tmp_path / "github.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    root = tmp_path / "repo"
+    root.mkdir()
+    _copy(root)
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "chore(main): release 1.1.0")
+    _git(root, "tag", "v1.1.0")
+    (root / "feature.txt").write_text("new\n")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "feat: a new tool")
+    _git(root, "push", "-q", str(remote), "main", "v1.1.0")
+    monkeypatch.chdir(root)
+    return root, Fake(remote)
+
+
+def _ctx(fake: Fake, answer: str | None = RC, *, terminal: bool = True):
+    def ask(prompt: str) -> str:
+        if answer is None:
+            raise EOFError
+        return answer
+
+    return script.Context(
+        run=fake, ask=ask, interactive=lambda: terminal, sleep=lambda s: None, polls=2
+    )
+
+
+def _prepare(fake: Fake) -> int:
+    return script.main(["prepare", RC], _ctx(fake))
+
+
+def _publish(fake: Fake, answer: str | None = RC, **kw) -> int:
+    return script.main(["publish", RC], _ctx(fake, answer, **kw))
+
+
+def _push_main(fake: Fake, root: Path, message: str) -> None:
+    """A commit lands on main on GitHub, after the candidate's base."""
+    other = root.parent / "other"
+    if not other.exists():
+        subprocess.run(["git", "clone", "-q", str(fake.remote), str(other)], check=True)
+    _git(other, "pull", "-q", "--ff-only")
+    _git(other, "commit", "-q", "--allow-empty", "-m", message)
+    _git(other, "push", "-q", "origin", "main")
+
+
+# --- prepare -------------------------------------------------------------------
+
+
+def test_prepare_makes_the_commit_the_manual_steps_make(world, tmp_path: Path):
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    assert _prepare(fake) == 0
+
+    commit = _git(root, "rev-parse", "HEAD")
+    assert _git(root, "rev-parse", "HEAD^") == base
+    assert _git(root, "log", "-1", "--format=%s") == f"chore: {RC}"
+    # Steps 1 by hand, on the same base: set_version.py, then commit.
+    manual = tmp_path / "manual"
+    _git(root, "worktree", "add", "-q", "--detach", str(manual), base)
+    assert set_version.main([RC, "--root", str(manual)]) == 0
+    _git(manual, "add", "-A")
+    assert _git(manual, "write-tree") == _git(root, "rev-parse", "HEAD^{tree}")
+
+    # On no local branch; main stays the base. The tests ran, with the
+    # version set.
+    assert subprocess.run(
+        ["git", "symbolic-ref", "-q", "HEAD"], cwd=root, check=False
+    ).returncode
+    assert _git(root, "rev-parse", "main") == base
+    assert ["uv", "run", "--locked", "pytest"] in fake.log
+    # Pushed to rc/ and dry run there.
+    assert fake.remote_has(f"refs/heads/rc/{RC}") == commit
+    assert fake.writes() == [
+        ["git", "push", "--quiet", URL, f"{commit}:refs/heads/rc/{RC}"],
+        ["gh", "workflow", "run", "release.yml", "--ref", f"rc/{RC}", "-R", REPO],
+    ]
+    state = json.loads((root / ".release" / RC / "state.json").read_text())
+    assert state == {"version": RC, "base": base, "commit": commit}
+    notes = (root / ".release" / RC / "notes.md").read_text()
+    assert "MCP_PROTOCOL_NEGOTIATION=auto" in notes
+    assert "## What changed since v1.1.0" in notes
+    assert "- feat: a new tool (" in notes
+    assert f"uvx --python 3.14 op-mcp=={RC}" in notes
+
+
+def test_prepare_keeps_notes_already_written(world):
+    root, fake = world
+    notes = root / ".release" / RC / "notes.md"
+    notes.parent.mkdir(parents=True)
+    notes.write_text("Mine.\n")
+    assert _prepare(fake) == 0
+    assert notes.read_text() == "Mine.\n"
+
+
+@pytest.mark.parametrize("change", ["modified", "untracked"])
+def test_prepare_refuses_a_dirty_tree(world, change: str, capsys):
+    root, fake = world
+    if change == "modified":
+        (root / "feature.txt").write_text("changed\n")
+    else:
+        (root / "stray.txt").write_text("stray\n")
+    assert _prepare(fake) == 1
+    assert "working tree has changes" in capsys.readouterr().err
+    assert fake.writes() == []
+
+
+def test_prepare_refuses_a_base_that_is_not_on_main(world, capsys):
+    root, fake = world
+    _git(root, "commit", "-q", "--allow-empty", "-m", "feat: only here")
+    assert _prepare(fake) == 1
+    assert "is not a commit of main" in capsys.readouterr().err
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize(
+    ("existing", "message"),
+    [
+        ("tag", f"The tag {TAG} exists already"),
+        ("release", f"A GitHub release for {TAG} exists already"),
+        ("final tag", "v2.0.0 exists"),
+        ("final release", "v2.0.0 exists"),
+    ],
+)
+def test_prepare_refuses_a_spent_number_or_a_final(world, existing, message, capsys):
+    root, fake = world
+    match existing:
+        case "tag":
+            fake.tags.add(TAG)
+        case "release":
+            fake.releases[TAG] = True
+        case "final tag":
+            fake.tags.add("v2.0.0")
+        case "final release":
+            fake.releases["v2.0.0"] = False
+    assert _prepare(fake) == 1
+    assert message in capsys.readouterr().err
+    assert fake.writes() == []
+    assert _git(root, "status", "--porcelain") == ""
+
+
+def test_prepare_refuses_when_the_tests_fail(world, capsys):
+    """And undoes the version: a 2.0.0 candidate fails them while a tool is
+    pending (#277)."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    fake.tests_status = 1
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert "unit tests failed" in err
+    assert "#277" in err
+    assert _git(root, "rev-parse", "HEAD") == base
+    assert _git(root, "status", "--porcelain") == ""
+    assert fake.writes() == []
+    assert not (root / ".release" / RC / "state.json").exists()
+
+
+def test_prepare_refuses_a_version_that_is_not_a_candidate(world, capsys):
+    _, fake = world
+    assert script.main(["prepare", "2.0.0"], _ctx(fake)) == 1
+    assert "not a release candidate" in capsys.readouterr().err
+    assert fake.log == [["git", "rev-parse", "--show-toplevel"]]
+
+
+def test_a_failed_dispatch_says_how_to_start_it_again(world, capsys):
+    _, fake = world
+    fake.fail.add("workflow run")
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert f"gh workflow run release.yml --ref rc/{RC} -R {REPO}" in err
+
+
+# --- publish -------------------------------------------------------------------
+
+
+def _publish_steps(commit: str, notes: Path) -> list[list[str]]:
+    return [
+        ["git", "tag", TAG, commit],
+        ["git", "push", URL, f"refs/tags/{TAG}"],
+        [
+            "gh",
+            "release",
+            "create",
+            TAG,
+            "--verify-tag",
+            "--draft",
+            "--prerelease",
+            "--title",
+            TAG,
+            "--notes-file",
+            str(notes),
+            "-R",
+            REPO,
+        ],
+        ["gh", "workflow", "run", "release.yml", "--ref", TAG, "-R", REPO],
+    ]
+
+
+@pytest.fixture
+def prepared(world):
+    root, fake = world
+    assert _prepare(fake) == 0
+    fake.log.clear()
+    return root, fake
+
+
+def test_publish_tags_releases_and_runs_in_the_safe_order(prepared, capsys):
+    root, fake = prepared
+    commit = _git(root, "rev-parse", "HEAD")
+    notes = Path(_git(root, "rev-parse", "--show-toplevel")) / ".release" / RC
+    assert _publish(fake) == 0
+    assert fake.writes() == _publish_steps(commit, notes / "notes.md")
+    assert fake.remote_has(f"refs/tags/{TAG}") == commit
+    assert fake.releases == {TAG: True}
+    out = capsys.readouterr().out
+    assert "can't be undone" in out
+    assert f"git push {URL} --delete rc/{RC}" in out
+    assert f"https://github.com/{REPO}/actions/runs/2" in out
+    # Nothing is written before every check has run twice.
+    first_write = fake.log.index(["git", "tag", TAG, commit])
+    dry_run_lookups = [
+        c for c in fake.log[:first_write] if c[:3] == ["gh", "run", "list"]
+    ]
+    assert len(dry_run_lookups) == 2
+
+
+@pytest.mark.parametrize("answer", ["", "yes", "y", "2.0.0rc2", "v2.0.0rc1", None])
+def test_publish_stops_unless_the_version_is_typed(prepared, answer, capsys):
+    root, fake = prepared
+    assert _publish(fake, answer) == 1
+    assert "nothing was changed" in capsys.readouterr().out
+    assert fake.writes() == []
+    assert not fake.remote_has(f"refs/tags/{TAG}")
+    assert _git(root, "tag", "--list", TAG) == ""
+
+
+def test_publish_needs_a_terminal(prepared, capsys):
+    _, fake = prepared
+    assert _publish(fake, terminal=False) == 1
+    assert "at a terminal" in capsys.readouterr().err
+    assert fake.writes() == []
+
+
+def _refused(fake: Fake, capsys, message: str) -> None:
+    assert _publish(fake) == 1
+    assert message in capsys.readouterr().err
+    assert fake.writes() == []
+
+
+def test_publish_refuses_a_dirty_tree(prepared, capsys):
+    root, fake = prepared
+    (root / "feature.txt").write_text("changed\n")
+    _refused(fake, capsys, "working tree has changes")
+
+
+def test_publish_refuses_another_head(prepared, capsys):
+    root, fake = prepared
+    _git(root, "switch", "-q", "--detach", "HEAD^")
+    _refused(fake, capsys, "not the prepared version commit")
+
+
+def test_publish_refuses_a_commit_that_is_more_than_its_version(prepared, capsys):
+    root, fake = prepared
+    (root / "feature.txt").write_text("changed\n")
+    _git(root, "commit", "-q", "--amend", "-a", "--no-edit")
+    state = root / ".release" / RC / "state.json"
+    data = json.loads(state.read_text())
+    data["commit"] = _git(root, "rev-parse", "HEAD")
+    state.write_text(json.dumps(data))
+    _refused(fake, capsys, "not its parent plus scripts/set_version.py")
+
+
+def test_publish_refuses_without_prepare(world, capsys):
+    _, fake = world
+    _refused(fake, capsys, "prepare 2.0.0rc1 in this checkout first")
+
+
+@pytest.mark.parametrize(
+    ("run", "message"),
+    [
+        (None, "No dry run of"),
+        (("in_progress", ""), "hasn't finished yet"),
+        (("completed", "failure"), "ended 'failure'"),
+        (("completed", "cancelled"), "ended 'cancelled'"),
+    ],
+)
+def test_publish_refuses_a_dry_run_that_did_not_pass(prepared, run, message, capsys):
+    _, fake = prepared
+    if run is None:
+        fake.runs.clear()
+    else:
+        fake.runs[-1]["status"], fake.runs[-1]["conclusion"] = run
+    _refused(fake, capsys, message)
+
+
+def test_publish_reads_the_latest_dry_run(prepared, capsys):
+    _, fake = prepared
+    later = dict(fake.runs[-1], databaseId=9, conclusion="failure")
+    fake.runs.append(later)
+    _refused(fake, capsys, "ended 'failure'")
+
+
+@pytest.mark.parametrize(
+    ("existing", "message"),
+    [
+        ("tag", f"The tag {TAG} exists already"),
+        ("release", f"A GitHub release for {TAG} exists already"),
+        ("final tag", "v2.0.0 exists"),
+        ("final release", "v2.0.0 exists"),
+    ],
+)
+def test_publish_refuses_an_existing_tag_or_release(
+    prepared, existing, message, capsys
+):
+    _, fake = prepared
+    match existing:
+        case "tag":
+            fake.tags.add(TAG)
+        case "release":
+            fake.releases[TAG] = True
+        case "final tag":
+            fake.tags.add("v2.0.0")
+        case "final release":
+            fake.releases["v2.0.0"] = True
+    _refused(fake, capsys, message)
+
+
+def test_publish_refuses_a_releasable_change_on_main(prepared, capsys):
+    root, fake = prepared
+    _push_main(fake, root, "fix: a later fix")
+    _refused(fake, capsys, "main has releasable changes since the base")
+
+
+def test_publish_allows_changes_that_make_no_release(prepared):
+    root, fake = prepared
+    _push_main(fake, root, "docs: a later note")
+    _push_main(fake, root, "test: a later test")
+    assert _publish(fake) == 0
+
+
+def test_publish_checks_again_after_the_answer(prepared, capsys):
+    """A change that lands while the maintainer reads stops the publish."""
+    root, fake = prepared
+
+    def ask(prompt: str) -> str:
+        _push_main(fake, root, "feat: landed meanwhile")
+        return RC
+
+    ctx = _ctx(fake)
+    ctx.ask = ask
+    assert script.main(["publish", RC], ctx) == 1
+    assert "main has releasable changes" in capsys.readouterr().err
+    assert fake.writes() == []
+
+
+def test_a_failed_tag_push_leaves_nothing_behind(prepared, capsys):
+    root, fake = prepared
+    fake.fail.add("tag push")
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "Pushing the tag failed" in err
+    assert _git(root, "tag", "--list", TAG) == ""
+    assert not [c for c in fake.log if c[:2] in (["gh", "release"], ["gh", "workflow"])]
+
+
+def test_a_failure_after_the_tag_push_names_what_remains(prepared, capsys):
+    root, fake = prepared
+    fake.fail.add("release create")
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "after the tag was pushed" in err
+    assert "gh release create v2.0.0rc1 --verify-tag" in err
+    assert f"gh workflow run release.yml --ref {TAG} -R {REPO}" in err
+    assert not [c for c in fake.log if c[:3] == ["gh", "workflow", "run"]]
+
+
+def test_publish_takes_a_tag_left_in_this_clone_on_the_commit(prepared):
+    """After a failed push, a tag on the commit itself is reused."""
+    root, fake = prepared
+    _git(root, "tag", TAG)
+    assert _publish(fake) == 0
+    assert ["git", "tag", TAG, _git(root, "rev-parse", "HEAD")] not in fake.log
+
+
+def test_publish_refuses_a_local_tag_elsewhere(prepared, capsys):
+    root, fake = prepared
+    _git(root, "tag", TAG, "HEAD^")
+    _refused(fake, capsys, f"git tag -d {TAG}")
+
+
+# --- every push names the repository -------------------------------------------
+
+
+def test_every_push_and_fetch_names_the_repository_url(prepared):
+    root, fake = prepared
+    _push_main(fake, root, "docs: a note")
+    fake.log.clear()
+    assert _publish(fake) == 0
+    remote = [c for c in fake.log if c[:2] in (["git", "push"], ["git", "fetch"])]
+    assert remote
+    for command in remote:
+        assert URL in command, command
+        assert not {"origin", "fork", "upstream"} & set(command), command
+
+
+def test_prepare_pushes_name_the_repository_url(world):
+    _, fake = world
+    assert _prepare(fake) == 0
+    remote = [c for c in fake.log if c[:2] in (["git", "push"], ["git", "fetch"])]
+    assert len(remote) == 2
+    assert all(URL in command for command in remote)
+
+
+# --- the repository's own setup --------------------------------------------------
+
+
+def test_the_state_is_git_ignored():
+    done = subprocess.run(
+        ["git", "check-ignore", "-q", f".release/{RC}/notes.md"],
+        cwd=ROOT,
+        check=False,
+    )
+    assert done.returncode == 0
+
+
+def test_the_script_names_the_repository_by_its_url():
+    text = (ROOT / "scripts" / "release_candidate.py").read_text()
+    assert script.REPO_URL == URL
+    assert not re.search(r'"(?:origin|fork|upstream)"', text)

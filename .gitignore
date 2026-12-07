@@ -224,3 +224,7 @@ evals/results/
 
 # MCP Bundles (scripts/build_bundle.py builds into build/bundle)
 *.mcpb
+
+# Release candidates (scripts/release_candidate.py): each candidate's notes
+# draft and prepared state. Local only, never committed.
+.release/

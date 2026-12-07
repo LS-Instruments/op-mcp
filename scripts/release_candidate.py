@@ -1,0 +1,674 @@
+"""Cut a release candidate: prepare it, then publish it (#457).
+
+    uv run --no-project scripts/release_candidate.py prepare X.Y.ZrcN
+    uv run --no-project scripts/release_candidate.py publish X.Y.ZrcN
+
+Carries out CONTRIBUTING.md, "Release candidates", steps 1 to 3, from the
+checkout in the current directory; those manual steps stay the fallback.
+
+`prepare` (an agent or a maintainer may run it), from the `main` commit to
+test, checked out with a clean working tree:
+
+- checks that HEAD is a commit of `main` (fetched from the repository's URL,
+  never a remote name) and that neither the candidate nor its final exists;
+- runs scripts/set_version.py X.Y.ZrcN (HEAD's own) and the unit tests
+  (`uv run --locked pytest`), then makes the version commit on a detached
+  HEAD, so that no branch holds it, and checks it the way the Release
+  workflow will (scripts/release_checks.py: HEAD's parent plus its version);
+- pushes it to the branch `rc/X.Y.ZrcN` and starts the dry run there;
+- writes a draft of the candidate's notes (from release_candidate_notes.md,
+  beside it) and its state to the git-ignored `.release/X.Y.ZrcN/` (an
+  existing notes.md is kept).
+
+`publish` (only a maintainer runs it, at a terminal) checks, before anything
+that can't be undone, that:
+
+- the working tree is clean and HEAD is exactly the prepared version commit,
+  still its parent plus its version;
+- the dry run on that commit passed (its latest run);
+- neither the tag nor a GitHub release `vX.Y.ZrcN` exists, nor the final
+  `vX.Y.Z` (tag or release);
+- `main` has no releasable change since the base (scripts/release_checks.py's
+  rule: what would make the release pull request's check fail);
+- the notes exist.
+
+It shows what it is about to do and asks for the version to be typed. Then it
+checks everything again, and only then tags the commit, pushes the tag to
+the repository's URL, creates the draft prerelease (`--verify-tag`) with the
+notes, and starts the Release workflow on the tag. A failure before the tag
+push changes nothing public (a tag it made locally is deleted again); after
+it, the script names the steps that remain.
+
+Standard library only, besides git, gh and uv. It reuses
+scripts/set_version.py and scripts/release_checks.py, beside it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import string
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import ModuleType
+
+HERE = Path(__file__).resolve().parent
+
+REPO = "LS-Instruments/op-mcp"
+# Every push and fetch names the repository's URL, never a remote name: some
+# clones still have the unmaintained upstream as `origin` (CLAUDE.md).
+REPO_URL = f"https://github.com/{REPO}.git"
+WORKFLOW = "release.yml"
+STATE_DIR = ".release"
+# The draft of a candidate's notes, beside this script ($-placeholders).
+NOTES_TEMPLATE = "release_candidate_notes.md"
+# The per-candidate files, outside every check of a clean tree even where
+# the checkout's .gitignore predates them.
+NOT_TREE = f":(exclude){STATE_DIR}"
+
+
+def _load(name: str) -> ModuleType:
+    """A script beside this one: the same commit's."""
+    path = HERE / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"_release_candidate_{name}", path)
+    if spec is None or spec.loader is None or not path.is_file():
+        raise SystemExit(f"release_candidate: {path} is missing.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+checks = _load("release_checks")
+
+
+class Refused(Exception):
+    """A check failed, or the maintainer stopped; the message says why and
+    what to do."""
+
+
+# (command, live) -> (exit status, stdout, stderr). live: the command writes
+# to this terminal (the tests' progress) and nothing is captured.
+Runner = Callable[[list[str], bool], tuple[int, str, str]]
+
+
+def _run(args: list[str], live: bool) -> tuple[int, str, str]:
+    if live:
+        return subprocess.run(args, check=False).returncode, "", ""
+    done = subprocess.run(args, capture_output=True, text=True, check=False)
+    return done.returncode, done.stdout, done.stderr
+
+
+@dataclass
+class Context:
+    """What the script runs and asks through; the tests replace it."""
+
+    run: Runner = _run
+    ask: Callable[[str], str] = input
+    interactive: Callable[[], bool] = field(default=lambda: sys.stdin.isatty())
+    sleep: Callable[[float], None] = time.sleep
+    # How often to look for a run just started, and how long to wait between.
+    polls: int = 10
+    poll_seconds: float = 3.0
+
+    def git(self, *args: str) -> str:
+        status, out, err = self.run(["git", *args], False)
+        if status:
+            raise Refused(f"git {' '.join(args)} failed: {err.strip() or out.strip()}")
+        return out.strip()
+
+    def gh(self, args: list[str]) -> tuple[int, str, str]:
+        """release_checks' Gh: gh, its arguments, its answer."""
+        return self.run(["gh", *args], False)
+
+
+@dataclass(frozen=True)
+class Candidate:
+    version: str
+    final: str
+    tag: str
+    branch: str
+    folder: Path
+
+    @property
+    def notes(self) -> Path:
+        return self.folder / "notes.md"
+
+    @property
+    def state(self) -> Path:
+        return self.folder / "state.json"
+
+
+def candidate(version: str, top: Path) -> Candidate:
+    if not checks.CANDIDATE.match(version):
+        raise Refused(
+            f"{version!r} is not a release candidate X.Y.ZrcN "
+            "(PEP 440, rc only, N from 1)."
+        )
+    return Candidate(
+        version=version,
+        final=checks.final_of(version),
+        tag=f"v{version}",
+        branch=f"rc/{version}",
+        folder=top / STATE_DIR / version,
+    )
+
+
+# --- checks shared by prepare and publish --------------------------------------
+
+
+def _changes(ctx: Context) -> list[str]:
+    """The changed paths of the working tree, untracked files included."""
+    args = ["status", "--porcelain", "-z", "--untracked-files=normal", "--", NOT_TREE]
+    status, out, err = ctx.run(["git", *args], False)
+    if status:
+        raise Refused(f"git status failed: {err.strip()}")
+    # "XY path" each; -z: no quoting, and a rename's source follows it.
+    entries = out.split("\0")
+    paths, skip = [], False
+    for entry in entries:
+        if skip or not entry:
+            skip = False
+            continue
+        paths.append(entry[3:])
+        skip = entry[0] in "RC"
+    return paths
+
+
+def _require_clean(ctx: Context) -> None:
+    if changes := _changes(ctx):
+        raise Refused(
+            "The working tree has changes; commit, move or remove them first: "
+            + ", ".join(changes)
+        )
+
+
+def fetch_main(ctx: Context) -> str:
+    """`main` as it is on GitHub now, fetched from the repository's URL."""
+    ctx.git("fetch", "--quiet", "--no-tags", REPO_URL, "refs/heads/main")
+    return ctx.git("rev-parse", "FETCH_HEAD^{commit}")
+
+
+def _release_exists(ctx: Context, tag: str) -> bool:
+    """A GitHub release for the tag, drafts included (listed only to those who
+    may push, like the Release workflow's own lookup)."""
+    status, out, err = ctx.gh(
+        [
+            "api",
+            f"repos/{REPO}/releases",
+            "--paginate",
+            "--jq",
+            f'.[] | select(.tag_name == "{tag}") | .tag_name',
+        ]
+    )
+    if status:
+        raise Refused(f"Could not list the GitHub releases: {err.strip()}")
+    return bool(out.strip())
+
+
+def _require_unreleased(ctx: Context, rc: Candidate) -> None:
+    """Neither the candidate nor its final, as a tag or a release."""
+    if checks.tag_exists(REPO, rc.tag, ctx.gh):
+        raise Refused(
+            f"The tag {rc.tag} exists already, and a tag can never be moved or "
+            "reused: make the next candidate number."
+        )
+    if _release_exists(ctx, rc.tag):
+        raise Refused(
+            f"A GitHub release for {rc.tag} exists already. If it is a draft "
+            "nothing published, delete it; otherwise make the next candidate "
+            "number."
+        )
+    final = f"v{rc.final}"
+    if checks.tag_exists(REPO, final, ctx.gh) or _release_exists(ctx, final):
+        raise Refused(
+            f"{final} exists: a release candidate comes before its final release, "
+            "never after (release-please would read it as the newest release)."
+        )
+
+
+def _require_nothing_releasable(ctx: Context, base: str, main: str) -> None:
+    """scripts/release_checks.py's rule: the release pull request's check
+    fails while main has a releasable change since its last candidate's base."""
+    if changed := checks.releasable_since(base, [main]):
+        listed = "\n".join(f"{sha[:12]} {subject}" for sha, subject in changed)
+        raise Refused(
+            f"main has releasable changes since the base {base[:12]}: the "
+            "release pull request's check would refuse this candidate. Prepare "
+            f"a new candidate from main instead:\n{listed}"
+        )
+
+
+def _require_version_commit(ctx: Context, rc: Candidate, base: str) -> None:
+    """HEAD is base plus scripts/set_version.py X.Y.ZrcN and nothing else: the
+    Release workflow's own check (scripts/release_checks.py)."""
+    expected = checks._with_version(base, rc.version)
+    actual = ctx.git("rev-parse", "HEAD^{tree}")
+    if expected != actual:
+        changed = ctx.git("diff", "--stat", expected, actual)
+        raise Refused(
+            f"HEAD is not its parent plus scripts/set_version.py {rc.version}:\n"
+            + changed
+        )
+
+
+def _runs(ctx: Context, ref: str) -> list[dict]:
+    """The Release workflow's manual runs on a branch or tag, newest first."""
+    status, out, err = ctx.gh(
+        [
+            "run",
+            "list",
+            "-R",
+            REPO,
+            "--workflow",
+            WORKFLOW,
+            "--branch",
+            ref,
+            "--event",
+            "workflow_dispatch",
+            "--json",
+            "databaseId,headSha,status,conclusion,url",
+            "--limit",
+            "50",
+        ]
+    )
+    if status:
+        raise Refused(f"Could not list the runs on {ref}: {err.strip()}")
+    try:
+        runs = json.loads(out or "[]")
+    except json.JSONDecodeError:
+        raise Refused(
+            f"gh run list answered something else than JSON: {out!r}"
+        ) from None
+    return sorted(runs, key=lambda run: run.get("databaseId", 0), reverse=True)
+
+
+def _new_run(ctx: Context, ref: str, commit: str, known: set[int]) -> str | None:
+    """The URL of the run just started on ref for commit, once GitHub lists it."""
+    for attempt in range(ctx.polls):
+        if attempt:
+            ctx.sleep(ctx.poll_seconds)
+        try:
+            runs = _runs(ctx, ref)
+        except Refused:
+            continue
+        for run in runs:
+            if run.get("headSha") == commit and run.get("databaseId") not in known:
+                return str(run.get("url"))
+    return None
+
+
+def _require_dry_run_passed(ctx: Context, rc: Candidate, commit: str) -> str:
+    runs = [run for run in _runs(ctx, rc.branch) if run.get("headSha") == commit]
+    if not runs:
+        raise Refused(
+            f"No dry run of {commit[:12]} on {rc.branch}. Start one, and publish "
+            f"once it has passed:\n  gh workflow run {WORKFLOW} --ref {rc.branch} "
+            f"-R {REPO}"
+        )
+    latest = runs[0]
+    url = latest.get("url")
+    if latest.get("status") != "completed":
+        raise Refused(f"The dry run {url} hasn't finished yet: wait for it to pass.")
+    if latest.get("conclusion") != "success":
+        raise Refused(
+            f"The dry run {url} ended {latest.get('conclusion')!r}, not 'success'. "
+            "Re-run it if the cause was outside the commit; otherwise fix the "
+            "cause on main and prepare the next candidate number."
+        )
+    return str(url)
+
+
+# --- prepare -----------------------------------------------------------------
+
+
+def _notes(ctx: Context, rc: Candidate, base: str, top: Path) -> str:
+    """A draft of the candidate's notes, from NOTES_TEMPLATE: what changed
+    since the last release, what to test, and Claude Code's
+    MCP_PROTOCOL_NEGOTIATION=auto."""
+    manifest = json.loads((top / ".release-please-manifest.json").read_text())
+    last = f"v{manifest['.']}"
+    python = (top / ".python-version").read_text().strip()
+    status, _, _ = ctx.run(["git", "rev-parse", "--verify", "--quiet", last], False)
+    if status:
+        changes = [
+            f"- ({last} is not in this clone: `git fetch --tags {REPO_URL}`, "
+            "then list the changes here.)"
+        ]
+    else:
+        changes = [
+            f"- {subject} ({sha[:12]})"
+            for sha, subject in checks.releasable_since(last, [base])
+        ] or ["- (no releasable change: say why this candidate is made.)"]
+    template = string.Template((HERE / NOTES_TEMPLATE).read_text())
+    return template.substitute(
+        version=rc.version,
+        final=rc.final,
+        tag=rc.tag,
+        last=last,
+        python=python,
+        changes="\n".join(changes),
+    )
+
+
+def prepare(version: str, ctx: Context, top: Path) -> int:
+    rc = candidate(version, top)
+    _require_clean(ctx)
+    base = ctx.git("rev-parse", "HEAD^{commit}")
+    print(f"Fetching main from {REPO_URL} ...")
+    main = fetch_main(ctx)
+    if not checks._is_ancestor(base, main):
+        raise Refused(
+            f"HEAD {base[:12]} is not a commit of main on GitHub: check out the "
+            "main commit to test (git switch --detach <commit>) and run prepare "
+            "from there."
+        )
+    _require_unreleased(ctx, rc)
+    if base != main:
+        print(f"Note: HEAD {base[:12]} is not main's tip, {main[:12]}.")
+
+    status, out, err = ctx.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            str(top / "scripts" / "set_version.py"),
+            rc.version,
+            "--root",
+            str(top),
+        ],
+        False,
+    )
+    if status:
+        raise Refused(err.strip() or out.strip())
+    print(out.strip())
+    versioned = _changes(ctx)
+
+    def undo() -> None:
+        ctx.run(["git", "restore", "--", *versioned], False)
+
+    print("Running the unit tests (uv run --locked pytest) ...")
+    status, _, _ = ctx.run(["uv", "run", "--locked", "pytest"], True)
+    if status:
+        undo()
+        raise Refused(
+            f"The unit tests failed with version {rc.version} set; the version "
+            "is undone and nothing was committed. (A 2.0.0 candidate fails them "
+            "while a tool is still pending: #277, "
+            "test_no_tool_is_pending_from_2_0_0.)"
+        )
+    if (after := _changes(ctx)) != versioned:
+        raise Refused(
+            "The tests changed the working tree besides the version; nothing was "
+            f"committed. Changed: {', '.join(after)}"
+        )
+
+    # Detached: the version commit is reachable only from its rc/ branch and
+    # its tag, never from a local branch such as main.
+    ctx.git("switch", "--quiet", "--detach")
+    ctx.git("commit", "--quiet", "-m", f"chore: {rc.version}", "--", *versioned)
+    commit = ctx.git("rev-parse", "HEAD")
+    _require_version_commit(ctx, rc, base)
+
+    rc.folder.mkdir(parents=True, exist_ok=True)
+    rc.state.write_text(
+        json.dumps({"version": rc.version, "base": base, "commit": commit}, indent=2)
+        + "\n"
+    )
+    if rc.notes.exists():
+        print(f"Kept the notes in {rc.notes}.")
+    else:
+        rc.notes.write_text(_notes(ctx, rc, base, top))
+        print(f"Wrote a draft of the notes to {rc.notes}: edit it before publishing.")
+
+    print(f"Pushing {commit[:12]} to {rc.branch} ...")
+    status, out, err = ctx.run(
+        ["git", "push", "--quiet", REPO_URL, f"{commit}:refs/heads/{rc.branch}"],
+        False,
+    )
+    if status:
+        raise Refused(
+            f"Pushing {rc.branch} failed: {err.strip() or out.strip()}\n"
+            f"If an older {rc.branch} is in the way, delete it "
+            f"(git push {REPO_URL} --delete {rc.branch}) and push again: "
+            f"git push {REPO_URL} {commit}:refs/heads/{rc.branch}"
+        )
+    known = {run.get("databaseId") for run in _safe_runs(ctx, rc.branch)}
+    dispatch = ["gh", "workflow", "run", WORKFLOW, "--ref", rc.branch, "-R", REPO]
+    status, out, err = ctx.run(dispatch, False)
+    if status:
+        raise Refused(
+            f"Starting the dry run failed: {err.strip() or out.strip()}\n"
+            f"Start it again: {' '.join(dispatch)}"
+        )
+    url = _new_run(ctx, rc.branch, commit, known)
+    print(
+        "\n".join(
+            [
+                "",
+                f"Prepared {rc.version}: {commit} on {rc.branch}.",
+                f"The dry run: {url}"
+                if url
+                else "The dry run started; find it with: gh run list "
+                f"--workflow {WORKFLOW} --branch {rc.branch} -R {REPO}",
+                f"Edit the notes in {rc.notes}. Once the dry run has passed, a "
+                "maintainer publishes from this checkout, at this commit:",
+                f"  uv run --no-project scripts/release_candidate.py publish "
+                f"{rc.version}",
+            ]
+        )
+    )
+    return 0
+
+
+# --- publish -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Plan:
+    commit: str
+    base: str
+    dry_run: str
+    tag_made: bool  # the tag exists in this clone already, on the commit
+
+
+def check_publish(ctx: Context, rc: Candidate) -> Plan:
+    """Every precondition of publishing; raises Refused for the first that
+    fails. Changes nothing."""
+    _require_clean(ctx)
+    try:
+        state = json.loads(rc.state.read_text())
+    except FileNotFoundError:
+        raise Refused(
+            f"{rc.state} is missing: prepare {rc.version} in this checkout first."
+        ) from None
+    except json.JSONDecodeError as error:
+        raise Refused(f"{rc.state} is not JSON: {error}") from None
+    commit, base = state.get("commit"), state.get("base")
+    if state.get("version") != rc.version or not commit or not base:
+        raise Refused(f"{rc.state} is not the state of {rc.version}.")
+    head = ctx.git("rev-parse", "HEAD")
+    if head != commit:
+        raise Refused(
+            f"HEAD is {head[:12]}, not the prepared version commit {commit[:12]}: "
+            f"git switch --detach {commit}"
+        )
+    if checks._single_parent("HEAD") != base:
+        raise Refused(f"The prepared commit's parent is not its base {base[:12]}.")
+    _require_version_commit(ctx, rc, base)
+    if not rc.notes.is_file() or not rc.notes.read_text().strip():
+        raise Refused(f"The notes, {rc.notes}, are missing or empty.")
+    status, out, _ = ctx.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"refs/tags/{rc.tag}^{{commit}}"],
+        False,
+    )
+    tag_made = status == 0
+    if tag_made and out.strip() != commit:
+        raise Refused(
+            f"This clone has a tag {rc.tag} on {out.strip()[:12]}, not on "
+            f"{commit[:12]}: delete it (git tag -d {rc.tag})."
+        )
+
+    main = fetch_main(ctx)
+    if not checks._is_ancestor(base, main):
+        raise Refused(f"The base {base[:12]} is no longer a commit of main.")
+    _require_nothing_releasable(ctx, base, main)
+    _require_unreleased(ctx, rc)
+    dry_run = _require_dry_run_passed(ctx, rc, commit)
+    return Plan(commit=commit, base=base, dry_run=dry_run, tag_made=tag_made)
+
+
+def _steps(rc: Candidate, plan: Plan) -> list[list[str]]:
+    """What publishing runs, in this order: nothing is public before the tag
+    push, and the workflow publishes only a draft release."""
+    return [
+        ["git", "tag", rc.tag, plan.commit],
+        ["git", "push", REPO_URL, f"refs/tags/{rc.tag}"],
+        [
+            "gh",
+            "release",
+            "create",
+            rc.tag,
+            "--verify-tag",
+            "--draft",
+            "--prerelease",
+            "--title",
+            rc.tag,
+            "--notes-file",
+            str(rc.notes),
+            "-R",
+            REPO,
+        ],
+        ["gh", "workflow", "run", WORKFLOW, "--ref", rc.tag, "-R", REPO],
+    ]
+
+
+def _shown(command: list[str]) -> str:
+    return " ".join(f"'{word}'" if " " in word else word for word in command)
+
+
+def publish(version: str, ctx: Context, top: Path) -> int:
+    rc = candidate(version, top)
+    if not ctx.interactive():
+        raise Refused(
+            "publish asks a maintainer to type the version: run it at a terminal."
+        )
+    plan = check_publish(ctx, rc)
+    tag, push, release, workflow = _steps(rc, plan)
+    print(
+        "\n".join(
+            [
+                f"Publishing {rc.version} of {REPO} can't be undone: the tag can "
+                "never be moved or deleted, and PyPI never takes the version again.",
+                "",
+                f"Commit:  {plan.commit} (main {plan.base[:12]} plus its version)",
+                f"Dry run: {plan.dry_run} (passed)",
+                "",
+                "It will run:",
+                *(
+                    f"  {_shown(step)}"
+                    for step in ([] if plan.tag_made else [tag])
+                    + [push, release, workflow]
+                ),
+                "",
+                f"With these notes ({rc.notes}):",
+                "",
+                *(f"  | {line}" for line in rc.notes.read_text().splitlines()),
+                "",
+            ]
+        )
+    )
+    try:
+        answer = ctx.ask(f"Type {rc.version} to publish it, anything else to stop: ")
+    except EOFError:
+        answer = ""
+    if answer.strip() != rc.version:
+        print("Stopped: nothing was changed.")
+        return 1
+
+    # Right before the irreversible steps: everything again, as it is now.
+    if check_publish(ctx, rc) != plan:
+        raise Refused("Something changed while you were asked: run publish again.")
+
+    if not plan.tag_made:
+        ctx.git(*tag[1:])
+    status, out, err = ctx.run(push, False)
+    if status:
+        if not plan.tag_made:
+            ctx.run(["git", "tag", "--delete", rc.tag], False)
+        raise Refused(
+            f"Pushing the tag failed: {err.strip() or out.strip()}\n"
+            "Nothing was published if GitHub doesn't have the tag. If it does "
+            f"(gh api repos/{REPO}/git/ref/tags/{rc.tag}), go on by hand:\n"
+            f"  {_shown(release)}\n  {_shown(workflow)}"
+        )
+    print(f"Pushed {rc.tag}.")
+    known = {run.get("databaseId") for run in _safe_runs(ctx, rc.tag)}
+    for done, step in enumerate((release, workflow)):
+        status, out, err = ctx.run(step, False)
+        if status:
+            remaining = [release, workflow][done:]
+            raise Refused(
+                f"{_shown(step[:3])} failed after the tag was pushed: "
+                f"{err.strip() or out.strip()}\nThe tag stays. Fix the cause, "
+                "then run what remains:\n"
+                + "\n".join(f"  {_shown(command)}" for command in remaining)
+            )
+    url = _new_run(ctx, rc.tag, plan.commit, known)
+    print(
+        "\n".join(
+            [
+                f"Created the draft prerelease {rc.tag} and started the Release "
+                "workflow on it.",
+                f"The run: {url}"
+                if url
+                else "Find the run with: gh run list "
+                f"--workflow {WORKFLOW} --branch {rc.tag} -R {REPO}",
+                "If it refuses the candidate, delete its draft release and make "
+                "the next number. Once it has published, test the candidate "
+                '(CONTRIBUTING.md, "Release candidates", step 4).',
+                f"Clean up the dry run's branch: git push {REPO_URL} --delete "
+                f"{rc.branch}",
+            ]
+        )
+    )
+    return 0
+
+
+def _safe_runs(ctx: Context, ref: str) -> list[dict]:
+    try:
+        return _runs(ctx, ref)
+    except Refused:
+        return []
+
+
+def main(argv: list[str] | None = None, ctx: Context | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, text in (
+        ("prepare", "make, push and dry run the version commit"),
+        ("publish", "tag, release and publish the prepared commit (maintainers)"),
+    ):
+        commands.add_parser(name, help=text).add_argument(
+            "version", help="the release candidate, X.Y.ZrcN"
+        )
+    args = parser.parse_args(argv)
+    ctx = ctx or Context()
+    try:
+        top = Path(ctx.git("rev-parse", "--show-toplevel"))
+        os.chdir(top)  # release_checks runs git in the current directory
+        action = prepare if args.command == "prepare" else publish
+        return action(args.version, ctx, top)
+    except (Refused, checks.Refused) as refused:
+        print(f"release_candidate: {refused}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

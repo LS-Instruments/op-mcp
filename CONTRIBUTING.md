@@ -1009,7 +1009,7 @@ on their own.
    `Release-As: 2.1.0` in the body of a commit on `main`; the release pull
    request then proposes that version. release-please makes final releases
    only (it would turn `Release-As: 2.1.0rc1` into a final `2.1.0`); release
-   candidates are made by hand, below.
+   candidates are made with `scripts/release_candidate.py`, below.
 
 **The skill checks** (optional; they don't gate the release). If the release
 changes the project-management skill, the server instructions or the tool
@@ -1112,15 +1112,62 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
   a run on the tag uses the tag's workflow, and an older one would move
   `release` and mark the candidate latest; `scripts/set_version.py` refuses
   such a base. A 2.0.0 candidate fails its tests while a tool is still
-  pending (#277, `test_no_tool_is_pending_from_2_0_0`).
-- **Only a maintainer publishes one, by hand.** Automation and AI agents may
-  prepare the version commit and run its checks, but never push the tag,
-  create the release or run the workflow on the tag. A `v*` tag can never be
+  pending (#277, `test_no_tool_is_pending_from_2_0_0`), so `prepare`, which
+  runs them, refuses 2.0.0rcN until #277 is done: that is intended.
+- **Only a maintainer publishes one.** Automation and AI agents may
+  prepare the version commit and run its checks (`release_candidate.py
+  prepare`: the commit, the unit tests, the push to `rc/X.Y.ZrcN` and its
+  dry run), but never push the tag, create the release or run the workflow
+  on the tag (`release_candidate.py publish`). A `v*` tag can never be
   moved or deleted, and a published release never changes, so a broken
   candidate is followed by the next number, never re-tagged.
 
-The steps, for `2.1.0rc1` (pushes name the repository's URL, so they never
-go to another remote):
+**With the script** (#457), `scripts/release_candidate.py`, for `2.1.0rc1`.
+It carries out steps 1 to 3 below, and checks what they need right before
+it acts; every push names the repository's URL.
+
+1. **Prepare** (a maintainer or an agent), from a clean checkout at the
+   `main` commit to test:
+
+   ```bash
+   git switch --detach <main commit>
+   uv run --no-project scripts/release_candidate.py prepare 2.1.0rc1
+   ```
+
+   It refuses a dirty working tree, a `HEAD` that is not a commit of `main`
+   (fetched from the repository's URL), and a candidate whose tag or GitHub
+   release, or whose final's, exists already. It runs
+   `scripts/set_version.py` and the unit tests (a failure undoes the version
+   and commits nothing), makes the version commit on a detached `HEAD`,
+   checks it as the Release workflow will, pushes it to `rc/2.1.0rc1` and
+   starts the dry run there (steps 1 and 2). It writes the notes' draft,
+   from `scripts/release_candidate_notes.md`, to
+   `.release/2.1.0rc1/notes.md` (git-ignored, with the prepared state beside
+   it; an existing notes file is kept): edit it.
+2. **Publish** (a maintainer only, at a terminal), once the dry run has
+   passed, in the same checkout, at the prepared commit:
+
+   ```bash
+   uv run --no-project scripts/release_candidate.py publish 2.1.0rc1
+   ```
+
+   It checks that the working tree is clean; that `HEAD` is the prepared
+   commit, still its parent plus its version; that the latest dry run on
+   it passed; that neither the tag nor a release `v2.1.0rc1` exists, nor
+   the final `v2.1.0`; that `main` has no releasable change since the base
+   (the rule of the release pull request's check, above); and that the
+   notes exist. It then shows the commands and the notes, asks you to type
+   the version, checks everything again, and runs step 3: the tag, its
+   push, the draft prerelease and the Release workflow on the tag. Anything
+   but the version stops it, and nothing changes. A failure before the tag
+   push changes nothing public; one after it names the commands that
+   remain: fix the cause and run them. It prints the run's URL and the
+   command that deletes `rc/2.1.0rc1`.
+3. **Test it,** then the final release: steps 4 and 5 below.
+
+**By hand**, the fallback when the script can't be used, the same steps
+for `2.1.0rc1` (pushes name the repository's URL, so they never go to
+another remote):
 
 1. **The version commit,** from the `main` commit to test:
 

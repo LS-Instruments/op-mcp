@@ -160,8 +160,8 @@ async def download_attachment(
         else "is binary"
     )
     raise InvalidArgument(
-        f"attachment #{attachment_id} '{file_name}' ({content_type}, {size} bytes) "
-        f"{what}. Re-run with save_path to download it to disk."
+        f"'{file_name}' ({content_type}, {size} bytes) {what}; pass save_path "
+        "to save it to disk"
     )
 
 

@@ -27,6 +27,7 @@ from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
 from openproject_mcp.api.transport import (
+    _CREDENTIALS_IN_REDIRECT,
     NOT_FOUND_HINT,
     Transport,
     _HTTPResponse,
@@ -1650,6 +1651,64 @@ async def test_a_redirect_to_a_host_that_cant_be_encoded(
     assert "Network error: UnicodeEncodeError" in caplog.text
     _assert_hidden(error, caplog, *LOCATION_HIDDEN, host)
     assert SEARCHED not in "".join(traceback.format_exception(error))
+
+
+# A redirect aiohttp follows to OpenProject's own origin with credentials in
+# its Location (#454): aiohttp keeps the request's Authorization header there
+# and raises a bare ValueError, which used to read "Internal error". It is a
+# redirect op-mcp won't follow: the error names the URL without its query,
+# with op-mcp's reason, and neither the Location's credentials nor its query.
+CREDENTIALS_HIDDEN = ("SECRET-PW", "redirect-user", "token=", "LOC-SECRET")
+
+
+def _redirect_with_credentials(server) -> bytes:
+    """A redirect back to ``server``, with credentials and a token."""
+    origin = server.url.replace("http://", "http://redirect-user:SECRET-PW@")
+    return _redirect(f"{origin}/api/v3/projects/8?token=LOC-SECRET".encode())
+
+
+@pytest.mark.parametrize("call", CALLS)
+async def test_a_redirect_with_credentials_to_openproject_is_not_followed(
+    raw_openproject, caplog, call
+):
+    """A get, a list or a write redirected to OpenProject's own origin with
+    credentials: "Connection failed", naming the URL without its query."""
+    run, path = CALLS[call]
+    raw_openproject.answers[path] = _redirect_with_credentials(raw_openproject)
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}{path}: the server "
+        "redirected to an address with credentials, which op-mcp won't follow"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert "Network error: redirect to an address with credentials" in caplog.text
+    _assert_hidden(error, caplog, *CREDENTIALS_HIDDEN)
+    assert SEARCHED not in "".join(traceback.format_exception(error))
+
+
+async def test_aiohttps_error_for_a_redirect_with_credentials(raw_openproject):
+    """aiohttp's own ValueError for that redirect, whose message _send
+    matches whole: an aiohttp that words it differently fails here."""
+    raw_openproject.answers["/x"] = _redirect_with_credentials(raw_openproject)
+    async with aiohttp.ClientSession() as session:
+        with pytest.raises(ValueError) as exc:
+            await session.get(
+                f"{raw_openproject.url}/x", headers={"Authorization": "Basic a2V5"}
+            )
+    assert str(exc.value) == _CREDENTIALS_IN_REDIRECT
+
+
+async def test_credentials_op_mcp_itself_sends_stay_its_own_error(raw_openproject):
+    """The same ValueError for a URL op-mcp was given with credentials (the
+    settings refuse them in OPENPROJECT_URL) is op-mcp's own, not a
+    redirect: nothing is sent."""
+    url = raw_openproject.url.replace("http://", "http://u:pw@")
+    async with OpenProjectClient(url, "key") as op:
+        with pytest.raises(ValueError) as exc:
+            await op.get_project(7)
+    assert not isinstance(exc.value, OpenProjectError)
+    assert str(exc.value) == _CREDENTIALS_IN_REDIRECT
 
 
 async def test_a_body_that_cant_be_encoded_is_not_a_network_error(raw_openproject):

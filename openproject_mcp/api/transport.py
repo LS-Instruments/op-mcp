@@ -219,6 +219,16 @@ def _without_query(url: str) -> str:
 _CUT_SHORT = "Response payload is not completed"
 
 
+# aiohttp's ValueError for a redirect it follows to OpenProject's own origin
+# with credentials in the Location: it won't send them with the request's own
+# Authorization header (#454). Matched whole: tests/test_client_http.py pins
+# it, so a change in aiohttp's wording is noticed.
+_CREDENTIALS_IN_REDIRECT = (
+    "Cannot combine AUTHORIZATION header with AUTH argument or credentials "
+    "encoded in URL"
+)
+
+
 def _refused(error: BaseException) -> bool:
     """Whether aiohttp's ``error`` quotes an answer's headers: an answer it
     can't parse (``ClientResponseError``), one cut off before the end of
@@ -537,6 +547,9 @@ class Transport:
                 disconnect and a proxy's refusal of the CONNECT included, keep
                 the whole URL and aiohttp's reason (a proxy's refusal isn't
                 chained: aiohttp's exception quotes the proxy's credentials).
+                A redirect aiohttp follows to OpenProject's own origin with
+                credentials in its Location (a ``ValueError``, #454) is named
+                the same way, with a reason op-mcp gives.
                 shown_url, when given, comes first
             **body: ``json=...`` or ``data=...`` passed to aiohttp
 
@@ -551,8 +564,9 @@ class Transport:
                 including timeouts; <url> without its userinfo, or shown_url
                 (for an answer aiohttp refuses or that is cut off in its
                 headers or its body, or a followed redirect to a host the
-                IDNA codec refuses, refused_url or <url> without its userinfo
-                or query)
+                IDNA codec refuses or to OpenProject's own origin with
+                credentials, refused_url or <url> without its userinfo or
+                query)
             UnicodeEncodeError: with ``allow_redirects=False``, a host the
                 IDNA codec refuses; the caller names that redirect itself
         """
@@ -616,6 +630,28 @@ class Transport:
             # since a traceback, or a tracing span that records the tool's
             # exception, would show it.
             raise error from None
+        except ValueError as e:
+            # A redirect aiohttp followed to OpenProject's own origin, whose
+            # Location carries credentials: aiohttp keeps the request's
+            # Authorization header there and won't send the Location's
+            # credentials with it (#454). A redirect op-mcp won't follow,
+            # named like one aiohttp refuses, with op-mcp's own reason. Any
+            # other ValueError, and this one for a URL op-mcp itself gave
+            # credentials (settings refuse them in OPENPROJECT_URL), is
+            # op-mcp's own. This clause comes after ClientError's: aiohttp's
+            # InvalidURL errors are ValueErrors too.
+            if (
+                not allow_redirects
+                or str(e) != _CREDENTIALS_IN_REDIRECT
+                or "@" in urlsplit(url).netloc
+            ):
+                raise
+            named = shown_url or refused_url or _without_query(url)
+            logger.error("Network error: redirect to an address with credentials")
+            raise TransportError(
+                f"Network error accessing {named}: the server redirected to an "
+                "address with credentials, which op-mcp won't follow"
+            ) from None
 
     @staticmethod
     def _describe_api_error(error: dict[str, Any]) -> str:

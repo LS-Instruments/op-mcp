@@ -28,7 +28,7 @@ are dismissed in Dependabot as *tolerable risk*, with this reason:
 The CLI runs only in CI, on op-mcp's own files, and nothing of it is in what
 op-mcp publishes.
 
-**Rechecked** at each six-monthly dependency review (#263; next 2027-07) and
+**Rechecked** at each six-monthly horizon check (#263; January and July) and
 on any mcpb release: is there a release that fixes them, and does CI still
 run only `validate` and `pack` on op-mcp's own files? If either answer
 changes, update the pin or reopen the alerts.

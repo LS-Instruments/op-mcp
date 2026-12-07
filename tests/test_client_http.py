@@ -2005,6 +2005,14 @@ UNDECODABLE = {
         False,
         "400, message:\n  Can not decode content-encoding: deflate",
     ),
+    "zstd": (
+        # Not a zstd frame: the decompressor (Python 3.14's compression.zstd,
+        # which aiohttp uses) refuses its magic number. A frame that starts
+        # with zstd's magic number is only buffered and raises nothing.
+        _encoded(b"zstd", b"BODY-SECRET"),
+        False,
+        "400, message:\n  Can not decode content-encoding: zstd",
+    ),
     "deflate-cut-short": (
         _encoded(b"deflate", DEFLATED[: len(DEFLATED) // 2], length=False),
         True,
@@ -2020,7 +2028,7 @@ UNDECODABLE = {
 async def test_a_body_aiohttp_cant_decode_keeps_its_reason(
     raw_openproject, caplog, request, parser, answer, call
 ):
-    """A gzip or deflate body aiohttp's decompressor refuses, or a deflate
+    """A gzip, deflate or zstd body aiohttp's decompressor refuses, or a deflate
     stream the connection closes before its end: the error keeps naming the
     whole URL and aiohttp's reason, and chains its exception, as a body cut
     short does. The body's bytes never show."""

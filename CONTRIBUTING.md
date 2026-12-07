@@ -1160,13 +1160,13 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
   candidate is followed by the next number, never re-tagged.
 
 **With the script** (#457), `scripts/release_candidate.py`, for `2.1.0rc1`.
-It carries out steps 1 to 3 below, and checks what they need right before
-it acts; every push names the repository's URL, sends only the ref it
+It carries out steps 1 to 3 of the by-hand list below, and checks what
+they need right before it acts; every push names the repository's URL, sends only the ref it
 names (`--no-follow-tags`) and is unsigned (`--no-signed`).
 
 1. **Prepare** (a maintainer or an agent), from a clean checkout at the
-   `main` commit to test, the one the maintainer will publish from: step 2
-   reads the state this step writes there.
+   `main` commit to test, the one the maintainer will publish from:
+   `publish` reads the state `prepare` writes there.
 
    ```bash
    git switch --detach <main commit>
@@ -1178,8 +1178,10 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    beyond (publish would refuse it), a candidate whose tag or GitHub release,
    or whose final's, exists already, or below a candidate tagged already, and
    an `rc/2.1.0rc1` branch left on GitHub (it holds another commit: publish
-   that one from the checkout that prepared it, or delete the branch). It
-   checks the working tree again, still clean after those lookups, then
+   that one from the checkout that prepared it, or prepare the next number;
+   it offers deleting that branch only once nothing uses it, never while a
+   dry run of it is listed). It checks again that the working tree is still
+   clean and `HEAD` still where it was after those lookups, then
    runs `scripts/set_version.py` and the unit tests, refuses if the working
    tree then changed besides that script's files as it wrote them, makes the
    version commit of those files on a detached `HEAD` and checks it as the
@@ -1187,15 +1189,16 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    the prepared state to `.release/2.1.0rc1/state.json` and the notes' draft,
    from `scripts/release_candidate_notes.md`, to `.release/2.1.0rc1/notes.md`
    (both git-ignored; an existing notes file is kept): edit it. Then it
-   pushes the commit to `rc/2.1.0rc1` and starts the dry run there (steps 1
-   and 2). A failure or an interruption (Ctrl-C) before that push undoes the
+   pushes the commit to `rc/2.1.0rc1` and starts the dry run there (by-hand
+   steps 1 and 2). A failure or an interruption (Ctrl-C) before that push undoes the
    version and says so: the checkout is back at its `main` commit, on its
    branch if it was on one, without the version or its state (a version
    commit already made is left on no branch, named). It restores only
    `scripts/set_version.py`'s files still as that script wrote them, and
    names every other change it leaves in place, such as an edit saved
    meanwhile; a versioned file edited after that script wrote it still holds
-   the version, and it says so: take the version out before committing it.
+   the version, and it says so, even when the undo itself fails: take the
+   version out before committing it.
    From the push on, the commit stays prepared, and an interruption names
    the steps that remain.
 2. **Publish** (a maintainer only, at a terminal), once the dry run has
@@ -1217,8 +1220,8 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    number: it says not to delete that branch while anything may use it
    (publish that candidate from its checkout, or prepare the next number).
    It then shows the commands and the notes, asks you to type the version,
-   checks everything again (the notes too), and runs step 3: the tag, its
-   push, the draft prerelease, with the notes as shown (copied to
+   checks everything again (the notes too), and runs by-hand step 3: the
+   tag, its push, the draft prerelease, with the notes as shown (copied to
    `.release/2.1.0rc1/notes.published.md`), and the Release workflow on the
    tag. Anything but the version stops it, and nothing changes. A failure
    before the tag push changes nothing public; one after it, or an
@@ -1230,9 +1233,10 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    or when it can't list the runs, and once a higher candidate or the final
    exists it says to leave the tag without a release: to cancel a run on the
    tag still in progress, which would publish the candidate after them, then
-   to delete its draft. It prints the run's URL and the command that
-   deletes `rc/2.1.0rc1`.
-3. **Test it,** then the final release: steps 4 and 5 below.
+   to delete its draft. It prints the run's URL and, while `rc/2.1.0rc1`
+   still holds the published commit, the command that deletes it, with a
+   lease: the push refuses once another checkout has put its commit there.
+3. **Test it,** then the final release: by-hand steps 4 and 5 below.
 
 **By hand**, the fallback when the script can't be used, the same steps
 for `2.1.0rc1` (pushes name the repository's URL, so they never go to

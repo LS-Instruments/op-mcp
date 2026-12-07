@@ -390,17 +390,37 @@ def test_prepare_takes_a_base_main_has_only_unreleasable_changes_beyond(world, c
     assert "is not main's tip" in capsys.readouterr().out
 
 
-def test_prepare_refuses_an_rc_branch_left_on_github(prepared, capsys):
+@pytest.mark.parametrize("runs", ["passed", "in_progress", "none", "unlisted"])
+def test_prepare_refuses_an_rc_branch_left_on_github(prepared, runs, capsys):
     """A second prepare makes another commit: it stops before the tests, and
-    the state still names the commit whose dry run ran."""
+    the state still names the commit whose dry run ran. Like publish, it
+    never says to delete the branch while a dry run of it is listed (its jobs
+    read the branch), and otherwise only once nothing uses it."""
     root, fake = prepared
     first = _git(root, "rev-parse", "HEAD")
     state = (root / ".release" / RC / "state.json").read_text()
+    if runs == "in_progress":
+        fake.runs[-1]["status"], fake.runs[-1]["conclusion"] = "in_progress", ""
+    elif runs == "none":
+        fake.runs.clear()
+    elif runs == "unlisted":
+        fake.fail.add("run list")
     _git(root, "switch", "-q", "--detach", "HEAD^")
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
     assert f"rc/{RC} exists on GitHub already, at {first[:12]}" in err
-    assert f"git push --no-follow-tags --no-signed {URL} --delete rc/{RC}" in err
+    assert "Publish that one from the checkout that prepared it" in err
+    assert "prepare the next candidate number, 2.0.0rc2" in err
+    delete = f"git push --no-follow-tags --no-signed {URL} --delete rc/{RC}"
+    if runs in ("passed", "in_progress"):
+        assert f"Its dry run: https://github.com/{REPO}/actions/runs/1" in err
+        assert "Don't delete its branch" in err
+        assert "--delete" not in err
+    else:
+        assert "don't delete its branch while anything may use it" in err
+        assert ("couldn't be listed" in err) == (runs == "unlisted")
+        caveat = err.index("Only if nothing uses that branch any more")
+        assert caveat < err.index(delete)
     assert (root / ".release" / RC / "state.json").read_text() == state
     assert ["uv", "run", "--locked", "pytest"] not in fake.log
     assert fake.writes() == []
@@ -604,6 +624,33 @@ def test_a_second_ctrl_c_while_undoing_says_what_is_left_to_do(world, capsys):
     assert fake.writes() == []
 
 
+@pytest.mark.parametrize("stop", ["failed", "ctrl-c"])
+def test_a_failed_undo_still_names_a_versioned_file_holding_the_version(
+    world, stop, capsys
+):
+    """The steps by hand leave an edited versioned file as it is: the message
+    says it still holds the version, with or without a refusal before it."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    readme = root / "README.md"
+    fake.meanwhile["tests"] = lambda: readme.write_text(readme.read_text() + "Mine.\n")
+    if stop == "failed":
+        fake.fail.add("restore")
+    else:
+        fake.interrupt |= {"tests", "restore"}
+    assert _prepare(fake) == (1 if stop == "failed" else 130)
+    err = capsys.readouterr().err
+    assert "Undoing the version failed" in err
+    (restore,) = [line for line in err.splitlines() if "git restore" in line]
+    assert "README.md" not in restore.split()
+    after = err.index("  git switch --quiet main")
+    assert err.index("README.md changed after scripts/set_version.py") > after
+    assert f"still hold version {RC}" in err
+    assert f"  git diff {base[:12]} -- README.md" in err
+    assert "The version is undone" not in err
+    assert fake.writes() == []
+
+
 def _version_undone(root: Path, base: str, err: str) -> None:
     """set_version.py's files are back at the base, HEAD too, on main, and
     the message doesn't call the checkout as it was."""
@@ -690,6 +737,39 @@ def test_an_edit_saved_while_prepare_checks_github_is_refused_first(
     assert _git(root, "status", "--porcelain") == "M README.md"
     assert _git(root, "rev-parse", "HEAD") == base
     assert _on_branch(root) == "main"
+    assert not (root / ".release").exists()
+    assert not [c for c in fake.log if c[0] == sys.executable]
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize("touched", ["doc.txt", "README.md"])
+def test_a_head_moved_while_prepare_checks_github_is_refused_first(
+    world, touched, capsys
+):
+    """A commit (a git pull) on the checked-out branch meanwhile: the version
+    commit would sit on a commit no check saw, and the undo would restore
+    the base's files on top of it."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+
+    def commit() -> None:
+        path = root / touched
+        path.write_text((path.read_text() if path.exists() else "") + "More.\n")
+        _git(root, "add", touched)
+        _git(root, "commit", "-q", "-m", "docs: more")
+
+    fake.meanwhile["rc lookup"] = commit
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert (
+        f"HEAD moved while prepare checked GitHub (it was {base[:12]} on main)" in err
+    )
+    assert "undone" not in err
+    moved = _git(root, "rev-parse", "main")
+    assert moved != base
+    assert _git(root, "rev-parse", "HEAD") == moved
+    assert _on_branch(root) == "main"
+    assert _git(root, "status", "--porcelain") == ""
     assert not (root / ".release").exists()
     assert not [c for c in fake.log if c[0] == sys.executable]
     assert fake.writes() == []
@@ -883,7 +963,12 @@ def test_publish_tags_releases_and_runs_in_the_safe_order(prepared, capsys):
     assert fake.releases == {TAG: True}
     out = capsys.readouterr().out
     assert "can't be undone" in out
-    assert f"git push --no-follow-tags --no-signed {URL} --delete rc/{RC}" in out
+    lease = f"--force-with-lease=refs/heads/rc/{RC}:{commit}"
+    assert (
+        f"Clean up the dry run's branch (the push refuses once it holds another "
+        f"commit than {commit[:12]}): git push --no-follow-tags --no-signed "
+        f"{lease} {URL} --delete rc/{RC}"
+    ) in out
     assert f"https://github.com/{REPO}/actions/runs/2" in out
     # Nothing is written before every check has run twice.
     first_write = fake.log.index(["git", "tag", "--no-sign", TAG, commit])
@@ -891,6 +976,58 @@ def test_publish_tags_releases_and_runs_in_the_safe_order(prepared, capsys):
         c for c in fake.log[:first_write] if c[:3] == ["gh", "run", "list"]
     ]
     assert len(dry_run_lookups) == 2
+
+
+@pytest.mark.parametrize("branch", ["theirs", "gone", "unreadable"])
+def test_publish_names_the_cleanup_only_for_its_own_branch(prepared, branch, capsys):
+    """The dry run passed, then rc/ was deleted and maybe prepared again by
+    another checkout: publish goes on (the run tested this commit), but
+    never says to delete another checkout's branch."""
+    root, fake = prepared
+    commit = _git(root, "rev-parse", "HEAD")
+    run: Callable[[list[str], bool], tuple[int, str, str]] = fake
+    if branch == "theirs":
+        theirs = _git(
+            root, "commit-tree", "-p", "HEAD^", "-m", "chore: theirs", "HEAD^{tree}"
+        )
+        _git(root, "push", "-q", "-f", str(fake.remote), f"{theirs}:refs/heads/rc/{RC}")
+        fake(["gh", "workflow", "run", "release.yml", "--ref", f"rc/{RC}"], False)
+        fake.runs[-1]["status"], fake.runs[-1]["conclusion"] = "in_progress", ""
+    elif branch == "gone":
+        _git(fake.remote, "update-ref", "-d", f"refs/heads/rc/{RC}")
+    else:
+
+        def unreachable(args: list[str], live: bool) -> tuple[int, str, str]:
+            """GitHub can't be reached any more once the tag is out."""
+            lookup = args[:2] == ["git", "ls-remote"] and any(
+                a.startswith("refs/heads/rc/") for a in args
+            )
+            if lookup and fake.remote_has(f"refs/tags/{TAG}"):
+                return 128, "", "fatal: unable to access: Could not resolve host"
+            return fake(args, live)
+
+        run = unreachable
+    ctx = script.Context(
+        run=run,
+        ask=lambda _: RC,
+        interactive=lambda: True,
+        sleep=lambda _: None,
+        polls=2,
+    )
+    assert script.main(["publish", RC], ctx) == 0
+    out = capsys.readouterr().out
+    assert fake.remote_has(f"refs/tags/{TAG}") == commit
+    if branch == "theirs":
+        assert f"rc/{RC} on GitHub holds {theirs[:12]} now" in out
+        assert "leave that branch to it" in out
+        assert "--delete" not in out
+    elif branch == "gone":
+        assert f"The dry run's branch rc/{RC} is gone already." in out
+        assert "--delete" not in out
+    else:
+        assert f"Couldn't read rc/{RC} on GitHub" in out
+        lease = f"--force-with-lease=refs/heads/rc/{RC}:{commit}"
+        assert f"{lease} {URL} --delete rc/{RC}" in out
 
 
 @pytest.mark.parametrize("answer", ["", "yes", "y", "2.0.0rc2", "v2.0.0rc1", None])

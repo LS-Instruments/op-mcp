@@ -541,14 +541,53 @@ def _require_unreleased(
 def _require_no_branch(ctx: Context, rc: Candidate) -> None:
     """prepare always makes a new commit, so an rc/ branch on GitHub holds
     another one: the push would fail, after the state had named the new one."""
-    if on := _remote_ref(ctx, f"refs/heads/{rc.branch}"):
-        raise Refused(
-            f"{rc.branch} exists on GitHub already, at {on[:12]}: {rc.version} "
-            "was prepared before. To publish that one, do it from the checkout "
-            "that prepared it. Otherwise delete the branch "
-            f"({_shown([*PUSH, REPO_URL, '--delete', rc.branch])}) and prepare "
-            "again, or prepare the next candidate number."
+    if not (on := _remote_ref(ctx, f"refs/heads/{rc.branch}")):
+        return
+    try:
+        runs: list[dict] | None = _runs(ctx, rc.branch)
+    except Refused:
+        runs = None
+    raise Refused(
+        f"{rc.branch} exists on GitHub already, at {on[:12]}: {rc.version} was "
+        "prepared there before, maybe in another checkout. "
+        + _their_branch(
+            rc,
+            on,
+            runs,
+            "Publish that one from the checkout that prepared it, or prepare "
+            f"the next candidate number, {rc.final}rc{rc.number + 1}.",
+            "delete it and prepare again",
+            [],
         )
+    )
+
+
+def _their_branch(
+    rc: Candidate,
+    on: str,
+    runs: list[dict] | None,
+    choice: str,
+    then: str,
+    after: list[list[str]],
+) -> str:
+    """What to do about rc/ on GitHub at on, a commit another prepare made:
+    its dry run reads the branch, so deleting it is only a fallback once
+    nothing uses it, and never offered while a run of it is listed. runs:
+    those on the branch, None if they couldn't be listed; choice: what to
+    do instead; then and after: what follows the deletion."""
+    if theirs := [run for run in runs or [] if run.get("headSha") == on]:
+        return f"Its dry run: {theirs[0].get('url')}. Don't delete its branch. {choice}"
+    unknown = (
+        "It has no dry run listed yet, which may be starting"
+        if runs is not None
+        else "Its dry runs couldn't be listed"
+    )
+    delete = [*PUSH, REPO_URL, "--delete", rc.branch]
+    return (
+        f"{unknown}: don't delete its branch while anything may use it. "
+        f"{choice}\nOnly if nothing uses that branch any more, {then}:\n"
+        + _listed([delete, *after])
+    )
 
 
 def _require_nothing_releasable(ctx: Context, base: str, main: str) -> None:
@@ -651,20 +690,19 @@ def _require_dry_run_passed(ctx: Context, rc: Candidate, commit: str, base: str)
         )
         next_number = (
             "Publish that one from its checkout, or prepare the next candidate "
-            "number from the base:\n"
+            f"number, {rc.final}rc{rc.number + 1}, from the base:\n"
             + _listed([["git", "switch", "--quiet", "--detach", base]])
         )
-        if theirs := [run for run in every if run.get("headSha") == on]:
-            raise Refused(
-                f"{lead} Its dry run: {theirs[0].get('url')}. Don't delete its "
-                f"branch. {next_number}"
-            )
-        delete = [*PUSH, REPO_URL, "--delete", rc.branch]
         raise Refused(
-            f"{lead} It has no dry run listed yet, which may be starting: don't "
-            f"delete its branch while anything may use it. {next_number}\n"
-            "Only if nothing uses that branch any more, replace it with this "
-            "commit and dry run it:\n" + _listed([delete, push, dispatch])
+            f"{lead} "
+            + _their_branch(
+                rc,
+                on,
+                every,
+                next_number,
+                "replace it with this commit and dry run it",
+                [push, dispatch],
+            )
         )
     latest = runs[0]
     url = latest.get("url")
@@ -906,23 +944,26 @@ def _undo(
     for done, step in enumerate(steps):
         status, out, err = _attempt(ctx, step)
         if status:
+            # The steps leave the holding files as they are: say so here too.
+            still = (
+                f"\n{', '.join(holding)} {_holding(rc, base, holding)}"
+                if holding
+                else ""
+            )
             return (
                 f"Undoing the version failed: {err.strip() or out.strip()}\n"
                 f"Nothing was pushed.{left_on} Put the checkout back by hand:\n"
                 + _listed(steps[done:])
+                + still
             )
     where = f"{base[:12]}" + (f" on {branch}" if branch else "")
     left = _left(ctx, holding)
     if holding:
-        named = ", ".join(holding)
-        diffs = _listed([["git", "diff", base[:12], "--", name] for name in holding])
         return (
-            f"The version is undone except in {named}: changed after "
-            "scripts/set_version.py wrote them, they still hold version "
-            f"{rc.version} as well as that change. The checkout is back at "
-            f"{where}, and nothing was pushed.{left_on} Take the version back "
-            "out of them before you commit them, keeping your change (this "
-            f"shows both):\n{diffs}" + (f"\n{left.strip()}" if left else "")
+            f"The version is undone except in {', '.join(holding)}. The "
+            f"checkout is back at {where}, and nothing was pushed.{left_on} "
+            f"{', '.join(holding)} {_holding(rc, base, holding)}"
+            + (f"\n{left.strip()}" if left else "")
         )
     if left:
         return (
@@ -932,6 +973,18 @@ def _undo(
     return (
         f"The version is undone: the checkout is back at {where}, as it was, "
         f"and nothing was pushed.{left_on}"
+    )
+
+
+def _holding(rc: Candidate, base: str, holding: list[str]) -> str:
+    """What _undo says of the versioned files it leaves holding the version
+    (after their names): how to take it out and keep the edit."""
+    diffs = _listed([["git", "diff", base[:12], "--", name] for name in holding])
+    return (
+        "changed after scripts/set_version.py wrote them: they still hold "
+        f"version {rc.version} as well as that change. Take the version back "
+        "out of them before you commit them, keeping your change (this shows "
+        f"both):\n{diffs}"
     )
 
 
@@ -1003,6 +1056,7 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     rc = candidate(version, top)
     _require_clean(ctx)
     base = ctx.git("rev-parse", "HEAD^{commit}")
+    branch = _branch(ctx)
     print(f"Fetching main from {REPO_URL} ...")
     main = fetch_main(ctx)
     if not checks.is_ancestor(base, main):
@@ -1019,7 +1073,14 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
         print(f"Note: HEAD {base[:12]} is not main's tip, {main[:12]}.")
     # Again, right before set_version.py and outside the undo below: an edit
     # saved while prepare asked GitHub would otherwise count as set_version's
-    # (or, if it refused, be restored with its files).
+    # (or, if it refused, be restored with its files), and a HEAD moved
+    # meanwhile would be undone to the wrong commit, past the checks above.
+    if ctx.git("rev-parse", "HEAD^{commit}") != base or _branch(ctx) != branch:
+        raise Refused(
+            f"HEAD moved while prepare checked GitHub (it was {base[:12]}"
+            + (f" on {branch}" if branch else "")
+            + "): run prepare again from the commit to test."
+        )
     if changes := _changes(ctx):
         raise Refused(
             "The working tree changed while prepare checked GitHub; commit, "
@@ -1028,7 +1089,6 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
 
     # From set_version.py on, until the push: a failure or an interruption
     # (Ctrl-C) puts the checkout back as it was (_undo).
-    branch = _branch(ctx)
     local = _Local()
     try:
         commit = _version_commit(ctx, rc, base, top, local)
@@ -1320,6 +1380,7 @@ def publish(version: str, ctx: Context, top: Path) -> int:
             remaining = remaining[1:]
         stage = "done"
         url = _new_run(ctx, rc.tag, plan.commit, known)
+        cleanup = _cleanup(ctx, rc, plan.commit)
     except Refused:
         raise
     except BaseException:
@@ -1340,12 +1401,37 @@ def publish(version: str, ctx: Context, top: Path) -> int:
                 "If it refuses the candidate, delete its draft release and make "
                 "the next number. Once it has published, test the candidate "
                 '(CONTRIBUTING.md, "Release candidates", step 4).',
-                "Clean up the dry run's branch: "
-                + _shown([*PUSH, REPO_URL, "--delete", rc.branch]),
+                cleanup,
             ]
         )
     )
     return 0
+
+
+def _cleanup(ctx: Context, rc: Candidate, commit: str) -> str:
+    """The dry run's branch, once the candidate is published: to delete only
+    while it holds the published commit, since another checkout may have
+    prepared the same number there meanwhile. The lease makes git check that
+    again when the command runs."""
+    try:
+        on = _remote_ref(ctx, f"refs/heads/{rc.branch}")
+    except Refused:
+        on = commit
+        lead = f"Couldn't read {rc.branch} on GitHub. Clean it up"
+    else:
+        lead = "Clean up the dry run's branch"
+    if not on:
+        return f"The dry run's branch {rc.branch} is gone already."
+    if on != commit:
+        return (
+            f"{rc.branch} on GitHub holds {on[:12]} now, another checkout's "
+            "commit: leave that branch to it (this tag spends its number)."
+        )
+    lease = f"--force-with-lease=refs/heads/{rc.branch}:{commit}"
+    return (
+        f"{lead} (the push refuses once it holds another commit than "
+        f"{commit[:12]}): " + _shown([*PUSH, lease, REPO_URL, "--delete", rc.branch])
+    )
 
 
 def _safe_runs(ctx: Context, ref: str) -> list[dict]:

@@ -146,10 +146,16 @@ def test_invalid_values_are_rejected_without_leaking_the_key(clean_env, url, key
         # Only whole segments are page paths.
         ("https://op.example/myprojects/", "https://op.example/myprojects", ()),
         ("https://op.example/?jump=x", "https://op.example", ("dropped the query",)),
-        # Credentials stay in the address, and out of the changes.
+        # An "@" after the host is no credential.
         (
-            "https://u:pw@op.example/projects/x",
-            "https://u:pw@op.example",
+            "https://op.example/openproject?owner=a@b#c@d",
+            "https://op.example/openproject",
+            ("dropped the query", "dropped the fragment"),
+        ),
+        # Nor in a page path that is cut off.
+        (
+            "https://op.example/projects/x/wiki/a@b",
+            "https://op.example",
             ("cut at /projects",),
         ),
     ],
@@ -191,6 +197,100 @@ def test_a_refused_address_stays_out_of_the_message(clean_env, url):
     assert "s3cret-pw" not in message
 
 
+# A user name, with or without a password: op-mcp signs in with the API key,
+# and aiohttp refuses a request with both, so every call failed (#437).
+_USER, _PASSWORD, _HOST = "alice-user", "s3cret-pw", "op-host.example"
+_MISTYPED_SCHEMES = ("https:/", "https//", "https;//", "http:/")
+# A zero-width space, a byte order mark: str.strip() keeps both.
+_INVISIBLE_PREFIXES = ("\u200b", "\ufeff")
+
+
+@pytest.mark.parametrize(
+    "url,parts",
+    [
+        (f"https://{_USER}@{_HOST}", (_USER,)),
+        (f"https://{_USER}:{_PASSWORD}@{_HOST}", (_USER, _PASSWORD)),
+        (f"https://{_USER}:@{_HOST}", (_USER,)),  # an empty password
+        (f"https://:{_PASSWORD}@{_HOST}", (_PASSWORD,)),  # no user name
+        (f"https://@{_HOST}", ()),  # empty credentials
+        # An encoded "@" in the user name (an e-mail address) or the password.
+        (
+            f"https://alice%40mail.example:{_PASSWORD}@{_HOST}",
+            ("alice", "alice%40mail.example", "alice@mail.example", _PASSWORD),
+        ),
+        (
+            f"https://{_USER}:pw%40{_PASSWORD}@{_HOST}",
+            (_USER, f"pw%40{_PASSWORD}", f"pw@{_PASSWORD}"),
+        ),
+        # An unencoded "@" in the password: still credentials.
+        (f"https://{_USER}:pw@{_PASSWORD}@{_HOST}", (_USER, _PASSWORD)),
+        # Without a scheme, and copied from a page: refused all the same.
+        (f"{_USER}:{_PASSWORD}@{_HOST}/projects/demo", (_USER, _PASSWORD)),
+        (f"http://{_USER}:{_PASSWORD}@{_HOST}:8080/openproject", (_USER, _PASSWORD)),
+        # A mistyped scheme: urlsplit takes "https" for the host, and the
+        # credentials land in the path.
+        *(
+            (f"{typo}{_USER}:{_PASSWORD}@{_HOST}", (_USER, _PASSWORD))
+            for typo in _MISTYPED_SCHEMES
+        ),
+        # An invisible character before the scheme, which strip() keeps.
+        *(
+            (f"{invisible}https://{_USER}:{_PASSWORD}@{_HOST}", (_USER, _PASSWORD))
+            for invisible in _INVISIBLE_PREFIXES
+        ),
+        # Copied from a page, the credentials before the cut.
+        (f"https:/{_USER}:{_PASSWORD}@{_HOST}/projects/demo", (_USER, _PASSWORD)),
+    ],
+)
+def test_credentials_in_the_address_are_refused_unnamed(clean_env, url, parts):
+    """OPENPROJECT_URL with a user name or password stops op-mcp at start-up,
+    like any invalid setting (#437), with a message that names the variable
+    and why, but holds neither the user name, the password nor the address."""
+    clean_env.setenv("OPENPROJECT_URL", url)
+    clean_env.setenv("OPENPROJECT_API_KEY", "k")
+    with pytest.raises(ConfigurationError) as exc:
+        load_settings(Settings, env_file=None)
+    message = str(exc.value)
+    assert message.startswith(
+        "invalid settings: OPENPROJECT_URL (must not hold a user name or password"
+    )
+    for part in (*parts, url, _HOST):
+        assert part not in message
+    with pytest.raises(ValueError) as direct:
+        openproject_address(url)
+    for part in (*parts, url, _HOST):
+        assert part not in str(direct.value)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"https://{_USER}:{_PASSWORD}@{_HOST}",
+        f"https:/{_USER}:{_PASSWORD}@{_HOST}",
+        # A NUL before the scheme, which no environment variable can hold.
+        f"\x00https://{_USER}:{_PASSWORD}@{_HOST}",
+    ],
+)
+def test_credentials_given_by_name_are_refused_too(url):
+    """The entry point's settings, built in code, are checked the same way."""
+    with pytest.raises(ValueError, match="user name or password") as exc:
+        Settings(_env_file=None, openproject_url=url, openproject_api_key="k")
+    assert _USER not in str(exc.value) and _PASSWORD not in str(exc.value)
+
+
+def test_a_proxy_keeps_its_credentials(clean_env):
+    """OPENPROJECT_PROXY still takes a user name and password: they are the
+    proxy's, not OpenProject's."""
+    proxy = f"http://{_USER}:{_PASSWORD}@proxy.example:3128"
+    clean_env.setenv("OPENPROJECT_URL", f"https://{_HOST}")
+    clean_env.setenv("OPENPROJECT_API_KEY", "k")
+    clean_env.setenv("OPENPROJECT_PROXY", proxy)
+    loaded = load_settings(Settings, env_file=None)
+    assert loaded.openproject_url == f"https://{_HOST}"
+    assert loaded.openproject_proxy == proxy
+    assert server.credentials_from(loaded).proxy == proxy
+
+
 def test_the_address_changes_are_kept_for_settings_given_by_name():
     settings = Settings(
         _env_file=None, openproject_url="op.example/projects/x", openproject_api_key="k"
@@ -203,7 +303,7 @@ def test_the_address_changes_are_kept_for_settings_given_by_name():
     "given,level,line",
     [
         (
-            "https://u:ur1-pa55@op.example/openproject/projects/demo?q=1",
+            "https://op.example/openproject/projects/demo?q=1",
             logging.WARNING,
             "OPENPROJECT_URL is read as https://op.example/openproject "
             "(cut at /projects; dropped the query)",
@@ -230,7 +330,7 @@ def test_the_address_used_is_logged_at_start_up(caplog, given, level, line):
     assert record.levelno == level
     assert record.getMessage() == line
     assert "ready for " + line.split()[4] in caplog.text
-    assert "ur1-pa55" not in caplog.text and "op-key" not in caplog.text
+    assert "op-key" not in caplog.text
 
 
 def test_an_unchanged_address_logs_only_the_ready_line(caplog):

@@ -407,6 +407,23 @@ def test_delete_a_work_package_names_the_relation_step():
     )
 
 
+def test_move_a_date_in_a_chain_reads_each_successors_relations():
+    """#427: list_work_package_relations shows only the relations of the
+    item it was called for, so the walk calls it on each successor too: its
+    other predecessors show only there. The chain recipe already calls the
+    tool and the item names it elsewhere, so the check above wouldn't notice
+    the step going."""
+    text = " ".join(
+        _section_text("Change work > Move a date in a chain", _skill_sections()).split()
+    )
+    assert re.search(
+        r"`list_work_package_relations`, and call it on each successor", text
+    ), (
+        '"Change work > Move a date in a chain" no longer says to call '
+        "list_work_package_relations on each successor (#427)"
+    )
+
+
 def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
     """Each IMPLIED_TOOLS entry is a real tool, its sections exist and don't
     name it, and a recipe that lists one of them calls it: once the skill

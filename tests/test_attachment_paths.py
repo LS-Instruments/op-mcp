@@ -418,12 +418,15 @@ async def test_upload_of_a_missing_file(client, tool_text, stdio_here):
 
 
 async def test_upload_of_a_directory(client, tool_text, stdio_here):
+    """It exists, so it isn't "Not found" (1.x): the caller passed the wrong
+    kind of path (#460)."""
     (stdio_here / "docs").mkdir()
     error = await _error(
         tool_text, client, "upload_attachment", work_package_id=7, file_path="docs/"
     )
     assert error == (
-        f"Not found: {UPLOAD}: 'docs' is not a regular file; pass the path of a file"
+        f"Invalid input: {UPLOAD}: 'docs': the path is a directory; pass the path "
+        "of a file"
     )
 
 
@@ -434,7 +437,8 @@ async def test_upload_of_a_named_pipe(client, tool_text, stdio_here):
         tool_text, client, "upload_attachment", work_package_id=7, file_path="pipe"
     )
     assert error == (
-        f"Not found: {UPLOAD}: 'pipe' is not a regular file; pass the path of a file"
+        f"Invalid input: {UPLOAD}: 'pipe': the path is not a regular file (a "
+        "device, a pipe or a socket); pass the path of a file"
     )
 
 

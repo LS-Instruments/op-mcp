@@ -234,17 +234,24 @@ def target(user_path: str, default_name: str) -> Path:
 
 
 def read(path: Path) -> bytes:
-    """The content of the file to upload. When paths are confined, a file
-    with other hard links (one may be outside the directory) is refused."""
+    """The content of the file to upload. A directory, or another file that
+    isn't a regular one, is the caller's mistake (#460). When paths are
+    confined, a file with other hard links (one may be outside the directory)
+    is refused."""
     try:
         info = path.lstat()
         mode = path.stat().st_mode
     except OSError as exc:
         raise _os_failure(exc, path, "read") from exc
     if not stat.S_ISREG(mode):
-        raise MissingPath(
-            f"{shown(path)!r} is not a regular file; pass the path of a file"
+        # It exists, but isn't a file op-mcp can upload (#460).
+        what = (
+            _PATH_MISTAKES[errno.EISDIR]
+            if stat.S_ISDIR(mode)
+            else "the path is not a regular file (a device, a pipe or a socket); "
+            "pass the path of a file"
         )
+        raise InvalidArgument(f"{shown(path)!r}: {what}")
     if _files_dir() is not None and info.st_nlink > 1:
         raise RefusedPath(
             f"{shown(path)!r} has other hard links, and one may be outside the "

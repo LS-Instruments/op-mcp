@@ -234,6 +234,8 @@ The settings file (`--env-file`, or `.env`) now sets op-mcp's settings only (#27
 
 **`download_attachment` refuses a `max_inline_chars` below 1 from 2.0** (#448): a call with `0` or a negative value fails with `Invalid input` and downloads nothing, with or without `save_path`. 1.x accepted them: `0` returned only its note that the text was cut (an empty file came back whole), and a negative value the file without its last characters, followed by that note. Pass at least `1`, or leave it out for the default, 50,000 characters.
 
+**`upload_attachment` reports a directory as `file_path` as `Invalid input` from 2.0** (#460): a `file_path` that names a directory, or another file that isn't a regular one (a device, a pipe or a socket), fails with `Invalid input`, saying to pass the path of a file. 1.x failed with `Not found: File not found: <path>`, though the path exists. A path with nothing at it is still `Not found`.
+
 **Coming from the old entry scripts?** `openproject-mcp-fastmcp.py`, `openproject-mcp-http.py` and `openproject-mcp-sse.py` were removed in the first release ([#52](https://github.com/LS-Instruments/op-mcp/issues/52)). Replace `python openproject-mcp-fastmcp.py` with `op-mcp` (see [Connecting an MCP client](#connecting-an-mcp-client-claude-code-claude-desktop) for client configs), and both `python openproject-mcp-http.py` and `python openproject-mcp-sse.py` with `op-mcp --transport http` (op-mcp 2.0 removed SSE). They read the `.env` next to the script; `op-mcp` reads the one in the current directory, or pass `--env-file /path/to/.env`.
 
 The code lives in the `openproject_mcp` package; [CONTRIBUTING.md](https://github.com/LS-Instruments/op-mcp/blob/main/CONTRIBUTING.md#code-layout) describes its layout.

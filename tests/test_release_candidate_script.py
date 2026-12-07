@@ -117,6 +117,12 @@ class Fake:
         return done.returncode, done.stdout, done.stderr
 
     def gh(self, args: list[str]) -> tuple[int, str, str]:
+        prefix = f"repos/{REPO}/git/matching-refs/tags/"
+        if args[0] == "api" and (wanted := [a for a in args if a.startswith(prefix)]):
+            start = f"refs/tags/{wanted[0].removeprefix(prefix)}"
+            remote = _git(self.remote, "for-each-ref", "--format=%(refname)")
+            refs = {f"refs/tags/{tag}" for tag in self.tags} | set(remote.split())
+            return 0, "".join(f"{r}\n" for r in sorted(refs) if r.startswith(start)), ""
         if args[0] == "api" and (
             match := re.fullmatch(rf"repos/{REPO}/git/ref/tags/(.+)", args[1])
         ):
@@ -376,6 +382,33 @@ def test_prepare_refuses_a_spent_number_or_a_final(world, existing, message, cap
     assert message in capsys.readouterr().err
     assert fake.writes() == []
     assert _git(root, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("higher", ["v2.0.0rc2", "v2.0.0rc10"])
+@pytest.mark.parametrize("command", ["prepare", "publish"])
+def test_a_candidate_never_follows_a_higher_one(prepared, command, higher, capsys):
+    """rc1 after rc2 was tagged: the release check's last candidate is the
+    highest number, and an older one published later would confuse testers."""
+    root, fake = prepared
+    fake.tags.add(higher)
+    if command == "prepare":
+        _git(root, "switch", "-q", "--detach", "HEAD^")
+        _git(fake.remote, "update-ref", "-d", f"refs/heads/rc/{RC}")
+        fake.log.clear()
+        assert _prepare(fake) == 1
+    else:
+        assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    number = int(higher.rpartition("rc")[2])
+    assert f"{higher} exists already" in err
+    assert f"Make 2.0.0rc{number + 1} instead" in err
+    assert fake.writes() == []
+
+
+def test_a_candidate_may_follow_a_lower_one_or_another_finals(world):
+    _, fake = world
+    fake.tags |= {"v2.0.0rc1", "v2.0.1rc5", "v2.0.0rc1x"}
+    assert script.main(["prepare", "2.0.0rc2"], _ctx(fake)) == 0
 
 
 def test_prepare_refuses_when_the_tests_fail(world, capsys):

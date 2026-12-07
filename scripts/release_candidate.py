@@ -11,9 +11,9 @@ test, checked out with a clean working tree:
 
 - checks that HEAD is a commit of `main` (fetched from the repository's URL,
   never a remote name) that `main` has no releasable change beyond (publish
-  would refuse it), that neither the candidate nor its final exists, and
-  that GitHub has no branch `rc/X.Y.ZrcN` yet (it would hold another
-  commit);
+  would refuse it); that neither the candidate, a higher candidate of the
+  same final, nor its final exists; and that GitHub has no branch
+  `rc/X.Y.ZrcN` yet (it would hold another commit);
 - runs scripts/set_version.py X.Y.ZrcN (HEAD's own) and the unit tests
   (`uv run --locked pytest`), then makes the version commit on a detached
   HEAD, so that no branch holds it, and checks it the way the Release
@@ -30,8 +30,8 @@ that can't be undone, that:
 - the working tree is clean and HEAD is exactly the prepared version commit,
   still its parent plus its version;
 - the dry run on that commit passed (its latest run);
-- neither the tag nor a GitHub release `vX.Y.ZrcN` exists, nor the final
-  `vX.Y.Z` (tag or release);
+- neither the tag nor a GitHub release `vX.Y.ZrcN` exists, nor a higher
+  candidate's tag `vX.Y.ZrcM`, nor the final `vX.Y.Z` (tag or release);
 - `main` has no releasable change since the base (scripts/release_checks.py's
   rule: what would make the release pull request's check fail);
 - the notes exist and no longer hold the draft's placeholders.
@@ -149,6 +149,7 @@ class Context:
 class Candidate:
     version: str
     final: str
+    number: int  # N
     tag: str
     branch: str
     folder: Path
@@ -169,7 +170,7 @@ class Candidate:
 
 
 def candidate(version: str, top: Path) -> Candidate:
-    if not checks.CANDIDATE.fullmatch(version):
+    if not (match := checks.CANDIDATE.fullmatch(version)):
         raise Refused(
             f"{version!r} is not a release candidate X.Y.ZrcN "
             "(PEP 440, rc only, N from 1)."
@@ -177,6 +178,7 @@ def candidate(version: str, top: Path) -> Candidate:
     return Candidate(
         version=version,
         final=checks.final_of(version),
+        number=int(match[4]),
         tag=f"v{version}",
         branch=f"rc/{version}",
         folder=top / STATE_DIR / version,
@@ -305,10 +307,35 @@ def _finish_by_hand(ctx: Context, rc: Candidate, commit: str) -> str:
     return "\n".join(lines)
 
 
+def _higher_candidates(ctx: Context, rc: Candidate) -> list[int]:
+    """The numbers above N of the candidates of the same final that GitHub
+    has a tag for, in order (the release check's last candidate is the
+    highest one)."""
+    status, out, err = ctx.gh(
+        [
+            "api",
+            "--paginate",
+            f"repos/{REPO}/git/matching-refs/tags/v{rc.final}rc",
+            "--jq",
+            ".[].ref",
+        ]
+    )
+    if status:
+        raise Refused(f"Could not list the tags v{rc.final}rc*: {err.strip()}")
+    numbers = []
+    # matching-refs matches a prefix: rc1 is also the start of rc10.
+    for ref in out.split():
+        match = checks.CANDIDATE.fullmatch(ref.removeprefix("refs/tags/v"))
+        if match and checks.final_of(match[0]) == rc.final:
+            numbers.append(int(match[4]))
+    return sorted(n for n in numbers if n > rc.number)
+
+
 def _require_unreleased(
     ctx: Context, rc: Candidate, prepared: str | None = None
 ) -> None:
-    """Neither the candidate nor its final, as a tag or a release. prepared:
+    """Neither the candidate nor its final, as a tag or a release, nor a
+    higher candidate of the same final as a tag. prepared:
     the version commit publish was given, whose tag an earlier publish may
     have pushed already."""
     if checks.tag_exists(REPO, rc.tag, ctx.gh):
@@ -331,6 +358,12 @@ def _require_unreleased(
             f"A GitHub release for {rc.tag} exists already. If it is a draft "
             "nothing published, delete it; otherwise make the next candidate "
             "number."
+        )
+    if higher := _higher_candidates(ctx, rc):
+        raise Refused(
+            f"v{rc.final}rc{higher[-1]} exists already: a candidate number is "
+            f"never used after a higher one. Make {rc.final}rc{higher[-1] + 1} "
+            "instead."
         )
     final = f"v{rc.final}"
     if checks.tag_exists(REPO, final, ctx.gh) or _release_exists(ctx, final):

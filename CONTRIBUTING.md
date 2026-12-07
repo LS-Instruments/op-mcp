@@ -1138,15 +1138,16 @@ names (`--no-follow-tags`).
    It refuses a dirty working tree, a `HEAD` that is not a commit of `main`
    (fetched from the repository's URL) or that `main` has releasable changes
    beyond (publish would refuse it), a candidate whose tag or GitHub release,
-   or whose final's, exists already, and an `rc/2.1.0rc1` branch left on
-   GitHub (it holds another commit: publish that one from the checkout that
-   prepared it, or delete the branch). It runs `scripts/set_version.py` and
-   the unit tests (a failure undoes the version and commits nothing), makes
-   the version commit on a detached `HEAD`, checks it as the Release workflow
-   will, pushes it to `rc/2.1.0rc1` and starts the dry run there (steps 1 and
-   2). It writes the notes' draft, from `scripts/release_candidate_notes.md`,
-   to `.release/2.1.0rc1/notes.md` (git-ignored, with the prepared state
-   beside it; an existing notes file is kept): edit it.
+   or whose final's, exists already, or below a candidate tagged already, and
+   an `rc/2.1.0rc1` branch left on GitHub (it holds another commit: publish
+   that one from the checkout that prepared it, or delete the branch). It
+   runs `scripts/set_version.py` and the unit tests (a failure undoes the
+   version and commits nothing), makes the version commit on a detached
+   `HEAD`, checks it as the Release workflow will, pushes it to `rc/2.1.0rc1`
+   and starts the dry run there (steps 1 and 2). It writes the notes' draft,
+   from `scripts/release_candidate_notes.md`, to `.release/2.1.0rc1/notes.md`
+   (git-ignored, with the prepared state beside it; an existing notes file is
+   kept): edit it.
 2. **Publish** (a maintainer only, at a terminal), once the dry run has
    passed, in the same checkout, at the prepared commit:
 
@@ -1156,20 +1157,21 @@ names (`--no-follow-tags`).
 
    It checks that the working tree is clean; that `HEAD` is the prepared
    commit, still its parent plus its version; that the latest dry run on it
-   passed; that neither the tag nor a release `v2.1.0rc1` exists, nor the
-   final `v2.1.0`; that `main` has no releasable change since the base (the
-   rule of the release pull request's check, above); and that the notes
-   exist, without the draft's placeholders. It then shows the commands and
-   the notes, asks you to type the version, checks everything again (the
-   notes too), and runs step 3: the tag, its push, the draft prerelease, with
-   the notes as shown (copied to `.release/2.1.0rc1/notes.published.md`), and
-   the Release workflow on the tag. Anything but the version stops it, and
-   nothing changes. A failure before the tag push changes nothing public; one
-   after it, or an interruption (Ctrl-C), names the commands that remain: fix
-   the cause and run them. Running `publish` again is safe too: if GitHub has
-   the tag on the prepared commit, it refuses and names what remains of it
-   (the release, the workflow run), rather than a new number. It prints the
-   run's URL and the command that deletes `rc/2.1.0rc1`.
+   passed; that neither the tag nor a release `v2.1.0rc1` exists, nor a
+   higher candidate's tag, nor the final `v2.1.0`; that `main` has no
+   releasable change since the base (the rule of the release pull request's
+   check, above); and that the notes exist, without the draft's placeholders.
+   It then shows the commands and the notes, asks you to type the version,
+   checks everything again (the notes too), and runs step 3: the tag, its
+   push, the draft prerelease, with the notes as shown (copied to
+   `.release/2.1.0rc1/notes.published.md`), and the Release workflow on the
+   tag. Anything but the version stops it, and nothing changes. A failure
+   before the tag push changes nothing public; one after it, or an
+   interruption (Ctrl-C), names the commands that remain: fix the cause and
+   run them. Running `publish` again is safe too: if GitHub has the tag on
+   the prepared commit, it refuses and names what remains of it (the release,
+   the workflow run), rather than a new number. It prints the run's URL and
+   the command that deletes `rc/2.1.0rc1`.
 3. **Test it,** then the final release: steps 4 and 5 below.
 
 **By hand**, the fallback when the script can't be used, the same steps

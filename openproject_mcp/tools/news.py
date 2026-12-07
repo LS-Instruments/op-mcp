@@ -5,6 +5,7 @@ from typing import Annotated, cast
 from pydantic import Field
 
 from openproject_mcp.api.types import Collection, News
+from openproject_mcp.arguments import nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import news as news_mapping
@@ -21,7 +22,6 @@ from openproject_mcp.services import news as news_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     after_write,
-    invalid_input,
     require_created,
     require_updated,
 )
@@ -184,9 +184,7 @@ async def update_news(
         data["description"] = description
 
     if not data:
-        raise invalid_input(
-            "No fields provided to update. Please provide at least one field (title, summary, or description)."
-        )
+        raise nothing_to_update("title", "summary", "description")
 
     # Update news
     news = await client.update_news(news_id, data)

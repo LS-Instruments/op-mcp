@@ -14,6 +14,7 @@ from fastmcp.server.http import _current_http_request
 from starlette.requests import Request
 
 from openproject_mcp import local_files
+from openproject_mcp.arguments import InvalidArgument
 
 
 class _Client:
@@ -315,7 +316,10 @@ async def test_a_missing_directory_with_a_trailing_slash_is_not_a_file_name(
 
 def test_a_name_the_file_system_cant_store_is_invalid_input(tmp_path):
     """macOS refuses an undecodable byte in a name with EILSEQ: the caller's
-    path, not a fault of the server (#275)."""
+    path, not a fault of the server (#275), worded like the tool's other
+    argument errors (#440)."""
     error = OSError(errno.EILSEQ, "Illegal byte sequence")
-    failure = local_files._os_failure(error, tmp_path / "a\udc80b")
-    assert str(failure).startswith("Invalid input: ")
+    path = tmp_path / "a\udc80b"
+    failure = local_files._os_failure(error, path)
+    assert isinstance(failure, InvalidArgument)
+    assert str(failure) == f"{path}: Illegal byte sequence"

@@ -9,6 +9,7 @@ from pydantic import Field
 
 from openproject_mcp import local_files
 from openproject_mcp.api.types import Attachment, Collection
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import attachments as attachments_mapping
@@ -22,7 +23,7 @@ from openproject_mcp.results.attachments import (
     UploadedAttachment,
 )
 from openproject_mcp.services import work_package_refs
-from openproject_mcp.tool_errors import after_write, invalid_input, require_created
+from openproject_mcp.tool_errors import after_write, require_created
 
 AREA = Area("attachments", "Attachments")
 
@@ -158,8 +159,8 @@ async def download_attachment(
         if looks_textual
         else "is binary"
     )
-    raise invalid_input(
-        f"Attachment #{attachment_id} '{file_name}' ({content_type}, {size} bytes) "
+    raise InvalidArgument(
+        f"attachment #{attachment_id} '{file_name}' ({content_type}, {size} bytes) "
         f"{what}. Re-run with save_path to download it to disk."
     )
 
@@ -262,6 +263,10 @@ def _check_file_name(name: str) -> None:
     try:
         name.encode("utf-8")
     except UnicodeEncodeError:
-        raise invalid_input(f"file name {name!r} is not valid Unicode") from None
+        raise InvalidArgument(
+            f"file name {name!r} is not valid Unicode; pass another file_name"
+        ) from None
     if _HEADER_UNSAFE.search(name):
-        raise invalid_input(f"file name {name!r} contains a control character")
+        raise InvalidArgument(
+            f"file name {name!r} contains a control character; pass another file_name"
+        )

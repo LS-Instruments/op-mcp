@@ -63,7 +63,7 @@ def test_each_failure_has_its_category(exc, category):
 
 
 def test_a_tool_error_passes_through_unchanged():
-    original = te.invalid_input("page_size must be between 1 and 100")
+    original = te.failure(te.NOT_FOUND, "Failed to get it: gone")
     assert te.tool_error(original, "Failed to list: whatever") is original
 
 
@@ -211,7 +211,7 @@ def test_to_tool_error_categorises_the_exception_the_tool_raised():
 
 
 def test_to_tool_error_passes_an_op_error_unchanged():
-    original = te.invalid_input("page_size must be between 1 and 100")
+    original = te.failure(te.NOT_FOUND, "Failed to get it: gone")
     assert te.to_tool_error(original, "Failed to list") is original
 
 

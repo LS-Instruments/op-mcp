@@ -8,7 +8,6 @@ from openproject_mcp import compat
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
-from openproject_mcp.mapping import UNDISCLOSED, ref_of_link
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -27,47 +26,15 @@ from openproject_mcp.tool_errors import (
     require_created,
     require_updated,
 )
-from openproject_mcp.utils.durations import hours_to_float
-from openproject_mcp.utils.formatting import format_success
-from openproject_mcp.utils.paging import truncation_warning
+from openproject_mcp.utils.formatting import (
+    format_created_time_entry,
+    format_deleted_time_entry,
+    format_time_entries,
+    format_time_entry_activities,
+    format_updated_time_entry,
+)
 
 AREA = Area("time_entries", "Time tracking")
-
-
-def _linked_lines(links: dict[str, Any]) -> str:
-    """A listed entry's Work Package, User and Activity lines, from its links:
-    OpenProject's time-entry lists embed no resources (15-18). The link's
-    title is the name and its href gives the ID. No line for a missing link
-    or a null href (no activity, an entry on no work package), nor for one
-    whose href gives no ID and that has no title."""
-    work_package = links.get("workPackage")
-    entity = links.get("entity") or {}
-    # 16+ deprecate workPackage for entity, which may be a meeting instead:
-    # the path segment before the ID says which ("/api/v3/work_packages/38").
-    kind = str(entity.get("href") or "").rstrip("/").rsplit("/", 2)[-2:-1]
-    if work_package is None and kind == ["work_packages"]:
-        work_package = entity
-    text = ""
-    for label, link in (
-        ("Work Package", work_package),
-        ("User", links.get("user")),
-        ("Activity", links.get("activity")),
-    ):
-        ref = ref_of_link(link)
-        if ref is None:
-            continue
-        if link and link.get("href") == UNDISCLOSED:
-            # 17.6+: a work package the API key can't see (earlier versions
-            # send its href and subject).
-            text += f"  {label}: one you can't see (undisclosed)\n"
-        elif ref.id is None:  # an href that doesn't end in an ID: the name only
-            if ref.name:
-                text += f"  {label}: {ref.name}\n"
-        elif label == "Work Package":
-            text += f"  {label}: #{ref.id}{f' {ref.name}' if ref.name else ''}\n"
-        else:
-            text += f"  {label}: {ref.name or 'Unknown'} (ID: {ref.id})\n"
-    return text
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -119,36 +86,7 @@ async def list_time_entries(
         result = await compat.get_time_entries_for_work_package(client, wp_id, filters)
     else:
         result = await client.get_time_entries(encode(filters))
-    entries = result.get("_embedded", {}).get("elements", [])
-
-    if not entries:
-        return "No time entries found."
-
-    text = f"✅ **Found {len(entries)} time entr{'y' if len(entries) == 1 else 'ies'}:**\n\n"
-    text += truncation_warning(
-        result,
-        "time entries",
-        "Totals below cover only the entries shown; narrow the filters.",
-    )
-    total_hours = 0.0
-
-    for entry in entries:
-        hours = hours_to_float(entry.get("hours"))
-        text += f"**Time Entry #{entry.get('id', 'N/A')}**\n"
-        text += f"  Hours: {round(hours, 2)}\n"
-        text += f"  Date: {entry.get('spentOn', 'N/A')}\n"
-
-        text += _linked_lines(entry.get("_links") or {})
-
-        if entry.get("comment", {}).get("raw"):
-            text += f"  Comment: {entry['comment']['raw']}\n"
-
-        total_hours += hours
-        text += "\n"
-
-    text += f"**Total Hours**: {round(total_hours, 2)}\n"
-
-    return text
+    return format_time_entries(result)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -225,25 +163,7 @@ async def create_time_entry(
         f"Look for it with list_time_entries (work_package_id={wp_id})",
     )
 
-    text = format_success("Time entry created successfully!\n\n")
-    text += f"**ID**: #{entry_id}\n"
-    text += f"**Hours**: {round(hours_to_float(result.get('hours')), 2)}\n"
-    text += f"**Date**: {result.get('spentOn', 'N/A')}\n"
-
-    embedded = result.get("_embedded", {})
-    if "workPackage" in embedded:
-        text += (
-            f"**Work Package**: {embedded['workPackage'].get('subject', 'Unknown')}\n"
-        )
-    if "activity" in embedded:
-        text += f"**Activity**: {embedded['activity'].get('name', 'Unknown')}\n"
-    if "user" in embedded:
-        text += f"**User**: {embedded['user'].get('name', 'Unknown')}\n"
-
-    if result.get("comment", {}).get("raw"):
-        text += f"**Comment**: {result['comment']['raw']}\n"
-
-    return text
+    return format_created_time_entry(result, entry_id)
 
 
 @AREA.tool(annotations=None)
@@ -308,18 +228,7 @@ async def update_time_entry(
         "filtered by its work_package_id, user_id or from_date/to_date",
     )
 
-    text = format_success(f"Time entry #{time_entry_id} updated successfully!\n\n")
-    text += f"**Hours**: {round(hours_to_float(result.get('hours')), 2)}\n"
-    text += f"**Date**: {result.get('spentOn', 'N/A')}\n"
-
-    embedded = result.get("_embedded", {})
-    if "activity" in embedded:
-        text += f"**Activity**: {embedded['activity'].get('name', 'Unknown')}\n"
-
-    if result.get("comment", {}).get("raw"):
-        text += f"**Comment**: {result['comment']['raw']}\n"
-
-    return text
+    return format_updated_time_entry(result, time_entry_id)
 
 
 @AREA.tool(annotations=DESTRUCTIVE)
@@ -333,7 +242,7 @@ async def delete_time_entry(
     success = await client.delete_time_entry(time_entry_id)
 
     if success:
-        return format_success(f"Time entry #{time_entry_id} deleted successfully")
+        return format_deleted_time_entry(time_entry_id)
     else:
         raise failure(
             OPENPROJECT_ERROR, f"Failed to delete time entry #{time_entry_id}"
@@ -386,19 +295,4 @@ async def list_time_entry_activities(
             + ("work package's project." if wp_id else "project."),
         )
 
-    scope = (
-        f" for work package #{wp_id}"
-        if wp_id
-        else f" in project #{project_id}"
-        if project_id
-        else ""
-    )
-    text = f"✅ **Time entry activities{scope}:**\n\n"
-    for activity in activities:
-        text += (
-            f"- **{activity.get('name', 'Unnamed')}** (ID: {activity.get('id', 'N/A')})"
-        )
-        if activity.get("default") or activity.get("isDefault"):
-            text += " (default)"
-        text += "\n"
-    return text
+    return format_time_entry_activities(activities, wp_id, project_id)

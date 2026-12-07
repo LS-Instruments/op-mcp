@@ -1275,8 +1275,10 @@ CONTENT = "/api/v3/attachments/5/content"
 async def raw_openproject():
     """A server on 127.0.0.1 that answers each path in its ``answers`` with
     those raw bytes, and the attachment's metadata otherwise; ``url`` is its
-    address."""
+    address. It closes the connection after answering a path in its
+    ``cut``."""
     answers: dict[str, bytes] = {}
+    cut: set[str] = set()
 
     async def handle(reader, writer):
         try:
@@ -1290,6 +1292,8 @@ async def raw_openproject():
                     % (len(FILE_META), FILE_META)
                 )
                 await writer.drain()
+                if path in cut:
+                    break
         except asyncio.IncompleteReadError, ConnectionError:
             pass
         finally:
@@ -1298,7 +1302,7 @@ async def raw_openproject():
     server = await asyncio.start_server(handle, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     try:
-        yield SimpleNamespace(url=f"http://127.0.0.1:{port}", answers=answers)
+        yield SimpleNamespace(url=f"http://127.0.0.1:{port}", answers=answers, cut=cut)
     finally:
         server.close()
         await server.wait_closed()
@@ -1340,6 +1344,78 @@ async def test_download_over_aiohttps_parser_never_shows_the_location(
     assert category_of(error) == CONNECTION_FAILED
     assert error.__cause__ is None
     _assert_hidden(error, caplog, "bucket")
+
+
+@pytest.mark.parametrize("hop", ["first", "later"])
+async def test_download_cut_off_in_its_headers_never_shows_the_location(
+    raw_openproject, caplog, hop
+):
+    """An answer cut off before the end of its headers: aiohttp's C parser
+    hands the part it parsed, every header quoted, to ServerDisconnectedError
+    as its message. The error names only the scheme and host that sent it,
+    on OpenProject's first answer (#438) and on a later hop. aiohttp's
+    pure-Python parser drops the partial answer ("Server disconnected"), so
+    there the test passes without showing the leak."""
+    location = f"{raw_openproject.url}/bucket/f.pdf?{SIGNED}".encode()
+    cut_off = b"HTTP/1.1 302 Found\r\nLocation: %s\r\n" % location
+    if hop == "first":
+        raw_openproject.answers[CONTENT] = cut_off
+        raw_openproject.cut.add(CONTENT)
+    else:
+        raw_openproject.answers[CONTENT] = _redirect(b"/hop")
+        raw_openproject.answers["/hop"] = cut_off
+        raw_openproject.cut.add("/hop")
+    error = await _download_from(raw_openproject, caplog)
+    assert str(error) in (
+        f"Network error accessing {raw_openproject.url}: ServerDisconnectedError",
+        # aiohttp's pure-Python parser, on the first hop.
+        f"Network error accessing {raw_openproject.url}{CONTENT}: Server disconnected",
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    _assert_hidden(error, caplog, "bucket")
+
+
+async def test_download_names_only_openproject_when_its_answer_is_cut_off(
+    client, http, caplog
+):
+    """What aiohttp's C parser raises for OpenProject's first answer cut off
+    in its headers: a ServerDisconnectedError whose message is the parsed
+    part, not a str. The error names only OpenProject's scheme and host, and
+    doesn't chain aiohttp's exception."""
+    partial = SimpleNamespace(
+        code=302, headers={"Location": f"{STORAGE}/bucket/f.pdf?{SIGNED}"}
+    )
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content",
+        exception=aiohttp.ServerDisconnectedError(partial),
+    )
+    with caplog.at_level(logging.DEBUG), pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        f"Network error accessing {BASE}: ServerDisconnectedError"
+    )
+    assert category_of(exc.value) == CONNECTION_FAILED
+    assert exc.value.__cause__ is None
+    _assert_hidden(exc.value, caplog, "bucket", "Location")
+
+
+async def test_a_plain_disconnect_on_openprojects_own_request_names_its_url(
+    client, http
+):
+    """A disconnect with no partial answer quotes nothing of an answer: it
+    keeps naming the whole URL and aiohttp's reason, and chains its
+    exception."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", exception=aiohttp.ServerDisconnectedError()
+    )
+    with pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        f"Network error accessing {API}/attachments/5/content: Server disconnected"
+    )
+    assert isinstance(exc.value.__cause__, aiohttp.ServerDisconnectedError)
 
 
 @pytest.mark.parametrize("port", ["99999", "port"])

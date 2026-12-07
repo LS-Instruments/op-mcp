@@ -363,8 +363,9 @@ async def test_the_upload_text_gives_the_attachment(
         (b"abcdefghij", 4, "the first 4 characters", "abcd"),
         (b"abcd", 4, "the whole file", "abcd"),
         ("café ✓".encode(), 5, "the first 5 characters", "café "),
+        (b"abc", 1, "the first character", "a"),
     ],
-    ids=["whole", "cut", "exactly the limit", "characters, not bytes"],
+    ids=["whole", "cut", "exactly the limit", "characters, not bytes", "one"],
 )
 async def test_the_inline_download_text_states_every_fact(
     tool_text, content, max_inline_chars, whole, shown

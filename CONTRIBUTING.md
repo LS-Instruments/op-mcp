@@ -1160,9 +1160,11 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
   candidate is followed by the next number, never re-tagged.
 
 **With the script** (#457), `scripts/release_candidate.py`, for `2.1.0rc1`.
-It carries out steps 1 to 3 of the by-hand list below, and checks what
-they need right before it acts; every push names the repository's URL, sends only the ref it
-names (`--no-follow-tags`) and is unsigned (`--no-signed`).
+It carries out steps 1 to 3 of the by-hand list below, except deleting the
+dry run's branch: `publish` prints that command, with a lease, for you to
+run. It checks what they need right before it acts; every push names the
+repository's URL, sends only the ref it names (`--no-follow-tags`) and is
+unsigned (`--no-signed`).
 
 1. **Prepare** (a maintainer or an agent), from a clean checkout at the
    `main` commit to test, the one the maintainer will publish from:
@@ -1182,15 +1184,17 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    it offers deleting that branch only once nothing uses it, never while a
    dry run of it is listed). It checks again that the working tree is still
    clean and `HEAD` still where it was after those lookups, then
-   runs `scripts/set_version.py` and the unit tests, refuses if the working
-   tree then changed besides that script's files as it wrote them, makes the
+   runs `scripts/set_version.py` and the unit tests, refuses if `HEAD` then
+   moved (a commit made in the checkout meanwhile) or the working tree
+   changed besides that script's files as it wrote them, makes the
    version commit of those files on a detached `HEAD` and checks it as the
    Release workflow will. It writes
    the prepared state to `.release/2.1.0rc1/state.json` and the notes' draft,
    from `scripts/release_candidate_notes.md`, to `.release/2.1.0rc1/notes.md`
    (both git-ignored; an existing notes file is kept): edit it. Then it
    pushes the commit to `rc/2.1.0rc1` and starts the dry run there (by-hand
-   steps 1 and 2). A failure or an interruption (Ctrl-C) before that push undoes the
+   step 1, and step 2 up to the dry run: `publish` checks that it passed).
+   A failure or an interruption (Ctrl-C) before that push undoes the
    version and says so: the checkout is back at its `main` commit, on its
    branch if it was on one, without the version or its state (a version
    commit already made is left on no branch, named). It restores only
@@ -1198,7 +1202,11 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    names every other change it leaves in place, such as an edit saved
    meanwhile; a versioned file edited after that script wrote it still holds
    the version, and it says so, even when the undo itself fails: take the
-   version out before committing it.
+   version out before committing it. If `HEAD` moved meanwhile, it leaves
+   the checkout there, restores nothing of the base over it and undoes that
+   script's edits still uncommitted against `HEAD`; it names the commits
+   made since the base, and the versioned files they made hold the version
+   (a `git commit -a` takes them): take it out of those by hand.
    From the push on, the commit stays prepared, and an interruption names
    the steps that remain.
 2. **Publish** (a maintainer only, at a terminal), once the dry run has
@@ -1233,9 +1241,11 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    or when it can't list the runs, and once a higher candidate or the final
    exists it says to leave the tag without a release: to cancel a run on the
    tag still in progress, which would publish the candidate after them, then
-   to delete its draft. It prints the run's URL and, while `rc/2.1.0rc1`
-   still holds the published commit, the command that deletes it, with a
-   lease: the push refuses once another checkout has put its commit there.
+   to delete its draft; if it can't read which commit GitHub's tag is on, it
+   says what to do for either commit, in the same order. It prints the
+   run's URL and, while `rc/2.1.0rc1` still holds the published commit, the
+   command that deletes it, with a lease: the push refuses once another
+   checkout has put its commit there.
 3. **Test it,** then the final release: by-hand steps 4 and 5 below.
 
 **By hand**, the fallback when the script can't be used, the same steps

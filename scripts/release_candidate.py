@@ -3,7 +3,8 @@
     uv run --no-project scripts/release_candidate.py prepare X.Y.ZrcN
     uv run --no-project scripts/release_candidate.py publish X.Y.ZrcN
 
-Carries out CONTRIBUTING.md, "Release candidates", steps 1 to 3, from the
+Carries out CONTRIBUTING.md, "Release candidates", steps 1 to 3, except
+deleting the dry run's branch (`publish` prints that command), from the
 checkout in the current directory; those manual steps stay the fallback.
 `prepare` and `publish` run in the same checkout: `publish` reads the state
 `prepare` wrote there, `.release/X.Y.ZrcN/state.json`, and the notes beside
@@ -20,8 +21,9 @@ test, checked out with a clean working tree:
   tree is still clean (an edit saved meanwhile is never taken for
   set_version.py's);
 - runs scripts/set_version.py X.Y.ZrcN (HEAD's own) and the unit tests
-  (`uv run --locked pytest`), refusing if the working tree then changed
-  besides set_version.py's files as it wrote them, then commits those files
+  (`uv run --locked pytest`), refusing if HEAD then moved (a commit made in
+  the checkout meanwhile) or the working tree changed besides
+  set_version.py's files as it wrote them, then commits those files
   on a detached HEAD, so that no branch holds the version commit, and checks
   it the way the Release workflow will (scripts/release_checks.py: HEAD's
   parent plus its version);
@@ -39,7 +41,11 @@ says so. It restores only set_version.py's files still as it wrote them, and
 names every other change it leaves in place (an edit made meanwhile, a file
 the tests wrote; a versioned file edited after set_version.py wrote it is
 named as still holding the version); a version commit already made is left
-on no branch, named.
+on no branch, named. If HEAD moved meanwhile, the checkout stays where it
+moved to, with nothing of the base restored over it: set_version.py's edits
+still uncommitted are undone against HEAD, and it names the commits made
+since the base and the versioned files they made hold the version (a
+`git commit -a` takes them), to take it out of by hand.
 From the push on, the version commit stays prepared, and an interruption
 names the steps that remain.
 
@@ -69,7 +75,9 @@ workflow run, or re-running a failed run's jobs) rather than asking for a new
 number. It names no new run while one on the tag is in progress or the runs
 can't be listed, and nothing to finish once a higher candidate or the final
 exists: then it names the draft release to delete, after cancelling a run on
-the tag still in progress, which would publish the candidate after them.
+the tag still in progress, which would publish the candidate after them. If
+it can't read which commit GitHub's tag is on, it says what to do for either
+commit, in the same order.
 
 Standard library only, besides git, gh and uv. It reuses
 scripts/set_version.py and scripts/release_checks.py, beside it.
@@ -409,10 +417,7 @@ def _drop_draft(
     except Refused as refused:
         return [
             f"{refused}: publish can't tell whether a Release run on the tag is "
-            f"in progress. Cancel any that {runs_listed} lists in progress "
-            f"(gh run cancel <run id> -R {REPO}): it would publish {rc.tag} "
-            f"after {later}. Then, once none is in progress, {why}:",
-            _listed([delete]),
+            f"in progress. {_cancel_then_delete(rc, later)}"
         ]
     going = [run for run in runs if run.get("status") != "completed"]
     if not going:
@@ -427,6 +432,21 @@ def _drop_draft(
         f"as completed ({runs_listed}), {why}:",
         _listed([*cancel, delete]),
     ]
+
+
+def _cancel_then_delete(rc: Candidate, after: str) -> str:
+    """_drop_draft's advice when the runs on the tag can't be read: any Release
+    run in progress is cancelled, then the draft deleted. after: what the run
+    would publish the candidate after."""
+    runs_listed = f"gh run list --workflow {WORKFLOW} --branch {rc.tag} -R {REPO}"
+    delete = ["gh", "release", "delete", rc.tag, "-R", REPO]
+    return (
+        f"Cancel any Release run that {runs_listed} lists in progress (gh run "
+        f"cancel <run id> -R {REPO}): it would publish {rc.tag} after {after}, "
+        "and what it publishes can't be undone. Then, once none is in progress, "
+        "delete its draft release (release-please reads the releases):\n"
+        + _listed([delete])
+    )
 
 
 def _higher_candidates(ctx: Context, rc: Candidate) -> list[int]:
@@ -497,14 +517,23 @@ def _require_unreleased(
                 # It may be this candidate's own tag: then a new number, or
                 # deleting its draft, would give up what remains of it.
                 look = _shown(["git", "ls-remote", REPO_URL, f"refs/tags/{rc.tag}"])
+                final = f"v{rc.final}"
                 try:
                     later = _later(ctx, rc)
-                except Refused:
+                except Refused, checks.Refused:
                     # GitHub may be unreachable for these too: say the order.
                     other = (
                         "the next candidate needs a new number, above any "
                         f"higher candidate of {rc.final}, and none is left "
-                        f"once v{rc.final} exists"
+                        f"once {final} exists"
+                    )
+                    mine = (
+                        ": don't make a new number for it. Finish it only if "
+                        f"neither {final} nor a higher candidate of {rc.final} "
+                        "exists: a candidate never comes after a higher one or "
+                        "after its final. If one does, leave its tag without a "
+                        "release. "
+                        + _cancel_then_delete(rc, f"{final} or that candidate")
                     )
                 else:
                     other = (
@@ -512,12 +541,19 @@ def _require_unreleased(
                         if later
                         else "the next candidate needs a new number"
                     )
+                    mine = (
+                        f", but {later} exists already: don't finish it, since "
+                        "a candidate never comes after a higher one or after "
+                        "its final. Leave its tag without a release. "
+                        + _cancel_then_delete(rc, later)
+                        if later
+                        else " (don't make a new number or delete its draft release)."
+                    )
                 raise Refused(
                     f"{refused}: GitHub has the tag {rc.tag}, but publish "
                     "couldn't read which commit it is on. Run publish again. If "
-                    f"it keeps failing, {look} shows it: on {prepared}, an "
-                    "earlier publish pushed it (don't make a new number or "
-                    f"delete its draft release); on another commit, {other}."
+                    f"it keeps failing, {look} shows it. On another commit, "
+                    f"{other}. On {prepared}, an earlier publish pushed it{mine}"
                 ) from None
             on = None
         if prepared and on == prepared:
@@ -782,6 +818,7 @@ class _Local:
     # set_version.py's files as it wrote them, once it has run.
     wrote: dict[str, bytes] | None = None
     commit: str | None = None  # the version commit, once made
+    committing: bool = False  # from the moment git commit starts
     written: list[Path] = field(default_factory=list)  # under .release/
     made: list[Path] = field(default_factory=list)  # folders, deepest first
 
@@ -814,8 +851,25 @@ def _branch(ctx: Context) -> str | None:
     return out.strip() if status == 0 else None
 
 
+def _require_head(ctx: Context, base: str, branch: str | None, during: str) -> None:
+    """HEAD is still base, on branch (or detached): a commit made meanwhile
+    would take set_version.py's files, or sit under the version commit, and
+    the undo would restore the base's files over it."""
+    if ctx.git("rev-parse", "HEAD^{commit}") != base or _branch(ctx) != branch:
+        raise Refused(
+            f"HEAD moved while {during} (it was {base[:12]}"
+            + (f" on {branch}" if branch else "")
+            + "): run prepare again from the commit to test."
+        )
+
+
 def _version_commit(
-    ctx: Context, rc: Candidate, base: str, top: Path, local: _Local
+    ctx: Context,
+    rc: Candidate,
+    base: str,
+    branch: str | None,
+    top: Path,
+    local: _Local,
 ) -> str:
     """set_version.py, the unit tests, the version commit on a detached HEAD
     and its check, then the state and the notes: what prepare does before
@@ -836,8 +890,9 @@ def _version_commit(
         raise Refused(err.strip() or out.strip())
     print(out.strip())
     local.wrote = {name: (top / name).read_bytes() for name in VERSIONED}
-    # Something saved in the checkout since the clean check would go into
-    # the version commit.
+    # Something saved or committed in the checkout since the clean check
+    # would go into the version commit, or under it.
+    _require_head(ctx, base, branch, "set_version.py ran")
     _require_only_version(
         ctx, top, local.wrote, "The working tree changed while prepare ran"
     )
@@ -850,6 +905,9 @@ def _version_commit(
             "candidate fails them while a tool is still pending: #277, "
             "test_no_tool_is_pending_from_2_0_0.)"
         )
+    # The tests take minutes: a commit made meanwhile (`git commit -a` takes
+    # set_version.py's files too) is refused, and _undo names it.
+    _require_head(ctx, base, branch, "the tests ran")
     _require_only_version(
         ctx, top, local.wrote, "The working tree changed while the tests ran"
     )
@@ -857,6 +915,7 @@ def _version_commit(
     # Detached: the version commit is reachable only from its rc/ branch and
     # its tag, never from a local branch such as main.
     ctx.git("switch", "--quiet", "--detach")
+    local.committing = True
     ctx.git("commit", "--quiet", "-m", f"chore: {rc.version}", "--", *local.wrote)
     commit = local.commit = ctx.git("rev-parse", "HEAD")
     _require_version_commit(ctx, rc, base)
@@ -903,12 +962,15 @@ def _undo(
     this run wrote to .release/ removed. Only set_version.py's files, and only
     as it wrote them: every other change stays, named, and a versioned file
     that changed after it wrote it, and so still holds the version, is named
-    as such. Says what it did, or what is left to do by hand."""
+    as such. A checkout moved meanwhile stays where it is (_undo_moved).
+    Says what it did, or what is left to do by hand."""
     for path in local.written:
         path.unlink(missing_ok=True)
     for folder in local.made:
         with contextlib.suppress(OSError):
             folder.rmdir()  # only when empty: notes kept from before stay
+    if local.committing and not local.commit:
+        local.commit = _just_made(ctx, base)
     left_on = (
         f" The version commit {local.commit} is left on no branch."
         if local.commit
@@ -919,6 +981,19 @@ def _undo(
         if branch
         else ["git", "switch", "--quiet", "--detach", base]
     )
+    was = base[:12] + (f" on {branch}" if branch else "")
+    try:
+        moved = _moved(ctx, base, branch, local)
+    except Refused as refused:
+        return (
+            f"Undoing the version failed: {refused}\nNothing was pushed.{left_on} "
+            f"If HEAD is still {was} or on the version commit, restore the files "
+            "of scripts/set_version.py that git status shows changed, then:\n"
+            + _listed([back])
+            + "\nIf it moved, take the version out of what moved it by hand."
+        )
+    if moved:
+        return _undo_moved(ctx, rc, base, branch, local, top, moved, left_on)
     # Versioned files that changed after set_version.py wrote them yet still
     # hold the version: left as they are, but never called undone.
     holding: list[str] = []
@@ -1001,6 +1076,169 @@ def _undo(
         f"The version is undone: the checkout is back at {where}, as it was, "
         f"and nothing was pushed.{left_on}"
     )
+
+
+def _read(ctx: Context, *args: str) -> str:
+    """ctx.git for _undo: a second Ctrl-C is a failure too."""
+    status, out, err = _attempt(ctx, ["git", *args])
+    if status:
+        raise Refused(f"git {' '.join(args)} failed: {err.strip() or out.strip()}")
+    return out.strip()
+
+
+def _just_made(ctx: Context, base: str) -> str | None:
+    """The version commit, when prepare stopped once git commit had made it
+    but before it was recorded: a detached HEAD on base that changes only
+    set_version.py's files. None otherwise, or if git can't tell."""
+    try:
+        head = _read(ctx, "rev-parse", "HEAD^{commit}")
+        parents = _read(ctx, "rev-list", "--parents", "-n", "1", head).split()[1:]
+        changed = _read(ctx, "diff", "--name-only", "-z", base, head).split("\0")
+    except Refused:
+        return None
+    detached = _attempt(ctx, ["git", "symbolic-ref", "--quiet", "HEAD"])[0] != 0
+    made = detached and parents == [base] and set(changed) - {""} <= set(VERSIONED)
+    return head if made and head != base else None
+
+
+def _moved(
+    ctx: Context, base: str, branch: str | None, local: _Local
+) -> tuple[str, str, str] | None:
+    """Where the checkout is, when not where prepare left it: (the commit,
+    how to name it, HEAD) once a commit or a switch made while prepare ran
+    moved branch, or HEAD, away from base. None while branch is still at base
+    and HEAD on it, or detached at base or at the version commit prepare
+    made."""
+    head = _read(ctx, "rev-parse", "HEAD^{commit}")
+    status, out, _ = _attempt(
+        ctx, ["git", "symbolic-ref", "--quiet", "--short", "HEAD"]
+    )
+    on = out.strip() if status == 0 else None
+    tip = _read(ctx, "rev-parse", f"refs/heads/{branch}^{{commit}}") if branch else None
+    # prepare's own: base on branch, then detached at base, then the commit.
+    if tip in (None, base) and (
+        (on == branch and head == base) or (on is None and head in (base, local.commit))
+    ):
+        return None
+    if tip and tip != base:
+        return tip, f"{branch} is at {tip[:12]}", head
+    where = f"HEAD is at {head[:12]}" + (f" on {on}" if on else ", on no branch")
+    return head, where, head
+
+
+def _undo_moved(
+    ctx: Context,
+    rc: Candidate,
+    base: str,
+    branch: str | None,
+    local: _Local,
+    top: Path,
+    moved: tuple[str, str, str],
+    left_on: str,
+) -> str:
+    """_undo once the checkout moved while prepare ran (_moved): HEAD stays
+    where the commit or switch made meanwhile put it (off the version commit,
+    back to branch, if that is checked out), and nothing of the base is
+    restored over it. It names the commits since the base, and the versioned
+    files they made hold the version (`git commit -a` takes set_version.py's
+    edits), and undoes set_version.py's edits still uncommitted against HEAD,
+    so that a commit made meanwhile keeps its own changes."""
+    now, where, head = moved
+    was = base[:12] + (f" on {branch}" if branch else "")
+    lines = [
+        f"The checkout moved while prepare ran: {where}, not {was}. prepare "
+        "leaves it there and restores nothing of the base over it; nothing "
+        f"was pushed.{left_on}"
+    ]
+    try:
+        count = int(_read(ctx, "rev-list", "--count", f"{base}..{now}"))
+        log = _read(
+            ctx, "log", "--oneline", "--no-decorate", "-n", "10", f"{base}..{now}"
+        )
+    except Refused, ValueError:
+        lines.append(f"git log {base[:12]}..{now[:12]} lists the commits since.")
+    else:
+        if count:
+            lines.append(f"The commits since {base[:12]}:")
+            lines += [f"  {line}" for line in log.splitlines()]
+            if count > 10:
+                lines.append(f"  ... and {count - 10} more")
+    carried: list[str] = []
+    try:
+        changed = _read(ctx, "diff", "--name-only", "-z", base, now, "--", *VERSIONED)
+        carried = [
+            name
+            for name in changed.split("\0")
+            if name and rc.version in _read(ctx, "show", f"{now}:{name}")
+        ]
+    except Refused:
+        lines.append(
+            f"Check whether those commits hold version {rc.version}:\n"
+            + _listed([["git", "diff", base[:12], now[:12], "--", *VERSIONED]])
+        )
+    if carried:
+        them, hold = ("it", "holds") if len(carried) == 1 else ("them", "hold")
+        lines.append(
+            f"{', '.join(carried)} {hold} version {rc.version} at {now[:12]}: a "
+            "commit made meanwhile took set_version.py's edits. Take the version "
+            f"back out of {them} by hand, keeping that commit's own changes "
+            "(this shows both); discarding the working tree's changes doesn't "
+            "take it out:\n"
+            + _listed([["git", "diff", base[:12], now[:12], "--", *carried]])
+        )
+    if local.commit and head == local.commit and branch:
+        back = ["git", "switch", "--quiet", branch]
+        status, out, err = _attempt(ctx, back)
+        if status:
+            lines.append(
+                f"Switching back to {branch} failed: {err.strip() or out.strip()}\n"
+                f"Switch by hand:\n{_listed([back])}"
+            )
+            return "\n".join(lines)
+    written = (
+        list(VERSIONED)
+        if local.wrote is None
+        else [n for n, data in local.wrote.items() if _content(top / n) == data]
+    )
+    try:
+        out = _read(ctx, "diff", "--name-only", "-z", "HEAD", "--", *VERSIONED)
+    except Refused as refused:
+        lines.append(
+            f"{refused}: restore the files of scripts/set_version.py that git "
+            "status shows changed, against HEAD."
+        )
+        return "\n".join(lines)
+    dirty = [path for path in out.split("\0") if path]
+    paths = [name for name in written if name in dirty]
+    # Edited after set_version.py wrote them, and not committed: as _undo.
+    holding = [
+        name
+        for name in dirty
+        if local.wrote is not None
+        and name not in paths
+        and name not in carried
+        and rc.version.encode() in (_content(top / name) or b"")
+    ]
+    if paths:
+        restore = ["git", "restore", "--source=HEAD", "--staged", "--worktree"]
+        restore += ["--", *paths]
+        status, out, err = _attempt(ctx, restore)
+        if status:
+            lines.append(
+                "Undoing set_version.py's uncommitted edits failed: "
+                f"{err.strip() or out.strip()}\nUndo them by hand:\n"
+                + _listed([restore])
+            )
+        else:
+            lines.append(
+                f"set_version.py's uncommitted edits of {', '.join(paths)} are "
+                "undone against HEAD."
+            )
+    if holding:
+        lines.append(f"{', '.join(holding)} {_holding(rc, base, holding)}")
+    if left := _left(ctx, holding):
+        lines.append(left.strip())
+    return "\n".join(lines)
 
 
 def _holding(rc: Candidate, base: str, holding: list[str]) -> str:
@@ -1104,12 +1342,7 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     # saved while prepare asked GitHub would otherwise count as set_version's
     # (or, if it refused, be restored with its files), and a HEAD moved
     # meanwhile would be undone to the wrong commit, past the checks above.
-    if ctx.git("rev-parse", "HEAD^{commit}") != base or _branch(ctx) != branch:
-        raise Refused(
-            f"HEAD moved while prepare checked GitHub (it was {base[:12]}"
-            + (f" on {branch}" if branch else "")
-            + "): run prepare again from the commit to test."
-        )
+    _require_head(ctx, base, branch, "prepare checked GitHub")
     if changes := _changes(ctx):
         raise Refused(
             "The working tree changed while prepare checked GitHub; commit, "
@@ -1120,7 +1353,7 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     # (Ctrl-C) puts the checkout back as it was (_undo).
     local = _Local()
     try:
-        commit = _version_commit(ctx, rc, base, top, local)
+        commit = _version_commit(ctx, rc, base, branch, top, local)
     except (Refused, checks.Refused) as refused:
         raise Refused(
             f"{refused}\n{_undo(ctx, rc, base, branch, local, top)}"

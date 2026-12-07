@@ -86,8 +86,9 @@ class Fake:
         self.tests_status = 0
         self.dispatched = ("completed", "success")  # what a new run becomes
         # "tag push", "release create", "workflow run", "rc push", "restore",
-        # "run list", "tag lookup" (git ls-remote of a tag), and "rc list"
-        # (gh's list of the final's candidate tags).
+        # "run list", "tag lookup" (git ls-remote of a tag), "rc list" (gh's
+        # list of the final's candidate tags), and "final lookup" (gh's
+        # lookup of the final's tag).
         self.fail: set[str] = set()
         # The same steps, and prepare's "set_version", "tests", "commit" and
         # "rc push": Ctrl-C during them; "after <step>": once it has run.
@@ -174,6 +175,8 @@ class Fake:
             match := re.fullmatch(rf"repos/{REPO}/git/ref/tags/(.+)", args[1])
         ):
             tag = match[1]
+            if "final lookup" in self.fail and "rc" not in tag:
+                return 1, "", "gh: Server Error (HTTP 502)\n"
             found = tag in self.tags or self.remote_has(f"refs/tags/{tag}")
             return (0, "", "") if found else NOT_FOUND
         if args[0] == "api" and args[1] == f"repos/{REPO}/releases":
@@ -805,6 +808,109 @@ def test_a_head_moved_while_prepare_checks_github_is_refused_first(
     assert _git(root, "status", "--porcelain") == ""
     assert not (root / ".release").exists()
     assert not [c for c in fake.log if c[0] == sys.executable]
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize("step", ["set_version", "tests"])
+def test_a_commit_made_while_prepare_runs_is_refused_and_kept(world, step, capsys):
+    """A commit on main while set_version.py or the tests run: prepare
+    refuses, leaves main where the commit put it and undoes set_version.py's
+    edits against it; never "back at the base"."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+
+    def commit() -> None:
+        (root / "other.txt").write_text("mine\n")
+        _git(root, "add", "other.txt")
+        _git(root, "commit", "-q", "-m", "docs: mine", "--", "other.txt")
+
+    fake.meanwhile[step] = commit
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    during = "set_version.py ran" if step == "set_version" else "the tests ran"
+    assert f"HEAD moved while {during} (it was {base[:12]} on main)" in err
+    moved = _git(root, "rev-parse", "main")
+    assert moved != base
+    assert (
+        f"The checkout moved while prepare ran: main is at {moved[:12]}, not "
+        f"{base[:12]} on main. prepare leaves it there"
+    ) in err
+    assert f"The commits since {base[:12]}:\n  {moved[:7]}" in err
+    assert "docs: mine" in err
+    assert "are undone against HEAD" in err
+    assert "back at" not in err
+    assert "as it was" not in err
+    assert _git(root, "rev-parse", "HEAD") == moved
+    assert _on_branch(root) == "main"
+    assert _git(root, "status", "--porcelain") == ""
+    assert _git(root, "show", "main:other.txt") == "mine"
+    assert not (root / ".release").exists()
+    assert ["git", "commit", "--quiet", "-m", f"chore: {RC}"] not in [
+        c[:5] for c in fake.log
+    ]
+    assert fake.writes() == []
+
+
+def test_a_commit_a_during_the_tests_is_named_holding_the_version(world, capsys):
+    """`git commit -a` while the tests run takes set_version.py's edits into
+    the commit on main: prepare restores nothing over it, and says that
+    commit holds the version, rather than calling it undone."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+
+    def commit_all() -> None:
+        (root / "feature.txt").write_text("typo fixed\n")
+        _git(root, "commit", "-qam", "docs: fix a typo")
+
+    fake.meanwhile["tests"] = commit_all
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert f"HEAD moved while the tests ran (it was {base[:12]} on main)" in err
+    moved = _git(root, "rev-parse", "main")
+    assert f"main is at {moved[:12]}, not {base[:12]} on main" in err
+    assert "docs: fix a typo" in err
+    files = ", ".join(sorted(set_version.FILES))
+    held = f"hold version {RC} at {moved[:12]}: a commit made meanwhile took"
+    assert held in err
+    named = err[: err.index(held)].rsplit("\n", 1)[1].strip()
+    assert ", ".join(sorted(named.split(", "))) == files
+    assert f"  git diff {base[:12]} {moved[:12]} -- " in err
+    assert "discarding the working tree's changes doesn't take it out" in err
+    assert "undone" not in err
+    assert "Left as they are" not in err
+    # Nothing restored over the user's commit: it holds the version, as said.
+    assert _git(root, "rev-parse", "HEAD") == moved
+    assert _on_branch(root) == "main"
+    assert _git(root, "status", "--porcelain") == ""
+    assert f'version = "{RC}"' in _git(root, "show", "main:pyproject.toml")
+    assert fake.writes() == []
+
+
+def test_a_branch_moved_under_the_version_commit_is_named(world, capsys):
+    """main moved (another worktree, say) after prepare detached HEAD: the
+    undo switches off the version commit to main as it is now, restores
+    nothing of the base, and names the commit."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+
+    def move_main() -> None:
+        tree = _git(root, "rev-parse", f"{base}^{{tree}}")
+        other = _git(root, "commit-tree", tree, "-p", base, "-m", "docs: elsewhere")
+        _git(root, "update-ref", "refs/heads/main", other)
+
+    fake.meanwhile["commit"] = move_main
+    fake.interrupt.add("after commit")
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    moved = _git(root, "rev-parse", "main")
+    assert moved != base
+    assert f"main is at {moved[:12]}, not {base[:12]} on main" in err
+    assert "docs: elsewhere" in err
+    assert "is left on no branch" in err
+    assert "back at" not in err
+    assert _git(root, "rev-parse", "HEAD") == moved
+    assert _on_branch(root) == "main"
+    assert _git(root, "status", "--porcelain") == ""
     assert fake.writes() == []
 
 
@@ -1448,15 +1554,28 @@ def _workflow(ref: str) -> list[str]:
 def test_publish_again_when_the_tags_commit_cant_be_read(prepared, capsys):
     """It may be this candidate's own tag: no new number, no deleted draft,
     on a failed read."""
-    _, fake = prepared
+    root, fake = prepared
+    commit = _git(root, "rev-parse", "HEAD")
     fake.fail.add("release create")
     assert _publish(fake) == 1
     fake.fail = {"tag lookup"}
     fake.releases[TAG] = True
     err = _publish_again(fake, capsys)
     assert "couldn't read which commit it is on. Run publish again" in err
+    assert (
+        f"On {commit}, an earlier publish pushed it (don't make a new number or "
+        "delete its draft release)."
+    ) in err
     assert "make the next candidate number" not in err
     assert "gh release delete" not in err
+
+
+def _cancel_before_delete(err: str) -> None:
+    """The draft is deleted only after any run on the tag is cancelled: it
+    would publish the candidate after the final or a higher one."""
+    cancel = err.index(f"(gh run cancel <run id> -R {REPO})")
+    assert f"gh run list --workflow release.yml --branch {TAG} -R {REPO}" in err
+    assert cancel < err.index(f"  gh release delete {TAG} -R {REPO}")
 
 
 @pytest.mark.parametrize(
@@ -1484,15 +1603,24 @@ def test_publish_again_when_the_tags_commit_cant_be_read(prepared, capsys):
             "the next candidate needs a new number, above any higher "
             "candidate of 2.0.0, and none is left once v2.0.0 exists",
         ),
+        (
+            "final unlisted",
+            "the next candidate needs a new number, above any higher "
+            "candidate of 2.0.0, and none is left once v2.0.0 exists",
+        ),
     ],
 )
-def test_an_unread_tag_takes_laters_order_for_another_commit(
+def test_an_unread_tag_takes_laters_order_for_either_commit(
     prepared, later, advice, capsys
 ):
     """The tag's commit couldn't be read, and the final or a higher candidate
-    exists, or couldn't be listed: the "another commit" case never suggests
-    a number that would be refused in turn."""
-    _, fake = prepared
+    exists, or couldn't be looked up: the "another commit" case never
+    suggests a number that would be refused in turn, and the "prepared
+    commit" case gives publish's own answer for it (the draft deleted once
+    no run on the tag is in progress), or the rule when GitHub couldn't
+    say."""
+    root, fake = prepared
+    commit = _git(root, "rev-parse", "HEAD")
     fake.fail.add("release create")
     assert _publish(fake) == 1
     fake.fail = {"tag lookup"}
@@ -1500,16 +1628,51 @@ def test_an_unread_tag_takes_laters_order_for_another_commit(
     match later:
         case "final release":
             fake.releases["v2.0.0"] = False
+            later = "v2.0.0"
         case "unlisted":
             fake.fail.add("rc list")
+        case "final unlisted":
+            fake.fail.add("final lookup")
         case _:
             fake.tags.add(later)
     err = _publish_again(fake, capsys)
     assert "couldn't read which commit it is on. Run publish again" in err
-    assert f"on another commit, {advice}." in err
+    assert f"On another commit, {advice}." in err
     assert "the next candidate needs a new number." not in err
     assert "make the next candidate number" not in err
-    assert "gh release delete" not in err
+    assert "Could not tell whether tag v2.0.0 exists" not in err
+    mine = f"On {commit}, an earlier publish pushed it"
+    if later.startswith("v"):
+        assert f"{mine}, but {later} exists already: don't finish it" in err
+        assert f"it would publish {TAG} after {later}" in err
+    else:
+        assert (
+            f"{mine}: don't make a new number for it. Finish it only if neither "
+            "v2.0.0 nor a higher candidate of 2.0.0 exists"
+        ) in err
+        assert f"it would publish {TAG} after v2.0.0 or that candidate" in err
+    assert "Leave its tag without a release" in err or "leave its tag" in err
+    _cancel_before_delete(err)
+
+
+def test_an_unread_tag_with_a_run_in_progress_after_the_final_cancels_it(
+    prepared, capsys
+):
+    """The same advice as when the tag's commit can be read: the run in
+    progress would publish rc1 after the final, so it is cancelled before
+    the draft is deleted, never kept."""
+    root, fake = prepared
+    commit = _git(root, "rev-parse", "HEAD")
+    fake.dispatched = ("in_progress", "")
+    assert _publish(fake) == 0  # the tag, the draft, run 2 in progress
+    fake.releases["v2.0.0"] = False
+    readable = _publish_again(fake, capsys)
+    assert f"  gh run cancel 2 -R {REPO}" in readable
+    fake.fail = {"tag lookup"}
+    err = _publish_again(fake, capsys)
+    assert f"On {commit}, an earlier publish pushed it, but v2.0.0 exists" in err
+    assert "don't make a new number or delete its draft release" not in err
+    _cancel_before_delete(err)
 
 
 def test_a_remote_tag_on_another_commit_needs_the_next_number(prepared, capsys):

@@ -796,6 +796,36 @@ def test_a_sample_number_must_be_distinctive():
         sample_findings(Findings(), [probe], {_Probe: ["get_probe"]})
 
 
+class _Hours(ResultModel):
+    """A result whose text spells its hours as ``spelling`` says."""
+
+    hours: float = Field(description="Hours.")
+    spelling: str = Field(exclude=True, description="How. Not sent.")
+
+
+@render.register
+def _(result: _Hours) -> str:
+    spelled = {
+        "repr": repr(result.hours),
+        "round 3": str(round(result.hours, 3)),
+        "round 4": str(round(result.hours, 4)),
+        "g": f"{result.hours:g}",
+    }[result.spelling]
+    return f"Hours: {spelled}\n"
+
+
+@pytest.mark.parametrize("spelling", ["repr", "round 3", "round 4", "g"])
+def test_a_float_must_be_given_to_every_digit(spelling):
+    """A float sample is looked for as ``repr`` spells it: a text that
+    rounds it, even to 3 decimals or more, leaves it out (#277 area 3's
+    hours)."""
+    findings = Findings()
+    sample = _Hours(hours=120 + 1 / 3, spelling=spelling)
+    sample_findings(findings, [sample], {_Hours: ["get_hours"]})
+    expected = set() if spelling == "repr" else {("get_hours", "hours", NOT_IN_TEXT)}
+    assert findings.keys() == expected
+
+
 # In a list, whitespace is layout (maintainers' decision of 2026-12-06 on
 # #419): a list may print a value's lines joined with spaces; a detail and a
 # confirmation print it exactly.

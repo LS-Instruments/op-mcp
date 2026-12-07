@@ -12,6 +12,7 @@ import importlib
 import inspect
 import pkgutil
 from datetime import UTC, date, datetime
+from fractions import Fraction
 from pathlib import Path
 
 from pydantic.fields import FieldInfo
@@ -240,9 +241,10 @@ CUT_TEXT = "Line 1 of the release checklist\nLine 2 of the release checklist"
 # time entries. Hours of 100 or more, so the parity check finds them by value;
 # one whose minutes aren't a whole hundredth of an hour (7701's 20 minutes),
 # which the text gives to every digit, as the JSON does.
+TIME_ENTRY_HOURS = Fraction(361, 3)  # PT120H20M, exactly
 TIME_ENTRY = TimeEntry(
     id=7701,
-    hours=120 + 1 / 3,
+    hours=float(TIME_ENTRY_HOURS),
     spent_on=date(2026, 11, 3),
     work_package=Ref(id=7702, name="Calibrate laser module"),
     user=Ref(id=7703, name="Ada Lovelace"),
@@ -509,7 +511,10 @@ SAMPLES: list[ResultModel] = [
     HIDDEN_TIME_ENTRY,
     TimeEntryList(
         items=[TIME_ENTRY, BARE_TIME_ENTRY, HIDDEN_TIME_ENTRY],
-        total_hours=TIME_ENTRY.hours + HIDDEN_TIME_ENTRY.hours,
+        # As mapping.time_entry_list adds them: exactly, rounded once (a
+        # running timer counts 0), so 221.58333333333334, not the float sum's
+        # ...31. A text that adds the items' floats up itself then differs.
+        total_hours=float(TIME_ENTRY_HOURS + Fraction(HIDDEN_TIME_ENTRY.hours)),
         page=Page(
             offset=0,
             count=3,

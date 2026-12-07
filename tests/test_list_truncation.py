@@ -98,8 +98,13 @@ class _FakeClient:
         self.membership_kwargs.append(kwargs)
         return self._result(
             {
-                "_links": {"principal": {"title": "A", "href": "/api/v3/users/3"}},
-                "_embedded": {},
+                "_type": "Membership",
+                "id": 31,
+                "_links": {
+                    "principal": {"title": "A", "href": "/api/v3/users/3"},
+                    "project": {"title": "CS Tasks", "href": "/api/v3/projects/98"},
+                    "roles": [{"title": "Member", "href": "/api/v3/roles/4"}],
+                },
             }
         )
 

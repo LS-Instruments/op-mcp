@@ -19,10 +19,13 @@ from openproject_mcp.client import (
     TransportError,
     UnreadableAnswer,
 )
+from openproject_mcp.results.connection import CurrentUser
+from openproject_mcp.results.users import UserItem
 from openproject_mcp.server import mcp
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tools import users
+from openproject_mcp.utils import formatting
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"
@@ -184,7 +187,9 @@ async def test_get_user_minimal(tool_text):
 
 async def test_list_roles(tool_text):
     fake = FakeClient(
-        response=collection([{"id": 3, "name": "Project admin"}, {"id": 4}]),
+        response=collection(
+            [{"id": 3, "name": "Project admin"}, {"id": 4, "name": "Reader"}]
+        ),
         role_kinds={"project": [3, 4]},
     )
     text = await tool_text("list_roles", fake)
@@ -196,7 +201,7 @@ async def test_list_roles(tool_text):
     ]
     assert text.startswith("✅ **Available Roles:**")
     assert "- **Project admin** (ID: 3)\n" in text
-    assert "- **Unnamed** (ID: 4)\n" in text
+    assert "- **Reader** (ID: 4)\n" in text
     assert "**Other roles**" not in text
 
 
@@ -307,6 +312,241 @@ async def test_get_role_without_kind_when_the_filters_fail(tool_text):
     text = await tool_text("get_role", fake, role_id=1)
     assert "**Name**: Non member" in text
     assert "**Kind**" not in text
+
+
+# --- the result models (ADR 0002, #277) ---------------------------------------------
+#
+# Before they returned result models, the tools wrote their text with
+# utils.formatting's users and roles formatters. The renderers write the
+# same text, byte for byte, for every answer these tests give (and for every
+# recorded one: tests/contract/test_contract.py).
+
+# Another user as a member's API key sees them: the ID and the name.
+MEMBER_VIEW = {"_type": "User", "id": 9, "name": "Grace\nHopper"}
+# A user as they see themselves: no admin flag (OpenProject tells admins only).
+OWN_VIEW = {
+    "_type": "User",
+    "id": 5,
+    "name": "Katherine Johnson",
+    "login": "katherine",
+    "email": "katherine@example.test",
+    "status": "active",
+    "createdAt": "2026-03-02T08:15:30.250Z",
+    "updatedAt": "2026-11-20T16:45:10.500Z",
+}
+USER_LISTS = {
+    "an admin's": collection(USERS),
+    "a member's": collection([MEMBER_VIEW, OWN_VIEW]),
+    "cut": collection(USERS, total=39),
+    "empty": collection([]),
+    "no elements": {},
+}
+
+
+@pytest.mark.parametrize("response", USER_LISTS.values(), ids=USER_LISTS)
+async def test_the_user_list_text_is_todays(tool_text, response):
+    text = await tool_text("list_users", FakeClient(response=response))
+    assert text == formatting.format_user_list(response)
+
+
+@pytest.mark.parametrize(
+    "user",
+    [*USERS, MEMBER_VIEW, OWN_VIEW, contract_body(MAJORS[-1], "users_me_system")],
+    ids=["admin", "not admin", "member's view", "own view", "System user"],
+)
+async def test_the_user_text_is_todays(tool_text, user):
+    text = await tool_text("get_user", FakeClient(response=user), user_id=user["id"])
+    assert text == formatting.format_user_detail(user)
+
+
+ROLE_KINDS = {
+    "seeded": (SEEDED_ROLES, SEEDED_KINDS),
+    "no project role": (SEEDED_ROLES, {"builtin": [1, 2]}),
+    "every one a project role": (SEEDED_ROLES, {"project": [1, 2, 3, 6, 11, 12]}),
+    "a line break": (
+        collection([{"id": 3, "name": "Member\nof staff"}, {"id": 4, "name": "x"}]),
+        {"project": [3]},
+    ),
+}
+
+
+def _kinds(role_kinds):
+    """The kinds by ID that ``FakeClient``'s filters give for ``role_kinds``,
+    as utils.formatting's formatters take them."""
+    kinds = {}
+    for kind in ("builtin", "global", "project"):
+        kinds.update(dict.fromkeys(role_kinds.get(kind, []), kind))
+    return kinds
+
+
+@pytest.mark.parametrize("roles, role_kinds", ROLE_KINDS.values(), ids=ROLE_KINDS)
+async def test_the_role_list_text_is_todays(tool_text, roles, role_kinds):
+    text = await tool_text(
+        "list_roles", FakeClient(response=roles, role_kinds=role_kinds)
+    )
+    elements = roles["_embedded"]["elements"]
+    assert text == formatting.format_role_list(elements, _kinds(role_kinds))
+    failed = FakeClient(response=roles, role_error=TransportError("timed out"))
+    text = await tool_text("list_roles", failed)
+    assert text == formatting.format_role_list(elements, None)
+
+
+async def test_the_empty_role_list_text_is_todays(tool_text):
+    text = await tool_text("list_roles", FakeClient(response=collection([])))
+    assert text == formatting.format_role_list([], None)
+
+
+@pytest.mark.parametrize("role_id", [1, 3, 6, 12])
+async def test_the_role_text_is_todays(tool_text, role_id):
+    role = {"_type": "Role", "id": role_id, "name": "Some role"}
+    fake = FakeClient(response=role, role_kinds=SEEDED_KINDS)
+    text = await tool_text("get_role", fake, role_id=role_id)
+    assert text == formatting.format_role_detail(role, _kinds(SEEDED_KINDS))
+    failed = FakeClient(response=role, role_error=OpenProjectAPIError(400, "no"))
+    text = await tool_text("get_role", failed, role_id=role_id)
+    assert text == formatting.format_role_detail(role, None)
+
+
+def test_a_user_has_the_fields_of_the_current_user():
+    """A user has check_permissions' field names, so a client reads the API
+    key's own user and any other the same way (#277, Q8 (a))."""
+    assert list(UserItem.model_fields) == [
+        name for name in CurrentUser.model_fields if name != "notices"
+    ]
+
+
+async def test_a_list_publishes_its_users(call_tool):
+    fake = FakeClient(response=collection([USERS[0], MEMBER_VIEW]))
+    result = await call_tool("list_users", {}, fake)
+    assert result.structured_content == {
+        "items": [
+            {
+                "id": 3,
+                "name": "Ada Lovelace",
+                "email": "ada@example.test",
+                "login": "ada",
+                "status": "active",
+                "admin": True,
+            },
+            {
+                "id": 9,
+                "name": "Grace\nHopper",
+                "email": None,
+                "login": None,
+                "status": None,
+                "admin": None,
+            },
+        ],
+        "page": {
+            "offset": 0,
+            "count": 2,
+            "total": 2,
+            "total_exact": True,
+            "next_offset": None,
+            "truncated": False,
+        },
+        "notices": [],
+    }
+
+
+async def test_a_cut_list_says_so(call_tool):
+    result = await call_tool(
+        "list_users", {}, FakeClient(response=collection(USERS, total=39))
+    )
+    page = result.structured_content["page"]
+    assert (page["count"], page["total"], page["truncated"]) == (2, 39, True)
+
+
+async def test_get_user_publishes_the_user(call_tool):
+    result = await call_tool("get_user", {"user_id": 5}, FakeClient(response=OWN_VIEW))
+    assert result.structured_content == {
+        "id": 5,
+        "name": "Katherine Johnson",
+        "email": "katherine@example.test",
+        "login": "katherine",
+        "status": "active",
+        "admin": None,
+        "created_at": "2026-03-02T08:15:30.250000Z",
+        "updated_at": "2026-11-20T16:45:10.500000Z",
+    }
+
+
+async def test_list_roles_publishes_project_roles_first(call_tool):
+    fake = FakeClient(response=SEEDED_ROLES, role_kinds=SEEDED_KINDS)
+    result = await call_tool("list_roles", {}, fake)
+    data = result.structured_content
+    assert [(r["id"], r["kind"]) for r in data["items"]] == [
+        (3, "project"),
+        (1, "builtin"),
+        (2, "builtin"),
+        (6, "other"),
+        (11, "global"),
+        (12, "global"),
+    ]
+    assert data["items"][0] == {"id": 3, "name": "Member", "kind": "project"}
+    assert data["notices"] == []
+    assert data["page"]["total"] == 6
+
+
+async def test_list_roles_without_kinds_says_so(call_tool):
+    fake = FakeClient(response=SEEDED_ROLES, role_error=TransportError("timed out"))
+    result = await call_tool("list_roles", {}, fake)
+    data = result.structured_content
+    assert [r["id"] for r in data["items"]] == [1, 2, 3, 6, 11, 12]
+    assert {r["kind"] for r in data["items"]} == {None}
+    ((notice),) = data["notices"]
+    assert (notice["code"], notice["field"]) == ("role_kinds_unknown", "kind")
+
+
+async def test_an_empty_role_list_has_no_notice(call_tool):
+    fake = FakeClient(response=collection([]), role_error=TransportError("x"))
+    result = await call_tool("list_roles", {}, fake)
+    assert result.structured_content["items"] == []
+    assert result.structured_content["notices"] == []
+    assert fake.calls == [("get_roles",)]
+
+
+@pytest.mark.parametrize(
+    "role_kinds, kind",
+    [
+        (SEEDED_KINDS, "builtin"),
+        ({}, "other"),
+        ({"global": [1]}, "global"),
+        ({"project": [1]}, "project"),
+    ],
+)
+async def test_get_role_publishes_its_kind(call_tool, role_kinds, kind):
+    fake = FakeClient(response={"id": 1, "name": "Non member"}, role_kinds=role_kinds)
+    result = await call_tool("get_role", {"role_id": 1}, fake)
+    assert result.structured_content == {"id": 1, "name": "Non member", "kind": kind}
+
+
+async def test_get_role_without_a_kind_when_the_filters_fail(call_tool):
+    fake = FakeClient(response=ROLE, role_error=OpenProjectAPIError(400, "no"))
+    result = await call_tool("get_role", {"role_id": 3}, fake)
+    assert result.structured_content["kind"] is None
+
+
+@pytest.mark.parametrize(
+    "tool, arguments, answer",
+    [
+        ("get_user", {"user_id": 4}, {"id": 4}),
+        ("get_user", {"user_id": 4}, {"name": "Alan Turing"}),
+        ("list_users", {}, collection([{"id": 4}])),
+        ("get_role", {"role_id": 3}, {"id": 3}),
+        ("list_roles", {}, collection([{"name": "Member"}])),
+    ],
+    ids=["user without name", "user without ID", "listed user", "role", "listed role"],
+)
+async def test_an_answer_op_mcp_cant_read_is_an_internal_error(
+    tool_text, tool, arguments, answer
+):
+    """OpenProject 15-18 always send a user's and a role's ID and name
+    (#277, Q6): an answer without one is op-mcp's to report, not a success
+    built from placeholders."""
+    fake = FakeClient(response=answer, role_kinds={"project": [3]})
+    with pytest.raises(ToolError, match=r"^Internal error: "):
+        await tool_text(tool, fake, **arguments)
 
 
 # --- removed membership tools (#141) -----------------------------------------------

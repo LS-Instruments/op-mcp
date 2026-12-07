@@ -100,6 +100,8 @@ async def _activities(form: Any) -> Any:
 VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_time_entries": _all_pages,
     "get_time_entry_activities": _activities,
+    "get_users": _all_pages,
+    "get_memberships": _all_pages,
 }
 
 
@@ -383,6 +385,61 @@ def _activities_scope(bodies: Bodies) -> dict[str, Any]:
     return {"project_id": id_of_href(links["project"]["href"])}
 
 
+# --- users and roles --------------------------------------------------------------
+#
+# The fake client answers every get_roles call with the one recorded body, the
+# whole list: the filters that tell the roles' kinds apart (tools/users.py,
+# _role_kinds) then find every role a project role. The samples
+# (tests/result_samples.py) give the other kinds, and the contract test reads
+# the recorded filtered lists (test_real_roles_map_their_kinds).
+
+
+def _user_id(bodies: Bodies) -> dict[str, Any]:
+    return {"user_id": bodies["get_user"]["id"]}
+
+
+def _role_id(bodies: Bodies) -> dict[str, Any]:
+    return {"role_id": bodies["get_role"]["id"]}
+
+
+# --- memberships ------------------------------------------------------------------
+
+
+def _listed_memberships(*, by: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded list's filter: the first membership's member (``by``
+    "user_id", which takes a group's ID too) or its project ("project_id")."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        links = bodies["get_memberships"]["_embedded"]["elements"][0]["_links"]
+        given: dict[str, Any] = {"project_id": None, "user_id": None}
+        link = links["principal"] if by == "user_id" else links["project"]
+        return given | {by: id_of_href(link["href"])}
+
+    return arguments
+
+
+def _role_ids(membership: Bodies) -> list[int | None]:
+    return [id_of_href(role["href"]) for role in membership["_links"]["roles"]]
+
+
+def _created_membership(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that added the recorded member: a user, or a group."""
+    links = bodies["create_membership"]["_links"]
+    principal = links["principal"]["href"]
+    member = "group_id" if "/groups/" in principal else "user_id"
+    return {
+        "project_id": id_of_href(links["project"]["href"]),
+        member: id_of_href(principal),
+        "role_ids": _role_ids(bodies["create_membership"]),
+    }
+
+
+def _updated_membership(bodies: Bodies) -> dict[str, Any]:
+    """The update of the recorded membership's roles."""
+    membership = bodies["update_membership"]
+    return {"membership_id": membership["id"], "role_ids": _role_ids(membership)}
+
+
 RESULT_CASES: tuple[ResultCase, ...] = (
     # news
     ResultCase("list_news", {"get_news": "news_collection"}, _listed_news),
@@ -539,5 +596,69 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("work package", "time_entry_form_work_package"),
             ("project", "time_entry_form_project"),
         )
+    ),
+    # users and roles: an admin's list (recorded without filters), a user as
+    # an admin sees them, a member's own user as the member sees it (no
+    # admin flag), the System user (no email, an empty login), and the roles
+    ResultCase(
+        "list_users",
+        {"get_users": "users_collection"},
+        lambda bodies: {"name": None, "status": None},
+    ),
+    *(
+        ResultCase("get_user", {"get_user": fixture}, _user_id, label=label)
+        for label, fixture in (
+            ("admin key", "user"),
+            ("member key", "users_me_member"),
+            ("System user", "users_me_system"),
+        )
+    ),
+    ResultCase("list_roles", {"get_roles": "roles_collection"}),
+    ResultCase(
+        "get_role",
+        {"get_role": "role", "get_roles": "roles_collection"},
+        _role_id,
+    ),
+    # memberships: a user's (one of them global, outside projects) and a
+    # project's, one alone, a user and a group added, an update of the roles
+    # and a delete
+    *(
+        ResultCase(
+            "list_memberships",
+            {"get_memberships": fixture},
+            _listed_memberships(by=by),
+            label=label,
+        )
+        for label, fixture, by in (
+            ("by user", "memberships_collection", "user_id"),
+            ("by project", "memberships_collection_project", "project_id"),
+        )
+    ),
+    ResultCase(
+        "get_membership",
+        {"get_membership": "membership"},
+        lambda bodies: {"membership_id": bodies["get_membership"]["id"]},
+    ),
+    *(
+        ResultCase(
+            "create_membership",
+            {"create_membership": fixture},
+            _created_membership,
+            label=label,
+        )
+        for label, fixture in (
+            ("user", "membership_created"),
+            ("group", "membership_group_created"),
+        )
+    ),
+    ResultCase(
+        "update_membership",
+        {"update_membership": "membership_updated"},
+        _updated_membership,
+    ),
+    ResultCase(
+        "delete_membership",
+        arguments=lambda bodies: {"membership_id": 5},
+        fixed={"delete_membership": True},
     ),
 )

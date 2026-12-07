@@ -37,7 +37,7 @@ MEMBERSHIPS = [
             "self": {"href": "/api/v3/memberships/32"},
             "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
             "principal": {"href": "/api/v3/groups/9", "title": "Optics team"},
-            "roles": [],
+            "roles": [{"href": "/api/v3/roles/5", "title": "Reader"}],
         },
     },
 ]
@@ -84,7 +84,23 @@ class _RecordedOpenProject:
 
     async def create_membership(self, data):
         self.calls.append(("create_membership", data))
-        return {"id": 40}
+        # The membership OpenProject created, as it answers a create.
+        return {
+            "_type": "Membership",
+            "id": 40,
+            "createdAt": "2026-12-01T14:02:11.250Z",
+            "updatedAt": "2026-12-01T14:02:11.253Z",
+            "_links": {
+                "principal": {"href": "/api/v3/groups/9", "title": "Optics team"},
+                "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+                "roles": [{"href": "/api/v3/roles/4", "title": "Member"}],
+            },
+            "_embedded": {
+                "principal": {"_type": "Group", "id": 9, "name": "Optics team"},
+                "project": {"_type": "Project", "id": 98, "name": "CS Tasks"},
+                "roles": [{"_type": "Role", "id": 4, "name": "Member"}],
+            },
+        }
 
 
 @pytest.fixture

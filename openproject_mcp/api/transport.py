@@ -219,7 +219,12 @@ class Transport:
         return base64.b64encode(credentials.encode()).decode()
 
     async def _request(
-        self, method: str, endpoint: str, data: dict[str, Any] | None = None
+        self,
+        method: str,
+        endpoint: str,
+        data: dict[str, Any] | None = None,
+        *,
+        read: bool | None = None,
     ) -> dict[str, Any]:
         """
         Execute an API request.
@@ -228,6 +233,9 @@ class Transport:
             method: HTTP method (GET, POST, etc.)
             endpoint: API endpoint path
             data: Optional request body data
+            read: Whether the request only reads (see _parse_json_response);
+                None: only a GET does. A form read over POST passes True
+                (_read_form).
 
         Returns:
             Dict: Response data from the API
@@ -243,10 +251,30 @@ class Transport:
 
         response = await self._send(method, url, headers=self.headers, json=data)
         logger.debug(f"Response status: {response.status}")
-        return self._parse_json_response(response, method, url)
+        return self._parse_json_response(response, method, url, read=read)
+
+    async def _read_form(
+        self, endpoint: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """POST ``payload`` to one of OpenProject's form endpoints
+        (``.../form``) and return the form.
+
+        A form is a dry run that saves nothing: OpenProject answers it with
+        the payload it would store, the schema with the allowed values and
+        the validation errors. So it is a read, though it goes over POST: an
+        empty answer is an error naming OPENPROJECT_URL, as for a GET, and no
+        error says the request may have changed something (#424, decided on
+        the issue).
+        """
+        return await self._request("POST", endpoint, payload, read=True)
 
     def _parse_json_response(
-        self, response: _HTTPResponse, method: str, url: str
+        self,
+        response: _HTTPResponse,
+        method: str,
+        url: str,
+        *,
+        read: bool | None = None,
     ) -> dict[str, Any]:
         """The JSON object a response holds.
 
@@ -256,15 +284,20 @@ class Transport:
         that isn't OpenProject's API, raises UnreadableAnswer instead of
         reading as an empty result (#203). An empty body is ``{}`` for a write
         or a delete (a delete's 204 No Content), but UnreadableAnswer for a
-        GET: OpenProject answers every read with a resource or a collection
-        (#203, decided on the issue, comment 7463750055).
+        read: OpenProject answers every read with a resource, a collection
+        or a form (#203, decided on the issue, comment 7463750055). A read is
+        a GET, or (``read``) a form read over POST (#424). A create that gets
+        ``{}`` back is the tool's to report (tool_errors.require_created).
         """
+        reads = method.upper() == "GET" if read is None else read
         text = response.text
         if response.status >= 400:
             raise self._api_error(response.status, text, response.headers)
         if not text.strip():
-            if method.upper() == "GET":
-                raise self._unreadable_answer(response, method, url, empty=True)
+            if reads:
+                raise self._unreadable_answer(
+                    response, method, url, empty=True, read=True
+                )
             return {}
         try:
             response_json = json.loads(text)
@@ -273,15 +306,21 @@ class Transport:
         if isinstance(response_json, dict):
             return response_json
         logger.debug("Answer that isn't a JSON object: %s...", text[:200])
-        raise self._unreadable_answer(response, method, url)
+        raise self._unreadable_answer(response, method, url, read=reads)
 
     @staticmethod
     def _unreadable_answer(
-        response: _HTTPResponse, method: str, url: str, *, empty: bool = False
+        response: _HTTPResponse,
+        method: str,
+        url: str,
+        *,
+        empty: bool = False,
+        read: bool | None = None,
     ) -> UnreadableAnswer:
         """The error for a success answer that isn't a JSON object, or
         (``empty``) for a read's empty answer. A write may have been applied
-        all the same, so it says to check first."""
+        all the same, so it says to check first; a read (``read``, None: a
+        GET) changed nothing."""
         content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
         kind = f"HTTP {response.status}, {content_type or 'no content type'}"
         # The address it went to, without a query (filters) or credentials.
@@ -296,7 +335,7 @@ class Transport:
             f"{_ADDRESS_SETTING}: it should be OpenProject's address, such as "
             "https://openproject.example.com."
         )
-        if method.upper() != "GET":
+        if not (method.upper() == "GET" if read is None else read):
             message += (
                 " OpenProject may have applied the change all the same: check "
                 "before retrying."

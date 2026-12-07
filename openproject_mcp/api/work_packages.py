@@ -107,7 +107,7 @@ class WorkPackagesGateway(Transport):
             form_payload["subject"] = data["subject"]
 
         # Get form with initial payload
-        form = await self._request("POST", "/work_packages/form", form_payload)
+        form = await self._read_form("/work_packages/form", form_payload)
 
         # Use form payload and add additional fields
         payload = form.get("payload", form_payload)
@@ -298,9 +298,7 @@ class WorkPackagesGateway(Transport):
         _use_target_versions(payload, current.get("_links", {}))
         if "lockVersion" in current:
             payload["lockVersion"] = current["lockVersion"]
-        return await self._request(
-            "POST", f"/work_packages/{work_package_id}/form", payload
-        )
+        return await self._read_form(f"/work_packages/{work_package_id}/form", payload)
 
     async def get_create_form(
         self,
@@ -324,9 +322,7 @@ class WorkPackagesGateway(Transport):
             endpoint = f"/workspaces/{project}/work_packages/form"
         else:
             endpoint = f"/projects/{project}/work_packages/form"
-        return await self._request(
-            "POST", endpoint, self._build_wp_payload(changes or {})
-        )
+        return await self._read_form(endpoint, self._build_wp_payload(changes or {}))
 
     async def delete_work_package(self, work_package_id: int) -> bool:
         """

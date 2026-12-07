@@ -6,7 +6,7 @@ Everything the client raises derives from OpenProjectError:
     ├── TransportError          no HTTP response (connection, DNS, TLS, timeout)
     ├── FeatureUnavailable      the server is too old for a feature (openproject_mcp/compat.py)
     ├── UnreadableAnswer        a success answer that isn't JSON (an HTML page),
-    │                           or an empty answer to a GET
+    │                           or an empty answer to a read (a GET or a form)
     └── OpenProjectAPIError     an HTTP error response; ``status`` is its code
         ├── AuthError           401, 403, 407
         ├── NotFound            404
@@ -42,9 +42,10 @@ class FeatureUnavailable(OpenProjectError):
 
 class UnreadableAnswer(OpenProjectError):
     """A success answer (2xx) whose body isn't a JSON object, such as an HTML
-    sign-in or error page, or that is empty for a GET: OPENPROJECT_URL is
-    likely not OpenProject's address (#203). A response op-mcp can't handle,
-    so "Internal error" (openproject_mcp/tool_errors.py)."""
+    sign-in or error page, or that is empty for a read (a GET, or a form read
+    over POST, #424): OPENPROJECT_URL is likely not OpenProject's address
+    (#203). A response op-mcp can't handle, so "Internal error"
+    (openproject_mcp/tool_errors.py)."""
 
 
 @dataclass(frozen=True)

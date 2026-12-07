@@ -5,8 +5,8 @@ Each tool's minimum OpenProject version is derived, not hand-kept:
 1. Static analysis of openproject_mcp/tools/*.py finds the client methods each tool calls
    (directly, through helper functions in its module, or through compat).
 2. Static analysis of openproject_mcp/api/*.py finds the API endpoints each client method
-   requests (paths passed to _request / _get_all_pages / _patch_with_lock, and
-   the base-URL paths given to _send).
+   requests (paths passed to _request / _read_form / _get_all_pages /
+   _patch_with_lock, and the base-URL paths given to _send).
 3. The OpenAPI specs recorded from each supported major
    (tests/contract/fixtures/<major>/api_spec_paths.json) say which of those
    endpoints each version offers. A feature a tool requires

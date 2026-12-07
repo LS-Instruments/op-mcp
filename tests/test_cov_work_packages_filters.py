@@ -426,18 +426,36 @@ async def test_percentage_min_above_max_is_rejected_without_calling_api(
             "list_work_packages", client, percentage_done_min=80, percentage_done_max=20
         )
     assert str(caught.value) == (
-        "Invalid input: percentage_done_min cannot be greater than percentage_done_max"
+        "Invalid input: Failed to list work packages: "
+        "percentage_done_min cannot be greater than percentage_done_max"
     )
     assert client.calls == []
+
+
+# A service's InvalidArgument reaches the registration ("Failed to list work
+# packages: ..."); the tool's own paging checks raise invalid_input as they are.
+FAILED_TO_LIST = "Failed to list work packages: "
 
 
 @pytest.mark.parametrize(
     "kwargs, message",
     [
-        ({"percentage_done_min": -1}, "percentage_done_min must be between 0 and 100"),
-        ({"percentage_done_min": 101}, "percentage_done_min must be between 0 and 100"),
-        ({"percentage_done_max": -1}, "percentage_done_max must be between 0 and 100"),
-        ({"percentage_done_max": 101}, "percentage_done_max must be between 0 and 100"),
+        (
+            {"percentage_done_min": -1},
+            FAILED_TO_LIST + "percentage_done_min must be between 0 and 100",
+        ),
+        (
+            {"percentage_done_min": 101},
+            FAILED_TO_LIST + "percentage_done_min must be between 0 and 100",
+        ),
+        (
+            {"percentage_done_max": -1},
+            FAILED_TO_LIST + "percentage_done_max must be between 0 and 100",
+        ),
+        (
+            {"percentage_done_max": 101},
+            FAILED_TO_LIST + "percentage_done_max must be between 0 and 100",
+        ),
         ({"offset": -1}, "offset must be >= 0"),
         ({"page_size": 0}, "page_size must be between 1 and 100"),
         ({"page_size": 101}, "page_size must be between 1 and 100"),
@@ -753,8 +771,9 @@ async def test_invalid_sort_by_is_rejected_without_calling_api(client, sort_by):
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await wp.list_work_packages(sort_by=sort_by, client=client)
     assert str(caught.value) == (
-        "Invalid input: sort_by must be one of due_date, created_at, updated_at, "
-        "priority, percentage_done (prefix - to reverse)"
+        "Invalid input: Failed to list work packages: sort_by must be one of "
+        "due_date, created_at, updated_at, priority, percentage_done "
+        "(prefix - to reverse)"
     )
     assert client.calls == []
 

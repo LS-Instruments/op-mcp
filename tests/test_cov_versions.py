@@ -422,28 +422,36 @@ async def test_a_version_without_a_project_link_has_a_hidden_one(call_tool, link
     assert "**Project**: hidden (a project you can't see)\n" in (result.content[0].text)
 
 
-@pytest.mark.parametrize(
-    "response, done",
-    [
-        ({"id": 186, "name": "V"}, "created version #186"),
-        ({"name": "V", "status": "open"}, "created a version in project #98"),
-        ({"id": True, "name": "V"}, "created a version in project #98"),
-        (["not", "an object"], "created a version in project #98"),
-    ],
-    ids=["no status", "no id", "a boolean id", "no object"],
-)
-async def test_an_unreadable_create_answer_says_the_version_exists(
-    tool_text, response, done
-):
+async def test_an_unreadable_create_answer_says_the_version_exists(tool_text):
     """OpenProject created the version but op-mcp can't read its answer: the
     error says so, so that a retry doesn't create it twice (#277, Q6)."""
-    fake = FakeClient(response=response)
+    fake = FakeClient(response={"id": 186, "name": "V"})
     with pytest.raises(ToolError) as caught:
         await tool_text("create_version", fake, project_id=98, name="V")
     message = str(caught.value)
-    assert message.startswith(f"Internal error: OpenProject {done}, but op-mcp ")
+    assert message.startswith(
+        "Internal error: OpenProject created version #186, but op-mcp "
+    )
     assert message.endswith(
         "Look for it with list_versions (project_id=98) before retrying."
+    )
+
+
+@pytest.mark.parametrize(
+    "response",
+    [{"name": "V", "status": "open"}, {"id": True, "name": "V"}, ["not", "an object"]],
+    ids=["no id", "a boolean id", "no object"],
+)
+async def test_a_create_answer_without_an_id_may_have_created_it(tool_text, response):
+    """An answer that holds no version is no success: OpenProject may have
+    created it all the same, so the error says to look before retrying (#424)."""
+    fake = FakeClient(response=response)
+    with pytest.raises(ToolError) as caught:
+        await tool_text("create_version", fake, project_id=98, name="V")
+    assert str(caught.value) == (
+        'Internal error: OpenProject may have created version "V" in project '
+        "#98, but its answer has no ID. Look for it with list_versions "
+        "(project_id=98) before retrying."
     )
 
 

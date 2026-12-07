@@ -23,7 +23,7 @@ def _sections(text: str) -> tuple[str, str]:
 
 
 def _role_id(text: str, name: str) -> int:
-    match = re.search(rf"- \*\*{re.escape(name)}\*\* \(ID: (\d+)\)", text)
+    match = re.search(rf"- \*\*{re.escape(name)}\*\* \(ID: (\d+),", text)
     assert match, f"{name!r} not listed:\n{text}"
     return int(match.group(1))
 
@@ -35,18 +35,19 @@ async def test_seeded_special_roles_are_marked(openproject_target, op_tool):
     text = await op_tool("list_roles")
     project, others = _sections(text)
 
-    assert re.search(r"- \*\*Member\*\* \(ID: \d+\)\n", project), text
+    assert re.search(r"- \*\*Member\*\* \(ID: \d+, kind: project\)\n", project), text
     assert "**Member**" not in others, text
     for name in ("Non member", "Anonymous"):
         assert name not in project, text
         assert re.search(
-            rf"- \*\*{name}\*\* \(ID: \d+\) \(built-in: can't be given in a project\)",
+            rf"- \*\*{name}\*\* \(ID: \d+, kind: builtin\) "
+            r"\(built-in: can't be given in a project\)",
             others,
         ), text
     if "Standard global role" in text:  # seeded on the newer majors
         assert "Standard global role" not in project, text
         assert re.search(
-            r"- \*\*Standard global role\*\* \(ID: \d+\) "
+            r"- \*\*Standard global role\*\* \(ID: \d+, kind: global\) "
             r"\(global role: not for project memberships\)",
             others,
         ), text
@@ -59,7 +60,11 @@ async def test_get_role_says_whether_a_project_can_use_it(openproject_target, op
     listed = await op_tool("list_roles")
 
     member = await op_tool("get_role", role_id=_role_id(listed, "Member"))
-    assert "**Kind**: project role: use it in create_membership" in member, member
+    assert "**Kind**: project (project role: use it in create_membership" in member, (
+        member
+    )
 
     non_member = await op_tool("get_role", role_id=_role_id(listed, "Non member"))
-    assert "**Kind**: built-in: can't be given in a project" in non_member, non_member
+    assert "**Kind**: builtin (built-in: can't be given in a project)" in non_member, (
+        non_member
+    )

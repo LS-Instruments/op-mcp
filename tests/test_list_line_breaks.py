@@ -335,7 +335,11 @@ async def test_list_memberships_prints_project_and_role_names_on_one_line(tool_t
     }
     fake = Fake(get_memberships=collection([membership]))
     text = await tool_text("list_memberships", fake)
-    assert_joined(text, f"  Project: {FLAT} (ID: 98)\n", f"  Roles: {FLAT}, Reader\n")
+    assert_joined(
+        text,
+        f"  Project: {FLAT} (ID: 98)\n",
+        f"  Roles: {FLAT} (ID: 3), Reader (ID: 4)\n",
+    )
 
 
 async def test_list_users_prints_a_name_on_one_line(tool_text):
@@ -556,7 +560,9 @@ async def test_work_package_attribute_lists_print_a_name_on_one_line(
 async def test_list_roles_prints_a_name_on_one_line(tool_text):
     role = {"id": 3, "name": BROKEN}
     fake = Fake(get_roles=collection([role]), get_role=role)
-    assert_joined(await tool_text("list_roles", fake), f"- **{FLAT}** (ID: 3)\n")
+    assert_joined(
+        await tool_text("list_roles", fake), f"- **{FLAT}** (ID: 3, kind: project)\n"
+    )
     # get_role prints it as sent.
     detail = await tool_text("get_role", fake, role_id=3)
     assert f"**Name**: {BROKEN}\n" in detail

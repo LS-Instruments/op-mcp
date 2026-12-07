@@ -36,7 +36,6 @@ from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
-from openproject_mcp.utils import formatting
 from openproject_mcp.utils.formatting import (
     format_created_time_entry,
     format_deleted_time_entry,
@@ -297,7 +296,7 @@ def test_real_memberships_map_every_field(version, fixture):
     15-18 link the member and the roles (one at least) with their names as
     titles, the project with a null href for a global membership, and send
     createdAt and updatedAt (#277, Q5 (a)). A write's answer embeds the same
-    names, which the text printed before (utils.formatting)."""
+    names."""
     raw = load(version, fixture)["body"]
     mapped = memberships_mapping.membership(raw)
     links = raw["_links"]
@@ -325,21 +324,50 @@ def test_real_memberships_map_every_field(version, fixture):
         assert embedded["project"]["name"] == mapped.project.name
 
 
+def _membership_lines(raw: dict[str, Any]) -> tuple[str, str, str]:
+    """A recorded membership's project, member and roles as the text gives
+    them, from its links: each with its ID, the member with its kind, and a
+    global membership's project (a null href) as global."""
+    links = raw["_links"]
+    project = links["project"]
+    if project["href"] is None:
+        where = "none (a global membership, outside any project)"
+    else:
+        where = f"{project['title']} (ID: {project['href'].rsplit('/', 1)[-1]})"
+    principal = links["principal"]
+    member = (
+        f"{principal['title']} (ID: {principal['href'].rsplit('/', 1)[-1]}, "
+        f"kind: {principal_kind_of_href(principal['href'])})"
+    )
+    roles = ", ".join(
+        f"{role['title']} (ID: {role['href'].rsplit('/', 1)[-1]})"
+        for role in links["roles"]
+    )
+    return where, member, roles
+
+
 @pytest.mark.parametrize("fixture", MEMBERSHIPS)
-def test_real_memberships_keep_their_text(version, fixture):
-    """Each recorded membership, alone and as a write's answer, gets the
-    text the tools wrote before they returned result models (#277), a
-    global one included, which no tool creates (create_membership takes a
-    project)."""
+def test_the_text_of_real_memberships_states_every_fact(version, fixture):
+    """Each recorded membership, alone and as a write's answer, gives the
+    project, the member and the roles with their IDs, the member's kind and
+    when it was created and last changed (ADR 0006, #277 area 4); a global
+    one, which no tool creates (create_membership takes a project), says it
+    is global."""
     raw = load(version, fixture)["body"]
+    project, member, roles = _membership_lines(raw)
+    lines = (
+        f"**Project**: {project}\n**Member**: {member}\n**Roles**: {roles}\n"
+        f"**Created**: {raw['createdAt']}\n**Updated**: {raw['updatedAt']}\n"
+    )
+    membership_id = raw["id"]
     assert render(memberships_mapping.membership(raw)) == (
-        formatting.format_membership_detail(raw)
+        f"✅ **Membership #{membership_id}**\n\n" + lines
     )
     assert render(memberships_mapping.created_membership(raw)) == (
-        formatting.format_created_membership(raw, raw["id"])
+        f"✅ Membership created successfully!\n\n**ID**: #{membership_id}\n" + lines
     )
     assert render(memberships_mapping.updated_membership(raw)) == (
-        formatting.format_updated_membership(raw, raw["id"])
+        f"✅ Membership #{membership_id} updated successfully!\n\n" + lines
     )
 
 
@@ -359,7 +387,19 @@ def test_real_membership_lists_map_every_membership(version, fixture):
         assert None in projects
     else:
         assert None not in projects
-    assert render(listed) == formatting.format_membership_list(collection)
+    text = render(listed)
+    for element in elements:
+        project, member, roles = _membership_lines(element)
+        name, _, about = member.partition(" (")
+        assert (
+            f"- **{name}** ({about}, membership ID: {element['id']}\n"
+            f"  Project: {project}\n  Roles: {roles}\n\n"
+        ) in text, text
+    count = len(elements)
+    noun = "membership" if count == 1 else "memberships"
+    assert text.endswith(
+        f"Showing 1-{count} of {count} {noun} total: the whole list\n"
+    ), text
 
 
 @pytest.mark.parametrize(
@@ -707,7 +747,8 @@ async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
     for name in ("Non member", "Anonymous"):
         assert name not in project
         assert re.search(
-            rf"- \*\*{name}\*\* \(ID: \d+\) \(built-in: can't be given in a project\)",
+            rf"- \*\*{name}\*\* \(ID: \d+, kind: builtin\) "
+            r"\(built-in: can't be given in a project\)",
             others,
         ), text
 
@@ -716,28 +757,28 @@ async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
 
     # Every recorded role lands where its filter puts it, on every major.
     marked = {
-        "roles_global": "global role: not for project memberships",
-        "roles_builtin": "built-in: can't be given in a project",
+        "roles_global": ("global", "global role: not for project memberships"),
+        "roles_builtin": ("builtin", "built-in: can't be given in a project"),
     }
     special = set()
-    for name, note in marked.items():
+    for name, (kind, note) in marked.items():
         assert elements(name), f"{name} is empty for OpenProject {version}"
         for role in elements(name):
             special.add(role["id"])
-            line = f"- **{role['name']}** (ID: {role['id']}) ({note})\n"
+            line = f"- **{role['name']}** (ID: {role['id']}, kind: {kind}) ({note})\n"
             assert line in others, text
     project_ids = {role["id"] for role in elements("roles_project")}
     assert project_ids, f"roles_project is empty for OpenProject {version}"
     assert not project_ids & special
     for role in elements("roles_collection"):
-        line = f"- **{role['name']}** (ID: {role['id']})"
+        line = f"- **{role['name']}** (ID: {role['id']}"
         if role["id"] in project_ids:
-            assert f"{line}\n" in project, text
+            assert f"{line}, kind: project)\n" in project, text
         else:
             assert line not in project, text
             if role["id"] not in special:
                 note = "not a project role: can't be given in a project"
-                assert f"{line} ({note})\n" in others, text
+                assert f"{line}, kind: other) ({note})\n" in others, text
 
 
 async def test_get_role_shows_the_recorded_role(version, tool_text):
@@ -767,15 +808,9 @@ async def test_get_role_shows_the_recorded_role(version, tool_text):
     assert text == (
         f"✅ **Role #{role['body']['id']}**\n\n"
         f"**Name**: {role['body']['name']}\n"
-        "**Kind**: project role: use it in create_membership and update_membership\n"
+        "**Kind**: project (project role: use it in create_membership and "
+        "update_membership)\n"
     )
-
-
-def _every_role_a_project_role(collection: dict[str, Any]) -> dict[Any, str]:
-    """The role kinds the roles filters find when every filter returns the
-    whole list ``collection``: each role a project role."""
-    elements = collection["_embedded"]["elements"]
-    return dict.fromkeys((role["id"] for role in elements), formatting.PROJECT)
 
 
 def _recorded_role_kinds(version) -> dict[Any, str]:
@@ -788,16 +823,14 @@ def _recorded_role_kinds(version) -> dict[Any, str]:
     return users_mapping.role_kinds(*lists)
 
 
-def test_real_roles_keep_their_text(version):
+def test_the_text_of_real_roles_states_every_fact(version):
     """With the kinds the recorded filtered lists give, list_roles and
-    get_role write what they wrote before they returned result models
-    (#277), byte for byte; the project roles come first, each group in
-    OpenProject's order."""
+    get_role give each role's kind as its value (ADR 0006, #277 area 4); the
+    project roles come first, each group in OpenProject's order, and the
+    list says it is whole. Without kinds, the list prints its notice."""
     collection = normalize_collection(load(version, "roles_collection")["body"])
-    elements = collection["_embedded"]["elements"]
     kinds = _recorded_role_kinds(version)
     listed = users_mapping.role_list(collection, kinds)
-    assert render(listed) == formatting.format_role_list(elements, kinds)
     assert {role.kind for role in listed.items} == {
         "project",
         "global",
@@ -808,9 +841,16 @@ def test_real_roles_keep_their_text(version):
         i for i, role in enumerate(listed.items) if role.kind != "project"
     )
     assert all(role.kind != "project" for role in listed.items[first_other:])
-    assert render(users_mapping.role_list(collection, None)) == (
-        formatting.format_role_list(elements, None)
-    )
+    text = render(listed)
+    for role in listed.items:
+        line = f"- **{role.name}** (ID: {role.id}, kind: {role.kind})"
+        assert line in text, text
+    count = len(listed.items)
+    assert text.endswith(f"Showing 1-{count} of {count} roles total: the whole list\n")
+    unknown = render(users_mapping.role_list(collection, None))
+    for role in listed.items:
+        assert f"- **{role.name}** (ID: {role.id})\n" in unknown, unknown
+    assert unknown.endswith(f"\n⚠️ {users_mapping.KINDS_UNKNOWN.message}\n")
     role = load(version, "role")["body"]
     mapped = users_mapping.role(role, kinds)
     assert (mapped.id, mapped.name, mapped.kind) == (
@@ -818,10 +858,12 @@ def test_real_roles_keep_their_text(version):
         role["name"],
         "project",
     )
-    assert render(mapped) == formatting.format_role_detail(role, kinds)
-    assert render(users_mapping.role(role, None)) == (
-        formatting.format_role_detail(role, None)
+    head = f"✅ **Role #{role['id']}**\n\n**Name**: {role['name']}\n"
+    assert render(mapped) == head + (
+        "**Kind**: project (project role: use it in create_membership and "
+        "update_membership)\n"
     )
+    assert render(users_mapping.role(role, None)) == head
 
 
 @pytest.mark.parametrize(
@@ -951,7 +993,6 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
 # table (ADR 0006, Q8). news, versions and connection, and attachments have
 # moved off it.
 TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
-    # time entries (#277 area 3)
     "list_time_entries": lambda bodies, arguments: format_time_entries(
         _read_whole(bodies["get_time_entries"])
     ),
@@ -970,39 +1011,6 @@ TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
             arguments.get("work_package_id"),
             arguments.get("project_id"),
         )
-    ),
-    # users and roles (#277 area 4). The fake client answers every get_roles
-    # call with the whole list, so the roles filters find every role a
-    # project role (result_cases.py); test_real_roles_keep_their_text reads
-    # the recorded filtered lists.
-    "list_users": lambda bodies, arguments: formatting.format_user_list(
-        normalize_collection(bodies["get_users"])
-    ),
-    "get_user": lambda bodies, arguments: formatting.format_user_detail(
-        bodies["get_user"]
-    ),
-    "list_roles": lambda bodies, arguments: formatting.format_role_list(
-        bodies["get_roles"]["_embedded"]["elements"],
-        _every_role_a_project_role(bodies["get_roles"]),
-    ),
-    "get_role": lambda bodies, arguments: formatting.format_role_detail(
-        bodies["get_role"], _every_role_a_project_role(bodies["get_roles"])
-    ),
-    # memberships (#277 area 4)
-    "list_memberships": lambda bodies, arguments: formatting.format_membership_list(
-        normalize_collection(bodies["get_memberships"])
-    ),
-    "get_membership": lambda bodies, arguments: formatting.format_membership_detail(
-        bodies["get_membership"]
-    ),
-    "create_membership": lambda bodies, arguments: formatting.format_created_membership(
-        bodies["create_membership"], bodies["create_membership"]["id"]
-    ),
-    "update_membership": lambda bodies, arguments: formatting.format_updated_membership(
-        bodies["update_membership"], arguments["membership_id"]
-    ),
-    "delete_membership": lambda bodies, arguments: formatting.format_deleted_membership(
-        arguments["membership_id"]
     ),
 }
 

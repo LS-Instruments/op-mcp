@@ -167,8 +167,8 @@ async def test_list_statuses_over_mcp(call, recorded):
 async def test_list_memberships_over_mcp(call, recorded):
     text = await call("list_memberships", {"project_id": 98})
     assert recorded.calls == [("get_memberships", 98, None)]
-    assert "- **Ada Lovelace** (User ID: 3), membership ID: 31" in text
-    assert "- **Optics team** (Group ID: 9), membership ID: 32" in text
+    assert "- **Ada Lovelace** (ID: 3, kind: user), membership ID: 31" in text
+    assert "- **Optics team** (ID: 9, kind: group), membership ID: 32" in text
     assert text.count("Project: CS Tasks (ID: 98)") == 2
     assert "Roles: Member" in text
 

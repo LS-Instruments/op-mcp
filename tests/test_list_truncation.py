@@ -120,7 +120,8 @@ async def test_list_memberships_filters_by_user(tool_text):
 
     assert fake.membership_kwargs == [{"project_id": None, "user_id": 3}]
     assert result.startswith("✅ **Found 2 membership(s):**")
-    assert "Showing" not in result
+    assert "⚠️" not in result
+    assert result.endswith("Showing 1-2 of 2 memberships total: the whole list\n")
 
 
 async def test_tools_warn_when_capped(tool_text):

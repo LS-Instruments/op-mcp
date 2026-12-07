@@ -442,6 +442,53 @@ async def test_upload_of_a_named_pipe(client, tool_text, stdio_here):
     )
 
 
+@pytest.fixture(params=["http", "stdio"])
+def confined(request, files_dir):
+    """OP_MCP_FILES_DIR set, over HTTP or over stdio: how each names a path in
+    it that the caller gave as ``name``."""
+    if request.param == "stdio":
+        return lambda name: str(files_dir.resolve() / name)
+    token = _current_http_request.set(Request({"type": "http", "headers": []}))
+    request.addfinalizer(lambda: _current_http_request.reset(token))
+    return lambda name: name
+
+
+async def test_upload_of_a_dangling_symlink_names_the_link(
+    client, tool_text, files_dir, confined
+):
+    """Not its target: the caller didn't pass that path (#460)."""
+    (files_dir / "dangling").symlink_to(files_dir / "missing.txt")
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="dangling"
+    )
+    assert error == (
+        f"Not found: {UPLOAD}: no file at {confined('dangling')!r}; check the path"
+    )
+    assert "missing.txt" not in error
+
+
+async def test_upload_of_a_symlink_to_a_directory_names_the_link(
+    client, tool_text, files_dir, confined
+):
+    (files_dir / "dir").mkdir()
+    (files_dir / "link_dir").symlink_to(files_dir / "dir")
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="link_dir"
+    )
+    assert error == (
+        f"Invalid input: {UPLOAD}: {confined('link_dir')!r}: the path is a "
+        "directory; pass the path of a file"
+    )
+
+
+async def test_upload_of_a_dangling_symlink_unconfined(client, tool_text, stdio_here):
+    (stdio_here / "dangling").symlink_to(stdio_here / "missing.txt")
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="dangling"
+    )
+    assert error == f"Not found: {UPLOAD}: no file at 'dangling'; check the path"
+
+
 async def test_upload_of_an_unreadable_file(
     client, tool_text, stdio_here, unprivileged
 ):

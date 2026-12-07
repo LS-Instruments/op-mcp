@@ -167,21 +167,25 @@ _NO_PERMISSION = {
 }
 
 
-def _os_failure(exc: OSError, path: Path, access: str) -> Exception:
+def _os_failure(
+    exc: OSError, path: Path, access: str, name: str | None = None
+) -> Exception:
     """A filesystem error, met while the tool was going to ``access`` ("read"
     or "write") ``path``, as the exception that reports it. It names the path
-    the way shown() does (never the OSError's own text: it holds the absolute
-    path), and the tool's registration words it like its other errors (#440,
-    #460)."""
+    as ``name``, by default the way shown() does (never the OSError's own
+    text: it holds the absolute path), and the tool's registration words it
+    like its other errors (#440, #460)."""
+    if name is None:
+        name = shown(path)
     if isinstance(exc, FileNotFoundError):
         if access == "write":  # the directory to write in isn't there
             return MissingPath(
                 f"no directory at {shown(path.parent)!r}; pass a path in an "
                 "existing directory"
             )
-        return MissingPath(f"no file at {shown(path)!r}; check the path")
+        return MissingPath(f"no file at {name!r}; check the path")
     if isinstance(exc, PermissionError):
-        return RefusedPath(f"{shown(path)!r}: {_NO_PERMISSION[access]}")
+        return RefusedPath(f"{name!r}: {_NO_PERMISSION[access]}")
     code = exc.errno
     if isinstance(exc, IsADirectoryError):
         code = errno.EISDIR
@@ -190,8 +194,8 @@ def _os_failure(exc: OSError, path: Path, access: str) -> Exception:
     mistake = _PATH_MISTAKES.get(code) if code is not None else None
     if mistake is not None:
         # Quoted like the NUL and lone-surrogate messages (_candidate).
-        return InvalidArgument(f"{shown(path)!r}: {mistake}")
-    return FileSystemFault(f"{shown(path)!r}: {exc.strerror or type(exc).__name__}")
+        return InvalidArgument(f"{name!r}: {mistake}")
+    return FileSystemFault(f"{name!r}: {exc.strerror or type(exc).__name__}")
 
 
 def resolve(user_path: str) -> Path:
@@ -235,16 +239,20 @@ def target(user_path: str, default_name: str) -> Path:
     return directory / name
 
 
-def read(path: Path) -> bytes:
-    """The content of the file to upload. A directory, or another file that
-    isn't a regular one, is the caller's mistake (#460). When paths are
-    confined, a file with other hard links (one may be outside the directory)
-    is refused."""
+def read(path: Path, user_path: str) -> bytes:
+    """The content of the file to upload: ``path``, as resolve() returned it
+    for ``user_path``. A directory, or another file that isn't a regular one,
+    is the caller's mistake (#460). When paths are confined, a file with
+    other hard links (one may be outside the directory) is refused.
+
+    Its errors name the path as the caller gave it, not where a symlink in it
+    leads (a dangling link reads "no file at 'link'", not at its target)."""
+    name = shown(_candidate(user_path)[0])
     try:
         info = path.lstat()
         mode = path.stat().st_mode
     except OSError as exc:
-        raise _os_failure(exc, path, "read") from exc
+        raise _os_failure(exc, path, "read", name) from exc
     if not stat.S_ISREG(mode):
         # It exists, but isn't a file op-mcp can upload (#460).
         what = (
@@ -253,16 +261,16 @@ def read(path: Path) -> bytes:
             else "the path is not a regular file (a device, a pipe or a socket); "
             "pass the path of a file"
         )
-        raise InvalidArgument(f"{shown(path)!r}: {what}")
+        raise InvalidArgument(f"{name!r}: {what}")
     if _files_dir() is not None and info.st_nlink > 1:
         raise RefusedPath(
-            f"{shown(path)!r} has other hard links, and one may be outside the "
+            f"{name!r} has other hard links, and one may be outside the "
             "allowed directory; pass the path of a copy of the file"
         )
     try:
         return path.read_bytes()
     except OSError as exc:
-        raise _os_failure(exc, path, "read") from exc
+        raise _os_failure(exc, path, "read", name) from exc
 
 
 def shown(path: Path) -> str:

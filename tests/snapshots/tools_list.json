@@ -4411,6 +4411,7 @@
         "max_inline_chars": {
           "default": 50000,
           "description": "Inline text longer than this many characters is cut, and the answer says it was cut. Ignored when save_path is given.",
+          "minimum": 1,
           "type": "integer"
         },
         "save_path": {

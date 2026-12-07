@@ -363,8 +363,9 @@ async def test_the_upload_text_gives_the_attachment(
         (b"abcdefghij", 4, "the first 4 characters", "abcd"),
         (b"abcd", 4, "the whole file", "abcd"),
         ("café ✓".encode(), 5, "the first 5 characters", "café "),
+        (b"abc", 1, "the first character", "a"),
     ],
-    ids=["whole", "cut", "exactly the limit", "characters, not bytes"],
+    ids=["whole", "cut", "exactly the limit", "characters, not bytes", "one"],
 )
 async def test_the_inline_download_text_states_every_fact(
     tool_text, content, max_inline_chars, whole, shown
@@ -383,6 +384,55 @@ async def test_the_inline_download_text_states_every_fact(
     )
     assert text == (
         f"✅ **a.md** (ID: 3, text/markdown, {len(content)} bytes, {whole}):\n\n{shown}"
+    )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"max_inline_chars": 0},
+        {"max_inline_chars": -1},
+        {"max_inline_chars": 0, "save_path": "saved"},
+    ],
+    ids=["zero", "negative", "with save_path"],
+)
+async def test_max_inline_chars_below_1_is_invalid_input(call_tool, arguments):
+    """The schema refuses a limit below 1 (#448): 1.x gave only its note that
+    the text was cut for 0, and the file without its last N characters for
+    -N. The call fails with "Invalid input", naming the parameter, before
+    any request, also with save_path, where the limit is ignored."""
+    fake = _Client(download={"content": b"", "file_name": "a.txt"})
+    result = await call_tool(
+        "download_attachment", {"attachment_id": 3, **arguments}, fake
+    )
+    assert result.is_error
+    assert result.content[0].text.startswith("Invalid input: max_inline_chars: ")
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize(
+    "content, truncated, whole",
+    [
+        (b"abc", True, "the first character"),
+        (b"a", False, "the whole file"),
+    ],
+    ids=["cut", "one character"],
+)
+async def test_max_inline_chars_of_1_gives_the_first_character(
+    call_tool, content, truncated, whole
+):
+    """The smallest limit the schema takes still works: the first
+    character, cut when the file is longer."""
+    download = {"content": content, "file_name": "a.txt", "content_type": "text/plain"}
+    fake = _Client(download=download)
+    result = await call_tool(
+        "download_attachment", {"attachment_id": 3, "max_inline_chars": 1}, fake
+    )
+    assert fake.calls == [("download", 3)]
+    assert result.structured_content["text"] == "a"
+    assert result.structured_content["truncated"] is truncated
+    assert result.content[0].text == (
+        f"✅ **a.txt** (ID: 3, text/plain, {len(content)} bytes, {whole}):\n\na"
     )
 
 

@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from openproject_mcp.api.time_entries import allowed_activities
 from openproject_mcp.api.transport import Transport, normalize_collection
 from openproject_mcp.mapping import id_of_href
 from openproject_mcp.registry import ToolFunction
@@ -48,13 +49,23 @@ VERSIONS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
 
 def load(version: str, fixture: str) -> Any | None:
     """The body of a recorded response; None when the major lacks it. A
-    case runs only on recorded successes: an error recording fails here."""
-    path = FIXTURES / version / f"{fixture}.json"
-    if not path.exists():
-        return None
-    recorded = json.loads(path.read_text())
-    assert recorded["status"] in (200, 201), (version, fixture, recorded["status"])
-    return recorded["body"]
+    case runs only on recorded successes: an error recording fails here.
+
+    ``fixture`` may name alternatives, ``"a|b"``: the first one the major
+    recorded as a success, for a call whose form depends on the major (the
+    time entries of a work package: one filter on 15, another on 16+). The
+    others may be recorded as errors."""
+    names = fixture.split("|")
+    for name in names:
+        path = FIXTURES / version / f"{name}.json"
+        if not path.exists():
+            continue
+        recorded = json.loads(path.read_text())
+        if len(names) > 1 and recorded["status"] not in (200, 201):
+            continue
+        assert recorded["status"] in (200, 201), (version, name, recorded["status"])
+        return recorded["body"]
+    return None
 
 
 def tools_by_name() -> dict[str, ToolFunction]:
@@ -78,11 +89,17 @@ async def _all_pages(body: Any) -> Any:
     return await Transport._get_all_pages(_Pages(body), "/recorded")
 
 
+async def _activities(form: Any) -> Any:
+    return allowed_activities(form)
+
+
 # What a gateway makes of the recorded response before the tool reads it,
 # for a method that returns more or less than the body (the gateway's own
 # code, run on it): the parity check changes the body, and only what the
 # gateway passes on reaches the tool.
 VIEWS: Mapping[str, Callable[[Any], Any]] = {
+    "get_time_entries": _all_pages,
+    "get_time_entry_activities": _activities,
     "get_users": _all_pages,
     "get_memberships": _all_pages,
 }
@@ -316,6 +333,58 @@ def _uploaded(*, described: bool) -> Callable[[Bodies], dict[str, Any]]:
     return arguments
 
 
+# --- time entries -----------------------------------------------------------------
+#
+# The time entries of the recorded work package: the collection of the
+# work-package filter the major accepts, entity_* on 16+ and work_package on
+# 15 (compat._time_entry_wp_filters; the other is recorded as its error).
+TIME_ENTRIES = "time_entries_by_entity|time_entries_by_work_package"
+
+
+def _work_package_of(entry: Bodies) -> int | None:
+    """The work package a recorded time entry is logged on."""
+    return id_of_href(entry["_links"]["workPackage"]["href"])
+
+
+def _listed_time_entries(bodies: Bodies) -> dict[str, Any]:
+    """The time entries of the recorded work package, as recorded."""
+    first = bodies["get_time_entries"]["_embedded"]["elements"][0]
+    return {"work_package_id": _work_package_of(first)}
+
+
+def _logged_time(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that logged the recorded entry (the recorder sent "PT1H30M",
+    1.5 hours)."""
+    entry = bodies["create_time_entry"]
+    return {
+        "work_package_id": _work_package_of(entry),
+        "hours": 1.5,
+        "spent_on": entry["spentOn"],
+        "activity_id": id_of_href(entry["_links"]["activity"]["href"]),
+        "comment": entry["comment"]["raw"],
+    }
+
+
+def _updated_time_entry(bodies: Bodies) -> dict[str, Any]:
+    """The update of the recorded entry's hours ("PT2H") and comment."""
+    entry = bodies["update_time_entry"]
+    return {
+        "time_entry_id": entry["id"],
+        "hours": 2.0,
+        "comment": entry["comment"]["raw"],
+    }
+
+
+def _activities_scope(bodies: Bodies) -> dict[str, Any]:
+    """The work package (15: workPackage; 16+: entity) or else the project the
+    recorded form was asked for."""
+    links = bodies["get_time_entry_activities"]["_embedded"]["payload"]["_links"]
+    work_package = (links.get("workPackage") or links.get("entity") or {}).get("href")
+    if work_package:
+        return {"work_package_id": id_of_href(work_package)}
+    return {"project_id": id_of_href(links["project"]["href"])}
+
+
 # --- users and roles --------------------------------------------------------------
 #
 # The fake client answers every get_roles call with the one recorded body, the
@@ -497,6 +566,36 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "delete_attachment",
         arguments=lambda bodies: {"attachment_id": DOWNLOADED_ID},
         fixed={"delete_attachment": True},
+    ),
+    # time entries: a work package's, the entry logged, then updated, a
+    # delete, and the activities of a work package's and a project's form
+    ResultCase(
+        "list_time_entries", {"get_time_entries": TIME_ENTRIES}, _listed_time_entries
+    ),
+    ResultCase(
+        "create_time_entry", {"create_time_entry": "time_entry_created"}, _logged_time
+    ),
+    ResultCase(
+        "update_time_entry",
+        {"update_time_entry": "time_entry_updated"},
+        _updated_time_entry,
+    ),
+    ResultCase(
+        "delete_time_entry",
+        arguments=lambda bodies: {"time_entry_id": 1},
+        fixed={"delete_time_entry": True},
+    ),
+    *(
+        ResultCase(
+            "list_time_entry_activities",
+            {"get_time_entry_activities": form},
+            _activities_scope,
+            label=label,
+        )
+        for label, form in (
+            ("work package", "time_entry_form_work_package"),
+            ("project", "time_entry_form_project"),
+        )
     ),
     # users and roles: an admin's list (recorded without filters), a user as
     # an admin sees them, a member's own user as the member sees it (no

@@ -52,7 +52,14 @@ from parity_lists import (
     GAPS,
 )
 from pydantic import Field
-from result_cases import FIXTURES, RESULT_CASES, VERSIONS, ResultCase, tools_by_name
+from result_cases import (
+    FIXTURES,
+    RESULT_CASES,
+    VERSIONS,
+    ResultCase,
+    load,
+    tools_by_name,
+)
 from result_samples import SAMPLES, SPACED_NEWS, result_models
 from test_tool_contract import PENDING, _release
 
@@ -96,13 +103,14 @@ async def test_every_tool_with_an_output_schema_has_a_result_case():
 
 @pytest.mark.parametrize("case", RESULT_CASES, ids=lambda case: case.name)
 def test_a_result_case_names_recorded_responses(case):
-    """Each fixture a case names is recorded on at least one major, and its
-    tool returns a result model."""
+    """Each fixture a case names is recorded on at least one major (each of
+    its alternatives, "a|b"), a success on one at least, and its tool returns
+    a result model."""
     assert result_model_of(tools_by_name()[case.tool]) is not None
     for fixture in case.responses.values():
-        assert any((FIXTURES / v / f"{fixture}.json").exists() for v in VERSIONS), (
-            fixture
-        )
+        for name in fixture.split("|"):
+            assert any((FIXTURES / v / f"{name}.json").exists() for v in VERSIONS), name
+        assert any(load(v, fixture) is not None for v in VERSIONS), fixture
 
 
 def test_cases_of_one_tool_are_told_apart():
@@ -164,12 +172,15 @@ def test_every_gap_says_what_closes_it():
 
 
 def test_no_gap_is_listed_from_2_0_0():
-    """The gaps list is empty before the 2.0.0 release pull request (ADR 0006,
-    Q7), as PENDING is (tests/test_tool_contract.py)."""
+    """The gaps list is empty before the first 2.0.0 release candidate,
+    2.0.0rc1 (ADR 0006 Q7, as amended by ADR 0008), as PENDING is
+    (tests/test_tool_contract.py). ``_release`` reads 2.0.0rc1 as 2.0.0, so
+    this fails the first candidate, not only the release pull request; on
+    ``main``, which carries 1.x, it checks nothing."""
     if _release(__version__) >= (2, 0, 0):
-        assert sorted(GAPS) == [], "close these gaps before 2.0.0 (ADR 0006, Q7)"
+        assert sorted(GAPS) == [], "close these gaps before 2.0.0rc1 (ADR 0008)"
         issues = [k for k, a in DESCRIPTIONS_ALLOWED.items() if a.kind == "issue"]
-        assert issues == [], "make these descriptions form-neutral before 2.0.0"
+        assert issues == [], "make these descriptions form-neutral before 2.0.0rc1"
 
 
 # --- the machinery finds what it should --------------------------------------------------
@@ -196,6 +207,13 @@ def test_no_gap_is_listed_from_2_0_0():
             [("", "/op/api/v3/programs/43"), ("kind", "/op/api/v3/portfolios/3")],
         ),
         ("2024-02-29", False, [("", "2020-02-29")]),
+        # A duration stays one (mapping.hours_of refuses anything else).
+        ("PT1H30M", False, [("", "P40DT1H30M")]),
+        ("P1DT2H", False, [("", "P41DT2H")]),
+        ("P1.5D", False, [("", "P41.5D")]),
+        ("PT0S", False, [("", "P40DT0S")]),
+        ("P", False, [("", "P~1")]),
+        ("PT", False, [("", "PT~1")]),
         ("2026-12-06T09:41:12.495Z", False, [("", "2022-12-06T09:41:12.495Z")]),
         (
             "2026-12-06T09:41:12.999Z",
@@ -1126,8 +1144,8 @@ def test_the_footer_names_a_total_of_1_in_the_singular(name, expected):
 
 def test_the_singular_changes_nothing_else():
     """Without say_complete it is ignored, so an area not yet converted
-    stays byte-identical (ADR 0006, Q7 (b1)); and it names only a total of
-    1."""
+    stays byte-identical (ADR 0006 Q7, as amended by ADR 0008); and it names
+    only a total of 1."""
     for page in (*ONE.values(), *PAGES.values(), COMPLETE):
         assert pagination_footer(page, "entries", singular="entry") == (
             pagination_footer(page, "entries")

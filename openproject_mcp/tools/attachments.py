@@ -211,7 +211,7 @@ async def upload_attachment(
         }
     """
     path = local_files.resolve(file_path)  # "~/report.pdf" (#117), #137
-    content = local_files.read(path)
+    content = local_files.read(path, file_path)
 
     file_name = file_name or path.name
     _check_file_name(file_name)

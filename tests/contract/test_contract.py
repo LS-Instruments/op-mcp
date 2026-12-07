@@ -22,11 +22,13 @@ from result_cases import FIXTURES, RESULT_CASES, VERSIONS, tools_by_name
 
 import openproject_mcp.server as server
 from openproject_mcp import compat
+from openproject_mcp.api.time_entries import allowed_activities
 from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.mapping import memberships as memberships_mapping
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
+from openproject_mcp.mapping import time_entries as time_entries_mapping
 from openproject_mcp.mapping import users as users_mapping
 from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.presentation import render, sent_time
@@ -36,7 +38,12 @@ from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils import formatting
 from openproject_mcp.utils.formatting import (
+    format_created_time_entry,
+    format_deleted_time_entry,
     format_project_list,
+    format_time_entries,
+    format_time_entry_activities,
+    format_updated_time_entry,
     format_work_package_detail,
     format_work_package_list,
 )
@@ -925,12 +932,45 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
     Draft202012Validator(schema).validate(payload)
 
 
+def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
+    """A recorded collection as the gateway that reads every page returned
+    it (Transport._get_all_pages): ``count`` the elements read, ``total`` at
+    least as many."""
+    elements = normalize_collection(body)["_embedded"]["elements"]
+    total = body.get("total", len(elements))
+    return {
+        "_embedded": {"elements": elements},
+        "total": max(total or 0, len(elements)),
+        "count": len(elements),
+    }
+
+
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
-# table (ADR 0006, Q8). Empty between areas: news, versions and connection,
-# and attachments have moved off it.
+# table (ADR 0006, Q8). news, versions and connection, and attachments have
+# moved off it.
 TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
+    # time entries (#277 area 3)
+    "list_time_entries": lambda bodies, arguments: format_time_entries(
+        _read_whole(bodies["get_time_entries"])
+    ),
+    "create_time_entry": lambda bodies, arguments: format_created_time_entry(
+        bodies["create_time_entry"], bodies["create_time_entry"]["id"]
+    ),
+    "update_time_entry": lambda bodies, arguments: format_updated_time_entry(
+        bodies["update_time_entry"], arguments["time_entry_id"]
+    ),
+    "delete_time_entry": lambda bodies, arguments: format_deleted_time_entry(
+        arguments["time_entry_id"]
+    ),
+    "list_time_entry_activities": lambda bodies, arguments: (
+        format_time_entry_activities(
+            allowed_activities(bodies["get_time_entry_activities"]),
+            arguments.get("work_package_id"),
+            arguments.get("project_id"),
+        )
+    ),
     # users and roles (#277 area 4). The fake client answers every get_roles
     # call with the whole list, so the roles filters find every role a
     # project role (result_cases.py); test_real_roles_keep_their_text reads
@@ -985,6 +1025,66 @@ async def test_the_text_of_a_recorded_response_is_todays(version, case):
         tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
     )
     assert text == TEXT_BEFORE[case.tool](json.loads(json.dumps(bodies)), arguments)
+
+
+def test_real_time_entries_map_every_field(version):
+    """Every recorded time entry maps its fields: OpenProject sends each
+    one's ID, hours (null while its timer runs), date, comment, and its work
+    package, user and activity as titled links, which a write's answer also
+    embeds under the same names (#277)."""
+    collection = _read_whole(result_cases.load(version, result_cases.TIME_ENTRIES))
+    entries = [
+        *collection["_embedded"]["elements"],
+        *(
+            load(version, name)["body"]
+            for name in (
+                "time_entry_created",
+                "time_entry_updated",
+                "time_entry_ongoing",
+            )
+        ),
+    ]
+    for raw in entries:
+        mapped = time_entries_mapping.time_entry(raw)
+        links = raw["_links"]
+        assert mapped.id == raw["id"]
+        assert str(mapped.spent_on) == raw["spentOn"]
+        assert mapped.comment == (raw["comment"]["raw"] or None)
+        assert mapped.work_package is not None and mapped.activity is not None
+        for ref, name, embedded in (
+            (mapped.work_package, "workPackage", "subject"),
+            (mapped.user, "user", "name"),
+            (mapped.activity, "activity", "name"),
+        ):
+            assert ref.id == int(links[name]["href"].rsplit("/", 1)[-1])
+            assert ref.name == links[name]["title"]
+            if "_embedded" in raw:
+                assert raw["_embedded"][name][embedded] == ref.name
+        if raw["ongoing"]:
+            assert raw["hours"] is None and mapped.hours is None
+        else:
+            assert mapped.hours in (1.5, 2.0)
+    listed = time_entries_mapping.time_entry_list(collection)
+    assert listed.total_hours == 2.0
+    assert listed.page.total == collection["total"] == 1
+
+
+def test_real_time_entry_activities_map_every_field(version):
+    """Every activity a recorded form allows maps: its ID, name and whether
+    it is the default (#277). The form asked for no work package or
+    project allows none."""
+    assert not (
+        load(version, "time_entry_form_unscoped")["body"]["_embedded"]["schema"][
+            "activity"
+        ]["_embedded"]["allowedValues"]
+    )
+    for name in ("time_entry_form_work_package", "time_entry_form_project"):
+        allowed = allowed_activities(load(version, name)["body"])
+        listed = time_entries_mapping.activity_list(allowed, None, 3)
+        assert [(a.id, a.name, a.is_default) for a in listed.items] == [
+            (raw["id"], raw["name"], raw["default"]) for raw in allowed
+        ]
+        assert sum(a.is_default for a in listed.items) == 1
 
 
 def test_real_attachments_map_every_field(version):

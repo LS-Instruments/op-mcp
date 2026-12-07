@@ -5,7 +5,7 @@ byte for byte (ADR 0002, part 6): ``tests/test_cov_users.py`` and
 ``tests/contract/test_contract.py`` compare it with ``utils.formatting``'s
 users and roles formatters. What it doesn't say yet that the structured
 content carries, the parity check lists in ``tests/parity_lists.py``
-(GAPS), for the area's parity text pull request (ADR 0006, Q7, as amended
+(GAPS), for the area's parity text pull request (ADR 0006 Q7, as amended
 by ADR 0008).
 
 A value OpenProject didn't send (null) prints as "N/A", as when the key was

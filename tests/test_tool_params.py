@@ -10,6 +10,7 @@ import inspect
 
 import pytest
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 from pydantic import BaseModel
 
 import openproject_mcp.server as server
@@ -67,7 +68,7 @@ async def test_invalid_arguments_are_rejected_over_mcp(mcp_session):
 async def test_flat_arguments_work_over_mcp(mcp_session):
     class _Client:
         async def create_time_entry(self, data):
-            return {"id": 7, "hours": "PT1H", "_embedded": {}}
+            return hal.time_entry(7, "PT1H", data["spent_on"], embedded=True)
 
         async def create_news(self, data):
             return {"id": 9, "title": data["title"]}

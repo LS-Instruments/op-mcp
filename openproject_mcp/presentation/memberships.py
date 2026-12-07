@@ -5,7 +5,7 @@ byte for byte (ADR 0002, part 6): ``tests/test_cov_memberships.py`` and
 ``tests/contract/test_contract.py`` compare it with ``utils.formatting``'s
 membership formatters. What it doesn't say yet that the structured content
 carries, the parity check lists in ``tests/parity_lists.py`` (GAPS), for the
-area's parity text pull request (ADR 0006, Q7, as amended by ADR 0008).
+area's parity text pull request (ADR 0006 Q7, as amended by ADR 0008).
 
 A name OpenProject didn't send prints as "Unknown", and a global
 membership's project (none) as "Unknown" with the ID "?", as before.

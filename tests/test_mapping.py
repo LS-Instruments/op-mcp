@@ -8,6 +8,7 @@ import pytest
 from openproject_mcp.mapping import (
     UNDISCLOSED,
     date_of,
+    hours_of,
     id_of_href,
     page_of_fetch_all,
     page_of_list,
@@ -118,6 +119,56 @@ def test_ref_of_resource():
 )
 def test_date_of(value, expected):
     assert date_of(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("PT1H30M", 1.5),
+        ("P1DT2H", 26.0),
+        ("PT20M", 1 / 3),
+        ("PT0S", 0.0),
+        (" PT2H ", 2.0),
+        (2, 2.0),
+        ("1.25", 1.25),
+        (None, None),
+    ],
+)
+def test_hours_of(value, expected):
+    """None stays None: a time entry whose timer runs has no hours yet (#277).
+    tests/test_time_entry_hours.py has the other forms."""
+    assert hours_of(value) == (
+        expected if expected is None else pytest.approx(expected)
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "garbage",
+        "",
+        "P",
+        "PT",
+        "PT1.2.3H",
+        "-PT1H",
+        "inf",
+        "nan",
+        float("inf"),
+        float("nan"),
+        f"PT{'9' * 400}H",
+        10**400,
+        "P1DT",
+        "PT1HT",
+        True,
+        False,
+    ],
+)
+def test_hours_of_refuses_an_unreadable_duration(value):
+    """The read is strict (#277, Q6 (a)): a duration that doesn't read, or
+    isn't finite, raises, so the tool's answer is "Internal error" instead
+    of hours op-mcp made up. OpenProject 15-18 never send one."""
+    with pytest.raises(ValueError, match="^unreadable duration: "):
+        hours_of(value)
 
 
 def test_sent_link():

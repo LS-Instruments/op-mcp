@@ -8,12 +8,15 @@
 - ``GAPS``: facts in one form only today, with what closes them (Q7). Like
   ``PENDING`` in tests/test_tool_contract.py the list only shrinks: a fixed
   gap that is still listed fails, and so does a new one that isn't. It is
-  empty before the 2.0.0 release pull request.
+  empty before the first 2.0.0 release candidate, 2.0.0rc1 (ADR 0008):
+  ``test_no_gap_is_listed_from_2_0_0`` reads 2.0.0rc1 as 2.0.0.
 - ``DESCRIPTIONS_ALLOWED``: what the description check (Q9) lets pass.
 
 An area's migration (#277) adds its result cases (tests/result_cases.py) and
-its entries here, in a section of its own; its parity text pull request
-removes its gaps before the next area starts (Q7 (b1)).
+its entries here, in a section of its own; its parity text pull request,
+which follows that byte-identical migration, removes its gaps (ADR 0006 Q7,
+as amended by ADR 0008). Areas may overlap, at most two at once and never
+two work-package areas, so two areas' sections can hold gaps at a time.
 
 Keys are (scope, where, effect): see tests/parity.py. Run
 ``uv run pytest tests/test_parity.py`` to see what the check finds.
@@ -27,6 +30,19 @@ from parity import (
     Exempt,
     Gap,
     Key,
+)
+
+# Where a gap is closed.
+TIME_ENTRIES_TEXT = (
+    "the time entries area's parity text pull request (ADR 0006 Q7, as "
+    "amended by ADR 0008), before 2.0.0rc1"
+)
+# What else the hours gaps of a list entry and an update's answer cover.
+RUNNING_TIMER = (
+    "; it also prints an entry whose timer is running (hours null) as "
+    "'Hours: 0.0', the same as a 0-hour entry, where the JSON gives null: "
+    "the parity check skips nulls, so the text pull request makes the two "
+    "read differently and changes test_a_running_timer_prints_0_hours"
 )
 
 EXEMPT: dict[Key, Exempt] = {
@@ -81,6 +97,135 @@ GAPS: dict[Key, Gap] = {
     # (#277 area 2: the author's ID, the list's shared pieces, the
     # upload's description, author and time, and the download's ID, a
     # saved file's content type and that it is whole).
+    #
+    # time entries (#277 area 3: migrated byte-identical, ADR 0006 Q7 as
+    # amended by ADR 0008).
+    # The hours: the text rounds them to two decimals (round(hours, 2)), so
+    # a duration that isn't a whole hundredth of an hour (20 minutes: 0.333...
+    # hours) prints 0.33 where the JSON has every digit. It also prints an
+    # entry whose timer is running (hours null) as "Hours: 0.0", the same as
+    # a 0-hour entry: the text states 0 hours where the JSON says there is no
+    # value yet. The parity check can't see that (it skips null leaves:
+    # _picked, changes(), sample_findings), so it has no key of its own: it
+    # rides on the hours gaps below, and the text pull request closes it
+    # with a test of its own (tests/test_cov_time_entries.py,
+    # test_a_running_timer_prints_0_hours). A list entry and an update's
+    # answer can have one; a create sends hours greater than 0, and the
+    # total is published as counting a running timer as 0.
+    **{
+        (tool, where, NOT_IN_TEXT): Gap(
+            TIME_ENTRIES_TEXT,
+            f"the text rounds {name} to two decimals ('Hours: 120.33' for "
+            "120 hours 20 minutes), the JSON gives every digit; whether the "
+            "text prints more or the JSON rounds too is for the text pull "
+            f"request{running}",
+        )
+        for tool, where, name, running in (
+            (
+                "list_time_entries",
+                "items[].hours",
+                "an entry's hours",
+                RUNNING_TIMER,
+            ),
+            ("list_time_entries", "total_hours", "the total", ""),
+            ("create_time_entry", "hours", "the hours", ""),
+            ("update_time_entry", "hours", "the hours", RUNNING_TIMER),
+        )
+    },
+    ("list_time_entries", "notices[].message", NOT_IN_TEXT): Gap(
+        TIME_ENTRIES_TEXT,
+        "the list renderer doesn't print notices_block (ADR 0006, (v)); "
+        "list_time_entries sends no notice today, so no answer is wrong",
+    ),
+    ("list_time_entries", "page.next_offset", NOT_IN_TEXT): Gap(
+        TIME_ENTRIES_TEXT,
+        "the list renderer doesn't print pagination_footer (ADR 0006, (v)); "
+        "list_time_entries takes no offset and reads the list whole "
+        "(page_of_fetch_all), so its page never has a next one and no answer "
+        "is wrong today",
+    ),
+    ("list_time_entries", "past the end", NOT_IN_TEXT): Gap(
+        TIME_ENTRIES_TEXT,
+        "the same: without the footer an empty page past the end wouldn't "
+        "give the total; list_time_entries takes no offset, so it never reads "
+        "one",
+    ),
+    ("list_time_entries", "complete list", NOT_IN_TEXT): Gap(
+        "#368",
+        "the list doesn't say that it holds every entry; the area's text pull "
+        "request turns it on with say_complete=True, as the maintainers "
+        "decided on 2026-12-06 (#368)",
+    ),
+    # A write's confirmation names the work package, user and activity
+    # without their IDs; update_time_entry's names neither the work package
+    # nor the user.
+    **{
+        (tool, where, NOT_IN_TEXT): Gap(
+            TIME_ENTRIES_TEXT,
+            f"a reference's ID is a fact (ADR 0006, Q2): the confirmation {how}",
+        )
+        for tool, where, how in (
+            (
+                "create_time_entry",
+                "work_package.id",
+                "names the work package by its subject, without its ID",
+            ),
+            ("create_time_entry", "user.id", "names the user without its ID"),
+            (
+                "create_time_entry",
+                "activity.id",
+                "names the activity without its ID",
+            ),
+            (
+                "update_time_entry",
+                "activity.id",
+                "names the activity without its ID",
+            ),
+        )
+    },
+    **{
+        ("update_time_entry", where, NOT_IN_TEXT): Gap(
+            TIME_ENTRIES_TEXT,
+            f"the confirmation doesn't give the entry's {name}, which the "
+            "result publishes; list_time_entries' text does",
+        )
+        for where, name in (
+            ("work_package.id", "work package"),
+            ("work_package.name", "work package"),
+            ("user.id", "user"),
+            ("user.name", "user"),
+        )
+    },
+    ("list_time_entry_activities", "notices[].message", NOT_IN_TEXT): Gap(
+        TIME_ENTRIES_TEXT,
+        "the list renderer doesn't print notices_block (ADR 0006, (v)); "
+        "list_time_entry_activities sends no notice today, so no answer is "
+        "wrong",
+    ),
+    ("list_time_entry_activities", "page.truncated", NOT_IN_TEXT): Gap(
+        TIME_ENTRIES_TEXT,
+        "the list renderer doesn't print truncation_warning (ADR 0006, (v)); "
+        "the activities come whole from the time entry form and the page is "
+        "page_of_list's, which never cuts, so no answer is wrong today",
+    ),
+    ("list_time_entry_activities", "page.next_offset", NOT_IN_TEXT): Gap(
+        TIME_ENTRIES_TEXT,
+        "the list renderer doesn't print pagination_footer (ADR 0006, (v)); "
+        "list_time_entry_activities takes no offset and its page never has a "
+        "next one, so no answer is wrong today",
+    ),
+    ("list_time_entry_activities", "past the end", NOT_IN_TEXT): Gap(
+        TIME_ENTRIES_TEXT,
+        "the same: without the footer an empty page past the end wouldn't "
+        "give the total; list_time_entry_activities takes no offset, so it "
+        "never reads one",
+    ),
+    ("list_time_entry_activities", "complete list", NOT_IN_TEXT): Gap(
+        "#368",
+        "the list doesn't say that it holds every activity; the area's text "
+        "pull request turns it on with say_complete=True, as the maintainers "
+        "decided on 2026-12-06 (#368)",
+    ),
     #
     # users and roles (#277 area 4: migrated byte-identical, ADR 0006 Q7 as
     # amended by ADR 0008).
@@ -288,7 +433,9 @@ class Allowed:
       until its area migrates (Q9); the entry fails once the tool has left
       ``PENDING``;
     - "issue": a reference to one form that ``issue`` makes form-neutral
-      (ADR 0006, Consequences, Work); none may be left from 2.0.0.
+      (ADR 0006, Consequences, Work); none may be left at the first 2.0.0
+      release candidate, 2.0.0rc1, which ``test_no_gap_is_listed_from_2_0_0``
+      reads as 2.0.0.
     """
 
     kind: str

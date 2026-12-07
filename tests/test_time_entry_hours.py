@@ -9,6 +9,8 @@ them and the tool shows numeric hours plus a total. The work-package filter
 import json
 
 import pytest
+from fastmcp.exceptions import ToolError
+from fixtures import hal
 
 from openproject_mcp.utils.durations import hours_to_float
 
@@ -26,7 +28,7 @@ class _Client:
 
 
 def _entry(entry_id, hours):
-    return {"id": entry_id, "hours": hours, "spentOn": "2026-09-01"}
+    return hal.time_entry(entry_id, hours, "2026-09-01")
 
 
 @pytest.mark.parametrize(
@@ -51,9 +53,17 @@ def _entry(entry_id, hours):
         ("nan-ish", 0.0),
         ("nan", 0.0),
         ("inf", 0.0),
+        ("PT1.2.3H", 0.0),
+        (float("inf"), 0.0),
+        (10**400, 0.0),
+        ("P1DT", 0.0),
+        (True, 0.0),
     ],
 )
 def test_hours_to_float(value, expected):
+    """Lenient, unlike the mappers' ``hours_of``: anything that doesn't read
+    as a finite duration is 0.0 (the text's formatters, the deletion
+    report)."""
     assert hours_to_float(value) == pytest.approx(expected)
 
 
@@ -76,13 +86,23 @@ async def test_hours_and_total_are_rounded(tool_text):
     assert "**Total Hours**: 0.67" in result
 
 
-async def test_unparseable_hours_count_as_zero(tool_text):
+async def test_a_running_timer_counts_as_zero_in_the_total(tool_text):
     result = await tool_text(
-        "list_time_entries",
-        _Client([_entry(1, "PT2H"), _entry(2, None), _entry(3, "bogus")]),
+        "list_time_entries", _Client([_entry(1, "PT2H"), _entry(2, None)])
     )
-    assert "❌" not in result
     assert "**Total Hours**: 2.0" in result
+
+
+async def test_unreadable_hours_are_an_internal_error(tool_text):
+    """An entry whose duration doesn't read is op-mcp's to report (#277,
+    Q6 (a)), where 1.x counted it as 0 hours: OpenProject 15-18 never send
+    one."""
+    with pytest.raises(ToolError) as caught:
+        await tool_text(
+            "list_time_entries", _Client([_entry(1, "PT2H"), _entry(3, "bogus")])
+        )
+    assert str(caught.value).startswith("Internal error: ")
+    assert "unreadable duration: 'bogus'" in str(caught.value)
 
 
 async def test_single_entry_wording(tool_text):

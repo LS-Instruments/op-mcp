@@ -9,7 +9,8 @@ from pydantic import ValidationError
 from tool_args import validate_args
 
 from openproject_mcp.tools import attachments
-from openproject_mcp.tools.attachments import _format_attachment, _looks_like_text
+from openproject_mcp.tools.attachments import _looks_like_text
+from openproject_mcp.utils.formatting import format_attachment
 
 
 class _Client:
@@ -71,7 +72,7 @@ def test_upload_input_rejects_invalid(kwargs):
         validate_args(attachments.upload_attachment, **kwargs)
 
 
-def test_format_attachment():
+def testformat_attachment():
     sample = {
         "id": 577,
         "fileName": "protocol.md",
@@ -81,7 +82,7 @@ def test_format_attachment():
         "createdAt": "2026-06-26T12:16:05.168Z",
         "_links": {"author": {"title": "Ivan Matveev"}},
     }
-    assert _format_attachment(sample) == (
+    assert format_attachment(sample) == (
         "- **protocol.md** (ID: 577)\n"
         "  Size: 20801 bytes | Type: text/plain\n"
         "  Description: Meeting protocol\n"
@@ -92,7 +93,7 @@ def test_format_attachment():
 
 def test_format_attachment_minimal():
     assert (
-        _format_attachment({})
+        format_attachment({})
         == "- **unnamed** (ID: N/A)\n  Size: ? bytes | Type: unknown\n\n"
     )
 

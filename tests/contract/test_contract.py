@@ -410,6 +410,62 @@ async def test_read_only_percentage_retry_on_the_real_error(version, tool_text):
     assert len(calls) == 2 and "percentage_done" not in calls[1]
 
 
+@pytest.mark.parametrize(
+    "tool,client_method,fixture,id_argument,arguments",
+    [
+        (
+            "update_project",
+            "update_project",
+            "project_updated",
+            "project_id",
+            {"name": "N"},
+        ),
+        (
+            "update_time_entry",
+            "update_time_entry",
+            "time_entry_updated",
+            "time_entry_id",
+            {"hours": 2.0},
+        ),
+        (
+            "update_membership",
+            "update_membership",
+            "membership_updated",
+            "membership_id",
+            {"role_ids": [3]},
+        ),
+        (
+            "update_work_package_relation",
+            "update_work_package_relation",
+            "relation_updated",
+            "relation_id",
+            {"description": "D"},
+        ),
+    ],
+)
+async def test_a_real_update_answer_holds_the_item(
+    version, tool_text, tool, client_method, fixture, id_argument, arguments
+):
+    """Every recorded update answer passes the check that an update's answer
+    holds the item (#431), through the tool that reads it: a failed check
+    would be an Internal error (``tool_text`` raises)."""
+    recorded = load(version, fixture)
+    assert recorded["status"] == 200
+    body = recorded["body"]
+
+    class _Client:
+        pass
+
+    async def respond(*args, **kwargs):
+        return json.loads(json.dumps(body))
+
+    fake = _Client()
+    setattr(fake, client_method, respond)
+    text = await tool_text(tool, fake, **{id_argument: body["id"]}, **arguments)
+    assert "updated successfully" in text, text
+    assert f"#{body['id']}" in text
+
+
 def test_work_based_mode_accepts_percentage(version):
     recorded = load(version, "percentage_done_update_work_based")
     assert recorded["status"] == 200

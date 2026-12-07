@@ -212,3 +212,17 @@ class News(TypedDict, total=False):
     createdAt: str
     updatedAt: str
     _links: Links
+
+
+class Attachment(TypedDict, total=False):
+    """An attachment's metadata. ``description.raw`` is "" when not set."""
+
+    _type: str
+    id: int
+    fileName: str
+    fileSize: int
+    contentType: str
+    description: Formattable
+    status: str
+    createdAt: str
+    _links: Links

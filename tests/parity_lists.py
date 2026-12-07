@@ -29,6 +29,12 @@ from parity import (
     Key,
 )
 
+# Where a gap is closed.
+ATTACHMENTS_TEXT = (
+    "the attachments area's parity text pull request (ADR 0006, Q7 (b1)), "
+    "before the next area starts"
+)
+
 EXEMPT: dict[Key, Exempt] = {
     # every tool
     ("*", "notices[].code", NOT_IN_TEXT): Exempt(
@@ -69,6 +75,105 @@ GAPS: dict[Key, Gap] = {
     # their gaps (#277 area 1: the defining project's ID, a hidden project
     # as hidden, the list's shared pieces, and the project of a created
     # version).
+    #
+    # attachments (#277: migrated byte-identical, ADR 0006 Q7 (b1)). The
+    # samples' findings name the field; the differential check's start with
+    # the case's label (tests/result_cases.py).
+    **{
+        (tool, f"{label}{where}author.id", NOT_IN_TEXT): Gap(
+            ATTACHMENTS_TEXT,
+            "a reference's ID is a fact (ADR 0006, Q2): the text names the "
+            "author ('Author: Ada Lovelace') without its ID",
+        )
+        for tool, labels, where in (
+            ("list_attachments", ("",), "items[]."),
+            ("get_attachment", ("", "without description: ", "with description: "), ""),
+        )
+        for label in labels
+    },
+    ("list_attachments", "notices[].message", NOT_IN_TEXT): Gap(
+        ATTACHMENTS_TEXT,
+        "the list renderer doesn't print notices_block (ADR 0006, (v)); "
+        "list_attachments sends no notice today, so no answer is wrong",
+    ),
+    ("list_attachments", "page.truncated", NOT_IN_TEXT): Gap(
+        ATTACHMENTS_TEXT,
+        "the list renderer doesn't print truncation_warning (ADR 0006, (v)); "
+        "OpenProject doesn't page a work package's attachments and the page is "
+        "page_of_list's, which never cuts, so no answer is wrong today",
+    ),
+    ("list_attachments", "page.next_offset", NOT_IN_TEXT): Gap(
+        ATTACHMENTS_TEXT,
+        "the list renderer doesn't print pagination_footer (ADR 0006, (v)); "
+        "list_attachments takes no offset and its page never has a next one, "
+        "so no answer is wrong today",
+    ),
+    ("list_attachments", "past the end", NOT_IN_TEXT): Gap(
+        ATTACHMENTS_TEXT,
+        "the same: without the footer an empty page past the end wouldn't "
+        "give the total; list_attachments takes no offset, so it never reads "
+        "one",
+    ),
+    ("list_attachments", "complete list", NOT_IN_TEXT): Gap(
+        "#368",
+        "the list doesn't say that it holds every attachment; the area's text "
+        "pull request turns it on with say_complete=True, as the maintainers "
+        "decided on 2026-12-06 (#368)",
+    ),
+    # upload_attachment's confirmation prints the ID, file name, size and
+    # content type, not the rest of the attachment the result publishes.
+    **{
+        ("upload_attachment", f"{label}{field}", NOT_IN_TEXT): Gap(
+            ATTACHMENTS_TEXT,
+            f"the confirmation doesn't give the new attachment's {name}, "
+            "which the result publishes; get_attachment's text does",
+        )
+        for label in ("", "without description: ", "with description: ")
+        for field, name in (
+            ("author.id", "author's ID"),
+            ("author.name", "author"),
+            ("created_at", "upload time"),
+        )
+    },
+    **{
+        ("upload_attachment", f"{label}created_at @precision", NOT_IN_TEXT): Gap(
+            ATTACHMENTS_TEXT,
+            "the same line: without the upload time the text can't give it to "
+            "the millisecond, as a confirmation does (ADR 0006, Q2)",
+        )
+        for label in ("without description: ", "with description: ")
+    },
+    **{
+        ("upload_attachment", f"{label}description", NOT_IN_TEXT): Gap(
+            ATTACHMENTS_TEXT,
+            "the confirmation doesn't give the attachment's description, the "
+            "one OpenProject stored (the call's description, or none)",
+        )
+        for label in ("", "without description: ", "with description: ")
+    },
+    # download_attachment prints the file and its text, not the attachment's
+    # ID; a saved file's line doesn't give its content type; and a saved
+    # file is never cut, which the text doesn't say.
+    **{
+        ("download_attachment", f"{label}id", NOT_IN_TEXT): Gap(
+            ATTACHMENTS_TEXT,
+            "the text names the file ('**notes.txt**', 'Downloaded "
+            "'notes.txt'') without the attachment's ID, which the result "
+            "publishes",
+        )
+        for label in ("", "inline: ", "cut: ", "saved: ")
+    },
+    ("download_attachment", "content_type", NOT_IN_TEXT): Gap(
+        ATTACHMENTS_TEXT,
+        "a saved file's line ('Downloaded 'drawing.png' (7612 bytes) to ...') "
+        "doesn't give its content type, which an inline answer prints",
+    ),
+    ("download_attachment", "truncated", NOT_IN_TEXT): Gap(
+        ATTACHMENTS_TEXT,
+        "a saved file's line doesn't say whether the file was cut: a saved "
+        "file is always whole (truncated is false), which the text leaves "
+        "implied; an inline answer prints the cut with its note",
+    ),
 }
 
 

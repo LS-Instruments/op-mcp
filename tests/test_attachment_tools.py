@@ -9,7 +9,8 @@ from pydantic import ValidationError
 from tool_args import validate_args
 
 from openproject_mcp.tools import attachments
-from openproject_mcp.tools.attachments import _format_attachment, _looks_like_text
+from openproject_mcp.tools.attachments import _looks_like_text
+from openproject_mcp.utils.formatting import format_attachment
 
 
 class _Client:
@@ -26,10 +27,19 @@ class _Client:
 
     async def upload_attachment(self, **kwargs):
         self.uploads.append(kwargs)
+        # The attachment as OpenProject answers an upload.
         return {
             "id": 11,
             "fileName": kwargs["file_name"],
             "fileSize": len(kwargs["file_content"]),
+            "contentType": kwargs["content_type"] or "application/octet-stream",
+            "description": {
+                "format": "plain",
+                "raw": kwargs["description"] or "",
+                "html": "",
+            },
+            "createdAt": "2026-12-02T10:20:30.456Z",
+            "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
         }
 
 
@@ -70,9 +80,9 @@ def test_format_attachment():
         "contentType": "text/plain",
         "description": {"raw": "Meeting protocol"},
         "createdAt": "2026-06-26T12:16:05.168Z",
-        "_links": {"author": {"title": "Ivan Matveev"}},
+        "_links": {"author": {"href": "/api/v3/users/5", "title": "Ivan Matveev"}},
     }
-    assert _format_attachment(sample) == (
+    assert format_attachment(sample) == (
         "- **protocol.md** (ID: 577)\n"
         "  Size: 20801 bytes | Type: text/plain\n"
         "  Description: Meeting protocol\n"
@@ -83,7 +93,7 @@ def test_format_attachment():
 
 def test_format_attachment_minimal():
     assert (
-        _format_attachment({})
+        format_attachment({})
         == "- **unnamed** (ID: N/A)\n  Size: ? bytes | Type: unknown\n\n"
     )
 

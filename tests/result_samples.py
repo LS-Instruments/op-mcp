@@ -18,6 +18,13 @@ from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
 from openproject_mcp.results import Notice, Page, Ref, ResultModel, SentLink
+from openproject_mcp.results.attachments import (
+    Attachment,
+    AttachmentList,
+    DeletedAttachment,
+    DownloadedAttachment,
+    UploadedAttachment,
+)
 from openproject_mcp.results.connection import Connection, CurrentUser
 from openproject_mcp.results.news import (
     CreatedNews,
@@ -196,6 +203,30 @@ UNREADABLE = Notice(
     "version-specific checks are skipped.",
 )
 
+# attachments
+ATTACHMENT = Attachment(
+    id=7601,
+    file_name="test-plan.md",
+    size_bytes=20817,
+    content_type="text/markdown",
+    description="Acceptance test plan",
+    author=Ref(id=7602, name="Grace Hopper"),
+    created_at=datetime(2026, 11, 26, 12, 16, 5, 168000, tzinfo=UTC),
+)
+# One with what can be null or empty left so: no description, and an author
+# link without a title (OpenProject sends a user's name as the title).
+BARE_ATTACHMENT = Attachment(
+    id=7603,
+    file_name="scan.pdf",
+    size_bytes=7604,
+    content_type="application/pdf",
+    description=None,
+    author=Ref(id=7605, name=None),
+    created_at=datetime(2026, 10, 9, 7, 5, 0, tzinfo=UTC),
+)
+# A file whose text is longer than the inline limit: the text is cut.
+CUT_TEXT = "Line 1 of the release checklist\nLine 2 of the release checklist"
+
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
     Ref(id=None, name=None),  # one the API key can't see
@@ -362,6 +393,66 @@ SAMPLES: list[ResultModel] = [
         admin=False,
         notices=[SYSTEM_USER],
     ),
+    # attachments
+    ATTACHMENT,
+    BARE_ATTACHMENT,
+    AttachmentList(
+        work_package_id=7600,
+        items=[ATTACHMENT, BARE_ATTACHMENT],
+        page=Page(
+            offset=0,
+            count=2,
+            total=2,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    AttachmentList(
+        work_package_id=7606,
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    UploadedAttachment(**ATTACHMENT.model_dump()),
+    UploadedAttachment(**BARE_ATTACHMENT.model_dump()),
+    # A download returned as text, whole and cut, and one saved to a file.
+    DownloadedAttachment(
+        id=7607,
+        file_name="notes.txt",
+        content_type="text/plain",
+        size_bytes=7608,
+        saved_to=None,
+        text="Meeting notes of the steering group",
+        truncated=False,
+    ),
+    DownloadedAttachment(
+        id=7609,
+        file_name="checklist.md",
+        content_type="text/markdown",
+        size_bytes=7610,
+        saved_to=None,
+        text=CUT_TEXT,
+        truncated=True,
+    ),
+    DownloadedAttachment(
+        id=7611,
+        file_name="drawing.png",
+        content_type="image/png",
+        size_bytes=7612,
+        saved_to="/srv/op-mcp/files/drawing.png",
+        text=None,
+        truncated=False,
+    ),
+    DeletedAttachment(id=7613),
 ]
 
 

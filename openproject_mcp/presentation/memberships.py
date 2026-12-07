@@ -66,10 +66,11 @@ def _id(ref: Ref | None) -> str:
     return "?" if ref is None or ref.id is None else str(ref.id)
 
 
-def _member(membership: MembershipItem, flat: Callable[[str], str]) -> str:
-    """The member, by name, ID and kind: "Ada Lovelace (ID: 5, kind: user)"."""
+def _member(membership: MembershipItem) -> str:
+    """The member, by name, ID and kind, as a detail gives it: "Ada Lovelace
+    (ID: 5, kind: user)"."""
     member = membership.member
-    return f"{flat(_name(member))} (ID: {_id(member)}, kind: {membership.member_kind})"
+    return f"{_name(member)} (ID: {_id(member)}, kind: {membership.member_kind})"
 
 
 def _project(project: Ref | None, flat: Callable[[str], str]) -> str:
@@ -117,7 +118,7 @@ def _membership(membership: Membership) -> str:
     """A membership's lines, as get_membership and the write confirmations
     give them, the names as OpenProject sent them."""
     text = f"**Project**: {_project(membership.project, str)}\n"
-    text += f"**Member**: {_member(membership, str)}\n"
+    text += f"**Member**: {_member(membership)}\n"
     if membership.roles:
         text += f"**Roles**: {_roles(membership.roles, str)}\n"
     text += f"**Created**: {sent_time(membership.created_at)}\n"

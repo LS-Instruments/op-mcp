@@ -9,6 +9,7 @@ them and the tool shows numeric hours plus a total. The work-package filter
 import json
 
 import pytest
+from fixtures import hal
 
 from openproject_mcp.utils.durations import hours_to_float
 
@@ -26,7 +27,7 @@ class _Client:
 
 
 def _entry(entry_id, hours):
-    return {"id": entry_id, "hours": hours, "spentOn": "2026-09-01"}
+    return hal.time_entry(entry_id, hours, "2026-09-01")
 
 
 @pytest.mark.parametrize(

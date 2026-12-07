@@ -9,15 +9,35 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 
+# A write's answer, as OpenProject 16-18 send it (15 has no entity): the
+# work package, user and activity both linked, the link's title naming them,
+# and embedded (tests/contract/fixtures/*/time_entry_created.json).
+WORK_PACKAGE_LINK = {
+    "href": "/api/v3/work_packages/101",
+    "title": "Calibrate laser module",
+}
 ENTRY = {
+    "_type": "TimeEntry",
     "id": 501,
+    "ongoing": False,
     "hours": "PT1H30M",
     "spentOn": "2026-11-03",
-    "comment": {"format": "plain", "raw": "Alignment"},
+    "comment": {"format": "plain", "raw": "Alignment", "html": "<p>Alignment</p>"},
     "_embedded": {
         "workPackage": {"id": 101, "subject": "Calibrate laser module"},
         "activity": {"id": 3, "name": "Development"},
         "user": {"id": 3, "name": "Ada Lovelace"},
+    },
+    "_links": {
+        "self": {"href": "/api/v3/time_entries/501"},
+        "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+        "entity": {**WORK_PACKAGE_LINK, "displayId": "101"},
+        "workPackage": WORK_PACKAGE_LINK,
+        "user": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
+        "activity": {
+            "href": "/api/v3/time_entries/activities/3",
+            "title": "Development",
+        },
     },
 }
 

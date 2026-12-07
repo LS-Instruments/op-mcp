@@ -4,6 +4,7 @@ import json
 
 import pytest
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError
@@ -34,7 +35,7 @@ class _Server:
             )
         return {
             "total": 1,
-            "_embedded": {"elements": [{"id": 9, "hours": "PT1H", "_embedded": {}}]},
+            "_embedded": {"elements": [hal.time_entry(9, "PT1H")]},
         }
 
 
@@ -88,7 +89,7 @@ async def test_activities_listed_from_the_server(tool_text):
     fake = _ActivityClient(
         [
             {"id": 7, "name": "Development", "default": True},
-            {"id": 9, "name": "Testing"},
+            {"id": 9, "name": "Testing", "default": False},
         ]
     )
     result = await tool_text("list_time_entry_activities", fake, work_package_id=5)

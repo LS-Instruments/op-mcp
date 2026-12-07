@@ -8,6 +8,8 @@ warning. Network-free.
 import json
 from urllib.parse import parse_qs, unquote, urlparse
 
+from fixtures import hal
+
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.utils.paging import truncation_warning
 
@@ -102,7 +104,7 @@ class _FakeClient:
         )
 
     async def get_time_entries(self, filters=None):
-        return self._result({"id": 1, "hours": "PT1H", "_embedded": {}})
+        return self._result(hal.time_entry(1, "PT1H"))
 
 
 async def test_list_memberships_filters_by_user(tool_text):

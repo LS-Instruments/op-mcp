@@ -25,7 +25,18 @@ class _Client:
 
 
 def _entry(**links):
-    return {"id": 9, "hours": "PT1H", "spentOn": "2026-11-03", "_links": links}
+    """An entry with ``links``. Every entry has a user (OpenProject 15-18
+    validate it, and link it always): Ada Lovelace's unless ``links`` gives
+    another."""
+    return {
+        "_type": "TimeEntry",
+        "id": 9,
+        "ongoing": False,
+        "hours": "PT1H",
+        "spentOn": "2026-11-03",
+        "comment": {"format": "plain", "raw": "", "html": ""},
+        "_links": {"user": USER, **links},
+    }
 
 
 async def _listed(tool_text, entry) -> str:
@@ -64,7 +75,8 @@ async def test_the_entity_stands_in_for_a_missing_work_package_link(tool_text):
     # names the work package.
     entry = _entry(entity={**WORK_PACKAGE, "displayId": "37"})
     assert _lines(await _listed(tool_text, entry)) == [
-        "  Work Package: #37 Align optics"
+        "  Work Package: #37 Align optics",
+        "  User: Ada Lovelace (ID: 5)",
     ]
 
 
@@ -98,14 +110,18 @@ async def test_the_entity_stands_in_for_a_missing_work_package_link(tool_text):
 async def test_no_work_package_line_without_a_work_package(tool_text, links):
     text = await _listed(tool_text, _entry(**links))
     assert "Work Package:" not in text
-    assert _lines(text) == []
+    assert _lines(text) == ["  User: Ada Lovelace (ID: 5)"]
 
 
-async def test_no_line_for_a_missing_or_null_user_or_activity(tool_text):
+@pytest.mark.parametrize(
+    "activity", [{}, {"activity": {"href": None}}], ids=["missing", "null"]
+)
+async def test_no_line_for_a_missing_or_null_activity(tool_text, activity):
     # The activity is optional: OpenProject sends a null href without one.
-    entry = _entry(workPackage=WORK_PACKAGE, activity={"href": None})
+    entry = _entry(workPackage=WORK_PACKAGE, **activity)
     assert _lines(await _listed(tool_text, entry)) == [
-        "  Work Package: #37 Align optics"
+        "  Work Package: #37 Align optics",
+        "  User: Ada Lovelace (ID: 5)",
     ]
 
 
@@ -153,7 +169,8 @@ async def test_an_entity_work_package_under_an_instance_path(tool_text):
         entity={"href": "/op/api/v3/work_packages/37", "title": "Align optics"}
     )
     assert _lines(await _listed(tool_text, entry)) == [
-        "  Work Package: #37 Align optics"
+        "  Work Package: #37 Align optics",
+        "  User: Ada Lovelace (ID: 5)",
     ]
 
 
@@ -162,8 +179,11 @@ async def test_a_link_whose_href_gives_no_id(tool_text):
     # that doesn't end in an ID gives the name alone, or no line without one.
     entry = _entry(
         workPackage={"href": "/api/v3/work_packages/PROJ-42", "title": "Align optics"},
-        user={"href": "/api/v3/users/me"},
+        activity={"href": "/api/v3/time_entries/activities/default"},
     )
     text = await _listed(tool_text, entry)
     assert "undisclosed" not in text
-    assert _lines(text) == ["  Work Package: Align optics"]
+    assert _lines(text) == [
+        "  Work Package: Align optics",
+        "  User: Ada Lovelace (ID: 5)",
+    ]

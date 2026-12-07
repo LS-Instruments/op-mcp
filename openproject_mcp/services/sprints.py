@@ -2,7 +2,26 @@
 
 from collections.abc import Sequence
 
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.services.filters import Filter, any_of, compact, status, where
+
+# A sprint's statuses, as list_sprints takes them (OpenProject 17.3+).
+STATUSES = ("in_planning", "active", "completed")
+
+
+def normalize_status(value: str | None) -> str:
+    """A status label in the form of STATUSES ('In planning' -> 'in_planning')."""
+    return (value or "").strip().lower().replace(" ", "_").replace("-", "_")
+
+
+def status_value(value: str) -> str:
+    """The one of STATUSES that ``value`` names, in any case and with spaces
+    or hyphens for underscores; ``InvalidArgument`` for any other value."""
+    normalized = normalize_status(value)
+    if normalized not in STATUSES:
+        allowed = ", ".join(sorted(STATUSES))
+        raise InvalidArgument(f"Invalid status '{value}'. Must be one of: {allowed}")
+    return normalized
 
 
 def sprint_work_package_filters(

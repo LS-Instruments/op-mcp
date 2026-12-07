@@ -6,14 +6,17 @@ Version gating of the sprint tools is covered in tests/test_version_detection.py
 
 import json
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.server import mcp
+from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.tools import sprints
-from openproject_mcp.tools.sprints import _format_sprint, _norm_status, _sprint_status
+from openproject_mcp.tools.sprints import _format_sprint, _sprint_status
 
 _STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
 _ENGLISH = {"in_planning": "In planning", "active": "Active", "completed": "Completed"}
@@ -86,8 +89,30 @@ class _Client:
         (None, ""),
     ],
 )
-def test_norm_status(label, expected):
-    assert _norm_status(label) == expected
+def test_normalize_status(label, expected):
+    assert sprint_queries.normalize_status(label) == expected
+
+
+def test_schema_statuses_are_the_checked_ones():
+    """The schema's Literal and the statuses status_value accepts are one list."""
+    assert get_args(sprints.SprintStatus) == sprint_queries.STATUSES
+
+
+@pytest.mark.parametrize(
+    "label,expected",
+    [("In planning", "in_planning"), ("ACTIVE", "active"), ("completed", "completed")],
+)
+def test_status_value(label, expected):
+    assert sprint_queries.status_value(label) == expected
+
+
+@pytest.mark.parametrize("label", ["bogus", "", "  "])
+def test_status_value_refuses_other_values(label):
+    with pytest.raises(InvalidArgument) as caught:
+        sprint_queries.status_value(label)
+    assert str(caught.value) == (
+        f"Invalid status '{label}'. Must be one of: active, completed, in_planning"
+    )
 
 
 @pytest.mark.parametrize(
@@ -360,7 +385,10 @@ async def test_list_sprints_pagination_hint(tool_text):
 @pytest.mark.parametrize(
     "kwargs,message",
     [
-        ({"status": "bogus"}, "Invalid status 'bogus'"),
+        (
+            {"status": "bogus"},
+            "Invalid status 'bogus'. Must be one of: active, completed, in_planning",
+        ),
         ({"offset": -1}, "offset must be >= 0"),
         ({"page_size": 0}, "page_size must be between 1 and 100"),
         ({"page_size": 101}, "page_size must be between 1 and 100"),
@@ -368,14 +396,37 @@ async def test_list_sprints_pagination_hint(tool_text):
 )
 async def test_list_sprints_rejects_bad_arguments(tool_text, kwargs, message):
     """Over MCP the input schema rejects these before the tool runs; called
-    directly, past the schema, the tool's own checks still do."""
+    directly, past the schema, the tool's own checks still do, each worded
+    like the tool's other errors (#429)."""
     client = _Client()
     with pytest.raises(ToolError, match=r"^Invalid input: "):
         await tool_text("list_sprints", client, **kwargs)
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await sprints.list_sprints(**kwargs, client=client)
-    assert message in str(caught.value)
+    assert str(caught.value) == f"Invalid input: Failed to list sprints: {message}"
     assert client.sprint_queries == []
+
+
+@pytest.mark.parametrize(
+    "tool,arguments,failing",
+    [
+        ("list_sprint_work_packages", {"sprint_id": 12}, "list sprint work packages"),
+        ("list_backlog_work_packages", {"project_id": 5}, "list backlog"),
+    ],
+)
+@pytest.mark.parametrize("page_size", [0, 101])
+async def test_sprint_work_package_lists_reject_a_bad_page_size(
+    tool, arguments, failing, page_size
+):
+    """Called directly, past the schema: the tool's paging check, worded like
+    its other errors (#429)."""
+    client = _Client()
+    with pytest.raises(ToolError) as caught:
+        await getattr(sprints, tool)(**arguments, page_size=page_size, client=client)
+    assert str(caught.value) == (
+        f"Invalid input: Failed to {failing}: page_size must be between 1 and 100"
+    )
+    assert client.wp_queries == []
 
 
 @pytest.mark.parametrize("active_only,status_op", [(False, "*"), (True, "o")])

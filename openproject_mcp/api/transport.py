@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 30  # seconds per API request
 ATTACHMENT_TIMEOUT = 120  # seconds for attachment downloads/uploads
+REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
 
 def without_userinfo(url: str | None) -> str | None:
@@ -100,6 +101,46 @@ NOT_FOUND_HINT = (
 
 _AUTH_PARAM = re.compile(r'([A-Za-z_][\w-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,"]+))')
 _MAX_SERVER_TEXT = 200  # characters of a server-supplied description to quote
+# An error answer that is a web page (#422): by its content type, or by how
+# it starts when a proxy sends it without one or as another type. A page may
+# start with a byte order mark, whitespace, an XML declaration and comments
+# before <!doctype html, <html, <head or <body (as in the WHATWG MIME
+# Sniffing standard's HTML patterns). A comment can't run past its "-->",
+# so the match stays linear on any body; only the start is looked at.
+_HTML_TYPES = ("text/html", "application/xhtml+xml")
+_HTML_START = re.compile(
+    r"\ufeff?\s*(?:<\?xml[^>]*>\s*)?(?:<!--(?:(?!-->).)*-->\s*)*"
+    r"<(?:!doctype\s+html|html|head|body)[\s>]",
+    re.IGNORECASE | re.DOTALL,
+)
+_HTML_START_LOOKED_AT = 2048  # characters
+
+
+def _quoted(text: str) -> str:
+    """A server's text as an error quotes it (#422, decided on the issue):
+    without surrounding whitespace, and at most _MAX_SERVER_TEXT characters,
+    with "..." when it is cut."""
+    text = text.strip()
+    if len(text) > _MAX_SERVER_TEXT:
+        return f"{text[:_MAX_SERVER_TEXT]}..."
+    return text
+
+
+def _error_text(text: str, headers: Mapping[str, str] | None) -> str:
+    """What an error answer that isn't JSON says, as the error quotes it (#422,
+    decided on the issue): a web page only as its content type, as _quoted
+    gives it, never its body; any other text as _quoted gives it; nothing, or
+    only whitespace, as "an empty answer"."""
+    if not text.strip():
+        return "an empty answer"
+    content_type = (headers or {}).get("Content-Type", "")
+    media_type = content_type.split(";")[0].strip().lower()
+    if media_type in _HTML_TYPES or _HTML_START.match(text[:_HTML_START_LOOKED_AT]):
+        # A page recognised by its start may come with any header value as
+        # its content type: it is cut like other server text.
+        named = _quoted(media_type) if media_type else "no content type"
+        return f"a web page ({named}), not OpenProject's JSON error"
+    return _quoted(text)
 
 
 def _challenge_params(headers: Mapping[str, str] | None) -> dict[str, str]:
@@ -322,7 +363,7 @@ class Transport:
         (``empty``) for a read's empty answer. A write may have been applied
         all the same, so it says to check first; a read (``read``, None: a
         GET) changed nothing."""
-        content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
+        content_type = _quoted(response.headers.get("Content-Type", "").split(";")[0])
         kind = f"HTTP {response.status}, {content_type or 'no content type'}"
         # The address it went to, without a query (filters) or credentials.
         where = without_userinfo(urlunsplit(urlsplit(url)._replace(query="")))
@@ -404,6 +445,7 @@ class Transport:
         headers: dict[str, str] | None = None,
         allow_redirects: bool = True,
         timeout: float | None = None,
+        shown_url: str | None = None,
         **body: Any,
     ) -> _HTTPResponse:
         """The single HTTP path: every request of the client goes through here.
@@ -414,14 +456,22 @@ class Transport:
             headers: Request headers (None sends none, e.g. to external storage)
             allow_redirects: Whether aiohttp follows redirects
             timeout: Seconds for this request (default DEFAULT_TIMEOUT)
+            shown_url: How a network error names the URL, for one that must
+                not be shown whole, such as a presigned storage URL; the
+                error then gives only the kind of failure, since aiohttp's
+                message may quote the whole URL, and doesn't chain aiohttp's
+                exception, which may hold it too
             **body: ``json=...`` or ``data=...`` passed to aiohttp
 
         Returns:
-            The fully read response (status, headers, body)
+            The fully read response (status, headers, body). A redirect that
+            isn't followed here (``allow_redirects=False``) comes back without
+            its body, which is never read: the caller that follows it needs
+            only its status and headers, as aiohttp does when it follows one
 
         Raises:
             TransportError: no response ("Network error accessing <url>: ..."),
-                including timeouts
+                including timeouts; <url> without its userinfo, or shown_url
         """
         session = await self._get_session()
         params: dict[str, Any] = {
@@ -438,18 +488,27 @@ class Transport:
             params["timeout"] = aiohttp.ClientTimeout(total=timeout)
         try:
             async with session.request(**params) as response:
+                unread = not allow_redirects and response.status in REDIRECT_STATUSES
                 return _HTTPResponse(
                     response.status,
                     CIMultiDict(response.headers),
-                    await response.read(),
+                    b"" if unread else await response.read(),
                 )
         except (TimeoutError, aiohttp.ClientError) as e:
             # A timeout has no message; aiohttp's may quote the URL.
-            reason = without_userinfo_in(str(e) or type(e).__name__)
+            if shown_url is None:
+                reason = without_userinfo_in(str(e) or type(e).__name__)
+            else:
+                reason = type(e).__name__
             logger.error(f"Network error: {reason}")
-            raise TransportError(
-                f"Network error accessing {without_userinfo(url)}: {reason}"
-            ) from e
+            where = without_userinfo(url) if shown_url is None else shown_url
+            error = TransportError(f"Network error accessing {where}: {reason}")
+            if shown_url is None:
+                raise error from e
+            # aiohttp's exception may hold the whole URL (its message, its
+            # request_info): it isn't chained, since a traceback, or a tracing
+            # span that records the tool's exception, would show it.
+            raise error from None
 
     @staticmethod
     def _describe_api_error(error: dict[str, Any]) -> str:
@@ -478,7 +537,13 @@ class Transport:
         turned into readable lines that keep the server's messages verbatim
         together with the error identifier and attribute, so callers can still
         match on them (e.g. ``PropertyIsReadOnly`` / ``percentageDone``).
-        Non-JSON bodies are passed through as-is.
+        No other answer is quoted whole (#422): JSON that isn't OpenProject's
+        error (a proxy's ``{"error": ...}``, an array, a storage's JSON) is
+        quoted as text, at most _MAX_SERVER_TEXT characters (see _quoted). Of
+        a body that isn't JSON, such as a proxy's error page, a web page
+        gives only its content type, itself at most _MAX_SERVER_TEXT
+        characters, other text at most _MAX_SERVER_TEXT characters, and no
+        body "an empty answer" (see _error_text).
 
         A hint for the status follows. For 401 and 403 it depends on what
         OpenProject said: see _auth_hint.
@@ -499,8 +564,12 @@ class Transport:
                         base_msg += f"\n  - {self._describe_api_error(sub)}"
             else:
                 base_msg = f"API Error {status}: {self._describe_api_error(error)}"
+        elif error is None:
+            base_msg = (
+                f"API Error {status}: {_error_text(response_text or '', headers)}"
+            )
         else:
-            base_msg = f"API Error {status}: {response_text}"
+            base_msg = f"API Error {status}: {_quoted(response_text)}"
 
         auth_hint = _auth_hint(status, error, headers)
         if auth_hint:

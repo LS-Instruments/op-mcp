@@ -52,6 +52,8 @@ from openproject_mcp.utils.formatting import (
     version_links,
 )
 from openproject_mcp.utils.paging import (
+    MAX_PAGE_SIZE,
+    check_paging,
     fetch_matching_window,
     fetch_window,
     pagination_footer,
@@ -372,11 +374,7 @@ async def list_work_packages(
     )
     at_most_max = wp_queries.percentage_check(percentage_done_min, percentage_done_max)
 
-    # Validate pagination parameters
-    if offset < 0:
-        raise invalid_input("offset must be >= 0")
-    if page_size < 1 or page_size > 100:
-        raise invalid_input("page_size must be between 1 and 100")
+    check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
 
     scope = await compat.project_scope(client) if project_id else "projects"
 
@@ -517,17 +515,9 @@ async def search_work_packages(
         By ID:
             {"query": "123"}
     """
-    # Validate input
-    if not query or not query.strip():
-        raise invalid_input("Search query cannot be empty")
-
     filters = encode(wp_queries.search_filters(query, active_only))
 
-    # Validate pagination parameters
-    if offset < 0:
-        raise invalid_input("offset must be >= 0")
-    if page_size < 1 or page_size > 100:
-        raise invalid_input("page_size must be between 1 and 100")
+    check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
 
     scope = await compat.project_scope(client) if project_id else "projects"
     result = await fetch_window(

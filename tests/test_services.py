@@ -267,6 +267,12 @@ def test_search_filters_strip_the_query():
     assert wp.search_filters("x", active_only=False)[1] == ALL
 
 
+@pytest.mark.parametrize("query", ["", "   "])
+def test_search_filters_refuse_a_blank_query(query):
+    with pytest.raises(InvalidArgument, match="^Search query cannot be empty$"):
+        wp.search_filters(query)
+
+
 def test_list_filters_replace_the_removed_shortcut_tools():
     """The filters the six shortcut tools sent (#140) are list_work_packages options."""
     assignee = {"assignee": {"operator": "=", "values": ["4"]}}
@@ -458,6 +464,20 @@ def test_time_entries():
         {"user_id": {"operator": "=", "values": ["7"]}},
         {"spent_on": {"operator": "<>d", "values": ["2026-11-01", ""]}},
     ]
+
+
+@pytest.mark.parametrize("kwargs", [{"work_package_id": 5}, {"project_id": 3}])
+def test_require_activity_context_accepts_a_context(kwargs):
+    time_entries.require_activity_context(**kwargs)
+
+
+def test_require_activity_context_refuses_none():
+    with pytest.raises(InvalidArgument) as caught:
+        time_entries.require_activity_context()
+    assert str(caught.value) == (
+        "OpenProject lists time entry activities per project. Pass the "
+        "work_package_id (or project_id) the time will be logged on."
+    )
 
 
 def test_order_by():

@@ -6,7 +6,7 @@ intentionally not surfaced: OpenProject 17.5 does not expose them through the
 API v3 (no storyPoints attribute or filter), so any total would be meaningless.
 """
 
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, Literal
 
 from pydantic import BeforeValidator, Field
 
@@ -17,18 +17,22 @@ from openproject_mcp.params import READ_ONLY, IdList
 from openproject_mcp.registry import Area
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.tool_errors import invalid_input
 from openproject_mcp.utils.formatting import (
     format_work_package_list,
     found_work_packages,
 )
-from openproject_mcp.utils.paging import fetch_window, pagination_footer
+from openproject_mcp.utils.paging import (
+    MAX_PAGE_SIZE,
+    check_paging,
+    fetch_window,
+    pagination_footer,
+)
 
 AREA = Area("sprints", "Sprints and backlog (OpenProject 17.3+)")
 
+# The schema's form of sprint_queries.STATUSES (a test checks they match).
 SprintStatus = Literal["in_planning", "active", "completed"]
 _STATUS_ICONS = {"in_planning": "📋", "active": "🟢", "completed": "✅"}
-_VALID_STATUS = set(get_args(SprintStatus))
 
 # Filtering by status reads every sprint, up to this many, and filters here.
 # OpenProject 17.4 added a `status` filter to its sprint query
@@ -39,15 +43,10 @@ _ALL_SPRINTS_CAP = 1000
 _ALL_SPRINTS_PAGE = 100
 
 
-def _norm_status(value: str | None) -> str:
-    """Normalise a status label to the enum form ('In planning' -> 'in_planning')."""
-    return (value or "").strip().lower().replace(" ", "_").replace("-", "_")
-
-
 def _status_arg(value: Any) -> Any:
-    """Schema validation: accept the spellings _norm_status accepts ('Active',
-    'In planning', 'in-planning') for the enum values."""
-    return _norm_status(value) if isinstance(value, str) else value
+    """Schema validation: accept the spellings sprint_queries.normalize_status
+    accepts ('Active', 'In planning', 'in-planning') for the enum values."""
+    return sprint_queries.normalize_status(value) if isinstance(value, str) else value
 
 
 # OpenProject 17.3+ links a sprint's status as this URN followed by its value
@@ -182,17 +181,12 @@ async def list_sprints(
         Active sprints in project #5: {"project_id": 5, "status": "active"}
         All sprints: {}
     """
-    if status is not None and _norm_status(status) not in _VALID_STATUS:
-        allowed = ", ".join(sorted(_VALID_STATUS))
-        raise invalid_input(f"Invalid status '{status}'. Must be one of: {allowed}")
-    if offset < 0:
-        raise invalid_input("offset must be >= 0")
-    if page_size < 1 or page_size > 100:
-        raise invalid_input("page_size must be between 1 and 100")
+    wanted = None if status is None else sprint_queries.status_value(status)
+    check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
 
     warning = ""
     at_least = False
-    if status is None:
+    if wanted is None:
         result = await fetch_window(
             lambda page, size: client.get_sprints(
                 project_id=project_id, offset=page, page_size=size
@@ -207,7 +201,6 @@ async def list_sprints(
         # read them all, filter, then cut the requested window. Filtering
         # one fetched page missed the matches on the other pages.
         everything = await _all_sprints(client, project_id)
-        wanted = _norm_status(status)
         matching = [
             s
             for s in everything["_embedded"]["elements"]
@@ -315,8 +308,7 @@ async def list_sprint_work_packages(
     Returns:
         Formatted list of the sprint's work packages.
     """
-    if page_size < 1 or page_size > 100:
-        raise invalid_input("page_size must be between 1 and 100")
+    check_paging(page_size=page_size, most=MAX_PAGE_SIZE)
 
     filters = sprint_queries.sprint_work_package_filters(sprint_id, active_only)
 
@@ -394,8 +386,7 @@ async def list_backlog_work_packages(
     Returns:
         Formatted backlog list (work packages with no sprint).
     """
-    if page_size < 1 or page_size > 100:
-        raise invalid_input("page_size must be between 1 and 100")
+    check_paging(page_size=page_size, most=MAX_PAGE_SIZE)
 
     filters = sprint_queries.backlog_filters(active_only, type_ids, priority_ids)
 

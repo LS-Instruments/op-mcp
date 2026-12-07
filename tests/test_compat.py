@@ -7,6 +7,7 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError
+from openproject_mcp.tools import time_entries
 
 
 class _Server:
@@ -106,3 +107,22 @@ async def test_no_invented_ids_when_the_server_lists_none(tool_text):
     for text in texts:
         assert "Management" not in text and "(ID: 1)" not in text
     assert "work_package_id" in without_context
+    assert without_context == (
+        "Invalid input: Failed to list time entry activities: OpenProject lists "
+        "time entry activities per project. Pass the work_package_id (or "
+        "project_id) the time will be logged on."
+    )
+
+
+async def test_activity_argument_errors_are_worded_one_way():
+    """Without a context and with a bad work package ID (direct, past the
+    schema), list_time_entry_activities words its argument errors alike (#429)."""
+    lead = "Invalid input: Failed to list time entry activities: "
+    with pytest.raises(ToolError) as missing:
+        await time_entries.list_time_entry_activities(client=_ActivityClient([]))
+    with pytest.raises(ToolError) as bad_id:
+        await time_entries.list_time_entry_activities(
+            work_package_id="bogus", client=_ActivityClient([])
+        )
+    assert str(missing.value).startswith(lead + "OpenProject lists ")
+    assert str(bad_id.value).startswith(lead + "pass a work package ID")

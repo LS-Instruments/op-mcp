@@ -1,11 +1,11 @@
 """The mappers every area shares: references from HAL links, timestamps, and
 the ``Page`` of each way op-mcp pages a list (utils/paging.py)."""
 
-import math
 import re
 import reprlib
 from collections.abc import Mapping, Sequence, Sized
 from datetime import date, datetime
+from fractions import Fraction
 from typing import Any, Protocol
 
 from openproject_mcp.api.types import Collection
@@ -121,6 +121,10 @@ def hours_of(value: Any) -> float | None:
     1.5; "P1DT2H" -> 26.0, a day being 24 hours, as OpenProject writes
     hours); None for none (a time entry whose timer is running).
 
+    The float nearest the duration's exact hours (``exact_hours_of``), so
+    "PT19M48S", the 0.33 hours a user logged, is 0.33, not the
+    0.32999999999999996 that adding up its parts in floats gives.
+
     A number, or a string holding one, passes through. The read is strict
     (#277, Q6 (a); decided on the issue): a value that is neither none, a
     number nor an ISO 8601 duration with at least one part ("PT", "P1DT",
@@ -128,32 +132,50 @@ def hours_of(value: Any) -> float | None:
     ``ValueError``, so the answer is "Internal error" rather than hours
     op-mcp made up. OpenProject 15-18 never send one.
     ``utils.durations.hours_to_float`` keeps 1.x's lenient read (0.0) for
-    the text and the deletion report.
+    the deletion report.
     """
+    hours = exact_hours_of(value)
+    return None if hours is None else float(hours)
+
+
+def exact_hours_of(value: Any) -> Fraction | None:
+    """``hours_of``'s duration as an exact fraction of hours ("PT20M" ->
+    1/3), refused as ``hours_of`` refuses it. Hours added up this way and
+    turned into a float once carry no float noise: "PT6M" and "PT12M" make
+    0.3, not 0.30000000000000004 (list_time_entries' ``total_hours``).
+    OpenProject 15-18 send whole seconds (ADR 0005, Context), so every
+    duration they send is exact here."""
     if value is None:
         return None
     hours = _hours(value)
-    if hours is None or not math.isfinite(hours):
-        # reprlib: a long value is cut, so the error stays one short line.
-        raise ValueError(f"unreadable duration: {reprlib.repr(value)}")
-    return hours
+    try:
+        if hours is not None:
+            float(hours)  # too large for a float: OverflowError
+            return hours
+    except OverflowError:
+        pass
+    # reprlib: a long value is cut, so the error stays one short line.
+    raise ValueError(f"unreadable duration: {reprlib.repr(value)}")
 
 
-def _hours(value: Any) -> float | None:
-    """``value`` in hours if it reads as a duration, else None; not
-    checked for being finite."""
+def _hours(value: Any) -> Fraction | None:
+    """``value`` in hours, exactly, if it reads as a finite duration, else
+    None; not checked for fitting a float."""
     if isinstance(value, bool):  # a JSON true or false is not a number
         return None
     try:
         if isinstance(value, int | float):
-            return float(value)  # an int too large for a float: OverflowError
+            return Fraction(value)  # not finite: ValueError, OverflowError
         text = str(value).strip()
         match = _ISO8601_DURATION.match(text)
         if not match:
-            return float(text)
+            float(text)  # what float doesn't read ("1/3") is no number
+            return Fraction(text)  # "inf", "nan": ValueError
         if not any(match.groups()):  # "P": no part at all
             return None
-        days, hours, minutes, seconds = (float(g) if g else 0.0 for g in match.groups())
+        days, hours, minutes, seconds = (
+            Fraction(g) if g else Fraction(0) for g in match.groups()
+        )
     except ValueError, OverflowError:  # "garbage", "P1DT", a part "1.2.3"
         return None
     return days * 24 + hours + minutes / 60 + seconds / 3600

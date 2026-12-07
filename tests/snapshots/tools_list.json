@@ -4397,7 +4397,7 @@
       }
     },
     "annotations": null,
-    "description": "Download an attachment's content.\n\nWith save_path, the file is written to disk on the machine the server runs\non. Without it, text content (e.g. .txt, .md, .csv, .json) is returned\ninline; binary content fails with a hint to re-run with save_path.",
+    "description": "Download an attachment's content.\n\nWith save_path, the file is written to disk on the machine the server runs\non. Without it, text content (e.g. .txt, .md, .csv, .json) is returned\ninline; binary content, or text that isn't UTF-8, fails with a hint to\nre-run with save_path.",
     "execution": null,
     "icons": null,
     "inputSchema": {

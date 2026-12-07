@@ -122,7 +122,9 @@ async def test_get_attachment(tool_text):
     assert result == "✅ **Attachment #11**\n\n" + PDF_TEXT
 
 
-async def test_download_undecodable_text_is_treated_as_binary(tool_text):
+async def test_download_non_utf8_text_is_not_inlined(tool_text):
+    """A text file in another encoding isn't shown inline, and the error
+    says it isn't UTF-8 rather than calling it binary."""
     download = {
         "content": b"\xff\xfe\x00bad",
         "file_name": "data.csv",
@@ -132,8 +134,24 @@ async def test_download_undecodable_text_is_treated_as_binary(tool_text):
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await tool_text("download_attachment", fake, attachment_id=3)
     assert str(caught.value) == (
-        "Invalid input: 'data.csv' is binary (text/csv, 6 bytes). "
-        "Re-run with save_path to download it to disk."
+        "Invalid input: Attachment #3 'data.csv' (text/csv, 6 bytes) isn't UTF-8 "
+        "text, so it can't be shown inline. Re-run with save_path to download it "
+        "to disk."
+    )
+
+
+async def test_download_binary_names_the_attachment(tool_text):
+    download = {
+        "content": b"%PDF",
+        "file_name": "doc.pdf",
+        "content_type": "application/pdf",
+    }
+    fake = _Client(download=download)
+    with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
+        await tool_text("download_attachment", fake, attachment_id=3)
+    assert str(caught.value) == (
+        "Invalid input: Attachment #3 'doc.pdf' (application/pdf, 4 bytes) is "
+        "binary. Re-run with save_path to download it to disk."
     )
 
 

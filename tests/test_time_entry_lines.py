@@ -132,7 +132,7 @@ async def test_an_undisclosed_work_package(tool_text):
     undisclosed = {"href": UNDISCLOSED, "title": "Undisclosed - not visible"}
     entry = _entry(entity=undisclosed, workPackage=undisclosed, user=USER)
     assert _lines(await _listed(tool_text, entry)) == [
-        "  Work Package: one you can't see (undisclosed)",
+        "  Work Package: hidden (a work package you can't see)",
         "  User: Ada Lovelace (ID: 5)",
     ]
 

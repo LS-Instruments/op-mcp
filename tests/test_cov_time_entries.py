@@ -4,6 +4,8 @@ Complements tests/test_time_entry_hours.py (listing, duration parsing) and
 tests/test_create_time_entry_user.py (user attribution).
 """
 
+from datetime import date
+
 import pytest
 from fastmcp.exceptions import ToolError
 
@@ -11,7 +13,12 @@ from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.mapping import UNDISCLOSED
 from openproject_mcp.mapping.time_entries import time_entry_list
 from openproject_mcp.presentation import render
-from openproject_mcp.results import Notice, Page
+from openproject_mcp.results import Notice, Page, Ref
+from openproject_mcp.results.time_entries import (
+    CreatedTimeEntry,
+    TimeEntry,
+    TimeEntryList,
+)
 
 # A write's answer, as OpenProject 16-18 send it (15 has no entity): the
 # work package, user and activity both linked, the link's title naming them,
@@ -733,10 +740,10 @@ async def test_a_write_gives_its_hours_to_every_digit(tool_text, hours, shown):
 
 
 async def test_a_write_names_an_undisclosed_work_package(tool_text):
-    """A work package the API key can't see (17.6+) reads as one, in a
-    write's confirmation as in the list, where 1.x printed "Unknown" for
-    it. The parity check can't see it: the reference has no value but
-    nulls."""
+    """A work package the API key can't see (17.6+) reads "hidden (a work
+    package you can't see)", as versions word a hidden project, in a write's
+    confirmation as in the list, where 1.x printed "Unknown" for it. The
+    parity check can't see it: the reference has no value but nulls."""
     undisclosed = {"href": UNDISCLOSED, "title": "Undisclosed - not visible"}
     answer = {
         **ENTRY,
@@ -759,10 +766,38 @@ async def test_a_write_names_an_undisclosed_work_package(tool_text):
         ("update_time_entry", {"time_entry_id": 501, "comment": "x"}),
     ):
         text = await tool_text(tool, _Client(result=answer), **arguments)
-        assert "**Work Package**: one you can't see (undisclosed)\n" in text
+        assert "**Work Package**: hidden (a work package you can't see)\n" in text
     listed = {"_embedded": {"elements": [answer]}}
     text = await tool_text("list_time_entries", _Client(listed=listed))
-    assert "  Work Package: one you can't see (undisclosed)\n" in text
+    assert "  Work Package: hidden (a work package you can't see)\n" in text
+
+
+def test_a_hidden_user_or_activity_says_what_it_is():
+    """A user or an activity the API key can't see, a reference without ID
+    or name as a hidden work package is, names what is hidden, as the work
+    package's line does."""
+    hidden = Ref(id=None, name=None)
+    entry = TimeEntry(
+        id=7801,
+        hours=1.5,
+        spent_on=date(2026, 11, 3),
+        work_package=hidden,
+        user=hidden,
+        activity=hidden,
+        comment=None,
+    )
+    one = Page(
+        offset=0, count=1, total=1, total_exact=True, next_offset=None, truncated=False
+    )
+    listed = render(TimeEntryList(items=[entry], total_hours=1.5, page=one, notices=[]))
+    written = render(CreatedTimeEntry(**entry.model_dump()))
+    for label, noun in (
+        ("Work Package", "a work package"),
+        ("User", "a user"),
+        ("Activity", "an activity"),
+    ):
+        assert f"  {label}: hidden ({noun} you can't see)\n" in listed
+        assert f"**{label}**: hidden ({noun} you can't see)\n" in written
 
 
 async def test_a_write_names_what_its_links_name(tool_text):

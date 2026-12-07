@@ -15,7 +15,10 @@ area 3):
   notice;
 - create_time_entry's and update_time_entry's confirmations name the work
   package, the user and the activity as the list does, with their IDs
-  ("#37 Subject", "Ada Lovelace (ID: 5)").
+  ("#37 Subject", "Ada Lovelace (ID: 5)");
+- a work package the API key can't see reads "hidden (a work package you
+  can't see)", as versions word a hidden project and attachments a hidden
+  author.
 
 Each value an entry prints is written in one place (``_hours``,
 ``_reference``), so a change to how one field is printed is one edit. A
@@ -49,8 +52,13 @@ ACTIVITY = "time entry activity"
 TOTALS_HINT = "Totals below cover only the entries shown; narrow the filters."
 # The hours of an entry whose timer is running: null in the JSON, not 0.
 RUNNING = "none yet, its timer is running"
-# A work package the API key can't see (17.6+): a reference without ID or name.
-UNDISCLOSED = "one you can't see (undisclosed)"
+# A reference the API key can't see (a work package, 17.6+): no ID, no name.
+# Worded as versions word a hidden project and attachments a hidden author.
+HIDDEN = {
+    "Work Package": "hidden (a work package you can't see)",
+    "User": "hidden (a user you can't see)",
+    "Activity": "hidden (an activity you can't see)",
+}
 
 
 def _hours(hours: float | None) -> str:
@@ -62,8 +70,9 @@ def _hours(hours: float | None) -> str:
 
 def _reference(label: str, ref: Ref | None, *, listed: bool) -> str | None:
     """The work package, user or activity, as a line's value: None (no line)
-    for none, or for a reference without an ID whose name is blank; "one
-    you can't see (undisclosed)" for one the API key can't see; the name
+    for none, or for a reference without an ID whose name is blank;
+    "hidden (a work package you can't see)", "hidden (a user you can't
+    see)" and so on for one the API key can't see (``HIDDEN``); the name
     alone without an ID; else the work package as "#37 Subject", the others
     as "Name (ID: 5)", "Unknown" without a name. A list prints the name on
     one line (``one_line``): a subject or a user's name can hold a line
@@ -71,7 +80,7 @@ def _reference(label: str, ref: Ref | None, *, listed: bool) -> str | None:
     if ref is None:
         return None
     if ref.id is None and ref.name is None:
-        return UNDISCLOSED
+        return HIDDEN[label]
     name = (one_line(ref.name) if listed else ref.name) if ref.name else None
     if ref.id is None:
         return name or None

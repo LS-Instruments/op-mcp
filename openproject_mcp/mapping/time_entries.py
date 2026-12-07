@@ -7,8 +7,10 @@ present, and linked always: a deleted user's time is reassigned to the
 Deleted user) (time_entry.rb, time_entry_representer.rb; every recorded
 response). The mapping is strict, so an answer without the ID, the date or
 the user is an "Internal error" (#277, Q6), and the user is never null. The
-activity is optional, and the work package is the entity, which from 16 on
-may be a meeting: both may be null.
+activity is optional, and so is the work package: on 15 time can be logged
+on the project alone (base_contract.rb checks the work package only when
+one is set), and from 16 on the work package is the entity, which may be a
+meeting. Both may be null.
 
 An entry's work package, user and activity come from its links, not from
 what a write's answer also embeds: a list embeds nothing (15-18), and the

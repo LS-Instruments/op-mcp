@@ -2476,7 +2476,7 @@
         "items": {
           "description": "The time entries.",
           "items": {
-            "description": "Time logged on a work package.",
+            "description": "Time logged in OpenProject, usually on a work package.",
             "properties": {
               "activity": {
                 "anyOf": [
@@ -2619,7 +2619,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The work package the time is logged on; null when it is logged on none, such as a meeting (OpenProject 16 and later)."
+                "description": "The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting."
               }
             },
             "required": [
@@ -2962,7 +2962,7 @@
               "type": "null"
             }
           ],
-          "description": "The work package the time is logged on; null when it is logged on none, such as a meeting (OpenProject 16 and later)."
+          "description": "The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting."
         }
       },
       "required": [
@@ -3197,7 +3197,7 @@
               "type": "null"
             }
           ],
-          "description": "The work package the time is logged on; null when it is logged on none, such as a meeting (OpenProject 16 and later)."
+          "description": "The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting."
         }
       },
       "required": [

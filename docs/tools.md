@@ -525,7 +525,7 @@ otherwise OpenProject refuses with a permission or validation error.
 | `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
 | `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
 | `spent_on` | string (date) | The day the time was spent. |
-| `work_package` | object or null | The work package the time is logged on; null when it is logged on none, such as a meeting (OpenProject 16 and later). |
+| `work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
 | `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `user` | object | Who the time is logged for. |
@@ -573,7 +573,7 @@ the hours listed.
 | `items[].id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
 | `items[].hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
 | `items[].spent_on` | string (date) | The day the time was spent. |
-| `items[].work_package` | object or null | The work package the time is logged on; null when it is logged on none, such as a meeting (OpenProject 16 and later). |
+| `items[].work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
 | `items[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].user` | object | Who the time is logged for. |
@@ -654,7 +654,7 @@ changed here.
 | `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
 | `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
 | `spent_on` | string (date) | The day the time was spent. |
-| `work_package` | object or null | The work package the time is logged on; null when it is logged on none, such as a meeting (OpenProject 16 and later). |
+| `work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
 | `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `user` | object | Who the time is logged for. |

@@ -16,7 +16,7 @@ from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
 
 
 class TimeEntry(ResultModel):
-    """Time logged on a work package."""
+    """Time logged in OpenProject, usually on a work package."""
 
     id: int = Field(
         description="Time entry ID: what update_time_entry and delete_time_entry "
@@ -29,7 +29,8 @@ class TimeEntry(ResultModel):
     spent_on: date = Field(description="The day the time was spent.")
     work_package: Ref | None = Field(
         description="The work package the time is logged on; null when it is "
-        "logged on none, such as a meeting (OpenProject 16 and later)."
+        "logged on none: on OpenProject 15, time logged on the project alone; "
+        "from 16 on, time logged on a meeting."
     )
     user: Ref = Field(description="Who the time is logged for.")
     activity: Ref | None = Field(

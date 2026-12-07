@@ -1155,20 +1155,21 @@ names (`--no-follow-tags`).
    ```
 
    It checks that the working tree is clean; that `HEAD` is the prepared
-   commit, still its parent plus its version; that the latest dry run on
-   it passed; that neither the tag nor a release `v2.1.0rc1` exists, nor
-   the final `v2.1.0`; that `main` has no releasable change since the base
-   (the rule of the release pull request's check, above); and that the
-   notes exist. It then shows the commands and the notes, asks you to type
-   the version, checks everything again, and runs step 3: the tag, its
-   push, the draft prerelease and the Release workflow on the tag. Anything
-   but the version stops it, and nothing changes. A failure before the tag
-   push changes nothing public; one after it, or an interruption (Ctrl-C),
-   names the commands that remain: fix the cause and run them. Running
-   `publish` again is safe too: if GitHub has the tag on the prepared
-   commit, it refuses and names what remains of it (the release, the
-   workflow run), rather than a new number. It prints the run's URL and the
-   command that deletes `rc/2.1.0rc1`.
+   commit, still its parent plus its version; that the latest dry run on it
+   passed; that neither the tag nor a release `v2.1.0rc1` exists, nor the
+   final `v2.1.0`; that `main` has no releasable change since the base (the
+   rule of the release pull request's check, above); and that the notes
+   exist, without the draft's placeholders. It then shows the commands and
+   the notes, asks you to type the version, checks everything again (the
+   notes too), and runs step 3: the tag, its push, the draft prerelease, with
+   the notes as shown (copied to `.release/2.1.0rc1/notes.published.md`), and
+   the Release workflow on the tag. Anything but the version stops it, and
+   nothing changes. A failure before the tag push changes nothing public; one
+   after it, or an interruption (Ctrl-C), names the commands that remain: fix
+   the cause and run them. Running `publish` again is safe too: if GitHub has
+   the tag on the prepared commit, it refuses and names what remains of it
+   (the release, the workflow run), rather than a new number. It prints the
+   run's URL and the command that deletes `rc/2.1.0rc1`.
 3. **Test it,** then the final release: steps 4 and 5 below.
 
 **By hand**, the fallback when the script can't be used, the same steps

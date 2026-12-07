@@ -34,12 +34,14 @@ that can't be undone, that:
   `vX.Y.Z` (tag or release);
 - `main` has no releasable change since the base (scripts/release_checks.py's
   rule: what would make the release pull request's check fail);
-- the notes exist.
+- the notes exist and no longer hold the draft's placeholders.
 
-It shows what it is about to do and asks for the version to be typed. Then it
-checks everything again, and only then tags the commit, pushes the tag to
-the repository's URL, creates the draft prerelease (`--verify-tag`) with the
-notes, and starts the Release workflow on the tag. A failure before the tag
+It shows what it is about to do, the notes included, and asks for the
+version to be typed. Then it checks everything again (the notes too), and
+only then copies the notes it showed to `notes.published.md`, tags the
+commit, pushes the tag to the repository's URL, creates the draft prerelease
+(`--verify-tag`) with that copy, and starts the Release workflow on the
+tag. A failure before the tag
 push changes nothing public (a tag it made locally is deleted again); after
 it, or when interrupted (Ctrl-C), the script names the steps that remain.
 Run again for a tag an earlier publish pushed on the prepared commit,
@@ -79,6 +81,10 @@ WORKFLOW = "release.yml"
 STATE_DIR = ".release"
 # The draft of a candidate's notes, beside this script ($-placeholders).
 NOTES_TEMPLATE = "release_candidate_notes.md"
+# What the draft says where it can't list the changes: publish refuses notes
+# that still say it.
+NO_CHANGE = "(no releasable change: say why this candidate is made.)"
+NOT_IN_CLONE = "is not in this clone: `git fetch --tags"
 # The per-candidate files, outside every check of a clean tree even where
 # the checkout's .gitignore predates them.
 NOT_TREE = f":(exclude){STATE_DIR}"
@@ -150,6 +156,12 @@ class Candidate:
     @property
     def notes(self) -> Path:
         return self.folder / "notes.md"
+
+    @property
+    def published_notes(self) -> Path:
+        """The notes as publish showed them, written once confirmed: the
+        release gets this text even if notes.md changes meanwhile."""
+        return self.folder / "notes.published.md"
 
     @property
     def state(self) -> Path:
@@ -279,7 +291,8 @@ def _finish_by_hand(ctx: Context, rc: Candidate, commit: str) -> str:
     if _release_exists(ctx, rc.tag):
         lines.append(f"Its release exists: gh release view {rc.tag} -R {REPO}")
     else:
-        remaining.append(_release_command(rc, rc.notes))
+        notes = rc.published_notes if rc.published_notes.is_file() else rc.notes
+        remaining.append(_release_command(rc, notes))
     runs = [run for run in _safe_runs(ctx, rc.tag) if run.get("headSha") == commit]
     if runs:
         lines.append(f"The Release workflow ran on it: {runs[0].get('url')}")
@@ -457,14 +470,13 @@ def _notes(ctx: Context, rc: Candidate, base: str, top: Path) -> str:
     status, _, _ = ctx.run(["git", "rev-parse", "--verify", "--quiet", last], False)
     if status:
         changes = [
-            f"- ({last} is not in this clone: `git fetch --tags {REPO_URL}`, "
-            "then list the changes here.)"
+            f"- ({last} {NOT_IN_CLONE} {REPO_URL}`, then list the changes here.)"
         ]
     else:
         changes = [
             f"- {subject} ({sha[:12]})"
             for sha, subject in checks.releasable_since(last, [base])
-        ] or ["- (no releasable change: say why this candidate is made.)"]
+        ] or [f"- {NO_CHANGE}"]
     template = string.Template((HERE / NOTES_TEMPLATE).read_text())
     return template.substitute(
         version=rc.version,
@@ -598,6 +610,7 @@ class Plan:
     base: str
     dry_run: str
     tag_made: bool  # the tag exists in this clone already, on the commit
+    notes: str  # as shown and confirmed: the re-check compares them too
 
 
 def check_publish(ctx: Context, rc: Candidate) -> Plan:
@@ -624,8 +637,13 @@ def check_publish(ctx: Context, rc: Candidate) -> Plan:
     if checks.single_parent("HEAD") != base:
         raise Refused(f"The prepared commit's parent is not its base {base[:12]}.")
     _require_version_commit(ctx, rc, base)
-    if not rc.notes.is_file() or not rc.notes.read_text().strip():
+    notes = rc.notes.read_text() if rc.notes.is_file() else ""
+    if not notes.strip():
         raise Refused(f"The notes, {rc.notes}, are missing or empty.")
+    if NO_CHANGE in notes or NOT_IN_CLONE in notes:
+        raise Refused(
+            f"The notes, {rc.notes}, still hold the draft's placeholder: edit it first."
+        )
     status, out, _ = ctx.run(
         ["git", "rev-parse", "--verify", "--quiet", f"refs/tags/{rc.tag}^{{commit}}"],
         False,
@@ -645,7 +663,9 @@ def check_publish(ctx: Context, rc: Candidate) -> Plan:
     _require_unreleased(ctx, rc, commit)
     _require_nothing_releasable(ctx, base, main)
     dry_run = _require_dry_run_passed(ctx, rc, commit)
-    return Plan(commit=commit, base=base, dry_run=dry_run, tag_made=tag_made)
+    return Plan(
+        commit=commit, base=base, dry_run=dry_run, tag_made=tag_made, notes=notes
+    )
 
 
 def _steps(rc: Candidate, plan: Plan) -> list[list[str]]:
@@ -656,7 +676,7 @@ def _steps(rc: Candidate, plan: Plan) -> list[list[str]]:
         # wants a message, from an editor this script can't show).
         ["git", "tag", "--no-sign", rc.tag, plan.commit],
         [*PUSH, REPO_URL, f"refs/tags/{rc.tag}"],
-        _release_command(rc, rc.notes),
+        _release_command(rc, rc.published_notes),
         _workflow_command(rc),
     ]
 
@@ -755,9 +775,10 @@ def publish(version: str, ctx: Context, top: Path) -> int:
                     + [push, release, workflow]
                 ),
                 "",
-                f"With these notes ({rc.notes}):",
+                f"With these notes, from {rc.notes} (the release reads a copy "
+                f"made once you confirm, {rc.published_notes.name}):",
                 "",
-                *(f"  | {line}" for line in rc.notes.read_text().splitlines()),
+                *(f"  | {line}" for line in plan.notes.splitlines()),
                 "",
             ]
         )
@@ -774,6 +795,7 @@ def publish(version: str, ctx: Context, top: Path) -> int:
     # Right before the irreversible steps: everything again, as it is now.
     if check_publish(ctx, rc) != plan:
         raise Refused("Something changed while you were asked: run publish again.")
+    rc.published_notes.write_text(plan.notes)
 
     # From here on, whatever stops the script (a failure, Ctrl-C) names what
     # remains: the step it was in may have happened.

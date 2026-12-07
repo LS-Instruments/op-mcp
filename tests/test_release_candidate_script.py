@@ -87,6 +87,7 @@ class Fake:
         self.fail: set[str] = set()  # "tag push", "release create", "workflow run"
         self.interrupt: set[str] = set()  # the same steps: Ctrl-C during them
         self.before_tag_push = lambda: None  # what happens on GitHub meanwhile
+        self.release_notes: dict[str, str] = {}  # tag -> the text gh read
 
     def remote_has(self, ref: str) -> str | None:
         done = subprocess.run(
@@ -162,6 +163,8 @@ class Fake:
             if not self.remote_has(f"refs/tags/{tag}"):
                 return 1, "", f"tag {tag} doesn't exist"
             self.releases[tag] = "--draft" in args
+            notes = Path(args[args.index("--notes-file") + 1])
+            self.release_notes[tag] = notes.read_text()
             return 0, "", ""
         raise AssertionError(f"unexpected gh call {args}")
 
@@ -449,7 +452,7 @@ def test_publish_tags_releases_and_runs_in_the_safe_order(prepared, capsys):
     commit = _git(root, "rev-parse", "HEAD")
     notes = Path(_git(root, "rev-parse", "--show-toplevel")) / ".release" / RC
     assert _publish(fake) == 0
-    assert fake.writes() == _publish_steps(commit, notes / "notes.md")
+    assert fake.writes() == _publish_steps(commit, notes / "notes.published.md")
     assert fake.remote_has(f"refs/tags/{TAG}") == commit
     assert fake.releases == {TAG: True}
     out = capsys.readouterr().out
@@ -611,6 +614,46 @@ def test_publish_checks_again_after_the_answer(prepared, capsys):
     assert script.main(["publish", RC], ctx) == 1
     assert "main has releasable changes" in capsys.readouterr().err
     assert fake.writes() == []
+
+
+def test_the_release_gets_the_notes_shown(prepared, capsys):
+    root, fake = prepared
+    notes = (root / ".release" / RC / "notes.md").read_text()
+    assert _publish(fake) == 0
+    assert fake.release_notes == {TAG: notes}
+    out = capsys.readouterr().out
+    assert all(f"  | {line}" in out for line in notes.splitlines() if line)
+
+
+def test_notes_edited_while_asked_stop_the_publish(prepared, capsys):
+    """The maintainer confirms the notes shown: other text is never released."""
+    root, fake = prepared
+
+    def ask(prompt: str) -> str:
+        (root / ".release" / RC / "notes.md").write_text("Never shown.\n")
+        return RC
+
+    ctx = _ctx(fake)
+    ctx.ask = ask
+    assert script.main(["publish", RC], ctx) == 1
+    assert "Something changed while you were asked" in capsys.readouterr().err
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize("placeholder", [script.NO_CHANGE, script.NOT_IN_CLONE])
+def test_publish_refuses_the_drafts_placeholders(prepared, placeholder, capsys):
+    root, fake = prepared
+    notes = root / ".release" / RC / "notes.md"
+    notes.write_text(f"{notes.read_text()}\n- ({placeholder} ...)\n")
+    _refused(fake, capsys, "still hold the draft's placeholder")
+
+
+def test_the_draft_says_its_placeholders(world):
+    """The strings publish looks for are the ones the draft writes."""
+    root, fake = world
+    _git(root, "tag", "-d", "v1.1.0")
+    assert _prepare(fake) == 0
+    assert script.NOT_IN_CLONE in (root / ".release" / RC / "notes.md").read_text()
 
 
 def test_a_failed_tag_push_leaves_nothing_behind(prepared, capsys):

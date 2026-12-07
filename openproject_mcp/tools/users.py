@@ -10,8 +10,15 @@ from openproject_mcp.params import READ_ONLY
 from openproject_mcp.registry import Area
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.utils.formatting import one_line, yes_no
-from openproject_mcp.utils.paging import truncation_warning
+from openproject_mcp.utils.formatting import (
+    BUILTIN,
+    GLOBAL,
+    PROJECT,
+    format_role_detail,
+    format_role_list,
+    format_user_detail,
+    format_user_list,
+)
 
 AREA = Area("users", "Users and roles")
 
@@ -45,29 +52,7 @@ async def list_users(
     filters_json = encode(user_queries.list_filters(name, status))
 
     result = await client.get_users(filters_json)
-    users = result.get("_embedded", {}).get("elements", [])
-
-    if not users:
-        return "No users found."
-
-    text = f"✅ **Found {len(users)} user(s):**\n\n"
-    text += truncation_warning(
-        result, "users", "Narrow the list with the status or name filters."
-    )
-    for user in users:
-        # A name can hold a line break (OpenProject 15-18 allow any
-        # whitespace in first and last names): one line, so its next line
-        # can't read as another user (#423).
-        name = one_line(str(user.get("name", "Unknown")))
-        text += f"- **{name}** (ID: {user.get('id', 'N/A')})\n"
-        text += f"  Email: {user.get('email', 'N/A')}\n"
-        text += f"  Login: {user.get('login', 'N/A')}\n"
-        text += f"  Status: {user.get('status', 'N/A')}\n"
-        if user.get("admin"):
-            text += "  ✓ Administrator\n"
-        text += "\n"
-
-    return text
+    return format_user_list(result)
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -77,35 +62,7 @@ async def get_user(
 ) -> str:
     """Get one user: name, email, login, status, admin flag and timestamps."""
     user = await client.get_user(user_id)
-
-    text = f"✅ **User #{user.get('id')}**\n\n"
-    text += f"**Name**: {user.get('name', 'Unknown')}\n"
-    text += f"**Email**: {user.get('email', 'N/A')}\n"
-    text += f"**Login**: {user.get('login', 'N/A')}\n"
-    text += f"**Status**: {user.get('status', 'N/A')}\n"
-    text += f"**Admin**: {yes_no(user.get('admin'))}\n"
-
-    if user.get("createdAt"):
-        text += f"**Created**: {user['createdAt']}\n"
-    if user.get("updatedAt"):
-        text += f"**Updated**: {user['updatedAt']}\n"
-
-    return text
-
-
-# Role kinds (#196): whether a role can be given in a project membership and, if
-# not, why. Shown next to the role as a suffix.
-PROJECT = "project"
-GLOBAL = "global"
-BUILTIN = "builtin"
-OTHER = "other"
-
-KIND_NOTES = {
-    PROJECT: "project role: use it in create_membership and update_membership",
-    GLOBAL: "global role: not for project memberships",
-    BUILTIN: "built-in: can't be given in a project",
-    OTHER: "not a project role: can't be given in a project",
-}
+    return format_user_detail(user)
 
 
 def _ids(collection: dict[str, Any]) -> set[Any]:
@@ -132,15 +89,6 @@ async def _role_kinds(client: OpenProjectClient) -> dict[Any, str] | None:
     return kinds
 
 
-def _role_line(role: dict[str, Any], note: str | None = None) -> str:
-    """One role in list_roles, its name on one line: a role's name can hold a
-    line break (OpenProject 15-18; only an administrator can set it, outside
-    the API), which would start a line that reads as another role (#423)."""
-    name = one_line(str(role.get("name", "Unnamed")))
-    line = f"- **{name}** (ID: {role.get('id', 'N/A')})"
-    return f"{line} ({note})\n" if note else f"{line}\n"
-
-
 @AREA.tool(annotations=READ_ONLY)
 async def list_roles(client: OpenProjectClient = CLIENT) -> str:
     """List the roles defined in OpenProject, with their IDs.
@@ -155,36 +103,8 @@ async def list_roles(client: OpenProjectClient = CLIENT) -> str:
     roles = result.get("_embedded", {}).get("elements", [])
 
     if not roles:
-        return "No roles found."
-
-    text = "✅ **Available Roles:**\n\n"
-    kinds = await _role_kinds(client)
-    if kinds is None:
-        text += (
-            "(Couldn't find out which of these are project roles. The "
-            'built-in "Non member" and "Anonymous" roles and global roles '
-            "can't be given in a project.)\n\n"
-        )
-        for role in roles:
-            text += _role_line(role)
-        return text
-
-    project = [r for r in roles if kinds.get(r.get("id")) == PROJECT]
-    others = [r for r in roles if kinds.get(r.get("id")) != PROJECT]
-    text += (
-        "**Project roles** (for role_ids in create_membership and update_membership):\n"
-    )
-    for role in project:
-        text += _role_line(role)
-    if not project:
-        text += "- none visible to this API key\n"
-    if others:
-        text += "\n**Other roles** (can't be given in a project membership):\n"
-        for role in others:
-            kind = kinds.get(role.get("id"), OTHER)
-            text += _role_line(role, KIND_NOTES[kind])
-
-    return text
+        return format_role_list(roles, None)
+    return format_role_list(roles, await _role_kinds(client))
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -194,13 +114,4 @@ async def get_role(
 ) -> str:
     """Get one role: its name and whether it can be given in a project membership."""
     role = await client.get_role(role_id)
-
-    text = f"✅ **Role #{role.get('id')}**\n\n"
-    text += f"**Name**: {role.get('name', 'Unknown')}\n"
-
-    kinds = await _role_kinds(client)
-    if kinds is not None:
-        note = KIND_NOTES[kinds.get(role.get("id"), OTHER)]
-        text += f"**Kind**: {note}\n"
-
-    return text
+    return format_role_detail(role, await _role_kinds(client))

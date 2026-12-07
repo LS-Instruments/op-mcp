@@ -11,6 +11,7 @@ from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.mapping.base import _PRINCIPAL_KINDS
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import memberships
+from openproject_mcp.utils import formatting
 
 # Memberships as OpenProject 15-18 send them (membership_representer.rb; the
 # recorded tests/contract/fixtures/<major>/membership*.json): every one has
@@ -239,7 +240,7 @@ async def test_list_member_kind_comes_from_the_segment_before_the_id(
 def test_every_principal_kind_has_a_label():
     """The list's labels keep in step with the mapper's kinds, its "user"
     fallback included: a kind without a label would fail the whole list."""
-    assert set(memberships._KIND_LABELS) == set(_PRINCIPAL_KINDS.values()) | {"user"}
+    assert set(formatting._KIND_LABELS) == set(_PRINCIPAL_KINDS.values()) | {"user"}
 
 
 @pytest.mark.parametrize("response", [{}, collection([])])

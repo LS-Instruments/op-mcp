@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_dependencies import PYPROJECTS, _capped
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "horizon-check.yml"
@@ -173,6 +174,66 @@ def test_every_cap_is_listed_with_its_review_issue():
         assert cap.issue == "263", cap
     assert [cap for cap in listed.values() if not cap.issue] == []
     assert "no review issue named" not in horizon.body("2027-01")
+
+
+def _listed_and_capped(root: Path) -> tuple[set, set]:
+    """The caps the script lists, and those tests/test_dependencies.py
+    requires a `cap: #N` comment on, as (file, requirement) pairs."""
+    listed = {
+        (cap.file, cap.requirement.removeprefix("requires-python "))
+        for cap in horizon.caps(root)
+    }
+    capped = {
+        (name, requirement)
+        for name in PYPROJECTS
+        for requirement in _capped((root / name).read_text(encoding="utf-8"))
+    }
+    return listed, capped
+
+
+def test_the_script_lists_the_caps_the_dependency_test_checks():
+    """The script reads caps with the standard library, the test with
+    `packaging`: they name the same requirements."""
+    assert PYPROJECTS == horizon.PYPROJECTS
+    listed, capped = _listed_and_capped(ROOT)
+    assert listed == capped
+
+
+def test_a_cap_is_in_the_version_not_the_marker(tmp_path: Path):
+    """`~=` caps the major; a `<` in an environment marker caps nothing."""
+    (tmp_path / "bundle").mkdir()
+    (tmp_path / "pyproject.toml").write_text(
+        "[project]\n"
+        "dependencies = [\n"
+        '    "alpha>=1,<2",  # cap: #1\n'
+        '    "beta<=3",  # cap: #2\n'
+        '    "gamma~=1.2",  # cap: #3\n'
+        "    \"delta>=1; python_version < '3.15'\",\n"
+        '    "epsilon>=1",\n'
+        "]\n"
+        "[dependency-groups]\n"
+        'dev = ["zeta~=0.4.1"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "bundle" / "pyproject.toml").write_text(
+        '[project]\nrequires-python = "~=3.14.0"  # cap: #4\n', encoding="utf-8"
+    )
+    listed, capped = _listed_and_capped(tmp_path)
+    assert (
+        listed
+        == capped
+        == {
+            ("pyproject.toml", "alpha>=1,<2"),
+            ("pyproject.toml", "beta<=3"),
+            ("pyproject.toml", "gamma~=1.2"),
+            ("pyproject.toml", "zeta~=0.4.1"),
+            ("bundle/pyproject.toml", "~=3.14.0"),
+        }
+    )
+    issues = {cap.requirement: cap.issue for cap in horizon.caps(tmp_path)}
+    assert issues["gamma~=1.2"] == "3"
+    assert issues["requires-python ~=3.14.0"] == "4"
+    assert issues["zeta~=0.4.1"] is None
 
 
 @pytest.fixture

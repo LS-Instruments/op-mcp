@@ -17,6 +17,7 @@ from importlib.metadata import distribution, packages_distributions
 from pathlib import Path
 
 from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -112,14 +113,15 @@ def _capped(text: str) -> list[str]:
         requirements += extra
     for group in data.get("dependency-groups", {}).values():
         requirements += [r for r in group if isinstance(r, str)]
-    capped = [
-        r
-        for r in requirements
-        if {s.operator for s in Requirement(r).specifier} & {"<", "<=", "~="}
-    ]
-    if "<" in project.get("requires-python", ""):
+    capped = [r for r in requirements if _upper(Requirement(r).specifier)]
+    if _upper(SpecifierSet(project.get("requires-python", ""))):
         capped.append(project["requires-python"])
     return capped
+
+
+def _upper(specifier: SpecifierSet) -> bool:
+    """An upper bound: `<`, `<=` or `~=` (`~=1.2` is `>=1.2,<2`)."""
+    return bool({s.operator for s in specifier} & {"<", "<=", "~="})
 
 
 def test_every_upper_cap_names_its_review_issue():

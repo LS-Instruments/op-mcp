@@ -49,6 +49,16 @@ class Record:
     issue: str | None  # the revisit issue, without "#"
 
 
+def _capped(requirement: str) -> bool:
+    """Whether the version part of `requirement` has an upper bound: `<`,
+    `<=` or `~=` (`~=1.2` is `>=1.2,<2`). A `<` in an environment marker,
+    after the `;`, bounds the Python that installs it, not the package.
+    tests/test_dependencies.py reads caps with `packaging`, and
+    tests/test_horizon_check.py checks the two agree."""
+    version = requirement.split(";", 1)[0]
+    return "<" in version or "~=" in version
+
+
 def caps(root: Path = ROOT) -> list[Cap]:
     """Every requirement with an upper bound in the pyproject files.
 
@@ -68,7 +78,7 @@ def caps(root: Path = ROOT) -> list[Cap]:
         if "requires-python" in project:
             requirements.append(project["requires-python"])
         for requirement in requirements:
-            if "<" not in requirement:
+            if not _capped(requirement):
                 continue
             comment = re.search(
                 rf'"{re.escape(requirement)}".*#.*\bcap: #(\d+)', text, re.M

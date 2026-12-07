@@ -263,7 +263,7 @@ class _RecordingClient(OpenProjectClient):
         super().__init__("https://op.test", "key")
         self.requests = []
 
-    async def _request(self, method, endpoint, data=None):
+    async def _request(self, method, endpoint, data=None, *, read=None):
         self.requests.append((method, endpoint, data))
         return {"id": 5253, "lockVersion": 4}
 

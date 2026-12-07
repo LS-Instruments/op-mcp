@@ -150,8 +150,8 @@ class TimeEntriesGateway(Transport):
             links["workPackage"] = {"href": f"/api/v3/work_packages/{work_package_id}"}
         elif project_id:
             links["project"] = {"href": f"/api/v3/projects/{project_id}"}
-        form = await self._request(
-            "POST", "/time_entries/form", {"_links": links} if links else {}
+        form = await self._read_form(
+            "/time_entries/form", {"_links": links} if links else {}
         )
         activity = (form.get("_embedded") or {}).get("schema", {}).get("activity", {})
         return list((activity.get("_embedded") or {}).get("allowedValues") or [])

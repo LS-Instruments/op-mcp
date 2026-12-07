@@ -24,6 +24,7 @@ from openproject_mcp.tool_errors import (
     UNAVAILABLE,
     failure,
     invalid_input,
+    require_created,
 )
 from openproject_mcp.utils.durations import hours_to_float
 from openproject_mcp.utils.formatting import format_success
@@ -216,9 +217,15 @@ async def create_time_entry(
         data["user_id"] = user_id
 
     result = await client.create_time_entry(data)
+    wp_id = data["work_package_id"]
+    entry_id = require_created(
+        result,
+        f"logged the time on work package #{wp_id}",
+        f"Look for it with list_time_entries (work_package_id={wp_id})",
+    )
 
     text = format_success("Time entry created successfully!\n\n")
-    text += f"**ID**: #{result.get('id', 'N/A')}\n"
+    text += f"**ID**: #{entry_id}\n"
     text += f"**Hours**: {round(hours_to_float(result.get('hours')), 2)}\n"
     text += f"**Date**: {result.get('spentOn', 'N/A')}\n"
 

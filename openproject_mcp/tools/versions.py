@@ -1,6 +1,6 @@
 """Version/milestone management tools."""
 
-from collections.abc import Mapping
+import json
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -12,7 +12,7 @@ from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.params import ADDITIVE, READ_ONLY
 from openproject_mcp.registry import Area
 from openproject_mcp.results.versions import CreatedVersion, VersionList
-from openproject_mcp.tool_errors import after_write
+from openproject_mcp.tool_errors import after_write, require_created
 
 AREA = Area("versions", "Versions")
 
@@ -94,6 +94,11 @@ async def create_version(
         data["status"] = status
 
     result = await client.create_version(project_id, data)
+    version_id = require_created(
+        result,
+        f"created version {json.dumps(name)} in project #{project_id}",
+        f"Look for it with list_versions (project_id={project_id})",
+    )
 
     # A failure of the request is the registry's to report; one reading its
     # answer is not: OpenProject has created the version by then.
@@ -101,10 +106,5 @@ async def create_version(
         return versions_mapping.created_version(result)
     except Exception as e:
         # Say that it was created, so that a retry doesn't create it twice.
-        # The answer may not even be a JSON object, and its ID may not be a
-        # number (bool is an int in Python).
-        version_id = result.get("id") if isinstance(result, Mapping) else None
         look = f"Look for it with list_versions (project_id={project_id})"
-        if isinstance(version_id, int) and not isinstance(version_id, bool):
-            raise after_write(e, f"created version #{version_id}", look) from e
-        raise after_write(e, f"created a version in project #{project_id}", look) from e
+        raise after_write(e, f"created version #{version_id}", look) from e

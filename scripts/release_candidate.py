@@ -16,6 +16,7 @@ test, checked out with a clean working tree:
   HEAD, so that no branch holds it, and checks it the way the Release
   workflow will (scripts/release_checks.py: HEAD's parent plus its version);
 - pushes it to the branch `rc/X.Y.ZrcN` and starts the dry run there;
+  every push sends only the ref it names (`--no-follow-tags`);
 - writes a draft of the candidate's notes (from release_candidate_notes.md,
   beside it) and its state to the git-ignored `.release/X.Y.ZrcN/` (an
   existing notes.md is kept).
@@ -64,6 +65,10 @@ REPO = "LS-Instruments/op-mcp"
 # Every push and fetch names the repository's URL, never a remote name: some
 # clones still have the unmaintained upstream as `origin` (CLAUDE.md).
 REPO_URL = f"https://github.com/{REPO}.git"
+# Every push sends only the ref it names: a user's push.followTags would also
+# send the local annotated tags in its history, and a v* tag can never be
+# deleted from GitHub.
+PUSH = ["git", "push", "--no-follow-tags"]
 WORKFLOW = "release.yml"
 STATE_DIR = ".release"
 # The draft of a candidate's notes, beside this script ($-placeholders).
@@ -429,15 +434,15 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
 
     print(f"Pushing {commit[:12]} to {rc.branch} ...")
     status, out, err = ctx.run(
-        ["git", "push", "--quiet", REPO_URL, f"{commit}:refs/heads/{rc.branch}"],
+        [*PUSH, "--quiet", REPO_URL, f"{commit}:refs/heads/{rc.branch}"],
         False,
     )
     if status:
         raise Refused(
             f"Pushing {rc.branch} failed: {err.strip() or out.strip()}\n"
             f"If an older {rc.branch} is in the way, delete it "
-            f"(git push {REPO_URL} --delete {rc.branch}) and push again: "
-            f"git push {REPO_URL} {commit}:refs/heads/{rc.branch}"
+            f"({_shown([*PUSH, REPO_URL, '--delete', rc.branch])}) and push "
+            f"again: {_shown([*PUSH, REPO_URL, f'{commit}:refs/heads/{rc.branch}'])}"
         )
     known = {run.get("databaseId") for run in _safe_runs(ctx, rc.branch)}
     dispatch = ["gh", "workflow", "run", WORKFLOW, "--ref", rc.branch, "-R", REPO]
@@ -528,8 +533,10 @@ def _steps(rc: Candidate, plan: Plan) -> list[list[str]]:
     """What publishing runs, in this order: nothing is public before the tag
     push, and the workflow publishes only a draft release."""
     return [
-        ["git", "tag", rc.tag, plan.commit],
-        ["git", "push", REPO_URL, f"refs/tags/{rc.tag}"],
+        # --no-sign: lightweight whatever tag.gpgSign says (a signed tag
+        # wants a message, from an editor this script can't show).
+        ["git", "tag", "--no-sign", rc.tag, plan.commit],
+        [*PUSH, REPO_URL, f"refs/tags/{rc.tag}"],
         [
             "gh",
             "release",
@@ -633,8 +640,8 @@ def publish(version: str, ctx: Context, top: Path) -> int:
                 "If it refuses the candidate, delete its draft release and make "
                 "the next number. Once it has published, test the candidate "
                 '(CONTRIBUTING.md, "Release candidates", step 4).',
-                f"Clean up the dry run's branch: git push {REPO_URL} --delete "
-                f"{rc.branch}",
+                "Clean up the dry run's branch: "
+                + _shown([*PUSH, REPO_URL, "--delete", rc.branch]),
             ]
         )
     )

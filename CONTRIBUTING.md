@@ -1124,7 +1124,8 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
 
 **With the script** (#457), `scripts/release_candidate.py`, for `2.1.0rc1`.
 It carries out steps 1 to 3 below, and checks what they need right before
-it acts; every push names the repository's URL.
+it acts; every push names the repository's URL and sends only the ref it
+names (`--no-follow-tags`).
 
 1. **Prepare** (a maintainer or an agent), from a clean checkout at the
    `main` commit to test:
@@ -1167,7 +1168,9 @@ it acts; every push names the repository's URL.
 
 **By hand**, the fallback when the script can't be used, the same steps
 for `2.1.0rc1` (pushes name the repository's URL, so they never go to
-another remote):
+another remote, and pass `--no-follow-tags`, so that a `push.followTags`
+setting can't send other local tags with them; `--no-sign` keeps the tag
+lightweight under `tag.gpgSign`):
 
 1. **The version commit,** from the `main` commit to test:
 
@@ -1184,7 +1187,7 @@ another remote):
    not a candidate number):
 
    ```bash
-   git push https://github.com/LS-Instruments/op-mcp.git HEAD:refs/heads/rc/2.1.0rc1
+   git push --no-follow-tags https://github.com/LS-Instruments/op-mcp.git HEAD:refs/heads/rc/2.1.0rc1
    gh workflow run release.yml --ref rc/2.1.0rc1 -R LS-Instruments/op-mcp
    ```
 
@@ -1199,7 +1202,7 @@ another remote):
    When it has passed, delete the branch:
 
    ```bash
-   git push https://github.com/LS-Instruments/op-mcp.git --delete rc/2.1.0rc1
+   git push --no-follow-tags https://github.com/LS-Instruments/op-mcp.git --delete rc/2.1.0rc1
    ```
 
 3. **Tag it, draft its release, publish it.** The notes say what changed
@@ -1207,8 +1210,8 @@ another remote):
    `MCP_PROTOCOL_NEGOTIATION=auto` (below):
 
    ```bash
-   git tag v2.1.0rc1
-   git push https://github.com/LS-Instruments/op-mcp.git v2.1.0rc1
+   git tag --no-sign v2.1.0rc1
+   git push --no-follow-tags https://github.com/LS-Instruments/op-mcp.git refs/tags/v2.1.0rc1
    gh release create v2.1.0rc1 --verify-tag --draft --prerelease \
      --title v2.1.0rc1 --notes-file notes.md -R LS-Instruments/op-mcp
    gh workflow run release.yml --ref v2.1.0rc1 -R LS-Instruments/op-mcp

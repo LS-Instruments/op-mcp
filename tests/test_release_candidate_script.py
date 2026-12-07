@@ -10,6 +10,7 @@ manual steps the script carries out.
 
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -252,7 +253,14 @@ def test_prepare_makes_the_commit_the_manual_steps_make(world, tmp_path: Path):
     # Pushed to rc/ and dry run there.
     assert fake.remote_has(f"refs/heads/rc/{RC}") == commit
     assert fake.writes() == [
-        ["git", "push", "--quiet", URL, f"{commit}:refs/heads/rc/{RC}"],
+        [
+            "git",
+            "push",
+            "--no-follow-tags",
+            "--quiet",
+            URL,
+            f"{commit}:refs/heads/rc/{RC}",
+        ],
         ["gh", "workflow", "run", "release.yml", "--ref", f"rc/{RC}", "-R", REPO],
     ]
     state = json.loads((root / ".release" / RC / "state.json").read_text())
@@ -359,8 +367,8 @@ def test_a_failed_dispatch_says_how_to_start_it_again(world, capsys):
 
 def _publish_steps(commit: str, notes: Path) -> list[list[str]]:
     return [
-        ["git", "tag", TAG, commit],
-        ["git", "push", URL, f"refs/tags/{TAG}"],
+        ["git", "tag", "--no-sign", TAG, commit],
+        ["git", "push", "--no-follow-tags", URL, f"refs/tags/{TAG}"],
         [
             "gh",
             "release",
@@ -398,10 +406,10 @@ def test_publish_tags_releases_and_runs_in_the_safe_order(prepared, capsys):
     assert fake.releases == {TAG: True}
     out = capsys.readouterr().out
     assert "can't be undone" in out
-    assert f"git push {URL} --delete rc/{RC}" in out
+    assert f"git push --no-follow-tags {URL} --delete rc/{RC}" in out
     assert f"https://github.com/{REPO}/actions/runs/2" in out
     # Nothing is written before every check has run twice.
-    first_write = fake.log.index(["git", "tag", TAG, commit])
+    first_write = fake.log.index(["git", "tag", "--no-sign", TAG, commit])
     dry_run_lookups = [
         c for c in fake.log[:first_write] if c[:3] == ["gh", "run", "list"]
     ]
@@ -563,7 +571,7 @@ def test_publish_takes_a_tag_left_in_this_clone_on_the_commit(prepared):
     root, fake = prepared
     _git(root, "tag", TAG)
     assert _publish(fake) == 0
-    assert ["git", "tag", TAG, _git(root, "rev-parse", "HEAD")] not in fake.log
+    assert not [c for c in fake.log if c[:2] == ["git", "tag"] and TAG in c]
 
 
 def test_publish_refuses_a_local_tag_elsewhere(prepared, capsys):
@@ -593,6 +601,29 @@ def test_prepare_pushes_name_the_repository_url(world):
     remote = [c for c in fake.log if c[:2] in (["git", "push"], ["git", "fetch"])]
     assert len(remote) == 2
     assert all(URL in command for command in remote)
+
+
+def test_pushes_send_only_their_ref_and_the_tag_stays_lightweight(world, monkeypatch):
+    """A user's push.followTags would also send the local annotated tags in
+    the pushed history (a v* tag can never be deleted from GitHub), and
+    tag.gpgSign would make `git tag` ask an editor for a message."""
+    root, fake = world
+    _git(root, "tag", "-a", "-m", "stray", "v0.0.1", "HEAD^")
+    _git(root, "tag", "-a", "-m", "stray", "stray-head", "HEAD")
+    config = Path(os.environ["GIT_CONFIG_GLOBAL"])
+    config.write_text(
+        config.read_text().replace("[tag]\n\tgpgsign = false\n", "")
+        + "[push]\n\tfollowTags = true\n[tag]\n\tgpgSign = true\n"
+    )
+    monkeypatch.setenv("GIT_EDITOR", "false")
+    before = set(_git(fake.remote, "for-each-ref", "--format=%(refname)").split())
+
+    assert _prepare(fake) == 0
+    assert _publish(fake) == 0
+
+    after = set(_git(fake.remote, "for-each-ref", "--format=%(refname)").split())
+    assert after - before == {f"refs/heads/rc/{RC}", f"refs/tags/{TAG}"}
+    assert _git(fake.remote, "cat-file", "-t", f"refs/tags/{TAG}") == "commit"
 
 
 # --- the repository's own setup --------------------------------------------------

@@ -51,7 +51,10 @@ breaking change). Read the sections that apply to the change.
   are listed in `PENDING` in `tests/test_tool_contract.py` (#277). The
   text and the JSON carry the same facts (ADR 0006): Claude Code gives its
   model only the JSON, Claude Desktop only the text. `tests/test_parity.py`
-  checks it, with the reviewed lists in `tests/parity_lists.py`.
+  checks it, with the reviewed lists in `tests/parity_lists.py`; it also
+  sets each published boolean to its other values, so a boolean the tool
+  works out must be stated in the text. Whether the text states it
+  correctly (not inverted) stays with review and the unit tests.
 - `openproject_mcp/client.py` is a facade over the per-area gateways in
   `openproject_mcp/api/*.py`. `transport.py` is the HTTP core (`_request`, one
   pooled aiohttp session, error messages, paging, the lockVersion retry) and

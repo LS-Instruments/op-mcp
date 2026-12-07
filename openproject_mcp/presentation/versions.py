@@ -1,37 +1,61 @@
 """The Markdown of the versions results (tools/versions.py).
 
-The text is the one the tools wrote before they returned result models,
-byte for byte (ADR 0002, part 6): ``tests/test_cov_versions.py`` and
-``tests/contract/test_contract.py`` compare it with ``utils.formatting``'s
-``format_version_list`` and ``format_created_version``. What it doesn't say yet that the structured
-content carries, the parity check lists in ``tests/parity_lists.py``
-(GAPS), for the area's parity text pull request (ADR 0006, Q7 (b1)).
+The text carries every fact the structured content carries (ADR 0006, #277
+area 1): each version's defining project by its name and ID, from the
+published reference; a project the API key can't see, whose reference has
+neither (``{id: null, name: null}``), as hidden; and, in a list, the notices,
+the safety limit's warning and the footer, which says when the list is
+whole and gives an empty page past the end its total, although
+list_versions reads the whole list today and sends no notice. The
+confirmation of create_version names the project as the list does.
 
-A list names each version's defining project by the title of the link
-OpenProject sent, an undisclosed project's included, which is ADR 0004's
-hidden field (``results/versions.py``).
+A description is printed as OpenProject sent it, also in a list (its line
+breaks there are #423).
 """
 
 from openproject_mcp.presentation.base import render
-from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
+from openproject_mcp.presentation.common import (
+    notices_block,
+    pagination_footer,
+    truncation_warning,
+)
+from openproject_mcp.results import Ref
+from openproject_mcp.results.versions import CreatedVersion, VersionList
+
+NOUN = "versions"
+SINGULAR = "version"
+# A defining project the API key can't see: its reference has no ID and no
+# name, on every major (#277, decision 1).
+HIDDEN_PROJECT = "hidden (a project you can't see)"
 
 
-def _project_name(version: Version) -> str | None:
-    """The defining project as the list names it: the link's title, else the
-    reference's name; None when there is neither."""
-    link = version.project_link
-    if link is not None and link.title:
-        return link.title
-    return version.project.name if version.project is not None else None
+def _project(project: Ref | None) -> str | None:
+    """The defining project: its name and ID ("Platform (ID: 7402)"), "hidden"
+    for one the API key can't see, None for none."""
+    if project is None:
+        return None
+    if project.id is None and project.name is None:
+        return HIDDEN_PROJECT
+    name = project.name or "Unknown Project"
+    return name if project.id is None else f"{name} (ID: {project.id})"
 
 
 @render.register
 def _(result: VersionList) -> str:
+    footer = pagination_footer(result.page, NOUN, say_complete=True, singular=SINGULAR)
     if not result.items:
-        return f"No versions found for project #{result.project_id}."
+        # An empty list, or an empty page of a longer one: the footer says
+        # where the page is and how many versions the list holds in all.
+        head = (
+            f"✅ No versions for project #{result.project_id} on this page.\n"
+            if footer
+            else f"No versions found for project #{result.project_id}."
+        )
+        return head + footer + notices_block(result.notices)
     text = (
         f"✅ **Versions for Project #{result.project_id} ({len(result.items)}):**\n\n"
     )
+    text += truncation_warning(result.page, NOUN)
     for version in result.items:
         text += f"**{version.name}** (ID: {version.id})\n"
         if version.description:
@@ -41,11 +65,11 @@ def _(result: VersionList) -> str:
         if version.due_date:
             text += f"  End: {version.due_date}\n"
         text += f"  Status: {version.status}\n"
-        project = _project_name(version)
+        project = _project(version.project)
         if project:
             text += f"  Project: {project}\n"
         text += "\n"
-    return text
+    return text + footer + notices_block(result.notices)
 
 
 @render.register
@@ -53,6 +77,9 @@ def _(result: CreatedVersion) -> str:
     text = "✅ Version created successfully!\n\n"
     text += f"**Name**: {result.name}\n"
     text += f"**ID**: #{result.id}\n"
+    project = _project(result.project)
+    if project:
+        text += f"**Project**: {project}\n"
     if result.description:
         text += f"**Description**: {result.description}\n"
     if result.start_date:

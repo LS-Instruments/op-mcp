@@ -1,0 +1,65 @@
+name: Horizon check
+
+# Opens the six-monthly horizon check issue (#263; ADR 0001, section 6 and
+# decision 10) on 1 January and 1 July, or on demand. The check itself is
+# done by hand: CONTRIBUTING.md, "Horizon check". Routine updates and known
+# vulnerabilities are Dependabot's and the audit's (audit.yml), and releases
+# past a cap, MCP specification revisions and OpenProject releases the
+# canaries' (canaries.yml); the check looks at what they don't see.
+#
+# The issue's body is scripts/horizon_check.py's: the checklist, what op-mcp
+# uses today, the upper caps and the decision records due. A lookup the
+# script can't make is reported in the body, so the issue still opens.
+
+on:
+  schedule:
+    - cron: "17 6 1 1,7 *"  # 06:17 UTC on 1 January and 1 July
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, so that two runs can't both find no issue and open two.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  open-issue:
+    name: Open the issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write  # to open the issue
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      # No python-version: uv reads .python-version.
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+
+      - name: Open the issue, unless this period's already exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          month=$(date -u +%Y-%m)
+          title="Horizon check $month"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all \
+            --search "\"$title\" in:title" --json title \
+            --jq "map(select(.title == \"$title\")) | length")
+          if [ "$existing" != 0 ]; then
+            echo "\"$title\" already exists."
+            exit 0
+          fi
+          uv run --no-project scripts/horizon_check.py body "$month" > "$RUNNER_TEMP/body.md"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+            --body-file "$RUNNER_TEMP/body.md" \
+            --label backlog --label area:distribution --label P1

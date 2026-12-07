@@ -341,7 +341,8 @@ and `pip` resolve the newest versions the ranges allow.
 
 - **Ranges:** `pyproject.toml` declares the packages op-mcp imports, each with
   a floor and a cap on the next major (ADR 0001, decision 7); every cap names
-  the issue it is reviewed in.
+  the issue it is reviewed in, and the six-monthly horizon check looks at
+  each ([CONTRIBUTING.md](../CONTRIBUTING.md#horizon-check)).
 - **Tested at both ends:** CI tests the locked versions; the *Newest
   dependencies* workflow tests the newest versions the ranges allow, which a
   fresh install gets, and every dependency at its floor. A release inside the
@@ -354,6 +355,9 @@ and `pip` resolve the newest versions the ranges allow.
   judged by the rules above, and what it changes upstream is named in the
   release notes. Moving to the next Python is a minor release
   ([ENGINEERING.md](../ENGINEERING.md#python)).
+- **Security fixes:** from 2.0.0 on, a fix for a known vulnerability is
+  released within the deadlines in [SECURITY.md](../SECURITY.md#deadlines)
+  (ADR 0001, decision 10).
 
 ## Pre-releases
 

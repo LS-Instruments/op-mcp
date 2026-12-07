@@ -1,21 +1,14 @@
 """The connection tools' results (tools/connection.py; ADR 0002, #277).
 Network-free.
 
-Before they returned result models, test_connection and check_permissions
-wrote their text with utils.formatting's format_connection and
-format_current_user. The renderers write the same text, byte for byte, for
-every answer these tests give (and every recorded one:
-tests/contract/test_contract.py). The structured content carries the same
-facts: the version and whether it is supported, with a notice saying why
-not (Q12), and the API key's own user (Q8).
+The structured content and the text carry the same facts (ADR 0006): the
+version and whether it is supported, with a notice saying why not (Q12),
+and the API key's own user (Q8).
 """
-
-import itertools
 
 import pytest
 
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.utils.formatting import format_connection, format_current_user
 
 ADMIN = {
     "_type": "User",
@@ -87,25 +80,111 @@ class _Client:
 MES = {**USERS, "empty": {}, "none": None, "raises": RuntimeError("boom")}
 
 
-@pytest.mark.parametrize(
-    ("version", "instance", "me"),
-    list(itertools.product(VERSIONS, INSTANCES, MES)),
-)
-async def test_the_connection_text_is_todays(tool_text, version, instance, me):
-    root = _root(VERSIONS[version], INSTANCES[instance])
+# What test_connection says about each version: its lines, and the notice.
+SUPPORT_TEXT = {
+    "supported": ("**OpenProject version**: 17.9.10\n**Supported**: yes\n", None),
+    "oldest": ("**OpenProject version**: 15.0.0\n**Supported**: yes\n", None),
+    "older": (
+        "**OpenProject version**: 14.6.3\n**Supported**: no\n",
+        "OpenProject 14.6.3 is older than the supported versions (15–18); some "
+        "tools may fail.",
+    ),
+    "newer": (
+        "**OpenProject version**: 19.0.0\n**Supported**: no\n",
+        "OpenProject 19.0.0 is newer than the supported versions (15–18): it "
+        "isn't supported until a release of op-mcp is tested on it, though most "
+        "tools should work.",
+    ),
+    "unreadable": (
+        "**OpenProject version**: dev\n**Supported**: unknown\n",
+        "OpenProject's version 'dev' couldn't be read, so whether it is one of "
+        "the supported versions (15–18) is unknown; version-specific checks are "
+        "skipped.",
+    ),
+    **{
+        name: (
+            "**OpenProject version**: not reported to this API key; "
+            "version-specific checks are skipped.\n**Supported**: unknown\n",
+            None,
+        )
+        for name in ("empty", "absent")
+    },
+}
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+async def test_the_connection_text_says_whether_the_version_is_supported(
+    tool_text, version
+):
+    lines, notice = SUPPORT_TEXT[version]
+    root = _root(VERSIONS[version], "Example Works")
+    text = await tool_text("test_connection", _Client(root, MEMBER))
+    warning = f"\n⚠️ {notice}\n" if notice else ""
+    assert text == (
+        f"✅ API connection successful!\n\n**Instance**: Example Works\n{lines}"
+        + warning
+    )
+
+
+@pytest.mark.parametrize("instance", INSTANCES)
+async def test_the_connection_text_names_the_instance(tool_text, instance):
+    root = _root(VERSIONS["supported"], INSTANCES[instance])
+    text = await tool_text("test_connection", _Client(root, MEMBER))
+    named = "**Instance**: Example Works\n" if instance == "named" else ""
+    assert text == (
+        f"✅ API connection successful!\n\n{named}{SUPPORT_TEXT['supported'][0]}"
+    )
+
+
+@pytest.mark.parametrize("me", MES)
+async def test_only_the_system_user_changes_the_connection_text(tool_text, me):
+    """test_connection reads /users/me only to warn about the System user's
+    key: whatever else it reads, or a failure, leaves the text as it is."""
+    root = _root(VERSIONS["supported"], "Example Works")
     text = await tool_text("test_connection", _Client(root, MES[me]))
-    read = None if isinstance(MES[me], Exception) else MES[me]
-    assert text == format_connection(root, read)
+    expected = (
+        "✅ API connection successful!\n\n**Instance**: Example Works\n"
+        f"{SUPPORT_TEXT['supported'][0]}"
+    )
+    if me == "system":
+        expected += f"\n⚠️ {SYSTEM_USER_NOTE}\n"
+    assert text == expected
 
 
-@pytest.mark.parametrize(
-    "user",
-    [ADMIN, MEMBER, SYSTEM, {**MEMBER, "email": ""}],
-    ids=["admin", "member", "system", "empty email"],
-)
-async def test_the_user_text_is_todays(tool_text, user):
-    text = await tool_text("check_permissions", _Client({}, user))
-    assert text == format_current_user(user)
+USER_TEXT = {
+    "admin": (
+        ADMIN,
+        "**ID**: 4\n**Name**: OpenProject Admin\n**Email**: admin@example.test\n"
+        "**Login**: admin\n**Status**: active\n**Admin**: Yes\n",
+    ),
+    "member": (
+        MEMBER,
+        "**ID**: 5\n**Name**: Ada Lovelace\n**Email**: ada@example.test\n"
+        "**Login**: ada\n**Status**: active\n**Admin**: No\n",
+    ),
+    "system": (
+        SYSTEM,
+        "**ID**: 1\n**Name**: System\n**Email**: N/A\n**Login**: (empty)\n"
+        f"**Status**: active\n**Admin**: Yes\n\n⚠️ {SYSTEM_USER_NOTE}\n",
+    ),
+    "empty email": (
+        {**MEMBER, "email": ""},
+        "**ID**: 5\n**Name**: Ada Lovelace\n**Email**: \n"
+        "**Login**: ada\n**Status**: active\n**Admin**: No\n",
+    ),
+    "null email": (
+        {**MEMBER, "email": None},
+        "**ID**: 5\n**Name**: Ada Lovelace\n**Email**: N/A\n"
+        "**Login**: ada\n**Status**: active\n**Admin**: No\n",
+    ),
+}
+
+
+@pytest.mark.parametrize("user", USER_TEXT)
+async def test_the_user_text_states_every_field(tool_text, user):
+    body, lines = USER_TEXT[user]
+    text = await tool_text("check_permissions", _Client({}, body))
+    assert text == "✅ User Permissions Retrieved\n\n" + lines
 
 
 @pytest.mark.parametrize(
@@ -124,8 +203,8 @@ async def test_the_connection_says_whether_the_version_is_supported(
     """supported is null when the version isn't reported or can't be read; a
     notice on "supported" says why it isn't true, except for a version this
     key isn't told, which the text says in its version line (Q12). The text
-    says "Supported: yes" only when it is true: the parity check can't see
-    that line, as supported moves with the version it prints."""
+    says it in a line of its own, from the published field: yes, no or
+    unknown (tests/parity.py's boolean_findings changes it alone)."""
     root = _root(VERSIONS[version], "Example Works")
     result = await call_tool("test_connection", {}, _Client(root, MEMBER))
     data = result.structured_content
@@ -133,7 +212,8 @@ async def test_the_connection_says_whether_the_version_is_supported(
     assert data["openproject_version"] == VERSIONS[version]
     assert data["supported"] is supported
     text = result.content[0].text
-    assert ("**Supported**: yes\n" in text) is (supported is True)
+    said = {True: "yes", False: "no", None: "unknown"}[supported]
+    assert f"**Supported**: {said}\n" in text
     if version == "absent":
         assert (
             "**OpenProject version**: not reported to this API key; "

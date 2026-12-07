@@ -14,6 +14,7 @@ import json
 import logging
 import re
 import traceback
+import zlib
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -1965,6 +1966,202 @@ def test_only_a_body_cut_short_keeps_its_reason_behind_aiohttps_prefix(cause, re
     error = aiohttp.ClientPayloadError(f"Response payload is not completed: {cause!r}")
     error.__cause__ = cause
     assert refused_by_op_mcp(error) is refused
+
+
+# A body aiohttp can't decode for its Content-Encoding (#452; a recommended
+# option taken in end-to-end mode, open to review on the issue): its
+# ContentEncodingError, under either parser, read with the body (wrapped in a
+# ClientPayloadError with its text) or as the connection closes (behind
+# "Response payload is not completed"). Its text is aiohttp's own fixed
+# wording, never the server's bytes: the error keeps aiohttp's reason, as for
+# a body cut short. Each body holds a marker that must never show.
+def _encoded(encoding: bytes, body: bytes, *, length: bool = True) -> bytes:
+    return (
+        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+        b"Content-Encoding: %s\r\n%s\r\n%s"
+        % (
+            encoding,
+            b"Content-Length: %d\r\n" % len(body)
+            if length
+            else b"Connection: close\r\n",
+            body,
+        )
+    )
+
+
+# A valid deflate stream, of which only the first half is sent.
+DEFLATED = zlib.compress(b'{"_type": "Project", "name": "BODY-SECRET"}' * 50)
+UNDECODABLE = {
+    # (the answer, whether the connection closes after it, aiohttp's reason)
+    "gzip": (
+        _encoded(b"gzip", b"BODY-SECRET"),
+        False,
+        "400, message:\n  Can not decode content-encoding: gzip",
+    ),
+    "deflate": (
+        # A first byte that isn't zlib's header is read as raw deflate, whose
+        # block type 3 doesn't exist.
+        _encoded(b"deflate", b"\xffBODY-SECRET"),
+        False,
+        "400, message:\n  Can not decode content-encoding: deflate",
+    ),
+    "deflate-cut-short": (
+        _encoded(b"deflate", DEFLATED[: len(DEFLATED) // 2], length=False),
+        True,
+        "Response payload is not completed: <ContentEncodingError: 400, "
+        "message='deflate'>",
+    ),
+}
+
+
+@pytest.mark.parametrize("parser", ["c", "pure-python"])
+@pytest.mark.parametrize("answer", UNDECODABLE)
+@pytest.mark.parametrize("call", ["get-with-query", "write"])
+async def test_a_body_aiohttp_cant_decode_keeps_its_reason(
+    raw_openproject, caplog, request, parser, answer, call
+):
+    """A gzip or deflate body aiohttp's decompressor refuses, or a deflate
+    stream the connection closes before its end: the error keeps naming the
+    whole URL and aiohttp's reason, and chains its exception, as a body cut
+    short does. The body's bytes never show."""
+    request.getfixturevalue("c_parser" if parser == "c" else "pure_python_parser")
+    run, path = CALLS[call]
+    raw_openproject.answers[path], cut, reason = UNDECODABLE[answer]
+    if cut:
+        raw_openproject.cut.add(path)
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error).startswith(f"Network error accessing {raw_openproject.url}{path}")
+    assert str(error).endswith(f": {reason}")
+    assert category_of(error) == CONNECTION_FAILED
+    assert isinstance(error.__cause__, aiohttp.ClientPayloadError)
+    assert isinstance(error.__cause__.__cause__, http_exceptions.ContentEncodingError)
+    assert f"Network error: {reason}" in caplog.text
+    _assert_hidden(error, caplog, "BODY-SECRET")
+
+
+@pytest.mark.parametrize("parser", ["c", "pure-python"])
+@pytest.mark.parametrize("answer", UNDECODABLE)
+@pytest.mark.parametrize("hop", ["first", "later"])
+async def test_download_of_a_file_aiohttp_cant_decode(
+    raw_openproject, caplog, request, parser, answer, hop
+):
+    """The same in a download: OpenProject's first answer keeps aiohttp's
+    reason and the content's URL, which has no query; on a redirect, the
+    error names only the scheme and host that answered, never the
+    redirect's path or its presigned query, as any network error there."""
+    request.getfixturevalue("c_parser" if parser == "c" else "pure_python_parser")
+    path = CONTENT if hop == "first" else "/hop"
+    if hop == "later":
+        raw_openproject.answers[CONTENT] = _redirect(b"/hop?%s" % SIGNED.encode())
+    raw_openproject.answers[path], cut, reason = UNDECODABLE[answer]
+    if cut:
+        raw_openproject.cut.add(path)
+    error = await _download_from(raw_openproject, caplog)
+    assert category_of(error) == CONNECTION_FAILED
+    if hop == "first":
+        assert str(error) == (
+            f"Network error accessing {raw_openproject.url}{CONTENT}: {reason}"
+        )
+        assert isinstance(error.__cause__, aiohttp.ClientPayloadError)
+        _assert_hidden(error, caplog, "BODY-SECRET")
+    else:
+        assert str(error) == (
+            f"Network error accessing {raw_openproject.url}: ClientPayloadError"
+        )
+        assert error.__cause__ is None
+        _assert_hidden(error, caplog, "BODY-SECRET", "/hop", "X-Amz", "/content")
+
+
+@pytest.mark.parametrize(
+    ("cause", "closing", "refused"),
+    [
+        *(
+            (
+                http_exceptions.ContentEncodingError(
+                    f"Can not decode content-encoding: {encoding}"
+                ),
+                False,
+                False,
+            )
+            for encoding in ("gzip", "deflate", "br", "zstd")
+        ),
+        (http_exceptions.ContentEncodingError("deflate"), False, False),
+        (http_exceptions.ContentEncodingError("deflate"), True, False),
+        (
+            http_exceptions.PayloadEncodingError("Span callback error in on_body"),
+            True,
+            False,
+        ),
+        (
+            http_exceptions.ContentEncodingError(
+                "Can not decode content-encoding: x-secret"
+            ),
+            False,
+            True,
+        ),
+        (
+            http_exceptions.ContentEncodingError(
+                "Can not decode content-encoding: gzip SECRET"
+            ),
+            False,
+            True,
+        ),
+        (http_exceptions.ContentEncodingError("SECRET"), True, True),
+        (
+            http_exceptions.PayloadEncodingError(
+                "Span callback error in on_body SECRET"
+            ),
+            True,
+            True,
+        ),
+        (http_exceptions.PayloadEncodingError("SECRET"), True, True),
+        (
+            # Another class with a ContentEncodingError's text.
+            http_exceptions.DecompressSizeError(
+                "Can not decode content-encoding: gzip"
+            ),
+            False,
+            True,
+        ),
+    ],
+    ids=[
+        "gzip",
+        "deflate",
+        "br",
+        "zstd",
+        "deflate-ended",
+        "deflate-ended-as-it-closes",
+        "llhttp-body-callback",
+        "unknown-encoding",
+        "more-than-aiohttps-text",
+        "unexpected-text",
+        "more-than-llhttps-text",
+        "unexpected-llhttp-text",
+        "other-class",
+    ],
+)
+def test_only_aiohttps_own_words_keep_an_undecodable_bodys_reason(
+    cause, closing, refused
+):
+    """A ClientPayloadError for a body aiohttp can't decode keeps its reason
+    only when its cause's whole text is aiohttp's or llhttp's own fixed
+    wording, read with the body (the cause's text) or as the connection
+    closes (behind "Response payload is not completed"); any other text is
+    refused (#452)."""
+    text = f"Response payload is not completed: {cause!r}" if closing else str(cause)
+    error = aiohttp.ClientPayloadError(text)
+    error.__cause__ = cause
+    assert refused_by_op_mcp(error) is refused
+
+
+def test_an_error_text_that_isnt_its_causes_is_refused():
+    """A ClientPayloadError whose own text isn't its cause's is refused, even
+    when the cause's is aiohttp's own wording."""
+    error = aiohttp.ClientPayloadError("SECRET")
+    error.__cause__ = http_exceptions.ContentEncodingError(
+        "Can not decode content-encoding: gzip"
+    )
+    assert refused_by_op_mcp(error) is True
 
 
 @pytest.mark.parametrize(

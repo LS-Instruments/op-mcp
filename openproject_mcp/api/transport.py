@@ -19,8 +19,10 @@ from urllib.parse import urlparse, urlsplit, urlunsplit
 
 import aiohttp
 from aiohttp.http_exceptions import (
+    ContentEncodingError,
     ContentLengthError,
     HttpProcessingError,
+    PayloadEncodingError,
     TransferEncodingError,
 )
 from multidict import CIMultiDict
@@ -230,17 +232,56 @@ _NOT_ENOUGH_DATA = re.compile(
     r"Not enough data to satisfy (?:transfer length header"
     r"|content length header \(received \d+ of \d+ bytes\))\."
 )
+# A body aiohttp can't decode (#452): its ContentEncodingError for a
+# Content-Encoding it decodes (gzip, deflate, br, zstd) whose bytes its
+# decompressor refuses, or for a deflate stream cut short.
+# aiohttp raises it while reading the body, wrapped in a ClientPayloadError
+# with the same text, or as the connection closes, behind _CUT_SHORT. (Its
+# texts for brotli or zstandard without their library come with the headers,
+# as a ClientResponseError, which stays refused. So does the C parser's
+# "deflate" for a deflate stream that ends with its content length or its
+# last chunk, read with the headers; read later, the body's read waits for
+# the request's timeout, as for a bad chunk-size line.)
+_UNDECODABLE = re.compile(
+    r"Can not decode content-encoding: (?:gzip|deflate|br|zstd)|deflate"
+)
+# The C parser's PayloadEncodingError as the connection closes after a body it
+# couldn't decode: llhttp's fixed reason for the error its body callback
+# returned, behind _CUT_SHORT (#452).
+_BODY_CALLBACK_FAILED = re.compile(r"Span callback error in on_body")
+# The causes whose text is aiohttp's or llhttp's own fixed wording, never the
+# server's bytes, and the whole message each may have. Keyed by exact class:
+# another HttpProcessingError, a subclass included, isn't one of them.
+_OWN_WORDING: dict[type[HttpProcessingError], re.Pattern[str]] = {
+    ContentLengthError: _NOT_ENOUGH_DATA,
+    TransferEncodingError: _NOT_ENOUGH_DATA,
+    ContentEncodingError: _UNDECODABLE,
+    PayloadEncodingError: _BODY_CALLBACK_FAILED,
+}
 
 
-def _cut_short(error: aiohttp.ClientPayloadError, cause: BaseException) -> bool:
-    """Whether ``error`` is aiohttp's for a body the connection closed before
-    its end, whose text is aiohttp's own: a ``ContentLengthError`` or a
-    ``TransferEncodingError`` raised by the parser's feed_eof() with
-    ``_NOT_ENOUGH_DATA``, the whole message (#452)."""
-    return (
-        str(error).startswith(_CUT_SHORT)
-        and isinstance(cause, (ContentLengthError, TransferEncodingError))
-        and _NOT_ENOUGH_DATA.fullmatch(str(cause.message)) is not None
+def _in_aiohttps_own_words(
+    error: aiohttp.ClientPayloadError, cause: BaseException
+) -> bool:
+    """Whether ``error`` is aiohttp's for a body it couldn't read whose text
+    is aiohttp's or llhttp's own fixed wording, quoting none of the server's
+    bytes (#452): its cause is one of ``_OWN_WORDING``'s classes, its whole
+    message that class's pattern, and the error's text either the cause's
+    own (raised while reading the body) or the cause's behind
+    ``_CUT_SHORT`` (raised as the connection closes, with the connection's
+    error after it, if any). That is a body cut short (a
+    ``ContentLengthError`` or a ``TransferEncodingError`` with
+    ``_NOT_ENOUGH_DATA``), or one aiohttp can't decode (a
+    ``ContentEncodingError`` with ``_UNDECODABLE``, or the C parser's
+    ``PayloadEncodingError`` with ``_BODY_CALLBACK_FAILED``)."""
+    if not isinstance(cause, HttpProcessingError):
+        return False
+    pattern = _OWN_WORDING.get(type(cause))
+    if pattern is None:
+        return False
+    text = str(error)
+    return pattern.fullmatch(str(cause.message)) is not None and (
+        text == str(cause) or text.startswith(f"{_CUT_SHORT}: {cause!r}")
     )
 
 
@@ -269,11 +310,16 @@ def _refused(error: BaseException) -> bool:
     aiohttp's default C parser: its feed_eof() re-raises the trailer's
     ``InvalidHeader`` when the connection closes, which aiohttp wraps in a
     ``ClientPayloadError`` starting with ``_CUT_SHORT``. A
-    ``ClientPayloadError`` for a body cut short (``_cut_short``: caused by a
-    ``ContentLengthError`` or a ``TransferEncodingError`` whose text is
-    aiohttp's own "Not enough data to satisfy ..."), or not caused by an
-    ``HttpProcessingError``, quotes none and isn't refused; any other cause
-    is, whatever the message's prefix. A proxy's
+    ``ClientPayloadError`` whose text is aiohttp's or llhttp's own fixed
+    wording (``_in_aiohttps_own_words``), or not caused by an
+    ``HttpProcessingError``, quotes none and isn't refused: a body cut
+    short (caused by a ``ContentLengthError`` or a
+    ``TransferEncodingError`` whose text is "Not enough data to satisfy
+    ..."), or one aiohttp can't decode (caused by a
+    ``ContentEncodingError`` such as "Can not decode content-encoding:
+    gzip", or by the C parser's ``PayloadEncodingError`` with llhttp's
+    reason). Any other cause, or another text from one of these classes,
+    is refused, whatever the message's prefix. A proxy's
     refusal of the CONNECT (``ClientHttpProxyError``, such as a 407 for
     wrong proxy credentials) is an answer aiohttp parsed: its message is
     only the status, the proxy's reason and the proxy's URL, never header
@@ -283,7 +329,9 @@ def _refused(error: BaseException) -> bool:
         return True
     if isinstance(error, aiohttp.ClientPayloadError):
         cause = error.__cause__ or error.__context__
-        return isinstance(cause, HttpProcessingError) and not _cut_short(error, cause)
+        return isinstance(cause, HttpProcessingError) and not _in_aiohttps_own_words(
+            error, cause
+        )
     if isinstance(error, aiohttp.ClientHttpProxyError):
         return False
     if isinstance(error, aiohttp.ServerDisconnectedError):
@@ -568,7 +616,9 @@ class Transport:
                 caused by one); with the default C parser, a malformed
                 trailer it re-raises as the connection closes (the same,
                 behind "Response payload is not completed"). Only a body cut
-                short keeps aiohttp's reason (#452).
+                short, or one aiohttp can't decode for its Content-Encoding,
+                keeps aiohttp's reason: their texts are aiohttp's or
+                llhttp's own fixed wording, never the server's bytes (#452).
                 A redirect aiohttp follows to a host the resolver's IDNA
                 codec refuses (an empty label, or one over 63 characters)
                 fails the same way (``UnicodeEncodeError``, which isn't a
@@ -593,11 +643,12 @@ class Transport:
         Raises:
             TransportError: no response ("Network error accessing <url>: ..."),
                 including timeouts; <url> without its userinfo, or shown_url
-                (for an answer aiohttp refuses or that is cut off in its
-                headers or its body, or a followed redirect to a host the
-                IDNA codec refuses or to OpenProject's own origin with
-                credentials, refused_url or <url> without its userinfo or
-                query)
+                (for an answer aiohttp refuses, in its headers or in its
+                body, or one cut off in its headers, or a followed redirect
+                to a host the IDNA codec refuses or to OpenProject's own
+                origin with credentials, refused_url or <url> without its
+                userinfo or query; a body cut short or that aiohttp can't
+                decode keeps <url> and aiohttp's reason)
             UnicodeEncodeError: with ``allow_redirects=False``, a host the
                 IDNA codec refuses; the caller names that redirect itself
         """

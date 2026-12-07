@@ -18,6 +18,7 @@ time-entry activity names can't be written through the API.
 
 import pytest
 from fixtures.hal import collection
+from test_rescheduling import _tool_fake
 
 from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.mapping import news as news_mapping
@@ -25,6 +26,7 @@ from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.presentation import render
 from openproject_mcp.presentation.common import one_line
 from openproject_mcp.services.deletion import Subtree, format_deleted
+from openproject_mcp.services.rescheduling import Change, ScheduleState, format_report
 from openproject_mcp.tools import work_packages as wp_tools
 from openproject_mcp.utils.formatting import (
     format_project_list,
@@ -535,6 +537,30 @@ def test_the_deletion_report_lists_each_subject_on_one_line():
         f"    - #2 {FLAT}\n",
         f"    - #66: #2 {FLAT} relates #9 Outside\n",
     )
+
+
+# --- the rescheduling report (services/rescheduling.py) ---------------------------
+
+
+def test_the_rescheduling_report_lists_each_subject_on_one_line():
+    before = ScheduleState("Old", "2026-01-01", "2026-01-02", None, False)
+    after = ScheduleState(BROKEN, "2026-01-05", "2026-01-06", None, False)
+    text = format_report([Change(7, before, after)], 1, True)
+    assert_joined(text, f"  - #7 {FLAT}: startDate 2026-01-01 → 2026-01-05, ")
+
+
+async def test_a_write_reports_a_moved_subject_on_one_line(tool_text):
+    def move_and_rename(op):
+        op.move(7, startDate="2027-01-11", subject=BROKEN)
+
+    text = await tool_text(
+        "create_work_package_relation",
+        _tool_fake(move_and_rename),
+        from_id=7,
+        to_id=1,
+        type="follows",
+    )
+    assert_joined(text, f"  - #7 {FLAT}: startDate 2026-12-01 → 2027-01-11\n")
 
 
 def test_one_line_is_shared_with_the_tools():

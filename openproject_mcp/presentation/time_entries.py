@@ -15,7 +15,7 @@ area 3):
   notice;
 - create_time_entry's and update_time_entry's confirmations name the work
   package, the user and the activity as the list does, with their IDs
-  ("#37 Subject", "Ada Lovelace (ID: 5)");
+  ("#37 Subject", "Ada Lovelace (ID: 5)"), in the list's order;
 - a work package the API key can't see reads "hidden (a work package you
   can't see)", as versions word a hidden project and attachments a hidden
   author.
@@ -129,14 +129,15 @@ def _(result: TimeEntryList) -> str:
 
 def _written(entry: TimeEntry) -> str:
     """What create_time_entry and update_time_entry confirm after the
-    entry's ID: its hours, date, work package, activity, user and comment,
-    the names and the comment as OpenProject sent them."""
+    entry's ID: its hours, date, work package, user, activity and comment,
+    in the list's order, the names and the comment as OpenProject sent
+    them."""
     text = f"**Hours**: {_hours(entry.hours)}\n"
     text += f"**Date**: {entry.spent_on}\n"
     for label, ref in (
         ("Work Package", entry.work_package),
-        ("Activity", entry.activity),
         ("User", entry.user),
+        ("Activity", entry.activity),
     ):
         value = _reference(label, ref, listed=False)
         if value is not None:

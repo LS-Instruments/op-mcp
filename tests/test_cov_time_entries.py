@@ -126,8 +126,8 @@ async def test_create_sends_payload_and_reports_details(tool_text):
     assert "**Date**: 2026-11-03\n" in result
     assert result.endswith(
         "**Work Package**: #101 Calibrate laser module\n"
-        "**Activity**: Development (ID: 3)\n"
         "**User**: Ada Lovelace (ID: 3)\n"
+        "**Activity**: Development (ID: 3)\n"
         "**Comment**: Alignment\n"
     )
 
@@ -176,8 +176,8 @@ async def test_update_sends_only_given_fields(tool_text):
     assert result.startswith("✅ Time entry #501 updated successfully!\n\n")
     assert "**Date**: 2026-11-03\n" in result
     assert result.endswith(
-        "**Activity**: Development (ID: 3)\n"
         "**User**: Ada Lovelace (ID: 3)\n"
+        "**Activity**: Development (ID: 3)\n"
         "**Comment**: Alignment\n"
     )
 
@@ -275,14 +275,14 @@ ANSWERS = {"every field": ENTRY, "bare": BARE}
 
 
 # What a write confirms after its first lines: its hours, date, work package,
-# activity, user and comment, the names with their IDs.
+# user, activity and comment (the list's order), the names with their IDs.
 WRITTEN = {
     "every field": (
         "**Hours**: 1.5\n"
         "**Date**: 2026-11-03\n"
         "**Work Package**: #101 Calibrate laser module\n"
-        "**Activity**: Development (ID: 3)\n"
         "**User**: Ada Lovelace (ID: 3)\n"
+        "**Activity**: Development (ID: 3)\n"
         "**Comment**: Alignment\n"
     ),
     "bare": (

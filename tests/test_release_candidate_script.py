@@ -85,7 +85,9 @@ class Fake:
         self.tests_status = 0
         self.dispatched = ("completed", "success")  # what a new run becomes
         self.fail: set[str] = set()  # "tag push", "release create", "workflow run"
-        self.interrupt: set[str] = set()  # the same steps: Ctrl-C during them
+        # The same steps, and prepare's "set_version", "tests", "commit" and
+        # "rc push": Ctrl-C during them; "after <step>": once it has run.
+        self.interrupt: set[str] = set()
         self.before_tag_push = lambda: None  # what happens on GitHub meanwhile
         self.release_notes: dict[str, str] = {}  # tag -> the text gh read
 
@@ -102,6 +104,8 @@ class Fake:
     def __call__(self, args: list[str], live: bool) -> tuple[int, str, str]:
         self.log.append(list(args))
         if args[0] == "uv":
+            if "tests" in self.interrupt:
+                raise KeyboardInterrupt
             return self.tests_status, "", ""
         if args[0] == "gh":
             return self.gh(args[1:])
@@ -112,9 +116,26 @@ class Fake:
                 raise KeyboardInterrupt
             if "tag push" in self.fail:
                 return 1, "", "rejected"
+        if args[:2] == ["git", "restore"] and "restore" in self.fail:
+            return 1, "", "fatal: Unable to create '.git/index.lock'"
+        step = self._local_step(args)
+        if step in self.interrupt:
+            raise KeyboardInterrupt
         real = [str(self.remote) if arg == URL else arg for arg in args]
         done = subprocess.run(real, capture_output=True, text=True, check=False)
+        if step and f"after {step}" in self.interrupt:
+            raise KeyboardInterrupt
         return done.returncode, done.stdout, done.stderr
+
+    @staticmethod
+    def _local_step(args: list[str]) -> str | None:
+        if args[0] == sys.executable:
+            return "set_version"
+        if args[:2] == ["git", "commit"]:
+            return "commit"
+        if args[:2] == ["git", "push"] and any("refs/heads/rc/" in a for a in args):
+            return "rc push"
+        return None
 
     def gh(self, args: list[str]) -> tuple[int, str, str]:
         prefix = f"repos/{REPO}/git/matching-refs/tags/"
@@ -421,10 +442,142 @@ def test_prepare_refuses_when_the_tests_fail(world, capsys):
     err = capsys.readouterr().err
     assert "unit tests failed" in err
     assert "#277" in err
+    assert f"The version is undone: the checkout is back at {base[:12]} on main" in err
     assert _git(root, "rev-parse", "HEAD") == base
+    assert _git(root, "symbolic-ref", "--short", "HEAD") == "main"
     assert _git(root, "status", "--porcelain") == ""
     assert fake.writes() == []
     assert not (root / ".release" / RC / "state.json").exists()
+
+
+def _on_branch(root: Path) -> str:
+    return subprocess.run(
+        ["git", "symbolic-ref", "-q", "--short", "HEAD"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize("detached", [False, True])
+@pytest.mark.parametrize(
+    "step", ["after set_version", "tests", "commit", "after commit", "notes"]
+)
+def test_ctrl_c_before_the_push_undoes_the_version(
+    world, step, detached, monkeypatch, capsys
+):
+    """As a failed test run does: whether or not the version commit was made,
+    the checkout goes back to its base, on its branch if it was on one,
+    without the version and without what this run wrote to .release/."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    notes = script._notes
+    if detached:
+        _git(root, "switch", "-q", "--detach")
+    if step == "notes":  # the state is written by then
+
+        def interrupt(*args):
+            assert (root / ".release" / RC / "state.json").is_file()
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(script, "_notes", interrupt)
+    else:
+        fake.interrupt.add(step)
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    where = base[:12] + ("" if detached else " on main")
+    assert f"The version is undone: the checkout is back at {where}" in err
+    assert "interrupted" in err
+    assert _git(root, "rev-parse", "HEAD") == base
+    assert _on_branch(root) == ("" if detached else "main")
+    assert _git(root, "rev-parse", "main") == base
+    assert _git(root, "status", "--porcelain", "--ignored") == ""
+    assert fake.writes() == []
+    # And prepare can simply run again (monkeypatch.undo would also undo the
+    # world's chdir).
+    fake.interrupt.clear()
+    monkeypatch.setattr(script, "_notes", notes)
+    assert _prepare(fake) == 0
+
+
+def test_ctrl_c_before_set_version_changes_nothing(world, capsys):
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    fake.interrupt.add("set_version")
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    assert "Nothing was changed or pushed." in err
+    assert "undone" not in err
+    assert _git(root, "rev-parse", "HEAD") == base
+    assert _on_branch(root) == "main"
+    assert _git(root, "status", "--porcelain", "--ignored") == ""
+
+
+def test_ctrl_c_before_the_push_keeps_notes_already_written(world):
+    root, fake = world
+    notes = root / ".release" / RC / "notes.md"
+    notes.parent.mkdir(parents=True)
+    notes.write_text("Mine.\n")
+    fake.interrupt.add("after commit")
+    assert _prepare(fake) == 130
+    assert notes.read_text() == "Mine.\n"
+    assert not (root / ".release" / RC / "state.json").exists()
+
+
+def test_a_failed_undo_says_what_is_left_to_do(world, capsys):
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    fake.interrupt.add("tests")
+    fake.fail.add("restore")
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    assert "Undoing the version failed" in err
+    assert "Nothing was pushed" in err
+    (restore,) = [line for line in err.splitlines() if "git restore" in line]
+    assert restore.startswith("  git restore --source=HEAD --staged --worktree -- ")
+    assert {"pyproject.toml", "uv.lock", "README.md"} <= set(restore.split())
+    assert "git switch --quiet main" in err
+    assert "The version is undone" not in err
+    assert _git(root, "rev-parse", "HEAD") == base
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize(
+    ("step", "check"),
+    [
+        ("rc push", "git ls-remote"),
+        ("after rc push", "git ls-remote"),
+        ("workflow run", "gh run list"),
+    ],
+)
+def test_ctrl_c_from_the_push_on_keeps_the_prepared_commit(world, step, check, capsys):
+    """The push may have happened: the version commit and its state stay, and
+    following the advice leads to a publish."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    fake.interrupt.add(step)
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    commit = _git(root, "rev-parse", "HEAD")
+    assert _git(root, "rev-parse", "HEAD^") == base
+    state = json.loads((root / ".release" / RC / "state.json").read_text())
+    assert state["commit"] == commit
+    assert "undone" not in err
+    assert "stays prepared in this checkout" in err
+    assert check in err
+    dispatch = ["gh", "workflow", "run", "release.yml", "--ref", f"rc/{RC}", "-R", REPO]
+    assert " ".join(dispatch) in err
+
+    fake.interrupt.clear()
+    if not fake.remote_has(f"refs/heads/rc/{RC}"):
+        assert (
+            f"git push --no-follow-tags --quiet {URL} {commit}:refs/heads/rc/{RC}"
+            in err
+        )
+        fake(["git", "push", "-q", URL, f"{commit}:refs/heads/rc/{RC}"], False)
+    fake(dispatch, False)
+    assert _publish(fake) == 0
 
 
 @pytest.mark.parametrize(

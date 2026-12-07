@@ -5,6 +5,9 @@
 
 Carries out CONTRIBUTING.md, "Release candidates", steps 1 to 3, from the
 checkout in the current directory; those manual steps stay the fallback.
+`prepare` and `publish` run in the same checkout: `publish` reads the state
+`prepare` wrote there, `.release/X.Y.ZrcN/state.json`, and the notes beside
+it.
 
 `prepare` (an agent or a maintainer may run it), from the `main` commit to
 test, checked out with a clean working tree:
@@ -18,11 +21,17 @@ test, checked out with a clean working tree:
   (`uv run --locked pytest`), then makes the version commit on a detached
   HEAD, so that no branch holds it, and checks it the way the Release
   workflow will (scripts/release_checks.py: HEAD's parent plus its version);
-- pushes it to the branch `rc/X.Y.ZrcN` and starts the dry run there;
-  every push sends only the ref it names (`--no-follow-tags`);
 - writes a draft of the candidate's notes (from release_candidate_notes.md,
   beside it) and its state to the git-ignored `.release/X.Y.ZrcN/` (an
-  existing notes.md is kept).
+  existing notes.md is kept);
+- pushes the commit to the branch `rc/X.Y.ZrcN` and starts the dry run
+  there; every push sends only the ref it names (`--no-follow-tags`).
+
+Until that push, a failure or an interruption (Ctrl-C) undoes
+set_version.py's edits: the checkout goes back to the base, on its branch if
+it was on one, without what this run wrote to `.release/`, and `prepare`
+says so. From the push on, the version commit stays prepared, and an
+interruption names the steps that remain.
 
 `publish` (only a maintainer runs it, at a terminal) checks, before anything
 that can't be undone, that:
@@ -521,6 +530,156 @@ def _notes(ctx: Context, rc: Candidate, base: str, top: Path) -> str:
     )
 
 
+@dataclass
+class _Local:
+    """What prepare changed in this checkout so far, for _undo."""
+
+    versioned: list[str] | None = None  # set_version.py's files, once known
+    written: list[Path] = field(default_factory=list)  # under .release/
+
+
+def _branch(ctx: Context) -> str | None:
+    """The branch HEAD is on, or None when it is detached."""
+    status, out, _ = ctx.run(
+        ["git", "symbolic-ref", "--quiet", "--short", "HEAD"], False
+    )
+    return out.strip() if status == 0 else None
+
+
+def _version_commit(
+    ctx: Context, rc: Candidate, base: str, top: Path, local: _Local
+) -> str:
+    """set_version.py, the unit tests, the version commit on a detached HEAD
+    and its check, then the state and the notes: what prepare does before
+    anything leaves this clone. Records what it changed in local."""
+    status, out, err = ctx.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            str(top / "scripts" / "set_version.py"),
+            rc.version,
+            "--root",
+            str(top),
+        ],
+        False,
+    )
+    if status:
+        raise Refused(err.strip() or out.strip())
+    print(out.strip())
+    local.versioned = _changes(ctx)
+
+    print("Running the unit tests (uv run --locked pytest) ...")
+    status, _, _ = ctx.run(["uv", "run", "--locked", "pytest"], True)
+    if status:
+        raise Refused(
+            f"The unit tests failed with version {rc.version} set. (A 2.0.0 "
+            "candidate fails them while a tool is still pending: #277, "
+            "test_no_tool_is_pending_from_2_0_0.)"
+        )
+    if (after := _changes(ctx)) != local.versioned:
+        raise Refused(
+            "The tests changed the working tree besides the version. Changed: "
+            + ", ".join(after)
+        )
+
+    # Detached: the version commit is reachable only from its rc/ branch and
+    # its tag, never from a local branch such as main.
+    ctx.git("switch", "--quiet", "--detach")
+    ctx.git("commit", "--quiet", "-m", f"chore: {rc.version}", "--", *local.versioned)
+    commit = ctx.git("rev-parse", "HEAD")
+    _require_version_commit(ctx, rc, base)
+
+    rc.folder.mkdir(parents=True, exist_ok=True)
+    local.written.append(rc.state)
+    rc.state.write_text(
+        json.dumps({"version": rc.version, "base": base, "commit": commit}, indent=2)
+        + "\n"
+    )
+    if rc.notes.exists():
+        print(f"Kept the notes in {rc.notes}.")
+    else:
+        local.written.append(rc.notes)
+        rc.notes.write_text(_notes(ctx, rc, base, top))
+        print(f"Wrote a draft of the notes to {rc.notes}: edit it before publishing.")
+    return commit
+
+
+def _undo(ctx: Context, base: str, branch: str | None, local: _Local) -> str:
+    """Puts the checkout back as prepare found it, before anything was pushed:
+    set_version.py's edits undone, HEAD back at the base (on its branch, if it
+    was on one; a version commit already made is left on no branch), and what
+    this run wrote to .release/ removed. Says what it did, or what is left to
+    do by hand."""
+    for path in local.written:
+        path.unlink(missing_ok=True)
+    back = (
+        ["git", "switch", "--quiet", branch]
+        if branch
+        else ["git", "switch", "--quiet", "--detach", base]
+    )
+    paths = local.versioned
+    if paths is None:
+        # Stopped while set_version.py ran, or it refused: the tree was clean
+        # before it.
+        status, out, err = ctx.run(
+            ["git", "diff", "--name-only", "-z", "HEAD", "--", NOT_TREE], False
+        )
+        if status:
+            return (
+                f"Undoing the version failed: {err.strip() or out.strip()}\n"
+                "Nothing was pushed. Restore the files git status shows "
+                f"changed, then:\n{_listed([back])}"
+            )
+        paths = [path for path in out.split("\0") if path]
+        if not paths and _branch(ctx) == branch:
+            return "Nothing was changed or pushed."
+    steps = [back]
+    if paths:
+        restore = ["git", "restore", "--source=HEAD", "--staged", "--worktree"]
+        steps.insert(0, [*restore, "--", *paths])
+    for done, step in enumerate(steps):
+        status, out, err = ctx.run(step, False)
+        if status:
+            return (
+                f"Undoing the version failed: {err.strip() or out.strip()}\n"
+                "Nothing was pushed. Put the checkout back by hand:\n"
+                + _listed(steps[done:])
+            )
+    where = f"{base[:12]}" + (f" on {branch}" if branch else "")
+    return (
+        f"The version is undone: the checkout is back at {where}, as it was, "
+        "and nothing was pushed."
+    )
+
+
+def _prepare_interrupted(
+    rc: Candidate, commit: str, stage: str, push: list[str], dispatch: list[str]
+) -> str:
+    """What to do after prepare stopped at stage, once the version commit was
+    made and the push begun: the step it was in may have happened."""
+    kept = (
+        f"The version commit {commit[:12]} stays prepared in this checkout "
+        f"({rc.state}): publish it from here once its dry run has passed."
+    )
+    look = _shown(["git", "ls-remote", REPO_URL, f"refs/heads/{rc.branch}"])
+    runs = f"gh run list --workflow {WORKFLOW} --branch {rc.branch} -R {REPO}"
+    match stage:
+        case "push":
+            return (
+                f"Stopped while pushing {rc.branch}. {kept} If {look} shows "
+                f"{commit}, start the dry run:\n{_listed([dispatch])}\nIf it "
+                f"shows nothing, push first:\n{_listed([push, dispatch])}"
+            )
+        case "dispatch":
+            return (
+                f"Stopped while starting the dry run. {kept} Check whether it "
+                f"started ({runs}): if not, start it:\n{_listed([dispatch])}"
+            )
+        case _:
+            return f"Stopped after the dry run was started. {kept} Find it: {runs}"
+
+
 def prepare(version: str, ctx: Context, top: Path) -> int:
     rc = candidate(version, top)
     _require_clean(ctx)
@@ -540,81 +699,47 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     if base != main:
         print(f"Note: HEAD {base[:12]} is not main's tip, {main[:12]}.")
 
-    status, out, err = ctx.run(
-        [
-            sys.executable,
-            "-I",
-            "-B",
-            str(top / "scripts" / "set_version.py"),
-            rc.version,
-            "--root",
-            str(top),
-        ],
-        False,
-    )
-    if status:
-        raise Refused(err.strip() or out.strip())
-    print(out.strip())
-    versioned = _changes(ctx)
+    # From set_version.py on, until the push: a failure or an interruption
+    # (Ctrl-C) puts the checkout back as it was (_undo).
+    branch = _branch(ctx)
+    local = _Local()
+    try:
+        commit = _version_commit(ctx, rc, base, top, local)
+    except (Refused, checks.Refused) as refused:
+        raise Refused(f"{refused}\n{_undo(ctx, base, branch, local)}") from None
+    except BaseException:
+        print(f"release_candidate: {_undo(ctx, base, branch, local)}", file=sys.stderr)
+        raise
 
-    def undo() -> None:
-        ctx.run(["git", "restore", "--", *versioned], False)
-
-    print("Running the unit tests (uv run --locked pytest) ...")
-    status, _, _ = ctx.run(["uv", "run", "--locked", "pytest"], True)
-    if status:
-        undo()
-        raise Refused(
-            f"The unit tests failed with version {rc.version} set; the version "
-            "is undone and nothing was committed. (A 2.0.0 candidate fails them "
-            "while a tool is still pending: #277, "
-            "test_no_tool_is_pending_from_2_0_0.)"
-        )
-    if (after := _changes(ctx)) != versioned:
-        raise Refused(
-            "The tests changed the working tree besides the version; nothing was "
-            f"committed. Changed: {', '.join(after)}"
-        )
-
-    # Detached: the version commit is reachable only from its rc/ branch and
-    # its tag, never from a local branch such as main.
-    ctx.git("switch", "--quiet", "--detach")
-    ctx.git("commit", "--quiet", "-m", f"chore: {rc.version}", "--", *versioned)
-    commit = ctx.git("rev-parse", "HEAD")
-    _require_version_commit(ctx, rc, base)
-
-    rc.folder.mkdir(parents=True, exist_ok=True)
-    rc.state.write_text(
-        json.dumps({"version": rc.version, "base": base, "commit": commit}, indent=2)
-        + "\n"
-    )
-    if rc.notes.exists():
-        print(f"Kept the notes in {rc.notes}.")
-    else:
-        rc.notes.write_text(_notes(ctx, rc, base, top))
-        print(f"Wrote a draft of the notes to {rc.notes}: edit it before publishing.")
-
-    print(f"Pushing {commit[:12]} to {rc.branch} ...")
-    status, out, err = ctx.run(
-        [*PUSH, "--quiet", REPO_URL, f"{commit}:refs/heads/{rc.branch}"],
-        False,
-    )
-    if status:
-        raise Refused(
-            f"Pushing {rc.branch} failed: {err.strip() or out.strip()}\n"
-            f"If an older {rc.branch} is in the way, delete it "
-            f"({_shown([*PUSH, REPO_URL, '--delete', rc.branch])}) and push "
-            f"again: {_shown([*PUSH, REPO_URL, f'{commit}:refs/heads/{rc.branch}'])}"
-        )
-    known = {run.get("databaseId") for run in _safe_runs(ctx, rc.branch)}
+    push = [*PUSH, "--quiet", REPO_URL, f"{commit}:refs/heads/{rc.branch}"]
     dispatch = ["gh", "workflow", "run", WORKFLOW, "--ref", rc.branch, "-R", REPO]
-    status, out, err = ctx.run(dispatch, False)
-    if status:
-        raise Refused(
-            f"Starting the dry run failed: {err.strip() or out.strip()}\n"
-            f"Start it again: {' '.join(dispatch)}"
-        )
-    url = _new_run(ctx, rc.branch, commit, known)
+    stage = "push"
+    try:
+        print(f"Pushing {commit[:12]} to {rc.branch} ...")
+        status, out, err = ctx.run(push, False)
+        if status:
+            raise Refused(
+                f"Pushing {rc.branch} failed: {err.strip() or out.strip()}\n"
+                f"If an older {rc.branch} is in the way, delete it "
+                f"({_shown([*PUSH, REPO_URL, '--delete', rc.branch])}) and push "
+                f"again: {_shown(push)}"
+            )
+        stage = "dispatch"
+        known = {run.get("databaseId") for run in _safe_runs(ctx, rc.branch)}
+        status, out, err = ctx.run(dispatch, False)
+        if status:
+            raise Refused(
+                f"Starting the dry run failed: {err.strip() or out.strip()}\n"
+                f"Start it again: {' '.join(dispatch)}"
+            )
+        stage = "done"
+        url = _new_run(ctx, rc.branch, commit, known)
+    except Refused:
+        raise
+    except BaseException:
+        remains = _prepare_interrupted(rc, commit, stage, push, dispatch)
+        print(f"release_candidate: {remains}", file=sys.stderr)
+        raise
     print(
         "\n".join(
             [

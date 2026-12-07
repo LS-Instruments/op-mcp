@@ -214,10 +214,13 @@ def _without_query(url: str) -> str:
 
 def _refused(error: BaseException) -> bool:
     """Whether aiohttp's ``error`` quotes an answer's headers: an answer it
-    can't parse (``ClientResponseError``), or one cut off before the end of
+    can't parse (``ClientResponseError``), one cut off before the end of
     its headers, whose parsed part aiohttp's parser hands to
-    ``ServerDisconnectedError`` as its message (#438). A proxy's refusal of
-    the CONNECT (``ClientHttpProxyError``, such as a 407 for wrong proxy
+    ``ServerDisconnectedError`` as its message (#438), or a redirect it
+    refuses to follow (``RedirectClientError``: a ``Location`` that isn't
+    an HTTP URL, or isn't a valid URL), whose message quotes that
+    ``Location`` whole, query included (#445). A proxy's refusal of the
+    CONNECT (``ClientHttpProxyError``, such as a 407 for wrong proxy
     credentials) is an answer aiohttp parsed: its message is only the
     status, the proxy's reason and the proxy's URL, never header bytes, and
     the error keeps them like other network errors, without the proxy's
@@ -226,7 +229,7 @@ def _refused(error: BaseException) -> bool:
         return False
     if isinstance(error, aiohttp.ServerDisconnectedError):
         return not isinstance(error.message, str)
-    return isinstance(error, aiohttp.ClientResponseError)
+    return isinstance(error, (aiohttp.ClientResponseError, aiohttp.RedirectClientError))
 
 
 @dataclass
@@ -492,11 +495,14 @@ class Transport:
                 answer (default: the URL without its userinfo or query).
                 aiohttp refuses an answer it can't parse
                 (``ClientResponseError``), such as one with a NUL or a bare
-                CR or LF in a header, or one cut off before the end of its
+                CR or LF in a header, one cut off before the end of its
                 headers (``ServerDisconnectedError`` holding the part it
-                parsed), and its message quotes the headers, which may hold a
-                Set-Cookie or a Location with a presigned signature (#438,
-                #445). On every request, the error then gives only the kind of
+                parsed), or a redirect it won't follow, to a Location that
+                isn't an HTTP URL or isn't a valid URL
+                (``RedirectClientError``), and its message quotes the
+                headers, which may hold a Set-Cookie or a Location with a
+                presigned signature or a token in its query (#438, #445).
+                On every request, the error then gives only the kind of
                 failure, the log only that kind, and aiohttp's exception isn't
                 chained, as with shown_url; other network errors, a plain
                 disconnect and a proxy's refusal of the CONNECT included, keep

@@ -1574,6 +1574,57 @@ async def test_a_proxys_refusal_keeps_its_status_and_reason(
     _assert_hidden(error, caplog, "PROXY-PW", "proxy-user")
 
 
+# A redirect aiohttp refuses to follow is a refused answer too (#445): its
+# message quotes the Location whole, a header of the answer, query included.
+LOCATION_HIDDEN = ("LOC-SECRET", "token=", "files.example.test")
+
+
+@pytest.mark.parametrize(
+    "location,kind",
+    [
+        (
+            b"ftp://files.example.test/x?token=LOC-SECRET",
+            "NonHttpUrlRedirectClientError",
+        ),
+        (b"http://[::1/x?token=LOC-SECRET", "InvalidUrlRedirectClientError"),
+    ],
+    ids=["not-http", "not-a-url"],
+)
+@pytest.mark.parametrize("call", ["get-with-query", "write"])
+async def test_a_redirect_aiohttp_wont_follow_never_shows_its_location(
+    raw_openproject, caplog, location, kind, call
+):
+    """aiohttp refuses to follow a redirect to a Location that isn't an
+    HTTP URL, or isn't a valid URL, and its message quotes that Location:
+    on any request, the error names only the URL without its query, and the
+    kind of failure."""
+    run, path = CALLS[call]
+    raw_openproject.answers[path] = _redirect(location)
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error) == f"Network error accessing {raw_openproject.url}{path}: {kind}"
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert f"Network error: {kind}" in caplog.text
+    _assert_hidden(error, caplog, *LOCATION_HIDDEN, "[::1")
+    assert SEARCHED not in "".join(traceback.format_exception(error))
+
+
+async def test_an_http_redirect_is_still_followed(raw_openproject):
+    """An ordinary redirect, to an HTTP URL, is followed as before."""
+    raw_openproject.answers["/api/v3/projects/7"] = _redirect(
+        f"{raw_openproject.url}/api/v3/projects/8".encode()
+    )
+    moved = b'{"_type": "Project", "id": 8, "name": "Moved"}'
+    raw_openproject.answers["/api/v3/projects/8"] = (
+        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+        b"Content-Length: %d\r\n\r\n%s" % (len(moved), moved)
+    )
+    async with OpenProjectClient(raw_openproject.url, "key") as op:
+        project = await op.get_project(7)
+    assert project["id"] == 8
+    assert project["name"] == "Moved"
+
+
 @pytest.mark.parametrize(
     "location",
     [

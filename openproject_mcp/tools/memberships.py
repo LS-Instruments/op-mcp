@@ -43,8 +43,9 @@ def _format_membership(member: Mapping[str, Any]) -> str:
     line: a user's, group's or placeholder user's name can hold a line break
     (OpenProject 15-18), and so can a role's (only an administrator can set
     it, outside the API), which would start a line that reads as another
-    membership (#423). Project names can't (OpenProject squishes them), but
-    the project's is joined too, as every name in a list is.
+    membership (#423). Project names can't (OpenProject 15-18 squish them),
+    so other lists print them as sent; this one joins the project's anyway,
+    as it joins the other names on the entry.
     """
     links = member.get("_links", {})
     principal = links.get("principal", {})

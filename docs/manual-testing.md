@@ -16,7 +16,9 @@ from your instance. Use a test project: several prompts change data.
 
 On a release candidate, install its `op-mcp.mcpb` (README, "Claude Desktop
 and Cowork") on Windows 11 and macOS, in place of any manual `openproject`
-entry, and check, in Chat and in Cowork (#374 has the full list):
+entry, and check, in Chat and in Cowork (the
+[client check](client-check.md) has the prompts that show which part of a
+result each gives its model, and what to record):
 
 - **The dialog:** the two fields, "OpenProject address" and "OpenProject API
   token", with their descriptions; the token masked. Paste a page address
@@ -27,13 +29,21 @@ entry, and check, in Chat and in Cowork (#374 has the full list):
 - **The tools:** named `mcp__op-mcp__<tool>`, each listed once. Then run the
   sections below with them.
 - **The Python:** the patch release it runs, from Desktop's log or the
-  `.venv/pyvenv.cfg` in the extension's folder. Without a uv of your own,
-  Desktop's uv installs 3.14.0; with one, the latest 3.14.
-- **A wrong token:** change it in the extension's settings. The next call
-  fails with `Access denied: ...`, and the hint names both
-  `OPENPROJECT_API_KEY` and the extension's "OpenProject API token" setting.
+  `.venv/pyvenv.cfg` in the extension's folder. Desktop's own uv installs
+  3.14.0 when no Python 3.14 is installed; uv prefers one that is. So the
+  patch release doesn't show whose uv ran: Desktop's `UV Discovery` log
+  lines do (the client check's [Claude Desktop](client-check.md#claude-desktop)
+  setup).
+- **A wrong token:** change it in the extension's settings, after the other
+  checks. The next call fails with `Access denied: ...`, and the hint names
+  both `OPENPROJECT_API_KEY` and the extension's "OpenProject API token"
+  setting. Then set the right token again.
 - **An update:** install the candidate over the last release's extension;
   the settings are kept or asked for again, and the tools keep their names.
+
+ADR 0007 adds a few checks and questions for each candidate; the client
+check lists them ([The extension's checks from ADR
+0007](client-check.md#the-extensions-checks-from-adr-0007)).
 
 ## 1. Connection and permissions
 

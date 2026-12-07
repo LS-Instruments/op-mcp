@@ -40,6 +40,7 @@ CHECKED_DOCS = [
     "CLAUDE.md",
     "README.md",
     "docs/manual-testing.md",
+    "docs/client-check.md",
     "docs/native-mcp.md",
     "docs/skill-acceptance.md",
     "docs/agent-evals.md",

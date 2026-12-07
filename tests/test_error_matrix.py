@@ -192,38 +192,46 @@ def no_files_dir(monkeypatch):
 
 @pytest.mark.parametrize("mask_error_details", [False, True])
 @pytest.mark.parametrize(
-    ("name", "arguments", "message"),
+    ("name", "arguments", "expected"),
     [
         (
             "list_work_packages",
             {"percentage_done_min": 80, "percentage_done_max": 20},
-            "percentage_done_min cannot be greater than percentage_done_max",
+            "Failed to list work packages: percentage_done_min cannot be greater "
+            "than percentage_done_max",
         ),
         (
             "upload_attachment",
             {"work_package_id": 1, "file_path": "/tmp/a\x00b"},
-            "a path can't contain a NUL character",
+            "Failed to upload attachment: '/tmp/a\\x00b': a path can't contain a "
+            "NUL character; pass the path without it",
         ),
         (
             "download_attachment",
             {"attachment_id": 1, "save_path": "/tmp/a\x00b"},
-            "a path can't contain a NUL character",
+            "Failed to download attachment: '/tmp/a\\x00b': a path can't contain "
+            "a NUL character; pass the path without it",
         ),
         (
             # A lone surrogate passes the schema of an unconstrained str.
             "download_attachment",
             {"attachment_id": 1, "save_path": "/tmp/a\ud800b"},
-            "the path can't be encoded as a file name",
+            "Failed to download attachment: '/tmp/a\\ud800b': the path can't be "
+            "encoded as a file name (surrogates not allowed); pass the path as "
+            "valid Unicode",
         ),
         (
             "get_project",
             {"project_id": "1" * 5000},
-            "invalid project ID: 11111111111111111111... has 5000 digits",
+            "Failed to get project: invalid project ID: 11111111111111111111... "
+            "has 5000 digits; pass a project's ID or identifier (see list_projects)",
         ),
         (
             "get_project",
             {"project_id": "a\ud800b"},
-            "invalid project ID or identifier",
+            "Failed to get project: invalid project ID or identifier: "
+            "'a\\ud800b'; pass a project's numeric ID or its identifier, such as "
+            "'tasks' (see list_projects)",
         ),
     ],
     ids=[
@@ -241,25 +249,31 @@ async def test_values_op_mcp_checks_are_invalid_input(
     no_files_dir,
     name,
     arguments,
-    message,
+    expected,
     mask_error_details,
 ):
     """Values the schema can't reject, checked before OpenProject is asked to
     do anything (the fake has no other method): the caller's mistake,
-    "Invalid input", not logged as a fault (#275)."""
+    "Invalid input", not logged as a fault (#275), after what the tool was
+    doing, like every argument error a tool raises (#440)."""
     result = await call_tool(
         name, arguments, _Attachments(), mask_error_details=mask_error_details
     )
     assert result.is_error
-    text = result.content[0].text
-    assert text.startswith("Invalid input: "), text
-    assert message in text
+    assert result.content[0].text == f"Invalid input: {expected}"
     assert _faults(fastmcp_records) == []
 
 
-@pytest.mark.parametrize("file_name", ["two\nlines.txt", "nul\x00.txt", "\ud800.txt"])
+@pytest.mark.parametrize(
+    ("file_name", "why"),
+    [
+        ("two\nlines.txt", "contains a control character"),
+        ("nul\x00.txt", "contains a control character"),
+        ("\ud800.txt", "is not valid Unicode"),
+    ],
+)
 async def test_an_upload_file_name_aiohttp_refuses_is_invalid_input(
-    call_tool, fastmcp_records, no_files_dir, tmp_path, file_name
+    call_tool, fastmcp_records, no_files_dir, tmp_path, file_name, why
 ):
     """aiohttp refuses control characters in the file name with a ValueError,
     which would read "Internal error"; the tool checks it first (#275)."""
@@ -271,7 +285,10 @@ async def test_an_upload_file_name_aiohttp_refuses_is_invalid_input(
         _Attachments(),
     )
     assert result.is_error
-    assert result.content[0].text.startswith("Invalid input: file name "), result
+    assert result.content[0].text == (
+        f"Invalid input: Failed to upload attachment: file name {file_name!r} "
+        f"{why}; pass another file_name"
+    )
     assert _faults(fastmcp_records) == []
 
 

@@ -72,9 +72,11 @@ async def test_percentage_readonly_only_field_returns_clear_message(tool_text):
             "update_work_package", fake, work_package_id=1, percentage_done=50
         )
 
-    message = str(caught.value).lower()
-    assert "read-only" in message
-    assert "no other fields" in message
+    assert str(caught.value) == (
+        "Invalid input: Failed to update work package: percentage_done is "
+        "read-only on this OpenProject instance (progress is derived from "
+        "status), and no other fields were provided to update."
+    )
     assert len(fake.calls) == 1  # no pointless retry with an empty payload
 
 

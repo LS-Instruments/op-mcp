@@ -3,8 +3,9 @@
 aiohttp is faked with aioresponses (and, for an answer aiohttp's own parser
 must read, by a server on 127.0.0.1: nothing leaves loopback), so these
 tests check what actually goes over the wire: URLs and query strings,
-headers, request bodies, and how responses and errors come back. They are the safety net for the planned
-client refactors (#33 pooled HTTP client, #35 split into gateways).
+headers, request bodies, and how responses and errors come back. They are
+the safety net for the planned client refactors (#33 pooled HTTP client,
+#35 split into gateways).
 """
 
 import asyncio

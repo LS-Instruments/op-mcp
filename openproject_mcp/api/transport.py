@@ -18,6 +18,13 @@ from typing import Any
 from urllib.parse import urlparse, urlsplit, urlunsplit
 
 import aiohttp
+from aiohttp.http_exceptions import (
+    ContentEncodingError,
+    ContentLengthError,
+    HttpProcessingError,
+    PayloadEncodingError,
+    TransferEncodingError,
+)
 from multidict import CIMultiDict
 
 from openproject_mcp.api.errors import (
@@ -212,6 +219,82 @@ def _without_query(url: str) -> str:
     return urlunsplit(parts._replace(netloc=netloc, query="", fragment=""))
 
 
+# How aiohttp's ClientPayloadError starts when its parser's feed_eof() raises
+# as the connection closes (#452). For a body cut short (a content length or
+# a chunked body the connection closed before), the cause is a
+# ContentLengthError or a TransferEncodingError whose text is aiohttp's own
+# (_NOT_ENOUGH_DATA). But aiohttp wraps whatever feed_eof() raises behind
+# this prefix: its default C parser re-raises a malformed trailer's
+# InvalidHeader there, which quotes the server's bytes. So the prefix alone
+# says nothing; the cause decides.
+_CUT_SHORT = "Response payload is not completed"
+_NOT_ENOUGH_DATA = re.compile(
+    r"Not enough data to satisfy (?:transfer length header"
+    r"|content length header \(received \d+ of \d+ bytes\))\."
+)
+# A body aiohttp can't decode (#452): its ContentEncodingError for a
+# Content-Encoding it decodes (gzip, deflate, br, zstd) whose bytes its
+# decompressor refuses, or for a deflate stream cut short.
+# aiohttp raises it while reading the body, wrapped in a ClientPayloadError
+# with the same text, or as the connection closes, behind _CUT_SHORT. (Its
+# texts for brotli or zstandard without their library come with the headers,
+# as a ClientResponseError, which stays refused. So does the C parser's
+# "deflate" for a deflate stream that ends with its content length or its
+# last chunk, read with the headers; read later, the body's read waits for
+# the request's timeout, as for a bad chunk-size line.)
+_UNDECODABLE = re.compile(
+    r"Can not decode content-encoding: (?:gzip|deflate|br|zstd)|deflate"
+)
+# The C parser's PayloadEncodingError as the connection closes after a body it
+# couldn't decode: llhttp's fixed reason for the error its body callback
+# returned, behind _CUT_SHORT (#452).
+_BODY_CALLBACK_FAILED = re.compile(r"Span callback error in on_body")
+# The causes whose text is aiohttp's or llhttp's own fixed wording, never the
+# server's bytes, and the whole message each may have. Keyed by exact class:
+# another HttpProcessingError, a subclass included, isn't one of them.
+_OWN_WORDING: dict[type[HttpProcessingError], re.Pattern[str]] = {
+    ContentLengthError: _NOT_ENOUGH_DATA,
+    TransferEncodingError: _NOT_ENOUGH_DATA,
+    ContentEncodingError: _UNDECODABLE,
+    PayloadEncodingError: _BODY_CALLBACK_FAILED,
+}
+
+
+def _in_aiohttps_own_words(
+    error: aiohttp.ClientPayloadError, cause: BaseException
+) -> bool:
+    """Whether ``error`` is aiohttp's for a body it couldn't read whose text
+    is aiohttp's or llhttp's own fixed wording, quoting none of the server's
+    bytes (#452): its cause is one of ``_OWN_WORDING``'s classes, its whole
+    message that class's pattern, and the error's text either the cause's
+    own (raised while reading the body) or the cause's behind
+    ``_CUT_SHORT`` (raised as the connection closes, with the connection's
+    error after it, if any). That is a body cut short (a
+    ``ContentLengthError`` or a ``TransferEncodingError`` with
+    ``_NOT_ENOUGH_DATA``), or one aiohttp can't decode (a
+    ``ContentEncodingError`` with ``_UNDECODABLE``, or the C parser's
+    ``PayloadEncodingError`` with ``_BODY_CALLBACK_FAILED``)."""
+    if not isinstance(cause, HttpProcessingError):
+        return False
+    pattern = _OWN_WORDING.get(type(cause))
+    if pattern is None:
+        return False
+    text = str(error)
+    return pattern.fullmatch(str(cause.message)) is not None and (
+        text == str(cause) or text.startswith(f"{_CUT_SHORT}: {cause!r}")
+    )
+
+
+# aiohttp's ValueError for a redirect it follows to OpenProject's own origin
+# with credentials in the Location: it won't send them with the request's own
+# Authorization header (#454). Matched whole: tests/test_client_http.py pins
+# it, so a change in aiohttp's wording is noticed.
+_CREDENTIALS_IN_REDIRECT = (
+    "Cannot combine AUTHORIZATION header with AUTH argument or credentials "
+    "encoded in URL"
+)
+
+
 def _refused(error: BaseException) -> bool:
     """Whether aiohttp's ``error`` quotes an answer's headers: an answer it
     can't parse (``ClientResponseError``), one cut off before the end of
@@ -219,12 +302,36 @@ def _refused(error: BaseException) -> bool:
     ``ServerDisconnectedError`` as its message (#438), or a redirect it
     refuses to follow (``RedirectClientError``: a ``Location`` that isn't
     an HTTP URL, or isn't a valid URL), whose message quotes that
-    ``Location`` whole, query included (#445). A proxy's refusal of the
-    CONNECT (``ClientHttpProxyError``, such as a 407 for wrong proxy
-    credentials) is an answer aiohttp parsed: its message is only the
-    status, the proxy's reason and the proxy's URL, never header bytes, and
-    the error keeps them like other network errors, without the proxy's
-    credentials."""
+    ``Location`` whole, query included (#445). So does a body aiohttp's
+    pure-Python parser refuses (#452): a bad chunk-size line raises its
+    ``HttpProcessingError`` (``TransferEncodingError``), which isn't a
+    ClientError, and a malformed trailer a ``ClientPayloadError`` caused by
+    one; both quote the server's bytes. So does a malformed trailer under
+    aiohttp's default C parser: its feed_eof() re-raises the trailer's
+    ``InvalidHeader`` when the connection closes, which aiohttp wraps in a
+    ``ClientPayloadError`` starting with ``_CUT_SHORT``. A
+    ``ClientPayloadError`` whose text is aiohttp's or llhttp's own fixed
+    wording (``_in_aiohttps_own_words``), or not caused by an
+    ``HttpProcessingError``, quotes none and isn't refused: a body cut
+    short (caused by a ``ContentLengthError`` or a
+    ``TransferEncodingError`` whose text is "Not enough data to satisfy
+    ..."), or one aiohttp can't decode (caused by a
+    ``ContentEncodingError`` such as "Can not decode content-encoding:
+    gzip", or by the C parser's ``PayloadEncodingError`` with llhttp's
+    reason). Any other cause, or another text from one of these classes,
+    is refused, whatever the message's prefix. A proxy's
+    refusal of the CONNECT (``ClientHttpProxyError``, such as a 407 for
+    wrong proxy credentials) is an answer aiohttp parsed: its message is
+    only the status, the proxy's reason and the proxy's URL, never header
+    bytes, and the error keeps them like other network errors, without the
+    proxy's credentials."""
+    if isinstance(error, HttpProcessingError):
+        return True
+    if isinstance(error, aiohttp.ClientPayloadError):
+        cause = error.__cause__ or error.__context__
+        return isinstance(cause, HttpProcessingError) and not _in_aiohttps_own_words(
+            error, cause
+        )
     if isinstance(error, aiohttp.ClientHttpProxyError):
         return False
     if isinstance(error, aiohttp.ServerDisconnectedError):
@@ -502,6 +609,16 @@ class Transport:
                 (``RedirectClientError``), and its message quotes the
                 headers, which may hold a Set-Cookie or a Location with a
                 presigned signature or a token in its query (#438, #445).
+                So does a body aiohttp's parser refuses, whose message
+                quotes the server's bytes: with the pure-Python parser, a
+                bad chunk-size line (``HttpProcessingError``, which isn't a
+                ClientError) or a malformed trailer (``ClientPayloadError``
+                caused by one); with the default C parser, a malformed
+                trailer it re-raises as the connection closes (the same,
+                behind "Response payload is not completed"). Only a body cut
+                short, or one aiohttp can't decode for its Content-Encoding,
+                keeps aiohttp's reason: their texts are aiohttp's or
+                llhttp's own fixed wording, never the server's bytes (#452).
                 A redirect aiohttp follows to a host the resolver's IDNA
                 codec refuses (an empty label, or one over 63 characters)
                 fails the same way (``UnicodeEncodeError``, which isn't a
@@ -511,6 +628,9 @@ class Transport:
                 disconnect and a proxy's refusal of the CONNECT included, keep
                 the whole URL and aiohttp's reason (a proxy's refusal isn't
                 chained: aiohttp's exception quotes the proxy's credentials).
+                A redirect aiohttp follows to OpenProject's own origin with
+                credentials in its Location (a ``ValueError``, #454) is named
+                the same way, with a reason op-mcp gives.
                 shown_url, when given, comes first
             **body: ``json=...`` or ``data=...`` passed to aiohttp
 
@@ -523,9 +643,12 @@ class Transport:
         Raises:
             TransportError: no response ("Network error accessing <url>: ..."),
                 including timeouts; <url> without its userinfo, or shown_url
-                (for an answer aiohttp refuses or that is cut off in its
-                headers, or a followed redirect to a host the IDNA codec
-                refuses, refused_url or <url> without its userinfo or query)
+                (for an answer aiohttp refuses, in its headers or in its
+                body, or one cut off in its headers, or a followed redirect
+                to a host the IDNA codec refuses or to OpenProject's own
+                origin with credentials, refused_url or <url> without its
+                userinfo or query; a body cut short or that aiohttp can't
+                decode keeps <url> and aiohttp's reason)
             UnicodeEncodeError: with ``allow_redirects=False``, a host the
                 IDNA codec refuses; the caller names that redirect itself
         """
@@ -565,12 +688,12 @@ class Transport:
             raise TransportError(
                 f"Network error accessing {named}: {type(e).__name__}"
             ) from None
-        except (TimeoutError, aiohttp.ClientError) as e:
+        except (TimeoutError, aiohttp.ClientError, HttpProcessingError) as e:
             shown = shown_url
             if shown is None and _refused(e):
-                # aiohttp's message quotes the answer's headers, on any
-                # request (#445): the error names the URL without its query,
-                # as it names one it must not show whole.
+                # aiohttp's message quotes the answer's headers, or its body's
+                # bytes, on any request (#445, #452): the error names the URL
+                # without its query, as it names one it must not show whole.
                 shown = refused_url or _without_query(url)
             # A timeout has no message; aiohttp's may quote the URL, or the
             # headers of an answer it refuses.
@@ -589,6 +712,28 @@ class Transport:
             # since a traceback, or a tracing span that records the tool's
             # exception, would show it.
             raise error from None
+        except ValueError as e:
+            # A redirect aiohttp followed to OpenProject's own origin, whose
+            # Location carries credentials: aiohttp keeps the request's
+            # Authorization header there and won't send the Location's
+            # credentials with it (#454). A redirect op-mcp won't follow,
+            # named like one aiohttp refuses, with op-mcp's own reason. Any
+            # other ValueError, and this one for a URL op-mcp itself gave
+            # credentials (settings refuse them in OPENPROJECT_URL), is
+            # op-mcp's own. This clause comes after ClientError's: aiohttp's
+            # InvalidURL errors are ValueErrors too.
+            if (
+                not allow_redirects
+                or str(e) != _CREDENTIALS_IN_REDIRECT
+                or "@" in urlsplit(url).netloc
+            ):
+                raise
+            named = shown_url or refused_url or _without_query(url)
+            logger.error("Network error: redirect to an address with credentials")
+            raise TransportError(
+                f"Network error accessing {named}: the server redirected to an "
+                "address with credentials, which op-mcp won't follow"
+            ) from None
 
     @staticmethod
     def _describe_api_error(error: dict[str, Any]) -> str:

@@ -1,6 +1,6 @@
 # ADR 0006: The text and the structured content carry the same facts
 
-- **Status:** Accepted, 2026-12-06. The decisions are in [Decision](#decision).
+- **Status:** Accepted, 2026-12-06. The decisions are in [Decision](#decision). Amended by ADR 0008 (Q7).
 - **Issue:** [#373](https://github.com/LS-Instruments/op-mcp/issues/373)
 - **Revisit:** 2027-07, with ADR 0002 ([#317](https://github.com/LS-Instruments/op-mcp/issues/317)). Revisit earlier if any of these happens:
   - a client op-mcp targets changes which part of a result it gives the model: Claude Code starts reading the text, Claude Desktop starts reading `structuredContent`, or either reads both;

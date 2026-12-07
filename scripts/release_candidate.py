@@ -60,7 +60,10 @@ push changes nothing public (a tag it made locally is deleted again); after
 it, or when interrupted (Ctrl-C), the script names the steps that remain.
 Run again for a tag an earlier publish pushed on the prepared commit,
 `publish` refuses and names what remains of that one (the release, the
-workflow run) rather than asking for a new number.
+workflow run, or re-running a failed run's jobs) rather than asking for a new
+number. It names no new run while one on the tag is in progress or the runs
+can't be listed, and nothing to finish once a higher candidate or the final
+exists.
 
 Standard library only, besides git, gh and uv. It reuses
 scripts/set_version.py and scripts/release_checks.py, beside it.
@@ -283,45 +286,110 @@ def _listed(commands: list[list[str]]) -> str:
     return "\n".join(f"  {_shown(command)}" for command in commands)
 
 
-def _release_exists(ctx: Context, tag: str) -> bool:
-    """A GitHub release for the tag, drafts included (listed only to those who
-    may push, like the Release workflow's own lookup)."""
+def _release(ctx: Context, tag: str) -> str | None:
+    """The tag's GitHub release: "published", "draft", or None without one
+    (drafts are listed only to those who may push, like the Release
+    workflow's own lookup)."""
     status, out, err = ctx.gh(
         [
             "api",
             f"repos/{REPO}/releases",
             "--paginate",
             "--jq",
-            f'.[] | select(.tag_name == "{tag}") | .tag_name',
+            f'.[] | select(.tag_name == "{tag}") '
+            '| if .draft then "draft" else "published" end',
         ]
     )
     if status:
         raise Refused(f"Could not list the GitHub releases: {err.strip()}")
-    return bool(out.strip())
+    states = out.split()
+    if "published" in states:
+        return "published"
+    return "draft" if states else None
+
+
+def _release_exists(ctx: Context, tag: str) -> bool:
+    """A GitHub release for the tag, drafts included."""
+    return _release(ctx, tag) is not None
 
 
 def _finish_by_hand(ctx: Context, rc: Candidate, commit: str) -> str:
-    """For a tag an earlier publish pushed: what remains of publishing it."""
+    """For a tag an earlier publish pushed on the prepared commit: what
+    remains of publishing it, if anything may still be run."""
     lines = [
         f"GitHub has the tag {rc.tag} on the prepared commit {commit[:12]} "
-        "already: an earlier publish pushed it and stopped before the end. "
-        "Don't make a new number for it; finish this one by hand."
+        "already: an earlier publish pushed it. Don't make a new number for it."
     ]
+    view = f"gh release view {rc.tag} -R {REPO}"
+    runs_listed = f"gh run list --workflow {WORKFLOW} --branch {rc.tag} -R {REPO}"
+    release = _release(ctx, rc.tag)
+    if release == "published":
+        lines.append(f"Its release is published ({view}): nothing remains.")
+        return "\n".join(lines)
+    if later := _later(ctx, rc):
+        lines.append(
+            f"But {later} exists already: don't finish {rc.tag}, since a "
+            "candidate never comes after a higher one or after its final. "
+            "Leave its tag without a release."
+        )
+        if release == "draft":
+            lines += [
+                "Delete its draft release (release-please reads the releases), "
+                f"once no Release run on the tag is in progress ({runs_listed}):",
+                _listed([["gh", "release", "delete", rc.tag, "-R", REPO]]),
+            ]
+        return "\n".join(lines)
     remaining = []
-    if _release_exists(ctx, rc.tag):
-        lines.append(f"Its release exists: gh release view {rc.tag} -R {REPO}")
+    if release == "draft":
+        lines.append(f"Its draft release exists: {view}")
     else:
         notes = rc.published_notes if rc.published_notes.is_file() else rc.notes
         remaining.append(_release_command(rc, notes))
-    runs = [run for run in _safe_runs(ctx, rc.tag) if run.get("headSha") == commit]
-    if runs:
-        lines.append(f"The Release workflow ran on it: {runs[0].get('url')}")
+    workflow = _workflow_command(rc)
+    try:
+        runs = [run for run in _runs(ctx, rc.tag) if run.get("headSha") == commit]
+    except Refused as refused:
+        if remaining:
+            lines += ["To finish this one by hand, create its release:"]
+            lines.append(_listed(remaining))
+        lines += [
+            f"{refused}: publish can't tell whether the Release workflow runs "
+            "on the tag already, and two runs at once would both publish it. "
+            f"Start it only if {runs_listed} lists no run on it:",
+            _listed([workflow]),
+        ]
+        return "\n".join(lines)
+    if not runs:
+        lines += [
+            "To finish this one by hand, run what remains (GitHub can take a few "
+            f"seconds to list a run just started: if {runs_listed} lists one, "
+            "start no other):",
+            _listed([*remaining, workflow]),
+        ]
+        return "\n".join(lines)
+    latest = runs[0]
+    url, conclusion = latest.get("url"), latest.get("conclusion")
+    if latest.get("status") != "completed":
+        lines.append(
+            f"A Release run on it is in progress: {url}. Wait for it and start "
+            "no other: two runs on the tag at once would both publish it. Then "
+            "run publish again if the release isn't published."
+        )
+    elif conclusion == "success":
+        lines.append(
+            f"The Release run on it passed ({url}), yet its release is "
+            + ("still a draft" if release else "missing")
+            + f": check the run and the release ({view}) before running anything."
+        )
     else:
-        remaining.append(_workflow_command(rc))
-    if remaining:
-        lines += ["Run what remains:", _listed(remaining)]
-    else:
-        lines.append("Nothing remains: follow the run.")
+        rerun = ["gh", "run", "rerun", str(latest.get("databaseId")), "--failed"]
+        lines += [
+            f"The Release run on it ended {conclusion!r}: {url}. To finish this "
+            "one by hand, fix the cause, then re-run its failed jobs "
+            '(CONTRIBUTING.md, "Releasing", step 6) rather than start another '
+            "run:",
+            _listed([*remaining, [*rerun, "-R", REPO]]),
+        ]
     return "\n".join(lines)
 
 
@@ -347,6 +415,18 @@ def _higher_candidates(ctx: Context, rc: Candidate) -> list[int]:
         if match and checks.final_of(match[0]) == rc.final:
             numbers.append(int(match[4]))
     return sorted(n for n in numbers if n > rc.number)
+
+
+def _later(ctx: Context, rc: Candidate) -> str | None:
+    """What a candidate never comes after: the highest candidate tag of the
+    same final above N, or else the final (tag or release); None if neither
+    exists."""
+    if higher := _higher_candidates(ctx, rc):
+        return f"v{rc.final}rc{higher[-1]}"
+    final = f"v{rc.final}"
+    if checks.tag_exists(REPO, final, ctx.gh) or _release_exists(ctx, final):
+        return final
+    return None
 
 
 def _require_unreleased(
@@ -377,17 +457,17 @@ def _require_unreleased(
             "nothing published, delete it; otherwise make the next candidate "
             "number."
         )
-    if higher := _higher_candidates(ctx, rc):
+    later = _later(ctx, rc)
+    if later == f"v{rc.final}":
         raise Refused(
-            f"v{rc.final}rc{higher[-1]} exists already: a candidate number is "
-            f"never used after a higher one. Make {rc.final}rc{higher[-1] + 1} "
-            "instead."
-        )
-    final = f"v{rc.final}"
-    if checks.tag_exists(REPO, final, ctx.gh) or _release_exists(ctx, final):
-        raise Refused(
-            f"{final} exists: a release candidate comes before its final release, "
+            f"{later} exists: a release candidate comes before its final release, "
             "never after (release-please would read it as the newest release)."
+        )
+    if later:
+        number = int(later.rpartition("rc")[2])
+        raise Refused(
+            f"{later} exists already: a candidate number is never used after a "
+            f"higher one. Make {rc.final}rc{number + 1} instead."
         )
 
 
@@ -993,8 +1073,8 @@ def _interrupted(
             return (
                 f"Stopped while creating the release; the tag {rc.tag} stays. "
                 f"Check whether the release exists (gh release view {rc.tag} "
-                f"-R {REPO}): if not, create it. Then start the workflow:\n"
-                f"{_listed(remaining)}\n{again}"
+                f"-R {REPO}): if not, create it:\n{_listed(remaining[:1])}\n"
+                f"Then start the workflow:\n{_listed(remaining[1:])}\n{again}"
             )
         case "workflow":
             return (

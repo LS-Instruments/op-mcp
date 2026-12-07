@@ -1193,8 +1193,11 @@ names (`--no-follow-tags`).
    interruption (Ctrl-C), names the commands that remain: fix the cause and
    run them. Running `publish` again is safe too: if GitHub has the tag on
    the prepared commit, it refuses and names what remains of it (the release,
-   the workflow run), rather than a new number. It prints the run's URL and
-   the command that deletes `rc/2.1.0rc1`.
+   the workflow run, or re-running the failed jobs of its run), rather than a
+   new number. It starts no second run while one on the tag is in progress,
+   or when it can't list the runs, and once a higher candidate or the final
+   exists it says to leave the tag without a release. It prints the run's URL
+   and the command that deletes `rc/2.1.0rc1`.
 3. **Test it,** then the final release: steps 4 and 5 below.
 
 **By hand**, the fallback when the script can't be used, the same steps

@@ -161,8 +161,12 @@ class Fake:
             return (0, "", "") if found else NOT_FOUND
         if args[0] == "api" and args[1] == f"repos/{REPO}/releases":
             (tag,) = re.findall(r'tag_name == "([^"]+)"', args[args.index("--jq") + 1])
-            return 0, (f"{tag}\n" if tag in self.releases else ""), ""
+            if tag not in self.releases:
+                return 0, "", ""
+            return 0, ("draft\n" if self.releases[tag] else "published\n"), ""
         if args[:2] == ["run", "list"]:
+            if "run list" in self.fail:
+                return 1, "", "HTTP 502"
             branch = args[args.index("--branch") + 1]
             runs = [run for run in self.runs if run["headBranch"] == branch]
             return 0, json.dumps(runs), ""
@@ -1026,6 +1030,8 @@ def test_publish_again_after_the_tag_push_names_what_remains(prepared, failed, c
     if failed:
         fake.fail.add(failed)
     assert _publish(fake) == (1 if failed else 0)
+    if failed is None:
+        fake.releases[TAG] = False  # the run made it public
     fake.fail.clear()
     capsys.readouterr()
     fake.log.clear()
@@ -1033,12 +1039,84 @@ def test_publish_again_after_the_tag_push_names_what_remains(prepared, failed, c
     assert _publish(fake) == 1
     err = capsys.readouterr().err
     assert "make the next candidate number" not in err
-    assert "finish this one by hand" in err
+    assert ("finish this one by hand" in err) == (failed is not None)
     assert ("gh release create" in err) == (failed == "release create")
     assert ("gh workflow run" in err) == (failed is not None)
     if failed is None:
-        assert "Nothing remains" in err
+        assert "Its release is published" in err
+        assert "nothing remains" in err
+    else:
+        assert "GitHub can take a few seconds to list a run" in err
     assert fake.writes() == []
+
+
+def _publish_again(fake: Fake, capsys) -> str:
+    capsys.readouterr()
+    fake.log.clear()
+    assert _publish(fake) == 1
+    assert fake.writes() == []
+    return capsys.readouterr().err
+
+
+def test_publish_again_while_the_run_is_in_progress_waits(prepared, capsys):
+    """A second run on the tag would publish it a second time, in parallel."""
+    _, fake = prepared
+    fake.dispatched = ("in_progress", "")
+    assert _publish(fake) == 0
+    err = _publish_again(fake, capsys)
+    assert f"A Release run on it is in progress: https://github.com/{REPO}" in err
+    assert "start no other" in err
+    assert "gh workflow run" not in err
+    assert "gh release create" not in err
+
+
+def test_publish_again_after_a_failed_run_re_runs_its_jobs(prepared, capsys):
+    _, fake = prepared
+    fake.dispatched = ("completed", "failure")
+    assert _publish(fake) == 0
+    err = _publish_again(fake, capsys)
+    assert "ended 'failure'" in err
+    assert '"Releasing", step 6' in err
+    assert f"  gh run rerun 2 --failed -R {REPO}" in err
+    assert "gh workflow run" not in err
+
+
+def test_publish_again_when_the_runs_cant_be_listed(prepared, capsys):
+    """Unknown is not "no run": the workflow is started only once a run
+    listing shows none."""
+    _, fake = prepared
+    fake.dispatched = ("in_progress", "")
+    assert _publish(fake) == 0
+    fake.fail.add("run list")
+    err = _publish_again(fake, capsys)
+    assert "can't tell whether the Release workflow runs on the tag" in err
+    assert f"Start it only if gh run list --workflow release.yml --branch {TAG}" in err
+    assert "Run what remains" not in err
+    assert "gh release create" not in err
+
+
+@pytest.mark.parametrize("draft", [True, False])
+@pytest.mark.parametrize("later", ["v2.0.0rc2", "v2.0.0", "final release"])
+def test_a_tag_left_behind_is_never_finished_after_a_later_one(
+    prepared, later, draft, capsys
+):
+    """rc1's publish stopped after its tag push, then rc2 or the final was
+    made: finishing rc1 now would publish it after them."""
+    root, fake = prepared
+    fake.plant(f"refs/tags/{TAG}", _git(root, "rev-parse", "HEAD"))
+    if draft:
+        fake.releases[TAG] = True
+    if later == "final release":
+        fake.releases["v2.0.0"] = False
+        later = "v2.0.0"
+    else:
+        fake.tags.add(later)
+    err = _publish_again(fake, capsys)
+    assert f"But {later} exists already: don't finish {TAG}" in err
+    assert "Leave its tag without a release" in err
+    assert (f"gh release delete {TAG} -R {REPO}" in err) == draft
+    assert "gh release create" not in err
+    assert "gh workflow run" not in err
 
 
 def test_a_remote_tag_on_another_commit_needs_the_next_number(prepared, capsys):
@@ -1083,6 +1161,12 @@ def test_ctrl_c_after_the_tag_names_what_remains(prepared, step, named, check, c
         assert (command in err) == (command in named), command
     assert check in err
     assert "interrupted" in err
+    if step == "release create":
+        create, then = (
+            err.index("create it:\n  gh release create"),
+            err.index("Then start the workflow:\n  gh workflow run"),
+        )
+        assert create < then
 
 
 def test_ctrl_c_during_the_tag_push_can_be_run_again(prepared):

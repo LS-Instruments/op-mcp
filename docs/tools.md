@@ -518,6 +518,24 @@ otherwise OpenProject refuses with a permission or validation error.
 | `comment` | string | no | `None` |  | Free-text comment. Omitted or empty: none. |
 | `user_id` | integer | no | `None` | > 0 | Log the time on behalf of this user (ID; see list_users). Omitted: the authenticated user. Requires the 'Log time for other users' project permission; the target user must be a project member. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
+| `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
+| `spent_on` | string (date) | The day the time was spent. |
+| `work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
+| `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `user` | object | Who the time is logged for. |
+| `user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `activity` | object or null | The kind of work (see list_time_entry_activities); null when the entry has none. |
+| `activity.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `activity.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `comment` | string or null | Its comment, as plain text; null when it has none. |
+
 ### `delete_time_entry`
 
 Delete a time entry.
@@ -526,12 +544,19 @@ Delete a time entry.
 |---|---|---|---|---|---|
 | `time_entry_id` | integer | yes |  | > 0 | Time entry ID (see list_time_entries) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID of the deleted time entry. |
+
 ### `list_time_entries`
 
 List time entries, optionally filtered by work package, user and dates.
 
-The filters combine (all must match). Each entry shows its ID, hours, date,
-work package, user, activity and comment, followed by the total hours.
+The filters combine (all must match). The answer gives each entry's ID,
+hours, date, work package, user, activity and comment, and the total of
+the hours listed.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -539,6 +564,37 @@ work package, user, activity and comment, followed by the total hours.
 | `user_id` | integer | no | `None` | > 0 | Only time logged by this user (ID; see list_users, or check_permissions for your own). Omitted: any user. |
 | `from_date` | string | no | `None` |  | Only time spent on or after this date (YYYY-MM-DD, inclusive). Omitted: no lower bound. |
 | `to_date` | string | no | `None` |  | Only time spent on or before this date (YYYY-MM-DD, inclusive). Omitted: no upper bound. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The time entries. |
+| `items[].id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
+| `items[].hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
+| `items[].spent_on` | string (date) | The day the time was spent. |
+| `items[].work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
+| `items[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].user` | object | Who the time is logged for. |
+| `items[].user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].activity` | object or null | The kind of work (see list_time_entry_activities); null when the entry has none. |
+| `items[].activity.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].activity.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].comment` | string or null | Its comment, as plain text; null when it has none. |
+| `total_hours` | number | The hours of the entries listed, added up (an entry whose timer is running counts as 0). When page.truncated is true, the total of these entries only. |
+| `page` | object | Where these entries sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `list_time_entry_activities`
 
@@ -554,6 +610,28 @@ create_time_entry and update_time_entry.
 | `work_package_id` | integer or string | no | `None` | > 0, max length 120 | Work package the time will be logged on (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; most precise). Takes precedence over project_id. |
 | `project_id` | integer | no | `None` | > 0 | Project the time will be logged in (ID; see list_projects). Used only when work_package_id is omitted. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `work_package_id` | integer or null | The work package the activities are allowed on (a project-based ID given resolved to its numeric ID); null when they are listed for a project. |
+| `project_id` | integer or null | The project the activities are allowed in; null when they are listed for a work package, which takes precedence. |
+| `items` | array of object | The activities. |
+| `items[].id` | integer | Activity ID: what create_time_entry and update_time_entry take as activity_id. |
+| `items[].name` | string | Its name, as OpenProject shows it. |
+| `items[].is_default` | boolean | true for the activity OpenProject proposes by default. |
+| `page` | object | Where these activities sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `update_time_entry`
 
 Update a time entry's hours, date, activity or comment.
@@ -568,6 +646,24 @@ changed here.
 | `spent_on` | string | no | `None` |  | New day the time was spent (YYYY-MM-DD). Omitted: unchanged. |
 | `activity_id` | integer | no | `None` | > 0 | New activity ID (see list_time_entry_activities). Omitted: unchanged. |
 | `comment` | string | no | `None` |  | New comment; "" clears it. Omitted: unchanged. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
+| `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
+| `spent_on` | string (date) | The day the time was spent. |
+| `work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
+| `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `user` | object | Who the time is logged for. |
+| `user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `activity` | object or null | The kind of work (see list_time_entry_activities); null when the entry has none. |
+| `activity.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `activity.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `comment` | string or null | Its comment, as plain text; null when it has none. |
 
 ## Users and roles
 

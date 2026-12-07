@@ -137,6 +137,42 @@ def _time_entry_links(entry_id, user, activity):
     }
 
 
+def time_entry(
+    entry_id=501,
+    hours="PT1H30M",
+    spent_on="2026-11-03",
+    comment="",
+    *,
+    user=(3, "Ada Lovelace"),
+    activity=(2, "Development"),
+    embedded=False,
+):
+    """A time entry as OpenProject 17.5+ sends it: in a collection, its work
+    package, user and activity only as links (``_time_entry_links``); in a
+    write's answer (``embedded``) also embedded, under the links' titles
+    (tests/contract/fixtures/*/time_entry_created.json)."""
+    entry = {
+        "_type": "TimeEntry",
+        "id": entry_id,
+        "ongoing": False,
+        "hours": hours,
+        "spentOn": spent_on,
+        "comment": {
+            "format": "plain",
+            "raw": comment,
+            "html": f"<p>{comment}</p>" if comment else "",
+        },
+        "_links": _time_entry_links(entry_id, user, activity),
+    }
+    if embedded:
+        entry["_embedded"] = {
+            "workPackage": {"id": 101, "subject": "Calibrate laser module"},
+            "user": {"id": user[0], "name": user[1]},
+            "activity": {"id": activity[0], "name": activity[1]},
+        }
+    return entry
+
+
 TIME_ENTRIES = [
     {
         "_type": "TimeEntry",

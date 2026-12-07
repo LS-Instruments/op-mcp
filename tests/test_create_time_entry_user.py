@@ -6,6 +6,8 @@ OpenProject defaults it to the authenticated user. These mock the client / reque
 layer, so they are network-free.
 """
 
+from fixtures import hal
+
 from openproject_mcp.client import OpenProjectClient
 
 
@@ -15,7 +17,8 @@ class _CaptureClient:
 
     async def create_time_entry(self, data):
         self.calls.append(dict(data))
-        return {"id": 1, "hours": "PT2H", "spentOn": "2026-09-01", "_embedded": {}}
+        # OpenProject's answer: the entry it created.
+        return hal.time_entry(1, "PT2H", "2026-09-01", embedded=True)
 
 
 async def test_tool_passes_user_id(tool_text):

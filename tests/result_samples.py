@@ -34,6 +34,15 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
+from openproject_mcp.results.time_entries import (
+    CreatedTimeEntry,
+    DeletedTimeEntry,
+    TimeEntry,
+    TimeEntryActivity,
+    TimeEntryActivityList,
+    TimeEntryList,
+    UpdatedTimeEntry,
+)
 from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 
@@ -226,6 +235,45 @@ BARE_ATTACHMENT = Attachment(
 )
 # A file whose text is longer than the inline limit: the text is cut.
 CUT_TEXT = "Line 1 of the release checklist\nLine 2 of the release checklist"
+
+
+# time entries. Hours of 100 or more, so the parity check finds them by value;
+# one whose minutes aren't a whole hundredth of an hour (7701's 20 minutes),
+# which the text rounds to two decimals.
+TIME_ENTRY = TimeEntry(
+    id=7701,
+    hours=120 + 1 / 3,
+    spent_on=date(2026, 11, 3),
+    work_package=Ref(id=7702, name="Calibrate laser module"),
+    user=Ref(id=7703, name="Ada Lovelace"),
+    activity=Ref(id=7704, name="Development"),
+    comment="Alignment of the second arm",
+)
+# One with what can be null left so: a running timer (no hours), no work
+# package (a meeting), no activity and no comment, and a user link without a
+# title.
+BARE_TIME_ENTRY = TimeEntry(
+    id=7705,
+    hours=None,
+    spent_on=date(2025, 6, 30),
+    work_package=None,
+    user=Ref(id=7706, name=None),
+    activity=None,
+    comment=None,
+)
+# One on a work package the API key can't see (17.6+), with a comment of
+# several lines.
+HIDDEN_TIME_ENTRY = TimeEntry(
+    id=7707,
+    hours=101.25,
+    spent_on=date(2026, 10, 1),
+    work_package=Ref(id=None, name=None),
+    user=Ref(id=7708, name="Grace Hopper"),
+    activity=Ref(id=7709, name="Testing"),
+    comment="Ran the suite.\nTwo failures left.",
+)
+TIME_ENTRY_ACTIVITY = TimeEntryActivity(id=7710, name="Management", is_default=True)
+OTHER_ACTIVITY = TimeEntryActivity(id=7711, name="Specification", is_default=False)
 
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
@@ -453,6 +501,95 @@ SAMPLES: list[ResultModel] = [
         truncated=False,
     ),
     DeletedAttachment(id=7613),
+    # time entries: a list cut at the safety limit, with a notice, and a
+    # whole list of one (an empty list totals 0 hours, which the parity check
+    # can't find by value; tests/test_cov_time_entries.py has its text)
+    TIME_ENTRY,
+    BARE_TIME_ENTRY,
+    HIDDEN_TIME_ENTRY,
+    TimeEntryList(
+        items=[TIME_ENTRY, BARE_TIME_ENTRY, HIDDEN_TIME_ENTRY],
+        total_hours=TIME_ENTRY.hours + HIDDEN_TIME_ENTRY.hours,
+        page=Page(
+            offset=0,
+            count=3,
+            total=7720,
+            total_exact=True,
+            next_offset=None,
+            truncated=True,
+        ),
+        notices=[
+            Notice(
+                code="parity_sample",
+                field="work_package_id",
+                message="Notice 7714: only the entries of this work package are listed.",
+            )
+        ],
+    ),
+    TimeEntryList(
+        items=[HIDDEN_TIME_ENTRY],
+        total_hours=HIDDEN_TIME_ENTRY.hours,
+        page=Page(
+            offset=0,
+            count=1,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    CreatedTimeEntry(**TIME_ENTRY.model_dump()),
+    CreatedTimeEntry(**BARE_TIME_ENTRY.model_dump()),
+    CreatedTimeEntry(**HIDDEN_TIME_ENTRY.model_dump()),
+    UpdatedTimeEntry(**TIME_ENTRY.model_dump()),
+    UpdatedTimeEntry(**BARE_TIME_ENTRY.model_dump()),
+    UpdatedTimeEntry(**HIDDEN_TIME_ENTRY.model_dump()),
+    DeletedTimeEntry(id=7715),
+    TIME_ENTRY_ACTIVITY,
+    # The activities of a work package's form, then of a project's, and none
+    TimeEntryActivityList(
+        work_package_id=7716,
+        project_id=None,
+        items=[TIME_ENTRY_ACTIVITY, OTHER_ACTIVITY],
+        page=Page(
+            offset=0,
+            count=2,
+            total=2,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    TimeEntryActivityList(
+        work_package_id=None,
+        project_id=7717,
+        items=[OTHER_ACTIVITY],
+        page=Page(
+            offset=0,
+            count=1,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    TimeEntryActivityList(
+        work_package_id=None,
+        project_id=7718,
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
 ]
 
 

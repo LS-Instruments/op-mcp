@@ -5,7 +5,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from openproject_mcp.api.transport import Transport
-from openproject_mcp.api.types import Collection, TimeEntry
+from openproject_mcp.api.types import Collection, TimeEntry, TimeEntryActivity
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +128,7 @@ class TimeEntriesGateway(Transport):
         self,
         work_package_id: int | None = None,
         project_id: int | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[TimeEntryActivity]:
         """
         Time entry activities allowed in a context, from the time entry form.
 
@@ -153,5 +153,11 @@ class TimeEntriesGateway(Transport):
         form = await self._read_form(
             "/time_entries/form", {"_links": links} if links else {}
         )
-        activity = (form.get("_embedded") or {}).get("schema", {}).get("activity", {})
-        return list((activity.get("_embedded") or {}).get("allowedValues") or [])
+        return allowed_activities(form)
+
+
+def allowed_activities(form: dict[str, Any]) -> list[TimeEntryActivity]:
+    """The activities a time entry form allows: its schema's
+    ``activity._embedded.allowedValues``; empty if it lists none."""
+    activity = (form.get("_embedded") or {}).get("schema", {}).get("activity", {})
+    return list((activity.get("_embedded") or {}).get("allowedValues") or [])

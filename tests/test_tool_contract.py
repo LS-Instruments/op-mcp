@@ -82,12 +82,6 @@ PENDING = frozenset(
         "get_work_package_relation",
         "update_work_package_relation",
         "delete_work_package_relation",
-        # time_entries
-        "list_time_entries",
-        "create_time_entry",
-        "update_time_entry",
-        "delete_time_entry",
-        "list_time_entry_activities",
         # sprints
         "list_sprints",
         "get_sprint",

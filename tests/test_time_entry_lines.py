@@ -10,6 +10,7 @@ its href. The contract tests run the tool on the recorded collections.
 import pytest
 
 from openproject_mcp.mapping import UNDISCLOSED
+from openproject_mcp.utils.formatting import format_time_entries
 
 WORK_PACKAGE = {"href": "/api/v3/work_packages/37", "title": "Align optics"}
 USER = {"href": "/api/v3/users/5", "title": "Ada Lovelace"}
@@ -25,7 +26,18 @@ class _Client:
 
 
 def _entry(**links):
-    return {"id": 9, "hours": "PT1H", "spentOn": "2026-11-03", "_links": links}
+    """An entry with ``links``. Every entry has a user (OpenProject 15-18
+    validate it, and link it always): Ada Lovelace's unless ``links`` gives
+    another."""
+    return {
+        "_type": "TimeEntry",
+        "id": 9,
+        "ongoing": False,
+        "hours": "PT1H",
+        "spentOn": "2026-11-03",
+        "comment": {"format": "plain", "raw": "", "html": ""},
+        "_links": {"user": USER, **links},
+    }
 
 
 async def _listed(tool_text, entry) -> str:
@@ -64,7 +76,8 @@ async def test_the_entity_stands_in_for_a_missing_work_package_link(tool_text):
     # names the work package.
     entry = _entry(entity={**WORK_PACKAGE, "displayId": "37"})
     assert _lines(await _listed(tool_text, entry)) == [
-        "  Work Package: #37 Align optics"
+        "  Work Package: #37 Align optics",
+        "  User: Ada Lovelace (ID: 5)",
     ]
 
 
@@ -98,14 +111,18 @@ async def test_the_entity_stands_in_for_a_missing_work_package_link(tool_text):
 async def test_no_work_package_line_without_a_work_package(tool_text, links):
     text = await _listed(tool_text, _entry(**links))
     assert "Work Package:" not in text
-    assert _lines(text) == []
+    assert _lines(text) == ["  User: Ada Lovelace (ID: 5)"]
 
 
-async def test_no_line_for_a_missing_or_null_user_or_activity(tool_text):
+@pytest.mark.parametrize(
+    "activity", [{}, {"activity": {"href": None}}], ids=["missing", "null"]
+)
+async def test_no_line_for_a_missing_or_null_activity(tool_text, activity):
     # The activity is optional: OpenProject sends a null href without one.
-    entry = _entry(workPackage=WORK_PACKAGE, activity={"href": None})
+    entry = _entry(workPackage=WORK_PACKAGE, **activity)
     assert _lines(await _listed(tool_text, entry)) == [
-        "  Work Package: #37 Align optics"
+        "  Work Package: #37 Align optics",
+        "  User: Ada Lovelace (ID: 5)",
     ]
 
 
@@ -153,7 +170,8 @@ async def test_an_entity_work_package_under_an_instance_path(tool_text):
         entity={"href": "/op/api/v3/work_packages/37", "title": "Align optics"}
     )
     assert _lines(await _listed(tool_text, entry)) == [
-        "  Work Package: #37 Align optics"
+        "  Work Package: #37 Align optics",
+        "  User: Ada Lovelace (ID: 5)",
     ]
 
 
@@ -162,8 +180,67 @@ async def test_a_link_whose_href_gives_no_id(tool_text):
     # that doesn't end in an ID gives the name alone, or no line without one.
     entry = _entry(
         workPackage={"href": "/api/v3/work_packages/PROJ-42", "title": "Align optics"},
-        user={"href": "/api/v3/users/me"},
+        activity={"href": "/api/v3/time_entries/activities/default"},
     )
     text = await _listed(tool_text, entry)
     assert "undisclosed" not in text
-    assert _lines(text) == ["  Work Package: Align optics"]
+    assert _lines(text) == [
+        "  Work Package: Align optics",
+        "  User: Ada Lovelace (ID: 5)",
+    ]
+
+
+# Every link shape above, as the text before the result models wrote it
+# (utils.formatting.format_time_entries): the renderer's is byte-identical
+# (#277, ADR 0006 Q7).
+SHAPES = {
+    "15": {"workPackage": WORK_PACKAGE, "activity": ACTIVITY},
+    "16": {"entity": WORK_PACKAGE, "workPackage": WORK_PACKAGE},
+    "17.5-18": {"entity": {**WORK_PACKAGE, "displayId": "37"}},
+    "no-links": {},
+    "null-work-package": {"workPackage": {"href": None}},
+    "null-entity": {"entity": {"href": None}, "activity": {"href": None}},
+    "meeting": {"entity": {"href": "/api/v3/meetings/4", "title": "Weekly"}},
+    "undisclosed-entity": {"entity": {"href": UNDISCLOSED, "title": "Undisclosed"}},
+    "undisclosed": {
+        "entity": {"href": UNDISCLOSED, "title": "Undisclosed - not visible"},
+        "workPackage": {"href": UNDISCLOSED, "title": "Undisclosed - not visible"},
+    },
+    "title-only": {"workPackage": {"title": "Align optics"}},
+    "no-titles": {
+        "workPackage": {"href": "/api/v3/work_packages/37"},
+        "user": {"href": "/api/v3/users/5"},
+        "activity": {"href": "/api/v3/time_entries/activities/2", "title": ""},
+    },
+    "instance-path": {
+        "entity": {"href": "/op/api/v3/work_packages/37", "title": "Align optics"},
+        "user": {"href": "/op/api/v3/users/5", "title": "Ada Lovelace"},
+    },
+    "no-id": {
+        "workPackage": {
+            "href": "/api/v3/work_packages/PROJ-42",
+            "title": "Align optics",
+        },
+        "activity": {"href": "/api/v3/time_entries/activities/default"},
+    },
+    # Names with line breaks, each printed on one line (#423); one of
+    # whitespace only is no name.
+    "line-breaks": {
+        "workPackage": {
+            "href": "/api/v3/work_packages/37",
+            "title": "Align\r\noptics\u2028now",
+        },
+        "user": {"href": "/api/v3/users/5", "title": " Ada\nLovelace "},
+        "activity": {"href": "/api/v3/time_entries/activities/2", "title": "\n \t"},
+    },
+    "blank-names": {
+        "workPackage": {"href": "/api/v3/work_packages/PROJ-42", "title": "\n"},
+        "user": {"href": "/api/v3/users/5", "title": "\r\n"},
+    },
+}
+
+
+async def test_the_text_is_todays_for_every_link_shape(tool_text):
+    entries = [{**_entry(**links), "id": i} for i, links in enumerate(SHAPES.values())]
+    text = await tool_text("list_time_entries", _Client(entries))
+    assert text == format_time_entries({"_embedded": {"elements": entries}})

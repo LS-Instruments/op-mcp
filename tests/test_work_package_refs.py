@@ -12,6 +12,7 @@ from typing import Annotated
 
 import pytest
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 from pydantic import Field, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from tool_args import validate_args
@@ -146,10 +147,12 @@ class FakeClient:
         if name == "delete_work_package":
             return True
         if name == "get_time_entry_activities":
-            return [{"id": 1, "name": "Development"}]
+            return [{"id": 1, "name": "Development", "default": True}]
         if name == "add_work_package_comment":
             return {"id": 5, "comment": {"raw": "c"}}
-        if name in ("create_time_entry", "create_work_package_relation"):
+        if name == "create_time_entry":
+            return hal.time_entry(9, embedded=True)
+        if name == "create_work_package_relation":
             return {"id": 9}
         if name == "upload_attachment":
             return {

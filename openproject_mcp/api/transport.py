@@ -203,6 +203,15 @@ def _auth_hint(
     return None
 
 
+def _without_query(url: str) -> str:
+    """``url`` without its userinfo, query or fragment, to name it where its
+    query must not show: ``https://u:pw@op/api/v3/x?filters=...`` ->
+    ``https://op/api/v3/x``."""
+    parts = urlsplit(url)
+    netloc = parts.netloc.rpartition("@")[2]
+    return urlunsplit(parts._replace(netloc=netloc, query="", fragment=""))
+
+
 def _refused(error: BaseException) -> bool:
     """Whether aiohttp's ``error`` quotes an answer's headers: an answer it
     can't parse (``ClientResponseError``), or one cut off before the end of
@@ -473,15 +482,18 @@ class Transport:
                 message may quote the whole URL, and doesn't chain aiohttp's
                 exception, which may hold it too
             refused_url: How the error names the URL when aiohttp refuses the
-                answer, one it can't parse (``ClientResponseError``), such as
-                one with a NUL or a bare CR in a header, or one cut off before
-                the end of its headers (``ServerDisconnectedError`` holding
-                the part it parsed): aiohttp's message quotes the headers,
-                which may hold a Location with a presigned signature
-                (#438). The error then gives only the kind of
-                failure and doesn't chain aiohttp's exception, as with
-                shown_url; other network errors keep the whole URL and
-                aiohttp's reason. shown_url, when given, comes first
+                answer (default: the URL without its userinfo or query).
+                aiohttp refuses an answer it can't parse
+                (``ClientResponseError``), such as one with a NUL or a bare
+                CR or LF in a header, or one cut off before the end of its
+                headers (``ServerDisconnectedError`` holding the part it
+                parsed), and its message quotes the headers, which may hold a
+                Set-Cookie or a Location with a presigned signature (#438,
+                #445). On every request, the error then gives only the kind of
+                failure, the log only that kind, and aiohttp's exception isn't
+                chained, as with shown_url; other network errors, a plain
+                disconnect included, keep the whole URL and aiohttp's reason.
+                shown_url, when given, comes first
             **body: ``json=...`` or ``data=...`` passed to aiohttp
 
         Returns:
@@ -493,8 +505,8 @@ class Transport:
         Raises:
             TransportError: no response ("Network error accessing <url>: ..."),
                 including timeouts; <url> without its userinfo, or shown_url
-                (refused_url for an answer aiohttp refuses or that is cut off
-                in its headers)
+                (for an answer aiohttp refuses or that is cut off in its
+                headers, refused_url or <url> without its userinfo or query)
         """
         session = await self._get_session()
         params: dict[str, Any] = {
@@ -520,9 +532,12 @@ class Transport:
         except (TimeoutError, aiohttp.ClientError) as e:
             shown = shown_url
             if shown is None and _refused(e):
-                shown = refused_url
+                # aiohttp's message quotes the answer's headers, on any
+                # request (#445): the error names the URL without its query,
+                # as it names one it must not show whole.
+                shown = refused_url or _without_query(url)
             # A timeout has no message; aiohttp's may quote the URL, or the
-            # header of an answer it refuses.
+            # headers of an answer it refuses.
             if shown is None:
                 reason = without_userinfo_in(str(e) or type(e).__name__)
             else:
@@ -532,7 +547,7 @@ class Transport:
             error = TransportError(f"Network error accessing {where}: {reason}")
             if shown is None:
                 raise error from e
-            # aiohttp's exception may hold the whole URL or the header (its
+            # aiohttp's exception may hold the whole URL or the headers (its
             # message, its request_info): it isn't chained, since a traceback,
             # or a tracing span that records the tool's exception, would show
             # it.

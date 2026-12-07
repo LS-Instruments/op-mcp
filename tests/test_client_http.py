@@ -1274,10 +1274,10 @@ CONTENT = "/api/v3/attachments/5/content"
 
 @pytest.fixture
 async def raw_openproject():
-    """A server on 127.0.0.1 that answers each path in its ``answers`` with
-    those raw bytes, and the attachment's metadata otherwise; ``url`` is its
-    address. It closes the connection after answering a path in its
-    ``cut``."""
+    """A server on 127.0.0.1 that answers each path in its ``answers``
+    (without the request's query) with those raw bytes, and the attachment's
+    metadata otherwise; ``url`` is its address. It closes the connection
+    after answering a path in its ``cut``."""
     answers: dict[str, bytes] = {}
     cut: set[str] = set()
 
@@ -1285,12 +1285,17 @@ async def raw_openproject():
         try:
             while True:
                 head = await reader.readuntil(b"\r\n\r\n")
-                path = head.split(b" ")[1].decode()
+                # A write's body is read too: closing with it unread would
+                # reset the connection before the client reads the answer.
+                if length := re.search(rb"(?i)\r\ncontent-length: *(\d+)", head):
+                    await reader.readexactly(int(length[1]))
+                path = head.split(b" ")[1].decode().partition("?")[0]
+                answer = answers.get(path)
                 writer.write(
-                    answers.get(path)
-                    or b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                    b"Content-Length: %d\r\n\r\n%s"
-                    % (len(FILE_META), FILE_META)
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                    b"Content-Length: %d\r\n\r\n%s" % (len(FILE_META), FILE_META)
+                    if answer is None
+                    else answer
                 )
                 await writer.drain()
                 if path in cut:
@@ -1313,12 +1318,17 @@ def _redirect(location: bytes) -> bytes:
     return b"HTTP/1.1 302 Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n" % location
 
 
-async def _download_from(server, caplog):
-    """The error download_attachment raises against ``server``."""
+async def _error_from(server, caplog, call):
+    """The error ``call(client)`` raises against ``server``."""
     async with OpenProjectClient(server.url, "key") as op:
         with caplog.at_level(logging.DEBUG), pytest.raises(OpenProjectError) as exc:
-            await op.download_attachment(5)
+            await call(op)
     return exc.value
+
+
+async def _download_from(server, caplog):
+    """The error download_attachment raises against ``server``."""
+    return await _error_from(server, caplog, lambda op: op.download_attachment(5))
 
 
 @pytest.mark.parametrize(
@@ -1433,6 +1443,106 @@ async def test_download_to_an_invalid_port_never_shows_the_location(
     )
     assert category_of(error) == CONNECTION_FAILED
     _assert_hidden(error, caplog, "bucket")
+
+
+# Any request's answer refused by aiohttp's parser, or cut off in its headers
+# (#445): aiohttp's message quotes the headers, here a session cookie and a
+# secret header. The error names the URL without its query and gives only the
+# kind of failure; the log gives only that kind, and aiohttp's exception isn't
+# chained. Fictional values throughout.
+COOKIE = b"Set-Cookie: _open_project_session=COOKIE-SECRET; path=/; HttpOnly"
+TOKEN = b"X-Session-Token: TOKEN-SECRET"
+HEADERS_HIDDEN = ("COOKIE-SECRET", "TOKEN-SECRET", "_open_project_session")
+SEARCHED = "Apollo"  # a query's value, which a refused answer's error drops
+CALLS = {
+    "get": (lambda op: op.get_project(7), "/api/v3/projects/7"),
+    "get-with-query": (
+        lambda op: op.get_projects(
+            filters=json.dumps(
+                [{"name_and_identifier": {"operator": "~", "values": [SEARCHED]}}]
+            )
+        ),
+        "/api/v3/projects",
+    ),
+    "write": (
+        lambda op: op.create_news(
+            {"project": 7, "title": "T", "summary": "S", "description": "D"}
+        ),
+        "/api/v3/news",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "garbage", [b"\x00", b"\r", b"\n"], ids=["nul", "bare-cr", "bare-lf"]
+)
+@pytest.mark.parametrize("call", CALLS)
+async def test_a_refused_answer_never_shows_its_headers(
+    raw_openproject, caplog, garbage, call
+):
+    """aiohttp's parser refuses an answer with a NUL, a bare CR or a bare LF
+    in a header, and its message quotes that header: on any request, the
+    error names only the URL without its query, and the kind of failure."""
+    run, path = CALLS[call]
+    raw_openproject.answers[path] = (
+        b"HTTP/1.1 200 OK\r\n%s\r\n%s%sx\r\n%s\r\nContent-Length: 0\r\n\r\n"
+        % (TOKEN, COOKIE, garbage, TOKEN)
+    )
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}{path}: ClientResponseError"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert "Network error: ClientResponseError" in caplog.text
+    _assert_hidden(error, caplog, *HEADERS_HIDDEN)
+    assert SEARCHED not in "".join(traceback.format_exception(error))
+
+
+@pytest.mark.parametrize("call", CALLS)
+async def test_an_answer_cut_off_in_its_headers_never_shows_them(
+    raw_openproject, caplog, call
+):
+    """aiohttp's C parser hands the part it parsed of an answer cut off in
+    its headers, every header quoted, to ServerDisconnectedError as its
+    message: on any request, the error names only the URL without its query,
+    and the kind of failure. aiohttp's pure-Python parser drops the partial
+    answer ("Server disconnected"), so there the test passes without showing
+    the leak."""
+    run, path = CALLS[call]
+    raw_openproject.answers[path] = b"HTTP/1.1 200 OK\r\n%s\r\n%s\r\n" % (
+        TOKEN,
+        COOKIE,
+    )
+    raw_openproject.cut.add(path)
+    error = await _error_from(raw_openproject, caplog, run)
+    shown = f"Network error accessing {raw_openproject.url}{path}"
+    if str(error).endswith(": Server disconnected"):  # the pure-Python parser
+        assert str(error).startswith(shown)
+    else:
+        assert str(error) == f"{shown}: ServerDisconnectedError"
+        assert error.__cause__ is None
+        assert "Network error: ServerDisconnectedError" in caplog.text
+        assert SEARCHED not in "".join(traceback.format_exception(error))
+    assert category_of(error) == CONNECTION_FAILED
+    _assert_hidden(error, caplog, *HEADERS_HIDDEN)
+
+
+@pytest.mark.parametrize("call", ["get", "write"])
+async def test_a_plain_disconnect_keeps_its_reason(raw_openproject, caplog, call):
+    """A connection closed before any answer quotes nothing of one: the
+    error keeps naming the whole URL and aiohttp's reason, and chains its
+    exception."""
+    run, path = CALLS[call]
+    raw_openproject.answers[path] = b""
+    raw_openproject.cut.add(path)
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}{path}: Server disconnected"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert isinstance(error.__cause__, aiohttp.ServerDisconnectedError)
+    assert "Network error: Server disconnected" in caplog.text
 
 
 @pytest.mark.parametrize(

@@ -27,7 +27,8 @@ test, checked out with a clean working tree:
   beside it) and its state to the git-ignored `.release/X.Y.ZrcN/` (an
   existing notes.md is kept);
 - pushes the commit to the branch `rc/X.Y.ZrcN` and starts the dry run
-  there; every push sends only the ref it names (`--no-follow-tags`).
+  there; every push sends only the ref it names (`--no-follow-tags`), and
+  unsigned (`--no-signed`: GitHub takes no signed pushes).
 
 Until that push, a failure or an interruption (Ctrl-C) undoes
 set_version.py's edits: the checkout goes back to the base, on its branch if
@@ -93,8 +94,9 @@ REPO = "LS-Instruments/op-mcp"
 REPO_URL = f"https://github.com/{REPO}.git"
 # Every push sends only the ref it names: a user's push.followTags would also
 # send the local annotated tags in its history, and a v* tag can never be
-# deleted from GitHub.
-PUSH = ["git", "push", "--no-follow-tags"]
+# deleted from GitHub. And unsigned: GitHub takes no signed pushes, so a
+# user's push.gpgSign would fail every one.
+PUSH = ["git", "push", "--no-follow-tags", "--no-signed"]
 WORKFLOW = "release.yml"
 STATE_DIR = ".release"
 # The draft of a candidate's notes, beside this script ($-placeholders).
@@ -830,10 +832,17 @@ def _left(ctx: Context) -> str:
 
 
 def _prepare_interrupted(
-    rc: Candidate, commit: str, stage: str, push: list[str], dispatch: list[str]
+    rc: Candidate,
+    commit: str,
+    stage: str,
+    commands: dict[str, list[str]],
+    failed: str | None = None,
 ) -> str:
     """What to do after prepare stopped at stage, once the version commit was
-    made and the push begun: the step it was in may have happened."""
+    made and the push begun: the step it was in may have happened. commands:
+    its "push", "dispatch" and the switch "back" to the base; failed: the
+    push's error, when it failed rather than stopped."""
+    push, dispatch, back = commands["push"], commands["dispatch"], commands["back"]
     kept = (
         f"The version commit {commit[:12]} stays prepared in this checkout "
         f"({rc.state}): publish it from here once its dry run has passed."
@@ -842,10 +851,20 @@ def _prepare_interrupted(
     runs = f"gh run list --workflow {WORKFLOW} --branch {rc.branch} -R {REPO}"
     match stage:
         case "push":
+            lead = (
+                f"Pushing {rc.branch} failed: {failed}\n"
+                if failed
+                else f"Stopped while pushing {rc.branch}. "
+            )
+            fix = "fix the cause, then " if failed else ""
             return (
-                f"Stopped while pushing {rc.branch}. {kept} If {look} shows "
-                f"{commit}, start the dry run:\n{_listed([dispatch])}\nIf it "
-                f"shows nothing, push first:\n{_listed([push, dispatch])}"
+                f"{lead}{kept} If {look} shows {commit}, start the dry run:\n"
+                f"{_listed([dispatch])}\nIf it shows nothing, {fix}push "
+                f"first:\n{_listed([push, dispatch])}\nIf it shows another "
+                f"commit, another checkout prepared {rc.version} meanwhile: "
+                "don't delete its branch. Publish that one from its checkout, "
+                "or prepare the next candidate number here, from the base:\n"
+                + _listed([back])
             )
         case "dispatch":
             return (
@@ -890,16 +909,22 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
 
     push = [*PUSH, "--quiet", REPO_URL, f"{commit}:refs/heads/{rc.branch}"]
     dispatch = ["gh", "workflow", "run", WORKFLOW, "--ref", rc.branch, "-R", REPO]
+    commands = {
+        "push": push,
+        "dispatch": dispatch,
+        "back": ["git", "switch", "--quiet", branch]
+        if branch
+        else ["git", "switch", "--quiet", "--detach", base],
+    }
     stage = "push"
     try:
         print(f"Pushing {commit[:12]} to {rc.branch} ...")
         status, out, err = ctx.run(push, False)
         if status:
             raise Refused(
-                f"Pushing {rc.branch} failed: {err.strip() or out.strip()}\n"
-                f"If an older {rc.branch} is in the way, delete it "
-                f"({_shown([*PUSH, REPO_URL, '--delete', rc.branch])}) and push "
-                f"again: {_shown(push)}"
+                _prepare_interrupted(
+                    rc, commit, stage, commands, err.strip() or out.strip()
+                )
             )
         stage = "dispatch"
         known = {run.get("databaseId") for run in _safe_runs(ctx, rc.branch)}
@@ -914,7 +939,7 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     except Refused:
         raise
     except BaseException:
-        remains = _prepare_interrupted(rc, commit, stage, push, dispatch)
+        remains = _prepare_interrupted(rc, commit, stage, commands)
         print(f"release_candidate: {remains}", file=sys.stderr)
         raise
     print(

@@ -121,6 +121,8 @@ class Fake:
                 raise KeyboardInterrupt
             if "tag push" in self.fail:
                 return 1, "", "rejected"
+        if self._local_step(args) == "rc push" and "rc push" in self.fail:
+            return 1, "", "fatal: Could not resolve host: github.com"
         if args[:2] == ["git", "restore"] and "restore" in self.fail:
             return 1, "", "fatal: Unable to create '.git/index.lock'"
         step = self._local_step(args)
@@ -314,6 +316,7 @@ def test_prepare_makes_the_commit_the_manual_steps_make(world, tmp_path: Path):
             "git",
             "push",
             "--no-follow-tags",
+            "--no-signed",
             "--quiet",
             URL,
             f"{commit}:refs/heads/rc/{RC}",
@@ -385,7 +388,7 @@ def test_prepare_refuses_an_rc_branch_left_on_github(prepared, capsys):
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
     assert f"rc/{RC} exists on GitHub already, at {first[:12]}" in err
-    assert f"git push --no-follow-tags {URL} --delete rc/{RC}" in err
+    assert f"git push --no-follow-tags --no-signed {URL} --delete rc/{RC}" in err
     assert (root / ".release" / RC / "state.json").read_text() == state
     assert ["uv", "run", "--locked", "pytest"] not in fake.log
     assert fake.writes() == []
@@ -692,7 +695,7 @@ def test_ctrl_c_from_the_push_on_keeps_the_prepared_commit(world, step, check, c
     fake.interrupt.clear()
     if not fake.remote_has(f"refs/heads/rc/{RC}"):
         assert (
-            f"git push --no-follow-tags --quiet {URL} {commit}:refs/heads/rc/{RC}"
+            f"git push --no-follow-tags --no-signed --quiet {URL} {commit}:refs/heads/rc/{RC}"
             in err
         )
         fake(["git", "push", "-q", URL, f"{commit}:refs/heads/rc/{RC}"], False)
@@ -711,6 +714,26 @@ def test_prepare_refuses_a_version_that_is_not_a_candidate(world, version, capsy
     assert fake.log == [["git", "rev-parse", "--show-toplevel"]]
 
 
+def test_a_failed_rc_push_names_what_remains(world, capsys):
+    """The version commit stays prepared; a branch found there now is another
+    checkout's, never to delete."""
+    root, fake = world
+    fake.fail.add("rc push")
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    commit = _git(root, "rev-parse", "HEAD")
+    assert f"Pushing rc/{RC} failed: fatal: Could not resolve host" in err
+    assert "stays prepared in this checkout" in err
+    assert f"git ls-remote {URL} refs/heads/rc/{RC}" in err
+    assert f"{commit}:refs/heads/rc/{RC}" in err
+    assert f"gh workflow run release.yml --ref rc/{RC} -R {REPO}" in err
+    assert "don't delete its branch" in err
+    assert "  git switch --quiet main" in err
+    assert "--delete" not in err
+    assert not fake.remote_has(f"refs/heads/rc/{RC}")
+    assert not [c for c in fake.log if c[:3] == ["gh", "workflow", "run"]]
+
+
 def test_a_failed_dispatch_says_how_to_start_it_again(world, capsys):
     _, fake = world
     fake.fail.add("workflow run")
@@ -725,7 +748,7 @@ def test_a_failed_dispatch_says_how_to_start_it_again(world, capsys):
 def _publish_steps(commit: str, notes: Path) -> list[list[str]]:
     return [
         ["git", "tag", "--no-sign", TAG, commit],
-        ["git", "push", "--no-follow-tags", URL, f"refs/tags/{TAG}"],
+        ["git", "push", "--no-follow-tags", "--no-signed", URL, f"refs/tags/{TAG}"],
         [
             "gh",
             "release",
@@ -763,7 +786,7 @@ def test_publish_tags_releases_and_runs_in_the_safe_order(prepared, capsys):
     assert fake.releases == {TAG: True}
     out = capsys.readouterr().out
     assert "can't be undone" in out
-    assert f"git push --no-follow-tags {URL} --delete rc/{RC}" in out
+    assert f"git push --no-follow-tags --no-signed {URL} --delete rc/{RC}" in out
     assert f"https://github.com/{REPO}/actions/runs/2" in out
     # Nothing is written before every check has run twice.
     first_write = fake.log.index(["git", "tag", "--no-sign", TAG, commit])
@@ -856,7 +879,10 @@ def test_no_dry_run_and_the_rc_branch_not_on_the_commit(prepared, branch, capsys
     assert _publish(fake) == 1
     err = capsys.readouterr().err
     assert f"rc/{RC} on GitHub is " in err
-    assert f"git push --no-follow-tags {URL} {commit}:refs/heads/rc/{RC}" in err
+    assert (
+        f"git push --no-follow-tags --no-signed {URL} {commit}:refs/heads/rc/{RC}"
+        in err
+    )
     assert (f"--delete rc/{RC}" in err) == (branch == "elsewhere")
     assert f"gh workflow run release.yml --ref rc/{RC}" in err
     assert fake.writes() == []
@@ -1216,15 +1242,17 @@ def test_prepare_pushes_name_the_repository_url(world):
 
 def test_pushes_send_only_their_ref_and_the_tag_stays_lightweight(world, monkeypatch):
     """A user's push.followTags would also send the local annotated tags in
-    the pushed history (a v* tag can never be deleted from GitHub), and
-    tag.gpgSign would make `git tag` ask an editor for a message."""
+    the pushed history (a v* tag can never be deleted from GitHub),
+    push.gpgSign would fail every push (GitHub, like the bare repository
+    here, takes no signed pushes), and tag.gpgSign would make `git tag` ask
+    an editor for a message."""
     root, fake = world
     _git(root, "tag", "-a", "-m", "stray", "v0.0.1", "HEAD^")
     _git(root, "tag", "-a", "-m", "stray", "stray-head", "HEAD")
     config = Path(os.environ["GIT_CONFIG_GLOBAL"])
     config.write_text(
         config.read_text().replace("[tag]\n\tgpgsign = false\n", "")
-        + "[push]\n\tfollowTags = true\n[tag]\n\tgpgSign = true\n"
+        + "[push]\n\tfollowTags = true\n\tgpgSign = true\n[tag]\n\tgpgSign = true\n"
     )
     monkeypatch.setenv("GIT_EDITOR", "false")
     before = set(_git(fake.remote, "for-each-ref", "--format=%(refname)").split())

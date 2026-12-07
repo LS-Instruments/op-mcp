@@ -3,13 +3,10 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from openproject_mcp import compat
-
 # Shared with the renderers; defined in presentation, where they stay when this
 # module goes (ADR 0002, part 2).
 from openproject_mcp.presentation.common import display_value as display_value
 from openproject_mcp.presentation.common import yes_no as yes_no
-from openproject_mcp.services.users import SYSTEM_USER_NOTE, is_system_user
 
 
 def assignee_label(links: Mapping[str, Any]) -> str:
@@ -452,91 +449,3 @@ def format_success(message: str) -> str:
         Formatted success string with ✅ prefix
     """
     return f"✅ {message}"
-
-
-def format_version_list(project_id: int, versions: Sequence[Mapping[str, Any]]) -> str:
-    """list_versions' text: the versions available in project ``project_id``."""
-    if not versions:
-        return f"No versions found for project #{project_id}."
-
-    text = f"✅ **Versions for Project #{project_id} ({len(versions)}):**\n\n"
-    for version in versions:
-        text += (
-            f"**{version.get('name', 'Unnamed')}** (ID: {version.get('id', 'N/A')})\n"
-        )
-
-        if version.get("description", {}).get("raw"):
-            text += f"  Description: {version['description']['raw']}\n"
-
-        if version.get("startDate"):
-            text += f"  Start: {version['startDate']}\n"
-        if version.get("endDate"):
-            text += f"  End: {version['endDate']}\n"
-
-        text += f"  Status: {version.get('status', 'Unknown')}\n"
-
-        # OpenProject links the defining project (_links); older shapes embed it.
-        project_name = (version.get("_links", {}).get("definingProject") or {}).get(
-            "title"
-        ) or (version.get("_embedded", {}).get("definingProject") or {}).get("name")
-        if project_name:
-            text += f"  Project: {project_name}\n"
-
-        text += "\n"
-
-    return text
-
-
-def format_created_version(version: Mapping[str, Any]) -> str:
-    """create_version's text: the version OpenProject created."""
-    text = format_success("Version created successfully!\n\n")
-    text += f"**Name**: {version.get('name', 'N/A')}\n"
-    text += f"**ID**: #{version.get('id', 'N/A')}\n"
-
-    if version.get("description", {}).get("raw"):
-        text += f"**Description**: {version['description']['raw']}\n"
-
-    if version.get("startDate"):
-        text += f"**Start Date**: {version['startDate']}\n"
-    if version.get("endDate"):
-        text += f"**End Date**: {version['endDate']}\n"
-
-    text += f"**Status**: {version.get('status', 'Unknown')}\n"
-
-    return text
-
-
-def format_connection(root: Mapping[str, Any], me: Any) -> str:
-    """test_connection's text: the API root ``root`` and, read after it, the
-    API key's own user ``me`` (/users/me), None when that read failed."""
-    version = root.get("coreVersion") or None
-    text = "✅ API connection successful!\n\n"
-    if root.get("instanceName"):
-        text += f"**Instance**: {root['instanceName']}\n"
-    if version:
-        text += f"**OpenProject version**: {version}\n"
-        warning = compat.support_warning(version)
-        text += f"\n⚠️ {warning}\n" if warning else "**Supported**: yes\n"
-    else:
-        text += (
-            "**OpenProject version**: not reported to this API key; "
-            "version-specific checks are skipped.\n"
-        )
-    if isinstance(me, dict) and is_system_user(me):
-        text += f"\n⚠️ {SYSTEM_USER_NOTE}\n"
-    return text
-
-
-def format_current_user(user: Mapping[str, Any]) -> str:
-    """check_permissions' text: the API key's own user (/users/me)."""
-    text = "✅ User Permissions Retrieved\n\n"
-    text += f"**ID**: {user.get('id', 'Unknown')}\n"
-    text += f"**Name**: {user.get('name', 'Unknown')}\n"
-    text += f"**Email**: {user.get('email', 'N/A')}\n"
-    login = (user.get("login") or "(empty)") if "login" in user else "N/A"
-    text += f"**Login**: {login}\n"
-    text += f"**Status**: {user.get('status', 'Unknown')}\n"
-    text += f"**Admin**: {yes_no(user.get('admin'))}\n"
-    if is_system_user(user):
-        text += f"\n⚠️ {SYSTEM_USER_NOTE}\n"
-    return text

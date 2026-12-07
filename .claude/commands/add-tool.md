@@ -163,7 +163,9 @@ per pull request.
      every recorded major, and the parity check (`tests/test_parity.py`,
      ADR 0006) changes each leaf and each argument and fails when only the
      JSON or only the text changes, or when a change valid for the leaf's
-     type makes the tool raise. List what it finds in
+     type makes the tool raise; it also sets each published boolean of the
+     samples to its other values, so the text must state a boolean the
+     tool works out (such as `supported`) itself. List what it finds in
      `tests/parity_lists.py`: in `EXEMPT` only of the kinds ADR 0006 allows
      (ADR 0004's forms; a value a list abridges, saying so, that the detail
      tool gives whole; a notice's code and field; the workspace kind), and,

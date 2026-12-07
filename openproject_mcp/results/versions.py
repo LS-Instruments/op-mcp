@@ -1,19 +1,16 @@
 """The results of the versions tools (tools/versions.py).
 
-The hidden field (``Field(exclude=True)``) holds what OpenProject sent, in
-the form the Markdown prints it, whose fact the payload carries in its own
-form: the defining project's link, whose title list_versions prints, an
-undisclosed project's included (ADR 0004's "sent" kind). It is never in the
-payload or the schema. It keeps the text the one the tools wrote before
-they returned result models, byte for byte (ADR 0002, part 6), until the
-area's parity text pull request rewrites that line (ADR 0006, Q7 and Q8).
+No hidden fields: the text prints only what the payload carries. The
+defining project's link, whose title the list printed until the area's
+parity text pull request rewrote that line from the published reference,
+was one (ADR 0004's "sent" kind; ADR 0006, Q8).
 """
 
 from datetime import date
 
 from pydantic import Field
 
-from openproject_mcp.results.base import Notice, Page, Ref, ResultModel, SentLink
+from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
 
 
 class Version(ResultModel):
@@ -40,10 +37,6 @@ class Version(ResultModel):
         "project, its id and name are null (OpenProject 15 and 16 may still "
         "give them: they cache a version's answer for all users). Null only "
         "for a version without a project, which OpenProject doesn't send."
-    )
-    project_link: SentLink | None = Field(
-        exclude=True,
-        description="The definingProject link as sent; null without one. Not sent.",
     )
 
 

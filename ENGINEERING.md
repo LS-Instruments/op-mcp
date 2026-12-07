@@ -188,6 +188,32 @@ The server is **safe by construction**:
    starts, and it names when it is revisited. 1.0.0 shipped on an unsupported
    framework because no such evaluation was made
    ([ADR 0001](docs/adr/0001-platform-baseline.md)).
+10. **Every six months, a horizon check: what is about to end or change
+    around op-mcp.** Dependabot keeps the dependencies current inside their
+    ranges, the audit blocks known vulnerabilities, and the nightly canaries
+    report a release past a cap, a new MCP specification revision and a new
+    OpenProject release (CONTRIBUTING.md, "Dependency updates and audits").
+    None of them sees a supported line heading for its end of life while it
+    still gets updates, or a decision whose time to be revisited has come:
+    op-mcp still required fastmcp 2.x months after its support ended, and it
+    was found by chance (#262). So each January and July the horizon check
+    looks at:
+    - the end-of-life dates of Python, Debian (the Docker base), Node,
+      fastmcp, mcp and OpenProject;
+    - the capped majors and their review dates;
+    - the MCP specification's revisions and extensions;
+    - op-mcp's positioning next to OpenProject's native MCP server;
+    - the support window;
+    - the architecture decision records whose revisit month has come;
+    - the alerts dismissed in `.github/mcpb/README.md`: do the reasons still
+      hold;
+    - from 2.0.0 on, whether the vulnerability fixes were released within
+      SECURITY.md's deadlines.
+
+    Each move it finds becomes an issue, and a decision to reopen gets a
+    record (9). An end of life within twelve months is a need: with a check
+    every six months, each is seen with six months or more left to act. How:
+    [CONTRIBUTING.md](CONTRIBUTING.md#horizon-check).
 
 ## Quality bar
 

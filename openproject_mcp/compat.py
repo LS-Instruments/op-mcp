@@ -330,8 +330,9 @@ def version_support(version: str | None) -> VersionSupport:
         return VersionSupport(
             False,
             VERSION_UNTESTED,
-            f"OpenProject {version} is newer than the tested versions ({supported}); "
-            "most tools should work, but this version hasn't been tested yet.",
+            f"OpenProject {version} is newer than the supported versions "
+            f"({supported}): it isn't supported until a release of op-mcp is "
+            "tested on it, though most tools should work.",
         )
     return VersionSupport(True)
 

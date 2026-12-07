@@ -155,6 +155,7 @@ async def test_connection_says_the_version_is_unknown(tool_text):
         "✅ API connection successful!\n\n"
         "**Instance**: Test\n"
         "**OpenProject version**: dev\n"
+        "**Supported**: unknown\n"
         "\n⚠️ OpenProject's version 'dev' couldn't be read, so whether it is one "
         "of the supported versions (15–18) is unknown; version-specific checks "
         "are skipped.\n"
@@ -167,7 +168,7 @@ async def test_connection_never_calls_an_unreadable_version_supported(
 ):
     client = _Server(version)
     text = await tool_text("test_connection", client)
-    assert "**Supported**: yes" not in text
+    assert "**Supported**: unknown\n" in text
     assert f"**OpenProject version**: {version}\n" in text
     assert "is unknown; version-specific checks are skipped." in text
     assert await compat.server_version(client) == version  # remembered
@@ -177,7 +178,7 @@ async def test_connection_never_calls_an_unreadable_version_supported(
 async def test_connection_reads_an_empty_version_as_not_reported(tool_text):
     text = await tool_text("test_connection", _Server(""))
     assert "**OpenProject version**: not reported to this API key" in text
-    assert "Supported" not in text
+    assert "**Supported**: unknown\n" in text
 
 
 # --- the version-gated features fall back as for a hidden version --------------

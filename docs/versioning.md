@@ -102,13 +102,17 @@ OpenProject that op-mcp can't handle, is "Internal error": such as a value a
 result model can't hold (below), or, from 2.0.0, a success answer that isn't
 a JSON object (an HTML page, a JSON array or a bare string) or a read's empty
 answer, whose message names `OPENPROJECT_URL` (#203; 1.x read those as an
-empty result), or a web page, such as a file storage's sign-in page, where
-`download_attachment` was redirected to the file, whatever its status (#421;
-1.x returned the page as the file, or reported an error status as
-OpenProject's; an error from the storage that isn't a page keeps its
-status's category). Until 2.0.0 some of those faults read "Invalid input"
-(op-mcp reported every Python `ValueError` that way); 2.0.0 reports them as
-"Internal error", a documented breaking change (#275).
+empty result). A read is a GET, or a read of one of OpenProject's forms,
+which goes over POST (#424). From 2.0.0 too, a create whose success answer
+holds no created item (no body, or no ID) is "Internal error", whose message
+says the item may have been created and how to check before retrying (#424;
+1.x reported it as created, with no ID), and so is a web page, such as a
+file storage's sign-in page, where `download_attachment` was redirected to
+the file, whatever its status (#421; 1.x returned the page as the file, or
+reported an error status as OpenProject's; an error from the storage that
+isn't a page keeps its status's category). Until 2.0.0 some of those faults
+read "Invalid input" (op-mcp reported every Python `ValueError` that way);
+2.0.0 reports them as "Internal error", a documented breaking change (#275).
 
 *Output schemas* ([ADR 0002](adr/0002-output-contract.md), D2): from 2.0.0
 on, a tool's output schema is part of the contract. Until then the schemas on
@@ -339,7 +343,8 @@ and `pip` resolve the newest versions the ranges allow.
 
 - **Ranges:** `pyproject.toml` declares the packages op-mcp imports, each with
   a floor and a cap on the next major (ADR 0001, decision 7); every cap names
-  the issue it is reviewed in.
+  the issue it is reviewed in, and the six-monthly horizon check looks at
+  each ([CONTRIBUTING.md](../CONTRIBUTING.md#horizon-check)).
 - **Tested at both ends:** CI tests the locked versions; the *Newest
   dependencies* workflow tests the newest versions the ranges allow, which a
   fresh install gets, and every dependency at its floor. A release inside the
@@ -352,6 +357,9 @@ and `pip` resolve the newest versions the ranges allow.
   judged by the rules above, and what it changes upstream is named in the
   release notes. Moving to the next Python is a minor release
   ([ENGINEERING.md](../ENGINEERING.md#python)).
+- **Security fixes:** from 2.0.0 on, a fix for a known vulnerability is
+  released within the deadlines in [SECURITY.md](../SECURITY.md#deadlines)
+  (ADR 0001, decision 10).
 
 ## Pre-releases
 

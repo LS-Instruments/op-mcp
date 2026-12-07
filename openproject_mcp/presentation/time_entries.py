@@ -1,18 +1,35 @@
 """The Markdown of the time-entries results (tools/time_entries.py).
 
-The text is the one the tools wrote before they returned result models,
-byte for byte (ADR 0002, part 6): ``tests/test_cov_time_entries.py`` and
-``tests/contract/test_contract.py`` compare it with ``utils.formatting``'s
-time-entry formatters. What it doesn't say yet that the structured content
-carries, the parity check lists in ``tests/parity_lists.py`` (GAPS), for
-the area's parity text pull request (ADR 0006 Q7, as amended by ADR 0008).
+The text carries every fact the structured content carries (ADR 0006, #277
+area 3):
 
-Each value an entry prints is written in one place (``_hours``, ``_ref``,
-``_entry``), so a change to how one field is printed is one edit.
+- hours as the JSON gives them, to every digit ("1.5", "0.33",
+  "120.33333333333333" for 120 hours 20 minutes), each entry's and the
+  total alike (the mapping reads them exactly: ``mapping.exact_hours_of``);
+  an entry whose timer is running, whose hours are null, says so instead of
+  reading as 0 hours;
+- in a list, the notices, the safety limit's warning and the footer, which
+  says when the list is whole ("Showing 1-3 of 3 time entries total: the
+  whole list"; "1 time entry" for one, #418) and gives an empty page past
+  the end its total, although both lists are read whole today and send no
+  notice;
+- create_time_entry's and update_time_entry's confirmations name the work
+  package, the user and the activity as the list does, with their IDs
+  ("#37 Subject", "Ada Lovelace (ID: 5)").
+
+Each value an entry prints is written in one place (``_hours``,
+``_reference``), so a change to how one field is printed is one edit. A
+list prints each name and comment on one line (#423); a confirmation prints
+them as OpenProject sent them.
 """
 
 from openproject_mcp.presentation.base import render
-from openproject_mcp.presentation.common import one_line, truncation_warning
+from openproject_mcp.presentation.common import (
+    notices_block,
+    one_line,
+    pagination_footer,
+    truncation_warning,
+)
 from openproject_mcp.results import Ref
 from openproject_mcp.results.time_entries import (
     CreatedTimeEntry,
@@ -25,36 +42,42 @@ from openproject_mcp.results.time_entries import (
 )
 
 NOUN = "time entries"
+SINGULAR = "time entry"
+ACTIVITIES = "time entry activities"
+ACTIVITY = "time entry activity"
 # The safety limit's warning says what that means for the total.
 TOTALS_HINT = "Totals below cover only the entries shown; narrow the filters."
+# The hours of an entry whose timer is running: null in the JSON, not 0.
+RUNNING = "none yet, its timer is running"
+# A work package the API key can't see (17.6+): a reference without ID or name.
+UNDISCLOSED = "one you can't see (undisclosed)"
 
 
 def _hours(hours: float | None) -> str:
-    """Hours to two decimals ("1.5", "0.33"); 0.0 for an entry whose timer is
-    running (null), as 1.x printed it. Both differ from the JSON: recorded
-    gaps for the area's parity text pull request (tests/parity_lists.py,
-    the hours gaps)."""
-    return str(round(hours or 0.0, 2))
+    """Hours as the JSON gives them, every digit ("1.5", "2.0",
+    "0.3333333333333333"): the shortest decimal that reads back as the same
+    float. An entry whose timer is running has none yet."""
+    return RUNNING if hours is None else repr(hours)
 
 
-def _ref(label: str, ref: Ref | None) -> str:
-    """A listed entry's work package, user or activity line: none without
-    one; "one you can't see (undisclosed)" for one the API key can't see; the
-    name alone without an ID (no line if it is whitespace only); else the
-    work package as "#37 Subject", the others as "Name (ID: 5)", "Unknown"
-    without a name. The name is printed on one line (``one_line``): a
-    subject or a user's name can hold a line break, which would start a line
-    that reads as another entry (#423)."""
+def _reference(label: str, ref: Ref | None, *, listed: bool) -> str | None:
+    """The work package, user or activity, as a line's value: None (no line)
+    for none, or for a reference without an ID whose name is blank; "one
+    you can't see (undisclosed)" for one the API key can't see; the name
+    alone without an ID; else the work package as "#37 Subject", the others
+    as "Name (ID: 5)", "Unknown" without a name. A list prints the name on
+    one line (``one_line``): a subject or a user's name can hold a line
+    break, which would start a line that reads as another entry (#423)."""
     if ref is None:
-        return ""
+        return None
     if ref.id is None and ref.name is None:
-        return f"  {label}: one you can't see (undisclosed)\n"
-    name = one_line(ref.name) if ref.name else None
+        return UNDISCLOSED
+    name = (one_line(ref.name) if listed else ref.name) if ref.name else None
     if ref.id is None:
-        return f"  {label}: {name}\n" if name else ""
+        return name or None
     if label == "Work Package":
-        return f"  {label}: #{ref.id}{f' {name}' if name else ''}\n"
-    return f"  {label}: {name or 'Unknown'} (ID: {ref.id})\n"
+        return f"#{ref.id}{f' {name}' if name else ''}"
+    return f"{name or 'Unknown'} (ID: {ref.id})"
 
 
 def _entry(entry: TimeEntry) -> str:
@@ -62,9 +85,14 @@ def _entry(entry: TimeEntry) -> str:
     text = f"**Time Entry #{entry.id}**\n"
     text += f"  Hours: {_hours(entry.hours)}\n"
     text += f"  Date: {entry.spent_on}\n"
-    text += _ref("Work Package", entry.work_package)
-    text += _ref("User", entry.user)
-    text += _ref("Activity", entry.activity)
+    for label, ref in (
+        ("Work Package", entry.work_package),
+        ("User", entry.user),
+        ("Activity", entry.activity),
+    ):
+        value = _reference(label, ref, listed=True)
+        if value is not None:
+            text += f"  {label}: {value}\n"
     # On one line too, and none for a comment of whitespace only (#423).
     comment = one_line(entry.comment or "")
     if comment:
@@ -74,41 +102,50 @@ def _entry(entry: TimeEntry) -> str:
 
 @render.register
 def _(result: TimeEntryList) -> str:
+    footer = pagination_footer(result.page, NOUN, say_complete=True, singular=SINGULAR)
     if not result.items:
-        return "No time entries found."
+        # An empty list, or an empty page of a longer one: the footer says
+        # where the page is and how many entries the list holds in all.
+        head = (
+            "✅ No time entries on this page.\n" if footer else "No time entries found."
+        )
+        return head + footer + notices_block(result.notices)
     count = len(result.items)
     text = f"✅ **Found {count} time entr{'y' if count == 1 else 'ies'}:**\n\n"
     text += truncation_warning(result.page, NOUN, TOTALS_HINT)
     text += "".join(_entry(entry) for entry in result.items)
-    return text + f"**Total Hours**: {_hours(result.total_hours)}\n"
+    text += f"**Total Hours**: {_hours(result.total_hours)}\n"
+    return text + footer + notices_block(result.notices)
+
+
+def _written(entry: TimeEntry) -> str:
+    """What create_time_entry and update_time_entry confirm after the
+    entry's ID: its hours, date, work package, activity, user and comment,
+    the names and the comment as OpenProject sent them."""
+    text = f"**Hours**: {_hours(entry.hours)}\n"
+    text += f"**Date**: {entry.spent_on}\n"
+    for label, ref in (
+        ("Work Package", entry.work_package),
+        ("Activity", entry.activity),
+        ("User", entry.user),
+    ):
+        value = _reference(label, ref, listed=False)
+        if value is not None:
+            text += f"**{label}**: {value}\n"
+    if entry.comment:
+        text += f"**Comment**: {entry.comment}\n"
+    return text
 
 
 @render.register
 def _(result: CreatedTimeEntry) -> str:
     text = "✅ Time entry created successfully!\n\n"
-    text += f"**ID**: #{result.id}\n"
-    text += f"**Hours**: {_hours(result.hours)}\n"
-    text += f"**Date**: {result.spent_on}\n"
-    if result.work_package is not None:
-        text += f"**Work Package**: {result.work_package.name or 'Unknown'}\n"
-    if result.activity is not None:
-        text += f"**Activity**: {result.activity.name or 'Unknown'}\n"
-    text += f"**User**: {result.user.name or 'Unknown'}\n"
-    if result.comment:
-        text += f"**Comment**: {result.comment}\n"
-    return text
+    return text + f"**ID**: #{result.id}\n" + _written(result)
 
 
 @render.register
 def _(result: UpdatedTimeEntry) -> str:
-    text = f"✅ Time entry #{result.id} updated successfully!\n\n"
-    text += f"**Hours**: {_hours(result.hours)}\n"
-    text += f"**Date**: {result.spent_on}\n"
-    if result.activity is not None:
-        text += f"**Activity**: {result.activity.name or 'Unknown'}\n"
-    if result.comment:
-        text += f"**Comment**: {result.comment}\n"
-    return text
+    return f"✅ Time entry #{result.id} updated successfully!\n\n" + _written(result)
 
 
 @render.register
@@ -131,4 +168,9 @@ def _(result: TimeEntryActivityList) -> str:
     else:
         scope = ""
     text = f"✅ **Time entry activities{scope}:**\n\n"
-    return text + "".join(_activity(activity) for activity in result.items)
+    text += truncation_warning(result.page, ACTIVITIES)
+    text += "".join(_activity(activity) for activity in result.items)
+    footer = pagination_footer(
+        result.page, ACTIVITIES, say_complete=True, singular=ACTIVITY
+    )
+    return text + footer + notices_block(result.notices)

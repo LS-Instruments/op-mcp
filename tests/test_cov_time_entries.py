@@ -8,13 +8,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
-from openproject_mcp.utils.formatting import (
-    format_created_time_entry,
-    format_deleted_time_entry,
-    format_time_entries,
-    format_time_entry_activities,
-    format_updated_time_entry,
-)
+from openproject_mcp.mapping import UNDISCLOSED
 
 # A write's answer, as OpenProject 16-18 send it (15 has no entity): the
 # work package, user and activity both linked, the link's title naming them,
@@ -121,9 +115,9 @@ async def test_create_sends_payload_and_reports_details(tool_text):
     assert result.startswith("✅ Time entry created successfully!\n\n**ID**: #501\n")
     assert "**Date**: 2026-11-03\n" in result
     assert result.endswith(
-        "**Work Package**: Calibrate laser module\n"
-        "**Activity**: Development\n"
-        "**User**: Ada Lovelace\n"
+        "**Work Package**: #101 Calibrate laser module\n"
+        "**Activity**: Development (ID: 3)\n"
+        "**User**: Ada Lovelace (ID: 3)\n"
         "**Comment**: Alignment\n"
     )
 
@@ -171,7 +165,11 @@ async def test_update_sends_only_given_fields(tool_text):
     ]
     assert result.startswith("✅ Time entry #501 updated successfully!\n\n")
     assert "**Date**: 2026-11-03\n" in result
-    assert result.endswith("**Activity**: Development\n**Comment**: Alignment\n")
+    assert result.endswith(
+        "**Activity**: Development (ID: 3)\n"
+        "**User**: Ada Lovelace (ID: 3)\n"
+        "**Comment**: Alignment\n"
+    )
 
 
 async def test_update_without_fields(tool_text):
@@ -239,11 +237,11 @@ async def test_api_failure_is_reported(tool_text, tool, arguments, prefix):
 
 # --- the result models (ADR 0002, #277) ---------------------------------------------
 #
-# Before they returned result models, the tools wrote their text with
-# utils.formatting's time-entry formatters. The renderers write the same
-# text, byte for byte, for every answer these tests give (and for every
-# recorded one: tests/contract/test_contract.py; the list's link shapes:
-# tests/test_time_entry_lines.py).
+# The text carries every fact the JSON carries (ADR 0006, #277 area 3): hours
+# to every digit, a running timer as running, the lists' shared pieces, and a
+# write's work package, user and activity with their IDs. The parity check
+# finds a fact missing from the text (tests/test_parity.py); these tests give
+# the text itself (the list's link shapes: tests/test_time_entry_lines.py).
 
 # An entry without a comment, activity or timer hours, on 15 (no entity).
 BARE = {
@@ -266,8 +264,29 @@ BARE = {
 ANSWERS = {"every field": ENTRY, "bare": BARE}
 
 
-@pytest.mark.parametrize("answer", ANSWERS.values(), ids=ANSWERS)
-async def test_the_create_text_is_todays(tool_text, answer):
+# What a write confirms after its first lines: its hours, date, work package,
+# activity, user and comment, the names with their IDs.
+WRITTEN = {
+    "every field": (
+        "**Hours**: 1.5\n"
+        "**Date**: 2026-11-03\n"
+        "**Work Package**: #101 Calibrate laser module\n"
+        "**Activity**: Development (ID: 3)\n"
+        "**User**: Ada Lovelace (ID: 3)\n"
+        "**Comment**: Alignment\n"
+    ),
+    "bare": (
+        "**Hours**: none yet, its timer is running\n"
+        "**Date**: 2026-11-03\n"
+        "**Work Package**: #101 Calibrate laser module\n"
+        "**User**: Ada Lovelace (ID: 3)\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("name", ANSWERS)
+async def test_the_create_text(tool_text, name):
+    answer = ANSWERS[name]
     text = await tool_text(
         "create_time_entry",
         _Client(result=answer),
@@ -276,23 +295,31 @@ async def test_the_create_text_is_todays(tool_text, answer):
         spent_on="2026-11-03",
         activity_id=3,
     )
-    assert text == format_created_time_entry(answer, answer["id"])
+    assert text == (
+        "✅ Time entry created successfully!\n\n"
+        f"**ID**: #{answer['id']}\n{WRITTEN[name]}"
+    )
 
 
-@pytest.mark.parametrize("answer", ANSWERS.values(), ids=ANSWERS)
-async def test_the_update_text_is_todays(tool_text, answer):
+@pytest.mark.parametrize("name", ANSWERS)
+async def test_the_update_text(tool_text, name):
+    """update_time_entry's confirmation names the work package and the user
+    too, as create_time_entry's does (#277 area 3)."""
+    answer = ANSWERS[name]
     text = await tool_text(
         "update_time_entry",
         _Client(result=answer),
         time_entry_id=answer["id"],
         comment="x",
     )
-    assert text == format_updated_time_entry(answer, answer["id"])
+    assert text == (
+        f"✅ Time entry #{answer['id']} updated successfully!\n\n{WRITTEN[name]}"
+    )
 
 
-async def test_the_delete_text_is_todays(tool_text):
+async def test_the_delete_text(tool_text):
     text = await tool_text("delete_time_entry", _Client(), time_entry_id=7)
-    assert text == format_deleted_time_entry(7)
+    assert text == "✅ Time entry #7 deleted successfully"
 
 
 # Line breaks in the comment, the subject and the user's name: each printed
@@ -312,24 +339,101 @@ BLANK_COMMENT = {
     "id": 505,
     "comment": {"format": "plain", "raw": "\n \n", "html": ""},
 }
+# Each entry as the list prints it.
+LISTED = {
+    501: (
+        "**Time Entry #501**\n"
+        "  Hours: 1.5\n"
+        "  Date: 2026-11-03\n"
+        "  Work Package: #101 Calibrate laser module\n"
+        "  User: Ada Lovelace (ID: 3)\n"
+        "  Activity: Development (ID: 3)\n"
+        "  Comment: Alignment\n\n"
+    ),
+    502: (
+        "**Time Entry #502**\n"
+        "  Hours: none yet, its timer is running\n"
+        "  Date: 2026-11-03\n"
+        "  Work Package: #101 Calibrate laser module\n"
+        "  User: Ada Lovelace (ID: 3)\n\n"
+    ),
+    # 20 minutes, to every digit, as the JSON gives it.
+    503: (
+        "**Time Entry #503**\n"
+        "  Hours: 0.3333333333333333\n"
+        "  Date: 2026-11-03\n"
+        "  Work Package: #101 Calibrate laser module\n"
+        "  User: Ada Lovelace (ID: 3)\n"
+        "  Activity: Development (ID: 3)\n"
+        "  Comment: Alignment\n\n"
+    ),
+    504: (
+        "**Time Entry #504**\n"
+        "  Hours: 1.5\n"
+        "  Date: 2026-11-03\n"
+        "  Work Package: #101 Calibrate laser\n"
+        "  User: Ada Lovelace (ID: 3)\n"
+        "  Activity: Development (ID: 3)\n"
+        "  Comment: Aligned the mirrors\n\n"
+    ),
+    505: (
+        "**Time Entry #505**\n"
+        "  Hours: 1.5\n"
+        "  Date: 2026-11-03\n"
+        "  Work Package: #101 Calibrate laser module\n"
+        "  User: Ada Lovelace (ID: 3)\n"
+        "  Activity: Development (ID: 3)\n\n"
+    ),
+}
+# Each list, with the total of its hours (a running timer counts as 0).
 LISTS = {
-    "the shapes": [ENTRY, BARE, {**ENTRY, "id": 503, "hours": "PT20M"}],
-    "line breaks": [BROKEN, BLANK_COMMENT],
-    "one": [ENTRY],
-    "empty": [],
+    "the shapes": (
+        [ENTRY, BARE, {**ENTRY, "id": 503, "hours": "PT20M"}],
+        "1.8333333333333333",
+    ),
+    "line breaks": ([BROKEN, BLANK_COMMENT], "3.0"),
+    "one": ([ENTRY], "1.5"),
 }
 
 
-@pytest.mark.parametrize("elements", LISTS.values(), ids=LISTS)
-@pytest.mark.parametrize("total", [None, 7], ids=["whole", "cut"])
-async def test_the_list_text_is_todays(tool_text, elements, total):
-    """A whole list, and one the safety limit cut (more on the server than
-    the client read)."""
-    result = {"_embedded": {"elements": elements}, "count": len(elements)}
-    if total is not None:
-        result["total"] = total
+@pytest.mark.parametrize("name", LISTS)
+async def test_the_list_text(tool_text, name):
+    """A whole list: its entries, their total and the footer that says the
+    list is whole ("1 time entry" for one, #418)."""
+    elements, total_hours = LISTS[name]
+    count = len(elements)
+    result = {"_embedded": {"elements": elements}, "count": count}
     text = await tool_text("list_time_entries", _Client(listed=result))
-    assert text == format_time_entries(result)
+    noun = "time entry" if count == 1 else "time entries"
+    assert text == (
+        f"✅ **Found {count} {noun}:**\n\n"
+        + "".join(LISTED[element["id"]] for element in elements)
+        + f"**Total Hours**: {total_hours}\n\n"
+        f"📄 **Pagination**: Showing 1-{count} of {count} {noun} total: the whole "
+        "list\n"
+    )
+
+
+async def test_the_text_of_a_list_the_safety_limit_cut(tool_text):
+    """More on the server than the client read: the warning says the total
+    covers only the entries shown, and the footer gives the whole list's."""
+    elements, total_hours = LISTS["the shapes"]
+    result = {"_embedded": {"elements": elements}, "count": 3, "total": 7}
+    text = await tool_text("list_time_entries", _Client(listed=result))
+    assert text == (
+        "✅ **Found 3 time entries:**\n\n"
+        "⚠️ Showing 3 of 7 time entries: the list was cut at the safety limit. "
+        "Totals below cover only the entries shown; narrow the filters.\n\n"
+        + "".join(LISTED[element["id"]] for element in elements)
+        + f"**Total Hours**: {total_hours}\n\n"
+        "📄 **Pagination**: Showing 1-3 of 7 time entries total\n"
+    )
+
+
+async def test_the_text_of_an_empty_list(tool_text):
+    result = {"_embedded": {"elements": []}, "count": 0}
+    text = await tool_text("list_time_entries", _Client(listed=result))
+    assert text == "No time entries found."
 
 
 ACTIVITIES = [
@@ -341,18 +445,37 @@ ACTIVITIES = [
 
 
 @pytest.mark.parametrize(
-    "arguments, wp_id, project_id",
+    "arguments, scope",
     [
-        ({"work_package_id": 101}, 101, None),
-        ({"work_package_id": 101, "project_id": 98}, 101, 98),
-        ({"project_id": 98}, None, 98),
+        ({"work_package_id": 101}, " for work package #101"),
+        ({"work_package_id": 101, "project_id": 98}, " for work package #101"),
+        ({"project_id": 98}, " in project #98"),
     ],
     ids=["work package", "both", "project"],
 )
-async def test_the_activities_text_is_todays(tool_text, arguments, wp_id, project_id):
+async def test_the_activities_text(tool_text, arguments, scope):
+    """The activities, the default marked, and the footer that says the
+    list is whole (#368)."""
     fake = _Client(activities=ACTIVITIES)
     text = await tool_text("list_time_entry_activities", fake, **arguments)
-    assert text == format_time_entry_activities(ACTIVITIES, wp_id, project_id)
+    assert text == (
+        f"✅ **Time entry activities{scope}:**\n\n"
+        "- **Development** (ID: 7) (default)\n"
+        "- **Testing** (ID: 9)\n"
+        "- **Code review** (ID: 11)\n\n"
+        "📄 **Pagination**: Showing 1-3 of 3 time entry activities total: the "
+        "whole list\n"
+    )
+
+
+async def test_the_text_of_one_activity(tool_text):
+    """A list of one names it in the singular (#418)."""
+    fake = _Client(activities=ACTIVITIES[:1])
+    text = await tool_text("list_time_entry_activities", fake, project_id=98)
+    assert text.endswith(
+        "📄 **Pagination**: Showing 1-1 of 1 time entry activity total: the "
+        "whole list\n"
+    )
 
 
 ENTRY_DATA = {
@@ -531,30 +654,101 @@ async def test_activities_op_mcp_cant_read_are_an_internal_error(tool_text, miss
         await tool_text("list_time_entry_activities", fake, project_id=98)
 
 
-# --- what the text doesn't say yet (tests/parity_lists.py, GAPS) --------------------
+# --- what the parity check can't see -----------------------------------------------
 
 
-async def test_a_running_timer_prints_0_hours(tool_text):
-    """An entry whose timer is running has null hours in the JSON, but the
-    text prints "Hours: 0.0", as 1.x did: a recorded gap the parity check
-    can't see (it skips nulls). The time entries area's parity text pull
-    request makes it read differently from a 0-hour entry and changes this
-    test."""
-    listed = {"_embedded": {"elements": [BARE]}}
-    assert "  Hours: 0.0\n" in await tool_text(
-        "list_time_entries", _Client(listed=listed)
-    )
+async def test_a_running_timer_says_its_timer_is_running(tool_text):
+    """An entry whose timer is running has null hours in the JSON: the text
+    says so, where 1.x printed "Hours: 0.0", as for a 0-hour entry. The
+    parity check skips nulls, so it can't see this; the total counts the
+    entry as 0, as the JSON's does (#277 area 3)."""
+    listed = {"_embedded": {"elements": [ENTRY, BARE]}}
+    text = await tool_text("list_time_entries", _Client(listed=listed))
+    assert "  Hours: none yet, its timer is running\n" in text
+    assert "Hours: 0" not in text
+    assert "**Total Hours**: 1.5\n" in text
     updated = await tool_text(
         "update_time_entry", _Client(result=BARE), time_entry_id=502, comment="x"
     )
-    assert "**Hours**: 0.0\n" in updated
+    assert "**Hours**: none yet, its timer is running\n" in updated
+    zero = await tool_text(
+        "update_time_entry",
+        _Client(result={**ENTRY, "hours": "PT0S"}),
+        time_entry_id=501,
+        comment="x",
+    )
+    assert "**Hours**: 0.0\n" in zero
+
+
+@pytest.mark.parametrize(
+    "hours, shown",
+    [
+        ("PT1H30M", "1.5"),
+        ("PT2H", "2.0"),
+        # 0.33 hours as OpenProject sends them: no float noise.
+        ("PT19M48S", "0.33"),
+        # 120 hours 20 minutes: every digit, not 120.33.
+        ("P5DT20M", "120.33333333333333"),
+    ],
+)
+async def test_a_write_gives_its_hours_to_every_digit(tool_text, hours, shown):
+    """create_time_entry's and update_time_entry's Hours line gives the
+    JSON's number, where 1.x rounded it to two decimals (#277 area 3)."""
+    answer = {**ENTRY, "hours": hours}
+    created = await tool_text(
+        "create_time_entry",
+        _Client(result=answer),
+        work_package_id=101,
+        hours=1.5,
+        spent_on="2026-11-03",
+        activity_id=3,
+    )
+    updated = await tool_text(
+        "update_time_entry", _Client(result=answer), time_entry_id=501, comment="x"
+    )
+    assert f"**Hours**: {shown}\n" in created
+    assert f"**Hours**: {shown}\n" in updated
+
+
+async def test_a_write_names_an_undisclosed_work_package(tool_text):
+    """A work package the API key can't see (17.6+) reads as one, in a
+    write's confirmation as in the list, where 1.x printed "Unknown" for
+    it. The parity check can't see it: the reference has no value but
+    nulls."""
+    undisclosed = {"href": UNDISCLOSED, "title": "Undisclosed - not visible"}
+    answer = {
+        **ENTRY,
+        "_links": {
+            **ENTRY["_links"],
+            "entity": undisclosed,
+            "workPackage": undisclosed,
+        },
+    }
+    for tool, arguments in (
+        (
+            "create_time_entry",
+            {
+                "work_package_id": 101,
+                "hours": 1.5,
+                "spent_on": "2026-11-03",
+                "activity_id": 3,
+            },
+        ),
+        ("update_time_entry", {"time_entry_id": 501, "comment": "x"}),
+    ):
+        text = await tool_text(tool, _Client(result=answer), **arguments)
+        assert "**Work Package**: one you can't see (undisclosed)\n" in text
+    listed = {"_embedded": {"elements": [answer]}}
+    text = await tool_text("list_time_entries", _Client(listed=listed))
+    assert "  Work Package: one you can't see (undisclosed)\n" in text
 
 
 async def test_a_write_names_what_its_links_name(tool_text):
-    """A write's text names the work package and user from the answer's
-    links, where 1.x read what the answer embeds and printed nothing without
-    it. OpenProject 15-18 embed what they link, under the same names, so the
-    text is the same on every answer they send."""
+    """A write's text names the work package, user and activity from the
+    answer's links, with their IDs, where 1.x read what the answer embeds
+    and printed nothing without it. OpenProject 15-18 embed what they link,
+    under the same names, so the text is the same on every answer they
+    send."""
     answer = {**ENTRY, "_embedded": {"activity": ENTRY["_embedded"]["activity"]}}
     text = await tool_text(
         "create_time_entry",
@@ -564,5 +758,6 @@ async def test_a_write_names_what_its_links_name(tool_text):
         spent_on="2026-11-03",
         activity_id=3,
     )
-    assert "**Work Package**: Calibrate laser module\n" in text
-    assert "**User**: Ada Lovelace\n" in text
+    assert "**Work Package**: #101 Calibrate laser module\n" in text
+    assert "**Activity**: Development (ID: 3)\n" in text
+    assert "**User**: Ada Lovelace (ID: 3)\n" in text

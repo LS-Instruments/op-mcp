@@ -239,7 +239,7 @@ CUT_TEXT = "Line 1 of the release checklist\nLine 2 of the release checklist"
 
 # time entries. Hours of 100 or more, so the parity check finds them by value;
 # one whose minutes aren't a whole hundredth of an hour (7701's 20 minutes),
-# which the text rounds to two decimals.
+# which the text gives to every digit, as the JSON does.
 TIME_ENTRY = TimeEntry(
     id=7701,
     hours=120 + 1 / 3,

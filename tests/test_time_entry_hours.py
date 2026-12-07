@@ -74,16 +74,28 @@ async def test_durations_are_shown_as_hours_and_summed(tool_text):
     assert "Found 2 time entries" in result
     assert "Hours: 4.0" in result
     assert "Hours: 1.5" in result
-    assert result.endswith("**Total Hours**: 5.5\n")
+    assert "**Total Hours**: 5.5\n" in result
     assert "PT" not in result
 
 
-async def test_hours_and_total_are_rounded(tool_text):
+async def test_hours_and_total_give_every_digit(tool_text):
+    """The text gives the JSON's numbers, where 1.x rounded them to two
+    decimals (0.33, 0.67); the total is the exact sum's, without float
+    noise (#277 area 3)."""
     result = await tool_text(
-        "list_time_entries", _Client([_entry(1, "PT20M"), _entry(2, "PT20M")])
+        "list_time_entries",
+        _Client([_entry(1, "PT20M"), _entry(2, "PT20M"), _entry(3, "PT19M48S")]),
     )
-    assert result.count("Hours: 0.33") == 2
-    assert "**Total Hours**: 0.67" in result
+    assert result.count("  Hours: 0.3333333333333333\n") == 2
+    assert "  Hours: 0.33\n" in result
+    assert "**Total Hours**: 0.9966666666666667\n" in result
+
+
+async def test_the_total_has_no_float_noise(tool_text):
+    result = await tool_text(
+        "list_time_entries", _Client([_entry(1, "PT6M"), _entry(2, "PT12M")])
+    )
+    assert "**Total Hours**: 0.3\n" in result  # not 0.30000000000000004
 
 
 async def test_a_running_timer_counts_as_zero_in_the_total(tool_text):

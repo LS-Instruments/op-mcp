@@ -35,12 +35,7 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
-    format_created_time_entry,
-    format_deleted_time_entry,
     format_project_list,
-    format_time_entries,
-    format_time_entry_activities,
-    format_updated_time_entry,
     format_work_package_detail,
     format_work_package_list,
 )
@@ -769,29 +764,9 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
-# table (ADR 0006, Q8). news, versions and connection, and attachments have
-# moved off it.
-TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
-    "list_time_entries": lambda bodies, arguments: format_time_entries(
-        _read_whole(bodies["get_time_entries"])
-    ),
-    "create_time_entry": lambda bodies, arguments: format_created_time_entry(
-        bodies["create_time_entry"], bodies["create_time_entry"]["id"]
-    ),
-    "update_time_entry": lambda bodies, arguments: format_updated_time_entry(
-        bodies["update_time_entry"], arguments["time_entry_id"]
-    ),
-    "delete_time_entry": lambda bodies, arguments: format_deleted_time_entry(
-        arguments["time_entry_id"]
-    ),
-    "list_time_entry_activities": lambda bodies, arguments: (
-        format_time_entry_activities(
-            allowed_activities(bodies["get_time_entry_activities"]),
-            arguments.get("work_package_id"),
-            arguments.get("project_id"),
-        )
-    ),
-}
+# table (ADR 0006, Q8). Empty between areas: news, versions and connection,
+# attachments, and time entries have moved off it.
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {}
 
 
 @pytest.mark.parametrize(
@@ -872,6 +847,38 @@ def test_real_time_entry_activities_map_every_field(version):
             (raw["id"], raw["name"], raw["default"]) for raw in allowed
         ]
         assert sum(a.is_default for a in listed.items) == 1
+
+
+def test_the_time_entries_text_of_real_responses_states_every_fact(version):
+    """The text of a recorded list, write and running timer gives what the
+    JSON gives (ADR 0006, #277 area 3): hours to every digit, a running
+    timer as running, the work package, user and activity with their IDs,
+    and that the list is whole."""
+    collection = _read_whole(result_cases.load(version, result_cases.TIME_ENTRIES))
+    listed = time_entries_mapping.time_entry_list(collection)
+    text = render(listed)
+    for item in listed.items:
+        assert f"**Time Entry #{item.id}**\n  Hours: {item.hours!r}\n" in text, text
+    assert f"**Total Hours**: {listed.total_hours!r}\n" in text, text
+    count = len(listed.items)
+    assert text.endswith(
+        f"Showing 1-{count} of {count} "
+        f"{'time entry' if count == 1 else 'time entries'} total: the whole list\n"
+    ), text
+    for name in ("time_entry_created", "time_entry_updated", "time_entry_ongoing"):
+        raw = load(version, name)["body"]
+        written = time_entries_mapping.updated_time_entry(raw)
+        text = render(written)
+        links = raw["_links"]
+        hours = "none yet, its timer is running" if raw["ongoing"] else written.hours
+        assert f"**Hours**: {hours}\n" in text, text
+        wp_id = links["workPackage"]["href"].rsplit("/", 1)[-1]
+        assert (
+            f"**Work Package**: #{wp_id} {links['workPackage']['title']}\n"
+        ) in text, text
+        for label, link in (("Activity", "activity"), ("User", "user")):
+            ref_id = links[link]["href"].rsplit("/", 1)[-1]
+            assert f"**{label}**: {links[link]['title']} (ID: {ref_id})\n" in text, text
 
 
 def test_real_attachments_map_every_field(version):

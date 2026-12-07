@@ -72,7 +72,7 @@ def test_upload_input_rejects_invalid(kwargs):
         validate_args(attachments.upload_attachment, **kwargs)
 
 
-def testformat_attachment():
+def test_format_attachment():
     sample = {
         "id": 577,
         "fileName": "protocol.md",
@@ -80,7 +80,7 @@ def testformat_attachment():
         "contentType": "text/plain",
         "description": {"raw": "Meeting protocol"},
         "createdAt": "2026-06-26T12:16:05.168Z",
-        "_links": {"author": {"title": "Ivan Matveev"}},
+        "_links": {"author": {"href": "/api/v3/users/5", "title": "Ivan Matveev"}},
     }
     assert format_attachment(sample) == (
         "- **protocol.md** (ID: 577)\n"

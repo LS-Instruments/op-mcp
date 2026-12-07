@@ -1025,8 +1025,9 @@ async def test_update_news_without_fields_is_rejected_before_calling_api(call_to
     result = await call_tool("update_news", {"news_id": 5}, client)
 
     assert result.is_error
-    assert result.content[0].text.startswith(
-        "Invalid input: No fields provided to update."
+    assert result.content[0].text == (
+        "Invalid input: Failed to update news: no field to update: pass at least "
+        "one of title, summary, description"
     )
     assert client.calls == []
 

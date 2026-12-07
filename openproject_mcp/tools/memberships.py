@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
+from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import principal_kind_of_href
@@ -19,7 +20,6 @@ from openproject_mcp.registry import Area
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     failure,
-    invalid_input,
     require_created,
     require_updated,
 )
@@ -188,13 +188,16 @@ async def create_membership(
 
     # Add user or group
     if user_id and group_id:
-        raise invalid_input("Pass user_id or group_id, not both")
+        raise InvalidArgument("pass user_id or group_id, not both")
     if user_id:
         data["user_id"] = user_id
     elif group_id:
         data["group_id"] = group_id
     else:
-        raise invalid_input("Either user_id or group_id is required")
+        raise InvalidArgument(
+            "user_id or group_id is required: pass the user or the group to add "
+            "(see list_users)"
+        )
 
     # Add roles
     data["role_ids"] = role_ids
@@ -260,7 +263,7 @@ async def update_membership(
         update_data["notification_message"] = notification_message
 
     if not update_data:
-        raise invalid_input("No fields provided to update")
+        raise nothing_to_update("role_ids", "notification_message")
 
     result = await client.update_membership(membership_id, update_data)
     # An answer with no membership: the change may be made all the same

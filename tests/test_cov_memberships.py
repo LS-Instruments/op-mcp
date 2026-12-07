@@ -320,7 +320,10 @@ async def test_create_rejects_missing_principal(tool_text):
     fake = FakeClient(response=CREATED)
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await tool_text("create_membership", fake, project_id=98, role_ids=[4])
-    assert "Either user_id or group_id is required" in str(caught.value)
+    assert str(caught.value) == (
+        "Invalid input: Failed to create membership: user_id or group_id is "
+        "required: pass the user or the group to add (see list_users)"
+    )
     assert fake.calls == []
 
 
@@ -536,7 +539,10 @@ async def test_update_without_fields_is_rejected(tool_text):
     fake = FakeClient(response=CREATED)
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await tool_text("update_membership", fake, membership_id=40)
-    assert "No fields provided" in str(caught.value)
+    assert str(caught.value) == (
+        "Invalid input: Failed to update membership: no field to update: pass at "
+        "least one of role_ids, notification_message"
+    )
     assert fake.calls == []
 
 
@@ -656,7 +662,9 @@ async def test_create_refuses_both_user_and_group(tool_text):
             return {}
 
     with pytest.raises(
-        ToolError, match=r"^Invalid input: Pass user_id or group_id, not both"
+        ToolError,
+        match=r"^Invalid input: Failed to create membership: pass user_id or "
+        r"group_id, not both$",
     ):
         await tool_text(
             "create_membership",

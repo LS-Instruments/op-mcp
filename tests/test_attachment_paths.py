@@ -14,6 +14,7 @@ from fastmcp.server.http import _current_http_request
 from starlette.requests import Request
 
 from openproject_mcp import local_files
+from openproject_mcp.arguments import InvalidArgument
 
 
 class _Client:
@@ -315,7 +316,62 @@ async def test_a_missing_directory_with_a_trailing_slash_is_not_a_file_name(
 
 def test_a_name_the_file_system_cant_store_is_invalid_input(tmp_path):
     """macOS refuses an undecodable byte in a name with EILSEQ: the caller's
-    path, not a fault of the server (#275)."""
+    path, not a fault of the server (#275), worded like the tool's other
+    argument errors (#440)."""
     error = OSError(errno.EILSEQ, "Illegal byte sequence")
-    failure = local_files._os_failure(error, tmp_path / "a\udc80b")
-    assert str(failure).startswith("Invalid input: ")
+    path = tmp_path / "a\udc80b"
+    failure = local_files._os_failure(error, path)
+    assert isinstance(failure, InvalidArgument)
+    assert str(failure) == (
+        f"{str(path)!r}: the file system can't store this name; pass the name "
+        "as valid Unicode"
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "why"),
+    [
+        (
+            OSError(errno.EISDIR, "Is a directory"),
+            "the path is a directory; pass the path of a file",
+        ),
+        (
+            IsADirectoryError("a folder"),
+            "the path is a directory; pass the path of a file",
+        ),
+        (
+            OSError(errno.ENOTDIR, "Not a directory"),
+            "a part of the path before the file name is a file, not a "
+            "directory; pass a path in an existing directory",
+        ),
+        (
+            OSError(errno.ENAMETOOLONG, "File name too long"),
+            "the path or a name in it is too long; pass a shorter path or file name",
+        ),
+    ],
+    ids=["EISDIR", "IsADirectoryError", "ENOTDIR", "ENAMETOOLONG"],
+)
+def test_a_path_the_caller_got_wrong_says_how_to_fix_it(tmp_path, error, why):
+    """Each argument error names the path, quoted, and how to fix the call
+    (#440), not the bare OS text."""
+    path = tmp_path / "x"
+    failure = local_files._os_failure(error, path)
+    assert isinstance(failure, InvalidArgument)
+    assert str(failure) == f"{str(path)!r}: {why}"
+
+
+async def test_a_file_where_a_directory_should_be_says_how_to_fix_it(
+    client, tool_text, tmp_path, monkeypatch
+):
+    monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "afile").write_bytes(b"x")
+    with pytest.raises(ToolError) as caught:
+        await tool_text(
+            "upload_attachment", client, work_package_id=1, file_path="afile/x"
+        )
+    assert str(caught.value) == (
+        "Invalid input: Failed to upload attachment: 'afile/x': a part of the "
+        "path before the file name is a file, not a directory; pass a path in "
+        "an existing directory"
+    )

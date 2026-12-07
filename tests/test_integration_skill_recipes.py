@@ -334,6 +334,17 @@ async def gone(path: str) -> bool:
     return False
 
 
+async def assert_start(case: str, expected: dict[str, tuple[int, State]]) -> None:
+    """Fail plainly when a case's setup didn't leave the state it assumes:
+    name -> (work package, its parent, dates and mode)."""
+    wrong = {}
+    for name, (wp_id, state) in expected.items():
+        found = await stored(wp_id)
+        if found != state:
+            wrong[name] = {"found": found, "assumed": state}
+    assert not wrong, f"{case}: the starting state isn't the one assumed: {wrong}"
+
+
 # --- the plan -----------------------------------------------------------------
 
 
@@ -1499,6 +1510,680 @@ async def test_change_work(agent, project):
     assert await stored(u2) == State(u, "2027-06-16", "2027-06-17", False)
     assert await stored(u) == State(None, "2027-06-01", "2027-06-17", False)
     assert await stored(u1) == State(u, "2027-06-01", "2027-06-04", True)
+
+
+@skill_section(
+    "Change work",
+    "Change work > Move a date in a chain",
+    "Load a plan",
+    "Mistakes to avoid",
+)
+async def test_move_a_date_through_parents(agent: Agent, project: Project) -> None:
+    """SKILL.md, "Change work", "Move a date in a chain", through parents
+    (#433). The work packages are created as in "Load a plan", each pin
+    after the relations ("Mistakes to avoid"). Each case checks the state
+    it starts from, walks before the change, then checks what the walk read
+    and the dates OpenProject sets (WorkPackages::SetScheduleService,
+    WorkPackages::ScheduleDependency and WorkPackages::Scopes::ForScheduling,
+    the same in 15.5.1, 16.6.10, 17.9.10 and 18.0.1):
+
+    - G, scheduled automatically, holds M, scheduled manually, which holds
+      L and its child K. K moves with its predecessor: past M the walk still
+      climbs to G, which spans K, and reaches G's successor; M's own
+      predecessor doesn't hold K back, and M keeps its dates;
+    - P2's child MC, scheduled manually, has a child GC outside MC's dates:
+      P2 spans GC, which only the list of MC's children shows;
+    - P3's children C1 and C2 are each placed by their own predecessors and
+      P3's: when P3's predecessor moves, C1 moves, C2, held by a later
+      predecessor of its own, stays, and P3 spans both."""
+    task, phase_type = project.types["task"], project.types["phase"]
+
+    async def create(subject: str, type_id: int = task, **fields: Any) -> int:
+        return new_id(
+            await agent(
+                "create_work_package",
+                project_id=project.id,
+                subject=subject,
+                type_id=type_id,
+                **fields,
+            )
+        )
+
+    async def follows(later: int, earlier: int) -> None:
+        await agent(
+            "create_work_package_relation", from_id=later, to_id=earlier, type="follows"
+        )
+
+    # G > M > L > K, K after Y, M after Z, H after G. Each phase switches to
+    # automatic with its first child, K with its first predecessor; M, then
+    # pinned, holds K back no longer: Z's 07-14 would start K on 07-15.
+    y = await create(
+        "Y Collect the survey", start_date="2027-07-05", due_date="2027-07-06"
+    )
+    z = await create(
+        "Z Sign the contract", start_date="2027-07-12", due_date="2027-07-14"
+    )
+    g = await create("G Field study", phase_type)
+    m = await create(
+        "M Regional study", phase_type, parent_id=g, description="After: Z."
+    )
+    l_ = await create("L Site visits", phase_type, parent_id=m)
+    k = await create(
+        "K Visit the sites",
+        parent_id=l_,
+        start_date="2027-07-07",
+        due_date="2027-07-20",  # 10 working days
+        description="After: Y.",
+    )
+    await follows(k, y)
+    await follows(m, z)
+    await agent(
+        "update_work_package",
+        work_package_id=m,
+        schedule_manually=True,
+        start_date="2027-07-19",
+        due_date="2027-07-20",
+    )
+    h = await create(
+        "H Write the report",
+        start_date="2027-07-21",
+        due_date="2027-07-22",
+        description="After: G.",
+    )
+    await follows(h, g)
+    await assert_start(
+        "G > M > L > K",
+        {
+            "Y": (y, State(None, "2027-07-05", "2027-07-06", True)),
+            "K": (k, State(l_, "2027-07-07", "2027-07-20", False)),
+            "L": (l_, State(m, "2027-07-07", "2027-07-20", False)),
+            "M": (m, State(g, "2027-07-19", "2027-07-20", True)),
+            "G": (g, State(None, "2027-07-07", "2027-07-20", False)),
+            "H": (h, State(None, "2027-07-21", "2027-07-22", False)),
+        },
+    )
+    since = len(agent.calls)
+    shown = detail(await agent("get_work_package", work_package_id=y))
+    assert (shown.start, shown.due, shown.manual) == ("2027-07-05", "2027-07-06", True)
+    walked = await walk(agent, y, shown)
+    # Past M, which keeps its dates, the walk climbs to G and reaches H.
+    assert walked.reached == {k: False, l_: False, m: True, g: False, h: False}, (
+        walked.reached
+    )
+    # K waits for Y only: the count stops before M, whose relations (Z)
+    # aren't read.
+    assert walked.held == {k: {y}, h: {g}}, walked.held
+    assert m not in walked.answers and z not in walked.reads, walked.answers
+    # Y a week later moves K to 07-14..07-27, its 10 days kept, and L with
+    # it. G spans its descendants: M's own dates, and below M, read from
+    # M's children because M is manual, L and K at their new dates.
+    assert [child.id for child in walked.children[g]] == [m]
+    assert [child.id for child in walked.children[m]] == [l_]
+    moved = {k: ("2027-07-14", "2027-07-27"), l_: ("2027-07-14", "2027-07-27")}
+    assert span(walked, g, moved) == ("2027-07-14", "2027-07-27")
+    assert agent.writes(since) == []
+    answer = await agent(
+        "update_work_package",
+        work_package_id=y,
+        start_date="2027-07-12",
+        due_date="2027-07-13",
+    )
+    assert {k, l_, g, h} <= rescheduled(answer), answer
+    assert m not in rescheduled(answer), answer
+    assert await stored(k) == State(l_, "2027-07-14", "2027-07-27", False)
+    assert await stored(l_) == State(m, "2027-07-14", "2027-07-27", False)
+    assert await stored(m) == State(g, "2027-07-19", "2027-07-20", True)
+    assert await stored(g) == State(None, "2027-07-14", "2027-07-27", False)
+    assert await stored(h) == State(None, "2027-07-28", "2027-07-29", False)
+
+    # P2 holds MC, scheduled manually, and C3; MC holds GC, after MC's
+    # dates. MC switched to automatic with GC and is pinned to other dates.
+    v3 = await create(
+        "V3 Order the samples", start_date="2027-08-02", due_date="2027-08-03"
+    )
+    p2 = await create("P2 Lab work", phase_type)
+    mc = await create("MC Outsourced tests", phase_type, parent_id=p2)
+    gc = await create(
+        "GC Run the external tests",
+        parent_id=mc,
+        start_date="2027-08-23",
+        due_date="2027-08-27",
+    )
+    await agent(
+        "update_work_package",
+        work_package_id=mc,
+        schedule_manually=True,
+        start_date="2027-08-16",
+        due_date="2027-08-20",
+    )
+    c3 = await create(
+        "C3 Test the samples",
+        parent_id=p2,
+        start_date="2027-08-04",
+        due_date="2027-08-06",
+        description="After: V3.",
+    )
+    await follows(c3, v3)
+    await assert_start(
+        "P2 > MC > GC",
+        {
+            "V3": (v3, State(None, "2027-08-02", "2027-08-03", True)),
+            "C3": (c3, State(p2, "2027-08-04", "2027-08-06", False)),
+            "MC": (mc, State(p2, "2027-08-16", "2027-08-20", True)),
+            "GC": (gc, State(mc, "2027-08-23", "2027-08-27", True)),
+            "P2": (p2, State(None, "2027-08-04", "2027-08-27", False)),
+        },
+    )
+    since = len(agent.calls)
+    shown = detail(await agent("get_work_package", work_package_id=v3))
+    assert (shown.start, shown.due, shown.manual) == ("2027-08-02", "2027-08-03", True)
+    walked = await walk(agent, v3, shown)
+    assert walked.reached == {c3: False, p2: False}, walked.reached
+    assert walked.held == {c3: {v3}}, walked.held
+    assert {child.id for child in walked.children[p2]} == {mc, c3}
+    assert [child.id for child in walked.children[mc]] == [gc]
+    # V3 a week later moves C3 to 08-11..08-13. P2 then runs to GC's 08-27:
+    # its children alone would end it on MC's 08-20.
+    assert span(walked, p2, {c3: ("2027-08-11", "2027-08-13")}) == (
+        "2027-08-11",
+        "2027-08-27",
+    )
+    assert agent.writes(since) == []
+    answer = await agent(
+        "update_work_package",
+        work_package_id=v3,
+        start_date="2027-08-09",
+        due_date="2027-08-10",
+    )
+    assert {c3, p2} <= rescheduled(answer), answer
+    assert not {mc, gc} & rescheduled(answer), answer
+    assert await stored(c3) == State(p2, "2027-08-11", "2027-08-13", False)
+    assert await stored(p2) == State(None, "2027-08-11", "2027-08-27", False)
+    assert await stored(mc) == State(p2, "2027-08-16", "2027-08-20", True)
+    assert await stored(gc) == State(mc, "2027-08-23", "2027-08-27", True)
+
+    # P3 follows W; its child C1 has no predecessor of its own, C2 follows
+    # Z2. Both scheduled automatically: C2 with its first predecessor, C1
+    # unpinned, which holds through P3's predecessor.
+    w = await create(
+        "W Approve the design", start_date="2027-09-06", due_date="2027-09-07"
+    )
+    z2 = await create(
+        "Z2 Deliver the parts", start_date="2027-09-13", due_date="2027-09-17"
+    )
+    p3 = await create("P3 Build", phase_type, description="After: W.")
+    c1 = await create(
+        "C1 Build the frame",
+        parent_id=p3,
+        start_date="2027-09-08",
+        due_date="2027-09-09",
+    )
+    c2 = await create(
+        "C2 Fit the parts",
+        parent_id=p3,
+        start_date="2027-09-20",
+        due_date="2027-09-22",
+        description="After: Z2.",
+    )
+    await follows(p3, w)
+    await follows(c2, z2)
+    answer = await agent(
+        "update_work_package", work_package_id=c1, schedule_manually=False
+    )
+    assert "was not applied" not in answer, answer
+    await assert_start(
+        "P3 with C1 and C2",
+        {
+            "W": (w, State(None, "2027-09-06", "2027-09-07", True)),
+            "Z2": (z2, State(None, "2027-09-13", "2027-09-17", True)),
+            "C1": (c1, State(p3, "2027-09-08", "2027-09-09", False)),
+            "C2": (c2, State(p3, "2027-09-20", "2027-09-22", False)),
+            "P3": (p3, State(None, "2027-09-08", "2027-09-22", False)),
+        },
+    )
+    since = len(agent.calls)
+    shown = detail(await agent("get_work_package", work_package_id=w))
+    assert (shown.start, shown.due, shown.manual) == ("2027-09-06", "2027-09-07", True)
+    walked = await walk(agent, w, shown)
+    # P3's children are reached and read like successors: each waits for its
+    # own predecessors and P3's.
+    assert walked.reached == {p3: False, c1: False, c2: False}, walked.reached
+    assert walked.held == {p3: {w}, c1: {w}, c2: {z2, w}}, walked.held
+    assert walked.reads[z2].due == "2027-09-17", walked.reads[z2]
+    # W a week later (to 09-14) moves C1 to 09-15..09-16; Z2 still holds C2
+    # on 09-20..09-22. P3 spans both.
+    assert span(walked, p3, {c1: ("2027-09-15", "2027-09-16")}) == (
+        "2027-09-15",
+        "2027-09-22",
+    )
+    assert agent.writes(since) == []
+    answer = await agent(
+        "update_work_package",
+        work_package_id=w,
+        start_date="2027-09-13",
+        due_date="2027-09-14",
+    )
+    assert {c1, p3} <= rescheduled(answer), answer
+    assert c2 not in rescheduled(answer), answer
+    assert await stored(c1) == State(p3, "2027-09-15", "2027-09-16", False)
+    assert await stored(c2) == State(p3, "2027-09-20", "2027-09-22", False)
+    assert await stored(p3) == State(None, "2027-09-15", "2027-09-22", False)
+
+
+@skill_section(
+    "Delete",
+    "Delete > A work package",
+    "Change work",
+    "Change work > Move a date in a chain",
+    "Load a plan",
+)
+async def test_delete_the_predecessor_of_a_phase(
+    agent: Agent, project: Project
+) -> None:
+    """SKILL.md, "Delete", "A work package" (#433): deleting X4, which phase
+    P4 follows. Before the delete, the walk the skill asks for: X4's
+    children, relations and logged time; P4, the survivor, read for its
+    mode and its description; P4's children, which lose the predecessor,
+    with the predecessors each keeps and their dates; X4's parent; and from
+    D1, which moves, the walk on as in "Change work" ("Move a date in a
+    chain"). Then the delete and the description edit. The work packages
+    are created as in "Load a plan".
+
+    P4 keeps its mode and spans its children (WorkPackages::DeleteService
+    reschedules X4's successors; SetScheduleService#reschedule, 15-18): D1
+    moves earlier, to the date its own predecessor allows, and D2, left
+    with no predecessor, goes back to manual with its dates."""
+    task, phase_type = project.types["task"], project.types["phase"]
+
+    async def create(subject: str, type_id: int = task, **fields: Any) -> int:
+        return new_id(
+            await agent(
+                "create_work_package",
+                project_id=project.id,
+                subject=subject,
+                type_id=type_id,
+                **fields,
+            )
+        )
+
+    async def follows(later: int, earlier: int) -> None:
+        await agent(
+            "create_work_package_relation", from_id=later, to_id=earlier, type="follows"
+        )
+
+    y4 = await create(
+        "Y4 Draft the agenda", start_date="2027-10-04", due_date="2027-10-05"
+    )
+    x4 = await create(
+        "X4 Book the hall", start_date="2027-10-04", due_date="2027-10-08"
+    )
+    p4 = await create("P4 Workshop", phase_type, description="After: X4.")
+    d1 = await create(
+        "D1 Send the agenda",
+        parent_id=p4,
+        start_date="2027-10-11",
+        due_date="2027-10-12",
+        description="After: Y4.",
+    )
+    d2 = await create(
+        "D2 Run the workshop",
+        parent_id=p4,
+        start_date="2027-10-11",
+        due_date="2027-10-13",
+    )
+    await follows(p4, x4)
+    await follows(d1, y4)
+    # D2 follows nothing of its own: unpinned, it holds through P4's X4.
+    answer = await agent(
+        "update_work_package", work_package_id=d2, schedule_manually=False
+    )
+    assert "was not applied" not in answer, answer
+    await assert_start(
+        "P4 after X4",
+        {
+            "Y4": (y4, State(None, "2027-10-04", "2027-10-05", True)),
+            "X4": (x4, State(None, "2027-10-04", "2027-10-08", True)),
+            "D1": (d1, State(p4, "2027-10-11", "2027-10-12", False)),
+            "D2": (d2, State(p4, "2027-10-11", "2027-10-13", False)),
+            "P4": (p4, State(None, "2027-10-11", "2027-10-13", False)),
+        },
+    )
+
+    since = len(agent.calls)
+    # What goes: X4 and its relations; no child, no time logged.
+    assert (
+        listed(
+            await agent("list_work_package_children", work_package_id=x4, page_size=100)
+        )
+        == []
+    )
+    going = relations(await agent("list_work_package_relations", work_package_id=x4))
+    assert [(r.type, r.from_id, r.to_id) for r in going] == [("follows", p4, x4)]
+    assert (
+        await agent("list_time_entries", work_package_id=x4) == "No time entries found."
+    )
+    # The survivor, read for its description (it names X4) and its mode: P4
+    # has children, so it keeps its mode and the children lose X4.
+    survivor = detail(await agent("get_work_package", work_package_id=p4))
+    assert (survivor.parent, survivor.manual) == (None, False), survivor
+    assert "X4" in survivor.description, survivor.description
+    children = listed(
+        await agent("list_work_package_children", work_package_id=p4, page_size=100)
+    )
+    assert {child.id for child in children} == {d1, d2}
+    reads: dict[int, Detail] = {}
+    kept: dict[int, set[int]] = {}
+    for child in children:
+        reads[child.id] = detail(
+            await agent("get_work_package", work_package_id=child.id)
+        )
+        assert reads[child.id].manual is False, reads[child.id]
+        own = relations(
+            await agent("list_work_package_relations", work_package_id=child.id)
+        )
+        kept[child.id] = predecessors(own, child.id)
+    # P4 is top-level and keeps no predecessor: each child keeps its own.
+    assert kept == {d1: {y4}, d2: set()}, kept
+    shown = detail(await agent("get_work_package", work_package_id=y4))
+    assert shown.due == "2027-10-05", shown
+    # So D1 moves to 10-06..10-07, its 2 days kept, and D2 goes back to
+    # manual on 10-11..10-13. X4, read for its parent, is top-level.
+    assert detail(await agent("get_work_package", work_package_id=x4)).parent is None
+    # From D1, which moves, walk on: P4 is reached, its children give its
+    # new span, and it has no successor.
+    walked = await walk(agent, d1, reads[d1])
+    assert walked.reached == {p4: False}, walked.reached
+    assert span(walked, p4, {d1: ("2027-10-06", "2027-10-07")}) == (
+        "2027-10-06",
+        "2027-10-13",
+    )
+    assert agent.writes(since) == []
+
+    answer = await agent("delete_work_package", work_package_id=x4)
+    await agent("update_work_package", work_package_id=p4, clear=["description"])
+    assert f"#{p4} P4 Workshop lost a predecessor" in answer, answer
+    assert await gone(f"/work_packages/{x4}")
+    assert await stored_relations({y4, p4, d1, d2}) == {("follows", d1, y4)}
+    assert await stored(p4) == State(None, "2027-10-06", "2027-10-13", False)
+    assert await stored(d1) == State(p4, "2027-10-06", "2027-10-07", False)
+    assert await stored(d2) == State(p4, "2027-10-11", "2027-10-13", True)
+    assert not ((await stored_raw(p4)).get("description") or {}).get("raw")
+
+
+@skill_section(
+    "Change work",
+    "Change work > Re-parent",
+    "Change work > Move a date in a chain",
+    "Load a plan",
+    "Mistakes to avoid",
+)
+async def test_reparent_through_parents(agent: Agent, project: Project) -> None:
+    """SKILL.md, "Change work", "Re-parent" (#433), with the work packages
+    created as in "Load a plan" and pinned after their relations ("Mistakes
+    to avoid"). Each case checks the state it starts from, reads what the
+    skill asks before the change, then checks the dates OpenProject sets
+    (WorkPackages::UpdateService#reschedule_related, SetScheduleService,
+    ScheduleDependency, SetAttributesService#new_start_date and
+    UpdateAncestorsService#switch_to_automatic_mode, the same in 15.5.1,
+    16.6.10, 17.9.10 and 18.0.1):
+
+    - CC leaves OP, which keeps no child: OP, scheduled automatically,
+      becomes a leaf placed by its predecessor, here earlier, with its
+      duration; NP5, a new parent scheduled manually without predecessors,
+      switches to automatic and spans CC;
+    - CH joins NP, under GP: it moves after NP's predecessor, and the walk
+      on as in "Move a date in a chain" reaches CH's successor, NP's
+      successor, GP and GP's successor, which all move;
+    - MP, scheduled manually, follows MPX: its own predecessors count
+      whatever its mode, so DL, without dates, gets a start date after MPX;
+      CH2, scheduled automatically with a predecessor of its own, is placed
+      by that one alone, as a parent scheduled manually counts for no
+      successor below it."""
+    task, phase_type = project.types["task"], project.types["phase"]
+
+    async def create(subject: str, type_id: int = task, **fields: Any) -> int:
+        return new_id(
+            await agent(
+                "create_work_package",
+                project_id=project.id,
+                subject=subject,
+                type_id=type_id,
+                **fields,
+            )
+        )
+
+    async def follows(later: int, earlier: int) -> None:
+        await agent(
+            "create_work_package_relation", from_id=later, to_id=earlier, type="follows"
+        )
+
+    async def due(wp_id: int) -> str | None:
+        return detail(await agent("get_work_package", work_package_id=wp_id)).due
+
+    # OP spans its only child CC, scheduled manually, after a gap: PR, OP's
+    # predecessor, allows 11-03.
+    pr = await create(
+        "PR Survey the site", start_date="2027-11-01", due_date="2027-11-02"
+    )
+    op = await create("OP Groundwork", phase_type, description="After: PR.")
+    cc = await create(
+        "CC Pour the slab", parent_id=op, start_date="2027-11-08", due_date="2027-11-10"
+    )
+    await follows(op, pr)
+    np5 = await create("NP5 Structure", phase_type)
+    await assert_start(
+        "CC leaves OP",
+        {
+            "PR": (pr, State(None, "2027-11-01", "2027-11-02", True)),
+            "CC": (cc, State(op, "2027-11-08", "2027-11-10", True)),
+            "OP": (op, State(None, "2027-11-08", "2027-11-10", False)),
+            "NP5": (np5, State(None, None, None, True)),
+        },
+    )
+    since = len(agent.calls)
+    shown = detail(await agent("get_work_package", work_package_id=cc))
+    assert (shown.parent, shown.manual) == (op, True), shown
+    # The new parent: top-level, no relations, no child, scheduled manually.
+    new = detail(await agent("get_work_package", work_package_id=np5))
+    assert (new.parent, new.manual, new.start) == (None, True, None), new
+    assert (
+        relations(await agent("list_work_package_relations", work_package_id=np5)) == []
+    )
+    # The old parent keeps no child: a leaf, placed by its predecessors (its
+    # own: it is top-level).
+    old = detail(await agent("get_work_package", work_package_id=op))
+    assert (old.parent, old.manual, old.start, old.due) == (
+        None,
+        False,
+        "2027-11-08",
+        "2027-11-10",
+    ), old
+    assert [
+        child.id
+        for child in listed(
+            await agent("list_work_package_children", work_package_id=op, page_size=100)
+        )
+    ] == [cc]
+    own = relations(await agent("list_work_package_relations", work_package_id=op))
+    assert predecessors(own, op) == {pr}
+    # Nothing follows OP, and NP5 has no relation: the walk goes no further.
+    assert not [r for r in own if r.type == "follows" and r.to_id == op], own
+    assert await due(pr) == "2027-11-02"
+    # So OP moves earlier, to 11-03..11-05, its 3 working days kept.
+    assert agent.writes(since) == []
+    answer = await agent("update_work_package", work_package_id=cc, parent_id=np5)
+    assert {op, np5} <= rescheduled(answer), answer
+    assert await stored(cc) == State(np5, "2027-11-08", "2027-11-10", True)
+    assert await stored(op) == State(None, "2027-11-03", "2027-11-05", False)
+    assert await stored(np5) == State(None, "2027-11-08", "2027-11-10", False)
+
+    # CH, after CP, joins NP, under GP; NP follows NPX, which finishes after
+    # CP. CS follows CH, NS follows NP, GS follows GP.
+    cp = await create(
+        "CP Choose the supplier", start_date="2027-11-15", due_date="2027-11-16"
+    )
+    npx = await create(
+        "NPX Approve the budget", start_date="2027-11-15", due_date="2027-11-19"
+    )
+    ch = await create(
+        "CH Order the furniture",
+        start_date="2027-11-17",
+        due_date="2027-11-19",
+        description="After: CP.",
+    )
+    await follows(ch, cp)
+    cs = await create(
+        "CS Install the furniture",
+        start_date="2027-11-22",
+        due_date="2027-11-23",
+        description="After: CH.",
+    )
+    await follows(cs, ch)
+    gp = await create("GP Fit-out", phase_type)
+    np_ = await create("NP Office", phase_type, parent_id=gp, description="After: NPX.")
+    npc = await create(
+        "NPC Paint the walls",
+        parent_id=np_,
+        start_date="2027-11-22",
+        due_date="2027-11-23",
+    )
+    await follows(np_, npx)
+    ns = await create(
+        "NS Move in",
+        start_date="2027-11-24",
+        due_date="2027-11-24",
+        description="After: NP.",
+    )
+    await follows(ns, np_)
+    gs = await create(
+        "GS Hand over the keys",
+        start_date="2027-11-24",
+        due_date="2027-11-25",
+        description="After: GP.",
+    )
+    await follows(gs, gp)
+    await assert_start(
+        "CH joins NP",
+        {
+            "CH": (ch, State(None, "2027-11-17", "2027-11-19", False)),
+            "CS": (cs, State(None, "2027-11-22", "2027-11-23", False)),
+            "NPC": (npc, State(np_, "2027-11-22", "2027-11-23", True)),
+            "NP": (np_, State(gp, "2027-11-22", "2027-11-23", False)),
+            "GP": (gp, State(None, "2027-11-22", "2027-11-23", False)),
+            "NS": (ns, State(None, "2027-11-24", "2027-11-24", False)),
+            "GS": (gs, State(None, "2027-11-24", "2027-11-25", False)),
+        },
+    )
+    since = len(agent.calls)
+    shown = detail(await agent("get_work_package", work_package_id=ch))
+    assert (shown.parent, shown.manual) == (None, False), shown
+    new = detail(await agent("get_work_package", work_package_id=np_))
+    assert (new.parent, new.manual) == (gp, False), new
+    # From the new parent, walk as in "Move a date in a chain": its
+    # relations and those of each parent above it scheduled automatically
+    # (its predecessors and successors), and the successors of each.
+    from_parent = await walk(agent, np_, new)
+    assert from_parent.reached == {gp: False, ns: False, gs: False}, from_parent.reached
+    assert predecessors(from_parent.answers[np_], np_) == {npx}
+    assert predecessors(from_parent.answers[gp], gp) == set()
+    assert from_parent.held == {ns: {np_}, gs: {gp}}, from_parent.held
+    # The child's own predecessors, and the dates of all of them: NPX
+    # finishes last, so CH moves to 11-22..11-24, its 3 days kept.
+    assert predecessors(
+        relations(await agent("list_work_package_relations", work_package_id=ch)), ch
+    ) == {cp}
+    assert (await due(cp), await due(npx)) == ("2027-11-16", "2027-11-19")
+    # NP's new span, with CH: its children and CH at its new dates; GP spans NP.
+    kids = listed(
+        await agent("list_work_package_children", work_package_id=np_, page_size=100)
+    )
+    assert [kid.id for kid in kids] == [npc]
+    days = [d for kid in kids for d in (kid.start, kid.due) if d]
+    days += ["2027-11-22", "2027-11-24"]
+    assert (min(days), max(days)) == ("2027-11-22", "2027-11-24")
+    # From the child, walk on: its successor.
+    from_child = await walk(agent, ch, shown)
+    assert from_child.reached == {cs: False}, from_child.reached
+    assert from_child.held == {cs: {ch}}, from_child.held
+    assert agent.writes(since) == []
+    answer = await agent("update_work_package", work_package_id=ch, parent_id=np_)
+    assert {cs, np_, ns, gp, gs} <= rescheduled(answer), answer
+    assert await stored(ch) == State(np_, "2027-11-22", "2027-11-24", False)
+    assert await stored(cs) == State(None, "2027-11-25", "2027-11-26", False)
+    assert await stored(np_) == State(gp, "2027-11-22", "2027-11-24", False)
+    assert await stored(ns) == State(None, "2027-11-25", "2027-11-25", False)
+    assert await stored(gp) == State(None, "2027-11-22", "2027-11-24", False)
+    assert await stored(gs) == State(None, "2027-11-25", "2027-11-26", False)
+    assert await stored(npc) == State(np_, "2027-11-22", "2027-11-23", True)
+
+    # MP follows MPX and is pinned after the relation. DL has no dates; CH2
+    # follows CP2, which finishes before MPX.
+    mpx = await create(
+        "MPX Get the permit", start_date="2027-12-06", due_date="2027-12-08"
+    )
+    mp = await create(
+        "MP Build the shed",
+        start_date="2027-12-09",
+        due_date="2027-12-10",
+        description="After: MPX.",
+    )
+    await follows(mp, mpx)
+    await agent(
+        "update_work_package",
+        work_package_id=mp,
+        schedule_manually=True,
+        start_date="2027-12-09",
+        due_date="2027-12-10",
+    )
+    dl = await create("DL Buy the paint")
+    cp2 = await create(
+        "CP2 Measure the shed", start_date="2027-12-01", due_date="2027-12-02"
+    )
+    ch2 = await create(
+        "CH2 Order the boards",
+        start_date="2027-12-03",
+        due_date="2027-12-06",
+        description="After: CP2.",
+    )
+    await follows(ch2, cp2)
+    await assert_start(
+        "DL and CH2 join MP",
+        {
+            "MP": (mp, State(None, "2027-12-09", "2027-12-10", True)),
+            "DL": (dl, State(None, None, None, True)),
+            "CH2": (ch2, State(None, "2027-12-03", "2027-12-06", False)),
+        },
+    )
+    since = len(agent.calls)
+    new = detail(await agent("get_work_package", work_package_id=mp))
+    assert (new.parent, new.manual) == (None, True), new
+    # MP's relations count whatever its mode: it follows MPX.
+    own = relations(await agent("list_work_package_relations", work_package_id=mp))
+    assert predecessors(own, mp) == {mpx}
+    assert await due(mpx) == "2027-12-08"
+    shown = detail(await agent("get_work_package", work_package_id=dl))
+    assert (shown.start, shown.due, shown.manual) == (None, None, True), shown
+    # So DL gets a start date, 12-09, and no due date: it never had a
+    # duration. MP, scheduled manually, keeps its dates.
+    assert agent.writes(since) == []
+    await agent("update_work_package", work_package_id=dl, parent_id=mp)
+    assert await stored(dl) == State(mp, "2027-12-09", None, True)
+    assert await stored(mp) == State(None, "2027-12-09", "2027-12-10", True)
+
+    since = len(agent.calls)
+    shown = detail(await agent("get_work_package", work_package_id=ch2))
+    assert (shown.manual, shown.start, shown.due) == (False, "2027-12-03", "2027-12-06")
+    # CH2 has a predecessor of its own, CP2, and MP is scheduled manually:
+    # CH2 is placed by CP2 alone and stays on 12-03..12-06 (MPX would start
+    # it on 12-09).
+    assert predecessors(
+        relations(await agent("list_work_package_relations", work_package_id=ch2)), ch2
+    ) == {cp2}
+    assert await due(cp2) == "2027-12-02"
+    assert agent.writes(since) == []
+    await agent("update_work_package", work_package_id=ch2, parent_id=mp)
+    assert await stored(ch2) == State(mp, "2027-12-03", "2027-12-06", False)
+    assert await stored(mp) == State(None, "2027-12-09", "2027-12-10", True)
 
 
 @skill_section(

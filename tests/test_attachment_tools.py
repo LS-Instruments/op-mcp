@@ -73,7 +73,7 @@ def test_upload_input_rejects_invalid(kwargs):
         validate_args(attachments.upload_attachment, **kwargs)
 
 
-def test_format_attachment():
+def test_an_attachment_text_gives_every_field():
     """An attachment as get_attachment shows it: every field, the author by
     name and ID."""
     sample = {

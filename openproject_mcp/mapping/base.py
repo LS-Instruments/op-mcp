@@ -109,9 +109,10 @@ def date_of(value: str | None) -> date | None:
     return date.fromisoformat(value) if value else None
 
 
-# An ISO 8601 duration as OpenProject writes one ("PT1H30M", "P1DT2H").
+# An ISO 8601 duration as OpenProject writes one ("PT1H30M", "P1DT2H"). A
+# "T" needs a part after it: ISO 8601 leaves the "T" out when there is none.
 _ISO8601_DURATION = re.compile(
-    r"^P(?:([\d.]+)D)?(?:T(?:([\d.]+)H)?(?:([\d.]+)M)?(?:([\d.]+)S)?)?$"
+    r"^P(?:([\d.]+)D)?(?:T(?=[\d.])(?:([\d.]+)H)?(?:([\d.]+)M)?(?:([\d.]+)S)?)?$"
 )
 
 
@@ -122,9 +123,10 @@ def hours_of(value: Any) -> float | None:
 
     A number, or a string holding one, passes through. The read is strict
     (#277, Q6 (a); decided on the issue): a value that is neither none, a
-    number nor an ISO 8601 duration with at least one part, or one that
-    isn't finite, raises ``ValueError``, so the answer is "Internal error"
-    rather than hours op-mcp made up. OpenProject 15-18 never send one.
+    number nor an ISO 8601 duration with at least one part ("PT", "P1DT",
+    a bool), or one that isn't finite or doesn't fit a float, raises
+    ``ValueError``, so the answer is "Internal error" rather than hours
+    op-mcp made up. OpenProject 15-18 never send one.
     ``utils.durations.hours_to_float`` keeps 1.x's lenient read (0.0) for
     the text and the deletion report.
     """
@@ -140,17 +142,19 @@ def hours_of(value: Any) -> float | None:
 def _hours(value: Any) -> float | None:
     """``value`` in hours if it reads as a duration, else None; not
     checked for being finite."""
-    if isinstance(value, int | float):
-        return float(value)
-    text = str(value).strip()
-    match = _ISO8601_DURATION.match(text)
+    if isinstance(value, bool):  # a JSON true or false is not a number
+        return None
     try:
+        if isinstance(value, int | float):
+            return float(value)  # an int too large for a float: OverflowError
+        text = str(value).strip()
+        match = _ISO8601_DURATION.match(text)
         if not match:
             return float(text)
-        if not any(match.groups()):  # "P" or "PT": no part at all
+        if not any(match.groups()):  # "P": no part at all
             return None
         days, hours, minutes, seconds = (float(g) if g else 0.0 for g in match.groups())
-    except ValueError:  # "garbage", or a part such as "1.2.3"
+    except ValueError, OverflowError:  # "garbage", "P1DT", a part "1.2.3"
         return None
     return days * 24 + hours + minutes / 60 + seconds / 3600
 

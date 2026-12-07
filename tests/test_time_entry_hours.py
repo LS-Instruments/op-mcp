@@ -55,6 +55,9 @@ def _entry(entry_id, hours):
         ("inf", 0.0),
         ("PT1.2.3H", 0.0),
         (float("inf"), 0.0),
+        (10**400, 0.0),
+        ("P1DT", 0.0),
+        (True, 0.0),
     ],
 )
 def test_hours_to_float(value, expected):

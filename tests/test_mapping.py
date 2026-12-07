@@ -156,6 +156,11 @@ def test_hours_of(value, expected):
         float("inf"),
         float("nan"),
         f"PT{'9' * 400}H",
+        10**400,
+        "P1DT",
+        "PT1HT",
+        True,
+        False,
     ],
 )
 def test_hours_of_refuses_an_unreadable_duration(value):

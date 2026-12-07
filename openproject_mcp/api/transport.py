@@ -128,15 +128,18 @@ def _quoted(text: str) -> str:
 
 def _error_text(text: str, headers: Mapping[str, str] | None) -> str:
     """What an error answer that isn't JSON says, as the error quotes it (#422,
-    decided on the issue): a web page only as its content type, never quoted;
-    any other text as _quoted gives it; nothing, or only whitespace, as "an
-    empty answer"."""
+    decided on the issue): a web page only as its content type, as _quoted
+    gives it, never its body; any other text as _quoted gives it; nothing, or
+    only whitespace, as "an empty answer"."""
     if not text.strip():
         return "an empty answer"
     content_type = (headers or {}).get("Content-Type", "")
     media_type = content_type.split(";")[0].strip().lower()
     if media_type in _HTML_TYPES or _HTML_START.match(text[:_HTML_START_LOOKED_AT]):
-        return f"a web page ({media_type or 'no content type'}), not OpenProject's JSON error"
+        # A page recognised by its start may come with any header value as
+        # its content type: it is cut like other server text.
+        named = _quoted(media_type) if media_type else "no content type"
+        return f"a web page ({named}), not OpenProject's JSON error"
     return _quoted(text)
 
 
@@ -491,8 +494,9 @@ class Transport:
         error (a proxy's ``{"error": ...}``, an array, a storage's JSON) is
         quoted as text, at most _MAX_SERVER_TEXT characters (see _quoted). Of
         a body that isn't JSON, such as a proxy's error page, a web page
-        gives only its content type, other text at most _MAX_SERVER_TEXT
-        characters, and no body "an empty answer" (see _error_text).
+        gives only its content type, itself at most _MAX_SERVER_TEXT
+        characters, other text at most _MAX_SERVER_TEXT characters, and no
+        body "an empty answer" (see _error_text).
 
         A hint for the status follows. For 401 and 403 it depends on what
         OpenProject said: see _auth_hint.

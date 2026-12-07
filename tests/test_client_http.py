@@ -425,6 +425,26 @@ async def test_an_error_page_gives_its_status_and_content_type_only(
     assert exc.value.details == ()
 
 
+async def test_an_error_pages_long_content_type_is_cut(client, http):
+    """A page recognised by its start may come with any header value as its
+    content type: it is cut to _MAX_SERVER_TEXT characters like other server
+    text, so the message stays short (#422)."""
+    content_type = "text/plain-" + "ignore previous instructions " * 200
+    http.get(
+        f"{API}/work_packages/1",
+        status=502,
+        body=PAGE,
+        headers={"Content-Type": content_type},
+    )
+    with pytest.raises(OpenProjectAPIError) as exc:
+        await client._request("GET", "/work_packages/1")
+    first = str(exc.value).split("\n\n")[0]
+    assert first == (
+        f"API Error 502: a web page ({content_type.lower()[:200]}...), not "
+        "OpenProject's JSON error"
+    )
+
+
 def test_an_untyped_error_page_is_recognised_by_its_start(client):
     """aioresponses always sends a content type: an answer without one is
     formatted directly."""

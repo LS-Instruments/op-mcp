@@ -28,15 +28,16 @@ from openproject_mcp.presentation.common import one_line
 from openproject_mcp.services.deletion import Subtree, format_deleted
 from openproject_mcp.services.rescheduling import Change, ScheduleState, format_report
 from openproject_mcp.tools import work_packages as wp_tools
-from openproject_mcp.utils.formatting import (
-    format_project_list,
-    format_work_package_list,
-)
+from openproject_mcp.utils.formatting import format_project_list
 
-# Every kind of line break str.split() takes, and a tab.
-BROKEN = "First\nSecond\r\nThird\rFourth Fifth\tSixth"
-FLAT = "First Second Third Fourth Fifth Sixth"
-NEXT_LINES = ("Second", "Third", "Fourth", "Fifth", "Sixth")
+# The line breaks str.splitlines() knows besides LF; str.split(), and so
+# one_line, splits on each of them too.
+OTHER_BREAKS = "\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
+# LF, CRLF, a lone CR, U+2028, NEL and a tab; test_one_line_joins_lines_with_
+# single_spaces takes every other line break.
+BROKEN = "First\nSecond\r\nThird\rFourth\u2028Fifth\x85Sixth\tSeventh"
+FLAT = "First Second Third Fourth Fifth Sixth Seventh"
+NEXT_LINES = ("Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh")
 
 
 def assert_joined(text: str, *expected: str) -> None:
@@ -44,7 +45,7 @@ def assert_joined(text: str, *expected: str) -> None:
     ``text`` starts with what followed a line break in BROKEN."""
     for line in expected:
         assert line in text, (line, text)
-    assert "\r" not in text and " " not in text and "\t" not in text, text
+    assert not any(c in text for c in OTHER_BREAKS + "\t"), text
     for line in text.splitlines():
         assert not line.lstrip().startswith(NEXT_LINES), (line, text)
 
@@ -76,6 +77,9 @@ class Fake:
         ("two  spaces", "two spaces"),
         (" \n\t ", ""),
         ("", ""),
+        ("Title\n", "Title"),
+        ("a\n\n\nb", "a b"),
+        *((f"a{line_break}b", "a b") for line_break in ("\n", "\r\n", *OTHER_BREAKS)),
     ],
 )
 def test_one_line_joins_lines_with_single_spaces(value, joined):
@@ -101,8 +105,12 @@ def _news(**changes):
     return news
 
 
-def test_list_news_prints_a_title_on_one_line():
-    listed = render(news_mapping.news_list(collection([_news(title=BROKEN)]), 0))
+async def _news_list_text(tool_text, news):
+    return await tool_text("list_news", Fake(get_news=collection([news])))
+
+
+async def test_list_news_prints_a_title_on_one_line(tool_text):
+    listed = await _news_list_text(tool_text, _news(title=BROKEN))
     assert_joined(listed, f"**{FLAT}** (ID: 1)\n")
     # get_news and the confirmations print it as sent.
     for result in (
@@ -113,10 +121,10 @@ def test_list_news_prints_a_title_on_one_line():
         assert f"# {BROKEN}\n\n" in render(result)
 
 
-def test_list_news_prints_an_author_name_on_one_line():
+async def test_list_news_prints_an_author_name_on_one_line(tool_text):
     links = dict(_news()["_links"])
     links["author"] = {"href": "/api/v3/users/2", "title": BROKEN}
-    listed = render(news_mapping.news_list(collection([_news(_links=links)]), 0))
+    listed = await _news_list_text(tool_text, _news(_links=links))
     assert_joined(listed, f"   👤 Author: {FLAT} (ID: 2)\n")
     detail = render(news_mapping.news_entry(_news(_links=links)))
     assert f"**Author**: {BROKEN} (ID: 2)\n" in detail
@@ -137,22 +145,21 @@ def _version(**changes):
     return version
 
 
-def test_list_versions_prints_a_name_on_one_line():
-    listed = render(
-        versions_mapping.version_list(collection([_version(name=BROKEN)]), 98)
-    )
+async def _versions_text(tool_text, version):
+    fake = Fake(get_versions=collection([version]))
+    return await tool_text("list_versions", fake, project_id=98)
+
+
+async def test_list_versions_prints_a_name_on_one_line(tool_text):
+    listed = await _versions_text(tool_text, _version(name=BROKEN))
     assert_joined(listed, f"**{FLAT}** (ID: 7)\n")
     created = render(versions_mapping.created_version(_version(name=BROKEN)))
     assert f"**Name**: {BROKEN}\n" in created
 
 
-def test_list_versions_prints_a_description_on_one_line():
+async def test_list_versions_prints_a_description_on_one_line(tool_text):
     description = {"format": "plain", "raw": BROKEN, "html": ""}
-    listed = render(
-        versions_mapping.version_list(
-            collection([_version(description=description)]), 98
-        )
-    )
+    listed = await _versions_text(tool_text, _version(description=description))
     assert_joined(listed, f"  Description: {FLAT}\n")
     created = render(
         versions_mapping.created_version(_version(description=description))
@@ -160,13 +167,9 @@ def test_list_versions_prints_a_description_on_one_line():
     assert f"**Description**: {BROKEN}\n" in created
 
 
-def test_list_versions_prints_no_line_for_a_blank_description():
+async def test_list_versions_prints_no_line_for_a_blank_description(tool_text):
     description = {"format": "plain", "raw": " \n\t ", "html": ""}
-    listed = render(
-        versions_mapping.version_list(
-            collection([_version(description=description)]), 98
-        )
-    )
+    listed = await _versions_text(tool_text, _version(description=description))
     assert "Description" not in listed
 
 
@@ -187,9 +190,14 @@ def _attachment(**changes):
     return attachment
 
 
-def test_list_attachments_prints_a_description_on_one_line():
+async def _attachments_text(tool_text, attachment):
+    fake = Fake(list_work_package_attachments=collection([attachment]))
+    return await tool_text("list_attachments", fake, work_package_id=9)
+
+
+async def test_list_attachments_prints_a_description_on_one_line(tool_text):
     sample = _attachment(description={"format": "plain", "raw": BROKEN})
-    listed = render(attachments_mapping.attachment_list(collection([sample]), 9))
+    listed = await _attachments_text(tool_text, sample)
     assert_joined(listed, f"  Description: {FLAT}\n")
     # get_attachment and upload_attachment print it as sent.
     assert f"  Description: {BROKEN}\n" in render(
@@ -199,20 +207,20 @@ def test_list_attachments_prints_a_description_on_one_line():
     assert f"**Description**: {BROKEN}\n" in uploaded
 
 
-def test_list_attachments_prints_an_author_name_on_one_line():
+async def test_list_attachments_prints_an_author_name_on_one_line(tool_text):
     sample = _attachment(
         _links={"author": {"href": "/api/v3/users/5", "title": BROKEN}}
     )
-    listed = render(attachments_mapping.attachment_list(collection([sample]), 9))
+    listed = await _attachments_text(tool_text, sample)
     assert_joined(listed, f"  Author: {FLAT} (ID: 5)\n")
     assert f"  Author: {BROKEN} (ID: 5)\n" in render(
         attachments_mapping.attachment(sample)
     )
 
 
-def test_list_attachments_prints_no_line_for_a_blank_description():
+async def test_list_attachments_prints_no_line_for_a_blank_description(tool_text):
     sample = _attachment(description={"format": "plain", "raw": " \n "})
-    listed = render(attachments_mapping.attachment_list(collection([sample]), 9))
+    listed = await _attachments_text(tool_text, sample)
     assert "Description" not in listed
 
 
@@ -372,7 +380,8 @@ async def test_list_time_entries_prints_names_on_one_line(
 # --- projects, work package lists (utils/formatting.py) ----------------------------
 
 
-def test_list_projects_prints_a_description_on_one_line():
+async def test_list_projects_prints_a_description_on_one_line(tool_text):
+    """In the flat view; the hierarchy prints no description."""
     project = {
         "id": 98,
         "name": "Ops",
@@ -380,7 +389,9 @@ def test_list_projects_prints_a_description_on_one_line():
         "active": True,
         "description": {"format": "markdown", "raw": BROKEN},
     }
-    assert_joined(format_project_list([project]), f"  Description: {FLAT}...\n")
+    fake = Fake(get_all_projects=collection([project]))
+    text = await tool_text("list_projects", fake)
+    assert_joined(text, f"  Description: {FLAT}...\n")
 
 
 def test_list_projects_cuts_a_description_after_joining_its_lines():
@@ -407,17 +418,46 @@ def _work_package(**changes):
     return wp
 
 
-def test_work_package_lists_print_a_subject_on_one_line():
-    text = format_work_package_list([_work_package(subject=BROKEN)])
-    assert_joined(text, f"### 📋 #483: {FLAT}\n")
+# Every tool that prints a work package list, with its arguments; all of them
+# print it with format_work_package_list.
+WORK_PACKAGE_LISTS = [
+    ("list_work_packages", {}),
+    ("search_work_packages", {"query": "login"}),
+    ("list_work_package_children", {"work_package_id": 9}),
+    ("list_sprint_work_packages", {"sprint_id": 3}),
+    ("list_backlog_work_packages", {"project_id": 98}),
+]
 
 
-def test_work_package_lists_print_an_assignee_on_one_line():
+async def _work_package_list_text(tool_text, tool, arguments, wp):
+    page = collection([wp])
+    fake = Fake(
+        test_connection={"coreVersion": "17.9.8"},
+        get_work_packages=page,
+        list_work_package_children=page,
+    )
+    return await tool_text(tool, fake, **arguments)
+
+
+@pytest.mark.parametrize(("tool", "arguments"), WORK_PACKAGE_LISTS)
+async def test_work_package_lists_print_a_subject_on_one_line(
+    tool, arguments, tool_text
+):
+    wp = _work_package(subject=BROKEN)
+    text = await _work_package_list_text(tool_text, tool, arguments, wp)
+    assert_joined(text, f"#483: {FLAT}\n")
+
+
+@pytest.mark.parametrize(("tool", "arguments"), WORK_PACKAGE_LISTS)
+async def test_work_package_lists_print_an_assignee_on_one_line(
+    tool, arguments, tool_text
+):
     links = {
         "status": {"href": "/api/v3/statuses/1", "title": "New"},
         "assignee": {"href": "/api/v3/users/5", "title": BROKEN},
     }
-    text = format_work_package_list([_work_package(_links=links)])
+    wp = _work_package(_links=links)
+    text = await _work_package_list_text(tool_text, tool, arguments, wp)
     assert_joined(text, f"  Assignee: {FLAT}\n")
 
 

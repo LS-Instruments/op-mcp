@@ -1609,6 +1609,45 @@ async def test_a_redirect_aiohttp_wont_follow_never_shows_its_location(
     assert SEARCHED not in "".join(traceback.format_exception(error))
 
 
+@pytest.mark.parametrize(
+    "host",
+    ["a" * 64 + ".example.test", "a..example.test"],
+    ids=["label-too-long", "empty-label"],
+)
+@pytest.mark.parametrize("call", CALLS)
+async def test_a_redirect_to_a_host_that_cant_be_encoded(
+    raw_openproject, caplog, host, call
+):
+    """aiohttp follows a redirect to a host yarl accepts but the resolver's
+    IDNA codec refuses, and getaddrinfo fails with a UnicodeEncodeError that
+    aiohttp doesn't wrap: it used to read "Internal error" with the codec's
+    message and no address. It is a redirect op-mcp can't follow, named like
+    one aiohttp refuses. The codec fails before any lookup: nothing leaves
+    loopback."""
+    run, path = CALLS[call]
+    raw_openproject.answers[path] = _redirect(
+        f"http://{host}/x?token=LOC-SECRET".encode()
+    )
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}{path}: UnicodeEncodeError"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert "Network error: UnicodeEncodeError" in caplog.text
+    _assert_hidden(error, caplog, *LOCATION_HIDDEN, host)
+    assert SEARCHED not in "".join(traceback.format_exception(error))
+
+
+async def test_a_body_that_cant_be_encoded_is_not_a_network_error(raw_openproject):
+    """A UnicodeEncodeError that isn't the IDNA codec's, here aiohttp's
+    multipart encoding of a file name with a lone surrogate, is op-mcp's own
+    error, not a network error: nothing is sent."""
+    async with OpenProjectClient(raw_openproject.url, "key") as op:
+        with pytest.raises(UnicodeEncodeError):
+            await op.upload_attachment(7, b"x", "\udc80.txt")
+
+
 async def test_an_http_redirect_is_still_followed(raw_openproject):
     """An ordinary redirect, to an HTTP URL, is followed as before."""
     raw_openproject.answers["/api/v3/projects/7"] = _redirect(

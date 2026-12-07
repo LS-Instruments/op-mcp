@@ -502,7 +502,10 @@ class Transport:
                 (``RedirectClientError``), and its message quotes the
                 headers, which may hold a Set-Cookie or a Location with a
                 presigned signature or a token in its query (#438, #445).
-                On every request, the error then gives only the kind of
+                A redirect aiohttp follows to a host the resolver's IDNA
+                codec refuses (an empty label, or one over 63 characters)
+                fails the same way (``UnicodeEncodeError``, which isn't a
+                ClientError). On every request, the error then gives only the kind of
                 failure, the log only that kind, and aiohttp's exception isn't
                 chained, as with shown_url; other network errors, a plain
                 disconnect and a proxy's refusal of the CONNECT included, keep
@@ -521,7 +524,10 @@ class Transport:
             TransportError: no response ("Network error accessing <url>: ..."),
                 including timeouts; <url> without its userinfo, or shown_url
                 (for an answer aiohttp refuses or that is cut off in its
-                headers, refused_url or <url> without its userinfo or query)
+                headers, or a followed redirect to a host the IDNA codec
+                refuses, refused_url or <url> without its userinfo or query)
+            UnicodeEncodeError: with ``allow_redirects=False``, a host the
+                IDNA codec refuses; the caller names that redirect itself
         """
         session = await self._get_session()
         params: dict[str, Any] = {
@@ -544,6 +550,21 @@ class Transport:
                     CIMultiDict(response.headers),
                     b"" if unread else await response.read(),
                 )
+        except UnicodeEncodeError as e:
+            # A redirect aiohttp followed to a host the resolver's IDNA codec
+            # refuses (an empty label, or one over 63 characters) fails in
+            # getaddrinfo, which aiohttp doesn't turn into a ClientError: a
+            # redirect op-mcp can't follow, named like one aiohttp refuses.
+            # Any other UnicodeEncodeError (a body's) is op-mcp's own, and a
+            # caller that follows its own redirects (download_attachment)
+            # names this one itself.
+            if not allow_redirects or e.encoding != "idna":
+                raise
+            named = shown_url or refused_url or _without_query(url)
+            logger.error(f"Network error: {type(e).__name__}")
+            raise TransportError(
+                f"Network error accessing {named}: {type(e).__name__}"
+            ) from None
         except (TimeoutError, aiohttp.ClientError) as e:
             shown = shown_url
             if shown is None and _refused(e):

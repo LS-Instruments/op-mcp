@@ -217,16 +217,13 @@ async def test_list_roles_lists_project_roles_first_and_marks_the_others(tool_te
     assert "Non member" not in project and "global role" not in project
     assert others.startswith(" (can't be given in a project membership):\n")
     assert others.splitlines()[1:6] == [
-        "- **Non member** (ID: 1, kind: builtin) "
-        "(built-in: can't be given in a project)",
-        "- **Anonymous** (ID: 2, kind: builtin) "
-        "(built-in: can't be given in a project)",
+        "- **Non member** (ID: 1, kind: builtin) (OpenProject applies it itself)",
+        "- **Anonymous** (ID: 2, kind: builtin) (OpenProject applies it itself)",
         "- **Work package editor** (ID: 6, kind: other) "
-        "(not a project role: can't be given in a project)",
+        "(for example a role for sharing one work package or a project query)",
         "- **Staff and projects manager** (ID: 11, kind: global) "
-        "(global role: not for project memberships)",
-        "- **Standard global role** (ID: 12, kind: global) "
-        "(global role: not for project memberships)",
+        "(given outside any project)",
+        "- **Standard global role** (ID: 12, kind: global) (given outside any project)",
     ]
 
 
@@ -234,7 +231,7 @@ async def test_list_roles_without_visible_project_roles(tool_text):
     fake = FakeClient(response=SEEDED_ROLES, role_kinds={"builtin": [1, 2]})
     text = await tool_text("list_roles", fake)
     assert "update_membership):\n- none visible to this API key\n" in text
-    assert "- **Member** (ID: 3, kind: other) (not a project role" in text
+    assert "- **Member** (ID: 3, kind: other) (for example a role" in text
 
 
 @pytest.mark.parametrize(
@@ -268,7 +265,7 @@ async def test_get_role_shows_name_and_kind(tool_text):
     assert text == (
         "✅ **Role #3**\n\n"
         "**Name**: Member\n"
-        "**Kind**: project (project role: use it in create_membership and "
+        "**Kind**: project (use it in role_ids of create_membership and "
         "update_membership)\n"
     )
 
@@ -283,7 +280,7 @@ async def test_get_role_ignores_embedded_permissions(tool_text):
     assert text == (
         "✅ **Role #3**\n\n"
         "**Name**: Member\n"
-        "**Kind**: project (project role: use it in create_membership and "
+        "**Kind**: project (use it in role_ids of create_membership and "
         "update_membership)\n"
     )
 
@@ -299,9 +296,21 @@ async def test_get_role_promises_no_permissions():
 @pytest.mark.parametrize(
     "role_id,kind",
     [
-        (1, "builtin (built-in: can't be given in a project)"),
-        (6, "other (not a project role: can't be given in a project)"),
-        (12, "global (global role: not for project memberships)"),
+        (
+            1,
+            "builtin (can't be given in a project membership; "
+            "OpenProject applies it itself)",
+        ),
+        (
+            6,
+            "other (can't be given in a project membership; for example "
+            "a role for sharing one work package or a project query)",
+        ),
+        (
+            12,
+            "global (can't be given in a project membership; "
+            "given outside any project)",
+        ),
     ],
 )
 async def test_get_role_says_why_a_project_cant_use_it(role_id, kind, tool_text):
@@ -526,14 +535,14 @@ SEEDED_ROLES_TEXT = (
     "**Project roles** (for role_ids in create_membership and update_membership):\n"
     "- **Member** (ID: 3, kind: project)\n"
     "\n**Other roles** (can't be given in a project membership):\n"
-    "- **Non member** (ID: 1, kind: builtin) (built-in: can't be given in a project)\n"
-    "- **Anonymous** (ID: 2, kind: builtin) (built-in: can't be given in a project)\n"
+    "- **Non member** (ID: 1, kind: builtin) (OpenProject applies it itself)\n"
+    "- **Anonymous** (ID: 2, kind: builtin) (OpenProject applies it itself)\n"
     "- **Work package editor** (ID: 6, kind: other) "
-    "(not a project role: can't be given in a project)\n"
+    "(for example a role for sharing one work package or a project query)\n"
     "- **Staff and projects manager** (ID: 11, kind: global) "
-    "(global role: not for project memberships)\n"
+    "(given outside any project)\n"
     "- **Standard global role** (ID: 12, kind: global) "
-    "(global role: not for project memberships)\n"
+    "(given outside any project)\n"
     "\n📄 **Pagination**: Showing 1-6 of 6 roles total: the whole list\n"
 )
 
@@ -587,13 +596,25 @@ def test_a_cut_role_list_says_so_and_names_one_role():
 @pytest.mark.parametrize(
     "role_id, line",
     [
-        (1, "builtin (built-in: can't be given in a project)"),
+        (
+            1,
+            "builtin (can't be given in a project membership; "
+            "OpenProject applies it itself)",
+        ),
         (
             3,
-            "project (project role: use it in create_membership and update_membership)",
+            "project (use it in role_ids of create_membership and update_membership)",
         ),
-        (6, "other (not a project role: can't be given in a project)"),
-        (12, "global (global role: not for project memberships)"),
+        (
+            6,
+            "other (can't be given in a project membership; for example "
+            "a role for sharing one work package or a project query)",
+        ),
+        (
+            12,
+            "global (can't be given in a project membership; "
+            "given outside any project)",
+        ),
     ],
 )
 async def test_the_role_text_gives_its_kind(tool_text, role_id, line):

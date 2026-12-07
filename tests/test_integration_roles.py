@@ -41,14 +41,14 @@ async def test_seeded_special_roles_are_marked(openproject_target, op_tool):
         assert name not in project, text
         assert re.search(
             rf"- \*\*{name}\*\* \(ID: \d+, kind: builtin\) "
-            r"\(built-in: can't be given in a project\)",
+            r"\(OpenProject applies it itself\)",
             others,
         ), text
     if "Standard global role" in text:  # seeded on the newer majors
         assert "Standard global role" not in project, text
         assert re.search(
             r"- \*\*Standard global role\*\* \(ID: \d+, kind: global\) "
-            r"\(global role: not for project memberships\)",
+            r"\(given outside any project\)",
             others,
         ), text
 
@@ -60,11 +60,12 @@ async def test_get_role_says_whether_a_project_can_use_it(openproject_target, op
     listed = await op_tool("list_roles")
 
     member = await op_tool("get_role", role_id=_role_id(listed, "Member"))
-    assert "**Kind**: project (project role: use it in create_membership" in member, (
+    assert "**Kind**: project (use it in role_ids of create_membership" in member, (
         member
     )
 
     non_member = await op_tool("get_role", role_id=_role_id(listed, "Non member"))
-    assert "**Kind**: builtin (built-in: can't be given in a project)" in non_member, (
-        non_member
-    )
+    assert (
+        "**Kind**: builtin (can't be given in a project membership; "
+        "OpenProject applies it itself)\n"
+    ) in non_member, non_member

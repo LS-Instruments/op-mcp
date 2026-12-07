@@ -748,7 +748,7 @@ async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
         assert name not in project
         assert re.search(
             rf"- \*\*{name}\*\* \(ID: \d+, kind: builtin\) "
-            r"\(built-in: can't be given in a project\)",
+            r"\(OpenProject applies it itself\)",
             others,
         ), text
 
@@ -757,8 +757,8 @@ async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
 
     # Every recorded role lands where its filter puts it, on every major.
     marked = {
-        "roles_global": ("global", "global role: not for project memberships"),
-        "roles_builtin": ("builtin", "built-in: can't be given in a project"),
+        "roles_global": ("global", "given outside any project"),
+        "roles_builtin": ("builtin", "OpenProject applies it itself"),
     }
     special = set()
     for name, (kind, note) in marked.items():
@@ -777,7 +777,9 @@ async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
         else:
             assert line not in project, text
             if role["id"] not in special:
-                note = "not a project role: can't be given in a project"
+                note = (
+                    "for example a role for sharing one work package or a project query"
+                )
                 assert f"{line}, kind: other) ({note})\n" in others, text
 
 
@@ -808,7 +810,7 @@ async def test_get_role_shows_the_recorded_role(version, tool_text):
     assert text == (
         f"✅ **Role #{role['body']['id']}**\n\n"
         f"**Name**: {role['body']['name']}\n"
-        "**Kind**: project (project role: use it in create_membership and "
+        "**Kind**: project (use it in role_ids of create_membership and "
         "update_membership)\n"
     )
 
@@ -860,7 +862,7 @@ def test_the_text_of_real_roles_states_every_fact(version):
     )
     head = f"✅ **Role #{role['id']}**\n\n**Name**: {role['name']}\n"
     assert render(mapped) == head + (
-        "**Kind**: project (project role: use it in create_membership and "
+        "**Kind**: project (use it in role_ids of create_membership and "
         "update_membership)\n"
     )
     assert render(users_mapping.role(role, None)) == head

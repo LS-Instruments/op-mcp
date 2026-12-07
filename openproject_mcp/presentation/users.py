@@ -8,8 +8,10 @@ area 4):
   tells admins only), so a user who isn't one and one the API key may not
   know about read differently;
 - a role's kind as the published value, and what it means for a role that
-  isn't a project role: "(ID: 7, kind: builtin) (built-in: can't be given in
-  a project)" in list_roles, "**Kind**: builtin (built-in: ...)" in get_role;
+  isn't a project role: "(ID: 7, kind: builtin) (OpenProject applies it
+  itself)" in list_roles, under a heading that says these roles can't be
+  given in a project membership, and "**Kind**: builtin (can't be given in
+  a project membership; OpenProject applies it itself)" in get_role;
 - in a list, the notices (list_roles' role_kinds_unknown among them), the
   safety limit's warning and the footer, which says when the list is whole
   ("Showing 1-3 of 3 users total: the whole list"; "1 user" for one, #418)
@@ -41,14 +43,18 @@ ROLE = "role"
 # key (admin null): it tells admins only.
 ADMIN_NOT_SHOWN = "not shown to this API key"
 
-# Why a role can or can't be given in a project, by its kind (#196), shown
-# next to it.
+# What a role's kind means (#196), shown next to the kind, which the text
+# gives as its value: a note explains the kind rather than naming it again,
+# in the words of Role.kind's description.
 KIND_NOTES = {
-    "project": "project role: use it in create_membership and update_membership",
-    "global": "global role: not for project memberships",
-    "builtin": "built-in: can't be given in a project",
-    "other": "not a project role: can't be given in a project",
+    "project": "use it in role_ids of create_membership and update_membership",
+    "global": "given outside any project",
+    "builtin": "OpenProject applies it itself",
+    "other": "for example a role for sharing one work package or a project query",
 }
+# What a role of any kind but project is: list_roles says it once, in the
+# heading over those roles; get_role, which has no heading, next to the kind.
+NOT_FOR_PROJECTS = "can't be given in a project membership"
 
 
 def _or_na(value: str | None) -> str:
@@ -102,6 +108,14 @@ def _(result: User) -> str:
     return text
 
 
+def _kind_note(kind: str) -> str:
+    """What a role's kind means, as get_role gives it: for a kind other than
+    project, first that the role can't be given in a project membership."""
+    if kind == "project":
+        return KIND_NOTES[kind]
+    return f"{NOT_FOR_PROJECTS}; {KIND_NOTES[kind]}"
+
+
 def _role_line(role: Role) -> str:
     """A role in the list, its name on one line (#423), with its ID and kind,
     and for a role that isn't a project role what its kind means. A role
@@ -137,7 +151,7 @@ def _(result: RoleList) -> str:
     if not project:
         text += "- none visible to this API key\n"
     if others:
-        text += "\n**Other roles** (can't be given in a project membership):\n"
+        text += f"\n**Other roles** ({NOT_FOR_PROJECTS}):\n"
         text += "".join(_role_line(role) for role in others)
     return text + footer + notices_block(result.notices)
 
@@ -147,5 +161,5 @@ def _(result: Role) -> str:
     text = f"✅ **Role #{result.id}**\n\n"
     text += f"**Name**: {result.name}\n"
     if result.kind is not None:
-        text += f"**Kind**: {result.kind} ({KIND_NOTES[result.kind]})\n"
+        text += f"**Kind**: {result.kind} ({_kind_note(result.kind)})\n"
     return text

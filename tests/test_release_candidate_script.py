@@ -1299,6 +1299,48 @@ def test_a_remote_tag_on_another_commit_needs_the_next_number(prepared, capsys):
     assert fake.writes() == []
 
 
+@pytest.mark.parametrize(
+    ("later", "advice"),
+    [
+        ("v2.0.0rc2", "make 2.0.0rc3 instead"),
+        ("v2.0.0", "no candidate of 2.0.0 is left to make"),
+        ("final release", "no candidate of 2.0.0 is left to make"),
+        ("both", "no candidate of 2.0.0 is left to make"),
+    ],
+)
+@pytest.mark.parametrize("command", ["prepare", "publish"])
+def test_a_spent_tag_never_suggests_a_number_after_a_later_one(
+    prepared, command, later, advice, capsys
+):
+    """The candidate's tag is on another commit, and the final or a higher
+    candidate exists too: the refusal takes _later's order, final first, and
+    never suggests a number that would be refused in turn."""
+    root, fake = prepared
+    fake.plant(f"refs/tags/{TAG}", _git(root, "rev-parse", "HEAD^"))
+    match later:
+        case "final release":
+            fake.releases["v2.0.0"] = False
+        case "both":
+            fake.tags |= {"v2.0.0rc2", "v2.0.0"}
+        case _:
+            fake.tags.add(later)
+    if command == "prepare":
+        _git(root, "switch", "-q", "--detach", "HEAD^")
+        _git(fake.remote, "update-ref", "-d", f"refs/heads/rc/{RC}")
+        fake.log.clear()
+        assert _prepare(fake) == 1
+    else:
+        assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert f"The tag {TAG} exists already" in err
+    assert advice in err
+    assert "make the next candidate number" not in err
+    if advice.startswith("no candidate"):
+        assert "make 2.0.0rc" not in err
+    assert f"gh release delete {TAG} -R {REPO}" in err
+    assert fake.writes() == []
+
+
 def test_ctrl_c_at_the_prompt_stops(prepared, capsys):
     _, fake = prepared
     ctx = _ctx(fake)

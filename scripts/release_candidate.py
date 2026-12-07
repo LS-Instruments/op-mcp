@@ -493,12 +493,30 @@ def _require_unreleased(
         if prepared and on == prepared:
             raise Refused(_finish_by_hand(ctx, rc, prepared))
         where = f" (on {on[:12]})" if on else ""
+        # _later's order: once the final exists, no number of it is left.
+        later = _later(ctx, rc)
+        if later == f"v{rc.final}":
+            instead = (
+                f". {later} exists too: a release candidate comes before its "
+                f"final release, never after, so no candidate of {rc.final} is "
+                "left to make"
+            )
+            first = ""
+        elif later:
+            number = int(later.rpartition("rc")[2])
+            instead = (
+                f". {later} exists too, and a candidate number is never used "
+                f"after a higher one: make {rc.final}rc{number + 1} instead"
+            )
+            first = " first"
+        else:
+            instead = ": make the next candidate number"
+            first = " first"
         raise Refused(
             f"The tag {rc.tag} exists already{where}, and a tag can never be "
-            "moved or reused: make the next candidate number. If the tag has a "
-            "draft release that nothing will publish, delete it first "
-            f"(release-please reads the releases): gh release delete {rc.tag} "
-            f"-R {REPO}"
+            f"moved or reused{instead}. If the tag has a draft release that "
+            f"nothing will publish, delete it{first} (release-please reads the "
+            f"releases): gh release delete {rc.tag} -R {REPO}"
         )
     if _release_exists(ctx, rc.tag):
         raise Refused(

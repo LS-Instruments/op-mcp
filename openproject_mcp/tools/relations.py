@@ -19,6 +19,7 @@ from openproject_mcp.tool_errors import (
     failure,
     invalid_input,
     require_created,
+    require_updated,
     tool_error,
 )
 from openproject_mcp.utils.formatting import format_success
@@ -353,6 +354,12 @@ async def update_work_package_relation(
         else None
     )
     result = await client.update_work_package_relation(relation_id, update_data)
+    # An answer with no relation: the change may be made all the same (#431).
+    require_updated(
+        result,
+        f"updated relation #{relation_id}",
+        f"Check it with get_work_package_relation (relation_id={relation_id})",
+    )
 
     text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
     text += f"**Type**: {result.get('type', 'Unknown')}\n"

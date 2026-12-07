@@ -160,7 +160,9 @@ breaking change). Read the sections that apply to the change.
      a value it checks, `failure(category, ...)` for a failure without an
      exception (a delete OpenProject didn't confirm), `after_write(...)` when
      reading the answer fails after OpenProject applied a write (the `try`
-     covers only the mapping, as in `tools/news.py`), `tool_error(exc, ...)`
+     covers only the mapping, as in `tools/news.py`), `require_created(...)`
+     or `require_updated(...)` on every create's or update's answer (one
+     with no item may still have been applied; #424, #431), `tool_error(exc, ...)`
      to give a caught error a better explanation (a hint, as in
      `tools/relations.py`). Any other catch has a reason: a best-effort
      extra that mustn't fail the call, or a retry.

@@ -19,7 +19,12 @@ from openproject_mcp.results.news import (
 )
 from openproject_mcp.services import news as news_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.tool_errors import after_write, invalid_input, require_created
+from openproject_mcp.tool_errors import (
+    after_write,
+    invalid_input,
+    require_created,
+    require_updated,
+)
 from openproject_mcp.utils.paging import fetch_window
 
 AREA = Area("news", "News")
@@ -185,6 +190,12 @@ async def update_news(
 
     # Update news
     news = await client.update_news(news_id, data)
+    # An answer with no entry: the change may be made all the same (#431).
+    require_updated(
+        news,
+        f"updated news entry #{news_id}",
+        f"Check it with get_news (news_id={news_id})",
+    )
 
     try:
         return news_mapping.updated_news(news)

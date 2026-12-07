@@ -284,7 +284,9 @@ unchanged; it builds one only where no exception says what went wrong:
 `invalid_input(...)` for a value it checks, `failure(category, ...)` for a
 failure without an exception (a delete OpenProject didn't confirm),
 `after_write(exc, done, check)` when reading the answer fails after
-OpenProject applied a write (`tools/news.py`), `tool_error(exc, ...)` to give
+OpenProject applied a write (`tools/news.py`), `require_created(...)` and
+`require_updated(...)` when a create's or an update's success answer holds
+no item (#424, #431), `tool_error(exc, ...)` to give
 a caught error a better explanation (`tools/relations.py`). A tool catches an
 exception otherwise only to carry on without what failed: a best-effort extra
 (`tools/connection.py`), or a retry (`tools/work_packages.py`).

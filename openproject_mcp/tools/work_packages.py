@@ -34,6 +34,7 @@ from openproject_mcp.tool_errors import (
     failure,
     invalid_input,
     require_created,
+    require_updated,
     tool_error,
 )
 from openproject_mcp.utils.formatting import (
@@ -964,6 +965,13 @@ async def update_work_package(
             "\n⚠️ percentage_done is read-only on this instance and was "
             "skipped; the other fields were updated."
         )
+    # An answer with no work package: the change may be made all the same
+    # (#431).
+    require_updated(
+        result,
+        f"updated work package #{wp_id}",
+        f"Check it with get_work_package (work_package_id={wp_id})",
+    )
 
     text = _update_answer(current, result, data, requested_keys, readonly_note)
     # Other work packages OpenProject moved as a consequence (#176).

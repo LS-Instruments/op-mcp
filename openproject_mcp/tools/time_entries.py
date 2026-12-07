@@ -25,6 +25,7 @@ from openproject_mcp.tool_errors import (
     failure,
     invalid_input,
     require_created,
+    require_updated,
 )
 from openproject_mcp.utils.durations import hours_to_float
 from openproject_mcp.utils.formatting import format_success
@@ -298,6 +299,13 @@ async def update_time_entry(
         raise invalid_input("No fields provided to update")
 
     result = await client.update_time_entry(time_entry_id, update_data)
+    # An answer with no time entry: the change may be made all the same
+    # (#431).
+    require_updated(
+        result,
+        f"updated time entry #{time_entry_id}",
+        f"Look for time entry #{time_entry_id} with list_time_entries",
+    )
 
     text = format_success(f"Time entry #{time_entry_id} updated successfully!\n\n")
     text += f"**Hours**: {round(hours_to_float(result.get('hours')), 2)}\n"

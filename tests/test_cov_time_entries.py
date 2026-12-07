@@ -154,7 +154,10 @@ async def test_update_sends_only_given_fields(tool_text):
 
 async def test_update_minimal_result(tool_text):
     result = await tool_text(
-        "update_time_entry", _Client(result={}), time_entry_id=7, spent_on="2026-11-04"
+        "update_time_entry",
+        _Client(result={"id": 7}),
+        time_entry_id=7,
+        spent_on="2026-11-04",
     )
     assert (
         result

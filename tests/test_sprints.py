@@ -89,7 +89,7 @@ class _Client:
         (None, ""),
     ],
 )
-def test_norm_status(label, expected):
+def test_normalize_status(label, expected):
     assert sprint_queries.normalize_status(label) == expected
 
 

@@ -203,6 +203,16 @@ def _auth_hint(
     return None
 
 
+def _refused(error: BaseException) -> bool:
+    """Whether aiohttp's ``error`` quotes an answer's headers: an answer it
+    can't parse (``ClientResponseError``), or one cut off before the end of
+    its headers, whose parsed part aiohttp's C parser hands to
+    ``ServerDisconnectedError`` as its message (#438)."""
+    if isinstance(error, aiohttp.ServerDisconnectedError):
+        return not isinstance(error.message, str)
+    return isinstance(error, aiohttp.ClientResponseError)
+
+
 @dataclass
 class _HTTPResponse:
     """A fully read HTTP response (status, headers, body)."""
@@ -446,6 +456,7 @@ class Transport:
         allow_redirects: bool = True,
         timeout: float | None = None,
         shown_url: str | None = None,
+        refused_url: str | None = None,
         **body: Any,
     ) -> _HTTPResponse:
         """The single HTTP path: every request of the client goes through here.
@@ -461,6 +472,16 @@ class Transport:
                 error then gives only the kind of failure, since aiohttp's
                 message may quote the whole URL, and doesn't chain aiohttp's
                 exception, which may hold it too
+            refused_url: How the error names the URL when aiohttp refuses the
+                answer, one it can't parse (``ClientResponseError``), such as
+                one with a NUL or a bare CR in a header, or one cut off before
+                the end of its headers (``ServerDisconnectedError`` holding
+                the part it parsed): aiohttp's message quotes the headers,
+                which may hold a Location with a presigned signature
+                (#438). The error then gives only the kind of
+                failure and doesn't chain aiohttp's exception, as with
+                shown_url; other network errors keep the whole URL and
+                aiohttp's reason. shown_url, when given, comes first
             **body: ``json=...`` or ``data=...`` passed to aiohttp
 
         Returns:
@@ -472,6 +493,8 @@ class Transport:
         Raises:
             TransportError: no response ("Network error accessing <url>: ..."),
                 including timeouts; <url> without its userinfo, or shown_url
+                (refused_url for an answer aiohttp refuses or that is cut off
+                in its headers)
         """
         session = await self._get_session()
         params: dict[str, Any] = {
@@ -495,19 +518,24 @@ class Transport:
                     b"" if unread else await response.read(),
                 )
         except (TimeoutError, aiohttp.ClientError) as e:
-            # A timeout has no message; aiohttp's may quote the URL.
-            if shown_url is None:
+            shown = shown_url
+            if shown is None and _refused(e):
+                shown = refused_url
+            # A timeout has no message; aiohttp's may quote the URL, or the
+            # header of an answer it refuses.
+            if shown is None:
                 reason = without_userinfo_in(str(e) or type(e).__name__)
             else:
                 reason = type(e).__name__
             logger.error(f"Network error: {reason}")
-            where = without_userinfo(url) if shown_url is None else shown_url
+            where = without_userinfo(url) if shown is None else shown
             error = TransportError(f"Network error accessing {where}: {reason}")
-            if shown_url is None:
+            if shown is None:
                 raise error from e
-            # aiohttp's exception may hold the whole URL (its message, its
-            # request_info): it isn't chained, since a traceback, or a tracing
-            # span that records the tool's exception, would show it.
+            # aiohttp's exception may hold the whole URL or the header (its
+            # message, its request_info): it isn't chained, since a traceback,
+            # or a tracing span that records the tool's exception, would show
+            # it.
             raise error from None
 
     @staticmethod

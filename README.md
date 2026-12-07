@@ -119,7 +119,7 @@ OPENPROJECT_API_KEY=your-api-key-here
 
 | Variable | Required | Description | Example |
 |----------|----------|-------------|---------|
-| `OPENPROJECT_URL` | Yes | Your OpenProject address. `https://` is added when it has no scheme; an address copied from a project, work package, My page, admin or API page is cut back to the instance address; otherwise, enter the instance address itself (see [the address](#the-openproject-address)) | `https://mycompany.openproject.com` |
+| `OPENPROJECT_URL` | Yes | Your OpenProject address. `https://` is added when it has no scheme; an address copied from a project, work package, My page, admin or API page is cut back to the instance address; otherwise, enter the instance address itself (see [the address](#the-openproject-address)). No user name or password in it: op-mcp signs in with the API key | `https://mycompany.openproject.com` |
 | `OPENPROJECT_API_KEY` | Yes | API key from your OpenProject user profile | `8169846b42461e6e...` |
 | `OPENPROJECT_PROXY` | No | HTTP proxy, as `http://host[:port]` or `https://host[:port]` (credentials allowed: `http://user:password@host:port`); empty: none | `http://proxy.company.com:8080` |
 | `LOG_LEVEL` | No | Logging level: DEBUG, INFO, WARNING, ERROR or CRITICAL, in any case (empty: INFO) | `INFO` |
@@ -141,7 +141,7 @@ Settings are read from the environment and from one file: the one `--env-file` n
 
 So an address copied from a project, a work package, My page, an admin or an API page is cut back to the instance address, but one copied from any other page (such as `/notifications` or `/news`) is not: enter the instance address itself. With such a path, every call fails: as `Not found`, or as `Internal error` when a web page, or an empty answer to a read, comes back instead of OpenProject's API, and both messages name `OPENPROJECT_URL`.
 
-An OpenProject installed under a sub-path named like one of those pages (`https://example.com/projects`) is therefore cut too, and can't be used. At start-up op-mcp logs the address it uses, and why it differs from the one set (a cut is logged as a warning); it never logs the token. An address with another scheme (`ftp://`), without a host, with a space in its host, or with an invalid port stops the server, like any invalid setting.
+An OpenProject installed under a sub-path named like one of those pages (`https://example.com/projects`) is therefore cut too, and can't be used. At start-up op-mcp logs the address it uses, and why it differs from the one set (a cut is logged as a warning); it never logs the token. An address with another scheme (`ftp://`), without a host, with a space in its host, or with an invalid port stops the server, like any invalid setting; so does an address with a user name, with or without a password (`https://user:password@openproject.example.com`): op-mcp signs in with `OPENPROJECT_API_KEY` only, and the message never repeats the address.
 
 ### Getting an API Key
 
@@ -214,6 +214,7 @@ op-mcp 2.0 also checks every setting when it starts, on every transport (#279). 
 - an `MCP_API_KEYS` entry that isn't `key:Name` (it was skipped);
 - `MCP_ALLOW_UNAUTHENTICATED` other than `1`, `0` or empty: `true` or `yes` meant "off" and now stop the server;
 - an `OPENPROJECT_PROXY` that isn't `http://host[:port]` or `https://host[:port]`;
+- an `OPENPROJECT_URL` with a user name, with or without a password (`https://user:password@openproject.example.com`, #437): 1.x started, then failed every call, since op-mcp also sends the API key. Remove them: the API key is the only credential op-mcp uses (a proxy's own credentials stay in `OPENPROJECT_PROXY`);
 - an `MCP_HTTP_HOST` or `--host` with a scheme, a path or a port, and an `MCP_HTTP_PORT` or `--port` outside 0-65535, also over stdio, where they used to be ignored;
 - an `OP_MCP_FILES_DIR` that doesn't exist when the server starts (each file call used to fail);
 - names in lower or mixed case: `openproject_url` or `log_level` used to work and are now ignored.

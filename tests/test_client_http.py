@@ -1168,6 +1168,35 @@ async def test_download_redirected_to_an_address_it_cant_follow(client, http, lo
     assert len(_calls(http)) == 2  # the metadata and the content only
 
 
+@pytest.mark.parametrize(
+    "host",
+    ["a" * 64 + ".example.test", "a..example.test"],
+    ids=["label-too-long", "empty-label"],
+)
+async def test_download_redirected_to_a_host_that_cant_be_encoded(client, http, host):
+    """A host yarl accepts but the resolver's IDNA codec refuses fails in
+    getaddrinfo with a UnicodeError, which aiohttp doesn't wrap: it used to
+    read "Internal error" with the codec's message and no address. It is the
+    redirect op-mcp can't follow, named by who sent it."""
+    target = f"http://{host}/p?X-Amz-Signature=s3cr3t"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": target})
+    try:
+        host.encode("idna")
+    except UnicodeError as error:  # what socket.getaddrinfo raises for it
+        http.get(target, exception=error)
+    with pytest.raises(UnreadableAnswer) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        f"The download of attachment #5 was redirected by {BASE} (HTTP 302) to "
+        "an address op-mcp can't follow: not a valid URL, or one with "
+        "credentials on OpenProject's own address."
+    )
+    assert category_of(exc.value) == INTERNAL_ERROR
+    assert exc.value.__cause__ is None
+    assert host not in str(exc.value) and "s3cr3t" not in str(exc.value)
+
+
 async def test_download_redirected_with_credentials_to_another_origin(client, http):
     """Credentials in a Location for another origin, which gets no API key,
     are left to aiohttp, as before."""

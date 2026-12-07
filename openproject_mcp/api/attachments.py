@@ -111,7 +111,8 @@ class AttachmentsGateway(Transport):
         error class of its status, but its message names only that scheme and
         host: no body, and none of OpenProject's hints. A network
         error on a redirect ("Connection failed") and a Location op-mcp can't
-        follow ("Internal error") name only a scheme and host too. The
+        follow ("Internal error"), such as one whose host can't be encoded
+        for a lookup, name only a scheme and host too. The
         request to OpenProject has ATTACHMENT_TIMEOUT, and the redirects after
         it share another, as when aiohttp followed them; a redirect's body is
         never read.
@@ -156,7 +157,8 @@ class AttachmentsGateway(Transport):
                     f"{_shown_origin(url)}."
                 )
             redirects += 1
-            url = self._redirect_target(attachment_id, url, location, response.status)
+            sender, status = url, response.status
+            url = self._redirect_target(attachment_id, url, location, status)
             keyed = keyed and self._same_origin(url)
             # One time budget for all the redirects: each hop gets what is
             # left of it (aiohttp would take a timeout of 0 or less as none).
@@ -169,14 +171,21 @@ class AttachmentsGateway(Transport):
                     f"redirects took more than {ATTACHMENT_TIMEOUT} s, the last "
                     f"to {_shown_origin(url)}."
                 )
-            response = await self._send(
-                "GET",
-                url,
-                headers=self.headers if keyed else None,
-                allow_redirects=False,
-                timeout=remaining,
-                shown_url=_shown_origin(url),
-            )
+            try:
+                response = await self._send(
+                    "GET",
+                    url,
+                    headers=self.headers if keyed else None,
+                    allow_redirects=False,
+                    timeout=remaining,
+                    shown_url=_shown_origin(url),
+                )
+            except UnicodeError:
+                # A host the resolver's IDNA codec refuses (an empty label, or
+                # one over 63 characters) fails in getaddrinfo, which aiohttp
+                # doesn't turn into a ClientError. A hop sends no body, and
+                # only headers already sent, so it can only be the host.
+                raise self._unfollowable(attachment_id, sender, status) from None
         # The page check comes first: a storage's sign-in or error page often
         # has an error status, which isn't OpenProject's (#421, as proposed).
         answered = _media_type(response.headers.get("Content-Type"))
@@ -209,13 +218,20 @@ class AttachmentsGateway(Transport):
         except ValueError:
             target, with_credentials = None, False
         if target is None or (with_credentials and self._same_origin(target)):
-            raise UnreadableAnswer(
-                f"The download of attachment #{attachment_id} was redirected "
-                f"by {_shown_origin(url)} (HTTP {status}) to an address op-mcp "
-                "can't follow: not a valid URL, or one with credentials on "
-                "OpenProject's own address."
-            ) from None
+            raise self._unfollowable(attachment_id, url, status) from None
         return target
+
+    @staticmethod
+    def _unfollowable(attachment_id: int, url: str, status: int) -> UnreadableAnswer:
+        """The error for a redirect from ``url`` to an address op-mcp can't
+        follow. It names only the scheme and host that sent the redirect,
+        never the Location (it may hold a presigned signature)."""
+        return UnreadableAnswer(
+            f"The download of attachment #{attachment_id} was redirected "
+            f"by {_shown_origin(url)} (HTTP {status}) to an address op-mcp "
+            "can't follow: not a valid URL, or one with credentials on "
+            "OpenProject's own address."
+        )
 
     def _same_origin(self, url: str) -> bool:
         """Whether ``url`` has OpenProject's origin: the scheme, host and port

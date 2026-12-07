@@ -14,6 +14,13 @@ files (its .env holds the OpenProject API key) or overwrite them. So:
   which confines them in the same way.
 - A file written is never written through a symlink, and an attachment's own
   file name (which comes from OpenProject) can't add directories to the path.
+
+A path the caller got wrong raises an exception, never an error built here:
+``InvalidArgument`` ("Invalid input"), ``MissingPath`` ("Not found"),
+``RefusedPath`` ("Access denied"), ``FileSystemFault`` ("Internal error").
+The tool's registration words each one like the tool's other errors,
+"<category>: Failed to upload attachment: <why>" (#440, #460), and the why
+says how to fix the call where the caller can.
 """
 
 import contextlib
@@ -23,22 +30,29 @@ import stat
 import tempfile
 from pathlib import Path
 
-from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_context, get_http_request
 
 from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.settings import files_dir_outside_a_request
-from openproject_mcp.tool_errors import (
-    ACCESS_DENIED,
-    INTERNAL_ERROR,
-    NOT_FOUND,
-    UNAVAILABLE,
-    failure,
-)
+from openproject_mcp.tool_errors import INTERNAL_ERROR, UNAVAILABLE, failure
 
 FILES_DIR_ENV = "OP_MCP_FILES_DIR"
 # The lifespan context's entry for the server's OP_MCP_FILES_DIR (server.py).
 FILES_DIR_KEY = "files_dir"
+
+
+# The categories come from the classes they extend (tool_errors.category_of);
+# the message is the exception's only argument, so it is its whole text.
+class MissingPath(FileNotFoundError):
+    """No file or directory where the caller's path points: "Not found"."""
+
+
+class RefusedPath(PermissionError):
+    """A path the caller may not use here: "Access denied"."""
+
+
+class FileSystemFault(RuntimeError):
+    """A filesystem error that changing the path won't fix: "Internal error"."""
 
 
 def over_network() -> bool:
@@ -104,11 +118,10 @@ def _candidate(user_path: str) -> tuple[Path, Path | None, bool]:
     network = over_network()
     base = _files_dir()
     if base is None and network:
-        raise failure(
-            ACCESS_DENIED,
+        raise RefusedPath(
             "local file paths are disabled when the server is reached over "
             f"HTTP; the server's operator can allow one directory with "
-            f"{FILES_DIR_ENV}",
+            f"{FILES_DIR_ENV}"
         )
     path = Path(user_path) if network else Path(os.path.expanduser(user_path))
     if base is not None and not path.is_absolute():
@@ -121,7 +134,7 @@ def _check_inside(
 ) -> None:
     if base is not None and not resolved.is_relative_to(base):
         where = "the allowed directory" if network else f"{FILES_DIR_ENV} ({base})"
-        raise failure(ACCESS_DENIED, f"{user_path!r} is outside {where}")
+        raise RefusedPath(f"{user_path!r} is outside {where}; pass a path inside it")
 
 
 # The filesystem errors that mean the caller's path is wrong (#275), each with
@@ -143,16 +156,36 @@ _PATH_MISTAKES = {
 }
 
 
-def _os_failure(exc: OSError, path: Path) -> ToolError | InvalidArgument:
-    """A filesystem error as a ToolError that names the path the way shown()
-    does (never the OSError's own text: it holds the absolute path). A path
-    the caller got wrong is an ``InvalidArgument``: the tool's registration
-    words it like its other argument errors (#440)."""
-    reason = f"{shown(path)}: {exc.strerror or type(exc).__name__}"
+# What the server may not do to a path, and how to fix the call, by what the
+# tool does with it.
+_NO_PERMISSION = {
+    "read": "the server has no permission to read it; pass a file it can read",
+    "write": (
+        "the server has no permission to write it; pass a path in a directory "
+        "it can write to"
+    ),
+}
+
+
+def _os_failure(
+    exc: OSError, path: Path, access: str, name: str | None = None
+) -> Exception:
+    """A filesystem error, met while the tool was going to ``access`` ("read"
+    or "write") ``path``, as the exception that reports it. It names the path
+    as ``name``, by default the way shown() does (never the OSError's own
+    text: it holds the absolute path), and the tool's registration words it
+    like its other errors (#440, #460)."""
+    if name is None:
+        name = shown(path)
     if isinstance(exc, FileNotFoundError):
-        return failure(NOT_FOUND, reason)
+        if access == "write":  # the directory to write in isn't there
+            return MissingPath(
+                f"no directory at {shown(path.parent)!r}; pass a path in an "
+                "existing directory"
+            )
+        return MissingPath(f"no file at {name!r}; check the path")
     if isinstance(exc, PermissionError):
-        return failure(ACCESS_DENIED, reason)
+        return RefusedPath(f"{name!r}: {_NO_PERMISSION[access]}")
     code = exc.errno
     if isinstance(exc, IsADirectoryError):
         code = errno.EISDIR
@@ -161,20 +194,20 @@ def _os_failure(exc: OSError, path: Path) -> ToolError | InvalidArgument:
     mistake = _PATH_MISTAKES.get(code) if code is not None else None
     if mistake is not None:
         # Quoted like the NUL and lone-surrogate messages (_candidate).
-        return InvalidArgument(f"{shown(path)!r}: {mistake}")
-    return failure(INTERNAL_ERROR, reason)
+        return InvalidArgument(f"{name!r}: {mistake}")
+    return FileSystemFault(f"{name!r}: {exc.strerror or type(exc).__name__}")
 
 
 def resolve(user_path: str) -> Path:
-    """The file to read for ``user_path`` (symlinks followed, then checked),
-    or a ToolError if the caller may not use it (see the module docstring)."""
+    """The file to read for ``user_path`` (symlinks followed, then checked);
+    raises if the caller may not use it (see the module docstring)."""
     path, base, network = _candidate(user_path)
     if base is None:
         return path
     try:
         resolved = path.resolve()
     except OSError as exc:
-        raise _os_failure(exc, path) from exc
+        raise _os_failure(exc, path, "read") from exc
     _check_inside(resolved, user_path, base, network)
     return resolved
 
@@ -184,33 +217,60 @@ def target(user_path: str, default_name: str) -> Path:
     file ``default_name``. Only the directory is resolved; the file name is
     replaced, never written through (write_new)."""
     path, base, network = _candidate(user_path)
+    name: str | None
     try:
-        if path.resolve().is_dir():
-            directory, name = path.resolve(), default_name
+        resolved = path.resolve()
+        if resolved.is_dir():
+            directory, name = resolved, default_name
         elif user_path.endswith(("/", os.sep)):
-            raise failure(NOT_FOUND, f"directory {user_path!r} does not exist")
+            directory, name = resolved, None  # a directory that isn't there
         else:
             directory, name = path.parent.resolve(), path.name
     except OSError as exc:
-        raise _os_failure(exc, path) from exc
+        raise _os_failure(exc, path, "write") from exc
+    # Checked first: whether a directory outside the allowed one exists is
+    # none of the caller's business (#460).
     _check_inside(directory, user_path, base, network)
+    if name is None:
+        raise MissingPath(
+            f"no directory at {user_path!r}; pass an existing directory, or the "
+            "path of a file in one"
+        )
     return directory / name
 
 
-def read(path: Path) -> bytes:
-    """The content of the file to upload. When paths are confined, a file
-    with other hard links (one may be outside the directory) is refused."""
+def read(path: Path, user_path: str) -> bytes:
+    """The content of the file to upload: ``path``, as resolve() returned it
+    for ``user_path``. A directory, or another file that isn't a regular one,
+    is the caller's mistake (#460). When paths are confined, a file with
+    other hard links (one may be outside the directory) is refused.
+
+    Its errors name the path as the caller gave it, not where a symlink in it
+    leads (a dangling link reads "no file at 'link'", not at its target)."""
+    name = shown(_candidate(user_path)[0])
     try:
         info = path.lstat()
-        if not stat.S_ISREG(path.stat().st_mode):
-            raise failure(NOT_FOUND, f"File not found: {shown(path)}")
-        if _files_dir() is not None and info.st_nlink > 1:
-            raise failure(ACCESS_DENIED, f"{shown(path)!r} has other hard links")
+        mode = path.stat().st_mode
+    except OSError as exc:
+        raise _os_failure(exc, path, "read", name) from exc
+    if not stat.S_ISREG(mode):
+        # It exists, but isn't a file op-mcp can upload (#460).
+        what = (
+            _PATH_MISTAKES[errno.EISDIR]
+            if stat.S_ISDIR(mode)
+            else "the path is not a regular file (a device, a pipe or a socket); "
+            "pass the path of a file"
+        )
+        raise InvalidArgument(f"{name!r}: {what}")
+    if _files_dir() is not None and info.st_nlink > 1:
+        raise RefusedPath(
+            f"{name!r} has other hard links, and one may be outside the "
+            "allowed directory; pass the path of a copy of the file"
+        )
+    try:
         return path.read_bytes()
     except OSError as exc:
-        if isinstance(exc, FileNotFoundError):
-            raise failure(NOT_FOUND, f"File not found: {shown(path)}") from exc
-        raise _os_failure(exc, path) from exc
+        raise _os_failure(exc, path, "read", name) from exc
 
 
 def shown(path: Path) -> str:
@@ -234,7 +294,10 @@ def write_new(path: Path, content: bytes) -> None:
     symlink or hard link at ``path`` is replaced, not followed (also where
     the system has no O_NOFOLLOW). A symlink there is refused outright."""
     if path.is_symlink():
-        raise failure(ACCESS_DENIED, f"{shown(path)!r} is a symlink")
+        raise RefusedPath(
+            f"{shown(path)!r} is a symbolic link, and a download never writes "
+            "through one; pass another file name, or a directory"
+        )
     temporary: str | None = None
     try:
         fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".op-mcp-")
@@ -245,7 +308,7 @@ def write_new(path: Path, content: bytes) -> None:
         os.replace(temporary, path)
         temporary = None
     except OSError as exc:
-        raise _os_failure(exc, path) from exc
+        raise _os_failure(exc, path, "write") from exc
     finally:
         if temporary is not None:
             with contextlib.suppress(OSError):

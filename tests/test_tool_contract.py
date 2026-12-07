@@ -19,8 +19,9 @@ The tools move area by area (#277). Until then the ones still returning
 ``str`` are in ``PENDING``: they publish no output schema, because fastmcp
 would infer ``{result: string}`` and duplicate the text into
 ``structuredContent``. ``PENDING`` may only shrink, and must be empty before
-2.0.0 is released (``test_no_tool_is_pending_from_2_0_0``). Publishing a
-schema on a tool that had none is additive.
+the first 2.0.0 release candidate, 2.0.0rc1 (ADR 0008;
+``test_no_tool_is_pending_from_2_0_0``). Publishing a schema on a tool that
+had none is additive.
 """
 
 import inspect
@@ -142,10 +143,13 @@ def _release(version: str) -> tuple[int, ...]:
 
 def test_no_tool_is_pending_from_2_0_0():
     """2.0.0 publishes an output schema on every tool (ADR 0001, decision 12):
-    the release pull request, which sets the version, fails while a tool is
-    still pending."""
+    ``PENDING`` is empty before the first 2.0.0 release candidate, 2.0.0rc1
+    (ADR 0008). ``_release`` reads 2.0.0rc1 as 2.0.0, so the first candidate,
+    whose version scripts/set_version.py sets, fails while a tool is still
+    pending, not only the release pull request; on ``main``, which carries
+    1.x, this checks nothing."""
     if _release(__version__) >= (2, 0, 0):
-        assert sorted(PENDING) == [], "migrate these tools before 2.0.0 (#277)"
+        assert sorted(PENDING) == [], "migrate these tools before 2.0.0rc1 (#277)"
 
 
 def test_the_release_is_read_from_the_version():

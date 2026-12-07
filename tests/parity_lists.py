@@ -8,12 +8,15 @@
 - ``GAPS``: facts in one form only today, with what closes them (Q7). Like
   ``PENDING`` in tests/test_tool_contract.py the list only shrinks: a fixed
   gap that is still listed fails, and so does a new one that isn't. It is
-  empty before the 2.0.0 release pull request.
+  empty before the first 2.0.0 release candidate, 2.0.0rc1 (ADR 0008):
+  ``test_no_gap_is_listed_from_2_0_0`` reads 2.0.0rc1 as 2.0.0.
 - ``DESCRIPTIONS_ALLOWED``: what the description check (Q9) lets pass.
 
 An area's migration (#277) adds its result cases (tests/result_cases.py) and
-its entries here, in a section of its own; its parity text pull request
-removes its gaps before the next area starts (Q7 (b1)).
+its entries here, in a section of its own; its parity text pull request,
+which follows that byte-identical migration, removes its gaps (ADR 0006 Q7,
+as amended by ADR 0008). Areas may overlap, at most two at once and never
+two work-package areas, so two areas' sections can hold gaps at a time.
 
 Keys are (scope, where, effect): see tests/parity.py. Run
 ``uv run pytest tests/test_parity.py`` to see what the check finds.
@@ -231,7 +234,9 @@ class Allowed:
       until its area migrates (Q9); the entry fails once the tool has left
       ``PENDING``;
     - "issue": a reference to one form that ``issue`` makes form-neutral
-      (ADR 0006, Consequences, Work); none may be left from 2.0.0.
+      (ADR 0006, Consequences, Work); none may be left at the first 2.0.0
+      release candidate, 2.0.0rc1, which ``test_no_gap_is_listed_from_2_0_0``
+      reads as 2.0.0.
     """
 
     kind: str

@@ -162,7 +162,8 @@ KIND_EFFECTS = {
 @dataclass(frozen=True)
 class Gap:
     """A fact in one form only today, listed until ``closed_by`` closes it
-    (ADR 0006, Q7: the list shrinks, and is empty before 2.0.0)."""
+    (ADR 0006, Q7, and ADR 0008: the list shrinks, and is empty before
+    2.0.0rc1)."""
 
     closed_by: str
     note: str = ""

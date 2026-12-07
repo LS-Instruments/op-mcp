@@ -154,7 +154,10 @@ async def test_upload_missing_file(tool_text, tmp_path):
         await tool_text(
             "upload_attachment", client, work_package_id=7, file_path=str(missing)
         )
-    assert f"File not found: {missing}" in str(caught.value)
+    assert str(caught.value) == (
+        f"Not found: Failed to upload attachment: no file at {str(missing)!r}; "
+        "check the path"
+    )
     assert client.uploads == []
 
 
@@ -218,4 +221,4 @@ async def test_upload_missing_file_names_the_expanded_path(tool_text, home):
         await tool_text(
             "upload_attachment", client, work_package_id=7, file_path="~/nope.txt"
         )
-    assert f"File not found: {home / 'nope.txt'}" in str(caught.value)
+    assert f"no file at {str(home / 'nope.txt')!r}" in str(caught.value)

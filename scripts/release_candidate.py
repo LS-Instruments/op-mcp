@@ -146,7 +146,7 @@ class Candidate:
 
 
 def candidate(version: str, top: Path) -> Candidate:
-    if not checks.CANDIDATE.match(version):
+    if not checks.CANDIDATE.fullmatch(version):
         raise Refused(
             f"{version!r} is not a release candidate X.Y.ZrcN "
             "(PEP 440, rc only, N from 1)."

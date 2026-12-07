@@ -335,9 +335,13 @@ def test_prepare_refuses_when_the_tests_fail(world, capsys):
     assert not (root / ".release" / RC / "state.json").exists()
 
 
-def test_prepare_refuses_a_version_that_is_not_a_candidate(world, capsys):
+@pytest.mark.parametrize(
+    "version", ["2.0.0", "2.0.0rc1\n", "2.0.00rc1", "\u0662.0.0rc1", " 2.0.0rc1"]
+)
+def test_prepare_refuses_a_version_that_is_not_a_candidate(world, version, capsys):
+    """Only the canonical spelling: 2.0.00rc1 would check v2.0.00, not v2.0.0."""
     _, fake = world
-    assert script.main(["prepare", "2.0.0"], _ctx(fake)) == 1
+    assert script.main(["prepare", version], _ctx(fake)) == 1
     assert "not a release candidate" in capsys.readouterr().err
     assert fake.log == [["git", "rev-parse", "--show-toplevel"]]
 

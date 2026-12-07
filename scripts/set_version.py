@@ -16,7 +16,8 @@ a runtime package; without it, this script refuses such a lock).
 It refuses:
 
 - a version that is not a release candidate `X.Y.ZrcN` (N from 1; no alpha,
-  beta, dev, post or local versions, no semver `X.Y.Z-rc.N`), or whose
+  beta, dev, post or local versions, no semver `X.Y.Z-rc.N`), written
+  canonically (ASCII digits, no leading zeros, nothing around it), or whose
   `X.Y.Z` is not above the last release;
 - a root that is not a commit of `main`: its version must be the one in
   .release-please-manifest.json (an rc version never lands on `main`);
@@ -43,8 +44,12 @@ from types import ModuleType
 
 ROOT = Path(__file__).resolve().parent.parent
 
-FINAL = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-CANDIDATE = re.compile(r"^(\d+)\.(\d+)\.(\d+)rc([1-9]\d*)$")
+# Canonical versions only, as uv and PyPI write them: ASCII digits, no leading
+# zeros, the whole string (`fullmatch`; `$` would also let a final newline
+# through). Another spelling of the same version would name other tags.
+NUMBER = r"(0|[1-9][0-9]*)"
+FINAL = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}")
+CANDIDATE = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}rc([1-9][0-9]*)")
 
 # The step of .github/workflows/release.yml that tells release candidates from
 # final releases: a base without it can't publish a candidate safely.
@@ -76,7 +81,7 @@ class Refused(Exception):
 
 
 def release(version: str) -> tuple[int, int, int]:
-    match = FINAL.match(version) or CANDIDATE.match(version)
+    match = FINAL.fullmatch(version) or CANDIDATE.fullmatch(version)
     if not match:
         raise Refused(f"{version!r} is not a version X.Y.Z or X.Y.ZrcN.")
     return int(match[1]), int(match[2]), int(match[3])
@@ -128,14 +133,14 @@ def _generic(text: str, old: str, new: str, name: str) -> str:
 
 def plan(root: Path, version: str) -> dict[str, str]:
     """The new text of each file, by its path under root."""
-    if not CANDIDATE.match(version):
+    if not CANDIDATE.fullmatch(version):
         raise Refused(
             f"{version!r} is not a release candidate X.Y.ZrcN "
             "(PEP 440, rc only, N from 1)."
         )
     manifest = json.loads(_read(root, ".release-please-manifest.json"))
     old = manifest.get(".") if isinstance(manifest, dict) else None
-    if not isinstance(old, str) or not FINAL.match(old):
+    if not isinstance(old, str) or not FINAL.fullmatch(old):
         raise Refused(".release-please-manifest.json has no final version for '.'.")
     current = tomllib.loads(_read(root, PYPROJECT))["project"]["version"]
     if current != old:

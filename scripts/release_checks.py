@@ -61,8 +61,12 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-FINAL = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-CANDIDATE = re.compile(r"^(\d+)\.(\d+)\.(\d+)rc([1-9]\d*)$")
+# Canonical versions only, as uv and PyPI write them: ASCII digits, no leading
+# zeros, the whole string (`fullmatch`; `$` would also let a final newline
+# through). Another spelling of the same version would name other tags.
+NUMBER = r"(0|[1-9][0-9]*)"
+FINAL = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}")
+CANDIDATE = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}rc([1-9][0-9]*)")
 MAIN = "refs/remotes/origin/main"
 
 # release-please-config.json's hidden changelog sections: commits of these
@@ -119,9 +123,9 @@ def is_ancestor(commit: str, of: str, cwd: Path | None = None) -> bool:
 
 
 def kind(version: str) -> str:
-    if FINAL.match(version):
+    if FINAL.fullmatch(version):
         return "final"
-    if CANDIDATE.match(version):
+    if CANDIDATE.fullmatch(version):
         return "rc"
     raise Refused(
         f"{version!r} is neither a final version X.Y.Z nor a release candidate X.Y.ZrcN."
@@ -129,7 +133,7 @@ def kind(version: str) -> str:
 
 
 def final_of(version: str) -> str:
-    match = FINAL.match(version) or CANDIDATE.match(version)
+    match = FINAL.fullmatch(version) or CANDIDATE.fullmatch(version)
     if not match:
         raise Refused(f"{version!r} is not a version.")
     return f"{match[1]}.{match[2]}.{match[3]}"
@@ -295,7 +299,7 @@ def _check_candidate_covers(
     """`also`: a ref whose commits since the candidate's base count too."""
     numbers = []
     for tag in _git("tag", "--list", f"v{version}rc*").split():
-        match = CANDIDATE.match(tag.removeprefix("v"))
+        match = CANDIDATE.fullmatch(tag.removeprefix("v"))
         if match and final_of(tag[1:]) == version:
             numbers.append(int(match[4]))
     if not numbers:

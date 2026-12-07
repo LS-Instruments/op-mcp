@@ -45,6 +45,12 @@ RUNNING_TIMER = (
     "read differently and changes test_a_running_timer_prints_0_hours"
 )
 
+# Where the users and memberships gaps are closed (#277 area 4).
+USERS_TEXT = (
+    "the users and memberships area's parity text pull request (ADR 0006 Q7, "
+    "as amended by ADR 0008), before 2.0.0rc1"
+)
+
 EXEMPT: dict[Key, Exempt] = {
     # every tool
     ("*", "notices[].code", NOT_IN_TEXT): Exempt(
@@ -64,12 +70,6 @@ EXEMPT: dict[Key, Exempt] = {
         "_preview, SUMMARY_PREVIEW); get_news gives it whole",
     ),
 }
-
-# Where the users and memberships gaps are closed (#277 area 4).
-USERS_TEXT = (
-    "the users and memberships area's parity text pull request (ADR 0006 Q7, "
-    "as amended by ADR 0008), before 2.0.0rc1"
-)
 
 GAPS: dict[Key, Gap] = {
     # shared pieces
@@ -265,8 +265,9 @@ GAPS: dict[Key, Gap] = {
         for tool, reason in (
             (
                 "list_users",
-                "the list renderer doesn't print notices_block; list_users "
-                "sends no notice today, so no answer is wrong",
+                "the list renderer doesn't print notices_block (ADR 0006, "
+                "(v)); list_users sends no notice today, so no answer is "
+                "wrong",
             ),
             (
                 "list_roles",
@@ -278,9 +279,9 @@ GAPS: dict[Key, Gap] = {
     **{
         (tool, "page.next_offset", NOT_IN_TEXT): Gap(
             USERS_TEXT,
-            f"the list renderer doesn't print pagination_footer; {tool} takes "
-            "no offset and reads the list whole, so its page never has a "
-            "next one and no answer is wrong today",
+            "the list renderer doesn't print pagination_footer (ADR 0006, "
+            f"(v)); {tool} takes no offset and reads the list whole, so its "
+            "page never has a next one and no answer is wrong today",
         )
         for tool in ("list_users", "list_roles")
     },
@@ -294,9 +295,9 @@ GAPS: dict[Key, Gap] = {
     },
     ("list_roles", "page.truncated", NOT_IN_TEXT): Gap(
         USERS_TEXT,
-        "the list renderer doesn't print truncation_warning; OpenProject "
-        "doesn't page the roles and list_roles reads them in one request "
-        "(page_of_list), so the list is never cut",
+        "the list renderer doesn't print truncation_warning (ADR 0006, (v)); "
+        "OpenProject doesn't page the roles and list_roles reads them in one "
+        "request (page_of_list), so the list is never cut",
     ),
     **{
         (tool, "complete list", NOT_IN_TEXT): Gap(
@@ -398,14 +399,15 @@ GAPS: dict[Key, Gap] = {
     },
     ("list_memberships", "notices[].message", NOT_IN_TEXT): Gap(
         USERS_TEXT,
-        "the list renderer doesn't print notices_block; list_memberships "
-        "sends no notice today, so no answer is wrong",
+        "the list renderer doesn't print notices_block (ADR 0006, (v)); "
+        "list_memberships sends no notice today, so no answer is wrong",
     ),
     ("list_memberships", "page.next_offset", NOT_IN_TEXT): Gap(
         USERS_TEXT,
-        "the list renderer doesn't print pagination_footer; list_memberships "
-        "takes no offset and reads the list whole (page_of_fetch_all), so its "
-        "page never has a next one and no answer is wrong today",
+        "the list renderer doesn't print pagination_footer (ADR 0006, (v)); "
+        "list_memberships takes no offset and reads the list whole "
+        "(page_of_fetch_all), so its page never has a next one and no answer "
+        "is wrong today",
     ),
     ("list_memberships", "past the end", NOT_IN_TEXT): Gap(
         USERS_TEXT,

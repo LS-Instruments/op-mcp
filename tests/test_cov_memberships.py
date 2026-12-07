@@ -136,8 +136,8 @@ async def test_list_all_shows_principal_project_and_roles(tool_text):
 
     assert fake.calls == [("list", None, None)]
     assert text.startswith("✅ **Found 2 membership(s):**")
-    assert "- **Ada Lovelace** (ID: 3, kind: user), membership ID: 31\n" in text
-    assert "- **Optics team** (ID: 9, kind: group), membership ID: 32\n" in text
+    assert "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 31\n" in text
+    assert "- **Optics team** (member ID: 9, kind: group), membership ID: 32\n" in text
     assert text.count("  Project: CS Tasks (ID: 98)\n") == 2
     assert "  Roles: Project admin (ID: 3), Member (ID: 4)\n" in text
     assert "  Roles: Reader (ID: 5)\n" in text
@@ -148,7 +148,7 @@ async def test_list_entry_layout(tool_text):
     fake = FakeClient(response=collection([MEMBER_LINKS]))
     text = await tool_text("list_memberships", fake)
     assert text.endswith(
-        "- **Ada Lovelace** (ID: 3, kind: user), membership ID: 31\n"
+        "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 31\n"
         "  Project: CS Tasks (ID: 98)\n"
         "  Roles: Project admin (ID: 3), Member (ID: 4)\n\n"
         "\n📄 **Pagination**: Showing 1-1 of 1 membership total: the whole list\n"
@@ -163,7 +163,7 @@ async def test_list_by_project_still_shows_the_project(tool_text):
 
     assert fake.calls == [("list", 98, None)]
     assert text.count("Project: CS Tasks (ID: 98)") == 2
-    assert "(ID: 9, kind: group)" in text
+    assert "(member ID: 9, kind: group), membership ID: 32\n" in text
     assert "Roles: Project admin (ID: 3), Member (ID: 4)" in text
 
 
@@ -235,22 +235,25 @@ async def test_list_ids_tolerate_trailing_slash(tool_text):
     trailing["_links"]["project"]["href"] = "/api/v3/projects/98/"
     fake = FakeClient(response=collection([trailing]))
     text = await tool_text("list_memberships", fake)
-    assert "(ID: 9, kind: group), membership ID: 7" in text
+    assert "(member ID: 9, kind: group), membership ID: 7" in text
     assert "Project: CS Tasks (ID: 98)" in text
 
 
 @pytest.mark.parametrize(
     "href, label",
     [
-        ("/api/v3/users/5", "ID: 5, kind: user"),
-        ("/api/v3/groups/5", "ID: 5, kind: group"),
-        ("/api/v3/placeholder_users/5", "ID: 5, kind: placeholder_user"),
+        ("/api/v3/users/5", "member ID: 5, kind: user"),
+        ("/api/v3/groups/5", "member ID: 5, kind: group"),
+        ("/api/v3/placeholder_users/5", "member ID: 5, kind: placeholder_user"),
         # An instance served under a path that names another kind.
-        ("/groups/op/api/v3/users/5", "ID: 5, kind: user"),
-        ("https://host.example/placeholder_users/api/v3/users/5", "ID: 5, kind: user"),
-        ("/users/op/api/v3/groups/5", "ID: 5, kind: group"),
+        ("/groups/op/api/v3/users/5", "member ID: 5, kind: user"),
+        (
+            "https://host.example/placeholder_users/api/v3/users/5",
+            "member ID: 5, kind: user",
+        ),
+        ("/users/op/api/v3/groups/5", "member ID: 5, kind: group"),
         # An unknown segment keeps the fallback.
-        ("/api/v3/principals/5", "ID: 5, kind: user"),
+        ("/api/v3/principals/5", "member ID: 5, kind: user"),
     ],
 )
 async def test_list_member_kind_comes_from_the_segment_before_the_id(
@@ -341,7 +344,7 @@ async def test_a_name_openproject_did_not_send_prints_as_unknown(tool_text):
     text = await tool_text(
         "list_memberships", FakeClient(response=collection([answer]))
     )
-    assert "- **Unknown** (ID: ?, kind: user), membership ID: 31\n" in text
+    assert "- **Unknown** (member ID: ?, kind: user), membership ID: 31\n" in text
     assert "  Project: Unknown (ID: 98)\n" in text
     assert "  Roles: Unknown (ID: 4)\n" in text
 
@@ -746,7 +749,7 @@ async def test_placeholder_users_are_not_labelled_as_users(tool_text):
             return {"_embedded": {"elements": [placeholder]}, "total": 1, "count": 1}
 
     text = await tool_text("list_memberships", _Fake(), project_id=98)
-    assert "(ID: 12, kind: placeholder_user), membership ID: 77" in text
+    assert "(member ID: 12, kind: placeholder_user), membership ID: 77" in text
 
 
 async def test_create_refuses_both_user_and_group(tool_text):
@@ -826,22 +829,22 @@ GLOBAL_CREATED = {
 }
 
 ADA_ITEM = (
-    "- **Ada Lovelace** (ID: 3, kind: user), membership ID: 31\n"
+    "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 31\n"
     "  Project: CS Tasks (ID: 98)\n"
     "  Roles: Project admin (ID: 3), Member (ID: 4)\n\n"
 )
 GROUP_ITEM = (
-    "- **Optics team** (ID: 9, kind: group), membership ID: 32\n"
+    "- **Optics team** (member ID: 9, kind: group), membership ID: 32\n"
     "  Project: CS Tasks (ID: 98)\n"
     "  Roles: Reader (ID: 5)\n\n"
 )
 PLACEHOLDER_ITEM = (
-    "- **Designer TBD** (ID: 12, kind: placeholder_user), membership ID: 77\n"
+    "- **Designer TBD** (member ID: 12, kind: placeholder_user), membership ID: 77\n"
     "  Project: CS Tasks (ID: 98)\n"
     "  Roles: Member (ID: 4)\n\n"
 )
 GLOBAL_ITEM = (
-    "- **Ada Lovelace** (ID: 3, kind: user), membership ID: 34\n"
+    "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 34\n"
     "  Project: none (a global membership, outside any project)\n"
     "  Roles: Staff manager (ID: 11)\n\n"
 )
@@ -858,7 +861,7 @@ GLOBAL_ITEM = (
         (
             [BROKEN_NAMES],
             [
-                "- **Ada Lovelace** (ID: 3, kind: user), membership ID: 35\n"
+                "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 35\n"
                 "  Project: CS Tasks (ID: 98)\n"
                 "  Roles: Project admin (ID: 3)\n\n"
             ],

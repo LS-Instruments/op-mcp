@@ -392,7 +392,7 @@ def test_real_membership_lists_map_every_membership(version, fixture):
         project, member, roles = _membership_lines(element)
         name, _, about = member.partition(" (")
         assert (
-            f"- **{name}** ({about}, membership ID: {element['id']}\n"
+            f"- **{name}** (member {about}, membership ID: {element['id']}\n"
             f"  Project: {project}\n  Roles: {roles}\n\n"
         ) in text, text
     count = len(elements)

@@ -3,10 +3,13 @@
 The text carries every fact the structured content carries (ADR 0006, #277
 area 4):
 
-- the member by name, ID and kind, as the published value ("Ada Lovelace
-  (ID: 5, kind: user)"; group, placeholder_user), the project by name and
-  ID, and each role by name and ID ("Developer (ID: 4)"), in the list, in
-  get_membership and in both write confirmations;
+- the member by name, ID and kind, as the published value ("**Member**:
+  Ada Lovelace (ID: 5, kind: user)"; group, placeholder_user), the project
+  by name and ID, and each role by name and ID ("Developer (ID: 4)"), in the
+  list, in get_membership and in both write confirmations. A list item
+  leads with the member and labels its ID ("**Ada Lovelace** (member ID:
+  5, kind: user), membership ID: 31"), so that it doesn't read as the
+  membership's own ID, the one get, update and delete_membership take;
 - a global membership (global roles, given outside any project; its
   project is null) as one: "none (a global membership, outside any
   project)", not as an unknown project;
@@ -86,10 +89,13 @@ def _roles(roles: list[Ref], flat: Callable[[str], str]) -> str:
 
 
 def _item(membership: MembershipItem) -> str:
-    """A membership as a list item, its names on one line (#423)."""
+    """A membership as a list item, its names on one line (#423). The member's
+    ID is labelled as one: a bare "(ID: n)" after the bold name gives the
+    item's own ID in every other list, and member and membership IDs
+    overlap."""
     text = (
         f"- **{one_line(_name(membership.member))}** "
-        f"(ID: {_id(membership.member)}, kind: {membership.member_kind}), "
+        f"(member ID: {_id(membership.member)}, kind: {membership.member_kind}), "
         f"membership ID: {membership.id}\n"
         f"  Project: {_project(membership.project, one_line)}\n"
     )

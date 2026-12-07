@@ -466,6 +466,22 @@ def _later(ctx: Context, rc: Candidate) -> str | None:
     return None
 
 
+def _past(rc: Candidate, later: str) -> str:
+    """What later, _later's answer, leaves to make instead of rc: no
+    candidate once the final exists, else the number after the highest
+    candidate (not rc's next number, which would be refused in turn)."""
+    if later == f"v{rc.final}":
+        return (
+            f"{later} exists too: a release candidate comes before its final "
+            f"release, never after, so no candidate of {rc.final} is left to make"
+        )
+    number = int(later.rpartition("rc")[2])
+    return (
+        f"{later} exists too, and a candidate number is never used after a "
+        f"higher one: make {rc.final}rc{number + 1} instead"
+    )
+
+
 def _require_unreleased(
     ctx: Context, rc: Candidate, prepared: str | None = None
 ) -> None:
@@ -481,13 +497,27 @@ def _require_unreleased(
                 # It may be this candidate's own tag: then a new number, or
                 # deleting its draft, would give up what remains of it.
                 look = _shown(["git", "ls-remote", REPO_URL, f"refs/tags/{rc.tag}"])
+                try:
+                    later = _later(ctx, rc)
+                except Refused:
+                    # GitHub may be unreachable for these too: say the order.
+                    other = (
+                        "the next candidate needs a new number, above any "
+                        f"higher candidate of {rc.final}, and none is left "
+                        f"once v{rc.final} exists"
+                    )
+                else:
+                    other = (
+                        f"the number is spent, and {_past(rc, later)}"
+                        if later
+                        else "the next candidate needs a new number"
+                    )
                 raise Refused(
                     f"{refused}: GitHub has the tag {rc.tag}, but publish "
                     "couldn't read which commit it is on. Run publish again. If "
                     f"it keeps failing, {look} shows it: on {prepared}, an "
                     "earlier publish pushed it (don't make a new number or "
-                    "delete its draft release); on another commit, the next "
-                    "candidate needs a new number."
+                    f"delete its draft release); on another commit, {other}."
                 ) from None
             on = None
         if prepared and on == prepared:
@@ -495,36 +525,33 @@ def _require_unreleased(
         where = f" (on {on[:12]})" if on else ""
         # _later's order: once the final exists, no number of it is left.
         later = _later(ctx, rc)
-        if later == f"v{rc.final}":
-            instead = (
-                f". {later} exists too: a release candidate comes before its "
-                f"final release, never after, so no candidate of {rc.final} is "
-                "left to make"
-            )
-            first = ""
-        elif later:
-            number = int(later.rpartition("rc")[2])
-            instead = (
-                f". {later} exists too, and a candidate number is never used "
-                f"after a higher one: make {rc.final}rc{number + 1} instead"
-            )
-            first = " first"
-        else:
-            instead = ": make the next candidate number"
-            first = " first"
+        instead = (
+            f". {_past(rc, later)}" if later else ": make the next candidate number"
+        )
+        first = "" if later == f"v{rc.final}" else " first"
         raise Refused(
             f"The tag {rc.tag} exists already{where}, and a tag can never be "
             f"moved or reused{instead}. If the tag has a draft release that "
             f"nothing will publish, delete it{first} (release-please reads the "
             f"releases): gh release delete {rc.tag} -R {REPO}"
         )
-    if _release_exists(ctx, rc.tag):
+    released = _release_exists(ctx, rc.tag)
+    later = _later(ctx, rc)
+    if released and later:
+        # _later's order, as for the tag: the next number may be spent too.
+        first = "" if later == f"v{rc.final}" else " first"
+        raise Refused(
+            f"A GitHub release for {rc.tag} exists already. {_past(rc, later)}. "
+            f"If the release is a draft nothing published, delete it{first} "
+            f"(release-please reads the releases): gh release delete {rc.tag} "
+            f"-R {REPO}"
+        )
+    if released:
         raise Refused(
             f"A GitHub release for {rc.tag} exists already. If it is a draft "
             "nothing published, delete it; otherwise make the next candidate "
             "number."
         )
-    later = _later(ctx, rc)
     if later == f"v{rc.final}":
         raise Refused(
             f"{later} exists: a release candidate comes before its final release, "
@@ -980,11 +1007,13 @@ def _holding(rc: Candidate, base: str, holding: list[str]) -> str:
     """What _undo says of the versioned files it leaves holding the version
     (after their names): how to take it out and keep the edit."""
     diffs = _listed([["git", "diff", base[:12], "--", name] for name in holding])
+    one = len(holding) == 1
+    them, they, hold = ("it", "it", "holds") if one else ("them", "they", "hold")
     return (
-        "changed after scripts/set_version.py wrote them: they still hold "
-        f"version {rc.version} as well as that change. Take the version back "
-        "out of them before you commit them, keeping your change (this shows "
-        f"both):\n{diffs}"
+        f"changed after scripts/set_version.py wrote {them}: {they} still "
+        f"{hold} version {rc.version} as well as that change. Take the version "
+        f"back out of {them} before you commit {them}, keeping your change "
+        f"(this shows both):\n{diffs}"
     )
 
 

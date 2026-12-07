@@ -86,7 +86,8 @@ class Fake:
         self.tests_status = 0
         self.dispatched = ("completed", "success")  # what a new run becomes
         # "tag push", "release create", "workflow run", "rc push", "restore",
-        # "run list", and "tag lookup" (git ls-remote of a tag).
+        # "run list", "tag lookup" (git ls-remote of a tag), and "rc list"
+        # (gh's list of the final's candidate tags).
         self.fail: set[str] = set()
         # The same steps, and prepare's "set_version", "tests", "commit" and
         # "rc push": Ctrl-C during them; "after <step>": once it has run.
@@ -163,6 +164,8 @@ class Fake:
     def gh(self, args: list[str]) -> tuple[int, str, str]:
         prefix = f"repos/{REPO}/git/matching-refs/tags/"
         if args[0] == "api" and (wanted := [a for a in args if a.startswith(prefix)]):
+            if "rc list" in self.fail:
+                return 1, "", "HTTP 502"
             start = f"refs/tags/{wanted[0].removeprefix(prefix)}"
             remote = _git(self.remote, "for-each-ref", "--format=%(refname)")
             refs = {f"refs/tags/{tag}" for tag in self.tags} | set(remote.split())
@@ -644,8 +647,8 @@ def test_a_failed_undo_still_names_a_versioned_file_holding_the_version(
     (restore,) = [line for line in err.splitlines() if "git restore" in line]
     assert "README.md" not in restore.split()
     after = err.index("  git switch --quiet main")
-    assert err.index("README.md changed after scripts/set_version.py") > after
-    assert f"still hold version {RC}" in err
+    holds = "README.md changed after scripts/set_version.py wrote it: it still holds"
+    assert err.index(f"{holds} version {RC}") > after
     assert f"  git diff {base[:12]} -- README.md" in err
     assert "The version is undone" not in err
     assert fake.writes() == []
@@ -707,12 +710,42 @@ def test_an_edit_to_a_versioned_file_during_the_tests_stays(world, capsys):
     assert "The version is undone:" not in err
     assert "as it was" not in err
     assert "The version is undone except in README.md" in err
-    assert f"still hold version {RC}" in err
+    assert f"wrote it: it still holds version {RC} as well as that change" in err
+    assert "Take the version back out of it before you commit it" in err
     assert f"  git diff {base[:12]} -- README.md" in err
     assert "Left as they are" not in err  # named once, as holding the version
     assert f"op-mcp=={RC}" in readme.read_text()
     assert readme.read_text().endswith("Mine.\n")
     assert _git(root, "status", "--porcelain") == "M README.md"
+    assert fake.writes() == []
+
+
+def test_two_versioned_files_edited_during_the_tests_are_named_as_two(world, capsys):
+    """The message about versioned files holding the version agrees with how
+    many it names."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    names = [
+        "README.md",
+        "plugins/op-mcp/skills/openproject-project-management/SKILL.md",
+    ]
+
+    def edit() -> None:
+        for name in names:
+            (root / name).write_text((root / name).read_text() + "Mine.\n")
+
+    fake.meanwhile["tests"] = edit
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    both = ", ".join(names)
+    assert f"The version is undone except in {both}." in err
+    assert (
+        f"{both} changed after scripts/set_version.py wrote them: they still "
+        f"hold version {RC} as well as that change. Take the version back out "
+        "of them before you commit them"
+    ) in err
+    for name in names:
+        assert f"  git diff {base[:12]} -- {name}" in err
     assert fake.writes() == []
 
 
@@ -1426,6 +1459,59 @@ def test_publish_again_when_the_tags_commit_cant_be_read(prepared, capsys):
     assert "gh release delete" not in err
 
 
+@pytest.mark.parametrize(
+    ("later", "advice"),
+    [
+        (
+            "v2.0.0rc2",
+            "the number is spent, and v2.0.0rc2 exists too, and a candidate "
+            "number is never used after a higher one: make 2.0.0rc3 instead",
+        ),
+        (
+            "v2.0.0",
+            "the number is spent, and v2.0.0 exists too: a release candidate "
+            "comes before its final release, never after, so no candidate of "
+            "2.0.0 is left to make",
+        ),
+        (
+            "final release",
+            "the number is spent, and v2.0.0 exists too: a release candidate "
+            "comes before its final release, never after, so no candidate of "
+            "2.0.0 is left to make",
+        ),
+        (
+            "unlisted",
+            "the next candidate needs a new number, above any higher "
+            "candidate of 2.0.0, and none is left once v2.0.0 exists",
+        ),
+    ],
+)
+def test_an_unread_tag_takes_laters_order_for_another_commit(
+    prepared, later, advice, capsys
+):
+    """The tag's commit couldn't be read, and the final or a higher candidate
+    exists, or couldn't be listed: the "another commit" case never suggests
+    a number that would be refused in turn."""
+    _, fake = prepared
+    fake.fail.add("release create")
+    assert _publish(fake) == 1
+    fake.fail = {"tag lookup"}
+    fake.releases[TAG] = True
+    match later:
+        case "final release":
+            fake.releases["v2.0.0"] = False
+        case "unlisted":
+            fake.fail.add("rc list")
+        case _:
+            fake.tags.add(later)
+    err = _publish_again(fake, capsys)
+    assert "couldn't read which commit it is on. Run publish again" in err
+    assert f"on another commit, {advice}." in err
+    assert "the next candidate needs a new number." not in err
+    assert "make the next candidate number" not in err
+    assert "gh release delete" not in err
+
+
 def test_a_remote_tag_on_another_commit_needs_the_next_number(prepared, capsys):
     root, fake = prepared
     fake.plant(f"refs/tags/{TAG}", _git(root, "rev-parse", "HEAD^"))
@@ -1474,6 +1560,52 @@ def test_a_spent_tag_never_suggests_a_number_after_a_later_one(
     assert "make the next candidate number" not in err
     if advice.startswith("no candidate"):
         assert "make 2.0.0rc" not in err
+    assert f"gh release delete {TAG} -R {REPO}" in err
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize(
+    ("later", "advice"),
+    [
+        ("v2.0.0rc2", "make 2.0.0rc3 instead"),
+        ("v2.0.0", "no candidate of 2.0.0 is left to make"),
+        ("final release", "no candidate of 2.0.0 is left to make"),
+        ("both", "no candidate of 2.0.0 is left to make"),
+    ],
+)
+@pytest.mark.parametrize("command", ["prepare", "publish"])
+def test_a_spent_release_never_suggests_a_number_after_a_later_one(
+    prepared, command, later, advice, capsys
+):
+    """A GitHub release for the candidate's tag exists, without the tag, and
+    the final or a higher candidate exists too: the refusal takes _later's
+    order, as for the tag."""
+    root, fake = prepared
+    fake.releases[TAG] = True
+    match later:
+        case "final release":
+            fake.releases["v2.0.0"] = False
+        case "both":
+            fake.tags |= {"v2.0.0rc2", "v2.0.0"}
+        case _:
+            fake.tags.add(later)
+    if command == "prepare":
+        _git(root, "switch", "-q", "--detach", "HEAD^")
+        _git(fake.remote, "update-ref", "-d", f"refs/heads/rc/{RC}")
+        fake.log.clear()
+        assert _prepare(fake) == 1
+    else:
+        assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    shown = "v2.0.0rc2" if later == "v2.0.0rc2" else "v2.0.0"
+    assert f"A GitHub release for {TAG} exists already. {shown} exists too" in err
+    assert advice in err
+    assert "make the next candidate number" not in err
+    if advice.startswith("no candidate"):
+        assert "make 2.0.0rc" not in err
+        assert "delete it first" not in err
+    else:
+        assert "delete it first" in err
     assert f"gh release delete {TAG} -R {REPO}" in err
     assert fake.writes() == []
 

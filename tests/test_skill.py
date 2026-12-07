@@ -424,6 +424,40 @@ def test_move_a_date_in_a_chain_reads_each_successors_relations():
     )
 
 
+def test_move_a_date_in_a_chain_reads_through_parents():
+    """#433: a successor scheduled automatically is also held back by the
+    predecessors of each parent above it, up to the first one scheduled
+    manually (OpenProject's Relations::Scopes::UsedForSchedulingOf and
+    WorkPackages::ScheduleDependency, 15-18), and a parent scheduled
+    automatically spans all its children (WorkPackages::SetScheduleService
+    #reschedule_by_descendants). So the walk reads the parents of each
+    successor scheduled automatically, counts their predecessors, and lists
+    each such parent's children. The recipe already calls these tools and
+    the item names them elsewhere, so the generic checks wouldn't notice
+    either step going."""
+    text = " ".join(
+        _section_text("Change work > Move a date in a chain", _skill_sections()).split()
+    )
+    steps = {
+        "reads the parents of each successor scheduled automatically": (
+            r"read the parent of each successor scheduled automatically .*?"
+            r"up to the first one scheduled manually"
+        ),
+        "counts the parents' predecessors with the successor's own": (
+            r"also show its predecessors\. They hold back each successor "
+            r"scheduled automatically below it"
+        ),
+        "lists the children of each parent scheduled automatically": (
+            r"list the children of each parent scheduled automatically that "
+            r"the walk reaches with `list_work_package_children`"
+        ),
+    }
+    for step, pattern in steps.items():
+        assert re.search(pattern, text), (
+            f'"Change work > Move a date in a chain" no longer {step} (#433)'
+        )
+
+
 def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
     """Each IMPLIED_TOOLS entry is a real tool, its sections exist and don't
     name it, and a recipe that lists one of them calls it: once the skill

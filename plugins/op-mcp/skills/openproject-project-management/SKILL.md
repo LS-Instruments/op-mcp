@@ -206,15 +206,18 @@ How to make common changes:
 
 - **Re-parent**: `update_work_package(work_package_id, parent_id=<new
   parent>)`; to make it top-level, `clear=["parent"]`. First read the new
-  parent's relations with `list_work_package_relations`, and those of the
-  parents above it that are scheduled automatically. If none of them
+  parent's relations with `list_work_package_relations`, and those of each
+  parent above it, up to the first one scheduled manually. If none of them
   follows a work package with dates, a child without dates keeps none and
   changes neither parent's dates. If one does, a child without dates gets a
   start date after that predecessor, and a due date too if it kept a
   duration (its dates were cleared); a child scheduled automatically can
   move to that date. A child with dates, or one that just got them, can
   change the dates of each parent scheduled automatically, the old one and
-  the new. From OpenProject 15 on, a new parent still in manual scheduling,
+  the new, and of each above them up to the first scheduled manually: each
+  spans all its children, so list them with `list_work_package_children`
+  for their dates (the old parent's without the child, the new one's with
+  it). From OpenProject 15 on, a new parent still in manual scheduling,
   with no other child and no predecessor, switches to automatic. List both
   parents' dates, and the child's, in the side effects, even when they
   don't change.
@@ -225,17 +228,20 @@ How to make common changes:
   `update_work_package_relation` changes only `lag` and `description`.
 - **Move a date in a chain**: a successor scheduled automatically starts
   the first working day after its latest predecessor finishes, each
-  relation's lag (in working days) added, and keeps its duration. So it
-  moves, earlier or later, when the item you change is or becomes that
-  latest predecessor, and stays while another predecessor still finishes
-  later. A successor scheduled manually keeps its dates. A parent scheduled
-  automatically spans its children, and its successors move with it; a
-  successor that moves takes its children scheduled automatically with it.
-  List every item that moves, parents and children included, with its
-  expected dates before → after, and each that stays (scheduled manually,
-  or held by a later predecessor); check them in the answer. The instance's
-  non-working days and a work package's working-days setting aren't shown,
-  so the new dates are expected ones. If an item's new due date, plus the
+  relation's lag (in working days) added, and keeps its duration. Its
+  predecessors include those of each parent above it, up to the first
+  parent scheduled manually. So it moves, earlier or later, when the item
+  you change is or becomes that latest predecessor, and stays while another
+  predecessor still finishes later. A successor scheduled manually keeps
+  its dates. A parent scheduled automatically spans all its children, from
+  the earliest date of any of them to the latest, and its successors move
+  with it; a successor that moves takes its children scheduled
+  automatically with it. List every item that moves, parents and children
+  included, with its expected dates before → after, and each that stays
+  (scheduled manually, or held by a later predecessor, its own or a
+  parent's); check them in the answer. The instance's non-working days and
+  a work package's working-days setting aren't shown, so the new dates are
+  expected ones. If an item's new due date, plus the
   relation's lag, reaches or passes the start of a successor scheduled
   manually, the dependency no longer holds: OpenProject neither moves that
   successor nor warns. Say so in the change set, with both dates, and offer
@@ -256,11 +262,21 @@ How to make common changes:
   - read each item the walk reaches with `get_work_package`, for its
     scheduling mode (the list tools don't show it) and its parent.
     Stop at one scheduled manually: nothing moves through it;
-  - read the parent of each item that moves, and each parent above it: one
-    scheduled automatically moves, so walk on from it;
+  - read the parent of each successor scheduled automatically and of each
+    item that moves, then each parent above it, up to the first one
+    scheduled manually. One scheduled automatically can move, so walk on
+    from it: its relations, read then, also show its predecessors. They
+    hold back each successor scheduled automatically below it: count them
+    with that successor's own, and read their dates as above, except those
+    the walk has already read;
+  - list the children of each parent scheduled automatically that the walk
+    reaches with `list_work_package_children`, those that don't move
+    included: its new span runs from the earliest date of all of them,
+    after the move, to the latest;
   - list the children of each successor that moves with
     `list_work_package_children`: those scheduled automatically move with
-    it, and their children with them;
+    it, and their children with them. For a successor with children, that
+    one answer serves the step above too: don't call it twice;
   - don't guess the mode or leave it to check after the write.
 - **Unpin**: `update_work_package(work_package_id, schedule_manually=false)`
   lets the item follow its predecessors again. It can move to the date they
@@ -286,24 +302,29 @@ everything that will go, item by item:
   may name an item that goes: the list tools show no descriptions. That
   read also shows each survivor's scheduling mode: say for each whether it
   keeps its dates. One that loses only successors keeps them, as does one
-  scheduled manually, and one that loses its last predecessor, which can
-  switch back to manual with the dates it has. One scheduled automatically
-  that keeps other predecessors may move to the date they allow: run
-  `list_work_package_relations` on each survivor scheduled automatically
-  that loses a predecessor, for the predecessors it keeps (the answers for
-  the items that go show only their own relations). Read the
-  work package you delete with `get_work_package` for its parent, and read
-  that parent and each above it: one scheduled automatically takes its
-  dates from the children it keeps. From each item that may move, parents
-  included, walk on as in "Move a date in a chain", and list what moves
-  with its expected dates before → after. Put an
-  edit of each description that names an item that goes, and any pins the
+  scheduled manually. One scheduled automatically that loses a predecessor
+  may move to the date its other predecessors allow: its own, and those of
+  each parent above it, up to the first one scheduled manually. Run
+  `list_work_package_relations` on each such survivor, for the
+  predecessors it keeps (the answers for the items that go show only their
+  own relations), and read its parents as in "Move a date in a chain". One
+  left with no predecessor, its own or a parent's, can switch back to
+  manual with the dates it has. Read the work package you delete with
+  `get_work_package` for its parent, and read that parent and each above
+  it, up to the first one scheduled manually: one scheduled automatically
+  takes its dates from the children it keeps, so list them with
+  `list_work_package_children` for their dates. From each item that may
+  move, parents included, walk on as in "Move a date in a chain", and list
+  what moves with its expected dates before → after. Put an edit of each
+  description that names an item that goes, and any pins the
   survivors need, in the same change set. When one item that goes follows
   another that goes, delete that relation first with
   `delete_work_package_relation` (it goes anyway): OpenProject before 16
   fails the delete otherwise.
-- **A relation**: the successor loses a predecessor; if it was the last one,
-  it can go back to manual scheduling with the dates it has at that moment.
+- **A relation**: the successor loses a predecessor, and so does each child
+  below it scheduled automatically. One left with none, its own or a
+  parent's (up to the first parent scheduled manually), can go back to
+  manual scheduling with the dates it has at that moment.
   Update a description that lists the dependency in the same change set.
 - **A project**: it takes all its work packages and subprojects. Before
   asking, list them (IDs and subjects, with the totals): `list_work_packages(project_id, active_only=false)`,

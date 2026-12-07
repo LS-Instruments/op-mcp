@@ -106,7 +106,11 @@ empty result). A read is a GET, or a read of one of OpenProject's forms,
 which goes over POST (#424). From 2.0.0 too, a create whose success answer
 holds no created item (no body, or no ID) is "Internal error", whose message
 says the item may have been created and how to check before retrying (#424;
-1.x reported it as created, with no ID). Until 2.0.0 some of those faults
+1.x reported it as created, with no ID), and so is a web page, such as a
+file storage's sign-in page, where `download_attachment` was redirected to
+the file, whatever its status (#421; 1.x returned the page as the file, or
+reported an error status as OpenProject's; an error from the storage that
+isn't a page keeps its status's category). Until 2.0.0 some of those faults
 read "Invalid input" (op-mcp reported every Python `ValueError` that way);
 2.0.0 reports them as "Internal error", a documented breaking change (#275).
 

@@ -17,6 +17,7 @@ import pytest
 import result_cases
 from fastmcp import Client
 from jsonschema import Draft202012Validator
+from multidict import CIMultiDict
 from result_cases import FIXTURES, RESULT_CASES, VERSIONS, tools_by_name
 
 import openproject_mcp.server as server
@@ -378,6 +379,27 @@ def test_error_messages_keep_message_identifier_and_attribute(
     assert identifier in message
     if attribute:
         assert f"attribute: {attribute}" in message
+
+
+@pytest.mark.parametrize("name,identifier,attribute", ERRORS)
+def test_openprojects_json_errors_are_quoted_whatever_their_content_type(
+    version, name, identifier, attribute
+):
+    """OpenProject's own JSON error is formatted as before #422, byte for
+    byte: message and identifier, whatever content type came with it. Only an
+    answer that isn't JSON is named instead of quoted."""
+    recorded = load(version, name)
+    body, status = recorded["body"], recorded["status"]
+    client = OpenProjectClient("https://op.test", "k")
+    text = json.dumps(body)
+    message = client._format_error_message(status, text)
+    on = f", attribute: {attribute}" if attribute else ""
+    assert message.split("\n\n")[0] == (
+        f"API Error {status}: {body['message']} [{identifier}{on}]"
+    )
+    for content_type in ("application/hal+json; charset=utf-8", "text/html"):
+        headers = CIMultiDict({"Content-Type": content_type})
+        assert client._format_error_message(status, text, headers) == message
 
 
 async def test_read_only_percentage_retry_on_the_real_error(version, tool_text):

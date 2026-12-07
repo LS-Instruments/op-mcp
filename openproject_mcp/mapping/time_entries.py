@@ -20,12 +20,14 @@ links' titles are the embedded resources' names.
 """
 
 from collections.abc import Mapping, Sequence
+from fractions import Fraction
 from typing import Any
 
 from openproject_mcp.api.types import Collection, TimeEntry, TimeEntryActivity
 from openproject_mcp.mapping.base import (
     UNDISCLOSED,
     date_of,
+    exact_hours_of,
     hours_of,
     page_of_fetch_all,
     page_of_list,
@@ -96,13 +98,22 @@ def time_entry(entry: TimeEntry) -> TimeEntryResult:
 
 def time_entry_list(result: Collection[TimeEntry]) -> TimeEntryList:
     """The time entries list_time_entries read: the whole list, up to the
-    client's safety limit, with their hours added up."""
+    client's safety limit, with their hours added up.
+
+    The total is the float nearest the exact sum of the durations
+    (``exact_hours_of``), each entry's hours being the float nearest its
+    own, so the two follow one rule and the total carries no float noise
+    ("PT6M" and "PT12M" make 0.3, not 0.30000000000000004). An entry whose
+    timer is running counts as 0."""
     elements = (result.get("_embedded") or {}).get("elements") or []
     items = [time_entry(element) for element in elements]
+    total = sum(
+        (exact_hours_of(element.get("hours")) or Fraction(0) for element in elements),
+        Fraction(0),
+    )
     return TimeEntryList(
         items=items,
-        # In the order listed, as the text has always added them.
-        total_hours=sum((item.hours or 0.0 for item in items), 0.0),
+        total_hours=float(total),
         page=page_of_fetch_all(result),
         notices=[],
     )

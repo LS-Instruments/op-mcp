@@ -613,7 +613,9 @@ def sample_findings(
 ) -> None:
     """Every published value of each sample a tool returns is in its text,
     spelled as the renderers spell it: a string as it is (a time by its date,
-    which a list may give alone), a number in digits. An ``id`` must read as
+    which a list may give alone), an integer in digits, a float to every
+    digit, as ``repr`` gives it (a text that rounds it, or prints it with
+    ``:g``, leaves it out). An ``id`` must read as
     one. ``page`` is left to ``list_piece_findings`` and the shared pieces'
     tests, booleans to ``boolean_findings`` and the differential check. A
     number below 100 is not
@@ -641,7 +643,7 @@ def sample_findings(
                         f"{type(sample).__name__}.{where} = {value}: give the sample a "
                         "distinctive number (3 digits or more), or it is found by chance"
                     )
-                spelled = f"{value:g}" if isinstance(value, float) else str(value)
+                spelled = repr(value) if isinstance(value, float) else str(value)
             elif ISO_TIME.match(value):
                 spelled = value[:10]
             else:

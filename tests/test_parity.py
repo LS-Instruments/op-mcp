@@ -28,6 +28,7 @@ from parity import (
     Gap,
     _picked,
     argument_choices,
+    boolean_findings,
     changed_fields,
     changes,
     compare,
@@ -62,9 +63,11 @@ from openproject_mcp.presentation import (
     pagination_footer,
     render,
     truncation_warning,
+    yes_no,
 )
 from openproject_mcp.registry import Area
 from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.results.connection import Connection
 from openproject_mcp.results.news import NewsEntry
 from openproject_mcp.server import mcp
 from openproject_mcp.version import __version__
@@ -119,6 +122,7 @@ async def test_the_text_and_the_json_carry_the_same_facts(every_leaf):
     stats = await differential(findings, RESULT_CASES, every_leaf=every_leaf)
     tools = tools_of_models()
     sample_findings(findings, SAMPLES, tools)
+    boolean_findings(findings, SAMPLES, tools)
     ellipsis_findings(findings, SAMPLES, tools)
     list_piece_findings(findings, result_models(), SAMPLES, tools)
     shared_piece_findings(findings)
@@ -888,6 +892,103 @@ def test_in_a_list_an_ellipsis_after_a_joined_value_is_found(style, false):
         ellipsis_findings(findings, [sample], {_SpacedList: ["list_spaced"]})
         found = ("list_spaced", "items[].name", FALSE_ELLIPSIS) in findings
         assert found is false, joined
+
+
+# Booleans: set to each other value their type allows, they change the text
+# (maintainers' decision 3 for #277 area 1: the check sees a boolean the tool
+# derives, such as test_connection's supported).
+
+
+class _Flags(ResultModel):
+    """A result with booleans its text prints, tells apart in part, or
+    leaves out."""
+
+    shown: bool = Field(description="Printed.")
+    maybe: bool | None = Field(description="Printed as yes or no only.")
+    quiet: bool = Field(description="Left out.")
+    hidden: bool = Field(exclude=True, description="Not sent.")
+
+
+@render.register
+def _(result: _Flags) -> str:
+    # Tells a null maybe from false not at all, and leaves quiet out.
+    return f"Shown: {yes_no(result.shown)}; maybe: {yes_no(bool(result.maybe))}\n"
+
+
+class _FlagList(ResultModel):
+    """A list of flags; its text forgets the page."""
+
+    items: list[_Flags] = Field(description="Items.")
+    page: Page = Field(description="Page.")
+    notices: list[Notice] = Field(description="Notices.")
+
+
+@render.register
+def _(result: _FlagList) -> str:
+    return "".join(render(item) for item in result.items)
+
+
+def _flags(maybe: bool | None) -> _Flags:
+    return _Flags(shown=True, maybe=maybe, quiet=False, hidden=True)
+
+
+def test_a_boolean_the_text_leaves_out_is_found():
+    """A boolean the text leaves out is a finding; one it prints is not, nor
+    is a hidden one. A nullable boolean is tried with null too."""
+    findings = Findings()
+    boolean_findings(findings, [_flags(False)], {_Flags: ["get_flags"]})
+    assert findings.keys() == {
+        ("get_flags", "quiet", NOT_IN_TEXT),
+        ("get_flags", "maybe", NOT_IN_TEXT),
+    }
+    assert findings.found["get_flags", "maybe", NOT_IN_TEXT] == [
+        "sample _Flags: maybe False -> None leaves the text unchanged"
+    ]
+    # From true, both other values read "no", which the text tells from "yes".
+    findings = Findings()
+    boolean_findings(findings, [_flags(True)], {_Flags: ["get_flags"]})
+    assert findings.keys() == {("get_flags", "quiet", NOT_IN_TEXT)}
+
+
+def test_a_nested_boolean_is_checked_and_the_page_is_not():
+    page = Page(
+        offset=0, count=2, total=2, total_exact=True, next_offset=None, truncated=False
+    )
+    sample = _FlagList(items=[_flags(None), _flags(None)], page=page, notices=[])
+    findings = Findings()
+    boolean_findings(findings, [sample], {_FlagList: ["list_flags"]})
+    assert findings.keys() == {
+        ("list_flags", "items[].quiet", NOT_IN_TEXT),
+        ("list_flags", "items[].maybe", NOT_IN_TEXT),
+    }
+
+
+class _UnsaidConnection(Connection):
+    """test_connection's result, rendered without its Supported line."""
+
+
+@render.register
+def _(result: _UnsaidConnection) -> str:
+    text = render(Connection.model_construct(**dict(result)))
+    return re.sub(r"\*\*Supported\*\*: \w+\n", "", text)
+
+
+def test_test_connection_must_say_whether_the_version_is_supported():
+    """supported is derived from the version, which the text prints anyway:
+    only boolean_findings sees a renderer that leaves it out, in each of its
+    three states."""
+    connections = [s for s in SAMPLES if type(s) is Connection]
+    assert {s.supported for s in connections} == {True, False, None}
+    tools = {Connection: ["test_connection"], _UnsaidConnection: ["test_connection"]}
+    findings = Findings()
+    boolean_findings(findings, connections, tools)
+    assert findings.keys() == set()
+    unsaid = [_UnsaidConnection(**dict(s)) for s in connections]
+    boolean_findings(findings, unsaid, tools)
+    assert findings.keys() == {("test_connection", "supported", NOT_IN_TEXT)}
+    assert len(findings.found["test_connection", "supported", NOT_IN_TEXT]) == 2 * len(
+        connections
+    )
 
 
 # --- the shared pieces state each fact of a page and of the notices ------------------------

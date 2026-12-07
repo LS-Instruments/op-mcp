@@ -145,8 +145,7 @@ BLANK_SUMMARY_NEWS = NewsItem(
     created_at_text=LONG_SPACED_NEWS.created_at_text,
 )
 
-# versions. What the models hide: the definingProject link as sent, whose
-# title the list prints.
+# versions
 VERSION = Version(
     id=7401,
     name="Release 2.0",
@@ -155,7 +154,6 @@ VERSION = Version(
     due_date=date(2027, 3, 31),
     status="locked",
     project=Ref(id=7402, name="Platform"),
-    project_link=SentLink(href="/api/v3/projects/7402", title="Platform"),
 )
 # A version with what can be null left so: no description, no dates, and a
 # defining project the API key can't see, whose link 15 and 16 can leave out:
@@ -168,10 +166,9 @@ BARE_VERSION = Version(
     due_date=None,
     status="open",
     project=Ref(id=None, name=None),
-    project_link=None,
 )
 # A version shared by a project the API key can't see, as 17 and later send
-# it: the reference has no ID or name, and the list prints the link's title.
+# it (the undisclosed URN): the same reference, with a due date alone.
 UNDISCLOSED_VERSION = Version(
     id=7404,
     name="Shared baseline",
@@ -180,10 +177,6 @@ UNDISCLOSED_VERSION = Version(
     due_date=date(2027, 6, 30),
     status="closed",
     project=Ref(id=None, name=None),
-    project_link=SentLink(
-        href="urn:openproject-org:api:v3:undisclosed",
-        title="Undisclosed - The project is invisible because of lacking permissions.",
-    ),
 )
 
 # connection
@@ -191,8 +184,16 @@ SYSTEM_USER = Notice(code="system_user", field=None, message=SYSTEM_USER_NOTE)
 UNTESTED = Notice(
     code="version_untested",
     field="supported",
-    message="OpenProject 19.7.501 is newer than the tested versions (15–18); "
-    "most tools should work, but this version hasn't been tested yet.",
+    message="OpenProject 19.7.501 is newer than the supported versions (15–18): "
+    "it isn't supported until a release of op-mcp is tested on it, though most "
+    "tools should work.",
+)
+UNREADABLE = Notice(
+    code="version_unreadable",
+    field="supported",
+    message="OpenProject's version 'nightly build 7501' couldn't be read, so "
+    "whether it is one of the supported versions (15–18) is unknown; "
+    "version-specific checks are skipped.",
 )
 
 SAMPLES: list[ResultModel] = [
@@ -316,10 +317,11 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
-    CreatedVersion(**VERSION.model_dump(), project_link=VERSION.project_link),
-    CreatedVersion(**BARE_VERSION.model_dump(), project_link=None),
+    CreatedVersion(**VERSION.model_dump()),
+    CreatedVersion(**BARE_VERSION.model_dump()),
     # connection: a supported version; a newer one, with the System user's
-    # key; and a key OpenProject doesn't tell its version
+    # key; one that can't be read; and a key OpenProject doesn't tell its
+    # version
     Connection(
         instance_name="Example Works",
         openproject_version="18.0.501",
@@ -331,6 +333,12 @@ SAMPLES: list[ResultModel] = [
         openproject_version="19.7.501",
         supported=False,
         notices=[UNTESTED, SYSTEM_USER],
+    ),
+    Connection(
+        instance_name="Example Works",
+        openproject_version="nightly build 7501",
+        supported=None,
+        notices=[UNREADABLE],
     ),
     Connection(
         instance_name=None, openproject_version=None, supported=None, notices=[]

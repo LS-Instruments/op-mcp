@@ -351,7 +351,11 @@ checks it:
   descriptions. In a list, whitespace is layout: a list's text and values
   are compared with their whitespace collapsed, so a list may print a
   value's lines joined with spaces; a detail or a confirmation must print
-  the value exactly (maintainers' decision of 2026-12-06 on #419);
+  the value exactly (maintainers' decision of 2026-12-06 on #419). It also
+  sets each published boolean of the samples to its other values, null
+  included where the field may be null: the text must change with it, so
+  a fact the tool works out, such as test_connection's `supported`, is
+  stated in the text, not only implied by another line (#277, decision 3);
 - what it finds must be listed in `tests/parity_lists.py`: `EXEMPT` (kind
   and reason, for review to approve), `GAPS` (what is missing today and what
   closes it) or, for descriptions, `DESCRIPTIONS_ALLOWED`. A finding that

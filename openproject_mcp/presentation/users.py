@@ -7,6 +7,10 @@ area 4):
   Yes", "Admin: No", or, for null, "not shown to this API key" (OpenProject
   tells admins only), so a user who isn't one and one the API key may not
   know about read differently;
+- a login, status, createdAt or updatedAt OpenProject doesn't show the API
+  key (null: it shows them to some keys only, results/users.py) the same
+  way, "not shown to this API key", in the list as in get_user; get_user
+  prints its Created and Updated lines either way;
 - a role's kind as the published value, and what it means for a role that
   isn't a project role: "(ID: 7, kind: builtin) (OpenProject applies it
   itself)" in list_roles, under a heading that says these roles can't be
@@ -21,9 +25,10 @@ area 4):
   and gives an empty page past the end its total, although both lists are
   read whole today and list_users sends no notice.
 
-Another value OpenProject didn't send (null) prints as "N/A", as when the
-key was missing; createdAt and updatedAt are printed from the timestamps in
-the form OpenProject sends them (``sent_time``; #277, Q2). A list prints a
+A null email prints as "N/A", as check_permissions prints it (#277 area 1,
+decision 4): for another user it means hidden from the key, or none.
+createdAt and updatedAt are printed from the timestamps in the form
+OpenProject sends them (``sent_time``; #277, Q2). A list prints a
 user's or a role's name on one line (#423); a detail prints it as sent.
 """
 
@@ -42,9 +47,10 @@ USERS = "users"
 USER = "user"
 ROLES = "roles"
 ROLE = "role"
-# Whether a user is an administrator when OpenProject doesn't tell the API
-# key (admin null): it tells admins only.
-ADMIN_NOT_SHOWN = "not shown to this API key"
+# A user's value OpenProject doesn't show the API key (null): whether they
+# are an administrator (admins only), their login and status, and when the
+# account was created and last changed (results/users.py).
+NOT_SHOWN = "not shown to this API key"
 
 # What a role's kind means (#196), shown next to the kind, which the text
 # gives as its value: a note explains the kind rather than naming it again,
@@ -72,18 +78,24 @@ def _or_na(value: str | None) -> str:
     return "N/A" if value is None else value
 
 
+def _shown(value: str | None) -> str:
+    """A value OpenProject shows some API keys only, or that this one isn't
+    shown it (null)."""
+    return NOT_SHOWN if value is None else value
+
+
 def _admin(admin: bool | None) -> str:
     """Whether the user is an administrator: "Yes", "No", or that the API key
     isn't told (null)."""
-    return ADMIN_NOT_SHOWN if admin is None else yes_no(admin)
+    return NOT_SHOWN if admin is None else yes_no(admin)
 
 
 def _user(user: UserItem) -> str:
     """A user as a list item."""
     text = f"- **{one_line(user.name)}** (ID: {user.id})\n"
     text += f"  Email: {_or_na(user.email)}\n"
-    text += f"  Login: {_or_na(user.login)}\n"
-    text += f"  Status: {_or_na(user.status)}\n"
+    text += f"  Login: {_shown(user.login)}\n"
+    text += f"  Status: {_shown(user.status)}\n"
     text += f"  Admin: {_admin(user.admin)}\n"
     return text + "\n"
 
@@ -109,13 +121,12 @@ def _(result: User) -> str:
     text = f"✅ **User #{result.id}**\n\n"
     text += f"**Name**: {result.name}\n"
     text += f"**Email**: {_or_na(result.email)}\n"
-    text += f"**Login**: {_or_na(result.login)}\n"
-    text += f"**Status**: {_or_na(result.status)}\n"
+    text += f"**Login**: {_shown(result.login)}\n"
+    text += f"**Status**: {_shown(result.status)}\n"
     text += f"**Admin**: {_admin(result.admin)}\n"
-    if result.created_at is not None:
-        text += f"**Created**: {sent_time(result.created_at)}\n"
-    if result.updated_at is not None:
-        text += f"**Updated**: {sent_time(result.updated_at)}\n"
+    created, updated = result.created_at, result.updated_at
+    text += f"**Created**: {NOT_SHOWN if created is None else sent_time(created)}\n"
+    text += f"**Updated**: {NOT_SHOWN if updated is None else sent_time(updated)}\n"
     return text
 
 

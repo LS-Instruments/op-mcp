@@ -181,8 +181,11 @@ async def test_get_user_minimal(tool_text):
     fake = FakeClient(response={"id": 4, "name": "Alan Turing"})
     text = await tool_text("get_user", fake, user_id=4)
     assert "**Email**: N/A" in text
+    assert "**Login**: not shown to this API key\n" in text
+    assert "**Status**: not shown to this API key\n" in text
     assert "**Admin**: not shown to this API key" in text
-    assert "**Created**" not in text and "**Updated**" not in text
+    assert "**Created**: not shown to this API key\n" in text
+    assert "**Updated**: not shown to this API key\n" in text
 
 
 # --- roles -------------------------------------------------------------------------
@@ -398,16 +401,17 @@ async def test_the_user_list_text_states_every_fact(tool_text):
 
 async def test_a_members_list_says_admin_is_not_shown(tool_text):
     """A member's API key isn't told who is an administrator (admin null):
-    the text says so, so it doesn't read as "No"; the other values it may
-    not see read "N/A"."""
+    the text says so, so it doesn't read as "No", and says it the same way
+    for the login and status it isn't shown. A null email reads "N/A", as
+    in check_permissions: hidden, or none."""
     fake = FakeClient(response=collection([MEMBER_VIEW, OWN_VIEW]))
     text = await tool_text("list_users", fake)
     assert text == (
         "✅ **Found 2 user(s):**\n\n"
         "- **Grace Hopper** (ID: 9)\n"
         "  Email: N/A\n"
-        "  Login: N/A\n"
-        "  Status: N/A\n"
+        "  Login: not shown to this API key\n"
+        "  Status: not shown to this API key\n"
         "  Admin: not shown to this API key\n\n"
         "- **Katherine Johnson** (ID: 5)\n"
         "  Email: katherine@example.test\n"
@@ -508,18 +512,25 @@ def test_a_page_past_the_end_gives_the_total(result, noun):
         (
             USERS[0],
             "✅ **User #3**\n\n**Name**: Ada Lovelace\n**Email**: ada@example.test\n"
-            "**Login**: ada\n**Status**: active\n**Admin**: Yes\n",
+            "**Login**: ada\n**Status**: active\n**Admin**: Yes\n"
+            "**Created**: not shown to this API key\n"
+            "**Updated**: not shown to this API key\n",
         ),
         (
             USERS[1],
             "✅ **User #4**\n\n**Name**: Alan Turing\n**Email**: alan@example.test\n"
-            "**Login**: alan\n**Status**: locked\n**Admin**: No\n",
+            "**Login**: alan\n**Status**: locked\n**Admin**: No\n"
+            "**Created**: not shown to this API key\n"
+            "**Updated**: not shown to this API key\n",
         ),
         (
             MEMBER_VIEW,
             "✅ **User #9**\n\n**Name**: Grace\nHopper\n**Email**: N/A\n"
-            "**Login**: N/A\n**Status**: N/A\n"
-            "**Admin**: not shown to this API key\n",
+            "**Login**: not shown to this API key\n"
+            "**Status**: not shown to this API key\n"
+            "**Admin**: not shown to this API key\n"
+            "**Created**: not shown to this API key\n"
+            "**Updated**: not shown to this API key\n",
         ),
         (
             OWN_VIEW,

@@ -1,8 +1,8 @@
 # ADR 0008: When the parity gaps of #277's areas are closed
 
-- **Status:** Proposed, 2026-12-07.
+- **Status:** Accepted, 2026-12-07. The decisions are in [Decision](#decision).
 - **Issue:** [#466](https://github.com/LS-Instruments/op-mcp/issues/466)
-- **Revisit:** 2027-01, or earlier if any of these happens:
+- **Revisit:** 2027-01 ([#470](https://github.com/LS-Instruments/op-mcp/issues/470)), or earlier if any of these happens:
   - 2.0.0 is released: `PENDING` and `GAPS` are then empty, #277's areas are done, and this record has nothing left to govern;
   - `main` fails after two overlapping area pull requests have both merged, more than once;
   - resolving the conflicts between two areas in progress takes longer than the overlap saves, as the area durations below would show;
@@ -143,8 +143,14 @@ No option adopts a technology, or keeps one it depends on: this record changes a
 
 ## Decision
 
-Empty while the status is Proposed. The maintainers write what they decided,
-and say where it differs from the recommendation.
+Taken by the maintainers on 2026-12-07 ([#469 comment](https://github.com/LS-Instruments/op-mcp/pull/469#issuecomment-7484473691)): **every answer the Recommendation proposes**. Nothing differs from it.
+
+- **Q1:** (b2'). Areas may overlap. Each area's text pull request follows its own byte-identical migration. Every gap in `tests/parity_lists.py` is closed and `PENDING` is empty before 2.0.0rc1. ADR 0002 part 6 is unchanged.
+- **Q2:** at most two #277 areas in progress at once. An area is in progress from its migration branch's creation until its text pull request is merged.
+- **Q3:** two work-package areas (5, 7 and 8) aren't in progress at once. Where ADR 0002's order would pair areas 7 and 8, projects (10) may start ahead. The order was a proposal (0002:302), not a decision, so ADR 0002 isn't amended.
+- **Q4:** only the wording of the two end gates is corrected (Consequences, Work); the optional test that `GAPS` names at most two areas isn't added.
+
+This amends ADR 0006 decision Q7 and the Work item that follows from it. ADR 0006 otherwise stands, and is not rewritten (docs/adr/README.md).
 
 ## Consequences
 

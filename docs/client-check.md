@@ -208,7 +208,9 @@ Record, for each run:
 ADR 0007 also asks for the oldest Desktop that runs the extension, to be
 written to the manifest's `compatibility.claude_desktop`
 ([Consequences](adr/0007-desktop-and-cowork-install.md#consequences)): each
-version recorded here is a data point for it.
+version recorded here is a data point for it. The field is written once
+two releases' candidates have been checked (#462); 2.0.0's gives one
+point, the oldest version tested.
 
 ## How to tell which part the model got
 
@@ -467,7 +469,8 @@ Desktop version has changed since they were last answered.
   KiB compressed, so answering needs a bundle built to break that rule,
   which this procedure doesn't build. Record what you did, or "not checked".
 - **The oldest Desktop that works:** from the versions recorded
-  ([The client version](#the-client-version)).
+  ([The client version](#the-client-version)); the manifest's field is
+  set under #462.
 
 **The update on 2.0.0rc1:** section 0 installs the candidate over the last
 release's extension, but no release before 2.0.0 has one (1.x had no

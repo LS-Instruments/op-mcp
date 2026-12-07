@@ -132,7 +132,7 @@ def hours_of(value: Any) -> float | None:
     ``ValueError``, so the answer is "Internal error" rather than hours
     op-mcp made up. OpenProject 15-18 never send one.
     ``utils.durations.hours_to_float`` keeps 1.x's lenient read (0.0) for
-    the text and the deletion report.
+    the deletion report.
     """
     hours = exact_hours_of(value)
     return None if hours is None else float(hours)

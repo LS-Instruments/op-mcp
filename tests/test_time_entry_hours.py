@@ -62,8 +62,7 @@ def _entry(entry_id, hours):
 )
 def test_hours_to_float(value, expected):
     """Lenient, unlike the mappers' ``hours_of``: anything that doesn't read
-    as a finite duration is 0.0 (the text's formatters, the deletion
-    report)."""
+    as a finite duration is 0.0 (the deletion report)."""
     assert hours_to_float(value) == pytest.approx(expected)
 
 

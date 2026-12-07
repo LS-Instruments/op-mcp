@@ -17,8 +17,8 @@ def hours_to_float(value: Any) -> float:
     ``"PT4H"`` or ``"PT1H30M"``. Returns ``0.0`` for missing/empty,
     unparseable or non-finite values so one malformed entry can't break the
     whole listing; numbers, and strings holding a plain number, pass
-    through. Lenient, as 1.x read hours, for the text's formatters and the
-    deletion report; the mappers' ``hours_of`` raises instead.
+    through. Lenient, as 1.x read hours, for the deletion report; the
+    mappers' ``hours_of`` raises instead.
     """
     try:
         hours = hours_of(value)

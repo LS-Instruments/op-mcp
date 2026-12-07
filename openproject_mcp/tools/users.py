@@ -1,10 +1,9 @@
 """User and role management tools."""
 
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from openproject_mcp.api.types import Collection, Named
 from openproject_mcp.client import OpenProjectClient, OpenProjectError
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import users as users_mapping
@@ -73,11 +72,7 @@ async def _role_kinds(client: OpenProjectClient) -> dict[Any, str] | None:
         builtin = await client.get_roles(encode(user_queries.builtin_role_filters()))
     except OpenProjectError:
         return None
-    return users_mapping.role_kinds(
-        cast(Collection[Named], project),
-        cast(Collection[Named], system),
-        cast(Collection[Named], builtin),
-    )
+    return users_mapping.role_kinds(project, system, builtin)
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -90,7 +85,7 @@ async def list_roles(client: OpenProjectClient = CLIENT) -> RoleList:
     "Anonymous"), global, or not a project role (e.g. roles for sharing a
     single work package).
     """
-    result = cast(Collection[Named], await client.get_roles())
+    result = await client.get_roles()
     # No roles: no kinds to find out, and no notice that they are unknown.
     if not (result.get("_embedded") or {}).get("elements"):
         return users_mapping.role_list(result, {})
@@ -104,4 +99,4 @@ async def get_role(
 ) -> Role:
     """Get one role: its name and whether it can be given in a project membership."""
     role = await client.get_role(role_id)
-    return users_mapping.role(cast(Named, role), await _role_kinds(client))
+    return users_mapping.role(role, await _role_kinds(client))

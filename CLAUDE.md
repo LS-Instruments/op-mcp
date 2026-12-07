@@ -71,7 +71,8 @@ project, not a document (CONTRIBUTING.md, "Before you start").
   `scripts/release_candidate.py prepare X.Y.ZrcN` (the version commit, its
   tests, the `rc/` branch and its dry run), **never `publish`**: it tags and
   publishes for good, and only a maintainer runs it (CONTRIBUTING.md,
-  "Release candidates").
+  "Release candidates"). Run `prepare` in the checkout the maintainer will
+  publish from: `publish` reads the state `prepare` writes there.
 
 ## Python
 

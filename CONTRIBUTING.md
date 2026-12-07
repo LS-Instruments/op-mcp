@@ -1139,7 +1139,8 @@ it acts; every push names the repository's URL and sends only the ref it
 names (`--no-follow-tags`).
 
 1. **Prepare** (a maintainer or an agent), from a clean checkout at the
-   `main` commit to test:
+   `main` commit to test, the one the maintainer will publish from: step 2
+   reads the state this step writes there.
 
    ```bash
    git switch --detach <main commit>
@@ -1152,15 +1153,21 @@ names (`--no-follow-tags`).
    or whose final's, exists already, or below a candidate tagged already, and
    an `rc/2.1.0rc1` branch left on GitHub (it holds another commit: publish
    that one from the checkout that prepared it, or delete the branch). It
-   runs `scripts/set_version.py` and the unit tests (a failure undoes the
-   version and commits nothing), makes the version commit on a detached
-   `HEAD`, checks it as the Release workflow will, pushes it to `rc/2.1.0rc1`
-   and starts the dry run there (steps 1 and 2). It writes the notes' draft,
+   runs `scripts/set_version.py` and the unit tests, makes the version commit
+   on a detached `HEAD` and checks it as the Release workflow will. It writes
+   the prepared state to `.release/2.1.0rc1/state.json` and the notes' draft,
    from `scripts/release_candidate_notes.md`, to `.release/2.1.0rc1/notes.md`
-   (git-ignored, with the prepared state beside it; an existing notes file is
-   kept): edit it.
+   (both git-ignored; an existing notes file is kept): edit it. Then it
+   pushes the commit to `rc/2.1.0rc1` and starts the dry run there (steps 1
+   and 2). A failure or an interruption (Ctrl-C) before that push undoes the
+   version and says so: the checkout is back at its `main` commit, on its
+   branch if it was on one, without the version or its state (a version
+   commit already made is left on no branch). From the push on, the commit
+   stays prepared, and an interruption names the steps that remain.
 2. **Publish** (a maintainer only, at a terminal), once the dry run has
-   passed, in the same checkout, at the prepared commit:
+   passed, in the same checkout as `prepare` (it reads
+   `.release/2.1.0rc1/state.json`, and refuses without it), at the prepared
+   commit:
 
    ```bash
    uv run --no-project scripts/release_candidate.py publish 2.1.0rc1

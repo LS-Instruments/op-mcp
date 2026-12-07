@@ -302,6 +302,13 @@ WORKSPACE_HREF = re.compile(r"^(.*/)(projects|programs|portfolios)/(\d+)$")
 TRAILING_ID = re.compile(r"^(.*/)(\d+)$")
 TIMESTAMP = re.compile(r"^(\d{4})(-\d\d-\d\dT\d\d:\d\d:)(\d\d)(?:\.(\d+))?(.*)$")
 DATE = re.compile(r"^(\d{4})(-\d\d-\d\d)$")
+# An ISO 8601 duration as OpenProject writes one ("PT1H30M", "P1DT2H",
+# "PT0S"), with at least one part: its days, if any, and the rest.
+_PART = r"\d+(?:\.\d+)?"
+DURATION = re.compile(
+    rf"^P(?:({_PART})D)?"
+    rf"(T(?=\d)(?:{_PART}H)?(?:{_PART}M)?(?:{_PART}S)?)?$"
+)
 
 
 def _years_back(value: str) -> str:
@@ -319,6 +326,9 @@ def changes(value: Any, *, precise: bool) -> list[tuple[str, Any]]:
     - a timestamp or date four years back, and, when ``precise`` (a detail,
       not a list: ADR 0006, Q2), a timestamp's smallest unit + 1
       ("precision");
+    - an ISO 8601 duration 40 days longer ("PT1H30M" -> "P40DT1H30M"): a
+      suffix would make it unreadable, which the mappers refuse
+      (``mapping.hours_of``);
     - any other string with a suffix;
     - nothing for null: there is no value of its type to change it to.
     """
@@ -350,6 +360,10 @@ def changes(value: Any, *, precise: bool) -> list[tuple[str, Any]]:
         return found
     if DATE.match(value):
         return [("", _years_back(value))]
+    if (m := DURATION.match(value)) and value != "P":
+        days = m[1] or "0"
+        longer = int(days) + 40 if days.isdigit() else float(days) + 40
+        return [("", f"P{longer}D{m[2] or ''}")]
     return [("", value + SUFFIX)]
 
 

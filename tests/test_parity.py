@@ -204,6 +204,13 @@ def test_no_gap_is_listed_from_2_0_0():
             [("", "/op/api/v3/programs/43"), ("kind", "/op/api/v3/portfolios/3")],
         ),
         ("2024-02-29", False, [("", "2020-02-29")]),
+        # A duration stays one (mapping.hours_of refuses anything else).
+        ("PT1H30M", False, [("", "P40DT1H30M")]),
+        ("P1DT2H", False, [("", "P41DT2H")]),
+        ("P1.5D", False, [("", "P41.5D")]),
+        ("PT0S", False, [("", "P40DT0S")]),
+        ("P", False, [("", "P~1")]),
+        ("PT", False, [("", "PT~1")]),
         ("2026-12-06T09:41:12.495Z", False, [("", "2022-12-06T09:41:12.495Z")]),
         (
             "2026-12-06T09:41:12.999Z",

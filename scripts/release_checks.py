@@ -168,6 +168,22 @@ def releasable(message: str) -> bool:
     return match["type"].lower() not in NOT_RELEASABLE
 
 
+def releasable_since(base: str, tips: list[str]) -> list[tuple[str, str]]:
+    """The releasable commits of `tips` that `base` doesn't have, newest
+    first, as (sha, subject); merge commits are skipped, their parents
+    counted. scripts/release_candidate.py checks main with it too."""
+    log = _git("log", "--no-merges", "--format=%H%x1f%B%x1e", *tips, f"^{base}")
+    counted = []
+    for entry in log.split("\x1e"):
+        entry = entry.strip("\n")
+        if not entry:
+            continue
+        sha, message = entry.split("\x1f", 1)
+        if releasable(message):
+            counted.append((sha, message.splitlines()[0] if message else ""))
+    return counted
+
+
 def _single_parent(commit: str) -> str:
     parents = _git("rev-list", "--parents", "-n", "1", commit).split()[1:]
     if len(parents) != 1:
@@ -293,15 +309,7 @@ def _check_candidate_covers(
     if not _is_ancestor(base, "HEAD"):
         raise NotCovered(f"{last}'s base {base} is not in the history of {version}.")
     tips = ["HEAD", also] if also else ["HEAD"]
-    log = _git("log", "--no-merges", "--format=%H%x1f%B%x1e", *tips, f"^{base}")
-    counted = []
-    for entry in log.split("\x1e"):
-        entry = entry.strip("\n")
-        if not entry:
-            continue
-        sha, message = entry.split("\x1f", 1)
-        if releasable(message):
-            counted.append(f"{sha[:12]} {message.splitlines()[0] if message else ''}")
+    counted = [f"{sha[:12]} {subject}" for sha, subject in releasable_since(base, tips)]
     if counted:
         raise NotCovered(
             f"main has releasable changes since {last} was made (from {base[:12]}); "

@@ -473,7 +473,52 @@ async def test_an_unreadable_write_answer_says_the_write_happened(
     assert message.endswith(f"{check} before retrying.")
 
 
-async def test_activities_op_mcp_cant_read_are_an_internal_error(tool_text):
-    fake = _Client(activities=[{"id": 7, "name": "Development"}])
+ACTIVITY = {"id": 7, "name": "Development", "default": False}
+
+
+@pytest.mark.parametrize("missing", ["default", "id", "name"])
+async def test_activities_op_mcp_cant_read_are_an_internal_error(tool_text, missing):
+    """OpenProject 15-18 send every activity's ID, name and "default" (#277,
+    Q6): an activity without one is op-mcp's to report, where 1.x printed
+    "N/A" for the ID, "Unnamed" for the name and read "isDefault"."""
+    activity = {key: value for key, value in ACTIVITY.items() if key != missing}
+    fake = _Client(activities=[activity])
     with pytest.raises(ToolError, match=r"^Internal error: "):
         await tool_text("list_time_entry_activities", fake, project_id=98)
+
+
+# --- what the text doesn't say yet (tests/parity_lists.py, GAPS) --------------------
+
+
+async def test_a_running_timer_prints_0_hours(tool_text):
+    """An entry whose timer is running has null hours in the JSON, but the
+    text prints "Hours: 0.0", as 1.x did: a recorded gap the parity check
+    can't see (it skips nulls). The time entries area's parity text pull
+    request makes it read differently from a 0-hour entry and changes this
+    test."""
+    listed = {"_embedded": {"elements": [BARE]}}
+    assert "  Hours: 0.0\n" in await tool_text(
+        "list_time_entries", _Client(listed=listed)
+    )
+    updated = await tool_text(
+        "update_time_entry", _Client(result=BARE), time_entry_id=502, comment="x"
+    )
+    assert "**Hours**: 0.0\n" in updated
+
+
+async def test_a_write_names_what_its_links_name(tool_text):
+    """A write's text names the work package and user from the answer's
+    links, where 1.x read what the answer embeds and printed nothing without
+    it. OpenProject 15-18 embed what they link, under the same names, so the
+    text is the same on every answer they send."""
+    answer = {**ENTRY, "_embedded": {"activity": ENTRY["_embedded"]["activity"]}}
+    text = await tool_text(
+        "create_time_entry",
+        _Client(result=answer),
+        work_package_id=101,
+        hours=1.5,
+        spent_on="2026-11-03",
+        activity_id=3,
+    )
+    assert "**Work Package**: Calibrate laser module\n" in text
+    assert "**User**: Ada Lovelace\n" in text

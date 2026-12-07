@@ -34,6 +34,13 @@ TIME_ENTRIES_TEXT = (
     "the time entries area's parity text pull request (ADR 0006, Q7 (b1)), "
     "before the next area starts"
 )
+# What else the hours gaps of a list entry and an update's answer cover.
+RUNNING_TIMER = (
+    "; it also prints an entry whose timer is running (hours null) as "
+    "'Hours: 0.0', the same as a 0-hour entry, where the JSON gives null: "
+    "the parity check skips nulls, so the text pull request makes the two "
+    "read differently and changes test_a_running_timer_prints_0_hours"
+)
 
 EXEMPT: dict[Key, Exempt] = {
     # every tool
@@ -85,20 +92,34 @@ GAPS: dict[Key, Gap] = {
     # time entries (#277 area 3: migrated byte-identical, ADR 0006 Q7 (b1)).
     # The hours: the text rounds them to two decimals (round(hours, 2)), so
     # a duration that isn't a whole hundredth of an hour (20 minutes: 0.333...
-    # hours) prints 0.33 where the JSON has every digit.
+    # hours) prints 0.33 where the JSON has every digit. It also prints an
+    # entry whose timer is running (hours null) as "Hours: 0.0", the same as
+    # a 0-hour entry: the text states 0 hours where the JSON says there is no
+    # value yet. The parity check can't see that (it skips null leaves:
+    # _picked, changes(), sample_findings), so it has no key of its own: it
+    # rides on the hours gaps below, and the text pull request closes it
+    # with a test of its own (tests/test_cov_time_entries.py,
+    # test_a_running_timer_prints_0_hours). A list entry and an update's
+    # answer can have one; a create sends hours greater than 0, and the
+    # total is published as counting a running timer as 0.
     **{
         (tool, where, NOT_IN_TEXT): Gap(
             TIME_ENTRIES_TEXT,
             f"the text rounds {name} to two decimals ('Hours: 120.33' for "
             "120 hours 20 minutes), the JSON gives every digit; whether the "
             "text prints more or the JSON rounds too is for the text pull "
-            "request",
+            f"request{running}",
         )
-        for tool, where, name in (
-            ("list_time_entries", "items[].hours", "an entry's hours"),
-            ("list_time_entries", "total_hours", "the total"),
-            ("create_time_entry", "hours", "the hours"),
-            ("update_time_entry", "hours", "the hours"),
+        for tool, where, name, running in (
+            (
+                "list_time_entries",
+                "items[].hours",
+                "an entry's hours",
+                RUNNING_TIMER,
+            ),
+            ("list_time_entries", "total_hours", "the total", ""),
+            ("create_time_entry", "hours", "the hours", ""),
+            ("update_time_entry", "hours", "the hours", RUNNING_TIMER),
         )
     },
     ("list_time_entries", "notices[].message", NOT_IN_TEXT): Gap(

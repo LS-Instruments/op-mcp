@@ -31,7 +31,9 @@ TOTALS_HINT = "Totals below cover only the entries shown; narrow the filters."
 
 def _hours(hours: float | None) -> str:
     """Hours to two decimals ("1.5", "0.33"); 0.0 for an entry whose timer is
-    running (null)."""
+    running (null), as 1.x printed it. Both differ from the JSON: recorded
+    gaps for the area's parity text pull request (tests/parity_lists.py,
+    the hours gaps)."""
     return str(round(hours or 0.0, 2))
 
 

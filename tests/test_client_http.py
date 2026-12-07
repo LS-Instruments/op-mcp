@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
 import pytest
-from aiohttp import client_proto
+from aiohttp import client_proto, http_exceptions
 from aiohttp.http_parser import HttpResponseParserPy
 from aioresponses import aioresponses
 from aioresponses.core import normalize_url
@@ -33,6 +33,7 @@ from openproject_mcp.api.transport import (
     _HTTPResponse,
     without_userinfo_in,
 )
+from openproject_mcp.api.transport import _refused as refused_by_op_mcp
 from openproject_mcp.client import (
     AuthError,
     NotFound,
@@ -1767,6 +1768,15 @@ BODY_HIDDEN = ("TRAILER-SECRET", "CHUNK-SECRET", "X-Trailer-Token")
 
 
 @pytest.fixture
+def c_parser(monkeypatch):
+    """aiohttp's C HTTP parser, its default, skipping the test where aiohttp
+    has no C extension: set for the test, in case AIOHTTP_NO_EXTENSIONS
+    chose the pure-Python one when aiohttp was imported."""
+    c_module = pytest.importorskip("aiohttp._http_parser")
+    monkeypatch.setattr(client_proto, "HttpResponseParser", c_module.HttpResponseParser)
+
+
+@pytest.fixture
 def pure_python_parser(monkeypatch):
     """aiohttp's pure-Python HTTP parser, the one AIOHTTP_NO_EXTENSIONS=1
     selects: aiohttp chooses its parser when it is imported, so the client
@@ -1815,6 +1825,57 @@ async def test_download_of_a_body_the_pure_python_parser_refuses(
     _assert_hidden(error, caplog, *BODY_HIDDEN, "/content")
 
 
+# A malformed trailer followed by another trailer line, under aiohttp's C
+# parser (#452): feed_data raises the trailer's InvalidHeader, aiohttp closes
+# the connection, and feed_eof raises it again, which aiohttp wraps in a
+# ClientPayloadError starting with "Response payload is not completed", as for
+# a body cut short. Its text quotes the trailer's bytes: refused like the
+# pure-Python parser's error.
+C_BAD_TRAILER = (
+    CHUNKED + b"2\r\n{}\r\n",
+    b"0\r\n%s\x00x\r\nX-Other: o\r\n\r\n" % TRAILER,
+)
+
+
+@pytest.mark.parametrize("call", CALLS)
+async def test_a_trailer_the_c_parser_refuses_never_shows_it(
+    raw_openproject, c_parser, caplog, call
+):
+    """Under the default C parser, on any request: the error names only the
+    URL without its query, and the kind of failure, with the category of a
+    network failure."""
+    run, path = CALLS[call]
+    raw_openproject.answers[path], raw_openproject.later[path] = C_BAD_TRAILER
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}{path}: ClientPayloadError"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert "Network error: ClientPayloadError" in caplog.text
+    _assert_hidden(error, caplog, *BODY_HIDDEN)
+    assert SEARCHED not in "".join(traceback.format_exception(error))
+
+
+@pytest.mark.parametrize("hop", ["first", "later"])
+async def test_download_of_a_trailer_the_c_parser_refuses(
+    raw_openproject, c_parser, caplog, hop
+):
+    """The same in a download, from OpenProject or from where it redirected
+    the download: the error names only the scheme and host that answered."""
+    path = CONTENT if hop == "first" else "/hop"
+    if hop == "later":
+        raw_openproject.answers[CONTENT] = _redirect(b"/hop")
+    raw_openproject.answers[path], raw_openproject.later[path] = C_BAD_TRAILER
+    error = await _download_from(raw_openproject, caplog)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}: ClientPayloadError"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    _assert_hidden(error, caplog, *BODY_HIDDEN, "/content")
+
+
 CUT_SHORT = {
     "content-length": (
         b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
@@ -1841,8 +1902,7 @@ async def test_a_body_cut_short_keeps_its_reason(
     never the server's bytes: the error keeps naming the whole URL and
     aiohttp's reason, and chains its exception, as a plain disconnect
     does."""
-    if parser == "pure-python":
-        request.getfixturevalue("pure_python_parser")
+    request.getfixturevalue("c_parser" if parser == "c" else "pure_python_parser")
     run, path = CALLS[call]
     raw_openproject.answers[path], reason = CUT_SHORT[answer]
     raw_openproject.cut.add(path)
@@ -1854,6 +1914,51 @@ async def test_a_body_cut_short_keeps_its_reason(
     assert f"Network error: Response payload is not completed: {reason}" in (
         caplog.text
     )
+
+
+@pytest.mark.parametrize(
+    ("cause", "refused"),
+    [
+        (
+            http_exceptions.TransferEncodingError(
+                "Not enough data to satisfy transfer length header."
+            ),
+            False,
+        ),
+        (
+            http_exceptions.ContentLengthError(
+                "Not enough data to satisfy content length header "
+                "(received 2 of 10 bytes)."
+            ),
+            False,
+        ),
+        (
+            http_exceptions.TransferEncodingError(
+                "Not enough data to satisfy transfer length header. SECRET"
+            ),
+            True,
+        ),
+        (http_exceptions.TransferEncodingError("CHUNK-SECRET"), True),
+        (http_exceptions.InvalidHeader(b"SECRET\x00x"), True),
+        (http_exceptions.BadHttpMessage("Too many headers received"), True),
+    ],
+    ids=[
+        "chunked-cut-short",
+        "content-length-cut-short",
+        "more-than-aiohttps-text",
+        "chunk-line",
+        "invalid-header",
+        "bad-message",
+    ],
+)
+def test_only_a_body_cut_short_keeps_its_reason_behind_aiohttps_prefix(cause, refused):
+    """aiohttp wraps whatever its parser's feed_eof() raises in a
+    ClientPayloadError starting with "Response payload is not completed":
+    only a cause whose text is wholly aiohttp's own for a body cut short
+    keeps its reason (#452)."""
+    error = aiohttp.ClientPayloadError(f"Response payload is not completed: {cause!r}")
+    error.__cause__ = cause
+    assert refused_by_op_mcp(error) is refused
 
 
 @pytest.mark.parametrize(

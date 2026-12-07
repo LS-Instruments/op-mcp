@@ -18,7 +18,11 @@ from typing import Any
 from urllib.parse import urlparse, urlsplit, urlunsplit
 
 import aiohttp
-from aiohttp.http_exceptions import HttpProcessingError
+from aiohttp.http_exceptions import (
+    ContentLengthError,
+    HttpProcessingError,
+    TransferEncodingError,
+)
 from multidict import CIMultiDict
 
 from openproject_mcp.api.errors import (
@@ -213,10 +217,31 @@ def _without_query(url: str) -> str:
     return urlunsplit(parts._replace(netloc=netloc, query="", fragment=""))
 
 
-# How aiohttp's ClientPayloadError for a body cut short starts (a content
-# length or a chunked body the connection closed before): its text is
-# aiohttp's own, never the server's bytes (#452).
+# How aiohttp's ClientPayloadError starts when its parser's feed_eof() raises
+# as the connection closes (#452). For a body cut short (a content length or
+# a chunked body the connection closed before), the cause is a
+# ContentLengthError or a TransferEncodingError whose text is aiohttp's own
+# (_NOT_ENOUGH_DATA). But aiohttp wraps whatever feed_eof() raises behind
+# this prefix: its default C parser re-raises a malformed trailer's
+# InvalidHeader there, which quotes the server's bytes. So the prefix alone
+# says nothing; the cause decides.
 _CUT_SHORT = "Response payload is not completed"
+_NOT_ENOUGH_DATA = re.compile(
+    r"Not enough data to satisfy (?:transfer length header"
+    r"|content length header \(received \d+ of \d+ bytes\))\."
+)
+
+
+def _cut_short(error: aiohttp.ClientPayloadError, cause: BaseException) -> bool:
+    """Whether ``error`` is aiohttp's for a body the connection closed before
+    its end, whose text is aiohttp's own: a ``ContentLengthError`` or a
+    ``TransferEncodingError`` raised by the parser's feed_eof() with
+    ``_NOT_ENOUGH_DATA``, the whole message (#452)."""
+    return (
+        str(error).startswith(_CUT_SHORT)
+        and isinstance(cause, (ContentLengthError, TransferEncodingError))
+        and _NOT_ENOUGH_DATA.fullmatch(str(cause.message)) is not None
+    )
 
 
 # aiohttp's ValueError for a redirect it follows to OpenProject's own origin
@@ -240,10 +265,15 @@ def _refused(error: BaseException) -> bool:
     pure-Python parser refuses (#452): a bad chunk-size line raises its
     ``HttpProcessingError`` (``TransferEncodingError``), which isn't a
     ClientError, and a malformed trailer a ``ClientPayloadError`` caused by
-    one; both quote the server's bytes. A ``ClientPayloadError`` for a body
-    cut short (``_CUT_SHORT``, caused by a ``ContentLengthError`` or a
-    ``TransferEncodingError`` of aiohttp's own text), or not caused by an
-    ``HttpProcessingError``, quotes none and isn't refused. A proxy's
+    one; both quote the server's bytes. So does a malformed trailer under
+    aiohttp's default C parser: its feed_eof() re-raises the trailer's
+    ``InvalidHeader`` when the connection closes, which aiohttp wraps in a
+    ``ClientPayloadError`` starting with ``_CUT_SHORT``. A
+    ``ClientPayloadError`` for a body cut short (``_cut_short``: caused by a
+    ``ContentLengthError`` or a ``TransferEncodingError`` whose text is
+    aiohttp's own "Not enough data to satisfy ..."), or not caused by an
+    ``HttpProcessingError``, quotes none and isn't refused; any other cause
+    is, whatever the message's prefix. A proxy's
     refusal of the CONNECT (``ClientHttpProxyError``, such as a 407 for
     wrong proxy credentials) is an answer aiohttp parsed: its message is
     only the status, the proxy's reason and the proxy's URL, never header
@@ -253,9 +283,7 @@ def _refused(error: BaseException) -> bool:
         return True
     if isinstance(error, aiohttp.ClientPayloadError):
         cause = error.__cause__ or error.__context__
-        return isinstance(cause, HttpProcessingError) and not str(error).startswith(
-            _CUT_SHORT
-        )
+        return isinstance(cause, HttpProcessingError) and not _cut_short(error, cause)
     if isinstance(error, aiohttp.ClientHttpProxyError):
         return False
     if isinstance(error, aiohttp.ServerDisconnectedError):
@@ -533,11 +561,14 @@ class Transport:
                 (``RedirectClientError``), and its message quotes the
                 headers, which may hold a Set-Cookie or a Location with a
                 presigned signature or a token in its query (#438, #445).
-                So does a body aiohttp's pure-Python parser refuses, whose
-                message quotes the server's bytes: a bad chunk-size line
-                (``HttpProcessingError``, which isn't a ClientError) or a
-                malformed trailer (``ClientPayloadError`` caused by one); a
-                body cut short keeps aiohttp's reason (#452).
+                So does a body aiohttp's parser refuses, whose message
+                quotes the server's bytes: with the pure-Python parser, a
+                bad chunk-size line (``HttpProcessingError``, which isn't a
+                ClientError) or a malformed trailer (``ClientPayloadError``
+                caused by one); with the default C parser, a malformed
+                trailer it re-raises as the connection closes (the same,
+                behind "Response payload is not completed"). Only a body cut
+                short keeps aiohttp's reason (#452).
                 A redirect aiohttp follows to a host the resolver's IDNA
                 codec refuses (an empty label, or one over 63 characters)
                 fails the same way (``UnicodeEncodeError``, which isn't a

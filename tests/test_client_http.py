@@ -14,22 +14,27 @@ import json
 import logging
 import re
 import traceback
+import zlib
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
 import pytest
+from aiohttp import client_proto, http_exceptions
+from aiohttp.http_parser import HttpResponseParserPy
 from aioresponses import aioresponses
 from aioresponses.core import normalize_url
 from multidict import CIMultiDict, CIMultiDictProxy
 from yarl import URL
 
 from openproject_mcp.api.transport import (
+    _CREDENTIALS_IN_REDIRECT,
     NOT_FOUND_HINT,
     Transport,
     _HTTPResponse,
     without_userinfo_in,
 )
+from openproject_mcp.api.transport import _refused as refused_by_op_mcp
 from openproject_mcp.client import (
     AuthError,
     NotFound,
@@ -1276,9 +1281,12 @@ CONTENT = "/api/v3/attachments/5/content"
 async def raw_openproject():
     """A server on 127.0.0.1 that answers each path in its ``answers``
     (without the request's query) with those raw bytes, and the attachment's
-    metadata otherwise; ``url`` is its address. It closes the connection
-    after answering a path in its ``cut``."""
+    metadata otherwise; ``url`` is its address. For a path in its ``later``,
+    it sends those bytes too, as the rest of the answer, once the client has
+    had time to read the first part's headers and wait for the body. It
+    closes the connection after answering a path in its ``cut``."""
     answers: dict[str, bytes] = {}
+    later: dict[str, bytes] = {}
     cut: set[str] = set()
 
     async def handle(reader, writer):
@@ -1298,6 +1306,12 @@ async def raw_openproject():
                     else answer
                 )
                 await writer.drain()
+                if rest := later.get(path):
+                    # Client and server share one event loop: the client reads
+                    # the headers in its next steps, long before this sleep.
+                    await asyncio.sleep(0.05)
+                    writer.write(rest)
+                    await writer.drain()
                 if path in cut:
                     break
         except asyncio.IncompleteReadError, ConnectionError:
@@ -1308,7 +1322,9 @@ async def raw_openproject():
     server = await asyncio.start_server(handle, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     try:
-        yield SimpleNamespace(url=f"http://127.0.0.1:{port}", answers=answers, cut=cut)
+        yield SimpleNamespace(
+            url=f"http://127.0.0.1:{port}", answers=answers, later=later, cut=cut
+        )
     finally:
         server.close()
         await server.wait_closed()
@@ -1639,6 +1655,64 @@ async def test_a_redirect_to_a_host_that_cant_be_encoded(
     assert SEARCHED not in "".join(traceback.format_exception(error))
 
 
+# A redirect aiohttp follows to OpenProject's own origin with credentials in
+# its Location (#454): aiohttp keeps the request's Authorization header there
+# and raises a bare ValueError, which used to read "Internal error". It is a
+# redirect op-mcp won't follow: the error names the URL without its query,
+# with op-mcp's reason, and neither the Location's credentials nor its query.
+CREDENTIALS_HIDDEN = ("SECRET-PW", "redirect-user", "token=", "LOC-SECRET")
+
+
+def _redirect_with_credentials(server) -> bytes:
+    """A redirect back to ``server``, with credentials and a token."""
+    origin = server.url.replace("http://", "http://redirect-user:SECRET-PW@")
+    return _redirect(f"{origin}/api/v3/projects/8?token=LOC-SECRET".encode())
+
+
+@pytest.mark.parametrize("call", CALLS)
+async def test_a_redirect_with_credentials_to_openproject_is_not_followed(
+    raw_openproject, caplog, call
+):
+    """A get, a list or a write redirected to OpenProject's own origin with
+    credentials: "Connection failed", naming the URL without its query."""
+    run, path = CALLS[call]
+    raw_openproject.answers[path] = _redirect_with_credentials(raw_openproject)
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}{path}: the server "
+        "redirected to an address with credentials, which op-mcp won't follow"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert "Network error: redirect to an address with credentials" in caplog.text
+    _assert_hidden(error, caplog, *CREDENTIALS_HIDDEN)
+    assert SEARCHED not in "".join(traceback.format_exception(error))
+
+
+async def test_aiohttps_error_for_a_redirect_with_credentials(raw_openproject):
+    """aiohttp's own ValueError for that redirect, whose message _send
+    matches whole: an aiohttp that words it differently fails here."""
+    raw_openproject.answers["/x"] = _redirect_with_credentials(raw_openproject)
+    async with aiohttp.ClientSession() as session:
+        with pytest.raises(ValueError) as exc:
+            await session.get(
+                f"{raw_openproject.url}/x", headers={"Authorization": "Basic a2V5"}
+            )
+    assert str(exc.value) == _CREDENTIALS_IN_REDIRECT
+
+
+async def test_credentials_op_mcp_itself_sends_stay_its_own_error(raw_openproject):
+    """The same ValueError for a URL op-mcp was given with credentials (the
+    settings refuse them in OPENPROJECT_URL) is op-mcp's own, not a
+    redirect: nothing is sent."""
+    url = raw_openproject.url.replace("http://", "http://u:pw@")
+    async with OpenProjectClient(url, "key") as op:
+        with pytest.raises(ValueError) as exc:
+            await op.get_project(7)
+    assert not isinstance(exc.value, OpenProjectError)
+    assert str(exc.value) == _CREDENTIALS_IN_REDIRECT
+
+
 async def test_a_body_that_cant_be_encoded_is_not_a_network_error(raw_openproject):
     """A UnicodeEncodeError that isn't the IDNA codec's, here aiohttp's
     multipart encoding of a file name with a lone surrogate, is op-mcp's own
@@ -1662,6 +1736,440 @@ async def test_an_http_redirect_is_still_followed(raw_openproject):
         project = await op.get_project(7)
     assert project["id"] == 8
     assert project["name"] == "Moved"
+
+
+# A body aiohttp's pure-Python parser refuses (#452), as when aiohttp has no C
+# extension for the platform or AIOHTTP_NO_EXTENSIONS is set. Its C parser, the
+# default, refuses a bad chunk-size line as a ClientResponseError (covered
+# above) only when it arrives in the same read as the headers; arriving later,
+# aiohttp puts the parser's error on the connection, not on the body, so the
+# read waits for the request's timeout and fails as a TimeoutError (aiohttp's
+# behaviour, quoting nothing). The C parser accepts this malformed trailer on
+# its own; one followed by another trailer line is covered below. Through the
+# pure-Python parser, a bad chunk-size line raises its TransferEncodingError,
+# which isn't a ClientError and used to read "Internal error"; a malformed
+# trailer a ClientPayloadError caused by an HttpProcessingError. Both quote
+# the server's bytes: the error names the URL as op-mcp shows it and only the
+# kind of failure, the log only that kind, and aiohttp's exception isn't
+# chained. The body comes after the headers (``later``), as the client reads
+# it.
+CHUNKED = (
+    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+    b"Transfer-Encoding: chunked\r\n\r\n"
+)
+TRAILER = b"X-Trailer-Token: TRAILER-SECRET"
+BAD_BODIES = {
+    # (the answer's first part, the rest, the kind of failure)
+    "bad-trailer": (
+        CHUNKED + b"2\r\n{}\r\n",
+        b"0\r\n%s\x00x\r\n\r\n" % TRAILER,
+        "ClientPayloadError",
+    ),
+    "bad-chunk-line": (
+        CHUNKED,
+        b"CHUNK-SECRET\r\n{}\r\n0\r\n\r\n",
+        "TransferEncodingError",
+    ),
+}
+BODY_HIDDEN = ("TRAILER-SECRET", "CHUNK-SECRET", "X-Trailer-Token")
+
+
+@pytest.fixture
+def c_parser(monkeypatch):
+    """aiohttp's C HTTP parser, its default, skipping the test where aiohttp
+    has no C extension: set for the test, in case AIOHTTP_NO_EXTENSIONS
+    chose the pure-Python one when aiohttp was imported."""
+    c_module = pytest.importorskip("aiohttp._http_parser")
+    monkeypatch.setattr(client_proto, "HttpResponseParser", c_module.HttpResponseParser)
+
+
+@pytest.fixture
+def pure_python_parser(monkeypatch):
+    """aiohttp's pure-Python HTTP parser, the one AIOHTTP_NO_EXTENSIONS=1
+    selects: aiohttp chooses its parser when it is imported, so the client
+    protocol's is replaced for the test."""
+    monkeypatch.setattr(client_proto, "HttpResponseParser", HttpResponseParserPy)
+
+
+@pytest.mark.parametrize("body", BAD_BODIES)
+@pytest.mark.parametrize("call", CALLS)
+async def test_a_body_the_pure_python_parser_refuses_never_shows_it(
+    raw_openproject, pure_python_parser, caplog, body, call
+):
+    """A bad chunk-size line or a malformed trailer, on any request: the
+    error names only the URL without its query, and the kind of failure,
+    with the category of a network failure."""
+    run, path = CALLS[call]
+    first, rest, kind = BAD_BODIES[body]
+    raw_openproject.answers[path] = first
+    raw_openproject.later[path] = rest
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error) == f"Network error accessing {raw_openproject.url}{path}: {kind}"
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert f"Network error: {kind}" in caplog.text
+    _assert_hidden(error, caplog, *BODY_HIDDEN)
+    assert SEARCHED not in "".join(traceback.format_exception(error))
+
+
+@pytest.mark.parametrize("body", BAD_BODIES)
+@pytest.mark.parametrize("hop", ["first", "later"])
+async def test_download_of_a_body_the_pure_python_parser_refuses(
+    raw_openproject, pure_python_parser, caplog, body, hop
+):
+    """The same in a download, from OpenProject or from where it redirected
+    the download: the error names only the scheme and host that answered."""
+    first, rest, kind = BAD_BODIES[body]
+    path = CONTENT if hop == "first" else "/hop"
+    if hop == "later":
+        raw_openproject.answers[CONTENT] = _redirect(b"/hop")
+    raw_openproject.answers[path] = first
+    raw_openproject.later[path] = rest
+    error = await _download_from(raw_openproject, caplog)
+    assert str(error) == f"Network error accessing {raw_openproject.url}: {kind}"
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    _assert_hidden(error, caplog, *BODY_HIDDEN, "/content")
+
+
+# A malformed trailer followed by another trailer line, under aiohttp's C
+# parser (#452): feed_data raises the trailer's InvalidHeader, aiohttp closes
+# the connection, and feed_eof raises it again, which aiohttp wraps in a
+# ClientPayloadError starting with "Response payload is not completed", as for
+# a body cut short. Its text quotes the trailer's bytes: refused like the
+# pure-Python parser's error.
+C_BAD_TRAILER = (
+    CHUNKED + b"2\r\n{}\r\n",
+    b"0\r\n%s\x00x\r\nX-Other: o\r\n\r\n" % TRAILER,
+)
+
+
+@pytest.mark.parametrize("call", CALLS)
+async def test_a_trailer_the_c_parser_refuses_never_shows_it(
+    raw_openproject, c_parser, caplog, call
+):
+    """Under the default C parser, on any request: the error names only the
+    URL without its query, and the kind of failure, with the category of a
+    network failure."""
+    run, path = CALLS[call]
+    raw_openproject.answers[path], raw_openproject.later[path] = C_BAD_TRAILER
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}{path}: ClientPayloadError"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert "Network error: ClientPayloadError" in caplog.text
+    _assert_hidden(error, caplog, *BODY_HIDDEN)
+    assert SEARCHED not in "".join(traceback.format_exception(error))
+
+
+@pytest.mark.parametrize("hop", ["first", "later"])
+async def test_download_of_a_trailer_the_c_parser_refuses(
+    raw_openproject, c_parser, caplog, hop
+):
+    """The same in a download, from OpenProject or from where it redirected
+    the download: the error names only the scheme and host that answered."""
+    path = CONTENT if hop == "first" else "/hop"
+    if hop == "later":
+        raw_openproject.answers[CONTENT] = _redirect(b"/hop")
+    raw_openproject.answers[path], raw_openproject.later[path] = C_BAD_TRAILER
+    error = await _download_from(raw_openproject, caplog)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}: ClientPayloadError"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    _assert_hidden(error, caplog, *BODY_HIDDEN, "/content")
+
+
+CUT_SHORT = {
+    "content-length": (
+        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+        b"Content-Length: 10\r\n\r\n{}",
+        "<ContentLengthError: 400, message='Not enough data to satisfy content "
+        "length header (received 2 of 10 bytes).'>",
+    ),
+    "chunked": (
+        CHUNKED + b"2\r\n{}\r\n",
+        "<TransferEncodingError: 400, message='Not enough data to satisfy "
+        "transfer length header.'>",
+    ),
+}
+
+
+@pytest.mark.parametrize("parser", ["c", "pure-python"])
+@pytest.mark.parametrize("answer", CUT_SHORT)
+@pytest.mark.parametrize("call", ["get-with-query", "write"])
+async def test_a_body_cut_short_keeps_its_reason(
+    raw_openproject, caplog, request, parser, answer, call
+):
+    """A body the connection closes before its end is a ClientPayloadError
+    caused by an HttpProcessingError too, but its text is aiohttp's own,
+    never the server's bytes: the error keeps naming the whole URL and
+    aiohttp's reason, and chains its exception, as a plain disconnect
+    does."""
+    request.getfixturevalue("c_parser" if parser == "c" else "pure_python_parser")
+    run, path = CALLS[call]
+    raw_openproject.answers[path], reason = CUT_SHORT[answer]
+    raw_openproject.cut.add(path)
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error).startswith(f"Network error accessing {raw_openproject.url}{path}")
+    assert str(error).endswith(f": Response payload is not completed: {reason}")
+    assert category_of(error) == CONNECTION_FAILED
+    assert isinstance(error.__cause__, aiohttp.ClientPayloadError)
+    assert f"Network error: Response payload is not completed: {reason}" in (
+        caplog.text
+    )
+
+
+@pytest.mark.parametrize(
+    ("cause", "refused"),
+    [
+        (
+            http_exceptions.TransferEncodingError(
+                "Not enough data to satisfy transfer length header."
+            ),
+            False,
+        ),
+        (
+            http_exceptions.ContentLengthError(
+                "Not enough data to satisfy content length header "
+                "(received 2 of 10 bytes)."
+            ),
+            False,
+        ),
+        (
+            http_exceptions.TransferEncodingError(
+                "Not enough data to satisfy transfer length header. SECRET"
+            ),
+            True,
+        ),
+        (http_exceptions.TransferEncodingError("CHUNK-SECRET"), True),
+        (http_exceptions.InvalidHeader(b"SECRET\x00x"), True),
+        (http_exceptions.BadHttpMessage("Too many headers received"), True),
+    ],
+    ids=[
+        "chunked-cut-short",
+        "content-length-cut-short",
+        "more-than-aiohttps-text",
+        "chunk-line",
+        "invalid-header",
+        "bad-message",
+    ],
+)
+def test_only_a_body_cut_short_keeps_its_reason_behind_aiohttps_prefix(cause, refused):
+    """aiohttp wraps whatever its parser's feed_eof() raises in a
+    ClientPayloadError starting with "Response payload is not completed":
+    only a cause whose text is wholly aiohttp's own for a body cut short
+    keeps its reason (#452)."""
+    error = aiohttp.ClientPayloadError(f"Response payload is not completed: {cause!r}")
+    error.__cause__ = cause
+    assert refused_by_op_mcp(error) is refused
+
+
+# A body aiohttp can't decode for its Content-Encoding (#452; a recommended
+# option taken in end-to-end mode, open to review on the issue): its
+# ContentEncodingError, under either parser, read with the body (wrapped in a
+# ClientPayloadError with its text) or as the connection closes (behind
+# "Response payload is not completed"). Its text is aiohttp's own fixed
+# wording, never the server's bytes: the error keeps aiohttp's reason, as for
+# a body cut short. Each body holds a marker that must never show.
+def _encoded(encoding: bytes, body: bytes, *, length: bool = True) -> bytes:
+    return (
+        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+        b"Content-Encoding: %s\r\n%s\r\n%s"
+        % (
+            encoding,
+            b"Content-Length: %d\r\n" % len(body)
+            if length
+            else b"Connection: close\r\n",
+            body,
+        )
+    )
+
+
+# A valid deflate stream, of which only the first half is sent.
+DEFLATED = zlib.compress(b'{"_type": "Project", "name": "BODY-SECRET"}' * 50)
+UNDECODABLE = {
+    # (the answer, whether the connection closes after it, aiohttp's reason)
+    "gzip": (
+        _encoded(b"gzip", b"BODY-SECRET"),
+        False,
+        "400, message:\n  Can not decode content-encoding: gzip",
+    ),
+    "deflate": (
+        # A first byte that isn't zlib's header is read as raw deflate, whose
+        # block type 3 doesn't exist.
+        _encoded(b"deflate", b"\xffBODY-SECRET"),
+        False,
+        "400, message:\n  Can not decode content-encoding: deflate",
+    ),
+    "zstd": (
+        # Not a zstd frame: the decompressor (Python 3.14's compression.zstd,
+        # which aiohttp uses) refuses its magic number. A frame that starts
+        # with zstd's magic number is only buffered and raises nothing.
+        _encoded(b"zstd", b"BODY-SECRET"),
+        False,
+        "400, message:\n  Can not decode content-encoding: zstd",
+    ),
+    "deflate-cut-short": (
+        _encoded(b"deflate", DEFLATED[: len(DEFLATED) // 2], length=False),
+        True,
+        "Response payload is not completed: <ContentEncodingError: 400, "
+        "message='deflate'>",
+    ),
+}
+
+
+@pytest.mark.parametrize("parser", ["c", "pure-python"])
+@pytest.mark.parametrize("answer", UNDECODABLE)
+@pytest.mark.parametrize("call", ["get-with-query", "write"])
+async def test_a_body_aiohttp_cant_decode_keeps_its_reason(
+    raw_openproject, caplog, request, parser, answer, call
+):
+    """A gzip, deflate or zstd body aiohttp's decompressor refuses, or a deflate
+    stream the connection closes before its end: the error keeps naming the
+    whole URL and aiohttp's reason, and chains its exception, as a body cut
+    short does. The body's bytes never show."""
+    request.getfixturevalue("c_parser" if parser == "c" else "pure_python_parser")
+    run, path = CALLS[call]
+    raw_openproject.answers[path], cut, reason = UNDECODABLE[answer]
+    if cut:
+        raw_openproject.cut.add(path)
+    error = await _error_from(raw_openproject, caplog, run)
+    assert str(error).startswith(f"Network error accessing {raw_openproject.url}{path}")
+    assert str(error).endswith(f": {reason}")
+    assert category_of(error) == CONNECTION_FAILED
+    assert isinstance(error.__cause__, aiohttp.ClientPayloadError)
+    assert isinstance(error.__cause__.__cause__, http_exceptions.ContentEncodingError)
+    assert f"Network error: {reason}" in caplog.text
+    _assert_hidden(error, caplog, "BODY-SECRET")
+
+
+@pytest.mark.parametrize("parser", ["c", "pure-python"])
+@pytest.mark.parametrize("answer", UNDECODABLE)
+@pytest.mark.parametrize("hop", ["first", "later"])
+async def test_download_of_a_file_aiohttp_cant_decode(
+    raw_openproject, caplog, request, parser, answer, hop
+):
+    """The same in a download: OpenProject's first answer keeps aiohttp's
+    reason and the content's URL, which has no query; on a redirect, the
+    error names only the scheme and host that answered, never the
+    redirect's path or its presigned query, as any network error there."""
+    request.getfixturevalue("c_parser" if parser == "c" else "pure_python_parser")
+    path = CONTENT if hop == "first" else "/hop"
+    if hop == "later":
+        raw_openproject.answers[CONTENT] = _redirect(b"/hop?%s" % SIGNED.encode())
+    raw_openproject.answers[path], cut, reason = UNDECODABLE[answer]
+    if cut:
+        raw_openproject.cut.add(path)
+    error = await _download_from(raw_openproject, caplog)
+    assert category_of(error) == CONNECTION_FAILED
+    if hop == "first":
+        assert str(error) == (
+            f"Network error accessing {raw_openproject.url}{CONTENT}: {reason}"
+        )
+        assert isinstance(error.__cause__, aiohttp.ClientPayloadError)
+        _assert_hidden(error, caplog, "BODY-SECRET")
+    else:
+        assert str(error) == (
+            f"Network error accessing {raw_openproject.url}: ClientPayloadError"
+        )
+        assert error.__cause__ is None
+        _assert_hidden(error, caplog, "BODY-SECRET", "/hop", "X-Amz", "/content")
+
+
+@pytest.mark.parametrize(
+    ("cause", "closing", "refused"),
+    [
+        *(
+            (
+                http_exceptions.ContentEncodingError(
+                    f"Can not decode content-encoding: {encoding}"
+                ),
+                False,
+                False,
+            )
+            for encoding in ("gzip", "deflate", "br", "zstd")
+        ),
+        (http_exceptions.ContentEncodingError("deflate"), False, False),
+        (http_exceptions.ContentEncodingError("deflate"), True, False),
+        (
+            http_exceptions.PayloadEncodingError("Span callback error in on_body"),
+            True,
+            False,
+        ),
+        (
+            http_exceptions.ContentEncodingError(
+                "Can not decode content-encoding: x-secret"
+            ),
+            False,
+            True,
+        ),
+        (
+            http_exceptions.ContentEncodingError(
+                "Can not decode content-encoding: gzip SECRET"
+            ),
+            False,
+            True,
+        ),
+        (http_exceptions.ContentEncodingError("SECRET"), True, True),
+        (
+            http_exceptions.PayloadEncodingError(
+                "Span callback error in on_body SECRET"
+            ),
+            True,
+            True,
+        ),
+        (http_exceptions.PayloadEncodingError("SECRET"), True, True),
+        (
+            # Another class with a ContentEncodingError's text.
+            http_exceptions.DecompressSizeError(
+                "Can not decode content-encoding: gzip"
+            ),
+            False,
+            True,
+        ),
+    ],
+    ids=[
+        "gzip",
+        "deflate",
+        "br",
+        "zstd",
+        "deflate-ended",
+        "deflate-ended-as-it-closes",
+        "llhttp-body-callback",
+        "unknown-encoding",
+        "more-than-aiohttps-text",
+        "unexpected-text",
+        "more-than-llhttps-text",
+        "unexpected-llhttp-text",
+        "other-class",
+    ],
+)
+def test_only_aiohttps_own_words_keep_an_undecodable_bodys_reason(
+    cause, closing, refused
+):
+    """A ClientPayloadError for a body aiohttp can't decode keeps its reason
+    only when its cause's whole text is aiohttp's or llhttp's own fixed
+    wording, read with the body (the cause's text) or as the connection
+    closes (behind "Response payload is not completed"); any other text is
+    refused (#452)."""
+    text = f"Response payload is not completed: {cause!r}" if closing else str(cause)
+    error = aiohttp.ClientPayloadError(text)
+    error.__cause__ = cause
+    assert refused_by_op_mcp(error) is refused
+
+
+def test_an_error_text_that_isnt_its_causes_is_refused():
+    """A ClientPayloadError whose own text isn't its cause's is refused, even
+    when the cause's is aiohttp's own wording."""
+    error = aiohttp.ClientPayloadError("SECRET")
+    error.__cause__ = http_exceptions.ContentEncodingError(
+        "Can not decode content-encoding: gzip"
+    )
+    assert refused_by_op_mcp(error) is True
 
 
 @pytest.mark.parametrize(

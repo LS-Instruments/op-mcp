@@ -115,7 +115,9 @@ def test_looks_like_text(file_name, content_type, expected):
 async def test_download_returns_text_inline(tool_text):
     client = _Client(b"hello", "a.md", "text/markdown")
     result = await tool_text("download_attachment", client, attachment_id=1)
-    assert result == "✅ **a.md** (ID: 1, text/markdown, 5 bytes):\n\nhello"
+    assert result == (
+        "✅ **a.md** (ID: 1, text/markdown, 5 bytes, the whole file):\n\nhello"
+    )
 
 
 async def test_download_truncates_long_text(tool_text):
@@ -123,7 +125,9 @@ async def test_download_truncates_long_text(tool_text):
     result = await tool_text(
         "download_attachment", client, attachment_id=1, max_inline_chars=4
     )
-    assert result.endswith("abcd\n\n... [truncated, 10 bytes total]")
+    assert result == (
+        "✅ **a.txt** (ID: 1, text/plain, 10 bytes, the first 4 characters):\n\nabcd"
+    )
 
 
 async def test_download_binary_asks_for_save_path(tool_text):

@@ -338,18 +338,21 @@ async def test_the_upload_text_gives_the_attachment(
 
 
 @pytest.mark.parametrize(
-    "content, max_inline_chars, shown",
+    "content, max_inline_chars, whole, shown",
     [
-        (b"hello", 50000, "hello"),
-        (b"abcdefghij", 4, "abcd\n\n... [truncated, 10 bytes total]"),
-        (b"abcd", 4, "abcd"),
-        ("café ✓".encode(), 5, "café \n\n... [truncated, 9 bytes total]"),
+        (b"hello", 50000, "the whole file", "hello"),
+        (b"abcdefghij", 4, "the first 4 characters", "abcd"),
+        (b"abcd", 4, "the whole file", "abcd"),
+        ("café ✓".encode(), 5, "the first 5 characters", "café "),
     ],
     ids=["whole", "cut", "exactly the limit", "characters, not bytes"],
 )
 async def test_the_inline_download_text_states_every_fact(
-    tool_text, content, max_inline_chars, shown
+    tool_text, content, max_inline_chars, whole, shown
 ):
+    """The header says whether the text is the whole file, and how many
+    characters it gives when it isn't: the cut counts characters, the size
+    bytes."""
     download = {
         "content": content,
         "file_name": "a.md",
@@ -360,7 +363,24 @@ async def test_the_inline_download_text_states_every_fact(
         "download_attachment", fake, attachment_id=3, max_inline_chars=max_inline_chars
     )
     assert text == (
-        f"✅ **a.md** (ID: 3, text/markdown, {len(content)} bytes):\n\n{shown}"
+        f"✅ **a.md** (ID: 3, text/markdown, {len(content)} bytes, {whole}):\n\n{shown}"
+    )
+
+
+async def test_a_whole_file_ending_in_a_cut_marker_still_reads_whole(tool_text):
+    """Whether the text is whole is said in the header, outside the file's
+    own text, so a file that ends like a cut answer can't make it read cut."""
+    content = b"x\n\n... [truncated, 999 bytes total]"
+    download = {
+        "content": content,
+        "file_name": "log.txt",
+        "content_type": "text/plain",
+    }
+    fake = _Client(download=download)
+    text = await tool_text("download_attachment", fake, attachment_id=5)
+    assert text == (
+        f"✅ **log.txt** (ID: 5, text/plain, {len(content)} bytes, the whole file):"
+        f"\n\n{content.decode()}"
     )
 
 

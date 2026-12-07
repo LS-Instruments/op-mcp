@@ -233,6 +233,10 @@ per pull request.
      - `after_write(e, done, check)` when reading OpenProject's answer fails
        after it applied a write: the `try` covers only the mapping, and the
        message tells the caller to check before retrying (`tools/news.py`);
+     - `require_created(answer, done, check)` after a create and
+       `require_updated(answer, done, check)` after an update: an answer
+       with no item (no body, no ID) is an Internal error saying the write
+       may have been applied (#424, #431; `tools/news.py`);
      - `tool_error(e, "...")` to keep a caught error's category with a better
        explanation, such as a hint added to a 422 (`tools/relations.py`).
 

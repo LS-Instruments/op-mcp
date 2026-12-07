@@ -16,8 +16,8 @@ OpenProject it can't handle, is "Internal error", whatever exception class it
 is (#275): a stray ``ValueError`` or a result model that can't hold what
 OpenProject sent doesn't blame the caller. When that happens after
 OpenProject applied a write, the message says so (``after_write``); when a
-create's success answer holds nothing, that the item may have been created
-(``require_created``).
+create's or an update's success answer holds nothing, that the item may have
+been created or changed (``require_created``, ``require_updated``).
 
 Each tool's registration (registry.py) turns whatever its body raises into an
 ``OpError``, before fastmcp logs it; ``ErrorCategories`` does the same for the
@@ -179,11 +179,56 @@ def require_created(answer: object, done: str, check: str) -> int:
         project #5, but its answer was empty. Look for it with
         list_work_packages (project_id=5) before retrying.
     """
+    return _require_item(answer, done, check)
+
+
+def require_updated(answer: object, done: str, check: str) -> int:
+    """The ID of the item an update's answer holds, or the error for an
+    update whose success answer holds none (#431).
+
+    OpenProject answers every update (PATCH) with the item as it stored it,
+    as it answers a create (``require_created``). A success answer with no
+    body, or an object without an ID, is "Internal error", never a success
+    built from nothing ("Work package #None updated successfully!", "Name:
+    N/A"). OpenProject may have applied the change all the same, so the
+    message says so and how to see it, so that the caller checks before
+    retrying. Only updates: a delete's ``204 No Content`` is its success.
+
+    ``done`` is what OpenProject may have done ("updated work package #5");
+    ``check`` is how to see it ("Check it with get_work_package
+    (work_package_id=5)"), finished by "before retrying.":
+
+        Internal error: OpenProject may have updated work package #5, but
+        its answer was empty. Check it with get_work_package
+        (work_package_id=5) before retrying.
+    """
+    return _require_item(answer, done, check)
+
+
+def answer_id(answer: object) -> int | None:
+    """The ID of the item a write's answer holds (an int, never a bool), or
+    None: the one rule for "the answer holds the item" (``require_created``,
+    ``require_updated``, and the answers a tool only warns about)."""
     item_id = answer.get("id") if isinstance(answer, Mapping) else None
     # bool is an int in Python.
     if isinstance(item_id, int) and not isinstance(item_id, bool):
         return item_id
-    what = "was empty" if not answer else "has no ID"
+    return None
+
+
+def missing_item(answer: object) -> str:
+    """What is wrong with an answer ``answer_id`` finds no item in."""
+    return "was empty" if not answer else "has no ID"
+
+
+def _require_item(answer: object, done: str, check: str) -> int:
+    """The ID of the item a write's answer holds, or the Internal error that
+    says the write may have been applied (``require_created``,
+    ``require_updated``)."""
+    item_id = answer_id(answer)
+    if item_id is not None:
+        return item_id
+    what = missing_item(answer)
     raise failure(
         INTERNAL_ERROR,
         f"OpenProject may have {done}, but its answer {what}. {check} before retrying.",

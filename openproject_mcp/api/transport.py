@@ -327,8 +327,9 @@ class Transport:
         or a delete (a delete's 204 No Content), but UnreadableAnswer for a
         read: OpenProject answers every read with a resource, a collection
         or a form (#203, decided on the issue, comment 7463750055). A read is
-        a GET, or (``read``) a form read over POST (#424). A create that gets
-        ``{}`` back is the tool's to report (tool_errors.require_created).
+        a GET, or (``read``) a form read over POST (#424). A create or an
+        update that gets ``{}`` back is the tool's to report
+        (tool_errors.require_created, #424; require_updated, #431).
         """
         reads = method.upper() == "GET" if read is None else read
         text = response.text

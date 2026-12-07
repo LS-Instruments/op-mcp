@@ -19,6 +19,7 @@ from openproject_mcp.tool_errors import (
     failure,
     invalid_input,
     require_created,
+    require_updated,
     tool_error,
 )
 from openproject_mcp.utils.formatting import (
@@ -379,6 +380,12 @@ async def update_project(
         raise invalid_input("No fields provided to update")
 
     result = await client.update_project(project_id, update_data)
+    # An answer with no project: the change may be made all the same (#431).
+    require_updated(
+        result,
+        f"updated project #{project_id}",
+        f"Check it with get_project (project_id={project_id})",
+    )
 
     text = format_success(f"Project #{project_id} updated successfully!\n\n")
     text += f"**Name**: {result.get('name', 'N/A')}\n"

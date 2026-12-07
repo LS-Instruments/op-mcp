@@ -103,14 +103,16 @@ result model can't hold (below), or, from 2.0.0, a success answer that isn't
 a JSON object (an HTML page, a JSON array or a bare string) or a read's empty
 answer, whose message names `OPENPROJECT_URL` (#203; 1.x read those as an
 empty result). A read is a GET, or a read of one of OpenProject's forms,
-which goes over POST (#424). From 2.0.0 too, a create whose success answer
-holds no created item (no body, or no ID) is "Internal error", whose message
-says the item may have been created and how to check before retrying (#424;
-1.x reported it as created, with no ID), and so is a web page, such as a
-file storage's sign-in page, where `download_attachment` was redirected to
-the file, whatever its status (#421; 1.x returned the page as the file, or
-reported an error status as OpenProject's; an error from the storage that
-isn't a page keeps its status's category). Until 2.0.0 some of those faults
+which goes over POST (#424). From 2.0.0 too, a create or an update whose
+success answer holds no item (no body, or no ID) is "Internal error", whose
+message says the item may have been created or changed and how to check
+before retrying (#424, #431; 1.x reported a success, with no ID or with
+empty fields); a delete's empty answer (`204 No Content`) is still its
+success. A web page, such as a file storage's sign-in page, where
+`download_attachment` was redirected to the file is "Internal error" too,
+whatever its status (#421; 1.x returned the page as the file, or reported an
+error status as OpenProject's; an error from the storage that isn't a page
+keeps its status's category). Until 2.0.0 some of those faults
 read "Invalid input" (op-mcp reported every Python `ValueError` that way);
 2.0.0 reports them as "Internal error", a documented breaking change (#275).
 

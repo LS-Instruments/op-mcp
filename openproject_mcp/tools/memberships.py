@@ -21,6 +21,7 @@ from openproject_mcp.tool_errors import (
     failure,
     invalid_input,
     require_created,
+    require_updated,
 )
 from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
@@ -262,6 +263,13 @@ async def update_membership(
         raise invalid_input("No fields provided to update")
 
     result = await client.update_membership(membership_id, update_data)
+    # An answer with no membership: the change may be made all the same
+    # (#431).
+    require_updated(
+        result,
+        f"updated membership #{membership_id}",
+        f"Check it with get_membership (membership_id={membership_id})",
+    )
 
     text = format_success(f"Membership #{membership_id} updated successfully!\n\n")
 

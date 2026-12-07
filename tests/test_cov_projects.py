@@ -589,7 +589,7 @@ async def test_update_project_reports_active_flag(tool_text):
 
 
 async def test_update_project_single_falsy_field_is_sent(tool_text):
-    fake = _Client(result={})
+    fake = _Client(result={"id": 120})
     await tool_text("update_project", fake, project_id=120, public=False)
     assert fake.calls == [("update_project", 120, {"public": False})]
 

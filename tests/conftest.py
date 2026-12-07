@@ -27,6 +27,9 @@ Each opens an in-memory MCP client on a new op-mcp server that has the given
 OpenProject client. The client negotiates the protocol era the run selects,
 ``--mcp-era auto|legacy`` (or ``OP_MCP_TEST_ERA``; default ``auto``), and
 the fixtures check it got that era. CI runs the unit tests in both (#276).
+
+A unit test (not marked ``integration``) that runs longer than 120 s writes
+its name and every thread's stack to stderr (tests/hang_guard.py, #443).
 """
 
 import contextlib
@@ -52,6 +55,9 @@ from mcp.types import TextContent
 import openproject_mcp.server as server
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.settings import ServerSettings, load_settings
+
+# A unit test that hangs names itself and dumps every thread's stack (#443).
+pytest_plugins = ["hang_guard"]
 
 
 @pytest.fixture(autouse=True)

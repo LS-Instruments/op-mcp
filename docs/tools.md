@@ -902,7 +902,8 @@ Download an attachment's content.
 
 With save_path, the file is written to disk on the machine the server runs
 on. Without it, text content (e.g. .txt, .md, .csv, .json) is returned
-inline; binary content fails with a hint to re-run with save_path.
+inline; binary content, or text that isn't UTF-8, fails with a hint to
+re-run with save_path.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|

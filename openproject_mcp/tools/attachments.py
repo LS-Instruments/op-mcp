@@ -124,7 +124,8 @@ async def download_attachment(
 
     With save_path, the file is written to disk on the machine the server runs
     on. Without it, text content (e.g. .txt, .md, .csv, .json) is returned
-    inline; binary content fails with a hint to re-run with save_path.
+    inline; binary content, or text that isn't UTF-8, fails with a hint to
+    re-run with save_path.
     """
     result = await client.download_attachment(attachment_id)
     content = result["content"]
@@ -140,7 +141,8 @@ async def download_attachment(
             attachment_id, file_name, content_type, size, local_files.shown(path)
         )
 
-    if _looks_like_text(file_name, content_type):
+    looks_textual = _looks_like_text(file_name, content_type)
+    if looks_textual:
         try:
             text = content.decode("utf-8")
         except UnicodeDecodeError:
@@ -150,9 +152,15 @@ async def download_attachment(
                 attachment_id, file_name, content_type, size, text, max_inline_chars
             )
 
+    # A text file in another encoding (Latin-1, UTF-16) isn't called binary.
+    what = (
+        "isn't UTF-8 text, so it can't be shown inline"
+        if looks_textual
+        else "is binary"
+    )
     raise invalid_input(
-        f"'{file_name}' is binary ({content_type}, {size} bytes). "
-        f"Re-run with save_path to download it to disk."
+        f"Attachment #{attachment_id} '{file_name}' ({content_type}, {size} bytes) "
+        f"{what}. Re-run with save_path to download it to disk."
     )
 
 

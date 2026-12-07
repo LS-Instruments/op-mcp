@@ -87,12 +87,6 @@ PENDING = frozenset(
         "update_time_entry",
         "delete_time_entry",
         "list_time_entry_activities",
-        # attachments
-        "list_attachments",
-        "get_attachment",
-        "download_attachment",
-        "upload_attachment",
-        "delete_attachment",
         # sprints
         "list_sprints",
         "get_sprint",

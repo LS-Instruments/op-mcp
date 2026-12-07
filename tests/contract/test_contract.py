@@ -23,6 +23,7 @@ from result_cases import FIXTURES, RESULT_CASES, VERSIONS, tools_by_name
 import openproject_mcp.server as server
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
+from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
 from openproject_mcp.mapping import versions as versions_mapping
@@ -748,8 +749,8 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
-# table (ADR 0006, Q8). Empty between areas: news and versions and
-# connection have moved off it.
+# table (ADR 0006, Q8). Empty between areas: news, versions and connection,
+# and attachments have moved off it.
 TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {}
 
 
@@ -771,6 +772,73 @@ async def test_the_text_of_a_recorded_response_is_todays(version, case):
         tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
     )
     assert text == TEXT_BEFORE[case.tool](json.loads(json.dumps(bodies)), arguments)
+
+
+def test_real_attachments_map_every_field(version):
+    """Every recorded attachment maps its fields: OpenProject sends each one's
+    file name, size, content type, description ("" for none), author link
+    with the user's name as its title, and createdAt (#277)."""
+    collection = normalize_collection(load(version, "attachments_collection")["body"])
+    elements = collection["_embedded"]["elements"]
+    singles = [
+        load(version, name)["body"]
+        for name in (
+            "attachment",
+            "attachment_uploaded",
+            "attachment_uploaded_described",
+        )
+    ]
+    assert len(elements) == 2
+    for raw in [*elements, *singles]:
+        mapped = attachments_mapping.attachment(raw)
+        assert mapped.id == raw["id"]
+        assert mapped.file_name == raw["fileName"]
+        assert mapped.size_bytes == raw["fileSize"]
+        assert mapped.content_type == raw["contentType"]
+        assert mapped.description == (raw["description"]["raw"] or None)
+        author = raw["_links"]["author"]
+        assert mapped.author.id == int(author["href"].rsplit("/", 1)[-1])
+        assert mapped.author.name == author["title"]
+        assert mapped.created_at == datetime.fromisoformat(raw["createdAt"])
+        assert sent_time(mapped.created_at) == raw["createdAt"]
+    described = attachments_mapping.uploaded_attachment(singles[2])
+    assert described.description == "Contract attachment description"
+    listed = attachments_mapping.attachment_list(collection, 7)
+    assert [item.id for item in listed.items] == [e["id"] for e in elements]
+    assert listed.page.total == collection["total"] == 2
+
+
+def test_the_attachments_text_of_real_responses_states_every_fact(version):
+    """The text of a recorded list, detail and upload gives what the JSON
+    gives (ADR 0006, #277 area 2): each attachment's author by name and ID,
+    an upload's description, author and time, and that the list is whole."""
+    collection = normalize_collection(load(version, "attachments_collection")["body"])
+    listed = attachments_mapping.attachment_list(collection, 7)
+    text = render(listed)
+    for item in listed.items:
+        assert f"- **{item.file_name}** (ID: {item.id})\n" in text, text
+        assert (
+            f"  Author: {item.author.name} (ID: {item.author.id})\n"
+            f"  Created: {sent_time(item.created_at)}\n"
+        ) in text, text
+    count = len(listed.items)
+    assert text.endswith(
+        f"Showing 1-{count} of {count} "
+        f"{'attachment' if count == 1 else 'attachments'} total: the whole list\n"
+    ), text
+    for name in ("attachment_uploaded", "attachment_uploaded_described"):
+        raw = load(version, name)["body"]
+        uploaded = attachments_mapping.uploaded_attachment(raw)
+        text = render(uploaded)
+        author = raw["_links"]["author"]
+        assert f"**ID**: #{raw['id']}\n" in text, text
+        assert (
+            f"**Author**: {author['title']} "
+            f"(ID: {author['href'].rsplit('/', 1)[-1]})\n"
+            f"**Created**: {raw['createdAt']}\n"
+        ) in text, text
+        description = raw["description"]["raw"]
+        assert (f"**Description**: {description}\n" in text) is bool(description)
 
 
 def test_real_versions_map_every_field(version):

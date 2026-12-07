@@ -57,8 +57,9 @@ GAPS: dict[Key, Gap] = {
         "so the text can't tell 'complete' from 'may be more'. As the "
         "maintainers decided on 2026-12-06 (#368), each area's text pull "
         "request turns it on for its own lists with say_complete=True (news "
-        "since #395, versions since #277's area 1), in the wording 'Showing "
-        "1-3 of 3 news entries total: the whole list', and the shared default stays as it is; the per-list "
+        "since #395, versions since #277's area 1, attachments since its area "
+        "2), in the wording 'Showing 1-3 of 3 news entries total: the whole "
+        "list', and the shared default stays as it is; the per-list "
         "check (list_piece_findings) asks every list for it, and #368 stays "
         "open until the last area has done so",
     ),
@@ -69,6 +70,11 @@ GAPS: dict[Key, Gap] = {
     # their gaps (#277 area 1: the defining project's ID, a hidden project
     # as hidden, the list's shared pieces, and the project of a created
     # version).
+    #
+    # attachments: none. Their parity text pull request closed their gaps
+    # (#277 area 2: the author's ID, the list's shared pieces, the
+    # upload's description, author and time, and the download's ID, a
+    # saved file's content type and that it is whole).
 }
 
 

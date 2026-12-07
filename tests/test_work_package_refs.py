@@ -152,7 +152,15 @@ class FakeClient:
         if name in ("create_time_entry", "create_work_package_relation"):
             return {"id": 9}
         if name == "upload_attachment":
-            return {"id": 11, "fileName": "f.txt"}
+            return {
+                "id": 11,
+                "fileName": "f.txt",
+                "fileSize": 7,
+                "contentType": "text/plain",
+                "description": {"format": "plain", "raw": "", "html": ""},
+                "createdAt": "2026-12-02T10:20:30.456Z",
+                "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada"}},
+            }
         if name == "get_work_package_form":
             return {"_embedded": {"schema": {}, "payload": {}}}
         return dict(EMPTY)

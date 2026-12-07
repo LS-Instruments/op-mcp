@@ -1,0 +1,106 @@
+"""Attachments (``api.types.Attachment``) and downloads as the attachments
+tools' results.
+
+OpenProject 15-18 send every attachment's file name, size, content type
+(validated present), description (plain text, "" for none), author link
+(every attachment has an author: a deleted user's are reassigned to
+OpenProject's Deleted user) and createdAt (attachment_representer.rb,
+attachment.rb; every recorded response): the mapping is strict, so an answer
+without one is an "Internal error" (#277, Q6), and the author and the time
+are never null.
+"""
+
+from typing import Any
+
+from openproject_mcp.api.types import Attachment, Collection
+from openproject_mcp.mapping.base import page_of_list, ref_of_link, timestamp_of
+from openproject_mcp.results.attachments import Attachment as AttachmentResult
+from openproject_mcp.results.attachments import (
+    AttachmentList,
+    DeletedAttachment,
+    DownloadedAttachment,
+    UploadedAttachment,
+)
+
+
+def _fields(attachment: Attachment) -> dict[str, Any]:
+    """The fields of ``Attachment``. OpenProject sends "" for an attachment
+    without a description, which is null here."""
+    links = attachment.get("_links") or {}
+    return {
+        "id": attachment["id"],
+        "file_name": attachment["fileName"],
+        "size_bytes": attachment["fileSize"],
+        "content_type": attachment["contentType"],
+        "description": (attachment.get("description") or {}).get("raw") or None,
+        "author": ref_of_link(links.get("author")),
+        "created_at": timestamp_of(attachment.get("createdAt")),
+    }
+
+
+def attachment(attachment: Attachment) -> AttachmentResult:
+    """An attachment's metadata, as get_attachment and list_attachments show
+    it."""
+    return AttachmentResult(**_fields(attachment))
+
+
+def attachment_list(
+    result: Collection[Attachment], work_package_id: int
+) -> AttachmentList:
+    """The attachments list_attachments read for work package
+    ``work_package_id``: the whole list, which OpenProject doesn't page."""
+    elements = (result.get("_embedded") or {}).get("elements") or []
+    items = [attachment(element) for element in elements]
+    return AttachmentList(
+        work_package_id=work_package_id,
+        items=items,
+        page=page_of_list(items),
+        notices=[],
+    )
+
+
+def uploaded_attachment(attachment: Attachment) -> UploadedAttachment:
+    """The attachment upload_attachment created, as OpenProject returned it."""
+    return UploadedAttachment(**_fields(attachment))
+
+
+def saved_download(
+    attachment_id: int, file_name: str, content_type: str, size: int, saved_to: str
+) -> DownloadedAttachment:
+    """A download written to ``saved_to``: no text."""
+    return DownloadedAttachment(
+        id=attachment_id,
+        file_name=file_name,
+        content_type=content_type,
+        size_bytes=size,
+        saved_to=saved_to,
+        text=None,
+        truncated=False,
+    )
+
+
+def inline_download(
+    attachment_id: int,
+    file_name: str,
+    content_type: str,
+    size: int,
+    text: str,
+    max_chars: int,
+) -> DownloadedAttachment:
+    """A download returned as its text, cut to its first ``max_chars``
+    characters when it is longer."""
+    truncated = len(text) > max_chars
+    return DownloadedAttachment(
+        id=attachment_id,
+        file_name=file_name,
+        content_type=content_type,
+        size_bytes=size,
+        saved_to=None,
+        text=text[:max_chars] if truncated else text,
+        truncated=truncated,
+    )
+
+
+def deleted_attachment(attachment_id: int) -> DeletedAttachment:
+    """The attachment delete_attachment deleted."""
+    return DeletedAttachment(id=attachment_id)

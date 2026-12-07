@@ -890,19 +890,38 @@ Delete an attachment permanently. This cannot be undone.
 |---|---|---|---|---|---|
 | `attachment_id` | integer | yes |  | > 0 | ID of the attachment to delete |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID of the deleted attachment. |
+
 ### `download_attachment`
 
 Download an attachment's content.
 
 With save_path, the file is written to disk on the machine the server runs
 on. Without it, text content (e.g. .txt, .md, .csv, .json) is returned
-inline; binary content fails with a hint to re-run with save_path.
+inline; binary content, or text that isn't UTF-8, fails with a hint to
+re-run with save_path.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `attachment_id` | integer | yes |  | > 0 | Attachment ID (see list_attachments) |
 | `save_path` | string | no | `None` |  | File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. Omit to get text content inline. |
-| `max_inline_chars` | integer | no | `50000` |  | Inline text longer than this many characters is cut (with a note). Ignored when save_path is given. |
+| `max_inline_chars` | integer | no | `50000` |  | Inline text longer than this many characters is cut, and the answer says it was cut. Ignored when save_path is given. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | The attachment's ID. |
+| `file_name` | string | The attachment's file name. |
+| `content_type` | string | The file's media type, as OpenProject detected it (the content_type get_attachment gives), not the Content-Type header it serves the file with. |
+| `size_bytes` | integer | The size of the file downloaded, in bytes. |
+| `saved_to` | string or null | Where the file was saved, on the machine the server runs on (relative to the server's files directory when it is reached over HTTP); null when its text is returned instead. |
+| `text` | string or null | The file's content, as text (UTF-8), cut to max_inline_chars characters when truncated is true; null when the file was saved instead. |
+| `truncated` | boolean | true when text holds only the first max_inline_chars characters of the file; false when it holds the whole file, or the file was saved. |
 
 ### `get_attachment`
 
@@ -912,6 +931,20 @@ Get an attachment's metadata (not its content; see download_attachment).
 |---|---|---|---|---|---|
 | `attachment_id` | integer | yes |  | > 0 | Attachment ID (see list_attachments) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Attachment ID: what get_attachment, download_attachment and delete_attachment take as attachment_id. |
+| `file_name` | string | The file's name. |
+| `size_bytes` | integer | The file's size, in bytes. |
+| `content_type` | string | The file's media type, as OpenProject detected it (text/plain, application/pdf...). |
+| `description` | string or null | Its description, as plain text; null when it has none. |
+| `author` | object | Who uploaded it. |
+| `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) | When it was uploaded. |
+
 ### `list_attachments`
 
 List the attachments of a work package: ID, file name, size in bytes,
@@ -920,6 +953,33 @@ content type, description, author and creation time.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `work_package_id` | integer | The work package whose attachments these are. |
+| `items` | array of object | The attachments. |
+| `items[].id` | integer | Attachment ID: what get_attachment, download_attachment and delete_attachment take as attachment_id. |
+| `items[].file_name` | string | The file's name. |
+| `items[].size_bytes` | integer | The file's size, in bytes. |
+| `items[].content_type` | string | The file's media type, as OpenProject detected it (text/plain, application/pdf...). |
+| `items[].description` | string or null | Its description, as plain text; null when it has none. |
+| `items[].author` | object | Who uploaded it. |
+| `items[].author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].created_at` | string (date-time) | When it was uploaded. |
+| `page` | object | Where these attachments sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `upload_attachment`
 
@@ -931,6 +991,20 @@ Upload a local file as an attachment to a work package.
 | `file_path` | string | yes |  | min length 1 | Path to the file to upload, on the machine the server runs on; ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only files inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. |
 | `file_name` | string | no | `None` |  | File name to store it under (also used to guess the content type). Omit to use the local file's name. |
 | `description` | string | no | `None` |  | Attachment description. Omit for none. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Attachment ID: what get_attachment, download_attachment and delete_attachment take as attachment_id. |
+| `file_name` | string | The file's name. |
+| `size_bytes` | integer | The file's size, in bytes. |
+| `content_type` | string | The file's media type, as OpenProject detected it (text/plain, application/pdf...). |
+| `description` | string or null | Its description, as plain text; null when it has none. |
+| `author` | object | Who uploaded it. |
+| `author.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `author.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) | When it was uploaded. |
 
 ## Sprints and backlog (OpenProject 17.3+)
 

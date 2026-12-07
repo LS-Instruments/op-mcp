@@ -1738,14 +1738,20 @@ async def test_an_http_redirect_is_still_followed(raw_openproject):
 
 
 # A body aiohttp's pure-Python parser refuses (#452), as when aiohttp has no C
-# extension for the platform or AIOHTTP_NO_EXTENSIONS is set (its C parser
-# refuses these answers in their headers, a ClientResponseError covered
-# above). A bad chunk-size line raises its TransferEncodingError, which isn't
-# a ClientError and used to read "Internal error"; a malformed trailer a
-# ClientPayloadError caused by an HttpProcessingError. Both quote the server's
-# bytes: the error names the URL as op-mcp shows it and only the kind of
-# failure, the log only that kind, and aiohttp's exception isn't chained. The
-# body comes after the headers (``later``), as the client reads it.
+# extension for the platform or AIOHTTP_NO_EXTENSIONS is set. Its C parser, the
+# default, refuses a bad chunk-size line as a ClientResponseError (covered
+# above) only when it arrives in the same read as the headers; arriving later,
+# aiohttp puts the parser's error on the connection, not on the body, so the
+# read waits for the request's timeout and fails as a TimeoutError (aiohttp's
+# behaviour, quoting nothing). The C parser accepts this malformed trailer on
+# its own; one followed by another trailer line is covered below. Through the
+# pure-Python parser, a bad chunk-size line raises its TransferEncodingError,
+# which isn't a ClientError and used to read "Internal error"; a malformed
+# trailer a ClientPayloadError caused by an HttpProcessingError. Both quote
+# the server's bytes: the error names the URL as op-mcp shows it and only the
+# kind of failure, the log only that kind, and aiohttp's exception isn't
+# chained. The body comes after the headers (``later``), as the client reads
+# it.
 CHUNKED = (
     b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
     b"Transfer-Encoding: chunked\r\n\r\n"

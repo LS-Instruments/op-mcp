@@ -22,7 +22,7 @@ from openproject_mcp.tool_errors import (
     require_updated,
     tool_error,
 )
-from openproject_mcp.utils.formatting import format_success
+from openproject_mcp.utils.formatting import format_success, one_line
 from openproject_mcp.utils.paging import truncation_warning
 
 AREA = Area("relations", "Relations")
@@ -46,11 +46,14 @@ RelationType = Literal[
 ]
 
 
-def _ends(relation: Mapping[str, Any], from_label: str, to_label: str) -> str:
+def _ends(
+    relation: Mapping[str, Any], from_label: str, to_label: str, *, listed: bool = False
+) -> str:
     """The "From"/"To" lines of a relation: subject and ID of each work package.
 
     Read from the embedded work packages or, where the relation only links
-    them (the relation list does), from the links (#172).
+    them (the relation list does), from the links (#172). ``listed``, in the
+    relation list, prints each subject on one line (#423).
     """
     lines = ""
     sides: tuple[tuple[relation_queries.Side, str], ...] = (
@@ -60,6 +63,8 @@ def _ends(relation: Mapping[str, Any], from_label: str, to_label: str) -> str:
     for side, label in sides:
         wp_id, subject = relation_queries.end(relation, side)
         if wp_id is not None:
+            if listed and subject:
+                subject = one_line(subject)
             lines += f"{label}: {subject or 'Unknown'} (#{wp_id})\n"
     return lines
 
@@ -278,11 +283,15 @@ async def list_work_package_relations(
         text += f"**Relation #{rel.get('id', 'N/A')}**\n"
         text += f"  Type: {rel.get('type', 'Unknown')}\n"
 
-        text += _ends(rel, "  From", "  To")
+        # A subject or a description can hold a line break (OpenProject
+        # 15-18): each is printed on one line, so its next line can't read as
+        # another relation (#423).
+        text += _ends(rel, "  From", "  To", listed=True)
 
         text += _lag(rel, "  Lag")
-        if rel.get("description"):
-            text += f"  Description: {rel['description']}\n"
+        description = one_line(str(rel.get("description") or ""))
+        if description:
+            text += f"  Description: {description}\n"
 
         text += "\n"
 

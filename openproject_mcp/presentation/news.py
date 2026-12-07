@@ -8,7 +8,10 @@ that reads as another entry's (#419): in a list, whitespace is layout, and
 the parity check compares a list's values with their whitespace collapsed,
 while get_news and the confirmations print the summary exactly as sent and
 are compared exactly (maintainers' decisions of 2026-12-06 on #419, which
-also have a list print no line for a summary of whitespace only);
+also have a list print no line for a summary of whitespace only); a list
+prints each title and author name on one line too (#423: OpenProject 15-18
+keep a line break in both), while get_news's "# title" heading and the
+confirmations' print the title as sent;
 the creation time to the millisecond in a detail and to the day in a list;
 and, in a list, where its page is in the whole list and how many entries
 that holds, an empty page past the end included, and whether it is the
@@ -30,6 +33,7 @@ keeps them until their line is rewritten.
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
     notices_block,
+    one_line,
     pagination_footer,
     sent_time,
     truncation_warning,
@@ -72,7 +76,7 @@ def _preview(summary: str) -> str:
     the work-package excerpts are (tools/work_packages.py ``_excerpt``), then
     its first ``SUMMARY_PREVIEW`` characters and "..." if it is longer. A
     detail and the confirmations print it as OpenProject sent it."""
-    flat = " ".join(summary.split())
+    flat = one_line(summary)
     return flat if len(flat) <= SUMMARY_PREVIEW else flat[:SUMMARY_PREVIEW] + "..."
 
 
@@ -110,8 +114,8 @@ def _(result: NewsList) -> str:
     text += truncation_warning(result.page, NOUN)
     for news in result.items:
         project = _reference(news.project_link, news.project, "Unknown Project")
-        author = _reference(news.author_link, news.author, "Unknown Author")
-        text += f"**{news.title}** (ID: {news.id})\n"
+        author = one_line(_reference(news.author_link, news.author, "Unknown Author"))
+        text += f"**{one_line(news.title)}** (ID: {news.id})\n"
         text += f"   📁 Project: {project}\n"
         text += f"   👤 Author: {author}\n"
         text += f"   📅 Created: {_date(news.created_at_text)}\n"

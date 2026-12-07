@@ -10,7 +10,7 @@ from openproject_mcp.params import READ_ONLY
 from openproject_mcp.registry import Area
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.utils.formatting import yes_no
+from openproject_mcp.utils.formatting import one_line, yes_no
 from openproject_mcp.utils.paging import truncation_warning
 
 AREA = Area("users", "Users and roles")
@@ -55,7 +55,11 @@ async def list_users(
         result, "users", "Narrow the list with the status or name filters."
     )
     for user in users:
-        text += f"- **{user.get('name', 'Unknown')}** (ID: {user.get('id', 'N/A')})\n"
+        # A name can hold a line break (OpenProject 15-18 allow any
+        # whitespace in first and last names): one line, so its next line
+        # can't read as another user (#423).
+        name = one_line(str(user.get("name", "Unknown")))
+        text += f"- **{name}** (ID: {user.get('id', 'N/A')})\n"
         text += f"  Email: {user.get('email', 'N/A')}\n"
         text += f"  Login: {user.get('login', 'N/A')}\n"
         text += f"  Status: {user.get('status', 'N/A')}\n"

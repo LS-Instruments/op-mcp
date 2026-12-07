@@ -31,6 +31,7 @@ from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling
 from openproject_mcp.services.links import id_of_href
 from openproject_mcp.utils.durations import hours_to_float
+from openproject_mcp.utils.formatting import one_line
 
 logger = logging.getLogger(__name__)
 
@@ -249,7 +250,9 @@ def _label_of(relation: Mapping[str, Any], wp_id: int) -> str:
 
 
 def _listed(lines: list[str], indent: str) -> str:
-    text = "".join(f"{indent}- {line}\n" for line in lines[:MAX_LISTED])
+    # One line each: a subject can hold a line break (OpenProject 15-18),
+    # which would start a line that reads as another item (#423).
+    text = "".join(f"{indent}- {one_line(line)}\n" for line in lines[:MAX_LISTED])
     if len(lines) > MAX_LISTED:
         text += f"{indent}- … and {len(lines) - MAX_LISTED} more\n"
     return text

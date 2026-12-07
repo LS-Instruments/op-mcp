@@ -1,0 +1,545 @@
+"""A value with a line break keeps a list's layout (#423). Network-free.
+
+A list prints each name, title and description that OpenProject 15-18 let
+hold a line break with its lines joined by single spaces
+(``presentation.common.one_line``, as list_news's summaries since #419), so
+its next line can't start at the margin and read as another entry. Detail
+texts print the value as OpenProject sent it.
+
+Which fields can hold one was read from OpenProject's source at v15.5.1,
+v16.6.10, v17.9.10 and v18.0.1: work package subjects, version names and
+descriptions, news titles, user, group and placeholder user names, sprint
+names (17.3 named the sprints it migrated after versions), attachment
+descriptions, relation descriptions, time entry comments, project
+descriptions and work package comments. Project names (squished) and
+attachment file names (sanitized) can't; status, type, priority, role and
+time-entry activity names can't be written through the API.
+"""
+
+import pytest
+from fixtures.hal import collection
+
+from openproject_mcp.mapping import attachments as attachments_mapping
+from openproject_mcp.mapping import news as news_mapping
+from openproject_mcp.mapping import versions as versions_mapping
+from openproject_mcp.presentation import render
+from openproject_mcp.presentation.common import one_line
+from openproject_mcp.services.deletion import Subtree, format_deleted
+from openproject_mcp.tools import work_packages as wp_tools
+from openproject_mcp.utils.formatting import (
+    format_project_list,
+    format_work_package_list,
+)
+
+# Every kind of line break str.split() takes, and a tab.
+BROKEN = "First\nSecond\r\nThird\rFourth Fifth\tSixth"
+FLAT = "First Second Third Fourth Fifth Sixth"
+NEXT_LINES = ("Second", "Third", "Fourth", "Fifth", "Sixth")
+
+
+def assert_joined(text: str, *expected: str) -> None:
+    """``expected`` (each with FLAT in it) is in ``text``, and no line of
+    ``text`` starts with what followed a line break in BROKEN."""
+    for line in expected:
+        assert line in text, (line, text)
+    assert "\r" not in text and " " not in text and "\t" not in text, text
+    for line in text.splitlines():
+        assert not line.lstrip().startswith(NEXT_LINES), (line, text)
+
+
+class Fake:
+    """An OpenProject client that answers each named call with the response
+    given for it, whatever the arguments."""
+
+    def __init__(self, **answers):
+        self._answers = answers
+
+    def __getattr__(self, name):
+        try:
+            answer = self._answers[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+        async def call(*args, **kwargs):
+            return answer
+
+        return call
+
+
+@pytest.mark.parametrize(
+    ("value", "joined"),
+    [
+        (BROKEN, FLAT),
+        ("  padded  ", "padded"),
+        ("two  spaces", "two spaces"),
+        (" \n\t ", ""),
+        ("", ""),
+    ],
+)
+def test_one_line_joins_lines_with_single_spaces(value, joined):
+    assert one_line(value) == joined
+
+
+# --- news (presentation/news.py) ---------------------------------------------------
+
+
+def _news(**changes):
+    news = {
+        "id": 1,
+        "title": "Release",
+        "summary": "Summary",
+        "createdAt": "2025-12-11T10:30:45.123Z",
+        "_links": {
+            "self": {"href": "/api/v3/news/1"},
+            "project": {"href": "/api/v3/projects/1", "title": "My Project"},
+            "author": {"href": "/api/v3/users/2", "title": "Jane Smith"},
+        },
+    }
+    news.update(changes)
+    return news
+
+
+def test_list_news_prints_a_title_on_one_line():
+    listed = render(news_mapping.news_list(collection([_news(title=BROKEN)]), 0))
+    assert_joined(listed, f"**{FLAT}** (ID: 1)\n")
+    # get_news and the confirmations print it as sent.
+    for result in (
+        news_mapping.news_entry(_news(title=BROKEN)),
+        news_mapping.created_news(_news(title=BROKEN)),
+        news_mapping.updated_news(_news(title=BROKEN)),
+    ):
+        assert f"# {BROKEN}\n\n" in render(result)
+
+
+def test_list_news_prints_an_author_name_on_one_line():
+    links = dict(_news()["_links"])
+    links["author"] = {"href": "/api/v3/users/2", "title": BROKEN}
+    listed = render(news_mapping.news_list(collection([_news(_links=links)]), 0))
+    assert_joined(listed, f"   👤 Author: {FLAT} (ID: 2)\n")
+    detail = render(news_mapping.news_entry(_news(_links=links)))
+    assert f"**Author**: {BROKEN} (ID: 2)\n" in detail
+
+
+# --- versions (presentation/versions.py) -------------------------------------------
+
+
+def _version(**changes):
+    version = {
+        "id": 7,
+        "name": "1.0",
+        "status": "open",
+        "description": {"format": "plain", "raw": "", "html": ""},
+        "_links": {"definingProject": {"href": "/api/v3/projects/98", "title": "Ops"}},
+    }
+    version.update(changes)
+    return version
+
+
+def test_list_versions_prints_a_name_on_one_line():
+    listed = render(
+        versions_mapping.version_list(collection([_version(name=BROKEN)]), 98)
+    )
+    assert_joined(listed, f"**{FLAT}** (ID: 7)\n")
+    created = render(versions_mapping.created_version(_version(name=BROKEN)))
+    assert f"**Name**: {BROKEN}\n" in created
+
+
+def test_list_versions_prints_a_description_on_one_line():
+    description = {"format": "plain", "raw": BROKEN, "html": ""}
+    listed = render(
+        versions_mapping.version_list(
+            collection([_version(description=description)]), 98
+        )
+    )
+    assert_joined(listed, f"  Description: {FLAT}\n")
+    created = render(
+        versions_mapping.created_version(_version(description=description))
+    )
+    assert f"**Description**: {BROKEN}\n" in created
+
+
+def test_list_versions_prints_no_line_for_a_blank_description():
+    description = {"format": "plain", "raw": " \n\t ", "html": ""}
+    listed = render(
+        versions_mapping.version_list(
+            collection([_version(description=description)]), 98
+        )
+    )
+    assert "Description" not in listed
+
+
+# --- attachments (presentation/attachments.py) -------------------------------------
+
+
+def _attachment(**changes):
+    attachment = {
+        "id": 577,
+        "fileName": "protocol.md",
+        "fileSize": 20801,
+        "contentType": "text/plain",
+        "description": {"format": "plain", "raw": "Notes"},
+        "createdAt": "2026-06-26T12:16:05.168Z",
+        "_links": {"author": {"href": "/api/v3/users/5", "title": "Ada Lovelace"}},
+    }
+    attachment.update(changes)
+    return attachment
+
+
+def test_list_attachments_prints_a_description_on_one_line():
+    sample = _attachment(description={"format": "plain", "raw": BROKEN})
+    listed = render(attachments_mapping.attachment_list(collection([sample]), 9))
+    assert_joined(listed, f"  Description: {FLAT}\n")
+    # get_attachment and upload_attachment print it as sent.
+    assert f"  Description: {BROKEN}\n" in render(
+        attachments_mapping.attachment(sample)
+    )
+    uploaded = render(attachments_mapping.uploaded_attachment(sample))
+    assert f"**Description**: {BROKEN}\n" in uploaded
+
+
+def test_list_attachments_prints_an_author_name_on_one_line():
+    sample = _attachment(
+        _links={"author": {"href": "/api/v3/users/5", "title": BROKEN}}
+    )
+    listed = render(attachments_mapping.attachment_list(collection([sample]), 9))
+    assert_joined(listed, f"  Author: {FLAT} (ID: 5)\n")
+    assert f"  Author: {BROKEN} (ID: 5)\n" in render(
+        attachments_mapping.attachment(sample)
+    )
+
+
+def test_list_attachments_prints_no_line_for_a_blank_description():
+    sample = _attachment(description={"format": "plain", "raw": " \n "})
+    listed = render(attachments_mapping.attachment_list(collection([sample]), 9))
+    assert "Description" not in listed
+
+
+# --- sprints (tools/sprints.py) ----------------------------------------------------
+
+
+def _sprint(name):
+    return {
+        "id": 3,
+        "name": name,
+        "startDate": "2026-09-01",
+        "finishDate": "2026-09-14",
+        "createdAt": "2026-08-01T10:00:00.000Z",
+        "updatedAt": "2026-08-01T10:00:00.000Z",
+        "_links": {
+            "status": {
+                "href": "urn:openproject-org:api:v3:sprints:status:active",
+                "title": "Active",
+            },
+            "definingWorkspace": {"title": "Demo Project"},
+        },
+    }
+
+
+async def test_list_sprints_prints_a_name_on_one_line(tool_text):
+    fake = Fake(
+        test_connection={"coreVersion": "17.9.8"},
+        get_sprints={"_embedded": {"elements": [_sprint(BROKEN)]}, "total": 1},
+    )
+    assert_joined(await tool_text("list_sprints", fake), f"**{FLAT}** (ID: 3)\n")
+
+
+async def test_get_sprint_prints_a_name_as_sent(tool_text):
+    fake = Fake(test_connection={"coreVersion": "17.9.8"}, get_sprint=_sprint(BROKEN))
+    assert f"**{BROKEN}** (ID: 3)\n" in await tool_text("get_sprint", fake, sprint_id=3)
+
+
+# --- relations (tools/relations.py) ------------------------------------------------
+
+
+def _relation(subject="Login page", description=None):
+    return {
+        "id": 66,
+        "type": "relates",
+        "description": description,
+        "_links": {
+            "from": {"href": "/api/v3/work_packages/483", "title": subject},
+            "to": {"href": "/api/v3/work_packages/484", "title": "Other"},
+        },
+    }
+
+
+async def test_list_relations_prints_a_subject_on_one_line(tool_text):
+    fake = Fake(list_work_package_relations=collection([_relation(subject=BROKEN)]))
+    text = await tool_text("list_work_package_relations", fake, work_package_id=483)
+    assert_joined(text, f"  From: {FLAT} (#483)\n")
+
+
+async def test_list_relations_prints_a_description_on_one_line(tool_text):
+    relation = _relation(description=BROKEN)
+    fake = Fake(list_work_package_relations=collection([relation]))
+    text = await tool_text("list_work_package_relations", fake, work_package_id=483)
+    assert_joined(text, f"  Description: {FLAT}\n")
+
+
+async def test_list_relations_prints_no_line_for_a_blank_description(tool_text):
+    fake = Fake(list_work_package_relations=collection([_relation(description=" \n")]))
+    text = await tool_text("list_work_package_relations", fake, work_package_id=483)
+    assert "Description" not in text
+
+
+async def test_get_relation_prints_subject_and_description_as_sent(tool_text):
+    fake = Fake(get_work_package_relation=_relation(subject=BROKEN, description=BROKEN))
+    text = await tool_text("get_work_package_relation", fake, relation_id=66)
+    assert f"{BROKEN} (#483)" in text
+    assert BROKEN in text.replace(f"{BROKEN} (#483)", "")
+
+
+# --- memberships, users (tools/memberships.py, tools/users.py) ---------------------
+
+
+@pytest.mark.parametrize("kind", ["users", "groups", "placeholder_users"])
+async def test_list_memberships_prints_a_member_name_on_one_line(kind, tool_text):
+    membership = {
+        "id": 12,
+        "_links": {
+            "principal": {"href": f"/api/v3/{kind}/5", "title": BROKEN},
+            "project": {"href": "/api/v3/projects/98", "title": "Ops"},
+            "roles": [{"href": "/api/v3/roles/3", "title": "Member"}],
+        },
+    }
+    fake = Fake(get_memberships=collection([membership]))
+    text = await tool_text("list_memberships", fake)
+    assert_joined(text, f"- **{FLAT}** (")
+
+
+async def test_list_users_prints_a_name_on_one_line(tool_text):
+    user = {"id": 5, "name": BROKEN, "login": "ada", "email": "ada@example.test"}
+    fake = Fake(get_users=collection([user]))
+    assert_joined(await tool_text("list_users", fake), f"- **{FLAT}** (ID: 5)\n")
+
+
+# --- time entries (tools/time_entries.py) ------------------------------------------
+
+
+def _time_entry(**changes):
+    entry = {
+        "id": 31,
+        "hours": "PT1H",
+        "spentOn": "2026-12-01",
+        "comment": {"format": "plain", "raw": "Review"},
+        "_links": {
+            "workPackage": {"href": "/api/v3/work_packages/483", "title": "Login page"},
+            "user": {"href": "/api/v3/users/5", "title": "Ada Lovelace"},
+            "activity": {"href": "/api/v3/time_entries/activities/1", "title": "Dev"},
+        },
+    }
+    entry.update(changes)
+    return entry
+
+
+async def test_list_time_entries_prints_a_comment_on_one_line(tool_text):
+    entry = _time_entry(comment={"format": "plain", "raw": BROKEN})
+    text = await tool_text(
+        "list_time_entries", Fake(get_time_entries=collection([entry]))
+    )
+    assert_joined(text, f"  Comment: {FLAT}\n")
+
+
+async def test_list_time_entries_prints_no_line_for_a_blank_comment(tool_text):
+    entry = _time_entry(comment={"format": "plain", "raw": "\n \n"})
+    text = await tool_text(
+        "list_time_entries", Fake(get_time_entries=collection([entry]))
+    )
+    assert "Comment" not in text
+
+
+@pytest.mark.parametrize(
+    ("link", "href", "expected"),
+    [
+        ("workPackage", "/api/v3/work_packages/483", f"  Work Package: #483 {FLAT}\n"),
+        ("user", "/api/v3/users/5", f"  User: {FLAT} (ID: 5)\n"),
+    ],
+)
+async def test_list_time_entries_prints_names_on_one_line(
+    link, href, expected, tool_text
+):
+    links = dict(_time_entry()["_links"])
+    links[link] = {"href": href, "title": BROKEN}
+    entry = _time_entry(_links=links)
+    text = await tool_text(
+        "list_time_entries", Fake(get_time_entries=collection([entry]))
+    )
+    assert_joined(text, expected)
+
+
+# --- projects, work package lists (utils/formatting.py) ----------------------------
+
+
+def test_list_projects_prints_a_description_on_one_line():
+    project = {
+        "id": 98,
+        "name": "Ops",
+        "identifier": "ops",
+        "active": True,
+        "description": {"format": "markdown", "raw": BROKEN},
+    }
+    assert_joined(format_project_list([project]), f"  Description: {FLAT}...\n")
+
+
+def test_list_projects_cuts_a_description_after_joining_its_lines():
+    project = {
+        "id": 98,
+        "name": "Ops",
+        "active": True,
+        "description": {"raw": "word\n\n" * 30},
+    }
+    text = format_project_list([project])
+    assert f"  Description: {('word ' * 20)[:100]}...\n" in text
+
+
+def _work_package(**changes):
+    wp = {
+        "id": 483,
+        "subject": "Login page",
+        "_links": {
+            "status": {"href": "/api/v3/statuses/1", "title": "New"},
+            "assignee": {"href": "/api/v3/users/5", "title": "Ada Lovelace"},
+        },
+    }
+    wp.update(changes)
+    return wp
+
+
+def test_work_package_lists_print_a_subject_on_one_line():
+    text = format_work_package_list([_work_package(subject=BROKEN)])
+    assert_joined(text, f"### 📋 #483: {FLAT}\n")
+
+
+def test_work_package_lists_print_an_assignee_on_one_line():
+    links = {
+        "status": {"href": "/api/v3/statuses/1", "title": "New"},
+        "assignee": {"href": "/api/v3/users/5", "title": BROKEN},
+    }
+    text = format_work_package_list([_work_package(_links=links)])
+    assert_joined(text, f"  Assignee: {FLAT}\n")
+
+
+# --- activities (tools/work_packages.py) -------------------------------------------
+
+
+def _activity(**changes):
+    activity = {
+        "id": 900,
+        "_type": "Activity::Comment",
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "comment": {"format": "markdown", "raw": "Looks good"},
+        "details": [],
+        "_links": {"user": {"href": "/api/v3/users/5", "title": "Ada Lovelace"}},
+    }
+    activity.update(changes)
+    return activity
+
+
+async def _activities_text(tool_text, activity):
+    fake = Fake(get_work_package_activities=collection([activity]))
+    return await tool_text("list_work_package_activities", fake, work_package_id=483)
+
+
+async def test_list_activities_prints_a_comment_on_one_line(tool_text):
+    activity = _activity(comment={"format": "markdown", "raw": BROKEN})
+    text = await _activities_text(tool_text, activity)
+    assert_joined(text, f"  Comment: {FLAT}\n")
+
+
+async def test_list_activities_cuts_a_comment_after_joining_its_lines(tool_text):
+    activity = _activity(comment={"format": "markdown", "raw": "word\r\n" * 40})
+    text = await _activities_text(tool_text, activity)
+    assert f"  Comment: {('word ' * 30)[:150]}...\n" in text
+
+
+async def test_list_activities_prints_a_user_name_on_one_line(tool_text):
+    activity = _activity(_links={"user": {"href": "/api/v3/users/5", "title": BROKEN}})
+    assert_joined(await _activities_text(tool_text, activity), f"  By: {FLAT}\n")
+
+
+async def test_list_activities_prints_a_change_on_one_line(tool_text):
+    detail = {"format": "custom", "raw": f"Subject changed from Old to {BROKEN}"}
+    activity = _activity(details=[detail])
+    text = await _activities_text(tool_text, activity)
+    assert_joined(text, f"    - Subject changed from Old to {FLAT}\n")
+
+
+# --- allowed values, create and update notes (tools/work_packages.py) ---------------
+
+
+def _assignee_link(title):
+    return {"assignee": {"href": "/api/v3/users/5", "title": title}}
+
+
+async def test_allowed_values_print_values_on_one_line(tool_text):
+    current = {"id": 483, "lockVersion": 1, "_links": _assignee_link(BROKEN)}
+    form = {
+        "_embedded": {
+            "payload": {"_links": _assignee_link(BROKEN)},
+            "schema": {
+                "assignee": {
+                    "type": "User",
+                    "name": "Assignee",
+                    "writable": True,
+                    "_embedded": {"allowedValues": [{"id": 5, "name": BROKEN}]},
+                }
+            },
+        }
+    }
+    fake = Fake(get_work_package=current, get_work_package_form=form)
+    text = await tool_text(
+        "get_work_package_allowed_values", fake, work_package_id=483, fields="assignee"
+    )
+    assert_joined(
+        text,
+        f"**Assignee** (`assignee`): {FLAT} (ID: 5)\n",
+        f"  Allowed (1): 5: {FLAT}\n",
+    )
+
+
+def test_create_answer_prints_each_value_set_by_openproject_on_one_line():
+    wp = {"id": 483, "subject": "Login page", "_links": _assignee_link(BROKEN)}
+    text = wp_tools._create_answer(wp, {"subject": "Login page"})
+    assert_joined(
+        text.split("Set by OpenProject")[1], f"  - assignee: {FLAT} (ID: 5)\n"
+    )
+
+
+def test_update_answer_prints_each_unrequested_change_on_one_line():
+    before = {"id": 483, "subject": "Login page", "_links": _assignee_link("Ada")}
+    after = {"id": 483, "subject": "Login page", "_links": _assignee_link(BROKEN)}
+    after["_links"]["assignee"]["href"] = "/api/v3/users/6"
+    text = wp_tools._update_answer(before, after, {}, set())
+    side_effects = text.split("Also changed by OpenProject")[1]
+    assert_joined(side_effects, f"  - assignee: Ada (ID: 5) → {FLAT} (ID: 6)\n")
+
+
+# --- delete_work_package's report (services/deletion.py) ---------------------------
+
+
+def test_the_deletion_report_lists_each_subject_on_one_line():
+    found = Subtree(root=1, descendants=[(2, BROKEN)])
+    found.relations = [
+        {
+            "id": 66,
+            "type": "relates",
+            "_links": {
+                "from": {"href": "/api/v3/work_packages/2", "title": BROKEN},
+                "to": {"href": "/api/v3/work_packages/9", "title": "Outside"},
+            },
+        }
+    ]
+    text = format_deleted(found)
+    assert_joined(
+        text,
+        f"    - #2 {FLAT}\n",
+        f"    - #66: #2 {FLAT} relates #9 Outside\n",
+    )
+
+
+def test_one_line_is_shared_with_the_tools():
+    """The unconverted tools import the renderers' helper, so a list joins
+    lines the same way in every area (#423)."""
+    from openproject_mcp.utils import formatting
+
+    assert formatting.one_line is one_line

@@ -6,6 +6,7 @@ from typing import Any
 # Shared with the renderers; defined in presentation, where they stay when this
 # module goes (ADR 0002, part 2).
 from openproject_mcp.presentation.common import display_value as display_value
+from openproject_mcp.presentation.common import one_line as one_line
 from openproject_mcp.presentation.common import yes_no as yes_no
 
 
@@ -174,10 +175,10 @@ def format_project_list(
         text += f"  Status: {'Active' if project.get('active') else 'Inactive'}\n"
         if project.get("description"):
             desc = project.get("description", {})
-            if isinstance(desc, dict):
-                desc_text = desc.get("raw", "")[:100]
-            else:
-                desc_text = str(desc)[:100]
+            raw = desc.get("raw", "") if isinstance(desc, dict) else str(desc)
+            # Its lines joined before the cut, so a line break in it can't
+            # start a line that reads as another project (#423).
+            desc_text = one_line(raw or "")[:100]
             if desc_text:
                 text += f"  Description: {desc_text}...\n"
         text += "\n"
@@ -236,7 +237,13 @@ def format_work_package_list(
     text = f"{heading}\n\n"
     for wp in work_packages:
         wp_id = wp.get("id", "N/A")
+        # A subject and an assignee's name can hold a line break (OpenProject
+        # 15-18): each is printed on one line, so its next line can't read
+        # as another work package (#423). Status, type and priority names
+        # can't be written through the API.
         subject = wp.get("subject", "No title")
+        if isinstance(subject, str):
+            subject = one_line(subject)
 
         # Extract data from both _embedded and _links (OpenProject uses both)
         embedded = wp.get("_embedded", {})
@@ -306,7 +313,7 @@ def format_work_package_list(
                 priority_display = priority_name
             text += f"  Priority: {priority_display}\n"
 
-        text += f"  Assignee: {assignee_label(links)}\n"
+        text += f"  Assignee: {one_line(assignee_label(links))}\n"
         # Every entry, so a list filtered or sorted by progress shows the
         # values that matched (#237). The collection elements carry
         # percentageDone (null when unset) on 15-18: no extra request.

@@ -18,6 +18,18 @@ def display_value(value: Any) -> str:
     return yes_no(value) if isinstance(value, bool) else str(value)
 
 
+def one_line(text: str) -> str:
+    """A value as a list prints it: its lines joined with single spaces.
+
+    Every run of whitespace (LF, CRLF, a lone CR, U+2028, tabs, spaces)
+    becomes one space and the ends lose theirs, so a line break in a name, a
+    title or a description can't start a line at the margin that reads as
+    another entry (#419, #423). Whitespace only gives "". A detail prints
+    the value as OpenProject sent it.
+    """
+    return " ".join(text.split())
+
+
 def sent_time(value: datetime) -> str:
     """A timestamp in the form OpenProject sends it: Ruby's ``utc.iso8601(3)``,
     in UTC with milliseconds and "Z" ("2026-11-30T21:08:11.501Z").

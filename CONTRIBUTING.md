@@ -391,10 +391,26 @@ checks it:
   listing is not a fifth kind of fact kept out of one form.
 
 An area's migration keeps its Markdown byte-identical and lists its gaps in
-`GAPS`; its parity text pull request closes them, as a `fix`, before the
-next area starts, and moves the area's byte-identity tests off
-`utils/formatting.py` (ADR 0006, Q7 and Q8). `GAPS` is empty before the
-2.0.0 release pull request.
+`GAPS`; its parity text pull request follows that migration, closes them as
+a `fix`, and moves the area's byte-identity tests off `utils/formatting.py`
+(ADR 0006, Q7 and Q8; Q7 as amended by
+[ADR 0008](docs/adr/0008-parity-gaps-across-areas.md)). Areas may overlap:
+at most two #277 areas are in progress at once, each from its migration
+branch's creation until its text pull request merges, and never two
+work-package areas. Every `GAPS` entry is closed, and `PENDING` is empty,
+before the first 2.0.0 release candidate, 2.0.0rc1:
+`test_no_gap_is_listed_from_2_0_0` and `test_no_tool_is_pending_from_2_0_0`
+read a candidate's version such as `2.0.0rc1` as 2.0.0, so they fail the
+first candidate, not only the release pull request ("Release candidates",
+below). On `main`, which carries 1.x, they check nothing.
+
+When two areas' pull requests are open, the later one merges `main` into
+its branch and passes CI before it merges: the ruleset doesn't require an
+up-to-date branch, so two green pull requests could otherwise leave `main`
+red. Regenerate generated files rather than merging them by hand
+(`docs/tools.md` with `tool_docs`, the `tools/list` snapshot with
+`UPDATE_SNAPSHOTS=1`). In the shared modules and test files that every
+area appends to, keep both areas' blocks (ADR 0008, Options).
 
 A new setting is a field of the settings model,
 `openproject_mcp/settings.py`, read once at start-up and passed down through
@@ -1130,7 +1146,10 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
   a run on the tag uses the tag's workflow, and an older one would move
   `release` and mark the candidate latest; `scripts/set_version.py` refuses
   such a base. A 2.0.0 candidate fails its tests while a tool is still
-  pending (#277, `test_no_tool_is_pending_from_2_0_0`).
+  pending (#277, `test_no_tool_is_pending_from_2_0_0`), or while a `GAPS`
+  entry or a `DESCRIPTIONS_ALLOWED` entry of kind "issue" is left
+  (`test_no_gap_is_listed_from_2_0_0`; ADR 0008): both read `2.0.0rc1` as
+  2.0.0.
 - **Only a maintainer publishes one, by hand.** Automation and AI agents may
   prepare the version commit and run its checks, but never push the tag,
   create the release or run the workflow on the tag. A `v*` tag can never be

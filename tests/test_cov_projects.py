@@ -356,7 +356,7 @@ async def test_create_project_sends_all_fields(tool_text):
 
 
 async def test_create_project_minimal(tool_text):
-    fake = _Client(result={})
+    fake = _Client(result={"id": 8})
     result = await tool_text(
         "create_project", fake, name="Optics", identifier="optics", public=False
     )
@@ -367,7 +367,7 @@ async def test_create_project_minimal(tool_text):
     assert result == (
         "✅ Project created successfully!\n\n"
         "**Name**: N/A\n"
-        "**ID**: #N/A\n"
+        "**ID**: #8\n"
         "**Identifier**: N/A\n"
         "**Public**: No\n"
         "**Active**: Yes\n"

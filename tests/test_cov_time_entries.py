@@ -95,14 +95,14 @@ async def test_create_sends_payload_and_reports_details(tool_text):
 async def test_create_minimal_result(tool_text):
     result = await tool_text(
         "create_time_entry",
-        _Client(result={}),
+        _Client(result={"id": 4}),
         work_package_id=1,
         hours=2,
         spent_on="2026-11-03",
         activity_id=3,
     )
     assert result == (
-        "✅ Time entry created successfully!\n\n**ID**: #N/A\n**Hours**: 0.0\n**Date**: N/A\n"
+        "✅ Time entry created successfully!\n\n**ID**: #4\n**Hours**: 0.0\n**Date**: N/A\n"
     )
 
 

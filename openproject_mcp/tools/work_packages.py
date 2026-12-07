@@ -2,6 +2,7 @@
 comment on them, and list the types, statuses and priorities they use."""
 
 import contextlib
+import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
@@ -32,6 +33,7 @@ from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     failure,
     invalid_input,
+    require_created,
     tool_error,
 )
 from openproject_mcp.utils.formatting import (
@@ -700,6 +702,12 @@ async def create_work_package(
 
     # Create work package
     result = await client.create_work_package(data)
+    created_id = require_created(
+        result,
+        f"created a work package in project #{project_id}",
+        f"Look for it with search_work_packages (query={json.dumps(subject)}, "
+        f"project_id={project_id})",
+    )
 
     # OpenProject creates work packages in their type's default status: set
     # the requested one with an update. If the workflow refuses it, the
@@ -708,21 +716,29 @@ async def create_work_package(
     status_href = result.get("_links", {}).get("status", {}).get("href")
     if status_id is not None and _href_id(status_href) != str(status_id):
         try:
-            result = await client.update_work_package(
-                int(result["id"]), {"status_id": status_id}, current=result
+            updated = await client.update_work_package(
+                created_id, {"status_id": status_id}, current=result
             )
         except Exception as e:
             status_note = (
                 f"\n⚠️ Created, but the status could not be set to #{status_id}: {e}\n"
             )
+        else:
+            # An answer with no work package says nothing about the status:
+            # keep reporting the created one, and don't claim it was set.
+            if updated.get("id") is not None:
+                result = updated
+            else:
+                status_note = (
+                    f"\n⚠️ Created, but OpenProject's answer to setting the "
+                    f"status to #{status_id} was empty: check it with "
+                    f"get_work_package (work_package_id={created_id}).\n"
+                )
 
-    created_id = result.get("id")
     return (
         _create_answer(result, data)
         + status_note
-        + await rescheduling.report(
-            client, knock_on, [created_id] if isinstance(created_id, int) else []
-        )
+        + await rescheduling.report(client, knock_on, [created_id])
     )
 
 
@@ -1820,8 +1836,12 @@ async def add_work_package_comment(
     result = await client.add_work_package_comment(
         work_package_id=wp_id, comment=comment, internal=internal
     )
+    activity_id = require_created(
+        result,
+        f"posted the comment on work package #{wp_id}",
+        f"Look for it with list_work_package_activities (work_package_id={wp_id})",
+    )
 
-    activity_id = result.get("id", "N/A")
     comment_data = result.get("comment", {})
     comment_raw = comment_data.get("raw", comment)
     # What OpenProject stored, never the argument: an older server whose

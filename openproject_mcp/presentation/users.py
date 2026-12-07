@@ -11,7 +11,10 @@ area 4):
   isn't a project role: "(ID: 7, kind: builtin) (OpenProject applies it
   itself)" in list_roles, under a heading that says these roles can't be
   given in a project membership, and "**Kind**: builtin (can't be given in
-  a project membership; OpenProject applies it itself)" in get_role;
+  a project membership; OpenProject applies it itself)" in get_role. A
+  kind op-mcp couldn't find out (null) gets list_roles' role_kinds_unknown
+  notice, and in get_role, which has no notices, "**Kind**: not found out
+  (...)";
 - in a list, the notices (list_roles' role_kinds_unknown among them), the
   safety limit's warning and the footer, which says when the list is whole
   ("Showing 1-3 of 3 users total: the whole list"; "1 user" for one, #418)
@@ -55,6 +58,14 @@ KIND_NOTES = {
 # What a role of any kind but project is: list_roles says it once, in the
 # heading over those roles; get_role, which has no heading, next to the kind.
 NOT_FOR_PROJECTS = "can't be given in a project membership"
+# A role's kind when op-mcp couldn't find it out (kind null: the roles
+# filters failed). list_roles says so in its role_kinds_unknown notice;
+# get_role has no notices, so its Kind line does. Not a bare "unknown",
+# which could read as a kind value.
+KIND_NOT_FOUND_OUT = (
+    "not found out (op-mcp couldn't tell whether it can be given in a "
+    "project membership)"
+)
 
 
 def _or_na(value: str | None) -> str:
@@ -160,6 +171,8 @@ def _(result: RoleList) -> str:
 def _(result: Role) -> str:
     text = f"✅ **Role #{result.id}**\n\n"
     text += f"**Name**: {result.name}\n"
-    if result.kind is not None:
+    if result.kind is None:
+        text += f"**Kind**: {KIND_NOT_FOUND_OUT}\n"
+    else:
         text += f"**Kind**: {result.kind} ({_kind_note(result.kind)})\n"
     return text

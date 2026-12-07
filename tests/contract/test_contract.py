@@ -865,7 +865,10 @@ def test_the_text_of_real_roles_states_every_fact(version):
         "**Kind**: project (use it in role_ids of create_membership and "
         "update_membership)\n"
     )
-    assert render(users_mapping.role(role, None)) == head
+    assert render(users_mapping.role(role, None)) == head + (
+        "**Kind**: not found out (op-mcp couldn't tell whether it can be given "
+        "in a project membership)\n"
+    )
 
 
 @pytest.mark.parametrize(

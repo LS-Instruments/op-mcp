@@ -20,6 +20,7 @@ from openproject_mcp.client import (
     UnreadableAnswer,
 )
 from openproject_mcp.presentation import render
+from openproject_mcp.presentation.users import KIND_NOT_FOUND_OUT
 from openproject_mcp.results import Notice, Page
 from openproject_mcp.results.connection import CurrentUser
 from openproject_mcp.results.users import Role, RoleList, UserItem, UserList
@@ -319,14 +320,31 @@ async def test_get_role_says_why_a_project_cant_use_it(role_id, kind, tool_text)
     assert f"**Kind**: {kind}\n" in text
 
 
-async def test_get_role_without_kind_when_the_filters_fail(tool_text):
+async def test_get_role_says_the_kind_was_not_found_out_when_the_filters_fail(
+    tool_text,
+):
+    """The structured content gives kind null, "op-mcp couldn't find out";
+    get_role has no notice to say it, so the Kind line does. The parity check
+    skips null leaves, so this test guards it."""
     fake = FakeClient(
         response={"id": 1, "name": "Non member"},
         role_error=OpenProjectAPIError(400, "Filter unknown"),
     )
     text = await tool_text("get_role", fake, role_id=1)
-    assert "**Name**: Non member" in text
-    assert "**Kind**" not in text
+    assert text == (
+        "✅ **Role #1**\n\n"
+        "**Name**: Non member\n"
+        "**Kind**: not found out (op-mcp couldn't tell whether it can be given "
+        "in a project membership)\n"
+    )
+
+
+def test_a_role_kind_not_found_out_reads_unlike_any_kind():
+    """A null kind doesn't read like a role of any kind."""
+    unknown = render(Role(id=1, name="Non member", kind=None))
+    for kind in ("project", "global", "builtin", "other"):
+        assert render(Role(id=1, name="Non member", kind=kind)) != unknown
+        assert f"**Kind**: {kind}" not in unknown
 
 
 # --- the result models (ADR 0002, #277) and their text (ADR 0006) -------------------
@@ -624,7 +642,10 @@ async def test_the_role_text_gives_its_kind(tool_text, role_id, line):
     assert text == f"✅ **Role #{role_id}**\n\n**Name**: Some role\n**Kind**: {line}\n"
     failed = FakeClient(response=role, role_error=OpenProjectAPIError(400, "no"))
     text = await tool_text("get_role", failed, role_id=role_id)
-    assert text == f"✅ **Role #{role_id}**\n\n**Name**: Some role\n"
+    assert text == (
+        f"✅ **Role #{role_id}**\n\n**Name**: Some role\n"
+        f"**Kind**: {KIND_NOT_FOUND_OUT}\n"
+    )
 
 
 def test_a_user_has_the_fields_of_the_current_user():

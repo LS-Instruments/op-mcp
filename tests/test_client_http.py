@@ -224,6 +224,16 @@ def test_an_answer_that_isnt_json_has_no_credentials_in_the_error():
     assert "pw" not in str(error)
 
 
+def test_an_unusual_content_type_is_cut_in_the_error():
+    """A success answer's content type is the server's text: the error cuts it
+    as it cuts an error answer's (#422)."""
+    long_type = "application/" + "x" * 300
+    response = _HTTPResponse(200, CIMultiDict({"Content-Type": long_type}), b"x")
+    error = str(Transport._unreadable_answer(response, "GET", f"{API}/projects"))
+    assert f"(HTTP 200, {long_type[:200]}...)" in error
+    assert long_type not in error
+
+
 @pytest.mark.parametrize("method", ["POST", "PATCH", "DELETE"])
 async def test_a_write_answered_by_a_page_may_have_been_applied(client, http, method):
     """A write's answer that isn't JSON says nothing of the write: check it

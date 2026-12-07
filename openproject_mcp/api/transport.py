@@ -323,7 +323,7 @@ class Transport:
         """The error for a success answer that isn't a JSON object, or
         (``empty``) for a read's empty answer. A write may have been applied
         all the same, so it says to check first."""
-        content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
+        content_type = _quoted(response.headers.get("Content-Type", "").split(";")[0])
         kind = f"HTTP {response.status}, {content_type or 'no content type'}"
         # The address it went to, without a query (filters) or credentials.
         where = without_userinfo(urlunsplit(urlsplit(url)._replace(query="")))

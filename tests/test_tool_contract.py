@@ -63,17 +63,6 @@ PENDING = frozenset(
         "create_project",
         "update_project",
         "delete_project",
-        # users
-        "list_users",
-        "get_user",
-        "list_roles",
-        "get_role",
-        # memberships
-        "list_memberships",
-        "get_membership",
-        "create_membership",
-        "update_membership",
-        "delete_membership",
         # hierarchy
         "list_work_package_children",
         # relations

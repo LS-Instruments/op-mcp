@@ -86,6 +86,9 @@ CASES = [
     ("news_created", t.News),
     ("news_updated", t.News),
     ("news_collection", t.Collection[t.News]),
+    ("attachment", t.Attachment),
+    ("attachment_uploaded_described", t.Attachment),
+    ("attachments_collection", t.Collection[t.Attachment]),
 ]
 
 

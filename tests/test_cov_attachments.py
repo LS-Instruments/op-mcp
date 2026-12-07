@@ -11,6 +11,14 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.utils.formatting import (
+    format_attachment_detail,
+    format_attachment_list,
+    format_deleted_attachment,
+    format_inline_download,
+    format_saved_download,
+    format_uploaded_attachment,
+)
 
 PDF = {
     "id": 11,
@@ -114,12 +122,6 @@ async def test_get_attachment(tool_text):
     assert result == "✅ **Attachment #11**\n\n" + PDF_TEXT
 
 
-async def test_get_attachment_without_id_uses_requested_one(tool_text):
-    fake = _Client(attachment={})
-    result = await tool_text("get_attachment", fake, attachment_id=11)
-    assert result.startswith("✅ **Attachment #11**\n\n- **unnamed** (ID: N/A)\n")
-
-
 async def test_download_undecodable_text_is_treated_as_binary(tool_text):
     download = {
         "content": b"\xff\xfe\x00bad",
@@ -175,18 +177,6 @@ async def test_upload_reports_content_type(tool_text, tmp_path):
     )
 
 
-async def test_upload_falls_back_to_local_name_and_size(tool_text, tmp_path):
-    local = tmp_path / "blob"
-    local.write_bytes(b"12345")
-    fake = _Client(upload_result={"id": 12})
-    result = await tool_text(
-        "upload_attachment", fake, work_package_id=7, file_path=str(local)
-    )
-    assert result == (
-        "✅ Attachment uploaded successfully!\n\n**ID**: #12\n**File**: blob\n**Size**: 5 bytes\n"
-    )
-
-
 async def test_delete_attachment(tool_text):
     fake = _Client()
     assert (
@@ -223,3 +213,258 @@ async def test_upload_failure_is_reported(tool_text, tmp_path):
     assert str(caught.value) == (
         "OpenProject error: Failed to upload attachment: Payload Too Large"
     )
+
+
+# --- the result models (ADR 0002, #277) ---------------------------------------------
+#
+# Before they returned result models, the tools wrote their text with
+# utils.formatting's attachment formatters. The renderers write the same
+# text, byte for byte, for every answer these tests give (and for every
+# recorded one: tests/contract/test_contract.py).
+
+DESCRIBED_TEXT = {
+    **PDF,
+    "id": 13,
+    "fileName": "notes.md",
+    "fileSize": 7,
+    "contentType": "text/markdown",
+    "description": {"format": "plain", "raw": "Line one", "html": "<p>Line one</p>"},
+    "createdAt": "2026-12-03T17:45:09.001Z",
+}
+# An author link without a title: the text prints no Author line.
+UNTITLED_AUTHOR = {**PDF, "id": 14, "_links": {"author": {"href": "/api/v3/users/9"}}}
+
+LISTS = {
+    "the shapes": [PDF, DESCRIBED_TEXT, UNTITLED_AUTHOR],
+    "one": [DESCRIBED_TEXT],
+    "empty": [],
+}
+
+
+@pytest.mark.parametrize("elements", LISTS.values(), ids=LISTS)
+async def test_the_list_text_is_todays(tool_text, elements):
+    text = await tool_text(
+        "list_attachments", _Client(elements=elements), work_package_id=101
+    )
+    assert text == format_attachment_list(elements, 101)
+
+
+@pytest.mark.parametrize("attachment", [PDF, DESCRIBED_TEXT, UNTITLED_AUTHOR])
+async def test_the_detail_text_is_todays(tool_text, attachment):
+    fake = _Client(attachment=attachment)
+    text = await tool_text("get_attachment", fake, attachment_id=attachment["id"])
+    assert text == format_attachment_detail(attachment, attachment["id"])
+
+
+@pytest.mark.parametrize("attachment", [PDF, DESCRIBED_TEXT, UNTITLED_AUTHOR])
+async def test_the_upload_text_is_todays(tool_text, tmp_path, attachment):
+    local = tmp_path / "local.bin"
+    local.write_bytes(b"12345")
+    fake = _Client(upload_result=attachment)
+    text = await tool_text(
+        "upload_attachment", fake, work_package_id=7, file_path=str(local)
+    )
+    assert text == format_uploaded_attachment(
+        attachment, attachment["id"], "local.bin", 5
+    )
+
+
+@pytest.mark.parametrize(
+    "content, max_inline_chars",
+    [(b"hello", 50000), (b"abcdefghij", 4), (b"abcd", 4), ("café ✓".encode(), 5)],
+    ids=["whole", "cut", "exactly the limit", "characters, not bytes"],
+)
+async def test_the_inline_download_text_is_todays(tool_text, content, max_inline_chars):
+    download = {
+        "content": content,
+        "file_name": "a.md",
+        "content_type": "text/markdown",
+    }
+    fake = _Client(download=download)
+    text = await tool_text(
+        "download_attachment", fake, attachment_id=3, max_inline_chars=max_inline_chars
+    )
+    assert text == format_inline_download(
+        "a.md", "text/markdown", len(content), content.decode(), max_inline_chars
+    )
+
+
+async def test_the_saved_download_text_is_todays(tool_text, tmp_path):
+    download = {
+        "content": b"%PDF",
+        "file_name": "doc.pdf",
+        "content_type": "application/pdf",
+    }
+    fake = _Client(download=download)
+    text = await tool_text(
+        "download_attachment", fake, attachment_id=3, save_path=str(tmp_path)
+    )
+    assert text == format_saved_download("doc.pdf", 4, str(tmp_path / "doc.pdf"))
+
+
+async def test_the_delete_text_is_todays(tool_text):
+    text = await tool_text("delete_attachment", _Client(), attachment_id=11)
+    assert text == format_deleted_attachment(11)
+
+
+PDF_DATA = {
+    "id": 11,
+    "file_name": "report.pdf",
+    "size_bytes": 2048,
+    "content_type": "application/pdf",
+    "description": "Monthly report",
+    "author": {"id": 3, "name": "Ada Lovelace"},
+    "created_at": "2026-11-30T08:00:00Z",
+}
+
+
+async def test_a_list_publishes_its_work_package_and_its_attachments(call_tool):
+    fake = _Client(elements=[PDF, DESCRIBED_TEXT])
+    result = await call_tool("list_attachments", {"work_package_id": 101}, fake)
+    data = result.structured_content
+    assert data["work_package_id"] == 101
+    assert data["page"] == {
+        "offset": 0,
+        "count": 2,
+        "total": 2,
+        "total_exact": True,
+        "next_offset": None,
+        "truncated": False,
+    }
+    assert data["notices"] == []
+    assert data["items"] == [
+        PDF_DATA,
+        {
+            "id": 13,
+            "file_name": "notes.md",
+            "size_bytes": 7,
+            "content_type": "text/markdown",
+            "description": "Line one",
+            "author": {"id": 3, "name": "Ada Lovelace"},
+            "created_at": "2026-12-03T17:45:09.001000Z",
+        },
+    ]
+
+
+async def test_an_empty_list_still_names_its_work_package(call_tool):
+    result = await call_tool("list_attachments", {"work_package_id": 101}, _Client())
+    assert result.structured_content["work_package_id"] == 101
+    assert result.structured_content["items"] == []
+
+
+async def test_get_publishes_the_attachment(call_tool):
+    result = await call_tool("get_attachment", {"attachment_id": 11}, _Client())
+    assert result.structured_content == PDF_DATA
+
+
+async def test_an_attachment_without_a_description_publishes_null(call_tool):
+    fake = _Client(attachment={**PDF, "description": NO_DESCRIPTION})
+    result = await call_tool("get_attachment", {"attachment_id": 11}, fake)
+    assert result.structured_content["description"] is None
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{}, {"id": 11}, {**PDF, "fileSize": None}, {**PDF, "_links": {}}],
+    ids=["empty", "id only", "no size", "no author"],
+)
+async def test_an_attachment_op_mcp_cant_read_is_an_internal_error(tool_text, answer):
+    """OpenProject always sends these fields (#277, Q6): an answer without
+    one is op-mcp's to report, not a success built from placeholders."""
+    with pytest.raises(ToolError, match=r"^Internal error: "):
+        await tool_text("get_attachment", _Client(attachment=answer), attachment_id=11)
+
+
+async def test_upload_publishes_the_attachment_openproject_returned(
+    call_tool, tmp_path
+):
+    local = tmp_path / "report.pdf"
+    local.write_bytes(b"%PDF")
+    fake = _Client(upload_result=PDF)
+    result = await call_tool(
+        "upload_attachment", {"work_package_id": 7, "file_path": str(local)}, fake
+    )
+    assert result.structured_content == PDF_DATA
+
+
+@pytest.mark.parametrize(
+    "answer, done",
+    [
+        ({"id": 12}, "uploaded attachment #12 to work package #7"),
+        ({**PDF, "contentType": None}, "uploaded attachment #11 to work package #7"),
+    ],
+    ids=["id only", "no content type"],
+)
+async def test_an_unreadable_upload_answer_says_the_attachment_exists(
+    tool_text, tmp_path, answer, done
+):
+    """OpenProject created the attachment but op-mcp can't read its answer:
+    the error says so, so that a retry doesn't upload it twice (#277, Q6)."""
+    local = tmp_path / "blob"
+    local.write_bytes(b"12345")
+    with pytest.raises(ToolError) as caught:
+        await tool_text(
+            "upload_attachment",
+            _Client(upload_result=answer),
+            work_package_id=7,
+            file_path=str(local),
+        )
+    message = str(caught.value)
+    assert message.startswith(f"Internal error: OpenProject {done}, but op-mcp ")
+    assert message.endswith(
+        f"Check it with get_attachment (attachment_id={answer['id']}) before retrying."
+    )
+
+
+async def test_an_inline_download_publishes_its_text(call_tool):
+    download = {
+        "content": b"abcdefghij",
+        "file_name": "a.txt",
+        "content_type": "text/plain",
+    }
+    result = await call_tool(
+        "download_attachment",
+        {"attachment_id": 3, "max_inline_chars": 4},
+        _Client(download=download),
+    )
+    assert result.structured_content == {
+        "id": 3,
+        "file_name": "a.txt",
+        "content_type": "text/plain",
+        "size_bytes": 10,
+        "saved_to": None,
+        "text": "abcd",
+        "truncated": True,
+    }
+    whole = await call_tool(
+        "download_attachment", {"attachment_id": 3}, _Client(download=download)
+    )
+    assert whole.structured_content["text"] == "abcdefghij"
+    assert whole.structured_content["truncated"] is False
+
+
+async def test_a_saved_download_publishes_where_it_went(call_tool, tmp_path):
+    download = {
+        "content": b"%PDF",
+        "file_name": "doc.pdf",
+        "content_type": "application/pdf",
+    }
+    result = await call_tool(
+        "download_attachment",
+        {"attachment_id": 3, "save_path": str(tmp_path)},
+        _Client(download=download),
+    )
+    assert result.structured_content == {
+        "id": 3,
+        "file_name": "doc.pdf",
+        "content_type": "application/pdf",
+        "size_bytes": 4,
+        "saved_to": str(tmp_path / "doc.pdf"),
+        "text": None,
+        "truncated": False,
+    }
+
+
+async def test_delete_publishes_the_id(call_tool):
+    result = await call_tool("delete_attachment", {"attachment_id": 11}, _Client())
+    assert result.structured_content == {"id": 11}

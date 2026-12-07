@@ -1,0 +1,81 @@
+"""The results of the attachments tools (tools/attachments.py).
+
+No hidden fields: the text prints only what the payload carries. The author
+is the link's title, which is the reference's name (a user link is never
+undisclosed), and createdAt is printed from the timestamp in the form
+OpenProject sends it (#277, Q2).
+"""
+
+from datetime import datetime
+
+from pydantic import Field
+
+from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
+
+
+class Attachment(ResultModel):
+    """A file attached to a work package: its metadata, not its content (see
+    download_attachment)."""
+
+    id: int = Field(
+        description="Attachment ID: what get_attachment, download_attachment and "
+        "delete_attachment take as attachment_id."
+    )
+    file_name: str = Field(description="The file's name.")
+    size_bytes: int = Field(description="The file's size, in bytes.")
+    content_type: str = Field(
+        description="The file's media type, as OpenProject detected it "
+        "(text/plain, application/pdf...)."
+    )
+    description: str | None = Field(
+        description="Its description, as plain text; null when it has none."
+    )
+    author: Ref = Field(description="Who uploaded it.")
+    created_at: datetime = Field(description="When it was uploaded.")
+
+
+class AttachmentList(ResultModel):
+    """The attachments of a work package."""
+
+    work_package_id: int = Field(
+        description="The work package whose attachments these are."
+    )
+    items: list[Attachment] = Field(description="The attachments.")
+    page: Page = Field(description="Where these attachments sit in the whole list.")
+    notices: list[Notice] = Field(description="What to know about this answer.")
+
+
+class UploadedAttachment(Attachment):
+    """The attachment upload_attachment created, as OpenProject returned it."""
+
+
+class DownloadedAttachment(ResultModel):
+    """What download_attachment did: the file it saved, or its text."""
+
+    id: int = Field(description="The attachment's ID.")
+    file_name: str = Field(description="The attachment's file name.")
+    content_type: str = Field(
+        description="The file's media type, as OpenProject serves it."
+    )
+    size_bytes: int = Field(description="The size of the file downloaded, in bytes.")
+    saved_to: str | None = Field(
+        description="Where the file was saved, on the machine the server runs "
+        "on (relative to the server's files directory when it is reached over "
+        "HTTP); null when its text is returned instead."
+    )
+    text: str | None = Field(
+        description="The file's content, as text (UTF-8), cut to "
+        "max_inline_chars characters when truncated is true; null when the "
+        "file was saved instead."
+    )
+    truncated: bool = Field(
+        description="true when text holds only the first max_inline_chars "
+        "characters of the file; false when it holds the whole file, or the "
+        "file was saved."
+    )
+
+
+class DeletedAttachment(ResultModel):
+    """The attachment delete_attachment deleted."""
+
+    id: int = Field(description="ID of the deleted attachment.")

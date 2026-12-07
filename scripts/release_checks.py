@@ -100,7 +100,8 @@ def _git(*args: str, cwd: Path | None = None) -> str:
     return done.stdout.strip()
 
 
-def _is_ancestor(commit: str, of: str, cwd: Path | None = None) -> bool:
+def is_ancestor(commit: str, of: str, cwd: Path | None = None) -> bool:
+    """Whether `of` has `commit`. scripts/release_candidate.py uses it too."""
     done = subprocess.run(
         ["git", "merge-base", "--is-ancestor", commit, of],
         cwd=cwd,
@@ -184,7 +185,9 @@ def releasable_since(base: str, tips: list[str]) -> list[tuple[str, str]]:
     return counted
 
 
-def _single_parent(commit: str) -> str:
+def single_parent(commit: str) -> str:
+    """The commit's one parent; refuses a merge or a root commit.
+    scripts/release_candidate.py uses it too."""
     parents = _git("rev-list", "--parents", "-n", "1", commit).split()[1:]
     if len(parents) != 1:
         raise Refused(f"{commit} has {len(parents)} parents, not one.")
@@ -211,11 +214,11 @@ def check_candidate(
         raise Refused(
             f"v{final} exists: a release candidate comes before its final release, never after."
         )
-    parent = _single_parent("HEAD")
-    if not _is_ancestor(parent, MAIN):
+    parent = single_parent("HEAD")
+    if not is_ancestor(parent, MAIN):
         raise Refused(f"The candidate's parent {parent} is not a commit of main.")
 
-    expected = _with_version(parent, version)
+    expected = with_version(parent, version)
     actual = _git("rev-parse", "HEAD^{tree}")
     if expected != actual:
         changed = _git("diff", "--stat", expected, actual)
@@ -225,8 +228,9 @@ def check_candidate(
     print(f"{version}: {parent} plus its version; v{final} doesn't exist yet.")
 
 
-def _with_version(parent: str, version: str) -> str:
-    """The tree of parent with the parent's own set_version.py applied."""
+def with_version(parent: str, version: str) -> str:
+    """The tree of parent with the parent's own set_version.py applied.
+    scripts/release_candidate.py uses it too."""
     where = Path(tempfile.mkdtemp(prefix="rc-parent-"))
     try:
         _git("worktree", "add", "--detach", str(where), parent)
@@ -264,7 +268,7 @@ def check_final(version: str, *, publish: bool, repo: str, gh: Gh) -> None:
         # The release pull request: what merging it now would release.
         _check_candidate_covers(version, repo=repo, gh=gh, also=MAIN)
         return
-    if not _is_ancestor("HEAD", MAIN):
+    if not is_ancestor("HEAD", MAIN):
         raise Refused(f"v{version} is not a commit of main: only main is released.")
     try:
         _check_candidate_covers(version, repo=repo, gh=gh)
@@ -305,8 +309,8 @@ def _check_candidate_covers(
             f"{last}, the last release candidate, has no published prerelease: "
             "publish it, or make the next one."
         )
-    base = _single_parent(f"{last}^{{commit}}")
-    if not _is_ancestor(base, "HEAD"):
+    base = single_parent(f"{last}^{{commit}}")
+    if not is_ancestor(base, "HEAD"):
         raise NotCovered(f"{last}'s base {base} is not in the history of {version}.")
     tips = ["HEAD", also] if also else ["HEAD"]
     counted = [f"{sha[:12]} {subject}" for sha, subject in releasable_since(base, tips)]

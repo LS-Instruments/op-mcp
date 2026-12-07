@@ -248,7 +248,7 @@ def _require_nothing_releasable(ctx: Context, base: str, main: str) -> None:
 def _require_version_commit(ctx: Context, rc: Candidate, base: str) -> None:
     """HEAD is base plus scripts/set_version.py X.Y.ZrcN and nothing else: the
     Release workflow's own check (scripts/release_checks.py)."""
-    expected = checks._with_version(base, rc.version)
+    expected = checks.with_version(base, rc.version)
     actual = ctx.git("rev-parse", "HEAD^{tree}")
     if expected != actual:
         changed = ctx.git("diff", "--stat", expected, actual)
@@ -363,7 +363,7 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     base = ctx.git("rev-parse", "HEAD^{commit}")
     print(f"Fetching main from {REPO_URL} ...")
     main = fetch_main(ctx)
-    if not checks._is_ancestor(base, main):
+    if not checks.is_ancestor(base, main):
         raise Refused(
             f"HEAD {base[:12]} is not a commit of main on GitHub: check out the "
             "main commit to test (git switch --detach <commit>) and run prepare "
@@ -499,7 +499,7 @@ def check_publish(ctx: Context, rc: Candidate) -> Plan:
             f"HEAD is {head[:12]}, not the prepared version commit {commit[:12]}: "
             f"git switch --detach {commit}"
         )
-    if checks._single_parent("HEAD") != base:
+    if checks.single_parent("HEAD") != base:
         raise Refused(f"The prepared commit's parent is not its base {base[:12]}.")
     _require_version_commit(ctx, rc, base)
     if not rc.notes.is_file() or not rc.notes.read_text().strip():
@@ -516,7 +516,7 @@ def check_publish(ctx: Context, rc: Candidate) -> Plan:
         )
 
     main = fetch_main(ctx)
-    if not checks._is_ancestor(base, main):
+    if not checks.is_ancestor(base, main):
         raise Refused(f"The base {base[:12]} is no longer a commit of main.")
     _require_nothing_releasable(ctx, base, main)
     _require_unreleased(ctx, rc)

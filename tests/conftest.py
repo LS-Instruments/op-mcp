@@ -29,7 +29,7 @@ OpenProject client. The client negotiates the protocol era the run selects,
 the fixtures check it got that era. CI runs the unit tests in both (#276).
 
 A unit test (not marked ``integration``) that runs longer than 120 s writes
-its name and every thread's stack to stderr (tests/hang_guard.py, #443).
+its name to stderr, then every thread's stack (tests/hang_guard.py, #443).
 """
 
 import contextlib

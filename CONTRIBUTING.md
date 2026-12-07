@@ -121,9 +121,10 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 
 - Integration tests are skipped unless you ask for them (see below), so the
   plain `pytest` run needs no network and no OpenProject.
-- A unit test that runs longer than 120 s writes its name and the stack of
-  every thread to stderr and goes on (`tests/hang_guard.py`); integration
-  tests, whose fixtures may boot OpenProject, are left alone.
+- A unit test that runs longer than 120 s writes its name to stderr, a
+  second later the stack of every thread, and goes on (`tests/hang_guard.py`;
+  a test that holds the GIL in C code gets its name only once it lets go);
+  integration tests, whose fixtures may boot OpenProject, are left alone.
 - The tests that go through the MCP protocol (the `tool_text`, `op_tool`,
   `call_tool` and `mcp_session` fixtures, below) run in one protocol era per run:
   `--mcp-era auto` (the default; also `OP_MCP_TEST_ERA`) negotiates the

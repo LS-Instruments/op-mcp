@@ -419,7 +419,8 @@ class Transport:
             shown_url: How a network error names the URL, for one that must
                 not be shown whole, such as a presigned storage URL; the
                 error then gives only the kind of failure, since aiohttp's
-                message may quote the whole URL
+                message may quote the whole URL, and doesn't chain aiohttp's
+                exception, which may hold it too
             **body: ``json=...`` or ``data=...`` passed to aiohttp
 
         Returns:
@@ -461,7 +462,13 @@ class Transport:
                 reason = type(e).__name__
             logger.error(f"Network error: {reason}")
             where = without_userinfo(url) if shown_url is None else shown_url
-            raise TransportError(f"Network error accessing {where}: {reason}") from e
+            error = TransportError(f"Network error accessing {where}: {reason}")
+            if shown_url is None:
+                raise error from e
+            # aiohttp's exception may hold the whole URL (its message, its
+            # request_info): it isn't chained, since a traceback, or a tracing
+            # span that records the tool's exception, would show it.
+            raise error from None
 
     @staticmethod
     def _describe_api_error(error: dict[str, Any]) -> str:

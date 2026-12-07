@@ -10,6 +10,7 @@ import base64
 import json
 import logging
 import re
+import traceback
 from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
@@ -1092,8 +1093,10 @@ async def test_a_redirect_that_isnt_followed_is_not_read(client, http):
             status=400,
             message="Invalid header token",
         ),
+        aiohttp.ConnectionTimeoutError(f"Connection timeout to host {PRESIGNED}"),
+        aiohttp.InvalidUrlClientError(PRESIGNED),
     ],
-    ids=["timeout", "disconnected", "bad-answer"],
+    ids=["timeout", "disconnected", "bad-answer", "connect-timeout", "invalid-url"],
 )
 async def test_a_network_error_on_a_redirect_names_only_its_origin(
     client, http, caplog, error
@@ -1101,7 +1104,9 @@ async def test_a_network_error_on_a_redirect_names_only_its_origin(
     """A redirect target is often a presigned URL, whose query is a
     credential: a network error on it names only the scheme and host, and the
     kind of failure, since aiohttp's message may quote the whole URL. Neither
-    the error nor the log has the path or the query."""
+    the error, nor its traceback (aiohttp's exception isn't chained: a
+    tracing span that records the tool's exception would show it), nor the
+    log has the path or the query."""
     http.get(f"{API}/attachments/5", payload=META)
     http.get(
         f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
@@ -1113,8 +1118,11 @@ async def test_a_network_error_on_a_redirect_names_only_its_origin(
         f"Network error accessing {STORAGE}: {type(error).__name__}"
     )
     assert category_of(exc.value) == CONNECTION_FAILED
+    assert exc.value.__cause__ is None
+    chain = "".join(traceback.format_exception(exc.value))
     for hidden in ("bucket", "X-Amz", "s3cr3t"):
         assert hidden not in str(exc.value)
+        assert hidden not in chain
         assert hidden not in caplog.text
 
 

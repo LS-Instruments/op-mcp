@@ -236,10 +236,13 @@ async def test_list_projects_parent_id_must_be_positive(tool_text):
 @pytest.mark.parametrize("project_id", ["", "   "])
 async def test_get_project_rejects_blank_identifier(tool_text, project_id):
     fake = _Client()
-    with pytest.raises(
-        ToolError, match=r"^Invalid input: invalid project ID or identifier"
-    ):
+    with pytest.raises(ToolError) as caught:
         await tool_text("get_project", fake, project_id=project_id)
+    assert str(caught.value) == (
+        "Invalid input: Failed to get project: invalid project ID or identifier: "
+        "''; pass a project's numeric ID or its identifier, such as 'tasks' (see "
+        "list_projects)"
+    )
     assert fake.calls == []
 
 
@@ -429,16 +432,17 @@ TOKEN_SCOPE = _HTTP._api_error(
     },
 )
 OTHER_FORBIDDEN = _HTTP._api_error(403, "<html>Forbidden</html>")
+PARENT_NOT_ACTIVE = (
+    "Invalid input: Failed to create project: parent project #98 is not active "
+    "(it is archived); pass an active project as parent_id (see list_projects)"
+)
 
 
 @pytest.mark.parametrize(
     "client_kwargs, expected",
     [
-        (
-            {"project": {**PARENT, "active": False}},
-            "Invalid input: Parent project #98 is not active",
-        ),
-        ({"project": {"id": 98}}, "Invalid input: Parent project #98 is not active"),
+        ({"project": {**PARENT, "active": False}}, PARENT_NOT_ACTIVE),
+        ({"project": {"id": 98}}, PARENT_NOT_ACTIVE),
         (
             {"project_error": OpenProjectAPIError(404, "Not Found")},
             "Not found: Parent project #98 not found or inaccessible: Not Found",
@@ -598,7 +602,10 @@ async def test_update_project_without_fields(tool_text):
     fake = _Client()
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await tool_text("update_project", fake, project_id=120)
-    assert str(caught.value) == "Invalid input: No fields provided to update"
+    assert str(caught.value) == (
+        "Invalid input: Failed to update project: no field to update: pass at "
+        "least one of name, identifier, description, public, parent_id"
+    )
     assert fake.calls == []
 
 

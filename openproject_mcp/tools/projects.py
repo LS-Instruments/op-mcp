@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp.api.errors import AuthError, NotFound
+from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import id_of_href
@@ -17,7 +18,6 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     failure,
-    invalid_input,
     require_created,
     require_updated,
     tool_error,
@@ -177,6 +177,14 @@ def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> 
     return text
 
 
+def _not_a_project(value: str) -> str:
+    """Why ``value`` names no project, and what to pass instead."""
+    return (
+        f"invalid project ID or identifier: {value!r}; pass a project's numeric "
+        "ID or its identifier, such as 'tasks' (see list_projects)"
+    )
+
+
 @AREA.tool(annotations=READ_ONLY)
 async def get_project(
     project_id: Annotated[
@@ -195,22 +203,21 @@ async def get_project(
     if isinstance(project_id, str):
         project_id = project_id.strip()
         if not project_id or "/" in project_id:
-            raise invalid_input(f"invalid project ID or identifier: {project_id!r}")
+            raise InvalidArgument(_not_a_project(project_id))
         try:
             project_id.encode()
         except UnicodeEncodeError:
             # A lone surrogate can't go into the URL (#275).
-            raise invalid_input(
-                f"invalid project ID or identifier: {project_id!r}"
-            ) from None
+            raise InvalidArgument(_not_a_project(project_id)) from None
         # isdigit() alone is true for '²', which int() refuses (#275).
         digits = project_id
         if digits.isascii() and digits.isdigit():
             try:
                 project_id = int(digits)
             except ValueError:  # over sys.int_max_str_digits: int() raises
-                raise invalid_input(
-                    f"invalid project ID: {digits[:20]}... has {len(digits)} digits"
+                raise InvalidArgument(
+                    f"invalid project ID: {digits[:20]}... has {len(digits)} "
+                    "digits; pass a project's ID or identifier (see list_projects)"
                 ) from None
 
     project = await client.get_project(project_id)
@@ -309,7 +316,10 @@ async def create_project(
                 e, f"Parent project #{parent_id} not found or inaccessible: {e}"
             ) from e
         if not parent.get("active", False):
-            raise invalid_input(f"Parent project #{parent_id} is not active")
+            raise InvalidArgument(
+                f"parent project #{parent_id} is not active (it is archived); "
+                "pass an active project as parent_id (see list_projects)"
+            )
         data["parent_id"] = parent_id
 
     result = await client.create_project(data)
@@ -377,7 +387,9 @@ async def update_project(
         update_data["parent_id"] = parent_id
 
     if not update_data:
-        raise invalid_input("No fields provided to update")
+        raise nothing_to_update(
+            "name", "identifier", "description", "public", "parent_id"
+        )
 
     result = await client.update_project(project_id, update_data)
     # An answer with no project: the change may be made all the same (#431).

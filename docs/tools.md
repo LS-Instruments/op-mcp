@@ -909,7 +909,7 @@ re-run with save_path.
 |---|---|---|---|---|---|
 | `attachment_id` | integer | yes |  | > 0 | Attachment ID (see list_attachments) |
 | `save_path` | string | no | `None` |  | File or directory to save the content to, on the machine the server runs on. For a directory, the attachment's file name is used; an existing file is replaced. ~ is expanded over stdio only. If the server sets OP_MCP_FILES_DIR, only paths inside it are allowed and a relative path is relative to it; over HTTP without it, file paths are refused. Omit to get text content inline. |
-| `max_inline_chars` | integer | no | `50000` |  | Inline text longer than this many characters is cut, and the answer says it was cut. Ignored when save_path is given. |
+| `max_inline_chars` | integer | no | `50000` | ≥ 1 | Inline text longer than this many characters is cut, and the answer says it was cut. Ignored when save_path is given. |
 
 **Output** (`structuredContent`; every field is always present):
 

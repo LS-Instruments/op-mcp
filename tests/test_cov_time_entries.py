@@ -169,7 +169,10 @@ async def test_update_without_fields(tool_text):
     fake = _Client()
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await tool_text("update_time_entry", fake, time_entry_id=7)
-    assert str(caught.value) == "Invalid input: No fields provided to update"
+    assert str(caught.value) == (
+        "Invalid input: Failed to update time entry: no field to update: pass at "
+        "least one of hours, spent_on, activity_id, comment"
+    )
     assert fake.calls == []
 
 

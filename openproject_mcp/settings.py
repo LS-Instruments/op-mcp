@@ -335,6 +335,10 @@ def _proxy_url(value: Any) -> Any:
 OPENPROJECT_PAGE_PATHS = ("projects", "work_packages", "my", "admin", "api")
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 _ADDRESS_FORM = "must be an address such as https://openproject.example.com"
+_NO_CREDENTIALS = (
+    "must not hold a user name or password: op-mcp signs in with "
+    "OPENPROJECT_API_KEY only"
+)
 
 
 class OpenProjectAddress(NamedTuple):
@@ -351,13 +355,15 @@ def openproject_address(value: str) -> OpenProjectAddress:
     added. The address is cut at the first OpenProject page path (a segment
     in OPENPROJECT_PAGE_PATHS: /projects, /work_packages, /my, /admin, /api),
     and a query or fragment is dropped, so an address copied from one of
-    those pages is cut back to OpenProject's; a sub-path before it stays. Credentials in
-    the address are kept, and never named in ``changes``.
+    those pages is cut back to OpenProject's; a sub-path before it stays.
+    Credentials in the address (a user name, with or without a password) are
+    refused (#437): op-mcp signs in with the API key, and aiohttp refuses a
+    request with both, so every call would fail.
 
     Raises:
-        ValueError: a scheme other than http or https, no host, a host with
-            whitespace in it, or an invalid port. The message never holds the
-            value.
+        ValueError: a scheme other than http or https, credentials, no host,
+            a host with whitespace in it, or an invalid port. The message
+            never holds the value, nor any part of it.
     """
     changes: list[str] = []
     value = value.strip()
@@ -371,6 +377,10 @@ def openproject_address(value: str) -> OpenProjectAddress:
         raise ValueError(_ADDRESS_FORM) from None
     if parts.scheme not in ("http", "https"):
         raise ValueError("must start with http:// or https://")
+    # Any "@" in the host part is userinfo (urlsplit takes the host after the
+    # last one): "user@", "user:password@", "user:@", even an empty "@".
+    if "@" in parts.netloc:
+        raise ValueError(_NO_CREDENTIALS)
     # A host with whitespace (a typo, a bad paste) could never connect: refuse
     # it at start-up rather than at the first call (#279).
     if not parts.hostname or any(c.isspace() for c in parts.hostname):

@@ -257,15 +257,15 @@ async def test_a_start_after_get_client_keeps_the_servers_own_credentials(
         assert (await session.call_tool("factory", {})).content[0].text == "ok"
 
 
-def test_the_startup_log_hides_the_urls_passwords(caplog):
+def test_the_startup_log_hides_the_proxys_password(caplog):
+    # OPENPROJECT_URL can't hold credentials (#437); the proxy can.
     settings = Settings(
         _env_file=None,
-        openproject_url="https://u:ur1-pa55@given.example",
+        openproject_url="https://given.example",
         openproject_api_key="k",
         openproject_proxy="http://u:pr0xy-pa55@px:3128",
     )
     with caplog.at_level(logging.INFO):
         server.create_client(settings)
     assert "ready for https://given.example (proxy: http://px:3128)" in caplog.text
-    assert "ur1-pa55" not in caplog.text
     assert "pr0xy-pa55" not in caplog.text

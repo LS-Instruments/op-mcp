@@ -219,7 +219,9 @@ on (ADR 0001, decision 4). The interface is:
   `work_packages`, `my`, `admin`, `api`), so an address copied from such a
   page is cut back to the instance address, and any other path is kept, so
   one copied from another page is not; a query, a fragment and trailing
-  slashes are dropped. op-mcp logs the address
+  slashes are dropped. An address with a user name or password in it is
+  refused (#437): op-mcp signs in with `OPENPROJECT_API_KEY` only. op-mcp
+  logs the address
   it uses at start-up, never the token. The settings file sets op-mcp's
   settings only: it is not copied into the process environment, and a
   warning names any other variable it holds. Every setting is checked when `op-mcp`

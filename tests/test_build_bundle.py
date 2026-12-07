@@ -385,6 +385,15 @@ def test_an_organisation_address_is_checked(given, message):
         build_bundle.organisation_url(given)
 
 
+def test_an_organisation_address_with_credentials_is_refused_unnamed():
+    """As OPENPROJECT_URL (#437): the error never repeats them."""
+    with pytest.raises(build_bundle.BundleError) as exc:
+        build_bundle.organisation_url("admin-user:s3cret-pw@openproject.example.com")
+    assert str(exc.value).startswith("--url must not hold a user name or password")
+    for part in ("admin-user", "s3cret-pw", "openproject.example.com"):
+        assert part not in str(exc.value)
+
+
 def test_main_writes_the_files_without_a_lock(tmp_path, capsys):
     out = tmp_path / "bundle"
     assert build_bundle.main(["--out", str(out), "--no-lock"]) == 0

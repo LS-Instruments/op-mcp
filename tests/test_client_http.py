@@ -1545,6 +1545,41 @@ async def test_a_plain_disconnect_keeps_its_reason(raw_openproject, caplog, call
     assert "Network error: Server disconnected" in caplog.text
 
 
+@pytest.mark.parametrize("call", ["get-with-query", "write"])
+async def test_a_proxys_refusal_keeps_its_status_and_reason(
+    raw_openproject, caplog, call
+):
+    """A proxy that refuses the CONNECT of an HTTPS request, here with a 407
+    for wrong credentials, answers in a form aiohttp parses: its message is
+    only the status, the proxy's reason and the proxy's URL, never header
+    bytes. The error keeps them, like other network errors, but not the
+    proxy's credentials, which aiohttp's exception quotes, so it isn't
+    chained (#282). The loopback server is the proxy: OpenProject's host is
+    never looked up."""
+    run, path = CALLS[call]
+    raw_openproject.answers["op.example.test:443"] = (
+        b"HTTP/1.1 407 Proxy Authentication Required\r\n"
+        b'Proxy-Authenticate: Basic realm="proxy"\r\nContent-Length: 0\r\n\r\n'
+    )
+    proxy = raw_openproject.url.replace("http://", "http://proxy-user:PROXY-PW@")
+    async with OpenProjectClient("https://op.example.test", "key", proxy=proxy) as op:
+        with caplog.at_level(logging.DEBUG), pytest.raises(OpenProjectError) as exc:
+            await run(op)
+    error = exc.value
+    assert str(error).startswith(
+        f"Network error accessing https://op.example.test{path}"
+    )
+    assert str(error).endswith(
+        f": 407, message='Proxy Authentication Required', url='{raw_openproject.url}'"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert "Network error: 407, message='Proxy Authentication Required'" in (
+        caplog.text
+    )
+    _assert_hidden(error, caplog, "PROXY-PW", "proxy-user")
+
+
 @pytest.mark.parametrize(
     "location",
     [

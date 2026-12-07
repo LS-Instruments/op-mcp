@@ -215,8 +215,15 @@ def _without_query(url: str) -> str:
 def _refused(error: BaseException) -> bool:
     """Whether aiohttp's ``error`` quotes an answer's headers: an answer it
     can't parse (``ClientResponseError``), or one cut off before the end of
-    its headers, whose parsed part aiohttp's C parser hands to
-    ``ServerDisconnectedError`` as its message (#438)."""
+    its headers, whose parsed part aiohttp's parser hands to
+    ``ServerDisconnectedError`` as its message (#438). A proxy's refusal of
+    the CONNECT (``ClientHttpProxyError``, such as a 407 for wrong proxy
+    credentials) is an answer aiohttp parsed: its message is only the
+    status, the proxy's reason and the proxy's URL, never header bytes, and
+    the error keeps them like other network errors, without the proxy's
+    credentials."""
+    if isinstance(error, aiohttp.ClientHttpProxyError):
+        return False
     if isinstance(error, aiohttp.ServerDisconnectedError):
         return not isinstance(error.message, str)
     return isinstance(error, aiohttp.ClientResponseError)
@@ -492,7 +499,9 @@ class Transport:
                 #445). On every request, the error then gives only the kind of
                 failure, the log only that kind, and aiohttp's exception isn't
                 chained, as with shown_url; other network errors, a plain
-                disconnect included, keep the whole URL and aiohttp's reason.
+                disconnect and a proxy's refusal of the CONNECT included, keep
+                the whole URL and aiohttp's reason (a proxy's refusal isn't
+                chained: aiohttp's exception quotes the proxy's credentials).
                 shown_url, when given, comes first
             **body: ``json=...`` or ``data=...`` passed to aiohttp
 
@@ -545,12 +554,13 @@ class Transport:
             logger.error(f"Network error: {reason}")
             where = without_userinfo(url) if shown is None else shown
             error = TransportError(f"Network error accessing {where}: {reason}")
-            if shown is None:
+            if shown is None and not isinstance(e, aiohttp.ClientHttpProxyError):
                 raise error from e
             # aiohttp's exception may hold the whole URL or the headers (its
-            # message, its request_info): it isn't chained, since a traceback,
-            # or a tracing span that records the tool's exception, would show
-            # it.
+            # message, its request_info), or a proxy's credentials (a proxy's
+            # refusal quotes the proxy's URL whole, #282): it isn't chained,
+            # since a traceback, or a tracing span that records the tool's
+            # exception, would show it.
             raise error from None
 
     @staticmethod

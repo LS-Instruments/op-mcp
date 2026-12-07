@@ -1068,20 +1068,23 @@ async def test_change_work(agent, project):
     class Walked:
         reached: dict[int, bool | None]  # each item reached -> scheduled manually
         answers: dict[int, list[Related]]  # each item -> its own relations
-        children: dict[int, list[Listed]]  # each parent -> its children
+        children: dict[int, list[Listed]]  # each item listed -> its children
         held: dict[int, set[int]]  # each successor -> the items it waits for
         reads: dict[int, Detail]  # each item read, those it waits for included
 
     async def walk(origin: int, shown: Detail) -> Walked:
         """ "Move a date in a chain": from the item you change and each item
-        that moves, its successors, the parents above it, up to the first
-        scheduled manually, and their children, and for a successor its own
-        relations and its children; each read with get_work_package, and the
-        walk stops at one scheduled manually. Each answer is read once and
+        that moves, its successors, every parent above it, to the top, and
+        their children (and, for a span, the children of a child scheduled
+        manually, on down), and for a successor its own relations and its
+        children; each read with get_work_package. The walk goes no further
+        from a successor or child scheduled manually, and from a parent
+        scheduled manually only up (#433). Each answer is read once and
         reused. A successor's own answer shows the item it was reached from
         among its predecessors. A successor scheduled automatically waits for
-        its own predecessors and those of each parent above it, up to the
-        first scheduled manually (#433): their dates are read too."""
+        its own predecessors and those of each parent above it scheduled
+        automatically, stopping before the first scheduled manually (#433):
+        their dates are read too."""
         reached: dict[int, bool | None] = {}
         answers: dict[int, list[Related]] = {}
         children: dict[int, list[Listed]] = {}
@@ -1097,6 +1100,25 @@ async def test_change_work(agent, project):
             )
             return answers[wp_id]
 
+        async def descendants(wp_id: int) -> None:
+            """A parent spans all its descendants (#433): a child scheduled
+            automatically already spans its own, one scheduled manually may
+            not, so its children are listed too, on down."""
+            for child in children[wp_id]:
+                if child.id not in reads:
+                    reads[child.id] = detail(
+                        await agent("get_work_package", work_package_id=child.id)
+                    )
+                if reads[child.id].manual and child.id not in children:
+                    children[child.id] = listed(
+                        await agent(
+                            "list_work_package_children",
+                            work_package_id=child.id,
+                            page_size=100,
+                        )
+                    )
+                    await descendants(child.id)
+
         async def reach(wp_id: int, how: str) -> None:
             if wp_id == origin or wp_id in reached:
                 return
@@ -1104,6 +1126,10 @@ async def test_change_work(agent, project):
             reached[wp_id], reads[wp_id], how_reached[wp_id] = read.manual, read, how
             if not read.manual:  # nothing moves through a manual one
                 queue.append((wp_id, how, read))
+            elif how == "parent" and read.parent:
+                # It keeps its dates, but a parent scheduled automatically
+                # above it still spans the item that moves (#433).
+                await reach(read.parent, "parent")
             elif how == "successor":
                 # A successor's own relations, whether or not it moves:
                 # another item's answer shows only that item's (#427). Those
@@ -1114,8 +1140,8 @@ async def test_change_work(agent, project):
         while queue:
             wp_id, how, read = queue.pop(0)
             if read.parent:
-                # Up to the first parent scheduled manually: reach() queues
-                # only the others, so the walk reads their parents in turn.
+                # Every parent above it, to the top: reach() queues those
+                # scheduled automatically and climbs past the others.
                 await reach(read.parent, "parent")
             # A parent's own relations also show its predecessors (#433).
             for rel in await own_relations(wp_id):
@@ -1124,8 +1150,9 @@ async def test_change_work(agent, project):
                     await reach(rel.from_id, "successor")
             if how != "origin":
                 # A parent's children, those that don't move included, give
-                # its new span (#433); a successor's (or its child's) move
-                # with it. One answer serves both.
+                # its new span (#433); a successor's (or its child's) are
+                # reached, each placed by its own predecessors and its
+                # parents'. One answer serves both.
                 children[wp_id] = listed(
                     await agent(
                         "list_work_package_children",
@@ -1136,6 +1163,7 @@ async def test_change_work(agent, project):
                 if how != "parent":
                     for child in children[wp_id]:
                         await reach(child.id, "child")
+                await descendants(wp_id)
         for successor, via in found:
             if successor in answers:  # not a manual one reached as a child
                 assert via in predecessors(answers[successor], successor), (

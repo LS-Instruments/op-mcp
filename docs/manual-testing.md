@@ -16,7 +16,9 @@ from your instance. Use a test project: several prompts change data.
 
 On a release candidate, install its `op-mcp.mcpb` (README, "Claude Desktop
 and Cowork") on Windows 11 and macOS, in place of any manual `openproject`
-entry, and check, in Chat and in Cowork (#374 has the full list):
+entry, and check, in Chat and in Cowork (the
+[client check](client-check.md) has the prompts that show which part of a
+result each gives its model, and what to record):
 
 - **The dialog:** the two fields, "OpenProject address" and "OpenProject API
   token", with their descriptions; the token masked. Paste a page address

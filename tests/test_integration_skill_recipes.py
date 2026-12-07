@@ -942,9 +942,11 @@ async def test_change_work(agent, project):
     replacing a relation (as "Load a plan" relates, and with the description
     that lists it, as "Conventions" asks), and moving a date in a chain,
     whose successors and their phases move while the pinned milestone holds,
-    and a phase's child, which moves a task that follows the phase. Before
-    each move the chain is walked as the skill says (successors, the parents
-    above, a successor's children) and each item reached is read for its
+    a phase's child, which moves a task that follows the phase, a task held
+    back by its phase's predecessor, and a phase whose new span comes from
+    another child too. Before each move the chain is walked as the skill
+    says (successors, the parents above and their predecessors, a parent's
+    and a successor's children) and each item reached is read for its
     scheduling mode.
     Statuses are resolved as at the "Start of a session (reads)", relations
     read as in "Verify (reads)".
@@ -1062,19 +1064,29 @@ async def test_change_work(agent, project):
         """The items wp_id follows, in an answer of list_work_package_relations."""
         return {r.to_id for r in answer if r.type == "follows" and r.from_id == wp_id}
 
-    async def walk(
-        origin: int, shown: Detail
-    ) -> tuple[dict[int, bool | None], dict[int, list[Related]]]:
+    @dataclass
+    class Walked:
+        reached: dict[int, bool | None]  # each item reached -> scheduled manually
+        answers: dict[int, list[Related]]  # each item -> its own relations
+        children: dict[int, list[Listed]]  # each parent -> its children
+        held: dict[int, set[int]]  # each successor -> the items it waits for
+        reads: dict[int, Detail]  # each item read, those it waits for included
+
+    async def walk(origin: int, shown: Detail) -> Walked:
         """ "Move a date in a chain": from the item you change and each item
-        that moves, its successors, the parents above it and, for a
-        successor, its own relations and its children; each read with
-        get_work_package, and the walk stops at one scheduled manually.
-        Returns each item reached -> whether it is scheduled manually (the
-        others move), and each item whose relations the walk read -> that
-        answer. A successor's own answer shows the item it was reached
-        from among its predecessors."""
+        that moves, its successors, the parents above it, up to the first
+        scheduled manually, and their children, and for a successor its own
+        relations and its children; each read with get_work_package, and the
+        walk stops at one scheduled manually. Each answer is read once and
+        reused. A successor's own answer shows the item it was reached from
+        among its predecessors. A successor scheduled automatically waits for
+        its own predecessors and those of each parent above it, up to the
+        first scheduled manually (#433): their dates are read too."""
         reached: dict[int, bool | None] = {}
         answers: dict[int, list[Related]] = {}
+        children: dict[int, list[Listed]] = {}
+        reads: dict[int, Detail] = {origin: shown}
+        how_reached: dict[int, str] = {}
         found: list[tuple[int, int]] = []  # (successor, the item it follows)
         # (work package, how it was reached, its read)
         queue: list[tuple[int, str, Detail]] = [(origin, "origin", shown)]
@@ -1089,7 +1101,7 @@ async def test_change_work(agent, project):
             if wp_id == origin or wp_id in reached:
                 return
             read = detail(await agent("get_work_package", work_package_id=wp_id))
-            reached[wp_id] = read.manual
+            reached[wp_id], reads[wp_id], how_reached[wp_id] = read.manual, read, how
             if not read.manual:  # nothing moves through a manual one
                 queue.append((wp_id, how, read))
             elif how == "successor":
@@ -1102,20 +1114,28 @@ async def test_change_work(agent, project):
         while queue:
             wp_id, how, read = queue.pop(0)
             if read.parent:
+                # Up to the first parent scheduled manually: reach() queues
+                # only the others, so the walk reads their parents in turn.
                 await reach(read.parent, "parent")
+            # A parent's own relations also show its predecessors (#433).
             for rel in await own_relations(wp_id):
                 if rel.type == "follows" and rel.to_id == wp_id:
                     found.append((rel.from_id, wp_id))
                     await reach(rel.from_id, "successor")
-            if how in ("successor", "child"):
-                for child in listed(
+            if how != "origin":
+                # A parent's children, those that don't move included, give
+                # its new span (#433); a successor's (or its child's) move
+                # with it. One answer serves both.
+                children[wp_id] = listed(
                     await agent(
                         "list_work_package_children",
                         work_package_id=wp_id,
                         page_size=100,
                     )
-                ):
-                    await reach(child.id, "child")
+                )
+                if how != "parent":
+                    for child in children[wp_id]:
+                        await reach(child.id, "child")
         for successor, via in found:
             if successor in answers:  # not a manual one reached as a child
                 assert via in predecessors(answers[successor], successor), (
@@ -1123,13 +1143,35 @@ async def test_change_work(agent, project):
                     via,
                     answers[successor],
                 )
-        return reached, answers
+
+        def waits_for(wp_id: int) -> set[int]:
+            """Its own predecessors and those of each parent above it, up to
+            the first scheduled manually (#433)."""
+            items = predecessors(answers[wp_id], wp_id)
+            parent = reads[wp_id].parent
+            while parent is not None and reads[parent].manual is False:
+                items |= predecessors(answers[parent], parent)
+                parent = reads[parent].parent
+            return items
+
+        held = {
+            wp_id: waits_for(wp_id)
+            for wp_id, how in how_reached.items()
+            if how in ("successor", "child") and reached[wp_id] is False
+        }
+        # Their dates, except those the walk has already read.
+        for wp_id in sorted(set().union(*held.values()) - set(reads)):
+            reads[wp_id] = detail(
+                await agent("get_work_package", work_package_id=wp_id)
+            )
+        return Walked(reached, answers, children, held, reads)
 
     since = len(agent.calls)
     shown = detail(await agent("get_work_package", work_package_id=ids["A1"]))
     assert (shown.start, shown.due) == ("2027-03-01", "2027-03-03"), shown
     code_of = {wp_id: code for code, wp_id in ids.items()}
-    reached, answers = await walk(ids["A1"], shown)
+    walked = await walk(ids["A1"], shown)
+    reached, answers = walked.reached, walked.answers
     assert {code_of[wp_id]: manual for wp_id, manual in reached.items()} == {
         "A2": False,
         "B1": False,
@@ -1146,6 +1188,17 @@ async def test_change_work(agent, project):
         for wp_id in reached
         if code_of[wp_id] not in ("A", "B")
     } == {"A2": {"A1"}, "B1": {"A1"}, "B2": {"A2"}, "B3": {"B2"}, "MS1": {"B3"}}
+    # The phases follow nothing, so each successor waits only for its own
+    # predecessors; their children give their new spans (#433).
+    assert {
+        code_of[wp_id]: {code_of[p] for p in items}
+        for wp_id, items in walked.held.items()
+    } == {"A2": {"A1"}, "B1": {"A1"}, "B2": {"A2"}, "B3": {"B2"}}
+    assert {
+        code_of[wp_id]: {code_of[child.id] for child in listing}
+        for wp_id, listing in walked.children.items()
+        if code_of[wp_id] in ("A", "B")
+    } == {"A": {"A1", "A2"}, "B": {"B2", "B3"}}  # B1 is top-level now
     assert agent.writes(since) == []
     answer = await agent(
         "update_work_package",
@@ -1226,13 +1279,17 @@ async def test_change_work(agent, project):
     since = len(agent.calls)
     shown = detail(await agent("get_work_package", work_package_id=p1))
     assert (shown.parent, shown.manual) == (p, True), shown
-    reached, answers = await walk(p1, shown)
+    walked = await walk(p1, shown)
+    reached, answers = walked.reached, walked.answers
     assert reached == {p: False, c: False}
     # C's own answer shows both items it follows, and Q's lag; P's answer,
     # through which the walk found C, shows only C following P.
     assert predecessors(answers[c], c) == {p, q}, answers[c]
     assert {r.lag for r in answers[c] if r.to_id == q} == {1}, answers[c]
     assert [(r.from_id, r.to_id) for r in answers[p]] == [(c, p)], answers[p]
+    # Q, which the walk doesn't reach, is read for its dates.
+    assert walked.held == {c: {p, q}}, walked.held
+    assert (walked.reads[q].start, walked.reads[q].due) == ("2027-04-01", "2027-04-02")
     assert agent.writes(since) == []
     answer = await agent(
         "update_work_package",
@@ -1243,6 +1300,155 @@ async def test_change_work(agent, project):
     assert {p, c} <= rescheduled(answer), answer
     assert await stored(p) == State(None, "2027-04-12", "2027-04-14", False)
     assert await stored(c) == State(None, "2027-04-15", "2027-04-16", False)
+
+    # A successor held back through its parent (#433): S, in phase R, follows
+    # T, and R follows X. S waits for X as for its own predecessors
+    # (Relations::Scopes::UsedForSchedulingOf, 15-18), so T finishing earlier
+    # than X leaves S where it is: only R's relations show X.
+    x = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="X Approve the rollout budget",
+            type_id=task,
+            start_date="2027-05-10",
+            due_date="2027-05-14",
+        )
+    )
+    t = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="T Draft the training plan",
+            type_id=task,
+            start_date="2027-05-03",
+            due_date="2027-05-05",
+        )
+    )
+    r = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="R Rollout",
+            type_id=phase_type,
+            description="After: X.",
+        )
+    )
+    s = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="S Train the staff",
+            type_id=task,
+            parent_id=r,
+            start_date="2027-05-17",
+            due_date="2027-05-18",
+            description="After: T.",
+        )
+    )
+    await agent("create_work_package_relation", from_id=r, to_id=x, type="follows")
+    await agent("create_work_package_relation", from_id=s, to_id=t, type="follows")
+    # S switched to automatic with its first predecessor; X, through R, keeps
+    # it on Monday 05-17 (T alone would allow Thursday 05-06).
+    assert await stored(s) == State(r, "2027-05-17", "2027-05-18", False)
+    assert await stored(r) == State(None, "2027-05-17", "2027-05-18", False)
+    since = len(agent.calls)
+    shown = detail(await agent("get_work_package", work_package_id=t))
+    assert (shown.start, shown.due, shown.manual) == ("2027-05-03", "2027-05-05", True)
+    walked = await walk(t, shown)
+    assert walked.reached == {s: False, r: False}
+    # S's own answer shows only T; R's shows X, which the walk reads for its
+    # dates: X finishes 05-14, after T's new finish (05-12), so S stays.
+    assert predecessors(walked.answers[s], s) == {t}, walked.answers[s]
+    assert predecessors(walked.answers[r], r) == {x}, walked.answers[r]
+    assert walked.held == {s: {t, x}}, walked.held
+    assert walked.reads[x].due == "2027-05-14", walked.reads[x]
+    assert agent.writes(since) == []
+    answer = await agent(
+        "update_work_package",
+        work_package_id=t,
+        start_date="2027-05-10",
+        due_date="2027-05-12",
+    )
+    assert not {s, r} & rescheduled(answer), answer
+    assert await stored(s) == State(r, "2027-05-17", "2027-05-18", False)
+    assert await stored(r) == State(None, "2027-05-17", "2027-05-18", False)
+
+    # A parent's new span comes from all its children (#433): U2 moves with
+    # V, and phase U then runs from U1's start, which doesn't move, to U2's
+    # new finish. Only the list of U's children shows U1.
+    u = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="U Launch event",
+            type_id=phase_type,
+        )
+    )
+    u1 = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="U1 Book the venue",
+            type_id=task,
+            parent_id=u,
+            start_date="2027-06-01",
+            due_date="2027-06-04",
+        )
+    )
+    v = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="V Print the invitations",
+            type_id=task,
+            start_date="2027-06-07",
+            due_date="2027-06-08",
+        )
+    )
+    u2 = new_id(
+        await agent(
+            "create_work_package",
+            project_id=project.id,
+            subject="U2 Send the invitations",
+            type_id=task,
+            parent_id=u,
+            start_date="2027-06-09",
+            due_date="2027-06-10",
+            description="After: V.",
+        )
+    )
+    await agent("create_work_package_relation", from_id=u2, to_id=v, type="follows")
+    assert await stored(u2) == State(u, "2027-06-09", "2027-06-10", False)
+    assert await stored(u) == State(None, "2027-06-01", "2027-06-10", False)
+    since = len(agent.calls)
+    shown = detail(await agent("get_work_package", work_package_id=v))
+    assert (shown.start, shown.due, shown.manual) == ("2027-06-07", "2027-06-08", True)
+    walked = await walk(v, shown)
+    assert walked.reached == {u2: False, u: False}
+    assert walked.held == {u2: {v}}, walked.held
+    # V a week later moves U2 to 06-16..06-17. U's new span: the earliest
+    # and the latest date of its children, U2's new dates in place of its
+    # old ones.
+    spans = {child.id: (child.start, child.due) for child in walked.children[u]}
+    assert spans == {
+        u1: ("2027-06-01", "2027-06-04"),
+        u2: ("2027-06-09", "2027-06-10"),
+    }, walked.children[u]
+    spans[u2] = ("2027-06-16", "2027-06-17")
+    ends = [day for span in spans.values() for day in span if day]
+    assert (min(ends), max(ends)) == ("2027-06-01", "2027-06-17")
+    assert agent.writes(since) == []
+    answer = await agent(
+        "update_work_package",
+        work_package_id=v,
+        start_date="2027-06-14",
+        due_date="2027-06-15",
+    )
+    assert {u2, u} <= rescheduled(answer), answer
+    assert await stored(u2) == State(u, "2027-06-16", "2027-06-17", False)
+    assert await stored(u) == State(None, "2027-06-01", "2027-06-17", False)
+    assert await stored(u1) == State(u, "2027-06-01", "2027-06-04", True)
 
 
 @skill_section(

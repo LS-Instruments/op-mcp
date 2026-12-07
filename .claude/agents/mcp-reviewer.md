@@ -183,7 +183,12 @@ breaking change). Read the sections that apply to the change.
      (`tests/test_argument_errors.py` scans for it); a `tool_error(exc,
      ...)` whose message drops the "Failed to <failing>:" lead (the scan
      names the one exception, create_project's parent lookup, #409); and a
-     why that doesn't say what is wrong and how to fix the call. Any other
+     why that doesn't say what is wrong and how to fix the call. The same
+     for "Not found" and "Access denied": they come from exceptions
+     (OpenProject's, or `local_files.MissingPath` and `RefusedPath` for a
+     local file path) and read "Failed to <failing>: <why>"; flag one built
+     with `failure(NOT_FOUND, ...)` or `failure(ACCESS_DENIED, ...)` (the
+     scan finds it too, #460). Any other
      exception, a plain `ValueError` or a pydantic error from building a
      result model included, is "Internal error"
      (#275). A check of the caller's value that raises a plain `ValueError`

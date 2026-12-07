@@ -3,6 +3,7 @@ the ``Page`` of each way op-mcp pages a list (utils/paging.py)."""
 
 import math
 import re
+import reprlib
 from collections.abc import Mapping, Sequence, Sized
 from datetime import date, datetime
 from typing import Any, Protocol
@@ -119,23 +120,38 @@ def hours_of(value: Any) -> float | None:
     1.5; "P1DT2H" -> 26.0, a day being 24 hours, as OpenProject writes
     hours); None for none (a time entry whose timer is running).
 
-    A number, or a string holding one, passes through. An unreadable value
-    is 0.0, so one malformed entry can't break a whole list: the time-entry
-    text has always counted it so.
+    A number, or a string holding one, passes through. The read is strict
+    (#277, Q6 (a); decided on the issue): a value that is neither none, a
+    number nor an ISO 8601 duration with at least one part, or one that
+    isn't finite, raises ``ValueError``, so the answer is "Internal error"
+    rather than hours op-mcp made up. OpenProject 15-18 never send one.
+    ``utils.durations.hours_to_float`` keeps 1.x's lenient read (0.0) for
+    the text and the deletion report.
     """
     if value is None:
         return None
+    hours = _hours(value)
+    if hours is None or not math.isfinite(hours):
+        # reprlib: a long value is cut, so the error stays one short line.
+        raise ValueError(f"unreadable duration: {reprlib.repr(value)}")
+    return hours
+
+
+def _hours(value: Any) -> float | None:
+    """``value`` in hours if it reads as a duration, else None; not
+    checked for being finite."""
     if isinstance(value, int | float):
         return float(value)
     text = str(value).strip()
     match = _ISO8601_DURATION.match(text)
-    if not match:
-        try:
-            number = float(text)
-        except ValueError:
-            return 0.0
-        return number if math.isfinite(number) else 0.0
-    days, hours, minutes, seconds = (float(g) if g else 0.0 for g in match.groups())
+    try:
+        if not match:
+            return float(text)
+        if not any(match.groups()):  # "P" or "PT": no part at all
+            return None
+        days, hours, minutes, seconds = (float(g) if g else 0.0 for g in match.groups())
+    except ValueError:  # "garbage", or a part such as "1.2.3"
+        return None
     return days * 24 + hours + minutes / 60 + seconds / 3600
 
 

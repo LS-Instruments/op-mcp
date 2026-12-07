@@ -14,9 +14,14 @@ def hours_to_float(value: Any) -> float:
     """Convert an OpenProject duration to a number of hours.
 
     Time-entry ``hours`` come back as an ISO-8601 duration string such as
-    ``"PT4H"`` or ``"PT1H30M"``. Returns ``0.0`` for missing/empty or
-    unparseable values so one malformed entry can't break the whole
-    listing; numbers, and strings holding a plain number, pass through.
+    ``"PT4H"`` or ``"PT1H30M"``. Returns ``0.0`` for missing/empty,
+    unparseable or non-finite values so one malformed entry can't break the
+    whole listing; numbers, and strings holding a plain number, pass
+    through. Lenient, as 1.x read hours, for the text's formatters and the
+    deletion report; the mappers' ``hours_of`` raises instead.
     """
-    hours = hours_of(value)
+    try:
+        hours = hours_of(value)
+    except ValueError:  # the mappers' read is strict; this one stays lenient
+        return 0.0
     return 0.0 if hours is None else hours

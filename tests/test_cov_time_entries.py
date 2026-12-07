@@ -482,14 +482,19 @@ async def test_an_entry_op_mcp_cant_read_is_an_internal_error(tool_text, entry):
     ],
     ids=["create", "update"],
 )
+@pytest.mark.parametrize(
+    "answer",
+    [{"id": 9}, {**ENTRY, "id": 9, "hours": "bogus"}],
+    ids=["id only", "unreadable hours"],
+)
 async def test_an_unreadable_write_answer_says_the_write_happened(
-    tool_text, tool, arguments, done, check
+    tool_text, tool, arguments, done, check, answer
 ):
     """OpenProject logged or changed the time but op-mcp can't read its
-    answer: the error says so, so that a retry doesn't log it twice (#277,
-    Q6)."""
+    answer, a duration that doesn't read included (Q6 (a)): the error says
+    so, so that a retry doesn't log it twice (#277, Q6)."""
     with pytest.raises(ToolError) as caught:
-        await tool_text(tool, _Client(result={"id": 9}), **arguments)
+        await tool_text(tool, _Client(result=answer), **arguments)
     message = str(caught.value)
     assert message.startswith(f"Internal error: OpenProject {done}, but op-mcp ")
     assert message.endswith(f"{check} before retrying.")

@@ -6,7 +6,9 @@ present), hours (null while its timer runs) and user link (validated
 present, and linked always: a deleted user's time is reassigned to the
 Deleted user) (time_entry.rb, time_entry_representer.rb; every recorded
 response). The mapping is strict, so an answer without the ID, the date or
-the user is an "Internal error" (#277, Q6), and the user is never null. The
+the user, or with hours that don't read as a finite duration
+(``hours_of``), is an "Internal error" (#277, Q6), and the user is never
+null. The
 activity is optional, and so is the work package: on 15 time can be logged
 on the project alone (base_contract.rb checks the work package only when
 one is set), and from 16 on the work package is the entity, which may be a

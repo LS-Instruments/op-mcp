@@ -1361,12 +1361,11 @@ async def test_download_over_aiohttps_parser_never_shows_the_location(
 async def test_download_cut_off_in_its_headers_never_shows_the_location(
     raw_openproject, caplog, hop
 ):
-    """An answer cut off before the end of its headers: aiohttp's C parser
-    hands the part it parsed, every header quoted, to ServerDisconnectedError
-    as its message. The error names only the scheme and host that sent it,
-    on OpenProject's first answer (#438) and on a later hop. aiohttp's
-    pure-Python parser drops the partial answer ("Server disconnected"), so
-    there the test passes without showing the leak."""
+    """An answer cut off before the end of its headers: aiohttp's parser, C
+    or pure-Python, hands the part it parsed, every header quoted, to
+    ServerDisconnectedError as its message. The error names only the scheme
+    and host that sent it, on OpenProject's first answer (#438) and on a
+    later hop."""
     location = f"{raw_openproject.url}/bucket/f.pdf?{SIGNED}".encode()
     cut_off = b"HTTP/1.1 302 Found\r\nLocation: %s\r\n" % location
     if hop == "first":
@@ -1377,19 +1376,18 @@ async def test_download_cut_off_in_its_headers_never_shows_the_location(
         raw_openproject.answers["/hop"] = cut_off
         raw_openproject.cut.add("/hop")
     error = await _download_from(raw_openproject, caplog)
-    assert str(error) in (
-        f"Network error accessing {raw_openproject.url}: ServerDisconnectedError",
-        # aiohttp's pure-Python parser, on the first hop.
-        f"Network error accessing {raw_openproject.url}{CONTENT}: Server disconnected",
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}: ServerDisconnectedError"
     )
     assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
     _assert_hidden(error, caplog, "bucket")
 
 
 async def test_download_names_only_openproject_when_its_answer_is_cut_off(
     client, http, caplog
 ):
-    """What aiohttp's C parser raises for OpenProject's first answer cut off
+    """What aiohttp's parser raises for OpenProject's first answer cut off
     in its headers: a ServerDisconnectedError whose message is the parsed
     part, not a str. The error names only OpenProject's scheme and host, and
     doesn't chain aiohttp's exception."""
@@ -1503,12 +1501,10 @@ async def test_a_refused_answer_never_shows_its_headers(
 async def test_an_answer_cut_off_in_its_headers_never_shows_them(
     raw_openproject, caplog, call
 ):
-    """aiohttp's C parser hands the part it parsed of an answer cut off in
-    its headers, every header quoted, to ServerDisconnectedError as its
-    message: on any request, the error names only the URL without its query,
-    and the kind of failure. aiohttp's pure-Python parser drops the partial
-    answer ("Server disconnected"), so there the test passes without showing
-    the leak."""
+    """aiohttp's parser, C or pure-Python, hands the part it parsed of an
+    answer cut off in its headers, every header quoted, to
+    ServerDisconnectedError as its message: on any request, the error names
+    only the URL without its query, and the kind of failure."""
     run, path = CALLS[call]
     raw_openproject.answers[path] = b"HTTP/1.1 200 OK\r\n%s\r\n%s\r\n" % (
         TOKEN,
@@ -1516,16 +1512,14 @@ async def test_an_answer_cut_off_in_its_headers_never_shows_them(
     )
     raw_openproject.cut.add(path)
     error = await _error_from(raw_openproject, caplog, run)
-    shown = f"Network error accessing {raw_openproject.url}{path}"
-    if str(error).endswith(": Server disconnected"):  # the pure-Python parser
-        assert str(error).startswith(shown)
-    else:
-        assert str(error) == f"{shown}: ServerDisconnectedError"
-        assert error.__cause__ is None
-        assert "Network error: ServerDisconnectedError" in caplog.text
-        assert SEARCHED not in "".join(traceback.format_exception(error))
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}{path}: ServerDisconnectedError"
+    )
     assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    assert "Network error: ServerDisconnectedError" in caplog.text
     _assert_hidden(error, caplog, *HEADERS_HIDDEN)
+    assert SEARCHED not in "".join(traceback.format_exception(error))
 
 
 @pytest.mark.parametrize("call", ["get", "write"])

@@ -85,6 +85,8 @@ class Fake:
         self.tests_status = 0
         self.dispatched = ("completed", "success")  # what a new run becomes
         self.fail: set[str] = set()  # "tag push", "release create", "workflow run"
+        self.interrupt: set[str] = set()  # the same steps: Ctrl-C during them
+        self.before_tag_push = lambda: None  # what happens on GitHub meanwhile
 
     def remote_has(self, ref: str) -> str | None:
         done = subprocess.run(
@@ -103,8 +105,12 @@ class Fake:
         if args[0] == "gh":
             return self.gh(args[1:])
         tag_push = args[:2] == ["git", "push"] and any("refs/tags/" in a for a in args)
-        if tag_push and "tag push" in self.fail:
-            return 1, "", "rejected"
+        if tag_push:
+            self.before_tag_push()
+            if "tag push" in self.interrupt:
+                raise KeyboardInterrupt
+            if "tag push" in self.fail:
+                return 1, "", "rejected"
         real = [str(self.remote) if arg == URL else arg for arg in args]
         done = subprocess.run(real, capture_output=True, text=True, check=False)
         return done.returncode, done.stdout, done.stderr
@@ -124,6 +130,8 @@ class Fake:
             runs = [run for run in self.runs if run["headBranch"] == branch]
             return 0, json.dumps(runs), ""
         if args[:2] == ["workflow", "run"]:
+            if "workflow run" in self.interrupt:
+                raise KeyboardInterrupt
             if "workflow run" in self.fail:
                 return 1, "", "HTTP 500"
             ref = args[args.index("--ref") + 1]
@@ -146,6 +154,8 @@ class Fake:
             return 0, "", ""
         if args[:2] == ["release", "create"]:
             tag = args[2]
+            if "release create" in self.interrupt:
+                raise KeyboardInterrupt
             if "release create" in self.fail:
                 return 1, "", "HTTP 502"
             assert "--verify-tag" in args
@@ -154,6 +164,10 @@ class Fake:
             self.releases[tag] = "--draft" in args
             return 0, "", ""
         raise AssertionError(f"unexpected gh call {args}")
+
+    def plant(self, ref: str, commit: str) -> None:
+        """A ref someone else pushed to GitHub."""
+        subprocess.run(["git", "update-ref", ref, commit], cwd=self.remote, check=True)
 
     def writes(self) -> list[list[str]]:
         """The commands that change something outside this clone, and the
@@ -564,6 +578,120 @@ def test_a_failure_after_the_tag_push_names_what_remains(prepared, capsys):
     assert "gh release create v2.0.0rc1 --verify-tag" in err
     assert f"gh workflow run release.yml --ref {TAG} -R {REPO}" in err
     assert not [c for c in fake.log if c[:3] == ["gh", "workflow", "run"]]
+
+
+def test_a_failed_tag_push_says_publish_can_run_again(prepared, capsys):
+    _, fake = prepared
+    fake.fail.add("tag push")
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "GitHub doesn't have the tag: nothing was published" in err
+    assert "run publish again" in err
+    assert "gh release create" not in err
+    fake.fail.clear()
+    assert _publish(fake) == 0
+
+
+def test_a_tag_push_beaten_by_another_tag_runs_nothing_on_it(prepared, capsys):
+    """Another checkout pushed the same tag, on another commit, after the
+    checks: following the advice must not publish what this run never
+    checked."""
+    root, fake = prepared
+    base = _git(root, "rev-parse", "HEAD^")
+    fake.before_tag_push = lambda: fake.plant(f"refs/tags/{TAG}", base)
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert f"GitHub has {TAG} on {base[:12]}, not on the prepared commit" in err
+    assert "gh release create" not in err
+    assert "gh workflow run" not in err
+    assert not [c for c in fake.log if c[:2] in (["gh", "release"], ["gh", "workflow"])]
+
+
+def test_a_tag_push_that_failed_but_arrived_names_what_remains(prepared, capsys):
+    root, fake = prepared
+    commit = _git(root, "rev-parse", "HEAD")
+    fake.before_tag_push = lambda: fake.plant(f"refs/tags/{TAG}", commit)
+    fake.fail.add("tag push")
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "the push went through" in err
+    assert f"gh release create {TAG} --verify-tag" in err
+    assert f"gh workflow run release.yml --ref {TAG} -R {REPO}" in err
+
+
+@pytest.mark.parametrize("failed", ["release create", "workflow run", None])
+def test_publish_again_after_the_tag_push_names_what_remains(prepared, failed, capsys):
+    """Not a new number: the candidate's tag is on the prepared commit, so
+    what remains is at most its release and its run."""
+    _, fake = prepared
+    if failed:
+        fake.fail.add(failed)
+    assert _publish(fake) == (1 if failed else 0)
+    fake.fail.clear()
+    capsys.readouterr()
+    fake.log.clear()
+
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "make the next candidate number" not in err
+    assert "finish this one by hand" in err
+    assert ("gh release create" in err) == (failed == "release create")
+    assert ("gh workflow run" in err) == (failed is not None)
+    if failed is None:
+        assert "Nothing remains" in err
+    assert fake.writes() == []
+
+
+def test_a_remote_tag_on_another_commit_needs_the_next_number(prepared, capsys):
+    root, fake = prepared
+    fake.plant(f"refs/tags/{TAG}", _git(root, "rev-parse", "HEAD^"))
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "make the next candidate number" in err
+    assert f"gh release delete {TAG} -R {REPO}" in err
+    assert fake.writes() == []
+
+
+def test_ctrl_c_at_the_prompt_stops(prepared, capsys):
+    _, fake = prepared
+    ctx = _ctx(fake)
+
+    def ask(prompt: str) -> str:
+        raise KeyboardInterrupt
+
+    ctx.ask = ask
+    assert script.main(["publish", RC], ctx) == 1
+    assert "Stopped: nothing was changed." in capsys.readouterr().out
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize(
+    ("step", "named", "check"),
+    [
+        ("tag push", ["gh release create", "gh workflow run"], "git ls-remote"),
+        ("release create", ["gh release create", "gh workflow run"], "gh release view"),
+        ("workflow run", ["gh workflow run"], "gh run list"),
+    ],
+)
+def test_ctrl_c_after_the_tag_names_what_remains(prepared, step, named, check, capsys):
+    """subprocess.run raises KeyboardInterrupt once it has stopped the child:
+    the step may or may not have happened, so the advice says how to tell."""
+    _, fake = prepared
+    fake.interrupt.add(step)
+    assert _publish(fake) == 130
+    err = capsys.readouterr().err
+    for command in ("gh release create", "gh workflow run"):
+        assert (command in err) == (command in named), command
+    assert check in err
+    assert "interrupted" in err
+
+
+def test_ctrl_c_during_the_tag_push_can_be_run_again(prepared):
+    _, fake = prepared
+    fake.interrupt.add("tag push")
+    assert _publish(fake) == 130
+    fake.interrupt.clear()
+    assert _publish(fake) == 0
 
 
 def test_publish_takes_a_tag_left_in_this_clone_on_the_commit(prepared):

@@ -38,7 +38,10 @@ checks everything again, and only then tags the commit, pushes the tag to
 the repository's URL, creates the draft prerelease (`--verify-tag`) with the
 notes, and starts the Release workflow on the tag. A failure before the tag
 push changes nothing public (a tag it made locally is deleted again); after
-it, the script names the steps that remain.
+it, or when interrupted (Ctrl-C), the script names the steps that remain.
+Run again for a tag an earlier publish pushed on the prepared commit,
+`publish` refuses and names what remains of that one (the release, the
+workflow run) rather than asking for a new number.
 
 Standard library only, besides git, gh and uv. It reuses
 scripts/set_version.py and scripts/release_checks.py, beside it.
@@ -200,6 +203,51 @@ def fetch_main(ctx: Context) -> str:
     return ctx.git("rev-parse", "FETCH_HEAD^{commit}")
 
 
+def _remote_ref(ctx: Context, ref: str) -> str | None:
+    """The commit a ref names on GitHub (a tag peeled), or None if it has no
+    such ref; read with git ls-remote from the repository's URL."""
+    status, out, err = ctx.run(
+        ["git", "ls-remote", REPO_URL, ref, f"{ref}^{{}}"], False
+    )
+    if status:
+        raise Refused(f"git ls-remote {ref} failed: {err.strip() or out.strip()}")
+    shas = {}
+    for line in out.splitlines():
+        sha, _, name = line.partition("\t")
+        shas[name] = sha
+    return shas.get(f"{ref}^{{}}") or shas.get(ref)
+
+
+def _release_command(rc: Candidate, notes: Path) -> list[str]:
+    return [
+        "gh",
+        "release",
+        "create",
+        rc.tag,
+        "--verify-tag",
+        "--draft",
+        "--prerelease",
+        "--title",
+        rc.tag,
+        "--notes-file",
+        str(notes),
+        "-R",
+        REPO,
+    ]
+
+
+def _workflow_command(rc: Candidate) -> list[str]:
+    return ["gh", "workflow", "run", WORKFLOW, "--ref", rc.tag, "-R", REPO]
+
+
+def _shown(command: list[str]) -> str:
+    return " ".join(f"'{word}'" if " " in word else word for word in command)
+
+
+def _listed(commands: list[list[str]]) -> str:
+    return "\n".join(f"  {_shown(command)}" for command in commands)
+
+
 def _release_exists(ctx: Context, tag: str) -> bool:
     """A GitHub release for the tag, drafts included (listed only to those who
     may push, like the Release workflow's own lookup)."""
@@ -217,12 +265,50 @@ def _release_exists(ctx: Context, tag: str) -> bool:
     return bool(out.strip())
 
 
-def _require_unreleased(ctx: Context, rc: Candidate) -> None:
-    """Neither the candidate nor its final, as a tag or a release."""
+def _finish_by_hand(ctx: Context, rc: Candidate, commit: str) -> str:
+    """For a tag an earlier publish pushed: what remains of publishing it."""
+    lines = [
+        f"GitHub has the tag {rc.tag} on the prepared commit {commit[:12]} "
+        "already: an earlier publish pushed it and stopped before the end. "
+        "Don't make a new number for it; finish this one by hand."
+    ]
+    remaining = []
+    if _release_exists(ctx, rc.tag):
+        lines.append(f"Its release exists: gh release view {rc.tag} -R {REPO}")
+    else:
+        remaining.append(_release_command(rc, rc.notes))
+    runs = [run for run in _safe_runs(ctx, rc.tag) if run.get("headSha") == commit]
+    if runs:
+        lines.append(f"The Release workflow ran on it: {runs[0].get('url')}")
+    else:
+        remaining.append(_workflow_command(rc))
+    if remaining:
+        lines += ["Run what remains:", _listed(remaining)]
+    else:
+        lines.append("Nothing remains: follow the run.")
+    return "\n".join(lines)
+
+
+def _require_unreleased(
+    ctx: Context, rc: Candidate, prepared: str | None = None
+) -> None:
+    """Neither the candidate nor its final, as a tag or a release. prepared:
+    the version commit publish was given, whose tag an earlier publish may
+    have pushed already."""
     if checks.tag_exists(REPO, rc.tag, ctx.gh):
+        try:
+            on = _remote_ref(ctx, f"refs/tags/{rc.tag}")
+        except Refused:
+            on = None
+        if prepared and on == prepared:
+            raise Refused(_finish_by_hand(ctx, rc, prepared))
+        where = f" (on {on[:12]})" if on else ""
         raise Refused(
-            f"The tag {rc.tag} exists already, and a tag can never be moved or "
-            "reused: make the next candidate number."
+            f"The tag {rc.tag} exists already{where}, and a tag can never be "
+            "moved or reused: make the next candidate number. If the tag has a "
+            "draft release that nothing will publish, delete it first "
+            f"(release-please reads the releases): gh release delete {rc.tag} "
+            f"-R {REPO}"
         )
     if _release_exists(ctx, rc.tag):
         raise Refused(
@@ -523,8 +609,10 @@ def check_publish(ctx: Context, rc: Candidate) -> Plan:
     main = fetch_main(ctx)
     if not checks.is_ancestor(base, main):
         raise Refused(f"The base {base[:12]} is no longer a commit of main.")
+    # The tag first: if an earlier publish pushed it, what remains of that
+    # one matters, not whether a new candidate could be made.
+    _require_unreleased(ctx, rc, commit)
     _require_nothing_releasable(ctx, base, main)
-    _require_unreleased(ctx, rc)
     dry_run = _require_dry_run_passed(ctx, rc, commit)
     return Plan(commit=commit, base=base, dry_run=dry_run, tag_made=tag_made)
 
@@ -537,27 +625,79 @@ def _steps(rc: Candidate, plan: Plan) -> list[list[str]]:
         # wants a message, from an editor this script can't show).
         ["git", "tag", "--no-sign", rc.tag, plan.commit],
         [*PUSH, REPO_URL, f"refs/tags/{rc.tag}"],
-        [
-            "gh",
-            "release",
-            "create",
-            rc.tag,
-            "--verify-tag",
-            "--draft",
-            "--prerelease",
-            "--title",
-            rc.tag,
-            "--notes-file",
-            str(rc.notes),
-            "-R",
-            REPO,
-        ],
-        ["gh", "workflow", "run", WORKFLOW, "--ref", rc.tag, "-R", REPO],
+        _release_command(rc, rc.notes),
+        _workflow_command(rc),
     ]
 
 
-def _shown(command: list[str]) -> str:
-    return " ".join(f"'{word}'" if " " in word else word for word in command)
+def _after_failed_push(
+    ctx: Context, rc: Candidate, commit: str, remaining: list[list[str]]
+) -> str:
+    """What to do once the tag push failed: it depends on where GitHub's tag
+    is, if it has one (another checkout may have pushed it meanwhile)."""
+    look = _shown(["git", "ls-remote", REPO_URL, f"refs/tags/{rc.tag}"])
+    try:
+        on = _remote_ref(ctx, f"refs/tags/{rc.tag}")
+    except Refused:
+        return (
+            f"Couldn't read GitHub's tag. If {look} shows {commit}, run what "
+            f"remains:\n{_listed(remaining)}\nIf it shows another commit, run "
+            "nothing on it; if it shows nothing, nothing was published: fix the "
+            "cause and run publish again."
+        )
+    if on == commit:
+        return (
+            f"GitHub has {rc.tag} on the prepared commit: the push went through. "
+            f"Run what remains:\n{_listed(remaining)}"
+        )
+    if on:
+        return (
+            f"GitHub has {rc.tag} on {on[:12]}, not on the prepared commit "
+            f"{commit[:12]}: create no release and start no workflow on it, and "
+            "find out who pushed it. A tag can never be moved: the next "
+            "candidate needs a new number."
+        )
+    return (
+        "GitHub doesn't have the tag: nothing was published. Fix the cause, "
+        "then run publish again."
+    )
+
+
+def _interrupted(
+    rc: Candidate, commit: str, stage: str, remaining: list[list[str]]
+) -> str:
+    """What to do after publish stopped at stage without a failure it caught
+    (Ctrl-C, or an error of its own): the step it was in may have happened."""
+    again = (
+        "Running publish again is safe: it checks what GitHub has and names "
+        "what remains."
+    )
+    look = _shown(["git", "ls-remote", REPO_URL, f"refs/tags/{rc.tag}"])
+    runs = f"gh run list --workflow {WORKFLOW} --branch {rc.tag} -R {REPO}"
+    match stage:
+        case "tag":
+            return "Stopped before the tag push: nothing was published."
+        case "push":
+            return (
+                f"Stopped while pushing the tag. If {look} shows {commit}, run "
+                f"what remains:\n{_listed(remaining)}\nIf it shows nothing, "
+                f"nothing was published. {again}"
+            )
+        case "release":
+            return (
+                f"Stopped while creating the release; the tag {rc.tag} stays. "
+                f"Check whether the release exists (gh release view {rc.tag} "
+                f"-R {REPO}): if not, create it. Then start the workflow:\n"
+                f"{_listed(remaining)}\n{again}"
+            )
+        case "workflow":
+            return (
+                "Stopped while starting the Release workflow; the tag and the "
+                f"draft release stay. Check whether a run started ({runs}): if "
+                f"not, start it:\n{_listed(remaining)}\n{again}"
+            )
+        case _:
+            return f"Stopped after everything was started. Find the run: {runs}"
 
 
 def publish(version: str, ctx: Context, top: Path) -> int:
@@ -593,7 +733,8 @@ def publish(version: str, ctx: Context, top: Path) -> int:
     )
     try:
         answer = ctx.ask(f"Type {rc.version} to publish it, anything else to stop: ")
-    except EOFError:
+    except EOFError, KeyboardInterrupt:
+        print()
         answer = ""
     if answer.strip() != rc.version:
         print("Stopped: nothing was changed.")
@@ -603,31 +744,43 @@ def publish(version: str, ctx: Context, top: Path) -> int:
     if check_publish(ctx, rc) != plan:
         raise Refused("Something changed while you were asked: run publish again.")
 
-    if not plan.tag_made:
-        ctx.git(*tag[1:])
-    status, out, err = ctx.run(push, False)
-    if status:
+    # From here on, whatever stops the script (a failure, Ctrl-C) names what
+    # remains: the step it was in may have happened.
+    stage, remaining = "tag", [release, workflow]
+    try:
         if not plan.tag_made:
-            ctx.run(["git", "tag", "--delete", rc.tag], False)
-        raise Refused(
-            f"Pushing the tag failed: {err.strip() or out.strip()}\n"
-            "Nothing was published if GitHub doesn't have the tag. If it does "
-            f"(gh api repos/{REPO}/git/ref/tags/{rc.tag}), go on by hand:\n"
-            f"  {_shown(release)}\n  {_shown(workflow)}"
-        )
-    print(f"Pushed {rc.tag}.")
-    known = {run.get("databaseId") for run in _safe_runs(ctx, rc.tag)}
-    for done, step in enumerate((release, workflow)):
-        status, out, err = ctx.run(step, False)
+            ctx.git(*tag[1:])
+        stage = "push"
+        status, out, err = ctx.run(push, False)
         if status:
-            remaining = [release, workflow][done:]
+            if not plan.tag_made:
+                ctx.run(["git", "tag", "--delete", rc.tag], False)
             raise Refused(
-                f"{_shown(step[:3])} failed after the tag was pushed: "
-                f"{err.strip() or out.strip()}\nThe tag stays. Fix the cause, "
-                "then run what remains:\n"
-                + "\n".join(f"  {_shown(command)}" for command in remaining)
+                f"Pushing the tag failed: {err.strip() or out.strip()}\n"
+                + _after_failed_push(ctx, rc, plan.commit, remaining)
             )
-    url = _new_run(ctx, rc.tag, plan.commit, known)
+        print(f"Pushed {rc.tag}.")
+        known = {run.get("databaseId") for run in _safe_runs(ctx, rc.tag)}
+        for name, step in (("release", release), ("workflow", workflow)):
+            stage = name
+            status, out, err = ctx.run(step, False)
+            if status:
+                raise Refused(
+                    f"{_shown(step[:3])} failed after the tag was pushed: "
+                    f"{err.strip() or out.strip()}\nThe tag stays. Fix the cause, "
+                    f"then run what remains:\n{_listed(remaining)}"
+                )
+            remaining = remaining[1:]
+        stage = "done"
+        url = _new_run(ctx, rc.tag, plan.commit, known)
+    except Refused:
+        raise
+    except BaseException:
+        print(
+            f"release_candidate: {_interrupted(rc, plan.commit, stage, remaining)}",
+            file=sys.stderr,
+        )
+        raise
     print(
         "\n".join(
             [
@@ -675,6 +828,9 @@ def main(argv: list[str] | None = None, ctx: Context | None = None) -> int:
     except (Refused, checks.Refused) as refused:
         print(f"release_candidate: {refused}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("release_candidate: interrupted.", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":

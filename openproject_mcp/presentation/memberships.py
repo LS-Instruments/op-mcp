@@ -114,7 +114,8 @@ def _(result: MembershipList) -> str:
             "✅ No memberships on this page.\n" if footer else "No memberships found."
         )
         return head + footer + notices_block(result.notices)
-    text = f"✅ **Found {len(result.items)} membership(s):**\n\n"
+    count = len(result.items)
+    text = f"✅ **Found {count} {SINGULAR if count == 1 else NOUN}:**\n\n"
     text += truncation_warning(result.page, NOUN, "Filter by project_id or user_id.")
     text += "".join(_item(membership) for membership in result.items)
     return text + footer + notices_block(result.notices)

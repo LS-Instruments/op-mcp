@@ -108,7 +108,8 @@ def _(result: UserList) -> str:
         # where the page is and how many users the list holds in all.
         head = "✅ No users on this page.\n" if footer else "No users found."
         return head + footer + notices_block(result.notices)
-    text = f"✅ **Found {len(result.items)} user(s):**\n\n"
+    count = len(result.items)
+    text = f"✅ **Found {count} {USER if count == 1 else USERS}:**\n\n"
     text += truncation_warning(
         result.page, USERS, "Narrow the list with the status or name filters."
     )

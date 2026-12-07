@@ -138,7 +138,7 @@ async def test_list_users_filters(kwargs, filters, tool_text):
 
     ((_, sent),) = fake.calls
     assert (json.loads(sent) if sent else None) == filters
-    assert text.startswith("✅ **Found 2 user(s):**")
+    assert text.startswith("✅ **Found 2 users:**")
     assert "- **Ada Lovelace** (ID: 3)" in text
     assert "Email: alan@example.test" in text
     assert text.count("  Admin: Yes\n") == 1
@@ -392,7 +392,7 @@ async def test_the_user_list_text_states_every_fact(tool_text):
     it is the whole list."""
     text = await tool_text("list_users", FakeClient(response=collection(USERS)))
     assert text == (
-        "✅ **Found 2 user(s):**\n\n"
+        "✅ **Found 2 users:**\n\n"
         + ADA_ITEM
         + ALAN_ITEM
         + "\n📄 **Pagination**: Showing 1-2 of 2 users total: the whole list\n"
@@ -407,7 +407,7 @@ async def test_a_members_list_says_admin_is_not_shown(tool_text):
     fake = FakeClient(response=collection([MEMBER_VIEW, OWN_VIEW]))
     text = await tool_text("list_users", fake)
     assert text == (
-        "✅ **Found 2 user(s):**\n\n"
+        "✅ **Found 2 users:**\n\n"
         "- **Grace Hopper** (ID: 9)\n"
         "  Email: N/A\n"
         "  Login: not shown to this API key\n"
@@ -423,10 +423,10 @@ async def test_a_members_list_says_admin_is_not_shown(tool_text):
 
 
 async def test_a_list_of_one_says_user(tool_text):
-    """A list of one names its total in the singular (#418)."""
+    """A list of one says "user" in its heading and its footer (#418)."""
     text = await tool_text("list_users", FakeClient(response=collection(USERS[:1])))
     assert text == (
-        "✅ **Found 1 user(s):**\n\n"
+        "✅ **Found 1 user:**\n\n"
         + ADA_ITEM
         + "\n📄 **Pagination**: Showing 1-1 of 1 user total: the whole list\n"
     )
@@ -436,7 +436,7 @@ async def test_a_cut_user_list_gives_the_total(tool_text):
     fake = FakeClient(response=collection(USERS, total=39))
     text = await tool_text("list_users", fake)
     assert text == (
-        "✅ **Found 2 user(s):**\n\n"
+        "✅ **Found 2 users:**\n\n"
         "⚠️ Showing 2 of 39 users: the list was cut at the safety limit. "
         "Narrow the list with the status or name filters.\n\n"
         + ADA_ITEM
@@ -474,7 +474,7 @@ USER_ITEM = UserItem(
 def test_a_user_list_prints_its_notices():
     text = render(UserList(items=[USER_ITEM], page=_page(), notices=[NOTICE]))
     assert text == (
-        "✅ **Found 1 user(s):**\n\n"
+        "✅ **Found 1 user:**\n\n"
         "- **Alan Turing** (ID: 4)\n"
         "  Email: N/A\n"
         "  Login: alan\n"

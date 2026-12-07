@@ -119,7 +119,7 @@ async def test_list_memberships_filters_by_user(tool_text):
     result = await tool_text("list_memberships", fake, user_id=3)
 
     assert fake.membership_kwargs == [{"project_id": None, "user_id": 3}]
-    assert result.startswith("✅ **Found 2 membership(s):**")
+    assert result.startswith("✅ **Found 2 memberships:**")
     assert "⚠️" not in result
     assert result.endswith("Showing 1-2 of 2 memberships total: the whole list\n")
 

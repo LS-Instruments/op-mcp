@@ -135,7 +135,7 @@ async def test_list_all_shows_principal_project_and_roles(tool_text):
     text = await tool_text("list_memberships", fake)
 
     assert fake.calls == [("list", None, None)]
-    assert text.startswith("✅ **Found 2 membership(s):**")
+    assert text.startswith("✅ **Found 2 memberships:**")
     assert "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 31\n" in text
     assert "- **Optics team** (member ID: 9, kind: group), membership ID: 32\n" in text
     assert text.count("  Project: CS Tasks (ID: 98)\n") == 2
@@ -876,7 +876,7 @@ async def test_the_list_text_states_every_fact(tool_text, elements, items):
     count = len(elements)
     noun = "membership" if count == 1 else "memberships"
     assert text == (
-        f"✅ **Found {count} membership(s):**\n\n"
+        f"✅ **Found {count} {noun}:**\n\n"
         + "".join(items)
         + f"\n📄 **Pagination**: Showing 1-{count} of {count} {noun} total: "
         "the whole list\n"
@@ -887,7 +887,7 @@ async def test_a_cut_membership_list_gives_the_total(tool_text):
     fake = FakeClient(response=collection([MEMBER_LINKS], total=3455))
     text = await tool_text("list_memberships", fake)
     assert text == (
-        "✅ **Found 1 membership(s):**\n\n"
+        "✅ **Found 1 membership:**\n\n"
         "⚠️ Showing 1 of 3455 memberships: the list was cut at the safety limit. "
         "Filter by project_id or user_id.\n\n"
         + ADA_ITEM
@@ -922,7 +922,7 @@ def test_a_membership_list_prints_its_notices():
     notice = Notice(code="x", field=None, message="Only some are listed.")
     text = render(MembershipList(items=[ITEM], page=_page(), notices=[notice]))
     assert text == (
-        "✅ **Found 1 membership(s):**\n\n"
+        "✅ **Found 1 membership:**\n\n"
         + ADA_ITEM
         + "\n📄 **Pagination**: Showing 1-1 of 1 membership total: the whole list\n"
         "\n⚠️ Only some are listed.\n"

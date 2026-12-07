@@ -92,7 +92,9 @@ class Allowed:
       until its area migrates (Q9); the entry fails once the tool has left
       ``PENDING``;
     - "issue": a reference to one form that ``issue`` makes form-neutral
-      (ADR 0006, Consequences, Work); none may be left from 2.0.0.
+      (ADR 0006, Consequences, Work); none may be left at the first 2.0.0
+      release candidate, 2.0.0rc1, which ``test_no_gap_is_listed_from_2_0_0``
+      reads as 2.0.0.
     """
 
     kind: str

@@ -560,7 +560,8 @@ UPDATES = [
         f"{API}/time_entries/7",
         {f"{API}/time_entries/7": {"id": 7, "lockVersion": 0, "_links": {}}},
         "OpenProject may have updated time entry #7",
-        "Look for time entry #7 with list_time_entries",
+        "Look for time entry #7 with list_time_entries, filtered by its "
+        "work_package_id, user_id or from_date/to_date",
         id="update_time_entry",
     ),
     pytest.param(

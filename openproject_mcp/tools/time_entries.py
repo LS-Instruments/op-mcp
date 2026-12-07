@@ -304,7 +304,8 @@ async def update_time_entry(
     require_updated(
         result,
         f"updated time entry #{time_entry_id}",
-        f"Look for time entry #{time_entry_id} with list_time_entries",
+        f"Look for time entry #{time_entry_id} with list_time_entries, "
+        "filtered by its work_package_id, user_id or from_date/to_date",
     )
 
     text = format_success(f"Time entry #{time_entry_id} updated successfully!\n\n")

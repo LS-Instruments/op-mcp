@@ -38,6 +38,12 @@ The checks (ADR 0006, Q6):
   text, an ``id`` reads as one, and a value the text shortens says so. It
   covers the nulls and shapes the recordings lack, and the values a call
   gives, which the recordings tie to the response.
+- ``boolean_findings``, (ii) for the booleans: every published boolean of a
+  sample, set to each other value its type allows (null too, for a nullable
+  one), changes the text. The differential check flips only the booleans
+  of a recorded response; this one also sees a boolean the tool derives
+  from it, such as test_connection's ``supported`` (maintainers' decision 3
+  for #277 area 1, 2026-12-06), whose input the text prints anyway.
 - ``ellipsis_findings``: "..." follows only a value that was shortened,
   also written after a space or an opening bracket (" ...", " (...)").
 
@@ -594,7 +600,8 @@ def sample_findings(
     spelled as the renderers spell it: a string as it is (a time by its date,
     which a list may give alone), a number in digits. An ``id`` must read as
     one. ``page`` is left to ``list_piece_findings`` and the shared pieces'
-    tests, booleans to the differential check. A number below 100 is not
+    tests, booleans to ``boolean_findings`` and the differential check. A
+    number below 100 is not
     distinctive enough to be found by value: the sample must change it.
 
     In a list, a string and the text are compared with their whitespace
@@ -638,6 +645,93 @@ def sample_findings(
                 effect = NOT_IN_TEXT
             for scope in scopes:
                 findings.add((scope, where, effect), evidence)
+
+
+def _boolean_values(annotation: Any) -> tuple[bool | None, ...] | None:
+    """The values a field typed ``bool`` or ``bool | None`` may hold; None
+    for any other type."""
+    while typing.get_origin(annotation) is typing.Annotated:
+        annotation = typing.get_args(annotation)[0]
+    if annotation is bool:
+        return (True, False)
+    if typing.get_origin(annotation) in (typing.Union, types.UnionType) and set(
+        typing.get_args(annotation)
+    ) == {bool, type(None)}:
+        return (True, False, None)
+    return None
+
+
+Boolean = tuple[Path_, bool | None, tuple[bool | None, ...]]
+
+
+def _booleans(model: ResultModel, path: Path_ = ()) -> Iterator[Boolean]:
+    """Every published boolean field of a model, nested ones included, with
+    its path, its value and the values its type allows. A result's ``page``
+    is left to ``list_piece_findings``."""
+    for name, info in type(model).model_fields.items():
+        if info.exclude or (not path and name == "page"):
+            continue
+        value = getattr(model, name)
+        allowed = _boolean_values(info.annotation)
+        if allowed is not None:
+            yield (*path, name), value, allowed
+        else:
+            yield from _nested_booleans(value, (*path, name))
+
+
+def _nested_booleans(value: Any, path: Path_) -> Iterator[Boolean]:
+    if isinstance(value, ResultModel):
+        yield from _booleans(value, path)
+    elif isinstance(value, list | tuple):
+        for index, item in enumerate(value):
+            yield from _nested_booleans(item, (*path, index))
+
+
+def _with(value: Any, path: Path_, new: Any) -> Any:
+    """A copy of ``value`` (a model, or a list of them) with the field at
+    ``path`` set to ``new``; hidden fields are kept."""
+    head, rest = path[0], path[1:]
+    if isinstance(value, ResultModel):
+        inner = _with(getattr(value, str(head)), rest, new) if rest else new
+        return value.model_copy(update={str(head): inner})
+    items = list(value)
+    items[int(head)] = _with(items[int(head)], rest, new)
+    return items
+
+
+def boolean_findings(
+    findings: Findings,
+    samples: Iterable[ResultModel],
+    tools: Mapping[type[ResultModel], list[str]],
+) -> None:
+    """Every published boolean of each sample a tool returns is in its text:
+    set to each other value its type allows (null too, for a nullable one),
+    the sample renders another text.
+
+    ``sample_findings`` can't find a boolean by its value, and the
+    differential check flips only the booleans of a recorded response. A
+    boolean the tool derives from the response, as test_connection derives
+    ``supported`` from the version, changes only with an input the text
+    prints in another line anyway, so only this check sees a renderer that
+    leaves it out (maintainers' decision 3 for #277 area 1, 2026-12-06).
+    Whether the text states it right, not inverted, is left to review and
+    the tools' tests. ``page`` is left to ``list_piece_findings``."""
+    for sample in samples:
+        scopes = tools.get(type(sample))
+        if not scopes:
+            continue
+        text = render(sample)
+        for path, value, allowed in _booleans(sample):
+            where = pattern(path)
+            for other in allowed:
+                if other is value or render(_with(sample, path, other)) != text:
+                    continue
+                for scope in scopes:
+                    findings.add(
+                        (scope, where, NOT_IN_TEXT),
+                        f"sample {type(sample).__name__}: {where} {value!r} -> "
+                        f"{other!r} leaves the text unchanged",
+                    )
 
 
 def _strings(model: ResultModel, path: Path_ = ()) -> Iterator[tuple[Path_, str]]:

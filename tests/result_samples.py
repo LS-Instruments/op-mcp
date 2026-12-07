@@ -188,6 +188,13 @@ UNTESTED = Notice(
     "it isn't supported until a release of op-mcp is tested on it, though most "
     "tools should work.",
 )
+UNREADABLE = Notice(
+    code="version_unreadable",
+    field="supported",
+    message="OpenProject's version 'nightly build 7501' couldn't be read, so "
+    "whether it is one of the supported versions (15–18) is unknown; "
+    "version-specific checks are skipped.",
+)
 
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
@@ -313,7 +320,8 @@ SAMPLES: list[ResultModel] = [
     CreatedVersion(**VERSION.model_dump()),
     CreatedVersion(**BARE_VERSION.model_dump()),
     # connection: a supported version; a newer one, with the System user's
-    # key; and a key OpenProject doesn't tell its version
+    # key; one that can't be read; and a key OpenProject doesn't tell its
+    # version
     Connection(
         instance_name="Example Works",
         openproject_version="18.0.501",
@@ -325,6 +333,12 @@ SAMPLES: list[ResultModel] = [
         openproject_version="19.7.501",
         supported=False,
         notices=[UNTESTED, SYSTEM_USER],
+    ),
+    Connection(
+        instance_name="Example Works",
+        openproject_version="nightly build 7501",
+        supported=None,
+        notices=[UNREADABLE],
     ),
     Connection(
         instance_name=None, openproject_version=None, supported=None, notices=[]

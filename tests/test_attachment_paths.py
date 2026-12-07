@@ -30,7 +30,16 @@ class _Client:
 
     async def upload_attachment(self, **kwargs):
         self.uploads.append(kwargs)
-        return {"id": 5, "fileName": kwargs["file_name"]}
+        # The attachment as OpenProject answers an upload.
+        return {
+            "id": 5,
+            "fileName": kwargs["file_name"],
+            "fileSize": len(kwargs["file_content"]),
+            "contentType": "text/plain",
+            "description": {"format": "plain", "raw": "", "html": ""},
+            "createdAt": "2026-12-02T10:20:30.456Z",
+            "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
+        }
 
 
 @pytest.fixture

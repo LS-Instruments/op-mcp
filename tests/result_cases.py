@@ -25,8 +25,11 @@ and /users/me) names one fixture per method: the parity check changes each
 in turn.
 """
 
+import atexit
 import copy
 import json
+import shutil
+import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -224,6 +227,65 @@ def _created_version(*, minimal: bool) -> Callable[[Bodies], dict[str, Any]]:
     return arguments
 
 
+# --- attachments ------------------------------------------------------------------
+#
+# upload_attachment reads a local file and download_attachment can write one,
+# so their cases use files in a directory of their own, removed at exit.
+FILES = Path(tempfile.mkdtemp(prefix="op-mcp-result-cases-"))
+atexit.register(shutil.rmtree, FILES, ignore_errors=True)
+# The file the recorder uploaded (tests/contract/record_fixtures.py,
+# ATTACHMENT_TEXT), and another local file: the parity check changes the
+# path to it (``values=``), since a path to no file fails the call before
+# OpenProject is asked anything.
+ATTACHMENT_TEXT = b"contract fixture attachment\n"
+UPLOADED_FILE = FILES / "contract.txt"
+UPLOADED_FILE.write_bytes(ATTACHMENT_TEXT)
+OTHER_FILE = FILES / "other.txt"
+OTHER_FILE.write_bytes(b"another local file\n")
+# Where the saved download goes; the check changes the path's name.
+SAVED = FILES / "saved"
+SAVED.mkdir()
+# What the gateway's download_attachment returns for the recorded file: its
+# content, and the name and content type from its metadata. The content
+# endpoint's answer isn't a recorded body (record_fixtures.py records only
+# that it matches the upload), so the parity check doesn't change it; the
+# samples (tests/result_samples.py) cover other files.
+DOWNLOAD = {
+    "content": ATTACHMENT_TEXT,
+    "file_name": "contract.txt",
+    "content_type": "text/plain",
+}
+DOWNLOADED_ID = 3
+
+
+def _listed_attachments(bodies: Bodies) -> dict[str, Any]:
+    """The attachments of the recorded work package, the container of the
+    first one."""
+    first = bodies["list_work_package_attachments"]["_embedded"]["elements"][0]
+    return {"work_package_id": id_of_href(first["_links"]["container"]["href"])}
+
+
+def _uploaded(*, described: bool) -> Callable[[Bodies], dict[str, Any]]:
+    """The arguments that uploaded the recorded attachment: the local file to
+    its work package, and, when ``described``, under its name with its
+    description, as the recorder did."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        attachment = bodies["upload_attachment"]
+        given = {
+            "work_package_id": id_of_href(attachment["_links"]["container"]["href"]),
+            "file_path": str(UPLOADED_FILE),
+        }
+        if not described:
+            return given
+        return given | {
+            "file_name": attachment["fileName"],
+            "description": attachment["description"]["raw"],
+        }
+
+    return arguments
+
+
 RESULT_CASES: tuple[ResultCase, ...] = (
     # news
     ResultCase("list_news", {"get_news": "news_collection"}, _listed_news),
@@ -293,5 +355,62 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("member key", "users_me_member"),
             ("System user", "users_me_system"),
         )
+    ),
+    # attachments: a work package's two (one described), one alone, the
+    # uploads with and without a description, a download returned as text
+    # (whole and cut) and one saved to a file, and a delete
+    ResultCase(
+        "list_attachments",
+        {"list_work_package_attachments": "attachments_collection"},
+        _listed_attachments,
+    ),
+    *(
+        ResultCase(
+            "get_attachment",
+            {"get_attachment": fixture},
+            lambda bodies: {"attachment_id": bodies["get_attachment"]["id"]},
+            label=label,
+        )
+        for label, fixture in (
+            ("without description", "attachment"),
+            ("with description", "attachment_uploaded_described"),
+        )
+    ),
+    *(
+        ResultCase(
+            "upload_attachment",
+            {"upload_attachment": fixture},
+            _uploaded(described=described),
+            label=label,
+            values={"argument file_path": (str(OTHER_FILE),)},
+        )
+        for label, fixture, described in (
+            ("without description", "attachment_uploaded", False),
+            ("with description", "attachment_uploaded_described", True),
+        )
+    ),
+    *(
+        ResultCase(
+            "download_attachment",
+            arguments=lambda bodies, given=given: dict(given),
+            fixed={"download_attachment": DOWNLOAD},
+            label=label,
+        )
+        for label, given in (
+            ("inline", {"attachment_id": DOWNLOADED_ID, "max_inline_chars": 50000}),
+            ("cut", {"attachment_id": DOWNLOADED_ID, "max_inline_chars": 10}),
+            (
+                "saved",
+                {
+                    "attachment_id": DOWNLOADED_ID,
+                    "save_path": str(SAVED / "contract.txt"),
+                },
+            ),
+        )
+    ),
+    ResultCase(
+        "delete_attachment",
+        arguments=lambda bodies: {"attachment_id": DOWNLOADED_ID},
+        fixed={"delete_attachment": True},
     ),
 )

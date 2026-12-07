@@ -1,4 +1,4 @@
-"""Attachment tools: input model, formatting, text detection. Network-free.
+"""Attachment tools: input model, text, text detection. Network-free.
 
 Client-side request code for attachments is covered in tests/test_client_http.py.
 """
@@ -8,8 +8,10 @@ from fastmcp.exceptions import ToolError
 from pydantic import ValidationError
 from tool_args import validate_args
 
+from openproject_mcp.mapping import attachments as attachments_mapping
+from openproject_mcp.presentation import render
 from openproject_mcp.tools import attachments
-from openproject_mcp.tools.attachments import _format_attachment, _looks_like_text
+from openproject_mcp.tools.attachments import _looks_like_text
 
 
 class _Client:
@@ -26,10 +28,19 @@ class _Client:
 
     async def upload_attachment(self, **kwargs):
         self.uploads.append(kwargs)
+        # The attachment as OpenProject answers an upload.
         return {
             "id": 11,
             "fileName": kwargs["file_name"],
             "fileSize": len(kwargs["file_content"]),
+            "contentType": kwargs["content_type"] or "application/octet-stream",
+            "description": {
+                "format": "plain",
+                "raw": kwargs["description"] or "",
+                "html": "",
+            },
+            "createdAt": "2026-12-02T10:20:30.456Z",
+            "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
         }
 
 
@@ -62,29 +73,25 @@ def test_upload_input_rejects_invalid(kwargs):
         validate_args(attachments.upload_attachment, **kwargs)
 
 
-def test_format_attachment():
+def test_an_attachment_text_gives_every_field():
+    """An attachment as get_attachment shows it: every field, the author by
+    name and ID."""
     sample = {
         "id": 577,
         "fileName": "protocol.md",
         "fileSize": 20801,
         "contentType": "text/plain",
-        "description": {"raw": "Meeting protocol"},
+        "description": {"format": "plain", "raw": "Meeting protocol"},
         "createdAt": "2026-06-26T12:16:05.168Z",
-        "_links": {"author": {"title": "Ivan Matveev"}},
+        "_links": {"author": {"href": "/api/v3/users/5", "title": "Ivan Matveev"}},
     }
-    assert _format_attachment(sample) == (
+    assert render(attachments_mapping.attachment(sample)) == (
+        "✅ **Attachment #577**\n\n"
         "- **protocol.md** (ID: 577)\n"
         "  Size: 20801 bytes | Type: text/plain\n"
         "  Description: Meeting protocol\n"
-        "  Author: Ivan Matveev\n"
+        "  Author: Ivan Matveev (ID: 5)\n"
         "  Created: 2026-06-26T12:16:05.168Z\n\n"
-    )
-
-
-def test_format_attachment_minimal():
-    assert (
-        _format_attachment({})
-        == "- **unnamed** (ID: N/A)\n  Size: ? bytes | Type: unknown\n\n"
     )
 
 
@@ -108,7 +115,9 @@ def test_looks_like_text(file_name, content_type, expected):
 async def test_download_returns_text_inline(tool_text):
     client = _Client(b"hello", "a.md", "text/markdown")
     result = await tool_text("download_attachment", client, attachment_id=1)
-    assert result == "✅ **a.md** (text/markdown, 5 bytes):\n\nhello"
+    assert result == (
+        "✅ **a.md** (ID: 1, text/markdown, 5 bytes, the whole file):\n\nhello"
+    )
 
 
 async def test_download_truncates_long_text(tool_text):
@@ -116,7 +125,9 @@ async def test_download_truncates_long_text(tool_text):
     result = await tool_text(
         "download_attachment", client, attachment_id=1, max_inline_chars=4
     )
-    assert result.endswith("abcd\n\n... [truncated, 10 bytes total]")
+    assert result == (
+        "✅ **a.txt** (ID: 1, text/plain, 10 bytes, the first 4 characters):\n\nabcd"
+    )
 
 
 async def test_download_binary_asks_for_save_path(tool_text):

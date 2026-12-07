@@ -163,7 +163,9 @@ per pull request.
      every recorded major, and the parity check (`tests/test_parity.py`,
      ADR 0006) changes each leaf and each argument and fails when only the
      JSON or only the text changes, or when a change valid for the leaf's
-     type makes the tool raise. List what it finds in
+     type makes the tool raise; it also sets each published boolean of the
+     samples to its other values, so the text must state a boolean the
+     tool works out (such as `supported`) itself. List what it finds in
      `tests/parity_lists.py`: in `EXEMPT` only of the kinds ADR 0006 allows
      (ADR 0004's forms; a value a list abridges, saying so, that the detail
      tool gives whole; a notice's code and field; the workspace kind), and,
@@ -231,6 +233,10 @@ per pull request.
      - `after_write(e, done, check)` when reading OpenProject's answer fails
        after it applied a write: the `try` covers only the mapping, and the
        message tells the caller to check before retrying (`tools/news.py`);
+     - `require_created(answer, done, check)` after a create and
+       `require_updated(answer, done, check)` after an update: an answer
+       with no item (no body, no ID) is an Internal error saying the write
+       may have been applied (#424, #431; `tools/news.py`);
      - `tool_error(e, "...")` to keep a caught error's category with a better
        explanation, such as a hint added to a 422 (`tools/relations.py`).
 
@@ -244,7 +250,11 @@ per pull request.
      client method and `page_of_fetch_all(result)`, which says whether the
      safety limit cut the list (`truncated`). The tool's `offset` is a
      0-based item index; `fetch_window` turns it into the API's 1-based page
-     number.
+     number. A tool that checks its paging arguments before its first
+     request (a maximum page size) calls `check_paging` from the same
+     module, not `invalid_input`: it raises `InvalidArgument`, so the paging
+     errors read like the tool's other argument errors, "Invalid input:
+     Failed to list ...: <why>" (#429).
    - A feature newer than the oldest supported major: add it to
      `compat.FEATURES` and name it in the decorator, as `tools/sprints.py`
      does: `@AREA.tool(annotations=READ_ONLY, requires="<feature>")`, on a

@@ -1,5 +1,6 @@
 """Attachment management tools (list, get, download, upload, delete)."""
 
+import json
 import mimetypes
 import re
 from typing import Annotated, Any
@@ -12,7 +13,7 @@ from openproject_mcp.deps import CLIENT
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, WorkPackageRef
 from openproject_mcp.registry import Area
 from openproject_mcp.services import work_package_refs
-from openproject_mcp.tool_errors import invalid_input
+from openproject_mcp.tool_errors import invalid_input, require_created
 from openproject_mcp.utils.formatting import format_success
 
 AREA = Area("attachments", "Attachments")
@@ -233,16 +234,22 @@ async def upload_attachment(
     _check_file_name(file_name)
     content_type, _ = mimetypes.guess_type(file_name)
 
+    wp_id = await work_package_refs.resolve(client, work_package_id)
     result = await client.upload_attachment(
-        work_package_id=await work_package_refs.resolve(client, work_package_id),
+        work_package_id=wp_id,
         file_content=content,
         file_name=file_name,
         description=description,
         content_type=content_type,
     )
+    attachment_id = require_created(
+        result,
+        f"attached {json.dumps(file_name)} to work package #{wp_id}",
+        f"Look for it with list_attachments (work_package_id={wp_id})",
+    )
 
     text = format_success("Attachment uploaded successfully!\n\n")
-    text += f"**ID**: #{result.get('id', 'N/A')}\n"
+    text += f"**ID**: #{attachment_id}\n"
     text += f"**File**: {result.get('fileName', file_name)}\n"
     text += f"**Size**: {result.get('fileSize', len(content))} bytes\n"
     if result.get("contentType"):

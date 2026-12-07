@@ -5,7 +5,8 @@
 # environment, so variables for other programs (SSL_CERT_FILE,
 # FORWARDED_ALLOW_IPS, ...) go in the environment.
 
-# Required: Your OpenProject instance URL
+# Required: Your OpenProject instance URL, without a user name or password
+# (op-mcp signs in with the API key)
 OPENPROJECT_URL=https://your-instance.openproject.com
 
 # Required: Your OpenProject API key

@@ -1062,11 +1062,14 @@ async def test_add_comment_passes_arguments_and_reports(tool_text):
 async def test_add_comment_falls_back_to_input_and_truncates(tool_text):
     long = "x" * 250
     result = await tool_text(
-        "add_work_package_comment", _Client(result={}), work_package_id=5, comment=long
+        "add_work_package_comment",
+        _Client(result={"id": 31}),
+        work_package_id=5,
+        comment=long,
     )
     assert result == (
         "✅ Comment added to work package #5 successfully!\n\n"
-        "**Activity ID**: N/A\n"
+        "**Activity ID**: 31\n"
         "**Internal**: No\n"
         f"**Comment**: {'x' * 200}...\n"
     )

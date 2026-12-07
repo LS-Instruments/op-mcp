@@ -2,6 +2,7 @@
 comment on them, and list the types, statuses and priorities they use."""
 
 import contextlib
+import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
@@ -10,7 +11,6 @@ from pydantic import Field
 
 from openproject_mcp import compat
 from openproject_mcp.api.types import Collection, WorkPackage
-from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.client import OpenProjectClient, ValidationError
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import id_of_href
@@ -31,8 +31,12 @@ from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
+    answer_id,
     failure,
     invalid_input,
+    missing_item,
+    require_created,
+    require_updated,
     tool_error,
 )
 from openproject_mcp.utils.formatting import (
@@ -48,6 +52,8 @@ from openproject_mcp.utils.formatting import (
     version_links,
 )
 from openproject_mcp.utils.paging import (
+    MAX_PAGE_SIZE,
+    check_paging,
     fetch_matching_window,
     fetch_window,
     pagination_footer,
@@ -341,43 +347,34 @@ async def list_work_packages(
         else await work_package_refs.resolve_optional(client, parent_id)
     )
 
-    try:
-        order = wp_queries.sort_order(sort_by or ("due_date" if dated else None))
-        filters = encode(
-            wp_queries.list_filters(
-                active_only=active_only,
-                status_ids=status_ids,
-                overdue_only=overdue_only,
-                assignee_id=assignee_id,
-                unassigned_only=unassigned_only,
-                priority_ids=priority_ids,
-                type_ids=type_ids,
-                version_ids=version_ids,
-                due_before=due_before,
-                due_after=due_after,
-                due_within_days=due_within_days,
-                created_after=created_after,
-                created_within_days=created_within_days,
-                updated_after=updated_after,
-                today=today,
-                percentage_done_min=percentage_done_min,
-                percentage_done_max=percentage_done_max,
-                author_id=author_id,
-                parent_id=parent,
-                no_parent_only=no_parent_only,
-            )
+    order = wp_queries.sort_order(sort_by or ("due_date" if dated else None))
+    filters = encode(
+        wp_queries.list_filters(
+            active_only=active_only,
+            status_ids=status_ids,
+            overdue_only=overdue_only,
+            assignee_id=assignee_id,
+            unassigned_only=unassigned_only,
+            priority_ids=priority_ids,
+            type_ids=type_ids,
+            version_ids=version_ids,
+            due_before=due_before,
+            due_after=due_after,
+            due_within_days=due_within_days,
+            created_after=created_after,
+            created_within_days=created_within_days,
+            updated_after=updated_after,
+            today=today,
+            percentage_done_min=percentage_done_min,
+            percentage_done_max=percentage_done_max,
+            author_id=author_id,
+            parent_id=parent,
+            no_parent_only=no_parent_only,
         )
-        at_most_max = wp_queries.percentage_check(
-            percentage_done_min, percentage_done_max
-        )
-    except InvalidArgument as e:
-        raise invalid_input(str(e)) from e
+    )
+    at_most_max = wp_queries.percentage_check(percentage_done_min, percentage_done_max)
 
-    # Validate pagination parameters
-    if offset < 0:
-        raise invalid_input("offset must be >= 0")
-    if page_size < 1 or page_size > 100:
-        raise invalid_input("page_size must be between 1 and 100")
+    check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
 
     scope = await compat.project_scope(client) if project_id else "projects"
 
@@ -518,17 +515,9 @@ async def search_work_packages(
         By ID:
             {"query": "123"}
     """
-    # Validate input
-    if not query or not query.strip():
-        raise invalid_input("Search query cannot be empty")
-
     filters = encode(wp_queries.search_filters(query, active_only))
 
-    # Validate pagination parameters
-    if offset < 0:
-        raise invalid_input("offset must be >= 0")
-    if page_size < 1 or page_size > 100:
-        raise invalid_input("page_size must be between 1 and 100")
+    check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
 
     scope = await compat.project_scope(client) if project_id else "projects"
     result = await fetch_window(
@@ -706,6 +695,12 @@ async def create_work_package(
 
     # Create work package
     result = await client.create_work_package(data)
+    created_id = require_created(
+        result,
+        f"created a work package in project #{project_id}",
+        f"Look for it with search_work_packages (query={json.dumps(subject)}, "
+        f"project_id={project_id})",
+    )
 
     # OpenProject creates work packages in their type's default status: set
     # the requested one with an update. If the workflow refuses it, the
@@ -714,21 +709,30 @@ async def create_work_package(
     status_href = result.get("_links", {}).get("status", {}).get("href")
     if status_id is not None and _href_id(status_href) != str(status_id):
         try:
-            result = await client.update_work_package(
-                int(result["id"]), {"status_id": status_id}, current=result
+            updated = await client.update_work_package(
+                created_id, {"status_id": status_id}, current=result
             )
         except Exception as e:
             status_note = (
                 f"\n⚠️ Created, but the status could not be set to #{status_id}: {e}\n"
             )
+        else:
+            # An answer with no work package (by the rule require_updated
+            # uses) says nothing about the status: keep reporting the created
+            # one, and don't claim it was set.
+            if answer_id(updated) is not None:
+                result = updated
+            else:
+                status_note = (
+                    f"\n⚠️ Created, but OpenProject's answer to setting the "
+                    f"status to #{status_id} {missing_item(updated)}: check it "
+                    f"with get_work_package (work_package_id={created_id}).\n"
+                )
 
-    created_id = result.get("id")
     return (
         _create_answer(result, data)
         + status_note
-        + await rescheduling.report(
-            client, knock_on, [created_id] if isinstance(created_id, int) else []
-        )
+        + await rescheduling.report(client, knock_on, [created_id])
     )
 
 
@@ -954,6 +958,13 @@ async def update_work_package(
             "\n⚠️ percentage_done is read-only on this instance and was "
             "skipped; the other fields were updated."
         )
+    # An answer with no work package: the change may be made all the same
+    # (#431).
+    require_updated(
+        result,
+        f"updated work package #{wp_id}",
+        f"Check it with get_work_package (work_package_id={wp_id})",
+    )
 
     text = _update_answer(current, result, data, requested_keys, readonly_note)
     # Other work packages OpenProject moved as a consequence (#176).
@@ -1826,8 +1837,12 @@ async def add_work_package_comment(
     result = await client.add_work_package_comment(
         work_package_id=wp_id, comment=comment, internal=internal
     )
+    activity_id = require_created(
+        result,
+        f"posted the comment on work package #{wp_id}",
+        f"Look for it with list_work_package_activities (work_package_id={wp_id})",
+    )
 
-    activity_id = result.get("id", "N/A")
     comment_data = result.get("comment", {})
     comment_raw = comment_data.get("raw", comment)
     # What OpenProject stored, never the argument: an older server whose

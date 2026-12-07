@@ -18,6 +18,8 @@ from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     failure,
     invalid_input,
+    require_created,
+    require_updated,
     tool_error,
 )
 from openproject_mcp.utils.formatting import format_success
@@ -223,9 +225,14 @@ async def create_work_package_relation(
             raise
         hint = await _already_related(client, from_wp, to_wp)
         raise tool_error(e, f"Failed to create relation: {e}{hint}") from e
+    relation_id = require_created(
+        result,
+        f"created the relation between work packages #{from_wp} and #{to_wp}",
+        f"Look for it with list_work_package_relations (work_package_id={from_wp})",
+    )
 
     text = format_success("Relation created successfully!\n\n")
-    text += f"**ID**: #{result.get('id', 'N/A')}\n"
+    text += f"**ID**: #{relation_id}\n"
     text += f"**Type**: {result.get('type', 'Unknown')}\n"
 
     # OpenProject keeps "follows" as given but stores the reverse types
@@ -347,6 +354,12 @@ async def update_work_package_relation(
         else None
     )
     result = await client.update_work_package_relation(relation_id, update_data)
+    # An answer with no relation: the change may be made all the same (#431).
+    require_updated(
+        result,
+        f"updated relation #{relation_id}",
+        f"Check it with get_work_package_relation (relation_id={relation_id})",
+    )
 
     text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
     text += f"**Type**: {result.get('type', 'Unknown')}\n"

@@ -26,7 +26,7 @@ class _RecordingClient(OpenProjectClient):
         super().__init__("https://op.test", "key")
         self.calls = []
 
-    async def _request(self, method, endpoint, data=None):
+    async def _request(self, method, endpoint, data=None, *, read=None):
         self.calls.append((method, endpoint, data))
         if endpoint.endswith("/form"):
             return {"payload": {"_links": {}}, "lockVersion": 3}

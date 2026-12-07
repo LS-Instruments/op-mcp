@@ -9,12 +9,15 @@ shows up here rather than in production.
 
 import json
 import re
+from collections.abc import Callable
 from datetime import datetime
+from typing import Any
 
 import pytest
 import result_cases
 from fastmcp import Client
 from jsonschema import Draft202012Validator
+from multidict import CIMultiDict
 from result_cases import FIXTURES, RESULT_CASES, VERSIONS, tools_by_name
 
 import openproject_mcp.server as server
@@ -29,11 +32,7 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
-    format_connection,
-    format_created_version,
-    format_current_user,
     format_project_list,
-    format_version_list,
     format_work_package_detail,
     format_work_package_list,
 )
@@ -339,6 +338,8 @@ async def test_connection_warns_about_the_system_user(version, tool_text):
     root = load(version, "root")["body"]
     text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
+    assert f"**OpenProject version**: {root['coreVersion']}\n" in text, text
+    assert "**Supported**: yes\n" in text, text
     assert text.endswith(f"\n⚠️ {SYSTEM_USER_NOTE}\n"), text
 
 
@@ -349,6 +350,7 @@ async def test_connection_says_nothing_about_a_real_user(version, tool_text):
     text = await tool_text("test_connection", _Connected(me, root))
     assert text.startswith("✅ API connection successful!"), text
     assert "not reported to this API key" in text, text
+    assert "**Supported**: unknown\n" in text, text
     assert "System user" not in text
 
 
@@ -377,6 +379,27 @@ def test_error_messages_keep_message_identifier_and_attribute(
     assert identifier in message
     if attribute:
         assert f"attribute: {attribute}" in message
+
+
+@pytest.mark.parametrize("name,identifier,attribute", ERRORS)
+def test_openprojects_json_errors_are_quoted_whatever_their_content_type(
+    version, name, identifier, attribute
+):
+    """OpenProject's own JSON error is formatted as before #422, byte for
+    byte: message and identifier, whatever content type came with it. Only an
+    answer that isn't JSON is named instead of quoted."""
+    recorded = load(version, name)
+    body, status = recorded["body"], recorded["status"]
+    client = OpenProjectClient("https://op.test", "k")
+    text = json.dumps(body)
+    message = client._format_error_message(status, text)
+    on = f", attribute: {attribute}" if attribute else ""
+    assert message.split("\n\n")[0] == (
+        f"API Error {status}: {body['message']} [{identifier}{on}]"
+    )
+    for content_type in ("application/hal+json; charset=utf-8", "text/html"):
+        headers = CIMultiDict({"Content-Type": content_type})
+        assert client._format_error_message(status, text, headers) == message
 
 
 async def test_read_only_percentage_retry_on_the_real_error(version, tool_text):
@@ -408,6 +431,62 @@ async def test_read_only_percentage_retry_on_the_real_error(version, tool_text):
     assert "updated successfully" in text.lower(), text
     assert "read-only" in text
     assert len(calls) == 2 and "percentage_done" not in calls[1]
+
+
+@pytest.mark.parametrize(
+    "tool,client_method,fixture,id_argument,arguments",
+    [
+        (
+            "update_project",
+            "update_project",
+            "project_updated",
+            "project_id",
+            {"name": "N"},
+        ),
+        (
+            "update_time_entry",
+            "update_time_entry",
+            "time_entry_updated",
+            "time_entry_id",
+            {"hours": 2.0},
+        ),
+        (
+            "update_membership",
+            "update_membership",
+            "membership_updated",
+            "membership_id",
+            {"role_ids": [3]},
+        ),
+        (
+            "update_work_package_relation",
+            "update_work_package_relation",
+            "relation_updated",
+            "relation_id",
+            {"description": "D"},
+        ),
+    ],
+)
+async def test_a_real_update_answer_holds_the_item(
+    version, tool_text, tool, client_method, fixture, id_argument, arguments
+):
+    """Every recorded update answer passes the check that an update's answer
+    holds the item (#431), through the tool that reads it: a failed check
+    would be an Internal error (``tool_text`` raises)."""
+    recorded = load(version, fixture)
+    assert recorded["status"] == 200
+    body = recorded["body"]
+
+    class _Client:
+        pass
+
+    async def respond(*args, **kwargs):
+        return json.loads(json.dumps(body))
+
+    fake = _Client()
+    setattr(fake, client_method, respond)
+    text = await tool_text(tool, fake, **{id_argument: body["id"]}, **arguments)
+    assert "updated successfully" in text, text
+    assert f"#{body['id']}" in text
 
 
 def test_work_based_mode_accepts_percentage(version):
@@ -667,23 +746,11 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
 
 
 # What each migrated tool wrote before it returned a result model (#277): an
-# area's migration keeps its Markdown byte-identical (ADR 0002, part 6), and
-# its parity text pull request moves its tools off this table (ADR 0006, Q8).
-TEXT_BEFORE = {
-    "list_versions": lambda bodies, arguments: format_version_list(
-        arguments["project_id"],
-        normalize_collection(bodies["get_versions"])["_embedded"]["elements"],
-    ),
-    "create_version": lambda bodies, arguments: format_created_version(
-        bodies["create_version"]
-    ),
-    "test_connection": lambda bodies, arguments: format_connection(
-        bodies["test_connection"], bodies["check_permissions"]
-    ),
-    "check_permissions": lambda bodies, arguments: format_current_user(
-        bodies["check_permissions"]
-    ),
-}
+# area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
+# adds its tools here, and its parity text pull request moves them off this
+# table (ADR 0006, Q8). Empty between areas: news and versions and
+# connection have moved off it.
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {}
 
 
 @pytest.mark.parametrize(
@@ -730,13 +797,48 @@ def test_real_versions_map_every_field(version):
         if link["href"] == "urn:openproject-org:api:v3:undisclosed":
             assert int(version) >= 17
             assert (mapped.project.id, mapped.project.name) == (None, None)
-            assert mapped.project_link is not None
-            assert mapped.project_link.title == link["title"]
         else:
             assert mapped.project.id == int(link["href"].rsplit("/", 1)[-1])
             assert mapped.project.name == link["title"]
     created = load(version, "version_created")["body"]
     assert versions_mapping.created_version(created).due_date is not None
+
+
+def test_the_versions_text_of_real_responses_states_every_fact(version):
+    """The text of a recorded list and creation gives what the JSON gives
+    (ADR 0006, #277 area 1): each version's defining project by its name and
+    ID, a project the member can't see as hidden rather than by the
+    undisclosed link's title (17+), and that the list is whole."""
+    for fixture in ("versions_collection", "versions_collection_member"):
+        collection = normalize_collection(load(version, fixture)["body"])
+        elements = collection["_embedded"]["elements"]
+        assert elements, f"{fixture}: the recorded project has a version"
+        listed = versions_mapping.version_list(collection, 7)
+        text = render(listed)
+        for item in listed.items:
+            assert item.project is not None
+            if item.project.id is None:
+                project = "hidden (a project you can't see)"
+            else:
+                project = f"{item.project.name} (ID: {item.project.id})"
+            entry = f"**{item.name}** (ID: {item.id})\n"
+            assert entry in text, (entry, text)
+            assert f"  Project: {project}\n" in text, (project, text)
+        assert "Undisclosed" not in text, text
+        assert text.endswith(
+            f"Showing 1-{len(elements)} of {len(elements)} "
+            f"{'version' if len(elements) == 1 else 'versions'} total: "
+            "the whole list\n"
+        ), text
+    created = load(version, "version_created")["body"]
+    mapped = versions_mapping.created_version(created)
+    assert mapped.project is not None and mapped.project.id is not None
+    text = render(mapped)
+    assert f"**ID**: #{created['id']}\n" in text, text
+    assert (
+        f"**Project**: {created['_links']['definingProject']['title']} "
+        f"(ID: {mapped.project.id})\n"
+    ) in text, text
 
 
 def test_a_real_news_entry_maps_every_field(version):

@@ -284,7 +284,9 @@ unchanged; it builds one only where no exception says what went wrong:
 `invalid_input(...)` for a value it checks, `failure(category, ...)` for a
 failure without an exception (a delete OpenProject didn't confirm),
 `after_write(exc, done, check)` when reading the answer fails after
-OpenProject applied a write (`tools/news.py`), `tool_error(exc, ...)` to give
+OpenProject applied a write (`tools/news.py`), `require_created(...)` and
+`require_updated(...)` when a create's or an update's success answer holds
+no item (#424, #431), `tool_error(exc, ...)` to give
 a caught error a better explanation (`tools/relations.py`). A tool catches an
 exception otherwise only to carry on without what failed: a best-effort extra
 (`tools/connection.py`), or a retry (`tools/work_packages.py`).
@@ -351,7 +353,11 @@ checks it:
   descriptions. In a list, whitespace is layout: a list's text and values
   are compared with their whitespace collapsed, so a list may print a
   value's lines joined with spaces; a detail or a confirmation must print
-  the value exactly (maintainers' decision of 2026-12-06 on #419);
+  the value exactly (maintainers' decision of 2026-12-06 on #419). It also
+  sets each published boolean of the samples to its other values, null
+  included where the field may be null: the text must change with it, so
+  a fact the tool works out, such as test_connection's `supported`, is
+  stated in the text, not only implied by another line (#277, decision 3);
 - what it finds must be listed in `tests/parity_lists.py`: `EXEMPT` (kind
   and reason, for review to approve), `GAPS` (what is missing today and what
   closes it) or, for descriptions, `DESCRIPTIONS_ALLOWED`. A finding that
@@ -661,6 +667,77 @@ checked; this section is how to work with it.
   uv run --only-group audit zizmor .
   ```
 
+## Horizon check
+
+Dependabot and the audit keep the dependencies current and free of known
+vulnerabilities, and the nightly *Canaries* workflow reports a release past
+a cap, a new MCP specification revision and a new OpenProject release. Every
+six months, in January and July, a **horizon check** looks at what they
+don't see: what is about to reach its end of life or change around op-mcp
+(ENGINEERING.md, "Engineering practices" 10; ADR 0001, section 6 and
+decision 10). The decision records call it the six-monthly dependency
+review (#263). It updates nothing itself: a move it finds becomes an issue.
+
+The *Horizon check* workflow (`.github/workflows/horizon-check.yml`) opens
+the issue "Horizon check *YYYY-MM*" on 1 January and 1 July, labelled
+`backlog`, `area:distribution` and `P1`; *Run workflow* in the Actions tab
+opens this month's by hand, once.
+The day it opens, a maintainer (or the agent working on the repository) adds
+it to the op-mcp roadmap project with Status Todo, moves it to the next
+release milestone and removes `backlog`: the workflow's token can do none of
+that. If no issue has opened by the end of the first week of January or
+July, GitHub may have disabled the workflow after 60 days without activity in
+the repository: enable it again in the Actions tab and run it by hand.
+
+1. **What it looks at.** The issue's checklist, written by
+   `scripts/horizon_check.py` with what op-mcp uses today, its upper caps and
+   the decision records due:
+   - **End of life** of Python (`.python-version`), Debian (the Docker base
+     image), Node (CI's `node-version`), fastmcp, mcp and OpenProject (the
+     supported majors), each with its source: the project's own release or
+     support page, or [endoflife.date](https://endoflife.date).
+   - **Capped majors:** each upper cap in `pyproject.toml` and
+     `bundle/pyproject.toml`, against its review issue and date: is the next
+     major out or announced, and until when is the capped one supported?
+   - **The MCP specification:** revisions released or announced, and the
+     extensions and their status, against the revisions op-mcp serves
+     ([docs/versioning.md](docs/versioning.md#the-operator-interface)).
+   - **The positioning** next to OpenProject's native MCP server (ADR 0001,
+     decision 1): what the native server covers now, and whether op-mcp's
+     place next to it still holds.
+   - **The support window:** the OpenProject majors op-mcp supports
+     ([docs/versioning.md](docs/versioning.md#openproject-servers)), and
+     supporting only the latest op-mcp release ([SECURITY.md](SECURITY.md)).
+   - **The decision records whose revisit month has come:** each is
+     revisited through its revisit issue (see "Architecture decisions").
+   - **The alerts dismissed** in `.github/mcpb/README.md`: do the reasons
+     still hold?
+   - **From 2.0.0 on, the vulnerability deadlines:** were the fixes since the
+     last check released within the deadlines in
+     [SECURITY.md](SECURITY.md#deadlines)?
+2. **Record it in the issue:** for each line of its table, the date support
+   ends, the source and the move (now, next release, later, no); for the
+   other items, what changed since the last check, or "nothing".
+3. **Act on it.**
+   - A **need** (an end of life within twelve months, a capped major whose
+     support ends) becomes an issue in the earliest release milestone that
+     semantic versioning allows ("Before you start", "Pick the release").
+     Twelve months, because the checks are six months apart: each end of
+     life is then a need at one check at least, with six months or more left
+     to act.
+   - An **opportunity** becomes an issue: in a release milestone, or in the
+     backlog.
+   - Moving a cap, changing the framework, the protocol revisions served or
+     a support policy, and reopening a record's decision, need a decision
+     record first (see "Architecture decisions"). How a dependency move counts for
+     semantic versioning: [docs/versioning.md](docs/versioning.md#dependencies).
+   - Close the issue when every move has an issue, linked from it.
+
+The check doesn't replace what runs between checks: Dependabot's pull
+requests, the nightly audit and canary issues are handled as they come (see
+"Dependency updates and audits"), and from 2.0.0 on a vulnerability fix is
+released within SECURITY.md's deadlines, whenever it comes.
+
 ## Compatibility rules for API work
 
 The full policy is [docs/versioning.md](docs/versioning.md). In short:
@@ -792,9 +869,9 @@ When in doubt, ask in the issue.
    under the index in [docs/adr/README.md](docs/adr/README.md) says which
    records amend which.
 
-The six-monthly dependency review (#263) covers every runtime dependency and
-upper cap, whether or not a record covers it, and goes through the revisit
-issues that are due.
+The six-monthly horizon check (#263; see "Horizon check") covers every
+runtime dependency and upper cap, whether or not a record covers it, and goes
+through the revisit issues that are due.
 
 ## Releasing
 

@@ -1,6 +1,5 @@
 """News management tools for OpenProject."""
 
-from collections.abc import Mapping
 from typing import Annotated, cast
 
 from pydantic import Field
@@ -20,7 +19,12 @@ from openproject_mcp.results.news import (
 )
 from openproject_mcp.services import news as news_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.tool_errors import after_write, invalid_input
+from openproject_mcp.tool_errors import (
+    after_write,
+    invalid_input,
+    require_created,
+    require_updated,
+)
 from openproject_mcp.utils.paging import fetch_window
 
 AREA = Area("news", "News")
@@ -117,6 +121,12 @@ async def create_news(
 
     # Create news
     news = await client.create_news(data)
+    # An answer without the entry: it may be published all the same (#424).
+    news_id = require_created(
+        news,
+        f"created a news entry in project #{project_id}",
+        f"Look for it with list_news (project_id={project_id})",
+    )
 
     # A failure of the request is the registry's to report; one reading its
     # answer is not: OpenProject has published the entry by then.
@@ -124,17 +134,9 @@ async def create_news(
         return news_mapping.created_news(news)
     except Exception as e:
         # OpenProject created it: say so, so that a retry doesn't publish it
-        # twice. The answer may not even be a JSON object, and its ID may not
-        # be a number (bool is an int in Python).
-        news_id = news.get("id") if isinstance(news, Mapping) else None
-        if isinstance(news_id, int) and not isinstance(news_id, bool):
-            raise after_write(
-                e, f"created news entry #{news_id}", "Check it with get_news"
-            ) from e
+        # twice.
         raise after_write(
-            e,
-            f"created a news entry in project #{project_id}",
-            f"Look for it with list_news (project_id={project_id})",
+            e, f"created news entry #{news_id}", "Check it with get_news"
         ) from e
 
 
@@ -188,6 +190,12 @@ async def update_news(
 
     # Update news
     news = await client.update_news(news_id, data)
+    # An answer with no entry: the change may be made all the same (#431).
+    require_updated(
+        news,
+        f"updated news entry #{news_id}",
+        f"Check it with get_news (news_id={news_id})",
+    )
 
     try:
         return news_mapping.updated_news(news)

@@ -176,12 +176,12 @@ async def test_upload_reports_content_type(tool_text, tmp_path):
 async def test_upload_falls_back_to_local_name_and_size(tool_text, tmp_path):
     local = tmp_path / "blob"
     local.write_bytes(b"12345")
-    fake = _Client(upload_result={})
+    fake = _Client(upload_result={"id": 12})
     result = await tool_text(
         "upload_attachment", fake, work_package_id=7, file_path=str(local)
     )
     assert result == (
-        "✅ Attachment uploaded successfully!\n\n**ID**: #N/A\n**File**: blob\n**Size**: 5 bytes\n"
+        "✅ Attachment uploaded successfully!\n\n**ID**: #12\n**File**: blob\n**Size**: 5 bytes\n"
     )
 
 

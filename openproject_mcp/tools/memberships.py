@@ -20,6 +20,8 @@ from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     failure,
     invalid_input,
+    require_created,
+    require_updated,
 )
 from openproject_mcp.utils.formatting import format_success
 from openproject_mcp.utils.paging import truncation_warning
@@ -201,9 +203,15 @@ async def create_membership(
         data["notification_message"] = notification_message
 
     result = await client.create_membership(data)
+    principal = f"user #{user_id}" if user_id else f"group #{group_id}"
+    membership_id = require_created(
+        result,
+        f"added {principal} to project #{project_id}",
+        f"Look for it with list_memberships (project_id={project_id})",
+    )
 
     text = format_success("Membership created successfully!\n\n")
-    text += f"**ID**: #{result.get('id', 'N/A')}\n"
+    text += f"**ID**: #{membership_id}\n"
 
     embedded = result.get("_embedded", {})
     if "project" in embedded:
@@ -255,6 +263,13 @@ async def update_membership(
         raise invalid_input("No fields provided to update")
 
     result = await client.update_membership(membership_id, update_data)
+    # An answer with no membership: the change may be made all the same
+    # (#431).
+    require_updated(
+        result,
+        f"updated membership #{membership_id}",
+        f"Check it with get_membership (membership_id={membership_id})",
+    )
 
     text = format_success(f"Membership #{membership_id} updated successfully!\n\n")
 

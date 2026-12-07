@@ -51,7 +51,7 @@ def test_parse_version(text, expected):
         ("14.6.3", "older than the supported"),
         ("15.0.0", None),
         ("18.0.1", None),
-        ("19.0.0", "newer than the tested"),
+        ("19.0.0", "newer than the supported versions (15–18): it isn't supported"),
         (None, None),
     ],
 )

@@ -80,8 +80,8 @@ def _is_tool_error(call: ast.Call) -> bool:
 
 def other_forms(source: str, other_leads: tuple[str, ...] = ()) -> list[str]:
     """Where ``source`` builds an "Invalid input", "Not found" or "Access
-    denied" error itself, or may, as ``line: what``. A ``tool_error`` message starting with one of
-    ``other_leads`` passes."""
+    denied" error itself, or may, as ``line: what``. A ``tool_error``
+    message starting with one of ``other_leads`` passes."""
     found = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Call) and _is_tool_error(node):

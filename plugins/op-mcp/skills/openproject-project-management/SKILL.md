@@ -208,18 +208,18 @@ How to make common changes:
   parent>)`; to make it top-level, `clear=["parent"]`. First read the new
   parent's relations with `list_work_package_relations`, whatever its
   scheduling mode, and those of each parent above it scheduled
-  automatically, stopping before the first one scheduled manually (its
-  predecessors don't count). If none of them follows a work package with
-  dates, a child without dates keeps none and changes neither parent's
+  automatically, stopping before the first one scheduled manually (that
+  one's predecessors don't count). If none of them follows a work package
+  with dates, a child without dates keeps none and changes neither parent's
   dates. If one does, a child without dates gets a start date after that
-  predecessor, and a due date too if it kept a duration (its dates were
-  cleared); a child scheduled automatically can move to that date, but
-  under a new parent scheduled manually one with predecessors of its own
-  is placed by those alone. Then a
-  child scheduled automatically left with no predecessor, its own or one of
-  a parent above it scheduled automatically (here a new parent scheduled
-  manually doesn't count), can switch to manual with the dates it has, as
-  can one whose predecessors came only through its old parent. A child
+  predecessor, even under a new parent scheduled manually, and a due date
+  too if it kept a duration (its dates were cleared). A child scheduled
+  automatically can move to that date too; but under a new parent scheduled
+  manually, a child with predecessors of its own is placed by those alone.
+  Then a child scheduled automatically left with no predecessor, its own or
+  one of a parent above it scheduled automatically (here a new parent
+  scheduled manually doesn't count), can switch to manual with the dates it
+  has, as can one whose predecessors came only through its old parent. A child
   with dates, or one that just got them, can change the span of each parent
   scheduled automatically, the old one and the new, and of each above
   them, all the way up (spans as in "Move a date in a chain": the old

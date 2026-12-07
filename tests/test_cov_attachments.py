@@ -235,7 +235,8 @@ DESCRIBED_TEXT = {
     "description": {"format": "plain", "raw": "Line one", "html": "<p>Line one</p>"},
     "createdAt": "2026-12-03T17:45:09.001Z",
 }
-# An author link without a title: the author is named by its ID alone.
+# An author link without a title: the text reads "Unknown Author (ID: 9)", the
+# placeholder news uses.
 UNTITLED_AUTHOR = {**PDF, "id": 14, "_links": {"author": {"href": "/api/v3/users/9"}}}
 
 DESCRIBED_ITEM = (

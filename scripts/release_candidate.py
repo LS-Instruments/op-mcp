@@ -18,9 +18,11 @@ test, checked out with a clean working tree:
   same final, nor its final exists; and that GitHub has no branch
   `rc/X.Y.ZrcN` yet (it would hold another commit);
 - runs scripts/set_version.py X.Y.ZrcN (HEAD's own) and the unit tests
-  (`uv run --locked pytest`), then makes the version commit on a detached
-  HEAD, so that no branch holds it, and checks it the way the Release
-  workflow will (scripts/release_checks.py: HEAD's parent plus its version);
+  (`uv run --locked pytest`), refusing if the working tree then changed
+  besides set_version.py's files as it wrote them, then commits those files
+  on a detached HEAD, so that no branch holds the version commit, and checks
+  it the way the Release workflow will (scripts/release_checks.py: HEAD's
+  parent plus its version);
 - writes a draft of the candidate's notes (from release_candidate_notes.md,
   beside it) and its state to the git-ignored `.release/X.Y.ZrcN/` (an
   existing notes.md is kept);
@@ -30,8 +32,11 @@ test, checked out with a clean working tree:
 Until that push, a failure or an interruption (Ctrl-C) undoes
 set_version.py's edits: the checkout goes back to the base, on its branch if
 it was on one, without what this run wrote to `.release/`, and `prepare`
-says so. From the push on, the version commit stays prepared, and an
-interruption names the steps that remain.
+says so. It restores only set_version.py's files still as it wrote them, and
+names every other change it leaves in place (an edit made meanwhile, a file
+the tests wrote); a version commit already made is left on no branch, named.
+From the push on, the version commit stays prepared, and an interruption
+names the steps that remain.
 
 `publish` (only a maintainer runs it, at a terminal) checks, before anything
 that can't be undone, that:
@@ -64,6 +69,7 @@ scripts/set_version.py and scripts/release_checks.py, beside it.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -112,6 +118,9 @@ def _load(name: str) -> ModuleType:
 
 
 checks = _load("release_checks")
+# The files scripts/set_version.py writes: prepare commits, and undoes, only
+# these.
+VERSIONED: tuple[str, ...] = _load("set_version").FILES
 
 
 class Refused(Exception):
@@ -534,8 +543,31 @@ def _notes(ctx: Context, rc: Candidate, base: str, top: Path) -> str:
 class _Local:
     """What prepare changed in this checkout so far, for _undo."""
 
-    versioned: list[str] | None = None  # set_version.py's files, once known
+    # set_version.py's files as it wrote them, once it has run.
+    wrote: dict[str, bytes] | None = None
+    commit: str | None = None  # the version commit, once made
     written: list[Path] = field(default_factory=list)  # under .release/
+    made: list[Path] = field(default_factory=list)  # folders, deepest first
+
+
+def _content(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
+def _require_only_version(
+    ctx: Context, top: Path, wrote: dict[str, bytes], what: str
+) -> None:
+    """The working tree holds set_version.py's files as it wrote them, and no
+    other change: the version commit takes those files only."""
+    edited = [name for name, data in wrote.items() if _content(top / name) != data]
+    other = [path for path in _changes(ctx) if path not in wrote]
+    if edited or other:
+        raise Refused(
+            f"{what} besides the version: " + ", ".join(sorted(edited) + sorted(other))
+        )
 
 
 def _branch(ctx: Context) -> str | None:
@@ -567,7 +599,12 @@ def _version_commit(
     if status:
         raise Refused(err.strip() or out.strip())
     print(out.strip())
-    local.versioned = _changes(ctx)
+    local.wrote = {name: (top / name).read_bytes() for name in VERSIONED}
+    # Something saved in the checkout since the clean check would go into
+    # the version commit.
+    _require_only_version(
+        ctx, top, local.wrote, "The working tree changed while prepare ran"
+    )
 
     print("Running the unit tests (uv run --locked pytest) ...")
     status, _, _ = ctx.run(["uv", "run", "--locked", "pytest"], True)
@@ -577,19 +614,21 @@ def _version_commit(
             "candidate fails them while a tool is still pending: #277, "
             "test_no_tool_is_pending_from_2_0_0.)"
         )
-    if (after := _changes(ctx)) != local.versioned:
-        raise Refused(
-            "The tests changed the working tree besides the version. Changed: "
-            + ", ".join(after)
-        )
+    _require_only_version(
+        ctx, top, local.wrote, "The working tree changed while the tests ran"
+    )
 
     # Detached: the version commit is reachable only from its rc/ branch and
     # its tag, never from a local branch such as main.
     ctx.git("switch", "--quiet", "--detach")
-    ctx.git("commit", "--quiet", "-m", f"chore: {rc.version}", "--", *local.versioned)
-    commit = ctx.git("rev-parse", "HEAD")
+    ctx.git("commit", "--quiet", "-m", f"chore: {rc.version}", "--", *local.wrote)
+    commit = local.commit = ctx.git("rev-parse", "HEAD")
     _require_version_commit(ctx, rc, base)
 
+    for folder in (rc.folder, *rc.folder.parents):
+        if folder == top or folder.exists():
+            break
+        local.made.append(folder)
     rc.folder.mkdir(parents=True, exist_ok=True)
     local.written.append(rc.state)
     rc.state.write_text(
@@ -605,51 +644,108 @@ def _version_commit(
     return commit
 
 
-def _undo(ctx: Context, base: str, branch: str | None, local: _Local) -> str:
+def _attempt(ctx: Context, command: list[str]) -> tuple[int, str, str]:
+    """ctx.run, a second Ctrl-C included as a failure: _undo then still says
+    what is left to do."""
+    try:
+        return ctx.run(command, False)
+    except KeyboardInterrupt:
+        return 1, "", "interrupted"
+
+
+def _undo(ctx: Context, base: str, branch: str | None, local: _Local, top: Path) -> str:
     """Puts the checkout back as prepare found it, before anything was pushed:
     set_version.py's edits undone, HEAD back at the base (on its branch, if it
     was on one; a version commit already made is left on no branch), and what
-    this run wrote to .release/ removed. Says what it did, or what is left to
-    do by hand."""
+    this run wrote to .release/ removed. Only set_version.py's files, and only
+    as it wrote them: every other change stays, named. Says what it did, or
+    what is left to do by hand."""
     for path in local.written:
         path.unlink(missing_ok=True)
+    for folder in local.made:
+        with contextlib.suppress(OSError):
+            folder.rmdir()  # only when empty: notes kept from before stay
+    left_on = (
+        f" The version commit {local.commit} is left on no branch."
+        if local.commit
+        else ""
+    )
     back = (
         ["git", "switch", "--quiet", branch]
         if branch
         else ["git", "switch", "--quiet", "--detach", base]
     )
-    paths = local.versioned
-    if paths is None:
+    if local.wrote is None:
         # Stopped while set_version.py ran, or it refused: the tree was clean
-        # before it.
-        status, out, err = ctx.run(
-            ["git", "diff", "--name-only", "-z", "HEAD", "--", NOT_TREE], False
+        # before it, but which of its files it wrote is unknown.
+        status, out, err = _attempt(
+            ctx, ["git", "diff", "--name-only", "-z", "HEAD", "--", *VERSIONED]
         )
         if status:
             return (
                 f"Undoing the version failed: {err.strip() or out.strip()}\n"
-                "Nothing was pushed. Restore the files git status shows "
-                f"changed, then:\n{_listed([back])}"
+                "Nothing was pushed. Restore the files of scripts/set_version.py "
+                f"that git status shows changed, then:\n{_listed([back])}"
             )
         paths = [path for path in out.split("\0") if path]
-        if not paths and _branch(ctx) == branch:
-            return "Nothing was changed or pushed."
+    else:
+        paths = [
+            name for name, data in local.wrote.items() if _content(top / name) == data
+        ]
+        edited = sorted(set(local.wrote) - set(paths))
+        if edited and local.commit:
+            # The commit holds them as they are now: switching away would
+            # take that out of the working tree.
+            return (
+                "Not undone: " + ", ".join(edited) + " changed after "
+                "scripts/set_version.py wrote them, so the checkout stays on "
+                f"the version commit {local.commit}, on no branch, with every "
+                "change in place, and nothing was pushed. Keep what you need, "
+                f"then:\n{_listed([back])}"
+            )
+    if not paths and not local.commit and _branch(ctx) == branch:
+        left = _left(ctx)
+        return (
+            f"prepare changed nothing and pushed nothing.{left}"
+            if left
+            else ("Nothing was changed or pushed.")
+        )
     steps = [back]
     if paths:
-        restore = ["git", "restore", "--source=HEAD", "--staged", "--worktree"]
+        restore = ["git", "restore", f"--source={base}", "--staged", "--worktree"]
         steps.insert(0, [*restore, "--", *paths])
     for done, step in enumerate(steps):
-        status, out, err = ctx.run(step, False)
+        status, out, err = _attempt(ctx, step)
         if status:
             return (
                 f"Undoing the version failed: {err.strip() or out.strip()}\n"
-                "Nothing was pushed. Put the checkout back by hand:\n"
+                f"Nothing was pushed.{left_on} Put the checkout back by hand:\n"
                 + _listed(steps[done:])
             )
     where = f"{base[:12]}" + (f" on {branch}" if branch else "")
+    if left := _left(ctx):
+        return (
+            f"The version is undone: the checkout is back at {where}, and "
+            f"nothing was pushed.{left_on}{left}"
+        )
     return (
         f"The version is undone: the checkout is back at {where}, as it was, "
-        "and nothing was pushed."
+        f"and nothing was pushed.{left_on}"
+    )
+
+
+def _left(ctx: Context) -> str:
+    """The changes _undo leaves in place: not set_version.py's as it wrote
+    them, so not prepare's to discard."""
+    try:
+        left = _changes(ctx)
+    except Refused, KeyboardInterrupt:
+        return " Check git status: prepare couldn't."
+    if not left:
+        return ""
+    return (
+        " Left as they are, since they are not set_version.py's edits as it "
+        "made them: " + ", ".join(left)
     )
 
 
@@ -706,9 +802,10 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
     try:
         commit = _version_commit(ctx, rc, base, top, local)
     except (Refused, checks.Refused) as refused:
-        raise Refused(f"{refused}\n{_undo(ctx, base, branch, local)}") from None
+        raise Refused(f"{refused}\n{_undo(ctx, base, branch, local, top)}") from None
     except BaseException:
-        print(f"release_candidate: {_undo(ctx, base, branch, local)}", file=sys.stderr)
+        undone = _undo(ctx, base, branch, local, top)
+        print(f"release_candidate: {undone}", file=sys.stderr)
         raise
 
     push = [*PUSH, "--quiet", REPO_URL, f"{commit}:refs/heads/{rc.branch}"]

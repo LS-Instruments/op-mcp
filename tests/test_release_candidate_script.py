@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -88,6 +89,9 @@ class Fake:
         # The same steps, and prepare's "set_version", "tests", "commit" and
         # "rc push": Ctrl-C during them; "after <step>": once it has run.
         self.interrupt: set[str] = set()
+        # What someone does in the checkout as a step starts: "set_version",
+        # "tests", "restore".
+        self.meanwhile: dict[str, Callable[[], None]] = {}
         self.before_tag_push = lambda: None  # what happens on GitHub meanwhile
         self.release_notes: dict[str, str] = {}  # tag -> the text gh read
 
@@ -104,6 +108,7 @@ class Fake:
     def __call__(self, args: list[str], live: bool) -> tuple[int, str, str]:
         self.log.append(list(args))
         if args[0] == "uv":
+            self.meanwhile.get("tests", lambda: None)()
             if "tests" in self.interrupt:
                 raise KeyboardInterrupt
             return self.tests_status, "", ""
@@ -119,6 +124,8 @@ class Fake:
         if args[:2] == ["git", "restore"] and "restore" in self.fail:
             return 1, "", "fatal: Unable to create '.git/index.lock'"
         step = self._local_step(args)
+        if step:
+            self.meanwhile.get(step, lambda: None)()
         if step in self.interrupt:
             raise KeyboardInterrupt
         real = [str(self.remote) if arg == URL else arg for arg in args]
@@ -133,6 +140,8 @@ class Fake:
             return "set_version"
         if args[:2] == ["git", "commit"]:
             return "commit"
+        if args[:2] == ["git", "restore"]:
+            return "restore"
         if args[:2] == ["git", "push"] and any("refs/heads/rc/" in a for a in args):
             return "rc push"
         return None
@@ -493,6 +502,8 @@ def test_ctrl_c_before_the_push_undoes_the_version(
     assert _on_branch(root) == ("" if detached else "main")
     assert _git(root, "rev-parse", "main") == base
     assert _git(root, "status", "--porcelain", "--ignored") == ""
+    # git status lists no empty folder.
+    assert not (root / ".release").exists()
     assert fake.writes() == []
     # And prepare can simply run again (monkeypatch.undo would also undo the
     # world's chdir).
@@ -535,11 +546,116 @@ def test_a_failed_undo_says_what_is_left_to_do(world, capsys):
     assert "Undoing the version failed" in err
     assert "Nothing was pushed" in err
     (restore,) = [line for line in err.splitlines() if "git restore" in line]
-    assert restore.startswith("  git restore --source=HEAD --staged --worktree -- ")
-    assert {"pyproject.toml", "uv.lock", "README.md"} <= set(restore.split())
+    assert restore.startswith(f"  git restore --source={base} --staged --worktree -- ")
+    assert set(restore.split()[6:]) == set(set_version.FILES)
     assert "git switch --quiet main" in err
     assert "The version is undone" not in err
     assert _git(root, "rev-parse", "HEAD") == base
+    assert fake.writes() == []
+
+
+def test_a_second_ctrl_c_while_undoing_says_what_is_left_to_do(world, capsys):
+    root, fake = world
+    fake.interrupt |= {"tests", "restore"}
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    assert "Undoing the version failed: interrupted" in err
+    assert "  git restore --source=" in err
+    assert "  git switch --quiet main" in err
+    assert "The version is undone" not in err
+    assert fake.writes() == []
+
+
+def _version_undone(root: Path, base: str, err: str) -> None:
+    """set_version.py's files are back at the base, HEAD too, on main, and
+    the message doesn't call the checkout as it was."""
+    assert _git(root, "rev-parse", "HEAD") == base
+    assert _on_branch(root) == "main"
+    assert f"The version is undone: the checkout is back at {base[:12]} on main" in err
+    assert "as it was" not in err
+
+
+@pytest.mark.parametrize("step", ["set_version", "tests"])
+def test_an_edit_made_while_prepare_runs_stays(world, step, capsys):
+    """It is never committed into the version commit, nor discarded."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    fake.meanwhile[step] = lambda: (root / "feature.txt").write_text("my work\n")
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert "besides the version: feature.txt" in err
+    assert "Left as they are" in err
+    _version_undone(root, base, err)
+    assert (root / "feature.txt").read_text() == "my work\n"
+    assert _git(root, "status", "--porcelain") == "M feature.txt"
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize("step", ["set_version", "tests"])
+def test_an_untracked_file_made_while_prepare_runs_stays(world, step, capsys):
+    """An editor's swap file, or a file the tests wrote: named, left alone,
+    and the undo still works."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    fake.meanwhile[step] = lambda: (root / "editor.swp").write_text("swap\n")
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert "besides the version: editor.swp" in err
+    assert "Left as they are, since they are not set_version.py's" in err
+    _version_undone(root, base, err)
+    assert _git(root, "status", "--porcelain") == "?? editor.swp"
+    assert fake.writes() == []
+
+
+def test_an_edit_to_a_versioned_file_during_the_tests_stays(world, capsys):
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    readme = root / "README.md"
+    fake.meanwhile["tests"] = lambda: readme.write_text(readme.read_text() + "Mine.\n")
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert "changed while the tests ran besides the version: README.md" in err
+    _version_undone(root, base, err)
+    assert readme.read_text().endswith("Mine.\n")
+    assert _git(root, "status", "--porcelain") == "M README.md"
+    assert fake.writes() == []
+
+
+def test_an_edit_then_ctrl_c_during_set_version_stays(world, capsys):
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    fake.meanwhile["set_version"] = lambda: (root / "feature.txt").write_text("x\n")
+    fake.interrupt.add("set_version")
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    assert "prepare changed nothing and pushed nothing" in err
+    assert "Left as they are" in err
+    assert "feature.txt" in err
+    assert (root / "feature.txt").read_text() == "x\n"
+    assert _git(root, "rev-parse", "HEAD") == base
+
+
+def test_a_versioned_file_edited_after_the_commit_keeps_the_commit(
+    world, monkeypatch, capsys
+):
+    """The commit holds the edit: prepare doesn't switch away from it."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    readme = root / "README.md"
+
+    def interrupt(*args):
+        readme.write_text(readme.read_text() + "Mine.\n")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(script, "_notes", interrupt)
+    assert _prepare(fake) == 130
+    err = capsys.readouterr().err
+    commit = _git(root, "rev-parse", "HEAD")
+    assert _git(root, "rev-parse", "HEAD^") == base
+    assert "Not undone: README.md changed after scripts/set_version.py" in err
+    assert f"the version commit {commit}, on no branch" in err
+    assert "  git switch --quiet main" in err
+    assert readme.read_text().endswith("Mine.\n")
     assert fake.writes() == []
 
 

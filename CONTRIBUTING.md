@@ -1153,8 +1153,10 @@ names (`--no-follow-tags`).
    or whose final's, exists already, or below a candidate tagged already, and
    an `rc/2.1.0rc1` branch left on GitHub (it holds another commit: publish
    that one from the checkout that prepared it, or delete the branch). It
-   runs `scripts/set_version.py` and the unit tests, makes the version commit
-   on a detached `HEAD` and checks it as the Release workflow will. It writes
+   runs `scripts/set_version.py` and the unit tests, refuses if the working
+   tree then changed besides that script's files as it wrote them, makes the
+   version commit of those files on a detached `HEAD` and checks it as the
+   Release workflow will. It writes
    the prepared state to `.release/2.1.0rc1/state.json` and the notes' draft,
    from `scripts/release_candidate_notes.md`, to `.release/2.1.0rc1/notes.md`
    (both git-ignored; an existing notes file is kept): edit it. Then it
@@ -1162,8 +1164,11 @@ names (`--no-follow-tags`).
    and 2). A failure or an interruption (Ctrl-C) before that push undoes the
    version and says so: the checkout is back at its `main` commit, on its
    branch if it was on one, without the version or its state (a version
-   commit already made is left on no branch). From the push on, the commit
-   stays prepared, and an interruption names the steps that remain.
+   commit already made is left on no branch, named). It restores only
+   `scripts/set_version.py`'s files still as that script wrote them, and
+   names every other change it leaves in place, such as an edit saved
+   meanwhile. From the push on, the commit stays prepared, and an
+   interruption names the steps that remain.
 2. **Publish** (a maintainer only, at a terminal), once the dry run has
    passed, in the same checkout as `prepare` (it reads
    `.release/2.1.0rc1/state.json`, and refuses without it), at the prepared

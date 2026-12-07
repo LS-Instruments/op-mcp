@@ -12,11 +12,18 @@ from openproject_mcp.mapping.base import _PRINCIPAL_KINDS
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import memberships
 
+# Memberships as OpenProject 15-18 send them (membership_representer.rb; the
+# recorded tests/contract/fixtures/<major>/membership*.json): every one has
+# its member (principal), project and roles as links titled with their names,
+# at least one role, and createdAt and updatedAt in UTC with milliseconds. A
+# write's answer also embeds the member, the project and the roles.
 MEMBER_LINKS = {
+    "_type": "Membership",
     "id": 31,
-    "createdAt": "2026-10-01T08:00:00Z",
-    "updatedAt": "2026-11-02T09:30:00Z",
+    "createdAt": "2026-10-01T08:00:00.431Z",
+    "updatedAt": "2026-11-02T09:30:00.120Z",
     "_links": {
+        "self": {"href": "/api/v3/memberships/31", "title": "Ada Lovelace"},
         "principal": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
         "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
         "roles": [
@@ -27,22 +34,57 @@ MEMBER_LINKS = {
 }
 
 GROUP_MEMBER = {
+    "_type": "Membership",
     "id": 32,
+    "createdAt": "2026-10-03T10:15:42.007Z",
+    "updatedAt": "2026-10-03T10:15:42.009Z",
     "_links": {
+        "self": {"href": "/api/v3/memberships/32", "title": "Optics team"},
         "principal": {"href": "/api/v3/groups/9", "title": "Optics team"},
         "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
-        "roles": [],
+        "roles": [{"href": "/api/v3/roles/5", "title": "Reader"}],
     },
 }
 
 CREATED = {
+    "_type": "Membership",
     "id": 40,
+    "createdAt": "2026-12-01T14:02:11.250Z",
+    "updatedAt": "2026-12-01T14:02:11.253Z",
+    "_links": {
+        "self": {"href": "/api/v3/memberships/40", "title": "Ada Lovelace"},
+        "principal": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
+        "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+        "roles": [
+            {"href": "/api/v3/roles/3", "title": "Project admin"},
+            {"href": "/api/v3/roles/4", "title": "Member"},
+        ],
+    },
     "_embedded": {
-        "project": {"id": 98, "name": "CS Tasks"},
-        "principal": {"id": 3, "name": "Ada Lovelace"},
-        "roles": [{"id": 3, "name": "Project admin"}, {"id": 4, "name": "Member"}],
+        "project": {"_type": "Project", "id": 98, "name": "CS Tasks"},
+        "principal": {"_type": "User", "id": 3, "name": "Ada Lovelace"},
+        "roles": [
+            {"_type": "Role", "id": 3, "name": "Project admin"},
+            {"_type": "Role", "id": 4, "name": "Member"},
+        ],
     },
 }
+
+
+def member(membership_id, principal, *, title="Someone"):
+    """A listed membership of ``principal`` (an href) in project #98 as
+    Member."""
+    return {
+        "_type": "Membership",
+        "id": membership_id,
+        "createdAt": "2026-10-05T07:00:00.000Z",
+        "updatedAt": "2026-10-05T07:00:00.000Z",
+        "_links": {
+            "principal": {"href": principal, "title": title},
+            "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+            "roles": [{"href": "/api/v3/roles/4", "title": "Member"}],
+        },
+    }
 
 
 class FakeClient:
@@ -95,7 +137,7 @@ async def test_list_all_shows_principal_project_and_roles(tool_text):
     assert "- **Optics team** (Group ID: 9), membership ID: 32\n" in text
     assert text.count("  Project: CS Tasks (ID: 98)\n") == 2
     assert "  Roles: Project admin, Member\n" in text
-    assert text.count("Roles:") == 1  # the group has no roles listed
+    assert "  Roles: Reader\n" in text
     assert "⚠️" not in text
 
 
@@ -123,14 +165,8 @@ async def test_list_by_project_still_shows_the_project(tool_text):
 
 async def test_list_by_user_shows_each_project(tool_text):
     """A user's projects (formerly list_user_projects): filter sent, projects named."""
-    other = {
-        "id": 33,
-        "_links": {
-            "principal": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
-            "project": {"href": "/api/v3/projects/12", "title": "Optics"},
-            "roles": [{"href": "/api/v3/roles/4", "title": "Member"}],
-        },
-    }
+    other = member(33, "/api/v3/users/3", title="Ada Lovelace")
+    other["_links"]["project"] = {"href": "/api/v3/projects/12", "title": "Optics"}
     fake = FakeClient(response=collection([MEMBER_LINKS, other]))
 
     text = await tool_text("list_memberships", fake, user_id=3)
@@ -170,14 +206,9 @@ async def test_list_member_without_id_or_hrefs(tool_text):
 
 
 async def test_list_ids_tolerate_trailing_slash(tool_text):
-    member = {
-        "id": 7,
-        "_links": {
-            "principal": {"href": "/api/v3/groups/9/", "title": "Optics team"},
-            "project": {"href": "/api/v3/projects/98/", "title": "CS Tasks"},
-        },
-    }
-    fake = FakeClient(response=collection([member]))
+    trailing = member(7, "/api/v3/groups/9/", title="Optics team")
+    trailing["_links"]["project"]["href"] = "/api/v3/projects/98/"
+    fake = FakeClient(response=collection([trailing]))
     text = await tool_text("list_memberships", fake)
     assert "(Group ID: 9), membership ID: 7" in text
     assert "Project: CS Tasks (ID: 98)" in text
@@ -200,8 +231,7 @@ async def test_list_ids_tolerate_trailing_slash(tool_text):
 async def test_list_member_kind_comes_from_the_segment_before_the_id(
     tool_text, href, label
 ):
-    member = {"id": 7, "_links": {"principal": {"href": href, "title": "Someone"}}}
-    fake = FakeClient(response=collection([member]))
+    fake = FakeClient(response=collection([member(7, href)]))
     text = await tool_text("list_memberships", fake)
     assert f"- **Someone** ({label}), membership ID: 7\n" in text
 
@@ -251,8 +281,8 @@ async def test_get_shows_all_details(tool_text):
     assert "**Project**: CS Tasks" in text
     assert "**User/Group**: Ada Lovelace" in text
     assert "**Roles**: Project admin, Member" in text
-    assert "**Created**: 2026-10-01T08:00:00Z" in text
-    assert "**Updated**: 2026-11-02T09:30:00Z" in text
+    assert "**Created**: 2026-10-01T08:00:00.431Z" in text
+    assert "**Updated**: 2026-11-02T09:30:00.120Z" in text
 
 
 async def test_get_minimal(tool_text):
@@ -633,21 +663,11 @@ async def test_delete_client_error_keeps_its_category(tool_text):
 
 
 async def test_placeholder_users_are_not_labelled_as_users(tool_text):
-    member = {
-        "id": 77,
-        "_links": {
-            "principal": {
-                "href": "/api/v3/placeholder_users/12",
-                "title": "Designer TBD",
-            },
-            "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
-            "roles": [],
-        },
-    }
+    placeholder = member(77, "/api/v3/placeholder_users/12", title="Designer TBD")
 
     class _Fake:
         async def get_memberships(self, project_id=None, user_id=None):
-            return {"_embedded": {"elements": [member]}, "total": 1, "count": 1}
+            return {"_embedded": {"elements": [placeholder]}, "total": 1, "count": 1}
 
     text = await tool_text("list_memberships", _Fake(), project_id=98)
     assert "(Placeholder user ID: 12), membership ID: 77" in text

@@ -184,7 +184,9 @@ async def test_get_user_minimal(tool_text):
 
 async def test_list_roles(tool_text):
     fake = FakeClient(
-        response=collection([{"id": 3, "name": "Project admin"}, {"id": 4}]),
+        response=collection(
+            [{"id": 3, "name": "Project admin"}, {"id": 4, "name": "Reader"}]
+        ),
         role_kinds={"project": [3, 4]},
     )
     text = await tool_text("list_roles", fake)
@@ -196,7 +198,7 @@ async def test_list_roles(tool_text):
     ]
     assert text.startswith("✅ **Available Roles:**")
     assert "- **Project admin** (ID: 3)\n" in text
-    assert "- **Unnamed** (ID: 4)\n" in text
+    assert "- **Reader** (ID: 4)\n" in text
     assert "**Other roles**" not in text
 
 

@@ -1936,9 +1936,13 @@ async def test_reparent_through_parents(agent: Agent, project: Project) -> None:
       successor, GP and GP's successor, which all move;
     - MP, scheduled manually, follows MPX: its own predecessors count
       whatever its mode, so DL, without dates, gets a start date after MPX;
-      CH2, scheduled automatically with a predecessor of its own, is placed
-      by that one alone, as a parent scheduled manually counts for no
-      successor below it."""
+      CH2, scheduled automatically with a predecessor of its own, ends up
+      placed by that one alone: setting its attributes first moves it after
+      MPX (SetAttributesService#new_start_date, through MP's soonest start),
+      then the rescheduling, which stops at a parent scheduled manually
+      (ScheduleDependency#automatically_scheduled_ancestors), puts it back
+      after its own predecessor. Without one, CH2 would switch to manual and
+      keep the dates after MPX."""
     task, phase_type = project.types["task"], project.types["phase"]
 
     async def create(subject: str, type_id: int = task, **fields: Any) -> int:
@@ -2173,9 +2177,12 @@ async def test_reparent_through_parents(agent: Agent, project: Project) -> None:
     since = len(agent.calls)
     shown = detail(await agent("get_work_package", work_package_id=ch2))
     assert (shown.manual, shown.start, shown.due) == (False, "2027-12-03", "2027-12-06")
-    # CH2 has a predecessor of its own, CP2, and MP is scheduled manually:
-    # CH2 is placed by CP2 alone and stays on 12-03..12-06 (MPX would start
-    # it on 12-09).
+    # CH2 is scheduled automatically and has a predecessor of its own, CP2.
+    # Setting the parent first starts it after MP's predecessor, MPX
+    # (12-09..12-10). The rescheduling that follows stops at MP, scheduled
+    # manually, and places CH2 after CP2 alone, with its 2-day duration:
+    # 12-03..12-06. Without a predecessor of its own, CH2 would switch to
+    # manual on 12-09..12-10.
     assert predecessors(
         relations(await agent("list_work_package_relations", work_package_id=ch2)), ch2
     ) == {cp2}

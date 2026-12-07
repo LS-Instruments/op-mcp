@@ -124,6 +124,25 @@ def _check_inside(
         raise failure(ACCESS_DENIED, f"{user_path!r} is outside {where}")
 
 
+# The filesystem errors that mean the caller's path is wrong (#275), each with
+# how to fix the call (#440).
+_PATH_MISTAKES = {
+    errno.EISDIR: "the path is a directory; pass the path of a file",
+    errno.ENOTDIR: (
+        "a part of the path before the file name is a file, not a directory; "
+        "pass a path in an existing directory"
+    ),
+    errno.ENAMETOOLONG: (
+        "the path or a name in it is too long; pass a shorter path or file name"
+    ),
+    # A name the file system can't store, such as an undecodable byte on
+    # macOS.
+    errno.EILSEQ: (
+        "the file system can't store this name; pass the name as valid Unicode"
+    ),
+}
+
+
 def _os_failure(exc: OSError, path: Path) -> ToolError | InvalidArgument:
     """A filesystem error as a ToolError that names the path the way shown()
     does (never the OSError's own text: it holds the absolute path). A path
@@ -134,12 +153,15 @@ def _os_failure(exc: OSError, path: Path) -> ToolError | InvalidArgument:
         return failure(NOT_FOUND, reason)
     if isinstance(exc, PermissionError):
         return failure(ACCESS_DENIED, reason)
-    if isinstance(exc, IsADirectoryError | NotADirectoryError) or (
-        # EILSEQ: a name the file system can't store, such as an undecodable
-        # byte on macOS (#275).
-        exc.errno in (errno.ENAMETOOLONG, errno.EILSEQ)
-    ):
-        return InvalidArgument(reason)
+    code = exc.errno
+    if isinstance(exc, IsADirectoryError):
+        code = errno.EISDIR
+    elif isinstance(exc, NotADirectoryError):
+        code = errno.ENOTDIR
+    mistake = _PATH_MISTAKES.get(code) if code is not None else None
+    if mistake is not None:
+        # Quoted like the NUL and lone-surrogate messages (_candidate).
+        return InvalidArgument(f"{shown(path)!r}: {mistake}")
     return failure(INTERNAL_ERROR, reason)
 
 

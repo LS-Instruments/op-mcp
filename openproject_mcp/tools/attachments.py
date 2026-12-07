@@ -115,8 +115,9 @@ async def download_attachment(
     max_inline_chars: Annotated[
         int,
         Field(
+            ge=1,
             description="Inline text longer than this many characters is cut, "
-            "and the answer says it was cut. Ignored when save_path is given."
+            "and the answer says it was cut. Ignored when save_path is given.",
         ),
     ] = 50000,
     client: OpenProjectClient = CLIENT,

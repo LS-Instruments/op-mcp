@@ -691,11 +691,19 @@ async def test_update_output_lists_resulting_fields(tool_text):
     )
 
 
+NOTHING_TO_UPDATE = (
+    "Invalid input: Failed to update work package: no field to update: pass at "
+    "least one of subject, description, type_id, status_id, priority_id, "
+    "assignee_id, start_date, due_date, percentage_done, version_id, "
+    "schedule_manually, parent_id, project_id, custom_fields, clear"
+)
+
+
 async def test_update_without_fields_does_not_call_api(tool_text):
     fake = _Client()
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await tool_text("update_work_package", fake, work_package_id=101)
-    assert str(caught.value) == "Invalid input: No fields provided to update"
+    assert str(caught.value) == NOTHING_TO_UPDATE
     assert fake.calls == []
 
 
@@ -884,7 +892,10 @@ async def test_field_both_set_and_cleared_is_invalid_input(name, tool_text):
         await tool_text(
             "update_work_package", fake, work_package_id=101, **SETS[name], clear=[name]
         )
-    assert str(caught.value) == f"Invalid input: '{name}' is both set and in clear"
+    assert str(caught.value) == (
+        f"Invalid input: Failed to update work package: '{name}' is both set and "
+        "in clear: pass a new value or clear it, not both"
+    )
     assert fake.calls == []
 
 
@@ -902,7 +913,7 @@ async def test_empty_or_null_clear_alone_is_no_update(clear, tool_text):
     fake = _Client()
     with pytest.raises(ToolError) as caught:
         await tool_text("update_work_package", fake, work_package_id=101, clear=clear)
-    assert str(caught.value) == "Invalid input: No fields provided to update"
+    assert str(caught.value) == NOTHING_TO_UPDATE
     assert fake.calls == []
 
 
@@ -1261,7 +1272,8 @@ async def test_allowed_values_requires_a_target(tool_text):
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await tool_text("get_work_package_allowed_values", _FormClient({}))
     assert str(caught.value) == (
-        "Invalid input: Provide work_package_id, or project_id for a new work package"
+        "Invalid input: Failed to get allowed values: pass work_package_id, or "
+        "project_id for a new work package"
     )
 
 

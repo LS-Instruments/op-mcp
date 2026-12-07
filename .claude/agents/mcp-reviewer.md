@@ -78,9 +78,12 @@ breaking change). Read the sections that apply to the change.
   that way, as "Failed to <failing>: ..." (`to_tool_error`). The
   `ErrorCategories` middleware reports what fails outside the body, without
   that prefix: arguments the schema rejects as "Invalid input: <parameter>:
-  <why>", anything else with its category (`to_tool_error`). `invalid_input(message)`, `failure(category, message)`,
-  `after_write(exc, done, check)` and `tool_error(exc, message)` build one in
-  a tool; it passes the wrapper unchanged.
+  <why>", anything else with its category (`to_tool_error`).
+  `failure(category, message)`, `after_write(exc, done, check)` and
+  `tool_error(exc, message)` build one in a tool; it passes the wrapper
+  unchanged. An argument error is never built that way: it is an
+  `InvalidArgument` (`openproject_mcp/arguments.py`), which the wrapper
+  words "Invalid input: Failed to <failing>: <why>" (#440).
 - `openproject_mcp/params.py`: shared parameter types (`IdList`, `NameList`)
   and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`.
 - `openproject_mcp/compat.py`: version and endpoint detection for the
@@ -159,22 +162,32 @@ breaking change). Read the sections that apply to the change.
      with their category and "Failed to <failing>: ...". Flag a `try` that
      only re-raises (`except Exception as e: raise tool_error(e, ...)`)
      where `failing=` would say the same. A tool builds the error itself
-     only where no exception says what went wrong: `invalid_input(...)` for
-     a value it checks, `failure(category, ...)` for a failure without an
-     exception (a delete OpenProject didn't confirm), `after_write(...)` when
-     reading the answer fails after OpenProject applied a write (the `try`
-     covers only the mapping, as in `tools/news.py`), `require_created(...)`
-     or `require_updated(...)` on every create's or update's answer (one
-     with no item may still have been applied; #424, #431), `tool_error(exc, ...)`
-     to give a caught error a better explanation (a hint, as in
+     only where no exception says what went wrong, never for an argument
+     error: `failure(category, ...)` for a failure without an exception (a
+     delete OpenProject didn't confirm), `after_write(...)` when reading the
+     answer fails after OpenProject applied a write (the `try` covers only
+     the mapping, as in `tools/news.py`), `require_created(...)` or
+     `require_updated(...)` on every create's or update's answer (one with
+     no item may still have been applied; #424, #431), `tool_error(exc,
+     ...)` to give a caught error a better explanation (a hint, as in
      `tools/relations.py`). Any other catch has a reason: a best-effort
      extra that mustn't fail the call, or a retry.
-   - Only the caller's mistakes are "Invalid input": `invalid_input(...)` in
-     a tool, `InvalidArgument` (`openproject_mcp/arguments.py`) below the
-     tools, or OpenProject's 400/422. Any other exception, a plain
-     `ValueError` or a pydantic error from building a result model included,
-     is "Internal error" (#275). A check of the caller's value that raises a
-     plain `ValueError` blames op-mcp instead.
+   - Only the caller's mistakes are "Invalid input": arguments the input
+     schema rejects ("Invalid input: <parameter>: <why>", before the tool
+     runs), an `InvalidArgument` (`openproject_mcp/arguments.py`) raised by
+     the tool or the code below it, or OpenProject's 400/422. Every
+     argument error a tool raises reads one way, "Invalid input: Failed to
+     <failing>: <why>" (#440). Flag a tool, or a helper it calls, that
+     builds an "Invalid input" error itself (`failure(INVALID_INPUT, ...)`,
+     an `OpError`) instead of raising `InvalidArgument`
+     (`tests/test_argument_errors.py` scans for it); a `tool_error(exc,
+     ...)` whose message drops the "Failed to <failing>:" lead (the scan
+     names the one exception, create_project's parent lookup, #409); and a
+     why that doesn't say what is wrong and how to fix the call. Any other
+     exception, a plain `ValueError` or a pydantic error from building a
+     result model included, is "Internal error"
+     (#275). A check of the caller's value that raises a plain `ValueError`
+     blames op-mcp instead.
    - Code branches on the error class (`NotFound`, `Conflict`, ...) or
      `exc.has(...)`, not on message text.
    - Gateways let the typed errors from `api/errors.py` propagate; they don't

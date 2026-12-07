@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from openproject_mcp import compat
+from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import UNDISCLOSED, ref_of_link
@@ -23,7 +24,6 @@ from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     UNAVAILABLE,
     failure,
-    invalid_input,
     require_created,
     require_updated,
 )
@@ -304,7 +304,7 @@ async def update_time_entry(
         update_data["comment"] = comment
 
     if not update_data:
-        raise invalid_input("No fields provided to update")
+        raise nothing_to_update("hours", "spent_on", "activity_id", "comment")
 
     result = await client.update_time_entry(time_entry_id, update_data)
     # An answer with no time entry: the change may be made all the same
@@ -383,7 +383,11 @@ async def list_time_entry_activities(
     )
 
     if not activities:
-        time_entry_queries.require_activity_context(wp_id, project_id)
+        if not (wp_id or project_id):
+            raise InvalidArgument(
+                "OpenProject lists time entry activities per project. Pass the "
+                "work_package_id (or project_id) the time will be logged on."
+            )
         raise failure(
             UNAVAILABLE,
             "No time entry activities are enabled for this "

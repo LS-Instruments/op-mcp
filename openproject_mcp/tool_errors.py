@@ -9,9 +9,9 @@ agent can tell kinds of failure apart; the rest is a readable explanation:
 
 The categories are part of the interface (see the stability contract, #138);
 the explanation after the colon is not. "Invalid input" means the request
-itself is wrong: arguments the schema rejects, a value a tool or a service
-checked (``invalid_input``, ``InvalidArgument``), or a request OpenProject
-refused as invalid (400/422). A fault of op-mcp, or a response from
+itself is wrong: arguments the schema rejects, a value a tool or the code it
+calls checked (``InvalidArgument``), or a request OpenProject refused as
+invalid (400/422). A fault of op-mcp, or a response from
 OpenProject it can't handle, is "Internal error", whatever exception class it
 is (#275): a stray ``ValueError`` or a result model that can't hold what
 OpenProject sent doesn't blame the caller. When that happens after
@@ -126,11 +126,6 @@ class OpError(ToolError):
 def failure(category: str, message: str) -> OpError:
     """The error for a failure of kind ``category``, explained by ``message``."""
     return OpError(category, message)
-
-
-def invalid_input(message: str) -> OpError:
-    """The request itself is wrong (a bad value, a missing argument)."""
-    return failure(INVALID_INPUT, message)
 
 
 def after_write(exc: BaseException, done: str, check: str) -> OpError:
@@ -313,7 +308,7 @@ class ErrorCategories(Middleware):
             # for them (a body's is a _ToolBodyError, below).
             cause = exc.__cause__
             if isinstance(cause, PydanticValidationError):
-                raise invalid_input(_schema_problems(cause)) from exc
+                raise failure(INVALID_INPUT, _schema_problems(cause)) from exc
             raise to_tool_error(exc) from exc
         except Exception as exc:
             raise to_tool_error(exc) from exc

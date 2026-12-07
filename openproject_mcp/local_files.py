@@ -26,15 +26,14 @@ from pathlib import Path
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_context, get_http_request
 
+from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.settings import files_dir_outside_a_request
 from openproject_mcp.tool_errors import (
     ACCESS_DENIED,
     INTERNAL_ERROR,
-    INVALID_INPUT,
     NOT_FOUND,
     UNAVAILABLE,
     failure,
-    invalid_input,
 )
 
 FILES_DIR_ENV = "OP_MCP_FILES_DIR"
@@ -89,14 +88,18 @@ def _candidate(user_path: str) -> tuple[Path, Path | None, bool]:
     if "\0" in user_path:
         # The OS refuses it with a ValueError, which would read "Internal
         # error" (#275): the path is the caller's.
-        raise invalid_input(f"{user_path!r}: a path can't contain a NUL character")
+        raise InvalidArgument(
+            f"{user_path!r}: a path can't contain a NUL character; pass the path "
+            "without it"
+        )
     try:
         os.fsencode(user_path)
     except UnicodeEncodeError as exc:
         # A lone surrogate: Path.resolve() would raise the same ValueError
         # (#275).
-        raise invalid_input(
-            f"{user_path!r}: the path can't be encoded as a file name ({exc.reason})"
+        raise InvalidArgument(
+            f"{user_path!r}: the path can't be encoded as a file name "
+            f"({exc.reason}); pass the path as valid Unicode"
         ) from None
     network = over_network()
     base = _files_dir()
@@ -121,22 +124,45 @@ def _check_inside(
         raise failure(ACCESS_DENIED, f"{user_path!r} is outside {where}")
 
 
-def _os_failure(exc: OSError, path: Path) -> ToolError:
+# The filesystem errors that mean the caller's path is wrong (#275), each with
+# how to fix the call (#440).
+_PATH_MISTAKES = {
+    errno.EISDIR: "the path is a directory; pass the path of a file",
+    errno.ENOTDIR: (
+        "a part of the path before the file name is a file, not a directory; "
+        "pass a path in an existing directory"
+    ),
+    errno.ENAMETOOLONG: (
+        "the path or a name in it is too long; pass a shorter path or file name"
+    ),
+    # A name the file system can't store, such as an undecodable byte on
+    # macOS.
+    errno.EILSEQ: (
+        "the file system can't store this name; pass the name as valid Unicode"
+    ),
+}
+
+
+def _os_failure(exc: OSError, path: Path) -> ToolError | InvalidArgument:
     """A filesystem error as a ToolError that names the path the way shown()
-    does (never the OSError's own text: it holds the absolute path)."""
+    does (never the OSError's own text: it holds the absolute path). A path
+    the caller got wrong is an ``InvalidArgument``: the tool's registration
+    words it like its other argument errors (#440)."""
+    reason = f"{shown(path)}: {exc.strerror or type(exc).__name__}"
     if isinstance(exc, FileNotFoundError):
-        category = NOT_FOUND
-    elif isinstance(exc, PermissionError):
-        category = ACCESS_DENIED
-    elif isinstance(exc, IsADirectoryError | NotADirectoryError) or (
-        # EILSEQ: a name the file system can't store, such as an undecodable
-        # byte on macOS (#275).
-        exc.errno in (errno.ENAMETOOLONG, errno.EILSEQ)
-    ):
-        category = INVALID_INPUT
-    else:
-        category = INTERNAL_ERROR
-    return failure(category, f"{shown(path)}: {exc.strerror or type(exc).__name__}")
+        return failure(NOT_FOUND, reason)
+    if isinstance(exc, PermissionError):
+        return failure(ACCESS_DENIED, reason)
+    code = exc.errno
+    if isinstance(exc, IsADirectoryError):
+        code = errno.EISDIR
+    elif isinstance(exc, NotADirectoryError):
+        code = errno.ENOTDIR
+    mistake = _PATH_MISTAKES.get(code) if code is not None else None
+    if mistake is not None:
+        # Quoted like the NUL and lone-surrogate messages (_candidate).
+        return InvalidArgument(f"{shown(path)!r}: {mistake}")
+    return failure(INTERNAL_ERROR, reason)
 
 
 def resolve(user_path: str) -> Path:

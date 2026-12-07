@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from openproject_mcp.api.errors import ValidationError
+from openproject_mcp.arguments import nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, WorkPackageRef
@@ -17,7 +18,6 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     failure,
-    invalid_input,
     require_created,
     require_updated,
     tool_error,
@@ -355,7 +355,7 @@ async def update_work_package_relation(
         update_data["description"] = description
 
     if not update_data:
-        raise invalid_input("No fields provided to update")
+        raise nothing_to_update("lag", "description")
 
     knock_on = (
         await rescheduling.watch_existing_relation(client, relation_id)

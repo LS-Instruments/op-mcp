@@ -345,7 +345,10 @@ async def test_update_without_fields_is_rejected_before_calling(use, call):
     fake = use(response={})
     with pytest.raises(ToolError, match=r"^Invalid input: ") as caught:
         await call("update_work_package_relation", relation_id=77)
-    assert "No fields provided" in str(caught.value)
+    assert str(caught.value) == (
+        "Invalid input: Failed to update relation: no field to update: pass at "
+        "least one of lag, description"
+    )
     assert fake.calls == []
 
 

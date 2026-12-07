@@ -11,6 +11,7 @@ from pydantic import Field
 
 from openproject_mcp import compat
 from openproject_mcp.api.types import Collection, WorkPackage
+from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient, ValidationError
 from openproject_mcp.deps import CLIENT
 from openproject_mcp.mapping import id_of_href
@@ -33,7 +34,6 @@ from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
     answer_id,
     failure,
-    invalid_input,
     missing_item,
     require_created,
     require_updated,
@@ -903,7 +903,10 @@ async def update_work_package(
     for name in clear or []:
         key = _CLEARED_KEYS[name]
         if key in data:
-            raise invalid_input(f"'{name}' is both set and in clear")
+            raise InvalidArgument(
+                f"'{name}' is both set and in clear: pass a new value or clear "
+                "it, not both"
+            )
         data[key] = None
 
     # Merge custom fields (customFieldN) into the payload data
@@ -912,7 +915,23 @@ async def update_work_package(
             data[key] = value
 
     if not data:
-        raise invalid_input("No fields provided to update")
+        raise nothing_to_update(
+            "subject",
+            "description",
+            "type_id",
+            "status_id",
+            "priority_id",
+            "assignee_id",
+            "start_date",
+            "due_date",
+            "percentage_done",
+            "version_id",
+            "schedule_manually",
+            "parent_id",
+            "project_id",
+            "custom_fields",
+            "clear",
+        )
 
     # OpenProject doesn't resolve a project-based ID in the parent link.
     if data.get("parent_id") is not None:
@@ -950,6 +969,7 @@ async def update_work_package(
         if not data:
             raise tool_error(
                 exc,
+                "Failed to update work package: "
                 "percentage_done is read-only on this OpenProject instance "
                 "(progress is derived from status), and no other fields were "
                 "provided to update.",
@@ -1536,8 +1556,8 @@ async def get_work_package_allowed_values(
         values as "ID: name"; followed by any validation errors
     """
     if work_package_id is None and project_id is None:
-        raise invalid_input(
-            "Provide work_package_id, or project_id for a new work package"
+        raise InvalidArgument(
+            "pass work_package_id, or project_id for a new work package"
         )
 
     changes: dict[str, Any] = {}

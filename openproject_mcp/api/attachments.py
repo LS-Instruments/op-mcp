@@ -115,7 +115,9 @@ class AttachmentsGateway(Transport):
         for a lookup, name only a scheme and host too, and so does an
         answer aiohttp refuses, OpenProject's first one included, such as a
         redirect whose Location holds a NUL or a bare CR, or one cut off
-        before the end of its headers (#438). The
+        before the end of its headers (#438), or a file aiohttp's
+        pure-Python parser refuses, with a bad chunk-size line or a
+        malformed trailer (#452). The
         request to OpenProject has ATTACHMENT_TIMEOUT, and the redirects after
         it share another, as when aiohttp followed them; a redirect's body is
         never read.
@@ -141,7 +143,8 @@ class AttachmentsGateway(Transport):
             timeout=ATTACHMENT_TIMEOUT,
             # An answer aiohttp refuses, such as a redirect whose Location
             # holds a NUL, or one cut off in its headers, would be quoted
-            # with that Location (#438).
+            # with that Location (#438); a file it refuses, with its bytes
+            # (#452).
             refused_url=_shown_origin(url),
         )
         redirects = 0

@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import urlparse, urlsplit, urlunsplit
 
 import aiohttp
+from aiohttp.http_exceptions import HttpProcessingError
 from multidict import CIMultiDict
 
 from openproject_mcp.api.errors import (
@@ -212,6 +213,12 @@ def _without_query(url: str) -> str:
     return urlunsplit(parts._replace(netloc=netloc, query="", fragment=""))
 
 
+# How aiohttp's ClientPayloadError for a body cut short starts (a content
+# length or a chunked body the connection closed before): its text is
+# aiohttp's own, never the server's bytes (#452).
+_CUT_SHORT = "Response payload is not completed"
+
+
 def _refused(error: BaseException) -> bool:
     """Whether aiohttp's ``error`` quotes an answer's headers: an answer it
     can't parse (``ClientResponseError``), one cut off before the end of
@@ -219,12 +226,26 @@ def _refused(error: BaseException) -> bool:
     ``ServerDisconnectedError`` as its message (#438), or a redirect it
     refuses to follow (``RedirectClientError``: a ``Location`` that isn't
     an HTTP URL, or isn't a valid URL), whose message quotes that
-    ``Location`` whole, query included (#445). A proxy's refusal of the
-    CONNECT (``ClientHttpProxyError``, such as a 407 for wrong proxy
-    credentials) is an answer aiohttp parsed: its message is only the
-    status, the proxy's reason and the proxy's URL, never header bytes, and
-    the error keeps them like other network errors, without the proxy's
-    credentials."""
+    ``Location`` whole, query included (#445). So does a body aiohttp's
+    pure-Python parser refuses (#452): a bad chunk-size line raises its
+    ``HttpProcessingError`` (``TransferEncodingError``), which isn't a
+    ClientError, and a malformed trailer a ``ClientPayloadError`` caused by
+    one; both quote the server's bytes. A ``ClientPayloadError`` for a body
+    cut short (``_CUT_SHORT``, caused by a ``ContentLengthError`` or a
+    ``TransferEncodingError`` of aiohttp's own text), or not caused by an
+    ``HttpProcessingError``, quotes none and isn't refused. A proxy's
+    refusal of the CONNECT (``ClientHttpProxyError``, such as a 407 for
+    wrong proxy credentials) is an answer aiohttp parsed: its message is
+    only the status, the proxy's reason and the proxy's URL, never header
+    bytes, and the error keeps them like other network errors, without the
+    proxy's credentials."""
+    if isinstance(error, HttpProcessingError):
+        return True
+    if isinstance(error, aiohttp.ClientPayloadError):
+        cause = error.__cause__ or error.__context__
+        return isinstance(cause, HttpProcessingError) and not str(error).startswith(
+            _CUT_SHORT
+        )
     if isinstance(error, aiohttp.ClientHttpProxyError):
         return False
     if isinstance(error, aiohttp.ServerDisconnectedError):
@@ -502,6 +523,11 @@ class Transport:
                 (``RedirectClientError``), and its message quotes the
                 headers, which may hold a Set-Cookie or a Location with a
                 presigned signature or a token in its query (#438, #445).
+                So does a body aiohttp's pure-Python parser refuses, whose
+                message quotes the server's bytes: a bad chunk-size line
+                (``HttpProcessingError``, which isn't a ClientError) or a
+                malformed trailer (``ClientPayloadError`` caused by one); a
+                body cut short keeps aiohttp's reason (#452).
                 A redirect aiohttp follows to a host the resolver's IDNA
                 codec refuses (an empty label, or one over 63 characters)
                 fails the same way (``UnicodeEncodeError``, which isn't a
@@ -524,8 +550,9 @@ class Transport:
             TransportError: no response ("Network error accessing <url>: ..."),
                 including timeouts; <url> without its userinfo, or shown_url
                 (for an answer aiohttp refuses or that is cut off in its
-                headers, or a followed redirect to a host the IDNA codec
-                refuses, refused_url or <url> without its userinfo or query)
+                headers or its body, or a followed redirect to a host the
+                IDNA codec refuses, refused_url or <url> without its userinfo
+                or query)
             UnicodeEncodeError: with ``allow_redirects=False``, a host the
                 IDNA codec refuses; the caller names that redirect itself
         """
@@ -565,12 +592,12 @@ class Transport:
             raise TransportError(
                 f"Network error accessing {named}: {type(e).__name__}"
             ) from None
-        except (TimeoutError, aiohttp.ClientError) as e:
+        except (TimeoutError, aiohttp.ClientError, HttpProcessingError) as e:
             shown = shown_url
             if shown is None and _refused(e):
-                # aiohttp's message quotes the answer's headers, on any
-                # request (#445): the error names the URL without its query,
-                # as it names one it must not show whole.
+                # aiohttp's message quotes the answer's headers, or its body's
+                # bytes, on any request (#445, #452): the error names the URL
+                # without its query, as it names one it must not show whole.
                 shown = refused_url or _without_query(url)
             # A timeout has no message; aiohttp's may quote the URL, or the
             # headers of an answer it refuses.

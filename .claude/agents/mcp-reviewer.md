@@ -276,7 +276,9 @@ breaking change). Read the sections that apply to the change.
      mapper raise (kind `raises`, not a kind of fact), with a reason that
      holds; a `GAPS` entry only from an area's
      byte-identical migration, naming what closes it, and gone in the area's
-     parity text pull request, before the next area starts (Q7). Flag a gap
+     parity text pull request, which follows its own migration, and in any
+     case before 2.0.0rc1 (ADR 0006 Q7, as amended by ADR 0008: at most two
+     #277 areas in progress at once, never two work-package areas). Flag a gap
      added by a new tool, and an exemption that hides a fact the text should
      state. The check can't see whether a fact reads right: that is
      review's.

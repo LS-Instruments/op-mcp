@@ -9,13 +9,17 @@ whole and gives an empty page past the end its total, although
 list_versions reads the whole list today and sends no notice. The
 confirmation of create_version names the project as the list does.
 
-A description is printed as OpenProject sent it, also in a list (its line
-breaks there are #423).
+A list prints each name and description on one line, its lines joined with
+single spaces, so a line break in either can't start a line that reads as
+another version (#423: OpenProject 15-18 keep line breaks in both); a
+description of whitespace only gets no line there. create_version's
+confirmation prints them as OpenProject sent them.
 """
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
     notices_block,
+    one_line,
     pagination_footer,
     truncation_warning,
 )
@@ -57,9 +61,9 @@ def _(result: VersionList) -> str:
     )
     text += truncation_warning(result.page, NOUN)
     for version in result.items:
-        text += f"**{version.name}** (ID: {version.id})\n"
-        if version.description:
-            text += f"  Description: {version.description}\n"
+        text += f"**{one_line(version.name)}** (ID: {version.id})\n"
+        if version.description and (description := one_line(version.description)):
+            text += f"  Description: {description}\n"
         if version.start_date:
             text += f"  Start: {version.start_date}\n"
         if version.due_date:

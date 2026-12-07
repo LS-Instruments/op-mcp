@@ -368,7 +368,10 @@ checks it:
   descriptions. In a list, whitespace is layout: a list's text and values
   are compared with their whitespace collapsed, so a list may print a
   value's lines joined with spaces; a detail or a confirmation must print
-  the value exactly (maintainers' decision of 2026-12-06 on #419). It also
+  the value exactly (maintainers' decision of 2026-12-06 on #419). A list
+  joins the lines of every value OpenProject lets hold a line break, such
+  as a name, title, subject, description, comment or change text
+  (`one_line`, #423). It also
   sets each published boolean of the samples to its other values, null
   included where the field may be null: the text must change with it, so
   a fact the tool works out, such as test_connection's `supported`, is

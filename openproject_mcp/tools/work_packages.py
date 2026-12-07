@@ -48,6 +48,7 @@ from openproject_mcp.utils.formatting import (
     format_work_package_list,
     found_work_packages,
     is_milestone,
+    one_line,
     scheduling_mode,
     version_links,
 )
@@ -1004,7 +1005,7 @@ DESCRIPTION_EXCERPT = 200
 
 def _excerpt(text: str, limit: int = DESCRIPTION_EXCERPT) -> str:
     """The text on one line, cut to ``limit`` characters."""
-    flat = " ".join(text.split())
+    flat = one_line(text)
     return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
 
 
@@ -1214,7 +1215,9 @@ def _create_answer(wp: Mapping[str, Any], data: Mapping[str, Any]) -> str:
     defaults = _set_on_create(wp, data)
     if defaults:
         text += "\n⚠️ Set by OpenProject (not requested):\n"
-        text += "".join(f"  - {change}\n" for change in defaults)
+        # One line each: a value can quote a name or a subject that holds a
+        # line break (OpenProject 15-18; #423).
+        text += "".join(f"  - {one_line(change)}\n" for change in defaults)
         if "parent_id" in data and any(
             c.split(":")[0] in ("startDate", "dueDate", "date") for c in defaults
         ):
@@ -1243,7 +1246,8 @@ def _update_answer(
     if side_effects:
         text += "\n⚠️ Also changed by OpenProject (not requested):\n"
         for change in side_effects:
-            text += f"  - {change}\n"
+            # One line each, as in the create answer (#423).
+            text += f"  - {one_line(change)}\n"
         text += (
             "Check these are acceptable; use get_work_package_allowed_values "
             "to see which values are allowed now.\n"
@@ -1604,10 +1608,13 @@ async def get_work_package_allowed_values(
         # The form payload only carries writable fields; a field missing
         # from it is unchanged, not unset.
         in_payload = field in (payload.get("_links") or {}) or field in payload
-        after = _link_value(payload, field) or "none"
+        # Each value, and each allowed value below, on one line: a name or a
+        # subject can hold a line break (OpenProject 15-18), which would
+        # start a line that reads as another field (#423).
+        after = one_line(_link_value(payload, field) or "") or "none"
         line = f"**{label}** (`{field}`)"
         if current is not None:
-            before = _link_value(current, field) or "none"
+            before = one_line(_link_value(current, field) or "") or "none"
             line += f": {before}"
             if in_payload and _differs(current, payload, field):
                 line += f" → **{after}** after the change"
@@ -1634,7 +1641,9 @@ async def get_work_package_allowed_values(
             continue
         shown = values[:ALLOWED_VALUES_LIMIT]
         count = f"{len(shown)} of {total}" if total > len(shown) else str(len(shown))
-        listed = ", ".join(f"{vid}: {name}" if vid else name for vid, name in shown)
+        listed = ", ".join(
+            f"{vid}: {one_line(name)}" if vid else one_line(name) for vid, name in shown
+        )
         text += f"  Allowed ({count}): {listed}\n"
 
     if unknown:
@@ -1741,7 +1750,9 @@ async def list_types(
 
     text = "✅ **Available Work Package Types:**\n\n"
     for type_item in types:
-        text += f"- **{type_item.get('name', 'Unnamed')}** (ID: {type_item.get('id', 'N/A')})\n"
+        # A name on one line: it can hold a line break (#423).
+        name = one_line(str(type_item.get("name", "Unnamed")))
+        text += f"- **{name}** (ID: {type_item.get('id', 'N/A')})\n"
         if type_item.get("isDefault"):
             text += "  ✓ Default type\n"
         if type_item.get("isMilestone"):
@@ -1765,9 +1776,9 @@ async def list_statuses(client: OpenProjectClient = CLIENT) -> str:
 
     text = "✅ **Available Work Package Statuses:**\n\n"
     for status in statuses:
-        text += (
-            f"- **{status.get('name', 'Unnamed')}** (ID: {status.get('id', 'N/A')})\n"
-        )
+        # A name on one line: it can hold a line break (#423).
+        name = one_line(str(status.get("name", "Unnamed")))
+        text += f"- **{name}** (ID: {status.get('id', 'N/A')})\n"
         text += f"  Position: {status.get('position', 'N/A')}\n"
         if status.get("isDefault"):
             text += "  ✓ Default status\n"
@@ -1792,7 +1803,9 @@ async def list_priorities(client: OpenProjectClient = CLIENT) -> str:
 
     text = "✅ **Available Work Package Priorities:**\n\n"
     for priority in priorities:
-        text += f"- **{priority.get('name', 'Unnamed')}** (ID: {priority.get('id', 'N/A')})\n"
+        # A name on one line: it can hold a line break (#423).
+        name = one_line(str(priority.get("name", "Unnamed")))
+        text += f"- **{name}** (ID: {priority.get('id', 'N/A')})\n"
         text += f"  Position: {priority.get('position', 'N/A')}\n"
         if priority.get("isDefault"):
             text += "  ✓ Default priority\n"
@@ -1955,9 +1968,12 @@ async def list_work_package_activities(
         activity_type = activity.get("_type", "Activity")
         created_at = activity.get("createdAt", "Unknown")
 
-        # Get user from _links
+        # Get user from _links. A user's name, a comment and a change's text
+        # (which quotes the values, a subject included) can hold line breaks
+        # (OpenProject 15-18): each is printed on one line, so its next line
+        # can't read as another activity (#423).
         links = activity.get("_links", {})
-        user_name = _user_name(links.get("user") or {}, names)
+        user_name = one_line(_user_name(links.get("user") or {}, names))
 
         text += f"**Activity #{activity_id}** - {activity_type}\n"
         text += f"  By: {user_name}\n"
@@ -1966,9 +1982,9 @@ async def list_work_package_activities(
         # Show comment if available
         comment_data = activity.get("comment", {})
         if comment_data:
-            comment_raw = comment_data.get("raw", "")
+            comment_raw = one_line(comment_data.get("raw") or "")
             if comment_raw:
-                # Truncate long comments
+                # Truncate long comments, once their lines are joined
                 comment_preview = comment_raw[:150]
                 if len(comment_raw) > 150:
                     comment_preview += "..."
@@ -1986,6 +2002,7 @@ async def list_work_package_activities(
             for detail in details[:3]:  # Show max 3 changes
                 if isinstance(detail, dict):
                     detail = detail.get("raw") or ""
+                detail = one_line(str(detail or ""))
                 if detail:
                     text += f"    - {detail}\n"
             if len(details) > 3:

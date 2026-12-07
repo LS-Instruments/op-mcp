@@ -24,6 +24,7 @@ import openproject_mcp.server as server
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import attachments as attachments_mapping
+from openproject_mcp.mapping import memberships as memberships_mapping
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
 from openproject_mcp.mapping import users as users_mapping
@@ -269,6 +270,89 @@ def test_membership_principal_kind(version, fixture, kind):
     """The member's kind from a real membership's principal link (#353)."""
     principal = load(version, fixture)["body"]["_links"]["principal"]
     assert principal_kind_of_href(principal["href"]) == kind
+    assert memberships_mapping.membership(
+        load(version, fixture)["body"]
+    ).member_kind == (kind)
+
+
+MEMBERSHIPS = [
+    "membership",
+    "membership_created",
+    "membership_updated",
+    "membership_group_created",
+    "membership_global_created",
+]
+
+
+@pytest.mark.parametrize("fixture", MEMBERSHIPS)
+def test_real_memberships_map_every_field(version, fixture):
+    """Every recorded membership maps its fields from its links: OpenProject
+    15-18 link the member and the roles (one at least) with their names as
+    titles, the project with a null href for a global membership, and send
+    createdAt and updatedAt (#277, Q5 (a)). A write's answer embeds the same
+    names, which the text printed before (utils.formatting)."""
+    raw = load(version, fixture)["body"]
+    mapped = memberships_mapping.membership(raw)
+    links = raw["_links"]
+    assert mapped.id == raw["id"]
+    assert mapped.member.id == int(links["principal"]["href"].rsplit("/", 1)[-1])
+    assert mapped.member.name == links["principal"]["title"]
+    assert mapped.roles
+    assert [(r.id, r.name) for r in mapped.roles] == [
+        (int(r["href"].rsplit("/", 1)[-1]), r["title"]) for r in links["roles"]
+    ]
+    if fixture == "membership_global_created":
+        assert links["project"] == {"href": None}
+        assert mapped.project is None
+    else:
+        assert mapped.project is not None
+        assert mapped.project.name == links["project"]["title"]
+    assert sent_time(mapped.created_at) == raw["createdAt"]
+    assert sent_time(mapped.updated_at) == raw["updatedAt"]
+    embedded = raw.get("_embedded") or {}
+    if "principal" in embedded:
+        assert embedded["principal"]["name"] == mapped.member.name
+        assert [r["name"] for r in embedded["roles"]] == [r.name for r in mapped.roles]
+    if "project" in embedded:
+        assert mapped.project is not None
+        assert embedded["project"]["name"] == mapped.project.name
+
+
+@pytest.mark.parametrize("fixture", MEMBERSHIPS)
+def test_real_memberships_keep_their_text(version, fixture):
+    """Each recorded membership, alone and as a write's answer, gets the
+    text the tools wrote before they returned result models (#277), a
+    global one included, which no tool creates (create_membership takes a
+    project)."""
+    raw = load(version, fixture)["body"]
+    assert render(memberships_mapping.membership(raw)) == (
+        formatting.format_membership_detail(raw)
+    )
+    assert render(memberships_mapping.created_membership(raw)) == (
+        formatting.format_created_membership(raw, raw["id"])
+    )
+    assert render(memberships_mapping.updated_membership(raw)) == (
+        formatting.format_updated_membership(raw, raw["id"])
+    )
+
+
+@pytest.mark.parametrize(
+    "fixture", ["memberships_collection", "memberships_collection_project"]
+)
+def test_real_membership_lists_map_every_membership(version, fixture):
+    """The recorded lists (a user's, with a global membership, and a
+    project's) map each membership and are whole."""
+    collection = normalize_collection(load(version, fixture)["body"])
+    elements = collection["_embedded"]["elements"]
+    listed = memberships_mapping.membership_list(collection)
+    assert [item.id for item in listed.items] == [e["id"] for e in elements]
+    assert listed.page.total == collection["total"] == len(elements)
+    projects = [item.project for item in listed.items]
+    if fixture == "memberships_collection":
+        assert None in projects
+    else:
+        assert None not in projects
+    assert render(listed) == formatting.format_membership_list(collection)
 
 
 @pytest.mark.parametrize(
@@ -863,6 +947,22 @@ TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
     ),
     "get_role": lambda bodies, arguments: formatting.format_role_detail(
         bodies["get_role"], _every_role_a_project_role(bodies["get_roles"])
+    ),
+    # memberships (#277 area 4)
+    "list_memberships": lambda bodies, arguments: formatting.format_membership_list(
+        normalize_collection(bodies["get_memberships"])
+    ),
+    "get_membership": lambda bodies, arguments: formatting.format_membership_detail(
+        bodies["get_membership"]
+    ),
+    "create_membership": lambda bodies, arguments: formatting.format_created_membership(
+        bodies["create_membership"], bodies["create_membership"]["id"]
+    ),
+    "update_membership": lambda bodies, arguments: formatting.format_updated_membership(
+        bodies["update_membership"], arguments["membership_id"]
+    ),
+    "delete_membership": lambda bodies, arguments: formatting.format_deleted_membership(
+        arguments["membership_id"]
     ),
 }
 

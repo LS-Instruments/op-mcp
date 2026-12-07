@@ -7,6 +7,7 @@ from pydantic import Field
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import memberships as memberships_mapping
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -15,18 +16,19 @@ from openproject_mcp.params import (
     RequiredIdList,
 )
 from openproject_mcp.registry import Area
+from openproject_mcp.results.memberships import (
+    CreatedMembership,
+    DeletedMembership,
+    Membership,
+    MembershipList,
+    UpdatedMembership,
+)
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
+    after_write,
     failure,
     require_created,
     require_updated,
-)
-from openproject_mcp.utils.formatting import (
-    format_created_membership,
-    format_deleted_membership,
-    format_membership_detail,
-    format_membership_list,
-    format_updated_membership,
 )
 
 AREA = Area("memberships", "Memberships")
@@ -52,7 +54,7 @@ async def list_memberships(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> MembershipList:
     """List project members and their roles: who is a member of which project.
 
     Filter by project_id for a project's members, by user_id for the projects
@@ -61,7 +63,7 @@ async def list_memberships(
     delete_membership), the project with its ID, and the roles.
     """
     result = await client.get_memberships(project_id=project_id, user_id=user_id)
-    return format_membership_list(result)
+    return memberships_mapping.membership_list(result)
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -70,11 +72,11 @@ async def get_membership(
         int, Field(gt=0, description="Membership ID (see list_memberships)")
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> Membership:
     """Get a membership: its project, member (user or group), roles, and when
     it was created and last updated."""
     member = await client.get_membership(membership_id)
-    return format_membership_detail(member)
+    return memberships_mapping.membership(member)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -111,7 +113,7 @@ async def create_membership(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> CreatedMembership:
     """Add a user or a group to a project with the given roles.
 
     Example:
@@ -150,7 +152,19 @@ async def create_membership(
         f"Look for it with list_memberships (project_id={project_id})",
     )
 
-    return format_created_membership(result, membership_id)
+    # A failure of the request is the registry's to report; one reading its
+    # answer is not: OpenProject has added the member by then.
+    try:
+        return memberships_mapping.created_membership(result)
+    except Exception as e:
+        # Say that it was added, so that a retry doesn't fail on (or add)
+        # the membership again.
+        raise after_write(
+            e,
+            f"added {principal} to project #{project_id} as membership "
+            f"#{membership_id}",
+            f"Check it with get_membership (membership_id={membership_id})",
+        ) from e
 
 
 @AREA.tool(annotations=None)
@@ -177,7 +191,7 @@ async def update_membership(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> UpdatedMembership:
     """Change a membership's roles (role_ids replaces them all)."""
     update_data: dict[str, Any] = {}
 
@@ -199,7 +213,14 @@ async def update_membership(
         f"Check it with get_membership (membership_id={membership_id})",
     )
 
-    return format_updated_membership(result, membership_id)
+    try:
+        return memberships_mapping.updated_membership(result)
+    except Exception as e:
+        raise after_write(
+            e,
+            f"updated membership #{membership_id}",
+            f"Check it with get_membership (membership_id={membership_id})",
+        ) from e
 
 
 @AREA.tool(annotations=DESTRUCTIVE)
@@ -211,12 +232,12 @@ async def delete_membership(
         ),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> DeletedMembership:
     """Remove a user or group from a project by deleting its membership."""
     success = await client.delete_membership(membership_id)
 
     if success:
-        return format_deleted_membership(membership_id)
+        return memberships_mapping.deleted_membership(membership_id)
     else:
         raise failure(
             OPENPROJECT_ERROR, f"Failed to delete membership #{membership_id}"

@@ -689,6 +689,24 @@ Add a user or a group to a project with the given roles.
 | `group_id` | integer | no | `None` | > 0 | ID of the group to add. Give exactly one of user_id and group_id. |
 | `notification_message` | string | no | `None` |  | Custom text for the notification OpenProject sends to the new member, in place of the standard one. Omit for the standard notification. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Membership ID: what get_membership, update_membership and delete_membership take. |
+| `member` | object | The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id. |
+| `member.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `member.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `member_kind` | string | What the member is: user, group or placeholder_user. New kinds may be added. |
+| `project` | object or null | The project; null for a global membership (global roles, given outside any project), which only admins see. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `roles` | array of object | The roles the member has through this membership (see list_roles). |
+| `roles[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `roles[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) | When the membership was created. |
+| `updated_at` | string (date-time) | When the membership last changed: its roles, for example. |
+
 ### `delete_membership`
 
 Remove a user or group from a project by deleting its membership.
@@ -696,6 +714,12 @@ Remove a user or group from a project by deleting its membership.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `membership_id` | integer | yes |  | > 0 | ID of the membership to delete (see list_memberships) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | The deleted membership's ID. |
 
 ### `get_membership`
 
@@ -705,6 +729,24 @@ it was created and last updated.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `membership_id` | integer | yes |  | > 0 | Membership ID (see list_memberships) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Membership ID: what get_membership, update_membership and delete_membership take. |
+| `member` | object | The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id. |
+| `member.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `member.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `member_kind` | string | What the member is: user, group or placeholder_user. New kinds may be added. |
+| `project` | object or null | The project; null for a global membership (global roles, given outside any project), which only admins see. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `roles` | array of object | The roles the member has through this membership (see list_roles). |
+| `roles[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `roles[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) | When the membership was created. |
+| `updated_at` | string (date-time) | When the membership last changed: its roles, for example. |
 
 ### `list_memberships`
 
@@ -720,6 +762,34 @@ delete_membership), the project with its ID, and the roles.
 | `project_id` | integer | no | `None` | > 0 | Only this project's members (project ID). Omit for all projects. |
 | `user_id` | integer | no | `None` | > 0 | Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group ID works too. Omit for all members. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The memberships. |
+| `items[].id` | integer | Membership ID: what get_membership, update_membership and delete_membership take. |
+| `items[].member` | object | The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id. |
+| `items[].member.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].member.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].member_kind` | string | What the member is: user, group or placeholder_user. New kinds may be added. |
+| `items[].project` | object or null | The project; null for a global membership (global roles, given outside any project), which only admins see. |
+| `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].roles` | array of object | The roles the member has through this membership (see list_roles). |
+| `items[].roles[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].roles[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `page` | object | Where these memberships sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `update_membership`
 
 Change a membership's roles (role_ids replaces them all).
@@ -729,6 +799,24 @@ Change a membership's roles (role_ids replaces them all).
 | `membership_id` | integer | yes |  | > 0 | ID of the membership to update (see list_memberships) |
 | `role_ids` | array of integer | no | `None` | at least 1 item(s), each > 0 | The new role IDs (see list_roles); they replace the current roles. Omit to keep them. |
 | `notification_message` | string | no | `None` |  | Custom text for the notification OpenProject sends about the role change, in place of the standard one; only with role_ids. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Membership ID: what get_membership, update_membership and delete_membership take. |
+| `member` | object | The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id. |
+| `member.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `member.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `member_kind` | string | What the member is: user, group or placeholder_user. New kinds may be added. |
+| `project` | object or null | The project; null for a global membership (global roles, given outside any project), which only admins see. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `roles` | array of object | The roles the member has through this membership (see list_roles). |
+| `roles[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `roles[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) | When the membership was created. |
+| `updated_at` | string (date-time) | When the membership last changed: its roles, for example. |
 
 ## Versions
 

@@ -160,6 +160,118 @@ GAPS: dict[Key, Gap] = {
         )
         for tool, noun in (("list_users", "user"), ("list_roles", "role"))
     },
+    #
+    # memberships (#277 area 4: migrated byte-identical, ADR 0006 Q7 as
+    # amended by ADR 0008). The text names the member, the project and the
+    # roles; only the list gives the member's and the project's IDs, and no
+    # answer gives the roles' IDs. A confirmation's "where" carries its
+    # case's label ("user: member.id"); the samples' findings carry none.
+    **{
+        (tool, where, NOT_IN_TEXT): Gap(USERS_TEXT, reason)
+        for tool, paths, reason in (
+            (
+                "list_memberships",
+                (
+                    "items[].roles[].id",
+                    "by user: items[].roles[].id",
+                    "by project: items[].roles[].id",
+                ),
+                "the list names each role without its ID",
+            ),
+            (
+                "list_memberships",
+                ("items[].member_kind",),
+                "the list labels the member's ID with its kind in words "
+                "('Group ID: 9', 'Placeholder user ID: 12'), not with the "
+                "published value group or placeholder_user",
+            ),
+            (
+                "get_membership",
+                ("member.id", "project.id", "roles[].id"),
+                "the detail names the member, the project and the roles "
+                "without their IDs",
+            ),
+            (
+                "get_membership",
+                ("member_kind",),
+                "the detail labels the member 'User/Group' whatever its kind",
+            ),
+            (
+                "create_membership",
+                (
+                    f"{label}{path}"
+                    for label in ("", "user: ", "group: ")
+                    for path in ("member.id", "project.id", "roles[].id")
+                ),
+                "the confirmation names the member, the project and the roles "
+                "without their IDs",
+            ),
+            (
+                "create_membership",
+                ("member_kind",),
+                "the confirmation labels the member 'User/Group' whatever its kind",
+            ),
+            (
+                "create_membership",
+                (
+                    f"{label}{path}{precision}"
+                    for label in ("", "user: ", "group: ")
+                    for path in ("created_at", "updated_at")
+                    for precision in ("", " @precision")
+                    if label or not precision
+                ),
+                "the confirmation doesn't say when the membership was created "
+                "and last changed",
+            ),
+            (
+                "update_membership",
+                (
+                    "member.id",
+                    "member.name",
+                    "member_kind",
+                    "project.id",
+                    "project.name",
+                    "roles[].id",
+                ),
+                "the confirmation gives only the membership's ID and its "
+                "roles' names: not the member, the project, or the roles' IDs",
+            ),
+            (
+                "update_membership",
+                (
+                    f"{path}{precision}"
+                    for path in ("created_at", "updated_at")
+                    for precision in ("", " @precision")
+                ),
+                "the confirmation doesn't say when the membership was created "
+                "and last changed",
+            ),
+        )
+        for where in paths
+    },
+    ("list_memberships", "notices[].message", NOT_IN_TEXT): Gap(
+        USERS_TEXT,
+        "the list renderer doesn't print notices_block; list_memberships "
+        "sends no notice today, so no answer is wrong",
+    ),
+    ("list_memberships", "page.next_offset", NOT_IN_TEXT): Gap(
+        USERS_TEXT,
+        "the list renderer doesn't print pagination_footer; list_memberships "
+        "takes no offset and reads the list whole (page_of_fetch_all), so its "
+        "page never has a next one and no answer is wrong today",
+    ),
+    ("list_memberships", "past the end", NOT_IN_TEXT): Gap(
+        USERS_TEXT,
+        "the same: without the footer an empty page past the end wouldn't "
+        "give the total; list_memberships takes no offset, so it never reads "
+        "one",
+    ),
+    ("list_memberships", "complete list", NOT_IN_TEXT): Gap(
+        "#368",
+        "the list doesn't say that it holds every membership; the area's text "
+        "pull request turns it on with say_complete=True, as the maintainers "
+        "decided on 2026-12-06 (#368)",
+    ),
 }
 
 

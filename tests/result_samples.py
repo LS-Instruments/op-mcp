@@ -27,6 +27,14 @@ from openproject_mcp.results.attachments import (
     UploadedAttachment,
 )
 from openproject_mcp.results.connection import Connection, CurrentUser
+from openproject_mcp.results.memberships import (
+    CreatedMembership,
+    DeletedMembership,
+    Membership,
+    MembershipItem,
+    MembershipList,
+    UpdatedMembership,
+)
 from openproject_mcp.results.news import (
     CreatedNews,
     DeletedNews,
@@ -273,6 +281,39 @@ OTHER_ROLES = [
     Role(id=7813, name="Non member", kind="builtin"),
     Role(id=7814, name="Work package editor", kind="other"),
 ]
+
+# memberships: a user's in a project with two roles, a group's, a placeholder
+# user's, and a global one (no project; admins only)
+MEMBERSHIP = Membership(
+    id=7901,
+    member=Ref(id=7902, name="Ada Lovelace"),
+    member_kind="user",
+    project=Ref(id=7903, name="Platform"),
+    roles=[Ref(id=7904, name="Developer"), Ref(id=7905, name="Reviewer")],
+    created_at=datetime(2026, 9, 14, 6, 40, 2, 718000, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 3, 15, 21, 49, 64000, tzinfo=UTC),
+)
+GLOBAL_MEMBERSHIP = Membership(
+    id=7906,
+    member=Ref(id=7907, name="Optics team"),
+    member_kind="group",
+    project=None,
+    roles=[Ref(id=7908, name="Staff manager")],
+    created_at=datetime(2026, 8, 1, 12, 0, 30, 5000, tzinfo=UTC),
+    updated_at=datetime(2026, 8, 2, 13, 1, 31, 6000, tzinfo=UTC),
+)
+PLACEHOLDER_MEMBERSHIP = MembershipItem(
+    id=7909,
+    member=Ref(id=7910, name="Designer to be hired"),
+    member_kind="placeholder_user",
+    project=Ref(id=7903, name="Platform"),
+    roles=[Ref(id=7911, name="Planner")],
+)
+
+
+def _membership_item(membership: Membership) -> MembershipItem:
+    return MembershipItem(**membership.model_dump(exclude={"created_at", "updated_at"}))
+
 
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
@@ -597,6 +638,55 @@ SAMPLES: list[ResultModel] = [
         ),
         notices=[],
     ),
+    # memberships
+    MEMBERSHIP,
+    GLOBAL_MEMBERSHIP,
+    PLACEHOLDER_MEMBERSHIP,
+    MembershipList(
+        items=[
+            _membership_item(MEMBERSHIP),
+            _membership_item(GLOBAL_MEMBERSHIP),
+            PLACEHOLDER_MEMBERSHIP,
+        ],
+        page=Page(
+            offset=0,
+            count=3,
+            total=3,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    # A list cut at the safety limit.
+    MembershipList(
+        items=[PLACEHOLDER_MEMBERSHIP],
+        page=Page(
+            offset=0,
+            count=1,
+            total=7912,
+            total_exact=True,
+            next_offset=None,
+            truncated=True,
+        ),
+        notices=[],
+    ),
+    MembershipList(
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    CreatedMembership(**MEMBERSHIP.model_dump()),
+    CreatedMembership(**GLOBAL_MEMBERSHIP.model_dump()),
+    UpdatedMembership(**MEMBERSHIP.model_dump()),
+    DeletedMembership(id=7913),
 ]
 
 

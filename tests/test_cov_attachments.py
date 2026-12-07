@@ -1,7 +1,10 @@
 """Attachment tools: listing, metadata, delete and failure paths. Network-free.
 
 Complements tests/test_attachment_tools.py (input model, text detection,
-download/upload happy paths).
+download/upload happy paths). The fakes answer as OpenProject 15-18 do: every
+attachment has a file name, size, content type, description (plain text, ""
+for none), author link and createdAt in UTC with milliseconds
+(attachment_representer.rb; tests/contract/fixtures).
 """
 
 import pytest
@@ -15,16 +18,18 @@ PDF = {
     "fileSize": 2048,
     "contentType": "application/pdf",
     "description": {"format": "plain", "raw": "Monthly report"},
-    "createdAt": "2026-11-30T08:00:00Z",
+    "createdAt": "2026-11-30T08:00:00.000Z",
     "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
 }
+
+NO_DESCRIPTION = {"format": "plain", "raw": "", "html": ""}
 
 PDF_TEXT = (
     "- **report.pdf** (ID: 11)\n"
     "  Size: 2048 bytes | Type: application/pdf\n"
     "  Description: Monthly report\n"
     "  Author: Ada Lovelace\n"
-    "  Created: 2026-11-30T08:00:00Z\n\n"
+    "  Created: 2026-11-30T08:00:00.000Z\n\n"
 )
 
 
@@ -79,6 +84,9 @@ async def test_list_attachments(tool_text):
         "fileName": "notes.txt",
         "fileSize": 5,
         "contentType": "text/plain",
+        "description": NO_DESCRIPTION,
+        "createdAt": "2026-12-01T09:15:42.517Z",
+        "_links": {"author": {"href": "/api/v3/users/4", "title": "Alan Turing"}},
     }
     fake = _Client(elements=[PDF, other])
     result = await tool_text("list_attachments", fake, work_package_id=101)
@@ -86,7 +94,8 @@ async def test_list_attachments(tool_text):
     assert result == (
         "✅ **Attachments for Work Package #101 (2):**\n\n"
         + PDF_TEXT
-        + "- **notes.txt** (ID: 12)\n  Size: 5 bytes | Type: text/plain\n\n"
+        + "- **notes.txt** (ID: 12)\n  Size: 5 bytes | Type: text/plain\n"
+        + "  Author: Alan Turing\n  Created: 2026-12-01T09:15:42.517Z\n\n"
     )
 
 
@@ -144,14 +153,7 @@ async def test_download_to_explicit_file_path(tool_text, tmp_path):
 async def test_upload_reports_content_type(tool_text, tmp_path):
     local = tmp_path / "report.pdf"
     local.write_bytes(b"%PDF")
-    fake = _Client(
-        upload_result={
-            "id": 11,
-            "fileName": "report.pdf",
-            "fileSize": 4,
-            "contentType": "application/pdf",
-        }
-    )
+    fake = _Client(upload_result={**PDF, "fileSize": 4, "description": NO_DESCRIPTION})
     result = await tool_text(
         "upload_attachment", fake, work_package_id=7, file_path=str(local)
     )

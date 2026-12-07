@@ -26,10 +26,19 @@ class _Client:
 
     async def upload_attachment(self, **kwargs):
         self.uploads.append(kwargs)
+        # The attachment as OpenProject answers an upload.
         return {
             "id": 11,
             "fileName": kwargs["file_name"],
             "fileSize": len(kwargs["file_content"]),
+            "contentType": kwargs["content_type"] or "application/octet-stream",
+            "description": {
+                "format": "plain",
+                "raw": kwargs["description"] or "",
+                "html": "",
+            },
+            "createdAt": "2026-12-02T10:20:30.456Z",
+            "_links": {"author": {"href": "/api/v3/users/3", "title": "Ada Lovelace"}},
         }
 
 

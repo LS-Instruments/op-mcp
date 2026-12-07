@@ -4097,7 +4097,7 @@
         "items": {
           "description": "The attachments.",
           "items": {
-            "description": "A file attached to a work package: its metadata, not its content (see\ndownload_attachment).",
+            "description": "An attachment: its metadata, not its content (see download_attachment).\nWhat it is attached to (a work package, a wiki page, a meeting...) isn't\nincluded.",
             "properties": {
               "author": {
                 "description": "Who uploaded it.",
@@ -4310,7 +4310,7 @@
     },
     "name": "get_attachment",
     "outputSchema": {
-      "description": "A file attached to a work package: its metadata, not its content (see\ndownload_attachment).",
+      "description": "An attachment: its metadata, not its content (see download_attachment).\nWhat it is attached to (a work package, a wiki page, a meeting...) isn't\nincluded.",
       "properties": {
         "author": {
           "description": "Who uploaded it.",
@@ -4436,7 +4436,7 @@
       "description": "What download_attachment did: the file it saved, or its text.",
       "properties": {
         "content_type": {
-          "description": "The file's media type, as OpenProject serves it.",
+          "description": "The file's media type, as OpenProject detected it (the content_type get_attachment gives), not the Content-Type header it serves the file with.",
           "type": "string"
         },
         "file_name": {

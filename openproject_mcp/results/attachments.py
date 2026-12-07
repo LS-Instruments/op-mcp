@@ -13,9 +13,11 @@ from pydantic import Field
 from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
 
 
+# What an attachment is attached to isn't published (#277, Q15).
 class Attachment(ResultModel):
-    """A file attached to a work package: its metadata, not its content (see
-    download_attachment)."""
+    """An attachment: its metadata, not its content (see download_attachment).
+    What it is attached to (a work package, a wiki page, a meeting...) isn't
+    included."""
 
     id: int = Field(
         description="Attachment ID: what get_attachment, download_attachment and "
@@ -55,7 +57,9 @@ class DownloadedAttachment(ResultModel):
     id: int = Field(description="The attachment's ID.")
     file_name: str = Field(description="The attachment's file name.")
     content_type: str = Field(
-        description="The file's media type, as OpenProject serves it."
+        description="The file's media type, as OpenProject detected it (the "
+        "content_type get_attachment gives), not the Content-Type header it "
+        "serves the file with."
     )
     size_bytes: int = Field(description="The size of the file downloaded, in bytes.")
     saved_to: str | None = Field(

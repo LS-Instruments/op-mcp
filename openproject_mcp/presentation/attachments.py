@@ -1,9 +1,9 @@
 """The Markdown of the attachments results (tools/attachments.py).
 
 The text is the one the tools wrote before they returned result models,
-byte for byte (ADR 0002, part 6): ``tests/test_cov_attachments.py``,
-``tests/test_attachment_tools.py`` and ``tests/contract/test_contract.py``
-compare it with ``utils.formatting``'s attachment formatters. What it
+byte for byte (ADR 0002, part 6): ``tests/test_cov_attachments.py`` and
+``tests/contract/test_contract.py`` compare it with ``utils.formatting``'s
+attachment formatters. What it
 doesn't say yet that the structured content carries, the parity check lists
 in ``tests/parity_lists.py`` (GAPS), for the area's parity text pull
 request (ADR 0006, Q7 (b1)).

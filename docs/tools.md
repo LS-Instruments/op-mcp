@@ -916,7 +916,7 @@ inline; binary content fails with a hint to re-run with save_path.
 |---|---|---|
 | `id` | integer | The attachment's ID. |
 | `file_name` | string | The attachment's file name. |
-| `content_type` | string | The file's media type, as OpenProject serves it. |
+| `content_type` | string | The file's media type, as OpenProject detected it (the content_type get_attachment gives), not the Content-Type header it serves the file with. |
 | `size_bytes` | integer | The size of the file downloaded, in bytes. |
 | `saved_to` | string or null | Where the file was saved, on the machine the server runs on (relative to the server's files directory when it is reached over HTTP); null when its text is returned instead. |
 | `text` | string or null | The file's content, as text (UTF-8), cut to max_inline_chars characters when truncated is true; null when the file was saved instead. |

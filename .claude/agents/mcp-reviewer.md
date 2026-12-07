@@ -181,10 +181,11 @@ breaking change). Read the sections that apply to the change.
      builds an "Invalid input" error itself (`failure(INVALID_INPUT, ...)`,
      an `OpError`) instead of raising `InvalidArgument`
      (`tests/test_argument_errors.py` scans for it); a `tool_error(exc,
-     ...)` on OpenProject's 400/422 whose message drops the "Failed to
-     <failing>:" lead; and a why that doesn't say what is wrong and how to
-     fix the call. Any other exception, a plain `ValueError` or a pydantic
-     error from building a result model included, is "Internal error"
+     ...)` whose message drops the "Failed to <failing>:" lead (the scan
+     names the one exception, create_project's parent lookup, #409); and a
+     why that doesn't say what is wrong and how to fix the call. Any other
+     exception, a plain `ValueError` or a pydantic error from building a
+     result model included, is "Internal error"
      (#275). A check of the caller's value that raises a plain `ValueError`
      blames op-mcp instead.
    - Code branches on the error class (`NotFound`, `Conflict`, ...) or

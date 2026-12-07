@@ -299,7 +299,10 @@ the answer fails after OpenProject applied a write (`tools/news.py`),
 `require_created(...)` and `require_updated(...)` when a create's or an
 update's success answer holds no item (#424, #431), `tool_error(exc, ...)`
 to give a caught error a better explanation, keeping the "Failed to ...:"
-lead (`tools/relations.py`). A tool catches an
+lead (`tools/relations.py`; `tests/test_argument_errors.py` checks it). The
+one exception is create_project's parent lookup, which wraps only Not found
+and Access denied and names the parent instead: "Parent project #N not
+found or inaccessible: ..." (#409). A tool catches an
 exception otherwise only to carry on without what failed: a best-effort extra
 (`tools/connection.py`), or a retry (`tools/work_packages.py`).
 

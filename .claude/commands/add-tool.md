@@ -244,7 +244,10 @@ per pull request.
        may have been applied (#424, #431; `tools/news.py`);
      - `tool_error(e, "...")` to keep a caught error's category with a better
        explanation, such as a hint added to a 422 (`tools/relations.py`);
-       the message keeps the "Failed to <what the tool does>:" lead.
+       the message keeps the "Failed to <what the tool does>:" lead
+       (`tests/test_argument_errors.py` checks it). The one exception is
+       create_project's parent lookup, which wraps only Not found and Access
+       denied: "Parent project #N not found or inaccessible: ..." (#409).
 
      Catch an exception only for one of these, or to carry on without what
      failed: a best-effort extra that mustn't fail the call

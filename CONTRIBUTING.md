@@ -260,8 +260,8 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 | `openproject_mcp/api/` | The HTTP client: `transport.py` and one gateway per area. Typed errors in `errors.py`, typed responses in `types.py`. |
 | `openproject_mcp/client_factory.py` | Where the tools' clients come from: `Credentials` (the OpenProject URL, key and proxy; the key and the URLs' userinfo are never shown or logged) and `ClientFactory`, one client per credentials, each with its own HTTP session and compat cache. The server's lifespan yields the factory; `deps.request_credentials` decides whose credentials a call uses (today always the server's own). |
 | `openproject_mcp/registry.py` | `Area.tool`, the one way to register a tool (below). |
-| `openproject_mcp/tool_errors.py` | How tools fail: the categories and the `ToolError` whose first line starts with one. The registration helper reports what a tool raises with it; a tool builds one itself only where no exception says what went wrong (`invalid_input(...)`, `failure(...)`, `after_write(...)`, `tool_error(...)`; see "Registering a tool"). Only the caller's mistakes are "Invalid input"; any other exception, a plain `ValueError` included, is "Internal error". |
-| `openproject_mcp/arguments.py` | `InvalidArgument`, raised by code below the tools (services, paging) for a value the caller got wrong: the tool reports it as "Invalid input". |
+| `openproject_mcp/tool_errors.py` | How tools fail: the categories and the `ToolError` whose first line starts with one. The registration helper reports what a tool raises with it; a tool builds one itself only where no exception says what went wrong (`failure(...)`, `after_write(...)`, `tool_error(...)`; see "Registering a tool"). Only the caller's mistakes are "Invalid input"; any other exception, a plain `ValueError` included, is "Internal error". |
+| `openproject_mcp/arguments.py` | `InvalidArgument`, raised for a value the caller got wrong by whatever checks it, the tool itself or the code below it (services, paging, local files): the tool reports it as "Invalid input", after what it was doing. |
 | `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
 | `openproject_mcp/utils/` | Durations, the generators of the two references below, and the text builders of the tools that still return `str` (`formatting.py`, the text parts of `paging.py`), which move to `presentation/` and go with #277. |
@@ -283,15 +283,23 @@ both). It returns a wrapper that turns whatever the body raises, rendering
 included, into a categorised error, "Failed to <tool name in words>: ..."
 (`failing=` names it otherwise, e.g.
 `failing="get work package #{work_package_id}"`), so a tool doesn't wrap its
-body in `try` to re-raise. An error a tool builds with `tool_errors` passes
-unchanged; it builds one only where no exception says what went wrong:
-`invalid_input(...)` for a value it checks, `failure(category, ...)` for a
-failure without an exception (a delete OpenProject didn't confirm),
-`after_write(exc, done, check)` when reading the answer fails after
-OpenProject applied a write (`tools/news.py`), `require_created(...)` and
-`require_updated(...)` when a create's or an update's success answer holds
-no item (#424, #431), `tool_error(exc, ...)` to give
-a caught error a better explanation (`tools/relations.py`). A tool catches an
+body in `try` to re-raise. Every argument error a tool raises reads one way
+(#440): a value the tool checks itself raises `InvalidArgument`
+(`openproject_mcp/arguments.py`; `nothing_to_update(...)` for an update
+without a field to change), as the code below it does (services, paging,
+`check_paging`), and the wrapper words it "Invalid input: Failed to <what
+the tool does>: <why>". The why says what is wrong and how to fix the call.
+Only the arguments the input schema rejects read otherwise, before the tool
+runs: "Invalid input: <parameter>: <why>". An error a tool builds with
+`tool_errors` passes unchanged, without that lead; it builds one only where
+no exception says what went wrong, never for an argument error:
+`failure(category, ...)` for a failure without an exception (a delete
+OpenProject didn't confirm), `after_write(exc, done, check)` when reading
+the answer fails after OpenProject applied a write (`tools/news.py`),
+`require_created(...)` and `require_updated(...)` when a create's or an
+update's success answer holds no item (#424, #431), `tool_error(exc, ...)`
+to give a caught error a better explanation, keeping the "Failed to ...:"
+lead (`tools/relations.py`). A tool catches an
 exception otherwise only to carry on without what failed: a best-effort extra
 (`tools/connection.py`), or a retry (`tools/work_packages.py`).
 

@@ -223,11 +223,16 @@ per pull request.
      tool's name in words). An error built with `tool_errors` passes it
      unchanged, without that prefix. Build one only where no exception says
      what went wrong:
-     - `invalid_input("...")` for a value the tool checks itself; code below
-       the tools (services, paging) raises `InvalidArgument`
-       (`openproject_mcp/arguments.py`) instead. An exception with no
-       category of its own (`category_of`), a plain `ValueError` included,
-       reads "Internal error" (#275);
+     - never for an argument error: a value the tool checks itself raises
+       `InvalidArgument` (`openproject_mcp/arguments.py`;
+       `nothing_to_update(...)` for an update without a field to change), as
+       the code below it does (services, paging), so that every argument
+       error the tool raises reads "Invalid input: Failed to <what the tool
+       does>: <why>" (#440). The why says what is wrong and how to fix the
+       call. Only the arguments the input schema rejects read "Invalid
+       input: <parameter>: <why>", before the tool runs. An exception with
+       no category of its own (`category_of`), a plain `ValueError`
+       included, reads "Internal error" (#275);
      - `failure(<category>, "...")` for a failure without an exception, such
        as a delete OpenProject didn't confirm (`OPENPROJECT_ERROR`);
      - `after_write(e, done, check)` when reading OpenProject's answer fails
@@ -238,7 +243,8 @@ per pull request.
        with no item (no body, no ID) is an Internal error saying the write
        may have been applied (#424, #431; `tools/news.py`);
      - `tool_error(e, "...")` to keep a caught error's category with a better
-       explanation, such as a hint added to a 422 (`tools/relations.py`).
+       explanation, such as a hint added to a 422 (`tools/relations.py`);
+       the message keeps the "Failed to <what the tool does>:" lead.
 
      Catch an exception only for one of these, or to carry on without what
      failed: a best-effort extra that mustn't fail the call
@@ -252,9 +258,8 @@ per pull request.
      0-based item index; `fetch_window` turns it into the API's 1-based page
      number. A tool that checks its paging arguments before its first
      request (a maximum page size) calls `check_paging` from the same
-     module, not `invalid_input`: it raises `InvalidArgument`, so the paging
-     errors read like the tool's other argument errors, "Invalid input:
-     Failed to list ...: <why>" (#429).
+     module, which raises `InvalidArgument` like every argument check
+     (#429, #440).
    - A feature newer than the oldest supported major: add it to
      `compat.FEATURES` and name it in the decorator, as `tools/sprints.py`
      does: `@AREA.tool(annotations=READ_ONLY, requires="<feature>")`, on a
@@ -274,7 +279,9 @@ per pull request.
      any. Errors: the fake raises `OpenProjectAPIError(422, "...")` (from
      `openproject_mcp.api.errors`; the status picks the subclass), and the
      test expects `with pytest.raises(ToolError, match=r"^Invalid input: ")`,
-     with `from fastmcp.exceptions import ToolError`. For a tool returning a
+     with `from fastmcp.exceptions import ToolError`. An argument the tool
+     checks itself: assert the whole text, "Invalid input: Failed to <what
+     the tool does>: <why>". For a tool returning a
      result model, check `result.structured_content` of
      `result = await call_tool("<tool>", {...}, fake)` too.
    - Mapper: map the recorded responses in `tests/contract/fixtures/<major>/`

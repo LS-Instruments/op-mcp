@@ -11,7 +11,6 @@ import json
 import re
 from collections.abc import Callable
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,7 +21,7 @@ from multidict import CIMultiDict
 from result_cases import FIXTURES, RESULT_CASES, VERSIONS, tools_by_name
 
 import openproject_mcp.server as server
-from openproject_mcp import compat, local_files
+from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.mapping import news as news_mapping
@@ -34,13 +33,7 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils.formatting import (
-    format_attachment_detail,
-    format_attachment_list,
-    format_deleted_attachment,
-    format_inline_download,
     format_project_list,
-    format_saved_download,
-    format_uploaded_attachment,
     format_work_package_detail,
     format_work_package_list,
 )
@@ -753,58 +746,12 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
     Draft202012Validator(schema).validate(payload)
 
 
-def _download_text_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What download_attachment wrote for the recorded file
-    (result_cases.DOWNLOAD), saved or returned as text."""
-    download = result_cases.DOWNLOAD
-    content = download["content"]
-    if arguments.get("save_path"):
-        path = local_files.target(arguments["save_path"], download["file_name"])
-        return format_saved_download(
-            download["file_name"], len(content), local_files.shown(path)
-        )
-    return format_inline_download(
-        download["file_name"],
-        download["content_type"],
-        len(content),
-        content.decode(),
-        arguments.get("max_inline_chars", 50000),
-    )
-
-
-def _upload_text_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What upload_attachment wrote for the recorded answer, with the local
-    file's name and size for what the answer lacks."""
-    local = Path(arguments["file_path"])
-    answer = bodies["upload_attachment"]
-    return format_uploaded_attachment(
-        answer,
-        answer["id"],
-        arguments.get("file_name") or local.name,
-        len(local.read_bytes()),
-    )
-
-
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
-# table (ADR 0006, Q8). News and versions and connection have moved off it.
-TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
-    "list_attachments": lambda bodies, arguments: format_attachment_list(
-        normalize_collection(bodies["list_work_package_attachments"])["_embedded"][
-            "elements"
-        ],
-        arguments["work_package_id"],
-    ),
-    "get_attachment": lambda bodies, arguments: format_attachment_detail(
-        bodies["get_attachment"], arguments["attachment_id"]
-    ),
-    "upload_attachment": _upload_text_before,
-    "download_attachment": _download_text_before,
-    "delete_attachment": lambda bodies, arguments: format_deleted_attachment(
-        arguments["attachment_id"]
-    ),
-}
+# table (ADR 0006, Q8). Empty between areas: news, versions and connection,
+# and attachments have moved off it.
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {}
 
 
 @pytest.mark.parametrize(
@@ -859,6 +806,39 @@ def test_real_attachments_map_every_field(version):
     listed = attachments_mapping.attachment_list(collection, 7)
     assert [item.id for item in listed.items] == [e["id"] for e in elements]
     assert listed.page.total == collection["total"] == 2
+
+
+def test_the_attachments_text_of_real_responses_states_every_fact(version):
+    """The text of a recorded list, detail and upload gives what the JSON
+    gives (ADR 0006, #277 area 2): each attachment's author by name and ID,
+    an upload's description, author and time, and that the list is whole."""
+    collection = normalize_collection(load(version, "attachments_collection")["body"])
+    listed = attachments_mapping.attachment_list(collection, 7)
+    text = render(listed)
+    for item in listed.items:
+        assert f"- **{item.file_name}** (ID: {item.id})\n" in text, text
+        assert (
+            f"  Author: {item.author.name} (ID: {item.author.id})\n"
+            f"  Created: {sent_time(item.created_at)}\n"
+        ) in text, text
+    count = len(listed.items)
+    assert text.endswith(
+        f"Showing 1-{count} of {count} "
+        f"{'attachment' if count == 1 else 'attachments'} total: the whole list\n"
+    ), text
+    for name in ("attachment_uploaded", "attachment_uploaded_described"):
+        raw = load(version, name)["body"]
+        uploaded = attachments_mapping.uploaded_attachment(raw)
+        text = render(uploaded)
+        author = raw["_links"]["author"]
+        assert f"**ID**: #{raw['id']}\n" in text, text
+        assert (
+            f"**Author**: {author['title']} "
+            f"(ID: {author['href'].rsplit('/', 1)[-1]})\n"
+            f"**Created**: {raw['createdAt']}\n"
+        ) in text, text
+        description = raw["description"]["raw"]
+        assert (f"**Description**: {description}\n" in text) is bool(description)
 
 
 def test_real_versions_map_every_field(version):

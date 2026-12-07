@@ -11,13 +11,12 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
-from openproject_mcp.utils.formatting import (
-    format_attachment_detail,
-    format_attachment_list,
-    format_deleted_attachment,
-    format_inline_download,
-    format_saved_download,
-    format_uploaded_attachment,
+from openproject_mcp.presentation import render
+from openproject_mcp.results import Notice, Page, Ref
+from openproject_mcp.results.attachments import (
+    Attachment,
+    AttachmentList,
+    DownloadedAttachment,
 )
 
 PDF = {
@@ -36,7 +35,7 @@ PDF_TEXT = (
     "- **report.pdf** (ID: 11)\n"
     "  Size: 2048 bytes | Type: application/pdf\n"
     "  Description: Monthly report\n"
-    "  Author: Ada Lovelace\n"
+    "  Author: Ada Lovelace (ID: 3)\n"
     "  Created: 2026-11-30T08:00:00.000Z\n\n"
 )
 
@@ -103,7 +102,8 @@ async def test_list_attachments(tool_text):
         "✅ **Attachments for Work Package #101 (2):**\n\n"
         + PDF_TEXT
         + "- **notes.txt** (ID: 12)\n  Size: 5 bytes | Type: text/plain\n"
-        + "  Author: Alan Turing\n  Created: 2026-12-01T09:15:42.517Z\n\n"
+        + "  Author: Alan Turing (ID: 4)\n  Created: 2026-12-01T09:15:42.517Z\n\n"
+        + "\n📄 **Pagination**: Showing 1-2 of 2 attachments total: the whole list\n"
     )
 
 
@@ -149,7 +149,10 @@ async def test_download_to_explicit_file_path(tool_text, tmp_path):
         "download_attachment", fake, attachment_id=11, save_path=str(target)
     )
     assert target.read_bytes() == b"%PDF-1.7"
-    assert result == f"✅ Downloaded 'report.pdf' (8 bytes) to {target}"
+    assert result == (
+        "✅ Downloaded 'report.pdf' (ID: 11, application/pdf, 8 bytes, the whole "
+        f"file) to {target}"
+    )
 
 
 async def test_upload_reports_content_type(tool_text, tmp_path):
@@ -174,6 +177,7 @@ async def test_upload_reports_content_type(tool_text, tmp_path):
     assert result == (
         "✅ Attachment uploaded successfully!\n\n"
         "**ID**: #11\n**File**: report.pdf\n**Size**: 4 bytes\n**Type**: application/pdf\n"
+        "**Author**: Ada Lovelace (ID: 3)\n**Created**: 2026-11-30T08:00:00.000Z\n"
     )
 
 
@@ -215,12 +219,12 @@ async def test_upload_failure_is_reported(tool_text, tmp_path):
     )
 
 
-# --- the result models (ADR 0002, #277) ---------------------------------------------
+# --- the result models (ADR 0002, #277) and their text (ADR 0006) -------------------
 #
-# Before they returned result models, the tools wrote their text with
-# utils.formatting's attachment formatters. The renderers write the same
-# text, byte for byte, for every answer these tests give (and for every
-# recorded one: tests/contract/test_contract.py).
+# The text states every fact the structured content gives (#277 area 2's
+# parity text pull request): the author's ID, the list's footer, notices and
+# warning, the upload's description, author and time, and the download's ID,
+# a saved file's content type and that it is whole.
 
 DESCRIBED_TEXT = {
     **PDF,
@@ -231,50 +235,121 @@ DESCRIBED_TEXT = {
     "description": {"format": "plain", "raw": "Line one", "html": "<p>Line one</p>"},
     "createdAt": "2026-12-03T17:45:09.001Z",
 }
-# An author link without a title: the text prints no Author line.
+# An author link without a title: the author is named by its ID alone.
 UNTITLED_AUTHOR = {**PDF, "id": 14, "_links": {"author": {"href": "/api/v3/users/9"}}}
 
-LISTS = {
-    "the shapes": [PDF, DESCRIBED_TEXT, UNTITLED_AUTHOR],
-    "one": [DESCRIBED_TEXT],
-    "empty": [],
-}
+DESCRIBED_ITEM = (
+    "- **notes.md** (ID: 13)\n"
+    "  Size: 7 bytes | Type: text/markdown\n"
+    "  Description: Line one\n"
+    "  Author: Ada Lovelace (ID: 3)\n"
+    "  Created: 2026-12-03T17:45:09.001Z\n\n"
+)
+UNTITLED_ITEM = (
+    "- **report.pdf** (ID: 14)\n"
+    "  Size: 2048 bytes | Type: application/pdf\n"
+    "  Description: Monthly report\n"
+    "  Author: Unknown Author (ID: 9)\n"
+    "  Created: 2026-11-30T08:00:00.000Z\n\n"
+)
 
 
-@pytest.mark.parametrize("elements", LISTS.values(), ids=LISTS)
-async def test_the_list_text_is_todays(tool_text, elements):
+async def test_the_list_text_states_every_fact(tool_text):
+    elements = [PDF, DESCRIBED_TEXT, UNTITLED_AUTHOR]
     text = await tool_text(
         "list_attachments", _Client(elements=elements), work_package_id=101
     )
-    assert text == format_attachment_list(elements, 101)
+    assert text == (
+        "✅ **Attachments for Work Package #101 (3):**\n\n"
+        + PDF_TEXT
+        + DESCRIBED_ITEM
+        + UNTITLED_ITEM
+        + "\n📄 **Pagination**: Showing 1-3 of 3 attachments total: the whole list\n"
+    )
 
 
-@pytest.mark.parametrize("attachment", [PDF, DESCRIBED_TEXT, UNTITLED_AUTHOR])
-async def test_the_detail_text_is_todays(tool_text, attachment):
+async def test_a_list_of_one_says_attachment(tool_text):
+    """A list of one names its total in the singular (#418)."""
+    text = await tool_text(
+        "list_attachments", _Client(elements=[DESCRIBED_TEXT]), work_package_id=101
+    )
+    assert text == (
+        "✅ **Attachments for Work Package #101 (1):**\n\n"
+        + DESCRIBED_ITEM
+        + "\n📄 **Pagination**: Showing 1-1 of 1 attachment total: the whole list\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "attachment, item",
+    [
+        (PDF, PDF_TEXT),
+        (DESCRIBED_TEXT, DESCRIBED_ITEM),
+        (UNTITLED_AUTHOR, UNTITLED_ITEM),
+    ],
+    ids=["described", "described text", "untitled author"],
+)
+async def test_the_detail_text_states_every_fact(tool_text, attachment, item):
     fake = _Client(attachment=attachment)
     text = await tool_text("get_attachment", fake, attachment_id=attachment["id"])
-    assert text == format_attachment_detail(attachment, attachment["id"])
+    assert text == f"✅ **Attachment #{attachment['id']}**\n\n" + item
 
 
-@pytest.mark.parametrize("attachment", [PDF, DESCRIBED_TEXT, UNTITLED_AUTHOR])
-async def test_the_upload_text_is_todays(tool_text, tmp_path, attachment):
+@pytest.mark.parametrize(
+    "attachment, lines",
+    [
+        (
+            PDF,
+            "**ID**: #11\n**File**: report.pdf\n**Size**: 2048 bytes\n"
+            "**Type**: application/pdf\n**Description**: Monthly report\n"
+            "**Author**: Ada Lovelace (ID: 3)\n"
+            "**Created**: 2026-11-30T08:00:00.000Z\n",
+        ),
+        (
+            {**DESCRIBED_TEXT, "description": NO_DESCRIPTION},
+            "**ID**: #13\n**File**: notes.md\n**Size**: 7 bytes\n"
+            "**Type**: text/markdown\n"
+            "**Author**: Ada Lovelace (ID: 3)\n"
+            "**Created**: 2026-12-03T17:45:09.001Z\n",
+        ),
+        (
+            UNTITLED_AUTHOR,
+            "**ID**: #14\n**File**: report.pdf\n**Size**: 2048 bytes\n"
+            "**Type**: application/pdf\n**Description**: Monthly report\n"
+            "**Author**: Unknown Author (ID: 9)\n"
+            "**Created**: 2026-11-30T08:00:00.000Z\n",
+        ),
+    ],
+    ids=["described", "without description", "untitled author"],
+)
+async def test_the_upload_text_gives_the_attachment(
+    tool_text, tmp_path, attachment, lines
+):
+    """The confirmation gives the attachment OpenProject stored, as
+    get_attachment does: its file name, size and type from the answer, not
+    from the local file, and its description, author and upload time."""
     local = tmp_path / "local.bin"
     local.write_bytes(b"12345")
     fake = _Client(upload_result=attachment)
     text = await tool_text(
         "upload_attachment", fake, work_package_id=7, file_path=str(local)
     )
-    assert text == format_uploaded_attachment(
-        attachment, attachment["id"], "local.bin", 5
-    )
+    assert text == "✅ Attachment uploaded successfully!\n\n" + lines
 
 
 @pytest.mark.parametrize(
-    "content, max_inline_chars",
-    [(b"hello", 50000), (b"abcdefghij", 4), (b"abcd", 4), ("café ✓".encode(), 5)],
+    "content, max_inline_chars, shown",
+    [
+        (b"hello", 50000, "hello"),
+        (b"abcdefghij", 4, "abcd\n\n... [truncated, 10 bytes total]"),
+        (b"abcd", 4, "abcd"),
+        ("café ✓".encode(), 5, "café \n\n... [truncated, 9 bytes total]"),
+    ],
     ids=["whole", "cut", "exactly the limit", "characters, not bytes"],
 )
-async def test_the_inline_download_text_is_todays(tool_text, content, max_inline_chars):
+async def test_the_inline_download_text_states_every_fact(
+    tool_text, content, max_inline_chars, shown
+):
     download = {
         "content": content,
         "file_name": "a.md",
@@ -284,12 +359,12 @@ async def test_the_inline_download_text_is_todays(tool_text, content, max_inline
     text = await tool_text(
         "download_attachment", fake, attachment_id=3, max_inline_chars=max_inline_chars
     )
-    assert text == format_inline_download(
-        "a.md", "text/markdown", len(content), content.decode(), max_inline_chars
+    assert text == (
+        f"✅ **a.md** (ID: 3, text/markdown, {len(content)} bytes):\n\n{shown}"
     )
 
 
-async def test_the_saved_download_text_is_todays(tool_text, tmp_path):
+async def test_the_saved_download_text_states_every_fact(tool_text, tmp_path):
     download = {
         "content": b"%PDF",
         "file_name": "doc.pdf",
@@ -299,12 +374,98 @@ async def test_the_saved_download_text_is_todays(tool_text, tmp_path):
     text = await tool_text(
         "download_attachment", fake, attachment_id=3, save_path=str(tmp_path)
     )
-    assert text == format_saved_download("doc.pdf", 4, str(tmp_path / "doc.pdf"))
+    assert text == (
+        "✅ Downloaded 'doc.pdf' (ID: 3, application/pdf, 4 bytes, the whole file) "
+        f"to {tmp_path / 'doc.pdf'}"
+    )
 
 
-async def test_the_delete_text_is_todays(tool_text):
+def test_a_saved_download_says_when_it_is_not_whole():
+    """download_attachment never saves part of a file, but the text states
+    truncated in every state the result can hold (tests/parity.py's
+    boolean_findings)."""
+    saved = DownloadedAttachment(
+        id=3,
+        file_name="doc.pdf",
+        content_type="application/pdf",
+        size_bytes=4,
+        saved_to="/srv/files/doc.pdf",
+        text=None,
+        truncated=True,
+    )
+    assert render(saved) == (
+        "✅ Downloaded 'doc.pdf' (ID: 3, application/pdf, 4 bytes, only part of "
+        "it) to /srv/files/doc.pdf"
+    )
+
+
+async def test_the_delete_text_names_the_attachment(tool_text):
     text = await tool_text("delete_attachment", _Client(), attachment_id=11)
-    assert text == format_deleted_attachment(11)
+    assert text == "✅ Attachment #11 deleted successfully."
+
+
+# The list's shared pieces, which list_attachments' answers don't reach
+# today: OpenProject doesn't page a work package's attachments, and the tool
+# sends no notice. An author the API key can't see, which OpenProject
+# doesn't send for a user, reads as hidden.
+HIDDEN_AUTHOR = Attachment(
+    id=15,
+    file_name="minutes.txt",
+    size_bytes=3,
+    content_type="text/plain",
+    description=None,
+    author=Ref(id=None, name=None),
+    created_at="2026-12-04T06:07:08.009Z",
+)
+
+
+def _page(**fields):
+    page = {
+        "offset": 0,
+        "count": 1,
+        "total": 1,
+        "total_exact": True,
+        "next_offset": None,
+        "truncated": False,
+    }
+    return Page(**{**page, **fields})
+
+
+def test_a_list_prints_its_notices_and_its_warning():
+    notice = Notice(code="x", field=None, message="Only some attachments are listed.")
+    text = render(
+        AttachmentList(
+            work_package_id=101,
+            items=[HIDDEN_AUTHOR],
+            page=_page(total=3, truncated=True),
+            notices=[notice],
+        )
+    )
+    assert text == (
+        "✅ **Attachments for Work Package #101 (1):**\n\n"
+        "⚠️ Showing 1 of 3 attachments: the list was cut at the safety limit.\n\n"
+        "- **minutes.txt** (ID: 15)\n"
+        "  Size: 3 bytes | Type: text/plain\n"
+        "  Author: hidden (a user you can't see)\n"
+        "  Created: 2026-12-04T06:07:08.009Z\n\n"
+        "\n📄 **Pagination**: Showing 1-1 of 3 attachments total\n"
+        "\n⚠️ Only some attachments are listed.\n"
+    )
+
+
+def test_a_page_past_the_end_gives_the_total():
+    text = render(
+        AttachmentList(
+            work_package_id=101,
+            items=[],
+            page=_page(offset=40, count=0, total=3),
+            notices=[],
+        )
+    )
+    assert text == (
+        "✅ No attachments for work package #101 on this page.\n"
+        "\n📄 **Pagination**: offset 40 is past the end (3 attachments total)\n"
+    )
 
 
 PDF_DATA = {

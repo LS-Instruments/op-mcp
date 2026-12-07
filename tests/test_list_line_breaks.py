@@ -12,8 +12,12 @@ descriptions, news titles, user, group and placeholder user names, sprint
 names (17.3 named the sprints it migrated after versions), attachment
 descriptions, relation descriptions, time entry comments, project
 descriptions and work package comments. Project names (squished) and
-attachment file names (sanitized) can't; status, type, priority, role and
-time-entry activity names can't be written through the API.
+attachment file names (sanitized) can't.
+
+Status, type, priority, role and time-entry activity names are printed as
+sent. Their models check only presence, uniqueness and length (the same four
+versions), so they can hold a line break, but only an administrator can set
+them, outside the API: whether a list joins them too is open on #423.
 """
 
 import pytest

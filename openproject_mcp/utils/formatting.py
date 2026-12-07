@@ -239,8 +239,9 @@ def format_work_package_list(
         wp_id = wp.get("id", "N/A")
         # A subject and an assignee's name can hold a line break (OpenProject
         # 15-18): each is printed on one line, so its next line can't read
-        # as another work package (#423). Status, type and priority names
-        # can't be written through the API.
+        # as another work package (#423). Status, type and priority names are
+        # printed as sent: only an administrator can set them, outside the
+        # API (open on #423).
         subject = wp.get("subject", "No title")
         if isinstance(subject, str):
             subject = one_line(subject)

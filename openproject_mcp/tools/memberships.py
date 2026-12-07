@@ -42,8 +42,8 @@ def _format_membership(member: Mapping[str, Any]) -> str:
     The member's name is printed on one line: a user's, group's or
     placeholder user's name can hold a line break (OpenProject 15-18), which
     would start a line that reads as another membership (#423). Project names
-    can't (OpenProject squishes them), nor can role names be written through
-    the API.
+    can't (OpenProject squishes them). Role names are printed as sent: only
+    an administrator can set them, outside the API (open on #423).
     """
     links = member.get("_links", {})
     principal = links.get("principal", {})

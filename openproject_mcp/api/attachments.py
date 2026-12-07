@@ -17,6 +17,7 @@ from openproject_mcp.api.transport import (
     ATTACHMENT_TIMEOUT,
     REDIRECT_STATUSES,
     Transport,
+    _quoted,
     without_userinfo,
 )
 
@@ -48,9 +49,16 @@ def _origin(url: str) -> tuple[str, str, int] | None:
 
 def _shown_origin(url: str) -> str:
     """A URL's scheme and host (with its port), to name it in an error: never
-    its path, its query (a presigned URL's signature) or its credentials."""
+    its path, its query (a presigned URL's signature) or its credentials. The
+    host comes from a Location header, so it is quoted like other server text
+    (#422): "?" for each space or character that can't be printed, and at
+    most _MAX_SERVER_TEXT characters, with "..." when it is cut."""
     parts = urlsplit(url)
-    return without_userinfo(urlunsplit((parts.scheme, parts.netloc, "", "", ""))) or ""
+    shown = without_userinfo(urlunsplit((parts.scheme, parts.netloc, "", "", "")))
+    printable = "".join(
+        c if c.isprintable() and not c.isspace() else "?" for c in shown or ""
+    )
+    return _quoted(printable)
 
 
 class AttachmentsGateway(Transport):

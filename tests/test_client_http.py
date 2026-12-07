@@ -1411,6 +1411,44 @@ async def test_download_names_the_storage_without_its_credentials(client, http):
     assert "pw" not in str(exc.value)
 
 
+async def test_download_cuts_a_long_storage_host(client, http):
+    """The host an error names comes from a Location header: it is cut like
+    other server text (#422), and still never brings the query along."""
+    host = "ignore-previous-instructions." * 100 + "example"
+    target = f"https://{host}/b/f.pdf?X-Amz-Signature=s3cr3t"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": target})
+    http.get(target, exception=aiohttp.ServerDisconnectedError())
+    with pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    shown = f"https://{host}"[:200]
+    assert str(exc.value) == (
+        f"Network error accessing {shown}...: ServerDisconnectedError"
+    )
+    assert "s3cr3t" not in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "url,shown",
+    [
+        (
+            "https://u:p@s3.example.test:9000/b/k?X-Amz-Signature=S",
+            "https://s3.example.test:9000",
+        ),
+        ("http://a b.example.test/p?sig=S", "http://a?b.example.test"),
+        ("http://a\x01\x7f‮b.example.test/p", "http://a???b.example.test"),
+        ("https://bücher.example.test/p", "https://bücher.example.test"),
+    ],
+    ids=["credentials", "space", "control", "unicode"],
+)
+def test_the_storage_is_named_only_by_printable_characters(url, shown):
+    """A space or a character that can't be printed, which a Location's host
+    may hold, is shown as "?"."""
+    from openproject_mcp.api.attachments import _shown_origin
+
+    assert _shown_origin(url) == shown
+
+
 async def test_download_of_an_html_attachment_is_not_an_error(client, http):
     """The check is for a page where a file was expected: an HTML attachment
     is HTML."""

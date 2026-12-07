@@ -85,12 +85,14 @@ class Fake:
         self.runs: list[dict] = []
         self.tests_status = 0
         self.dispatched = ("completed", "success")  # what a new run becomes
-        self.fail: set[str] = set()  # "tag push", "release create", "workflow run"
+        # "tag push", "release create", "workflow run", "rc push", "restore",
+        # "run list", and "tag lookup" (git ls-remote of a tag).
+        self.fail: set[str] = set()
         # The same steps, and prepare's "set_version", "tests", "commit" and
         # "rc push": Ctrl-C during them; "after <step>": once it has run.
         self.interrupt: set[str] = set()
         # What someone does in the checkout as a step starts: "set_version",
-        # "tests", "restore".
+        # "tests", "restore", "rc lookup" (git ls-remote of the rc/ branch).
         self.meanwhile: dict[str, Callable[[], None]] = {}
         self.before_tag_push = lambda: None  # what happens on GitHub meanwhile
         self.release_notes: dict[str, str] = {}  # tag -> the text gh read
@@ -125,6 +127,12 @@ class Fake:
             return 1, "", "fatal: Could not resolve host: github.com"
         if args[:2] == ["git", "restore"] and "restore" in self.fail:
             return 1, "", "fatal: Unable to create '.git/index.lock'"
+        if (
+            args[:2] == ["git", "ls-remote"]
+            and any(a.startswith("refs/tags/") for a in args)
+            and "tag lookup" in self.fail
+        ):
+            return 128, "", "fatal: unable to access: Could not resolve host"
         step = self._local_step(args)
         if step:
             self.meanwhile.get(step, lambda: None)()
@@ -146,6 +154,10 @@ class Fake:
             return "restore"
         if args[:2] == ["git", "push"] and any("refs/heads/rc/" in a for a in args):
             return "rc push"
+        if args[:2] == ["git", "ls-remote"] and any(
+            a.startswith("refs/heads/rc/") for a in args
+        ):
+            return "rc lookup"
         return None
 
     def gh(self, args: list[str]) -> tuple[int, str, str]:
@@ -442,6 +454,25 @@ def test_a_candidate_never_follows_a_higher_one(prepared, command, higher, capsy
     assert fake.writes() == []
 
 
+@pytest.mark.parametrize("command", ["prepare", "publish"])
+def test_a_final_beats_a_higher_candidate_in_the_advice(prepared, command, capsys):
+    """Once the final exists no number of it is left: the refusal never
+    suggests one."""
+    root, fake = prepared
+    fake.tags |= {"v2.0.0rc2", "v2.0.0"}
+    if command == "prepare":
+        _git(root, "switch", "-q", "--detach", "HEAD^")
+        _git(fake.remote, "update-ref", "-d", f"refs/heads/rc/{RC}")
+        fake.log.clear()
+        assert _prepare(fake) == 1
+    else:
+        assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "v2.0.0 exists: a release candidate comes before its final release" in err
+    assert "Make 2.0.0rc3 instead" not in err
+    assert fake.writes() == []
+
+
 def test_a_candidate_may_follow_a_lower_one_or_another_finals(world):
     _, fake = world
     fake.tags |= {"v2.0.0rc1", "v2.0.1rc5", "v2.0.0rc1x"}
@@ -615,6 +646,8 @@ def test_an_untracked_file_made_while_prepare_runs_stays(world, step, capsys):
 
 
 def test_an_edit_to_a_versioned_file_during_the_tests_stays(world, capsys):
+    """It still holds the version too: never called undone, and the message
+    says how to see both."""
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
     readme = root / "README.md"
@@ -622,9 +655,43 @@ def test_an_edit_to_a_versioned_file_during_the_tests_stays(world, capsys):
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
     assert "changed while the tests ran besides the version: README.md" in err
-    _version_undone(root, base, err)
+    assert _git(root, "rev-parse", "HEAD") == base
+    assert _on_branch(root) == "main"
+    assert "The version is undone:" not in err
+    assert "as it was" not in err
+    assert "The version is undone except in README.md" in err
+    assert f"still hold version {RC}" in err
+    assert f"  git diff {base[:12]} -- README.md" in err
+    assert "Left as they are" not in err  # named once, as holding the version
+    assert f"op-mcp=={RC}" in readme.read_text()
     assert readme.read_text().endswith("Mine.\n")
     assert _git(root, "status", "--porcelain") == "M README.md"
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize("version", [RC, "1.0.5rc1"])
+def test_an_edit_saved_while_prepare_checks_github_is_refused_first(
+    world, version, capsys
+):
+    """Before set_version.py and outside the undo: the edit is never taken
+    for that script's, nor restored, whether or not it would refuse the
+    version (1.0.5 is not above the last release)."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    readme = root / "README.md"
+    before = readme.read_text()
+    fake.meanwhile["rc lookup"] = lambda: readme.write_text(before + "Mine.\n")
+    assert script.main(["prepare", version], _ctx(fake)) == 1
+    err = capsys.readouterr().err
+    assert "The working tree changed while prepare checked GitHub" in err
+    assert "README.md" in err
+    assert "undone" not in err
+    assert readme.read_text() == before + "Mine.\n"
+    assert _git(root, "status", "--porcelain") == "M README.md"
+    assert _git(root, "rev-parse", "HEAD") == base
+    assert _on_branch(root) == "main"
+    assert not (root / ".release").exists()
+    assert not [c for c in fake.log if c[0] == sys.executable]
     assert fake.writes() == []
 
 
@@ -732,6 +799,36 @@ def test_a_failed_rc_push_names_what_remains(world, capsys):
     assert "--delete" not in err
     assert not fake.remote_has(f"refs/heads/rc/{RC}")
     assert not [c for c in fake.log if c[:3] == ["gh", "workflow", "run"]]
+
+
+@pytest.mark.parametrize("their_run", [True, False])
+def test_publish_after_a_failed_rc_push_agrees_with_prepare(world, their_run, capsys):
+    """Another checkout's branch, found after prepare's push failed: publish
+    from here never says to delete it while its dry run may use it."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    fake.fail.add("rc push")
+    assert _prepare(fake) == 1
+    assert "don't delete its branch" in capsys.readouterr().err
+    fake.fail.clear()
+    fake.plant(f"refs/heads/rc/{RC}", base)  # another checkout's commit
+    if their_run:
+        fake(["gh", "workflow", "run", "release.yml", "--ref", f"rc/{RC}"], False)
+    fake.log.clear()
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert f"another checkout prepared {RC} there" in err
+    assert "Publish that one from its checkout, or prepare the next" in err
+    assert f"  git switch --quiet --detach {base}" in err
+    if their_run:
+        assert "Don't delete its branch" in err
+        assert f"https://github.com/{REPO}/actions/runs/1" in err
+        assert "--delete" not in err
+    else:
+        assert "don't delete its branch while anything may use it" in err
+        caveat = err.index("Only if nothing uses that branch any more")
+        assert caveat < err.index(f"--delete rc/{RC}")
+    assert fake.writes() == []
 
 
 def test_a_failed_dispatch_says_how_to_start_it_again(world, capsys):
@@ -884,6 +981,8 @@ def test_no_dry_run_and_the_rc_branch_not_on_the_commit(prepared, branch, capsys
         in err
     )
     assert (f"--delete rc/{RC}" in err) == (branch == "elsewhere")
+    # Another checkout's, maybe in use: deleting it is only a fallback.
+    assert ("Only if nothing uses that branch" in err) == (branch == "elsewhere")
     assert f"gh workflow run release.yml --ref rc/{RC}" in err
     assert fake.writes() == []
 
@@ -1143,6 +1242,51 @@ def test_a_tag_left_behind_is_never_finished_after_a_later_one(
     assert (f"gh release delete {TAG} -R {REPO}" in err) == draft
     assert "gh release create" not in err
     assert "gh workflow run" not in err
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_a_run_left_behind_after_a_later_one_is_cancelled_not_awaited(
+    prepared, listed, capsys
+):
+    """It needs only the draft to publish rc1, after rc2: waiting for it
+    would let it, so the advice cancels it before deleting the draft."""
+    _, fake = prepared
+    fake.dispatched = ("in_progress", "")
+    fake.fail.add("workflow run")
+    assert _publish(fake) == 1  # the tag and the draft, no run started
+    fake.fail.clear()
+    fake(_workflow(TAG), False)  # started by hand: run 2, in progress
+    fake.tags.add("v2.0.0rc2")
+    if not listed:
+        fake.fail.add("run list")
+    err = _publish_again(fake, capsys)
+    assert f"But v2.0.0rc2 exists already: don't finish {TAG}" in err
+    delete = err.index(f"  gh release delete {TAG} -R {REPO}")
+    if listed:
+        assert f"publish {TAG} after v2.0.0rc2. Cancel it" in err
+        assert err.index(f"  gh run cancel 2 -R {REPO}") < delete
+    else:
+        assert "can't tell whether a Release run on the tag is in progress" in err
+        assert err.index(f"gh run cancel <run id> -R {REPO}") < delete
+    assert "gh workflow run" not in err
+
+
+def _workflow(ref: str) -> list[str]:
+    return ["gh", "workflow", "run", "release.yml", "--ref", ref, "-R", REPO]
+
+
+def test_publish_again_when_the_tags_commit_cant_be_read(prepared, capsys):
+    """It may be this candidate's own tag: no new number, no deleted draft,
+    on a failed read."""
+    _, fake = prepared
+    fake.fail.add("release create")
+    assert _publish(fake) == 1
+    fake.fail = {"tag lookup"}
+    fake.releases[TAG] = True
+    err = _publish_again(fake, capsys)
+    assert "couldn't read which commit it is on. Run publish again" in err
+    assert "make the next candidate number" not in err
+    assert "gh release delete" not in err
 
 
 def test_a_remote_tag_on_another_commit_needs_the_next_number(prepared, capsys):

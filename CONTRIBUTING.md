@@ -1179,6 +1179,7 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    or whose final's, exists already, or below a candidate tagged already, and
    an `rc/2.1.0rc1` branch left on GitHub (it holds another commit: publish
    that one from the checkout that prepared it, or delete the branch). It
+   checks the working tree again, still clean after those lookups, then
    runs `scripts/set_version.py` and the unit tests, refuses if the working
    tree then changed besides that script's files as it wrote them, makes the
    version commit of those files on a detached `HEAD` and checks it as the
@@ -1193,8 +1194,10 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    commit already made is left on no branch, named). It restores only
    `scripts/set_version.py`'s files still as that script wrote them, and
    names every other change it leaves in place, such as an edit saved
-   meanwhile. From the push on, the commit stays prepared, and an
-   interruption names the steps that remain.
+   meanwhile; a versioned file edited after that script wrote it still holds
+   the version, and it says so: take the version out before committing it.
+   From the push on, the commit stays prepared, and an interruption names
+   the steps that remain.
 2. **Publish** (a maintainer only, at a terminal), once the dry run has
    passed, in the same checkout as `prepare` (it reads
    `.release/2.1.0rc1/state.json`, and refuses without it), at the prepared
@@ -1210,6 +1213,9 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    higher candidate's tag, nor the final `v2.1.0`; that `main` has no
    releasable change since the base (the rule of the release pull request's
    check, above); and that the notes exist, without the draft's placeholders.
+   If `rc/2.1.0rc1` holds another commit, another checkout prepared the same
+   number: it says not to delete that branch while anything may use it
+   (publish that candidate from its checkout, or prepare the next number).
    It then shows the commands and the notes, asks you to type the version,
    checks everything again (the notes too), and runs step 3: the tag, its
    push, the draft prerelease, with the notes as shown (copied to
@@ -1222,8 +1228,10 @@ names (`--no-follow-tags`) and is unsigned (`--no-signed`).
    the workflow run, or re-running the failed jobs of its run), rather than a
    new number. It starts no second run while one on the tag is in progress,
    or when it can't list the runs, and once a higher candidate or the final
-   exists it says to leave the tag without a release. It prints the run's URL
-   and the command that deletes `rc/2.1.0rc1`.
+   exists it says to leave the tag without a release: to cancel a run on the
+   tag still in progress, which would publish the candidate after them, then
+   to delete its draft. It prints the run's URL and the command that
+   deletes `rc/2.1.0rc1`.
 3. **Test it,** then the final release: steps 4 and 5 below.
 
 **By hand**, the fallback when the script can't be used, the same steps

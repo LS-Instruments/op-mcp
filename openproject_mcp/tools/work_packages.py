@@ -31,8 +31,10 @@ from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
+    answer_id,
     failure,
     invalid_input,
+    missing_item,
     require_created,
     require_updated,
     tool_error,
@@ -725,15 +727,16 @@ async def create_work_package(
                 f"\n⚠️ Created, but the status could not be set to #{status_id}: {e}\n"
             )
         else:
-            # An answer with no work package says nothing about the status:
-            # keep reporting the created one, and don't claim it was set.
-            if updated.get("id") is not None:
+            # An answer with no work package (by the rule require_updated
+            # uses) says nothing about the status: keep reporting the created
+            # one, and don't claim it was set.
+            if answer_id(updated) is not None:
                 result = updated
             else:
                 status_note = (
                     f"\n⚠️ Created, but OpenProject's answer to setting the "
-                    f"status to #{status_id} was empty: check it with "
-                    f"get_work_package (work_package_id={created_id}).\n"
+                    f"status to #{status_id} {missing_item(updated)}: check it "
+                    f"with get_work_package (work_package_id={created_id}).\n"
                 )
 
     return (

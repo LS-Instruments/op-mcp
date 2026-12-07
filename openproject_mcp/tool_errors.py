@@ -205,15 +205,30 @@ def require_updated(answer: object, done: str, check: str) -> int:
     return _require_item(answer, done, check)
 
 
-def _require_item(answer: object, done: str, check: str) -> int:
-    """The ID of the item a write's answer holds, or the Internal error that
-    says the write may have been applied (``require_created``,
-    ``require_updated``)."""
+def answer_id(answer: object) -> int | None:
+    """The ID of the item a write's answer holds (an int, never a bool), or
+    None: the one rule for "the answer holds the item" (``require_created``,
+    ``require_updated``, and the answers a tool only warns about)."""
     item_id = answer.get("id") if isinstance(answer, Mapping) else None
     # bool is an int in Python.
     if isinstance(item_id, int) and not isinstance(item_id, bool):
         return item_id
-    what = "was empty" if not answer else "has no ID"
+    return None
+
+
+def missing_item(answer: object) -> str:
+    """What is wrong with an answer ``answer_id`` finds no item in."""
+    return "was empty" if not answer else "has no ID"
+
+
+def _require_item(answer: object, done: str, check: str) -> int:
+    """The ID of the item a write's answer holds, or the Internal error that
+    says the write may have been applied (``require_created``,
+    ``require_updated``)."""
+    item_id = answer_id(answer)
+    if item_id is not None:
+        return item_id
+    what = missing_item(answer)
     raise failure(
         INTERNAL_ERROR,
         f"OpenProject may have {done}, but its answer {what}. {check} before retrying.",

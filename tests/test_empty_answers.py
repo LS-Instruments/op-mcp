@@ -28,7 +28,13 @@ from aioresponses import aioresponses
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.client import OpenProjectClient, UnreadableAnswer
-from openproject_mcp.tool_errors import OpError, require_created, require_updated
+from openproject_mcp.tool_errors import (
+    OpError,
+    answer_id,
+    missing_item,
+    require_created,
+    require_updated,
+)
 
 BASE = "https://op.test"
 API = f"{BASE}/api/v3"
@@ -396,6 +402,42 @@ async def test_an_empty_answer_to_the_status_update_keeps_the_created_one(
     assert "get_work_package (work_package_id=77)" in text
 
 
+@pytest.mark.parametrize(
+    "answer", [{"_type": "Unknown"}, {"id": "77", "subject": "X"}, {"id": True}]
+)
+async def test_a_status_update_answered_without_an_id_keeps_the_created_one(
+    client, http, tool_text, answer
+):
+    """The status update's answer holds the work package by the rule
+    require_updated uses (an int ID, never a bool); without one, the report
+    keeps the created work package and says what was wrong."""
+    http.post(f"{API}/work_packages/form", payload={"payload": {"_links": {}}})
+    http.post(
+        f"{API}/work_packages",
+        status=201,
+        payload={
+            "id": 77,
+            "subject": "S",
+            "lockVersion": 0,
+            "_links": {"status": {"href": "/api/v3/statuses/1"}},
+        },
+    )
+    http.patch(f"{API}/work_packages/77", status=200, payload=answer)
+    text = await tool_text(
+        "create_work_package",
+        client,
+        project_id=1,
+        subject="S",
+        type_id=2,
+        status_id=7,
+    )
+    assert text.startswith("✅ Work package #77 created successfully!")
+    assert "**Subject**: S" in text
+    assert "#True" not in text and "#None" not in text
+    assert "setting the status to #7 has no ID" in text
+    assert "get_work_package (work_package_id=77)" in text
+
+
 async def test_a_created_item_is_reported_as_before(client, http, tool_text):
     http.post(
         f"{API}/versions",
@@ -414,19 +456,32 @@ def test_require_created_gives_the_id(answer):
     assert require_created(answer, "created x", "Check it") == 12
 
 
-@pytest.mark.parametrize(
-    "answer,what",
-    [
-        ({}, "was empty"),
-        (None, "was empty"),
-        ([], "was empty"),
-        ({"name": "x"}, "has no ID"),
-        ({"id": None}, "has no ID"),
-        ({"id": "12"}, "has no ID"),
-        ({"id": True}, "has no ID"),  # bool is an int in Python
-        ([{"id": 12}], "has no ID"),
-    ],
-)
+# Answers that hold no item, and what is wrong with each.
+NO_ITEM = [
+    ({}, "was empty"),
+    (None, "was empty"),
+    ([], "was empty"),
+    ({"name": "x"}, "has no ID"),
+    ({"id": None}, "has no ID"),
+    ({"id": "12"}, "has no ID"),
+    ({"id": True}, "has no ID"),  # bool is an int in Python
+    ([{"id": 12}], "has no ID"),
+]
+
+
+@pytest.mark.parametrize("answer,what", NO_ITEM)
+def test_answer_id_finds_no_item(answer, what):
+    """answer_id and missing_item read an answer as require_created does."""
+    assert answer_id(answer) is None
+    assert missing_item(answer) == what
+
+
+@pytest.mark.parametrize("answer", [{"id": 12}, {"id": 12, "name": "x"}])
+def test_answer_id_gives_the_id(answer):
+    assert answer_id(answer) == 12
+
+
+@pytest.mark.parametrize("answer,what", NO_ITEM)
 def test_require_created_refuses_an_answer_without_an_item(answer, what):
     with pytest.raises(OpError) as exc:
         require_created(answer, "created x in project #1", "Check it with y")

@@ -3,8 +3,9 @@
 The text carries every fact the structured content carries (ADR 0006, #277
 area 1). test_connection says whether op-mcp supports the version in a line
 of its own, from the published ``supported``: "yes", "no", or "unknown" for
-a version that isn't reported or can't be read; its notice says why it
-isn't yes. check_permissions prints a null email as "N/A", as when the email
+a version that isn't reported or can't be read. A notice says why for a
+version that is too old, too new or unreadable; for one that isn't
+reported, the version line says so. check_permissions prints a null email as "N/A", as when the email
 is left out, where 1.x printed "None" (no recorded answer has one). The
 notices are the warnings the text printed: a version op-mcp doesn't call
 supported, and the System user.

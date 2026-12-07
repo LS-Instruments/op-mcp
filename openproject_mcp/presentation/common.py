@@ -57,8 +57,8 @@ def pagination_footer(
     (#418). Without ``say_complete`` it is ignored, and the text is the one
     ``utils.paging.pagination_footer`` writes for the same window
     (``tests/test_presentation.py``): an area's migration keeps its Markdown
-    byte-identical (ADR 0006, Q7 (b1)), and its parity text pull request
-    opts in, as news's did (#395).
+    byte-identical (ADR 0006 Q7, as amended by ADR 0008), and its parity
+    text pull request opts in, as news's did (#395).
     """
     total = page.total
     if say_complete and singular and total == 1:

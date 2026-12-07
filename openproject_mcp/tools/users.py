@@ -133,7 +133,11 @@ async def _role_kinds(client: OpenProjectClient) -> dict[Any, str] | None:
 
 
 def _role_line(role: dict[str, Any], note: str | None = None) -> str:
-    line = f"- **{role.get('name', 'Unnamed')}** (ID: {role.get('id', 'N/A')})"
+    """One role in list_roles, its name on one line: a role's name can hold a
+    line break (OpenProject 15-18; only an administrator can set it, outside
+    the API), which would start a line that reads as another role (#423)."""
+    name = one_line(str(role.get("name", "Unnamed")))
+    line = f"- **{name}** (ID: {role.get('id', 'N/A')})"
     return f"{line} ({note})\n" if note else f"{line}\n"
 
 

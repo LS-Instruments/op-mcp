@@ -403,9 +403,9 @@ async def list_time_entry_activities(
     )
     text = f"✅ **Time entry activities{scope}:**\n\n"
     for activity in activities:
-        text += (
-            f"- **{activity.get('name', 'Unnamed')}** (ID: {activity.get('id', 'N/A')})"
-        )
+        # A name on one line: it can hold a line break (#423).
+        name = one_line(str(activity.get("name", "Unnamed")))
+        text += f"- **{name}** (ID: {activity.get('id', 'N/A')})"
         if activity.get("default") or activity.get("isDefault"):
             text += " (default)"
         text += "\n"

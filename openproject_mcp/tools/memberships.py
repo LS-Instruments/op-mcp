@@ -39,11 +39,12 @@ _KIND_LABELS = {
 def _format_membership(member: Mapping[str, Any]) -> str:
     """One membership: member (user/group) and ID, membership ID, project, roles.
 
-    The member's name is printed on one line: a user's, group's or
-    placeholder user's name can hold a line break (OpenProject 15-18), which
-    would start a line that reads as another membership (#423). Project names
-    can't (OpenProject squishes them). Role names are printed as sent: only
-    an administrator can set them, outside the API (open on #423).
+    The member's, the project's and each role's name are printed on one
+    line: a user's, group's or placeholder user's name can hold a line break
+    (OpenProject 15-18), and so can a role's (only an administrator can set
+    it, outside the API), which would start a line that reads as another
+    membership (#423). Project names can't (OpenProject squishes them), but
+    the project's is joined too, as every name in a list is.
     """
     links = member.get("_links", {})
     principal = links.get("principal", {})
@@ -53,13 +54,14 @@ def _format_membership(member: Mapping[str, Any]) -> str:
     project = links.get("project", {})
     project_href = project.get("href") or ""
     project_id = project_href.rstrip("/").split("/")[-1] if project_href else "?"
-    roles = [r.get("title", "Unknown") for r in links.get("roles", [])]
+    roles = [one_line(str(r.get("title", "Unknown"))) for r in links.get("roles", [])]
 
     text = (
         f"- **{one_line(str(principal.get('title', 'Unknown')))}** "
         f"({kind} ID: {principal_id}), "
         f"membership ID: {member.get('id', '?')}\n"
-        f"  Project: {project.get('title', 'Unknown')} (ID: {project_id})\n"
+        f"  Project: {one_line(str(project.get('title', 'Unknown')))} "
+        f"(ID: {project_id})\n"
     )
     if roles:
         text += f"  Roles: {', '.join(roles)}\n"

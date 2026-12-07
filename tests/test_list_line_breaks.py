@@ -14,10 +14,10 @@ descriptions, relation descriptions, time entry comments, project
 descriptions and work package comments. Project names (squished) and
 attachment file names (sanitized) can't.
 
-Status, type, priority, role and time-entry activity names are printed as
-sent. Their models check only presence, uniqueness and length (the same four
-versions), so they can hold a line break, but only an administrator can set
-them, outside the API: whether a list joins them too is open on #423.
+Status, type, priority, role and time-entry activity names are joined too.
+Their models check only presence, uniqueness and length (the same four
+versions), so they can hold a line break, though only an administrator can
+set one, outside the API.
 """
 
 import pytest
@@ -321,6 +321,23 @@ async def test_list_memberships_prints_a_member_name_on_one_line(kind, tool_text
     assert_joined(text, f"- **{FLAT}** (")
 
 
+async def test_list_memberships_prints_project_and_role_names_on_one_line(tool_text):
+    membership = {
+        "id": 12,
+        "_links": {
+            "principal": {"href": "/api/v3/users/5", "title": "Ada Lovelace"},
+            "project": {"href": "/api/v3/projects/98", "title": BROKEN},
+            "roles": [
+                {"href": "/api/v3/roles/3", "title": BROKEN},
+                {"href": "/api/v3/roles/4", "title": "Reader"},
+            ],
+        },
+    }
+    fake = Fake(get_memberships=collection([membership]))
+    text = await tool_text("list_memberships", fake)
+    assert_joined(text, f"  Project: {FLAT} (ID: 98)\n", f"  Roles: {FLAT}, Reader\n")
+
+
 async def test_list_users_prints_a_name_on_one_line(tool_text):
     user = {"id": 5, "name": BROKEN, "login": "ada", "email": "ada@example.test"}
     fake = Fake(get_users=collection([user]))
@@ -463,6 +480,92 @@ async def test_work_package_lists_print_an_assignee_on_one_line(
     wp = _work_package(_links=links)
     text = await _work_package_list_text(tool_text, tool, arguments, wp)
     assert_joined(text, f"  Assignee: {FLAT}\n")
+
+
+# Status, type and priority as the collection embeds them, and as links (the
+# fallback when nothing is embedded).
+EMBEDDED_NAMES = {
+    "status": {"id": 1, "name": BROKEN, "isClosed": False},
+    "type": {"id": 2, "name": BROKEN},
+    "priority": {"id": 3, "name": BROKEN},
+}
+LINKED_NAMES = {
+    "status": {"href": "/api/v3/statuses/1", "title": BROKEN},
+    "type": {"href": "/api/v3/types/2", "title": BROKEN},
+    "priority": {"href": "/api/v3/priorities/3", "title": BROKEN},
+}
+
+
+@pytest.mark.parametrize("source", ["_embedded", "_links"])
+@pytest.mark.parametrize(("tool", "arguments"), WORK_PACKAGE_LISTS)
+async def test_work_package_lists_print_status_type_and_priority_on_one_line(
+    tool, arguments, source, tool_text
+):
+    if source == "_embedded":
+        wp = _work_package(_embedded=EMBEDDED_NAMES)
+    else:
+        wp = _work_package(_links={**_work_package()["_links"], **LINKED_NAMES})
+    text = await _work_package_list_text(tool_text, tool, arguments, wp)
+    assert_joined(
+        text,
+        f"### ⚪ #483: Login page\n**Status**: {FLAT}\n",
+        f"  Type: {FLAT}\n",
+        f"  Priority: {FLAT}\n",
+    )
+
+
+@pytest.mark.parametrize(
+    ("links", "heading", "status"),
+    [
+        # The emoji is chosen from the joined name.
+        ({"title": "In\r\nprogress"}, "### 🔄 #483", "In progress"),
+        (
+            {"title": "Closed\n(duplicate)"},
+            "### ✅ #483",
+            "Closed (duplicate) (CLOSED)",
+        ),
+    ],
+)
+async def test_work_package_lists_read_a_joined_status_name(
+    links, heading, status, tool_text
+):
+    status_link = {"href": "/api/v3/statuses/1", **links}
+    wp = _work_package(_links={"status": status_link})
+    text = await _work_package_list_text(tool_text, "list_work_packages", {}, wp)
+    assert f"{heading}: Login page\n**Status**: {status}\n" in text
+
+
+# --- statuses, types, priorities, roles, time entry activities ----------------------
+
+
+@pytest.mark.parametrize(
+    ("tool", "answer"),
+    [
+        ("list_statuses", "get_statuses"),
+        ("list_types", "get_types"),
+        ("list_priorities", "get_priorities"),
+    ],
+)
+async def test_work_package_attribute_lists_print_a_name_on_one_line(
+    tool, answer, tool_text
+):
+    fake = Fake(**{answer: collection([{"id": 4, "name": BROKEN}])})
+    assert_joined(await tool_text(tool, fake), f"- **{FLAT}** (ID: 4)\n")
+
+
+async def test_list_roles_prints_a_name_on_one_line(tool_text):
+    role = {"id": 3, "name": BROKEN}
+    fake = Fake(get_roles=collection([role]), get_role=role)
+    assert_joined(await tool_text("list_roles", fake), f"- **{FLAT}** (ID: 3)\n")
+    # get_role prints it as sent.
+    detail = await tool_text("get_role", fake, role_id=3)
+    assert f"**Name**: {BROKEN}\n" in detail
+
+
+async def test_list_time_entry_activities_prints_a_name_on_one_line(tool_text):
+    fake = Fake(get_time_entry_activities=[{"id": 1, "name": BROKEN, "default": True}])
+    text = await tool_text("list_time_entry_activities", fake, project_id=98)
+    assert_joined(text, f"- **{FLAT}** (ID: 1) (default)\n")
 
 
 # --- activities (tools/work_packages.py) -------------------------------------------

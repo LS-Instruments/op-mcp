@@ -1750,7 +1750,9 @@ async def list_types(
 
     text = "✅ **Available Work Package Types:**\n\n"
     for type_item in types:
-        text += f"- **{type_item.get('name', 'Unnamed')}** (ID: {type_item.get('id', 'N/A')})\n"
+        # A name on one line: it can hold a line break (#423).
+        name = one_line(str(type_item.get("name", "Unnamed")))
+        text += f"- **{name}** (ID: {type_item.get('id', 'N/A')})\n"
         if type_item.get("isDefault"):
             text += "  ✓ Default type\n"
         if type_item.get("isMilestone"):
@@ -1774,9 +1776,9 @@ async def list_statuses(client: OpenProjectClient = CLIENT) -> str:
 
     text = "✅ **Available Work Package Statuses:**\n\n"
     for status in statuses:
-        text += (
-            f"- **{status.get('name', 'Unnamed')}** (ID: {status.get('id', 'N/A')})\n"
-        )
+        # A name on one line: it can hold a line break (#423).
+        name = one_line(str(status.get("name", "Unnamed")))
+        text += f"- **{name}** (ID: {status.get('id', 'N/A')})\n"
         text += f"  Position: {status.get('position', 'N/A')}\n"
         if status.get("isDefault"):
             text += "  ✓ Default status\n"
@@ -1801,7 +1803,9 @@ async def list_priorities(client: OpenProjectClient = CLIENT) -> str:
 
     text = "✅ **Available Work Package Priorities:**\n\n"
     for priority in priorities:
-        text += f"- **{priority.get('name', 'Unnamed')}** (ID: {priority.get('id', 'N/A')})\n"
+        # A name on one line: it can hold a line break (#423).
+        name = one_line(str(priority.get("name", "Unnamed")))
+        text += f"- **{name}** (ID: {priority.get('id', 'N/A')})\n"
         text += f"  Position: {priority.get('position', 'N/A')}\n"
         if priority.get("isDefault"):
             text += "  ✓ Default priority\n"

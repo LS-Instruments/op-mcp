@@ -1136,15 +1136,17 @@ names (`--no-follow-tags`).
    ```
 
    It refuses a dirty working tree, a `HEAD` that is not a commit of `main`
-   (fetched from the repository's URL), and a candidate whose tag or GitHub
-   release, or whose final's, exists already. It runs
-   `scripts/set_version.py` and the unit tests (a failure undoes the version
-   and commits nothing), makes the version commit on a detached `HEAD`,
-   checks it as the Release workflow will, pushes it to `rc/2.1.0rc1` and
-   starts the dry run there (steps 1 and 2). It writes the notes' draft,
-   from `scripts/release_candidate_notes.md`, to
-   `.release/2.1.0rc1/notes.md` (git-ignored, with the prepared state beside
-   it; an existing notes file is kept): edit it.
+   (fetched from the repository's URL) or that `main` has releasable changes
+   beyond (publish would refuse it), a candidate whose tag or GitHub release,
+   or whose final's, exists already, and an `rc/2.1.0rc1` branch left on
+   GitHub (it holds another commit: publish that one from the checkout that
+   prepared it, or delete the branch). It runs `scripts/set_version.py` and
+   the unit tests (a failure undoes the version and commits nothing), makes
+   the version commit on a detached `HEAD`, checks it as the Release workflow
+   will, pushes it to `rc/2.1.0rc1` and starts the dry run there (steps 1 and
+   2). It writes the notes' draft, from `scripts/release_candidate_notes.md`,
+   to `.release/2.1.0rc1/notes.md` (git-ignored, with the prepared state
+   beside it; an existing notes file is kept): edit it.
 2. **Publish** (a maintainer only, at a terminal), once the dry run has
    passed, in the same checkout, at the prepared commit:
 

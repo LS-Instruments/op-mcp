@@ -315,6 +315,40 @@ def test_prepare_refuses_a_base_that_is_not_on_main(world, capsys):
     assert fake.writes() == []
 
 
+def test_prepare_refuses_a_base_main_has_releasable_changes_beyond(world, capsys):
+    """publish would refuse that candidate: no branch or dry run for it."""
+    root, fake = world
+    _git(root, "switch", "-q", "--detach", "HEAD^")
+    assert _prepare(fake) == 1
+    assert "main has releasable changes since the base" in capsys.readouterr().err
+    assert fake.writes() == []
+    assert ["uv", "run", "--locked", "pytest"] not in fake.log
+
+
+def test_prepare_takes_a_base_main_has_only_unreleasable_changes_beyond(world, capsys):
+    root, fake = world
+    _push_main(fake, root, "docs: a later note")
+    assert _prepare(fake) == 0
+    assert "is not main's tip" in capsys.readouterr().out
+
+
+def test_prepare_refuses_an_rc_branch_left_on_github(prepared, capsys):
+    """A second prepare makes another commit: it stops before the tests, and
+    the state still names the commit whose dry run ran."""
+    root, fake = prepared
+    first = _git(root, "rev-parse", "HEAD")
+    state = (root / ".release" / RC / "state.json").read_text()
+    _git(root, "switch", "-q", "--detach", "HEAD^")
+    assert _prepare(fake) == 1
+    err = capsys.readouterr().err
+    assert f"rc/{RC} exists on GitHub already, at {first[:12]}" in err
+    assert f"git push --no-follow-tags {URL} --delete rc/{RC}" in err
+    assert (root / ".release" / RC / "state.json").read_text() == state
+    assert ["uv", "run", "--locked", "pytest"] not in fake.log
+    assert fake.writes() == []
+    assert fake.remote_has(f"refs/heads/rc/{RC}") == first
+
+
 @pytest.mark.parametrize(
     ("existing", "message"),
     [
@@ -497,6 +531,26 @@ def test_publish_refuses_a_dry_run_that_did_not_pass(prepared, run, message, cap
     else:
         fake.runs[-1]["status"], fake.runs[-1]["conclusion"] = run
     _refused(fake, capsys, message)
+
+
+@pytest.mark.parametrize("branch", ["elsewhere", "missing"])
+def test_no_dry_run_and_the_rc_branch_not_on_the_commit(prepared, branch, capsys):
+    """A dry run of the branch as it is would test another commit: the advice
+    pushes the prepared one there first."""
+    root, fake = prepared
+    commit = _git(root, "rev-parse", "HEAD")
+    fake.runs.clear()
+    if branch == "elsewhere":
+        fake.plant(f"refs/heads/rc/{RC}", _git(root, "rev-parse", "HEAD^"))
+    else:
+        _git(fake.remote, "update-ref", "-d", f"refs/heads/rc/{RC}")
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert f"rc/{RC} on GitHub is " in err
+    assert f"git push --no-follow-tags {URL} {commit}:refs/heads/rc/{RC}" in err
+    assert (f"--delete rc/{RC}" in err) == (branch == "elsewhere")
+    assert f"gh workflow run release.yml --ref rc/{RC}" in err
+    assert fake.writes() == []
 
 
 def test_publish_reads_the_latest_dry_run(prepared, capsys):

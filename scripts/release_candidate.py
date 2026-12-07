@@ -10,7 +10,10 @@ checkout in the current directory; those manual steps stay the fallback.
 test, checked out with a clean working tree:
 
 - checks that HEAD is a commit of `main` (fetched from the repository's URL,
-  never a remote name) and that neither the candidate nor its final exists;
+  never a remote name) that `main` has no releasable change beyond (publish
+  would refuse it), that neither the candidate nor its final exists, and
+  that GitHub has no branch `rc/X.Y.ZrcN` yet (it would hold another
+  commit);
 - runs scripts/set_version.py X.Y.ZrcN (HEAD's own) and the unit tests
   (`uv run --locked pytest`), then makes the version commit on a detached
   HEAD, so that no branch holds it, and checks it the way the Release
@@ -324,6 +327,19 @@ def _require_unreleased(
         )
 
 
+def _require_no_branch(ctx: Context, rc: Candidate) -> None:
+    """prepare always makes a new commit, so an rc/ branch on GitHub holds
+    another one: the push would fail, after the state had named the new one."""
+    if on := _remote_ref(ctx, f"refs/heads/{rc.branch}"):
+        raise Refused(
+            f"{rc.branch} exists on GitHub already, at {on[:12]}: {rc.version} "
+            "was prepared before. To publish that one, do it from the checkout "
+            "that prepared it. Otherwise delete the branch "
+            f"({_shown([*PUSH, REPO_URL, '--delete', rc.branch])}) and prepare "
+            "again, or prepare the next candidate number."
+        )
+
+
 def _require_nothing_releasable(ctx: Context, base: str, main: str) -> None:
     """scripts/release_checks.py's rule: the release pull request's check
     fails while main has a releasable change since its last candidate's base."""
@@ -398,10 +414,22 @@ def _new_run(ctx: Context, ref: str, commit: str, known: set[int]) -> str | None
 def _require_dry_run_passed(ctx: Context, rc: Candidate, commit: str) -> str:
     runs = [run for run in _runs(ctx, rc.branch) if run.get("headSha") == commit]
     if not runs:
+        dispatch = ["gh", "workflow", "run", WORKFLOW, "--ref", rc.branch, "-R", REPO]
+        on = _remote_ref(ctx, f"refs/heads/{rc.branch}")
+        if on == commit:
+            raise Refused(
+                f"No dry run of {commit[:12]} on {rc.branch}. Start one, and "
+                f"publish once it has passed:\n{_listed([dispatch])}"
+            )
+        # A dry run of the branch as it is would test another commit.
+        push = [*PUSH, REPO_URL, f"{commit}:refs/heads/{rc.branch}"]
+        delete = [*PUSH, REPO_URL, "--delete", rc.branch]
         raise Refused(
-            f"No dry run of {commit[:12]} on {rc.branch}. Start one, and publish "
-            f"once it has passed:\n  gh workflow run {WORKFLOW} --ref {rc.branch} "
-            f"-R {REPO}"
+            f"No dry run of {commit[:12]}, and {rc.branch} on GitHub is "
+            + (f"at {on[:12]}" if on else "missing")
+            + f", not at {commit[:12]}. Push the commit there, start the dry "
+            "run, and publish once it has passed:\n"
+            + _listed([delete, push, dispatch] if on else [push, dispatch])
         )
     latest = runs[0]
     url = latest.get("url")
@@ -460,7 +488,10 @@ def prepare(version: str, ctx: Context, top: Path) -> int:
             "main commit to test (git switch --detach <commit>) and run prepare "
             "from there."
         )
+    # publish would refuse such a candidate: no branch or dry run for it.
+    _require_nothing_releasable(ctx, base, main)
     _require_unreleased(ctx, rc)
+    _require_no_branch(ctx, rc)
     if base != main:
         print(f"Note: HEAD {base[:12]} is not main's tip, {main[:12]}.")
 

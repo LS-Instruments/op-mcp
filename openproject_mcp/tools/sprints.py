@@ -20,6 +20,7 @@ from openproject_mcp.services.filters import encode
 from openproject_mcp.utils.formatting import (
     format_work_package_list,
     found_work_packages,
+    one_line,
 )
 from openproject_mcp.utils.paging import (
     MAX_PAGE_SIZE,
@@ -69,10 +70,18 @@ def _sprint_status(sprint: dict[str, Any]) -> str:
     return "unknown"
 
 
-def _format_sprint(sprint: dict[str, Any]) -> str:
-    """Format a single sprint for display."""
+def _format_sprint(sprint: dict[str, Any], *, listed: bool = False) -> str:
+    """Format a single sprint for display; ``listed``, in list_sprints, with
+    its name on one line.
+
+    A sprint's name can hold a line break on 17-18: OpenProject checks only
+    its presence, and 17.3 named the sprints it migrated from versions after
+    them, whose names keep line breaks (#423). get_sprint prints it as sent.
+    """
     sid = sprint.get("id", "N/A")
     name = sprint.get("name", "Unnamed")
+    if listed and isinstance(name, str):
+        name = one_line(name)
     status = _sprint_status(sprint)
     icon = _STATUS_ICONS.get(status, "❓")
     start = sprint.get("startDate")
@@ -241,7 +250,7 @@ async def list_sprints(
         f"({len(sprints)} shown)\n\n"
     )
     for sprint in sprints:
-        text += _format_sprint(sprint) + "\n"
+        text += _format_sprint(sprint, listed=True) + "\n"
     return text + footer
 
 

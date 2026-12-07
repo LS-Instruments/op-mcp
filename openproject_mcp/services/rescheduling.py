@@ -43,6 +43,7 @@ from openproject_mcp.api.errors import NotFound, OpenProjectAPIError, Validation
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services.filters import Filter, encode, status, where
 from openproject_mcp.services.links import id_of_href
+from openproject_mcp.utils.formatting import one_line
 
 logger = logging.getLogger(__name__)
 
@@ -510,8 +511,10 @@ def format_report(found: Sequence[Change], checked: int, complete: bool) -> str:
     noun = "work package" if len(found) == 1 else "work packages"
     text = f"\n🔁 OpenProject also changed the schedule of {len(found)} {noun}:\n"
     for change in found:
+        # The subject on one line, so a line break in it can't start a line
+        # that reads as another work package (#423).
         text += (
-            f"  - #{change.work_package_id} {change.after.subject}: "
+            f"  - #{change.work_package_id} {one_line(change.after.subject)}: "
             f"{describe(change.before, change.after)}\n"
         )
     return text + note

@@ -440,7 +440,9 @@ Consequences) adds these to the manual tests' section 0.
       call uses the new value; record whether it needed the restart.
 
 **Questions ADR 0007 asks #374** (C 6, Q13, Q15, Consequences): answer them
-on 2.0.0's candidate, and record the answers.
+on 2.0.0's candidate, and record the answers. Answer them again only on a
+candidate that changes `bundle/` or the manifest's texts, or when the
+Desktop version has changed since they were last answered.
 
 - **The pre-filled address** (mcpb#310): in the organisation's install, can
   the dialog be confirmed without editing the address?
@@ -470,7 +472,8 @@ on 2.0.0's candidate, and record the answers.
 **The update on 2.0.0rc1:** section 0 installs the candidate over the last
 release's extension, but no release before 2.0.0 has one (1.x had no
 extension), so it can't run as written on 2.0.0's candidates. Record it as
-not run, and why.
+not run, and why. It runs first on the candidate of the release after
+2.0.0, over 2.0.0's extension.
 
 ## What counts as a failure
 
@@ -484,6 +487,11 @@ not run, and why.
   missing, doubled or different in OpenProject.
 - A call that works in Chat fails in Cowork, or the other way round (for
   example `Invalid input` on arguments Cowork sends differently, as in #1).
+
+The two extension checks from ADR 0007 on each candidate, the organisation's
+directory install (mcpb#283) and correcting a setting under Configure
+(mcpb#304), are failures only when their cause is in op-mcp's extension. A
+cause in Desktop is a finding: record it and link the upstream issue.
 
 Not a failure: the model's wording, a call more than needed when the answer
 is still right (note it), a slow first start while Desktop downloads Python

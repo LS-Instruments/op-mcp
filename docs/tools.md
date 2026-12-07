@@ -579,6 +579,14 @@ Get one role: its name and whether it can be given in a project membership.
 |---|---|---|---|---|---|
 | `role_id` | integer | yes |  | > 0 | Role ID (see list_roles) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Role ID: what create_membership and update_membership take in role_ids, for a project role. |
+| `name` | string | The role's name. |
+| `kind` | string or null | Whether it can be given in a project membership: project (it can), global (a global role, given outside projects), builtin (OpenProject applies it itself: "Non member", "Anonymous") or other (not a project role, such as a role for sharing one work package); null when op-mcp couldn't find out. New kinds may be added. |
+
 ### `get_user`
 
 Get one user: name, email, login, status, admin flag and timestamps.
@@ -587,17 +595,50 @@ Get one user: name, email, login, status, admin flag and timestamps.
 |---|---|---|---|---|---|
 | `user_id` | integer | yes |  | > 0 | User ID (see list_users) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | User ID: what assignee_id, user_id and the other user parameters take. |
+| `name` | string | The user's name, as OpenProject shows it. |
+| `email` | string or null | Email address; null when the API key may not see it, or the user has none. |
+| `login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user. |
+| `status` | string or null | Account status: active, registered, locked or invited; null when the API key may not see it (as for login). |
+| `admin` | boolean or null | Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins. |
+| `created_at` | string (date-time) or null | When the account was created; null when the API key may not see it (only admins and the user themself do). |
+| `updated_at` | string (date-time) or null | When the account last changed; null when the API key may not see it (as for created_at). |
+
 ### `list_roles`
 
 List the roles defined in OpenProject, with their IDs.
 
 Project roles come first: use their IDs as role_ids in create_membership
-and update_membership. The other roles are listed after them, each marked
-with why it can't be given in a project: built-in ("Non member",
+and update_membership. The other roles follow them, each with its kind,
+which says why it can't be given in a project: built-in ("Non member",
 "Anonymous"), global, or not a project role (e.g. roles for sharing a
 single work package).
 
 _No parameters._
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The roles: those of kind project first, then the others. |
+| `items[].id` | integer | Role ID: what create_membership and update_membership take in role_ids, for a project role. |
+| `items[].name` | string | The role's name. |
+| `items[].kind` | string or null | Whether it can be given in a project membership: project (it can), global (a global role, given outside projects), builtin (OpenProject applies it itself: "Non member", "Anonymous") or other (not a project role, such as a role for sharing one work package); null when op-mcp couldn't find out. New kinds may be added. |
+| `page` | object | Where these roles sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. Codes: role_kinds_unknown (op-mcp couldn't find out which roles are project roles: every kind is null). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `list_users`
 
@@ -610,6 +651,29 @@ memberships). Which users are visible depends on the API key's permissions.
 |---|---|---|---|---|---|
 | `name` | string | no | `None` |  | Only users whose name contains this text. Omitted or empty: any name. |
 | `status` | string | no | `None` | one of `active`, `registered`, `locked`, `invited` | Only users with this account status: active, registered (not yet activated), locked or invited. Omitted: any status. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The users. |
+| `items[].id` | integer | User ID: what assignee_id, user_id and the other user parameters take. |
+| `items[].name` | string | The user's name, as OpenProject shows it. |
+| `items[].email` | string or null | Email address; null when the API key may not see it, or the user has none. |
+| `items[].login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user. |
+| `items[].status` | string or null | Account status: active, registered, locked or invited; null when the API key may not see it (as for login). |
+| `items[].admin` | boolean or null | Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins. |
+| `page` | object | Where these users sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ## Memberships
 

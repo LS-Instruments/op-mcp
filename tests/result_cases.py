@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from openproject_mcp.api.transport import normalize_collection
+from openproject_mcp.api.transport import Transport, normalize_collection
 from openproject_mcp.mapping import id_of_href
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.tools import AREAS
@@ -61,9 +61,36 @@ def tools_by_name() -> dict[str, ToolFunction]:
     return {fn.__name__: fn for area in AREAS for fn in area.tools}
 
 
+class _Pages:
+    """A transport whose every request answers ``body``: the one page
+    ``Transport._get_all_pages`` reads of a recorded collection."""
+
+    def __init__(self, body: Any):
+        self.body = body
+
+    async def _request(self, *args: Any, **kwargs: Any) -> Any:
+        return copy.deepcopy(self.body)
+
+
+async def _all_pages(body: Any) -> Any:
+    """A recorded collection as a gateway that reads every page returns it:
+    ``count`` the elements read, ``total`` at least as many."""
+    return await Transport._get_all_pages(_Pages(body), "/recorded")
+
+
+# What a gateway makes of the recorded response before the tool reads it,
+# for a method that returns more or less than the body (the gateway's own
+# code, run on it): the parity check changes the body, and only what the
+# gateway passes on reaches the tool.
+VIEWS: Mapping[str, Callable[[Any], Any]] = {
+    "get_users": _all_pages,
+}
+
+
 class FakeClient:
     """An OpenProject client whose methods return the given bodies: a fresh
-    copy on each call, a collection normalized as the gateways do."""
+    copy on each call, a collection normalized as the gateways do, and a
+    body some gateway reads into something else (``VIEWS``) as it does."""
 
     def __init__(
         self, bodies: Mapping[str, Any], fixed: Mapping[str, Any], collections: set[str]
@@ -78,6 +105,8 @@ class FakeClient:
             if name in self._fixed:
                 return copy.deepcopy(self._fixed[name])
             body = copy.deepcopy(self._bodies[name])
+            if name in VIEWS:
+                return await VIEWS[name](body)
             return normalize_collection(body) if name in self._collections else body
 
         return method
@@ -286,6 +315,23 @@ def _uploaded(*, described: bool) -> Callable[[Bodies], dict[str, Any]]:
     return arguments
 
 
+# --- users and roles --------------------------------------------------------------
+#
+# The fake client answers every get_roles call with the one recorded body, the
+# whole list: the filters that tell the roles' kinds apart (tools/users.py,
+# _role_kinds) then find every role a project role. The samples
+# (tests/result_samples.py) give the other kinds, and the contract test reads
+# the recorded filtered lists (test_real_roles_map_their_kinds).
+
+
+def _user_id(bodies: Bodies) -> dict[str, Any]:
+    return {"user_id": bodies["get_user"]["id"]}
+
+
+def _role_id(bodies: Bodies) -> dict[str, Any]:
+    return {"role_id": bodies["get_role"]["id"]}
+
+
 RESULT_CASES: tuple[ResultCase, ...] = (
     # news
     ResultCase("list_news", {"get_news": "news_collection"}, _listed_news),
@@ -412,5 +458,27 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "delete_attachment",
         arguments=lambda bodies: {"attachment_id": DOWNLOADED_ID},
         fixed={"delete_attachment": True},
+    ),
+    # users and roles: an admin's list (recorded without filters), a user as
+    # an admin sees them, a member's own user as the member sees it (no
+    # admin flag), the System user (no email, an empty login), and the roles
+    ResultCase(
+        "list_users",
+        {"get_users": "users_collection"},
+        lambda bodies: {"name": None, "status": None},
+    ),
+    *(
+        ResultCase("get_user", {"get_user": fixture}, _user_id, label=label)
+        for label, fixture in (
+            ("admin key", "user"),
+            ("member key", "users_me_member"),
+            ("System user", "users_me_system"),
+        )
+    ),
+    ResultCase("list_roles", {"get_roles": "roles_collection"}),
+    ResultCase(
+        "get_role",
+        {"get_role": "role", "get_roles": "roles_collection"},
+        _role_id,
     ),
 )

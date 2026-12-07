@@ -26,12 +26,14 @@ from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
+from openproject_mcp.mapping import users as users_mapping
 from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
+from openproject_mcp.utils import formatting
 from openproject_mcp.utils.formatting import (
     format_project_list,
     format_work_package_detail,
@@ -678,6 +680,99 @@ async def test_get_role_shows_the_recorded_role(version, tool_text):
     )
 
 
+def _every_role_a_project_role(collection: dict[str, Any]) -> dict[Any, str]:
+    """The role kinds the roles filters find when every filter returns the
+    whole list ``collection``: each role a project role."""
+    elements = collection["_embedded"]["elements"]
+    return dict.fromkeys((role["id"] for role in elements), formatting.PROJECT)
+
+
+def _recorded_role_kinds(version) -> dict[Any, str]:
+    """The role kinds the recorded filtered lists give, as the roles tools
+    find them."""
+    lists = [
+        normalize_collection(load(version, name)["body"])
+        for name in ("roles_project", "roles_global", "roles_builtin")
+    ]
+    return users_mapping.role_kinds(*lists)
+
+
+def test_real_roles_keep_their_text(version):
+    """With the kinds the recorded filtered lists give, list_roles and
+    get_role write what they wrote before they returned result models
+    (#277), byte for byte; the project roles come first, each group in
+    OpenProject's order."""
+    collection = normalize_collection(load(version, "roles_collection")["body"])
+    elements = collection["_embedded"]["elements"]
+    kinds = _recorded_role_kinds(version)
+    listed = users_mapping.role_list(collection, kinds)
+    assert render(listed) == formatting.format_role_list(elements, kinds)
+    assert {role.kind for role in listed.items} == {
+        "project",
+        "global",
+        "builtin",
+        "other",
+    }
+    first_other = next(
+        i for i, role in enumerate(listed.items) if role.kind != "project"
+    )
+    assert all(role.kind != "project" for role in listed.items[first_other:])
+    assert render(users_mapping.role_list(collection, None)) == (
+        formatting.format_role_list(elements, None)
+    )
+    role = load(version, "role")["body"]
+    mapped = users_mapping.role(role, kinds)
+    assert (mapped.id, mapped.name, mapped.kind) == (
+        role["id"],
+        role["name"],
+        "project",
+    )
+    assert render(mapped) == formatting.format_role_detail(role, kinds)
+    assert render(users_mapping.role(role, None)) == (
+        formatting.format_role_detail(role, None)
+    )
+
+
+@pytest.mark.parametrize(
+    "fixture", ["user", "users_me", "users_me_member", "users_me_system"]
+)
+def test_real_users_map_every_field(version, fixture):
+    """Every recorded user maps its fields as OpenProject sends them: the
+    admin flag only to an admin's key (users_me_member has none: null), no
+    email for the System user, and an empty login (#277, Q8)."""
+    raw = load(version, fixture)["body"]
+    mapped = users_mapping.user(raw)
+    assert mapped.id == raw["id"]
+    assert mapped.name == raw["name"]
+    assert mapped.email == raw.get("email")
+    assert mapped.login == raw["login"]
+    assert mapped.status == raw["status"]
+    assert mapped.admin == raw.get("admin")
+    assert sent_time(mapped.created_at) == raw["createdAt"]
+    assert sent_time(mapped.updated_at) == raw["updatedAt"]
+    assert ("admin" in raw) == (fixture != "users_me_member")
+    assert ("email" in raw) == (fixture != "users_me_system")
+
+
+def test_real_user_lists_map_every_field(version):
+    """The recorded users list (an admin's) maps each user's fields, and is
+    whole."""
+    collection = normalize_collection(load(version, "users_collection")["body"])
+    elements = collection["_embedded"]["elements"]
+    listed = users_mapping.user_list(collection)
+    assert [item.id for item in listed.items] == [e["id"] for e in elements]
+    for item, raw in zip(listed.items, elements, strict=True):
+        assert (item.name, item.email, item.login, item.status, item.admin) == (
+            raw["name"],
+            raw["email"],
+            raw["login"],
+            raw["status"],
+            raw["admin"],
+        )
+    assert listed.page.total == collection["total"] == len(elements)
+    assert not listed.page.truncated
+
+
 # --- time entries (#354) -----------------------------------------------------------
 
 
@@ -751,7 +846,25 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
 # adds its tools here, and its parity text pull request moves them off this
 # table (ADR 0006, Q8). Empty between areas: news, versions and connection,
 # and attachments have moved off it.
-TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {}
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
+    # users and roles (#277 area 4). The fake client answers every get_roles
+    # call with the whole list, so the roles filters find every role a
+    # project role (result_cases.py); test_real_roles_keep_their_text reads
+    # the recorded filtered lists.
+    "list_users": lambda bodies, arguments: formatting.format_user_list(
+        normalize_collection(bodies["get_users"])
+    ),
+    "get_user": lambda bodies, arguments: formatting.format_user_detail(
+        bodies["get_user"]
+    ),
+    "list_roles": lambda bodies, arguments: formatting.format_role_list(
+        bodies["get_roles"]["_embedded"]["elements"],
+        _every_role_a_project_role(bodies["get_roles"]),
+    ),
+    "get_role": lambda bodies, arguments: formatting.format_role_detail(
+        bodies["get_role"], _every_role_a_project_role(bodies["get_roles"])
+    ),
+}
 
 
 @pytest.mark.parametrize(

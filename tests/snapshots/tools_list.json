@@ -1719,7 +1719,173 @@
       "type": "object"
     },
     "name": "list_users",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The users list_users found.",
+      "properties": {
+        "items": {
+          "description": "The users.",
+          "items": {
+            "description": "A user, as list_users shows them.",
+            "properties": {
+              "admin": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins."
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Email address; null when the API key may not see it, or the user has none."
+              },
+              "id": {
+                "description": "User ID: what assignee_id, user_id and the other user parameters take.",
+                "type": "integer"
+              },
+              "login": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user."
+              },
+              "name": {
+                "description": "The user's name, as OpenProject shows it.",
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Account status: active, registered, locked or invited; null when the API key may not see it (as for login)."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "email",
+              "login",
+              "status",
+              "admin"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these users sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Users"
   },
   {
@@ -1753,7 +1919,98 @@
       "type": "object"
     },
     "name": "get_user",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A user, as get_user shows them: a list's fields and when the account\nwas created and last changed.",
+      "properties": {
+        "admin": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins."
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the account was created; null when the API key may not see it (only admins and the user themself do)."
+        },
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Email address; null when the API key may not see it, or the user has none."
+        },
+        "id": {
+          "description": "User ID: what assignee_id, user_id and the other user parameters take.",
+          "type": "integer"
+        },
+        "login": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user."
+        },
+        "name": {
+          "description": "The user's name, as OpenProject shows it.",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Account status: active, registered, locked or invited; null when the API key may not see it (as for login)."
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the account last changed; null when the API key may not see it (as for created_at)."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "login",
+        "status",
+        "admin",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "title": "Get User"
   },
   {
@@ -1769,7 +2026,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the roles defined in OpenProject, with their IDs.\n\nProject roles come first: use their IDs as role_ids in create_membership\nand update_membership. The other roles are listed after them, each marked\nwith why it can't be given in a project: built-in (\"Non member\",\n\"Anonymous\"), global, or not a project role (e.g. roles for sharing a\nsingle work package).",
+    "description": "List the roles defined in OpenProject, with their IDs.\n\nProject roles come first: use their IDs as role_ids in create_membership\nand update_membership. The other roles follow them, each with its kind,\nwhich says why it can't be given in a project: built-in (\"Non member\",\n\"Anonymous\"), global, or not a project role (e.g. roles for sharing a\nsingle work package).",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1778,7 +2035,137 @@
       "type": "object"
     },
     "name": "list_roles",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The roles defined in OpenProject: the project roles first, then the\nothers.",
+      "properties": {
+        "items": {
+          "description": "The roles: those of kind project first, then the others.",
+          "items": {
+            "description": "A role, and whether it can be given in a project membership.",
+            "properties": {
+              "id": {
+                "description": "Role ID: what create_membership and update_membership take in role_ids, for a project role.",
+                "type": "integer"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Whether it can be given in a project membership: project (it can), global (a global role, given outside projects), builtin (OpenProject applies it itself: \"Non member\", \"Anonymous\") or other (not a project role, such as a role for sharing one work package); null when op-mcp couldn't find out. New kinds may be added."
+              },
+              "name": {
+                "description": "The role's name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: role_kinds_unknown (op-mcp couldn't find out which roles are project roles: every kind is null).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these roles sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Roles"
   },
   {
@@ -1812,7 +2199,36 @@
       "type": "object"
     },
     "name": "get_role",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A role, and whether it can be given in a project membership.",
+      "properties": {
+        "id": {
+          "description": "Role ID: what create_membership and update_membership take in role_ids, for a project role.",
+          "type": "integer"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether it can be given in a project membership: project (it can), global (a global role, given outside projects), builtin (OpenProject applies it itself: \"Non member\", \"Anonymous\") or other (not a project role, such as a role for sharing one work package); null when op-mcp couldn't find out. New kinds may be added."
+        },
+        "name": {
+          "description": "The role's name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "type": "object"
+    },
     "title": "Get Role"
   },
   {

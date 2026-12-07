@@ -466,6 +466,20 @@ def test_time_entries():
     ]
 
 
+@pytest.mark.parametrize("kwargs", [{"work_package_id": 5}, {"project_id": 3}])
+def test_require_activity_context_accepts_a_context(kwargs):
+    time_entries.require_activity_context(**kwargs)
+
+
+def test_require_activity_context_refuses_none():
+    with pytest.raises(InvalidArgument) as caught:
+        time_entries.require_activity_context()
+    assert str(caught.value) == (
+        "OpenProject lists time entry activities per project. Pass the "
+        "work_package_id (or project_id) the time will be logged on."
+    )
+
+
 def test_order_by():
     assert json.loads(order_by(("dueDate", "asc"))) == [["dueDate", "asc"]]
     assert json.loads(order_by(("a", "asc"), ("b", "desc"))) == [

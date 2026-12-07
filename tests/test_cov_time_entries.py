@@ -295,8 +295,26 @@ async def test_the_delete_text_is_todays(tool_text):
     assert text == format_deleted_time_entry(7)
 
 
+# Line breaks in the comment, the subject and the user's name: each printed
+# on one line, and no Comment line for one of whitespace only (#423).
+BROKEN = {
+    **ENTRY,
+    "id": 504,
+    "comment": {"format": "plain", "raw": "Aligned\r\nthe\n\nmirrors ", "html": ""},
+    "_links": {
+        **ENTRY["_links"],
+        "workPackage": {**WORK_PACKAGE_LINK, "title": "Calibrate\nlaser"},
+        "user": {"href": "/api/v3/users/3", "title": "Ada\u2028Lovelace"},
+    },
+}
+BLANK_COMMENT = {
+    **ENTRY,
+    "id": 505,
+    "comment": {"format": "plain", "raw": "\n \n", "html": ""},
+}
 LISTS = {
     "the shapes": [ENTRY, BARE, {**ENTRY, "id": 503, "hours": "PT20M"}],
+    "line breaks": [BROKEN, BLANK_COMMENT],
     "one": [ENTRY],
     "empty": [],
 }
@@ -317,6 +335,8 @@ async def test_the_list_text_is_todays(tool_text, elements, total):
 ACTIVITIES = [
     {"id": 7, "name": "Development", "default": True},
     {"id": 9, "name": "Testing", "default": False},
+    # A name with line breaks, printed on one line (#423).
+    {"id": 11, "name": "Code\r\nreview\n", "default": False},
 ]
 
 
@@ -411,6 +431,8 @@ async def test_the_activities_publish_their_scope(call_tool):
     assert data["items"] == [
         {"id": 7, "name": "Development", "is_default": True},
         {"id": 9, "name": "Testing", "is_default": False},
+        # The JSON keeps the name as OpenProject sent it.
+        {"id": 11, "name": "Code\r\nreview\n", "is_default": False},
     ]
     in_project = await call_tool(
         "list_time_entry_activities", {"project_id": 98}, _Client(activities=ACTIVITIES)

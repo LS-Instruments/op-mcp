@@ -5,14 +5,14 @@ byte for byte (ADR 0002, part 6): ``tests/test_cov_time_entries.py`` and
 ``tests/contract/test_contract.py`` compare it with ``utils.formatting``'s
 time-entry formatters. What it doesn't say yet that the structured content
 carries, the parity check lists in ``tests/parity_lists.py`` (GAPS), for
-the area's parity text pull request (ADR 0006, Q7 (b1)).
+the area's parity text pull request (ADR 0006 Q7, as amended by ADR 0008).
 
 Each value an entry prints is written in one place (``_hours``, ``_ref``,
 ``_entry``), so a change to how one field is printed is one edit.
 """
 
 from openproject_mcp.presentation.base import render
-from openproject_mcp.presentation.common import truncation_warning
+from openproject_mcp.presentation.common import one_line, truncation_warning
 from openproject_mcp.results import Ref
 from openproject_mcp.results.time_entries import (
     CreatedTimeEntry,
@@ -40,17 +40,21 @@ def _hours(hours: float | None) -> str:
 def _ref(label: str, ref: Ref | None) -> str:
     """A listed entry's work package, user or activity line: none without
     one; "one you can't see (undisclosed)" for one the API key can't see; the
-    name alone without an ID; else the work package as "#37 Subject", the
-    others as "Name (ID: 5)", "Unknown" without a name."""
+    name alone without an ID (no line if it is whitespace only); else the
+    work package as "#37 Subject", the others as "Name (ID: 5)", "Unknown"
+    without a name. The name is printed on one line (``one_line``): a
+    subject or a user's name can hold a line break, which would start a line
+    that reads as another entry (#423)."""
     if ref is None:
         return ""
     if ref.id is None and ref.name is None:
         return f"  {label}: one you can't see (undisclosed)\n"
+    name = one_line(ref.name) if ref.name else None
     if ref.id is None:
-        return f"  {label}: {ref.name}\n"
+        return f"  {label}: {name}\n" if name else ""
     if label == "Work Package":
-        return f"  {label}: #{ref.id}{f' {ref.name}' if ref.name else ''}\n"
-    return f"  {label}: {ref.name or 'Unknown'} (ID: {ref.id})\n"
+        return f"  {label}: #{ref.id}{f' {name}' if name else ''}\n"
+    return f"  {label}: {name or 'Unknown'} (ID: {ref.id})\n"
 
 
 def _entry(entry: TimeEntry) -> str:
@@ -61,8 +65,10 @@ def _entry(entry: TimeEntry) -> str:
     text += _ref("Work Package", entry.work_package)
     text += _ref("User", entry.user)
     text += _ref("Activity", entry.activity)
-    if entry.comment:
-        text += f"  Comment: {entry.comment}\n"
+    # On one line too, and none for a comment of whitespace only (#423).
+    comment = one_line(entry.comment or "")
+    if comment:
+        text += f"  Comment: {comment}\n"
     return text + "\n"
 
 
@@ -112,7 +118,8 @@ def _(result: DeletedTimeEntry) -> str:
 
 def _activity(activity: TimeEntryActivity) -> str:
     default = " (default)" if activity.is_default else ""
-    return f"- **{activity.name}** (ID: {activity.id}){default}\n"
+    # A name on one line: it can hold a line break (#423).
+    return f"- **{one_line(activity.name)}** (ID: {activity.id}){default}\n"
 
 
 @render.register

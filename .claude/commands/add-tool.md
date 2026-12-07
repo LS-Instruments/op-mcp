@@ -127,7 +127,12 @@ per pull request.
      check compares a list's values with their whitespace collapsed, so a
      list may join a value's lines with spaces (as `list_news` does with a
      summary), while a detail and a confirmation print it exactly as sent
-     (maintainers' decision of 2026-12-06 on #419). A list renderer prints
+     (maintainers' decision of 2026-12-06 on #419). A list prints every
+     value that OpenProject lets hold a line break (a name, title, subject,
+     description, comment or change text) through `one_line`
+     (`presentation/common.py`), so its next line can't
+     read as another entry (#423); check the field on every supported
+     major, as for the endpoint. A list renderer prints
      all three shared pieces: `pagination_footer(page, noun,
      say_complete=True, singular=...)`, `truncation_warning(page, noun,
      hint)`, `notices_block(notices)`; also `yes_no`, `display_value`.

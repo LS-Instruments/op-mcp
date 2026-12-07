@@ -31,8 +31,8 @@ from parity import (
 
 # Where a gap is closed.
 TIME_ENTRIES_TEXT = (
-    "the time entries area's parity text pull request (ADR 0006, Q7 (b1)), "
-    "before the next area starts"
+    "the time entries area's parity text pull request (ADR 0006 Q7, as "
+    "amended by ADR 0008), before 2.0.0rc1"
 )
 # What else the hours gaps of a list entry and an update's answer cover.
 RUNNING_TIMER = (
@@ -89,7 +89,8 @@ GAPS: dict[Key, Gap] = {
     # upload's description, author and time, and the download's ID, a
     # saved file's content type and that it is whole).
     #
-    # time entries (#277 area 3: migrated byte-identical, ADR 0006 Q7 (b1)).
+    # time entries (#277 area 3: migrated byte-identical, ADR 0006 Q7 as
+    # amended by ADR 0008).
     # The hours: the text rounds them to two decimals (round(hours, 2)), so
     # a duration that isn't a whole hundredth of an hour (20 minutes: 0.333...
     # hours) prints 0.33 where the JSON has every digit. It also prints an

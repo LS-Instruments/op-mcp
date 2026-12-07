@@ -223,6 +223,20 @@ SHAPES = {
         },
         "activity": {"href": "/api/v3/time_entries/activities/default"},
     },
+    # Names with line breaks, each printed on one line (#423); one of
+    # whitespace only is no name.
+    "line-breaks": {
+        "workPackage": {
+            "href": "/api/v3/work_packages/37",
+            "title": "Align\r\noptics\u2028now",
+        },
+        "user": {"href": "/api/v3/users/5", "title": " Ada\nLovelace "},
+        "activity": {"href": "/api/v3/time_entries/activities/2", "title": "\n \t"},
+    },
+    "blank-names": {
+        "workPackage": {"href": "/api/v3/work_packages/PROJ-42", "title": "\n"},
+        "user": {"href": "/api/v3/users/5", "title": "\r\n"},
+    },
 }
 
 

@@ -6,10 +6,11 @@ OpenProject sends them (#277, Q2).
 
 What OpenProject shows of another user depends on the API key
 (user_representer.rb and principal_representer.rb, the same on 15-18): the
-ID and the name always; the login, the status and the timestamps to admins,
-to users who may manage users, and to the user themself; the email address
-to those and to users who may view email addresses; whether the user is an
-administrator to admins only. What it doesn't show is null. The field names
+ID and the name always; the login and the status to admins, to users who
+may manage or create users, and to the user themself; the email address to
+those who see the login and to users who may view email addresses; when the
+account was created and last changed to admins and the user themself only;
+whether the user is an administrator to admins only. What it doesn't show is null. The field names
 are those of check_permissions' CurrentUser, which reports the API key's own
 user with login, status and admin never null (#277, Q8 (a)).
 """

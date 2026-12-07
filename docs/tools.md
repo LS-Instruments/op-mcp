@@ -709,7 +709,8 @@ Add a user or a group to a project with the given roles.
 
 ### `delete_membership`
 
-Remove a user or group from a project by deleting its membership.
+Remove a user, group or placeholder user from a project by deleting its
+membership.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -723,8 +724,8 @@ Remove a user or group from a project by deleting its membership.
 
 ### `get_membership`
 
-Get a membership: its project, member (user or group), roles, and when
-it was created and last updated.
+Get a membership: its project, member (a user, a group or a placeholder
+user), roles, and when it was created and last updated.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -753,14 +754,15 @@ it was created and last updated.
 List project members and their roles: who is a member of which project.
 
 Filter by project_id for a project's members, by user_id for the projects
-a user belongs to, or both. Each entry shows the member (user or group)
-with its ID, the membership ID (for get_membership, update_membership and
-delete_membership), the project with its ID, and the roles.
+a user belongs to, or both. Each entry shows the member (a user, a group
+or a placeholder user, and which of them) with its ID, the membership ID
+(for get_membership, update_membership and delete_membership), the project
+with its ID, and the roles.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` | > 0 | Only this project's members (project ID). Omit for all projects. |
-| `user_id` | integer | no | `None` | > 0 | Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group ID works too. Omit for all members. |
+| `user_id` | integer | no | `None` | > 0 | Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group's or placeholder user's ID works too. Omit for all members. |
 
 **Output** (`structuredContent`; every field is always present):
 

@@ -8,8 +8,16 @@ What OpenProject 15-18 send of a membership (membership_representer.rb):
 its member (a user, a group or a placeholder user) and its roles always,
 with their names; its project, except for a global membership (global
 roles, given outside any project), which only admins see; and when it was
-created and last changed. The memberships API leaves out the shares of a
-single work package.
+created and last changed.
+
+list_memberships leaves out the shares of a single work package, as
+OpenProject's collection does (it filters on entity: nil). A share's ID
+still resolves in get_membership, update_membership and delete_membership:
+on 15-18 OpenProject looks the ID up among all the memberships the key may
+see (Member.visible), shares included. The answer is then the share, with
+the work package's project and its share role (for example "Work package
+editor", kind "other" in list_roles), and nothing in it says that it covers
+a single work package.
 """
 
 from datetime import datetime

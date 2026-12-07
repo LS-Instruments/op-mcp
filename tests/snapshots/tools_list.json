@@ -2244,7 +2244,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List project members and their roles: who is a member of which project.\n\nFilter by project_id for a project's members, by user_id for the projects\na user belongs to, or both. Each entry shows the member (user or group)\nwith its ID, the membership ID (for get_membership, update_membership and\ndelete_membership), the project with its ID, and the roles.",
+    "description": "List project members and their roles: who is a member of which project.\n\nFilter by project_id for a project's members, by user_id for the projects\na user belongs to, or both. Each entry shows the member (a user, a group\nor a placeholder user, and which of them) with its ID, the membership ID\n(for get_membership, update_membership and delete_membership), the project\nwith its ID, and the roles.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2274,7 +2274,7 @@
             }
           ],
           "default": null,
-          "description": "Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group ID works too. Omit for all members."
+          "description": "Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group's or placeholder user's ID works too. Omit for all members."
         }
       },
       "type": "object"
@@ -2525,7 +2525,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "Get a membership: its project, member (user or group), roles, and when\nit was created and last updated.",
+    "description": "Get a membership: its project, member (a user, a group or a placeholder\nuser), roles, and when it was created and last updated.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -3118,7 +3118,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Remove a user or group from a project by deleting its membership.",
+    "description": "Remove a user, group or placeholder user from a project by deleting its\nmembership.",
     "execution": null,
     "icons": null,
     "inputSchema": {

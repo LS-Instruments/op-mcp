@@ -49,8 +49,8 @@ async def list_memberships(
         Field(
             gt=0,
             description="Only the memberships of this user (ID; see list_users): "
-            "the projects the user belongs to. A group ID works too. Omit for "
-            "all members.",
+            "the projects the user belongs to. A group's or placeholder user's "
+            "ID works too. Omit for all members.",
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
@@ -58,9 +58,10 @@ async def list_memberships(
     """List project members and their roles: who is a member of which project.
 
     Filter by project_id for a project's members, by user_id for the projects
-    a user belongs to, or both. Each entry shows the member (user or group)
-    with its ID, the membership ID (for get_membership, update_membership and
-    delete_membership), the project with its ID, and the roles.
+    a user belongs to, or both. Each entry shows the member (a user, a group
+    or a placeholder user, and which of them) with its ID, the membership ID
+    (for get_membership, update_membership and delete_membership), the project
+    with its ID, and the roles.
     """
     result = await client.get_memberships(project_id=project_id, user_id=user_id)
     return memberships_mapping.membership_list(result)
@@ -73,8 +74,8 @@ async def get_membership(
     ],
     client: OpenProjectClient = CLIENT,
 ) -> Membership:
-    """Get a membership: its project, member (user or group), roles, and when
-    it was created and last updated."""
+    """Get a membership: its project, member (a user, a group or a placeholder
+    user), roles, and when it was created and last updated."""
     member = await client.get_membership(membership_id)
     return memberships_mapping.membership(member)
 
@@ -233,7 +234,8 @@ async def delete_membership(
     ],
     client: OpenProjectClient = CLIENT,
 ) -> DeletedMembership:
-    """Remove a user or group from a project by deleting its membership."""
+    """Remove a user, group or placeholder user from a project by deleting its
+    membership."""
     success = await client.delete_membership(membership_id)
 
     if success:

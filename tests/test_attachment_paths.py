@@ -305,12 +305,14 @@ async def test_a_missing_directory_with_a_trailing_slash_is_not_a_file_name(
 ):
     monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
     monkeypatch.chdir(tmp_path)
-    with pytest.raises(
-        ToolError, match=r"^Not found: directory 'newdir/' does not exist"
-    ):
+    with pytest.raises(ToolError) as caught:
         await tool_text(
             "download_attachment", client, attachment_id=1, save_path="newdir/"
         )
+    assert str(caught.value) == (
+        "Not found: Failed to download attachment: no directory at 'newdir/'; "
+        "pass an existing directory, or the path of a file in one"
+    )
     assert not (tmp_path / "newdir").exists()
 
 
@@ -320,7 +322,7 @@ def test_a_name_the_file_system_cant_store_is_invalid_input(tmp_path):
     argument errors (#440)."""
     error = OSError(errno.EILSEQ, "Illegal byte sequence")
     path = tmp_path / "a\udc80b"
-    failure = local_files._os_failure(error, path)
+    failure = local_files._os_failure(error, path, "read")
     assert isinstance(failure, InvalidArgument)
     assert str(failure) == (
         f"{str(path)!r}: the file system can't store this name; pass the name "
@@ -355,7 +357,7 @@ def test_a_path_the_caller_got_wrong_says_how_to_fix_it(tmp_path, error, why):
     """Each argument error names the path, quoted, and how to fix the call
     (#440), not the bare OS text."""
     path = tmp_path / "x"
-    failure = local_files._os_failure(error, path)
+    failure = local_files._os_failure(error, path, "read")
     assert isinstance(failure, InvalidArgument)
     assert str(failure) == f"{str(path)!r}: {why}"
 
@@ -374,4 +376,392 @@ async def test_a_file_where_a_directory_should_be_says_how_to_fix_it(
         "Invalid input: Failed to upload attachment: 'afile/x': a part of the "
         "path before the file name is a file, not a directory; pass a path in "
         "an existing directory"
+    )
+
+
+# --- Every path error, in full (#460) ---------------------------------------
+# Each reads like the tool's other errors, "<category>: Failed to <what the
+# tool does>: <why>", and the why says how to fix the call where the caller
+# can (#440, #460).
+
+UPLOAD = "Failed to upload attachment"
+DOWNLOAD = "Failed to download attachment"
+
+
+async def _error(tool_text, client, tool, **arguments):
+    with pytest.raises(ToolError) as caught:
+        await tool_text(tool, client, **arguments)
+    return str(caught.value)
+
+
+@pytest.fixture
+def stdio_here(tmp_path, monkeypatch):
+    """Over stdio, without OP_MCP_FILES_DIR, in tmp_path: relative paths are
+    shown as given."""
+    monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def unprivileged():
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("root reads and writes whatever the permissions say")
+
+
+async def test_upload_of_a_missing_file(client, tool_text, stdio_here):
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="nofile"
+    )
+    assert error == f"Not found: {UPLOAD}: no file at 'nofile'; check the path"
+    assert client.uploads == []
+
+
+async def test_upload_of_a_directory(client, tool_text, stdio_here):
+    """It exists, so it isn't "Not found" (1.x): the caller passed the wrong
+    kind of path (#460)."""
+    (stdio_here / "docs").mkdir()
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="docs/"
+    )
+    assert error == (
+        f"Invalid input: {UPLOAD}: 'docs': the path is a directory; pass the path "
+        "of a file"
+    )
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes")
+async def test_upload_of_a_named_pipe(client, tool_text, stdio_here):
+    os.mkfifo(stdio_here / "pipe")
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="pipe"
+    )
+    assert error == (
+        f"Invalid input: {UPLOAD}: 'pipe': the path is not a regular file (a "
+        "device, a pipe or a socket); pass the path of a file"
+    )
+
+
+@pytest.fixture(params=["http", "stdio"])
+def confined(request, files_dir):
+    """OP_MCP_FILES_DIR set, over HTTP or over stdio: how each names a path in
+    it that the caller gave as ``name``."""
+    if request.param == "stdio":
+        return lambda name: str(files_dir.resolve() / name)
+    token = _current_http_request.set(Request({"type": "http", "headers": []}))
+    request.addfinalizer(lambda: _current_http_request.reset(token))
+    return lambda name: name
+
+
+async def test_upload_of_a_dangling_symlink_names_the_link(
+    client, tool_text, files_dir, confined
+):
+    """Not its target: the caller didn't pass that path (#460)."""
+    (files_dir / "dangling").symlink_to(files_dir / "missing.txt")
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="dangling"
+    )
+    assert error == (
+        f"Not found: {UPLOAD}: no file at {confined('dangling')!r}; check the path"
+    )
+    assert "missing.txt" not in error
+
+
+async def test_upload_of_a_symlink_to_a_directory_names_the_link(
+    client, tool_text, files_dir, confined
+):
+    (files_dir / "dir").mkdir()
+    (files_dir / "link_dir").symlink_to(files_dir / "dir")
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="link_dir"
+    )
+    assert error == (
+        f"Invalid input: {UPLOAD}: {confined('link_dir')!r}: the path is a "
+        "directory; pass the path of a file"
+    )
+
+
+async def test_upload_of_a_dangling_symlink_unconfined(client, tool_text, stdio_here):
+    (stdio_here / "dangling").symlink_to(stdio_here / "missing.txt")
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="dangling"
+    )
+    assert error == f"Not found: {UPLOAD}: no file at 'dangling'; check the path"
+
+
+async def test_upload_of_an_unreadable_file(
+    client, tool_text, stdio_here, unprivileged
+):
+    locked = stdio_here / "locked.txt"
+    locked.write_bytes(b"x")
+    locked.chmod(0)
+    try:
+        error = await _error(
+            tool_text,
+            client,
+            "upload_attachment",
+            work_package_id=7,
+            file_path="locked.txt",
+        )
+    finally:
+        locked.chmod(0o600)
+    assert error == (
+        f"Access denied: {UPLOAD}: 'locked.txt': the server has no permission to "
+        "read it; pass a file it can read"
+    )
+
+
+async def test_upload_of_a_file_the_system_fails_to_read(
+    client, tool_text, stdio_here, monkeypatch
+):
+    (stdio_here / "f.txt").write_bytes(b"x")
+
+    def failing(self):
+        raise OSError(errno.EIO, "Input/output error")
+
+    monkeypatch.setattr(type(stdio_here), "read_bytes", failing)
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="f.txt"
+    )
+    assert error == f"Internal error: {UPLOAD}: 'f.txt': Input/output error"
+
+
+async def test_upload_with_a_nul_in_the_path(client, tool_text, stdio_here):
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path="a\0b"
+    )
+    assert error == (
+        f"Invalid input: {UPLOAD}: 'a\\x00b': a path can't contain a NUL "
+        "character; pass the path without it"
+    )
+
+
+async def test_upload_of_a_name_too_long(client, tool_text, stdio_here):
+    name = "a" * 5000
+    error = await _error(
+        tool_text, client, "upload_attachment", work_package_id=7, file_path=name
+    )
+    assert error == (
+        f"Invalid input: {UPLOAD}: {name!r}: the path or a name in it is too "
+        "long; pass a shorter path or file name"
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "lead"),
+    [
+        ("upload_attachment", {"work_package_id": 7, "file_path": "x"}, UPLOAD),
+        ("download_attachment", {"attachment_id": 1, "save_path": "x"}, DOWNLOAD),
+    ],
+    ids=["upload", "download"],
+)
+async def test_over_http_without_a_files_dir(
+    client, tool_text, network, monkeypatch, tool, arguments, lead
+):
+    monkeypatch.delenv(local_files.FILES_DIR_ENV, raising=False)
+    error = await _error(tool_text, client, tool, **arguments)
+    assert error == (
+        f"Access denied: {lead}: local file paths are disabled when the server "
+        "is reached over HTTP; the server's operator can allow one directory "
+        "with OP_MCP_FILES_DIR"
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "lead"),
+    [
+        ("upload_attachment", {"work_package_id": 7, "file_path": "../.env"}, UPLOAD),
+        (
+            "download_attachment",
+            {"attachment_id": 1, "save_path": "../.env"},
+            DOWNLOAD,
+        ),
+    ],
+    ids=["upload", "download"],
+)
+async def test_over_http_a_path_outside_the_files_dir(
+    client, tool_text, network, files_dir, secret, tool, arguments, lead
+):
+    error = await _error(tool_text, client, tool, **arguments)
+    assert error == (
+        f"Access denied: {lead}: '../.env' is outside the allowed directory; "
+        "pass a path inside it"
+    )
+    assert secret.read_text() == "OPENPROJECT_API_KEY=do-not-leak\n"
+
+
+async def test_over_stdio_a_path_outside_the_files_dir(
+    client, tool_text, files_dir, secret
+):
+    """The caller runs the server: it may see the directory it set."""
+    error = await _error(
+        tool_text,
+        client,
+        "upload_attachment",
+        work_package_id=7,
+        file_path=str(secret),
+    )
+    assert error == (
+        f"Access denied: {UPLOAD}: {str(secret)!r} is outside OP_MCP_FILES_DIR "
+        f"({files_dir.resolve()}); pass a path inside it"
+    )
+
+
+async def test_upload_of_a_hard_linked_file_when_confined(
+    client, tool_text, network, files_dir, secret
+):
+    os.link(secret, files_dir / "linked.env")
+    error = await _error(
+        tool_text,
+        client,
+        "upload_attachment",
+        work_package_id=7,
+        file_path="linked.env",
+    )
+    assert error == (
+        f"Access denied: {UPLOAD}: 'linked.env' has other hard links, and one "
+        "may be outside the allowed directory; pass the path of a copy of the file"
+    )
+
+
+async def test_download_into_a_missing_directory(client, tool_text, network, files_dir):
+    error = await _error(
+        tool_text,
+        client,
+        "download_attachment",
+        attachment_id=1,
+        save_path="nope/x.txt",
+    )
+    assert error == (
+        f"Not found: {DOWNLOAD}: no directory at 'nope'; pass a path in an "
+        "existing directory"
+    )
+
+
+async def test_download_onto_a_symlink(client, tool_text, network, files_dir, tmp_path):
+    (files_dir / "named.txt").symlink_to(tmp_path / "victim.txt")
+    error = await _error(
+        tool_text,
+        client,
+        "download_attachment",
+        attachment_id=1,
+        save_path="named.txt",
+    )
+    assert error == (
+        f"Access denied: {DOWNLOAD}: 'named.txt' is a symbolic link, and a "
+        "download never writes through one; pass another file name, or a directory"
+    )
+
+
+async def test_download_into_a_directory_the_server_cant_write(
+    client, tool_text, network, files_dir, unprivileged
+):
+    locked = files_dir / "ro"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        error = await _error(
+            tool_text,
+            client,
+            "download_attachment",
+            attachment_id=1,
+            save_path="ro/x.txt",
+        )
+    finally:
+        locked.chmod(0o700)
+    assert error == (
+        f"Access denied: {DOWNLOAD}: 'ro/x.txt': the server has no permission to "
+        "write it; pass a path in a directory it can write to"
+    )
+
+
+async def test_download_onto_a_directory_of_the_attachments_name(
+    client, tool_text, network, files_dir
+):
+    (files_dir / "report.txt").mkdir()
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path="."
+    )
+    assert error == (
+        f"Invalid input: {DOWNLOAD}: 'report.txt': the path is a directory; pass "
+        "the path of a file"
+    )
+
+
+async def test_download_under_a_file(client, tool_text, network, files_dir):
+    (files_dir / "afile").write_bytes(b"x")
+    error = await _error(
+        tool_text,
+        client,
+        "download_attachment",
+        attachment_id=1,
+        save_path="afile/x.txt",
+    )
+    assert error == (
+        f"Invalid input: {DOWNLOAD}: 'afile/x.txt': a part of the path before "
+        "the file name is a file, not a directory; pass a path in an existing "
+        "directory"
+    )
+
+
+async def test_download_with_a_nul_in_the_path(client, tool_text, stdio_here):
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path="a\0b"
+    )
+    assert error == (
+        f"Invalid input: {DOWNLOAD}: 'a\\x00b': a path can't contain a NUL "
+        "character; pass the path without it"
+    )
+
+
+async def test_download_of_a_name_too_long(client, tool_text, network, files_dir):
+    name = "b" * 5000
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path=name
+    )
+    assert error == (
+        f"Invalid input: {DOWNLOAD}: {name!r}: the path or a name in it is too "
+        "long; pass a shorter path or file name"
+    )
+
+
+async def test_download_the_system_fails_to_write(
+    client, tool_text, network, files_dir, monkeypatch
+):
+    def failing(source, destination):
+        raise OSError(errno.EIO, "Input/output error")
+
+    monkeypatch.setattr(local_files.os, "replace", failing)
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path="x.txt"
+    )
+    assert error == f"Internal error: {DOWNLOAD}: 'x.txt': Input/output error"
+    assert [p.name for p in files_dir.iterdir()] == []  # the temporary file went
+
+
+@pytest.mark.parametrize("name", ["", "missing/"], ids=["existing", "missing"])
+async def test_a_directory_outside_is_refused_whether_or_not_it_exists(
+    client, tool_text, network, files_dir, tmp_path, name
+):
+    """A missing directory outside the allowed one isn't "Not found": that
+    would tell the client which directories exist on the server (#460)."""
+    save_path = f"{tmp_path}/{name}"
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path=save_path
+    )
+    assert error == (
+        f"Access denied: {DOWNLOAD}: {save_path!r} is outside the allowed "
+        "directory; pass a path inside it"
+    )
+
+
+async def test_a_missing_directory_inside_is_not_found(
+    client, tool_text, network, files_dir
+):
+    error = await _error(
+        tool_text, client, "download_attachment", attachment_id=1, save_path="new/"
+    )
+    assert error == (
+        f"Not found: {DOWNLOAD}: no directory at 'new/'; pass an existing "
+        "directory, or the path of a file in one"
     )

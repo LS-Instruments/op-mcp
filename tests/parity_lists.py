@@ -103,10 +103,12 @@ GAPS: dict[Key, Gap] = {
     **{
         (tool, where, NOT_IN_TEXT): Gap(
             USERS_TEXT,
-            "the text gives a role's kind as a note ('built-in: can't be "
-            "given in a project', 'not a project role: ...') that doesn't "
-            "name the published value builtin or other; project and global "
-            "are in their notes",
+            "the text gives a role's kind in words, not as the published "
+            "value builtin or other: list_roles puts a project role under "
+            "the 'Project roles' heading and notes each other role ('global "
+            "role: ...', 'built-in: can't be given in a project', 'not a "
+            "project role: ...'); get_role's Kind line gives the same note "
+            "('project role: ...' for a project role)",
         )
         for tool, where in (("list_roles", "items[].kind"), ("get_role", "kind"))
     },

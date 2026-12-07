@@ -112,7 +112,10 @@ class AttachmentsGateway(Transport):
         host: no body, and none of OpenProject's hints. A network
         error on a redirect ("Connection failed") and a Location op-mcp can't
         follow ("Internal error"), such as one whose host can't be encoded
-        for a lookup, name only a scheme and host too. The
+        for a lookup, name only a scheme and host too, and so does an
+        answer aiohttp refuses, OpenProject's first one included, such as a
+        redirect whose Location holds a NUL or a bare CR, or one cut off
+        before the end of its headers (#438). The
         request to OpenProject has ATTACHMENT_TIMEOUT, and the redirects after
         it share another, as when aiohttp followed them; a redirect's body is
         never read.
@@ -136,6 +139,10 @@ class AttachmentsGateway(Transport):
             headers=self.headers,
             allow_redirects=False,
             timeout=ATTACHMENT_TIMEOUT,
+            # An answer aiohttp refuses, such as a redirect whose Location
+            # holds a NUL, or one cut off in its headers, would be quoted
+            # with that Location (#438).
+            refused_url=_shown_origin(url),
         )
         redirects = 0
         deadline: float | None = None

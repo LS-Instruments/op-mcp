@@ -243,9 +243,16 @@ How to make common changes:
   chain) without choosing one: the user's choice is a change set of its
   own. To find these items, walk before proposing, from the item you change
   and from each item that moves in turn, until no new item comes up:
-  - list its successors with `list_work_package_relations`. The same
-    answers show each successor's other predecessors and each relation's
-    lag; take those predecessors' dates from `list_work_packages`;
+  - list its successors with `list_work_package_relations`, and call it on
+    each successor too, whether or not it moves: an answer shows only the
+    relations of the item it was called for, so the successor's own answer
+    shows its other predecessors and each relation's lag. When the walk
+    goes on from that successor, the same answer lists its successors:
+    don't call it again. Read those predecessors' dates with
+    `get_work_package`: a predecessor can be closed or in another project,
+    which `list_work_packages` hides by default or doesn't list. One
+    `list_work_packages(project_id, active_only=false)`, paged, will do
+    when they are all in that project;
   - read each item the walk reaches with `get_work_package`, for its
     scheduling mode (the list tools don't show it) and its parent.
     Stop at one scheduled manually: nothing moves through it;
@@ -281,7 +288,10 @@ everything that will go, item by item:
   keeps its dates. One that loses only successors keeps them, as does one
   scheduled manually, and one that loses its last predecessor, which can
   switch back to manual with the dates it has. One scheduled automatically
-  that keeps other predecessors may move to the date they allow. Read the
+  that keeps other predecessors may move to the date they allow: run
+  `list_work_package_relations` on each survivor scheduled automatically
+  that loses a predecessor, for the predecessors it keeps (the answers for
+  the items that go show only their own relations). Read the
   work package you delete with `get_work_package` for its parent, and read
   that parent and each above it: one scheduled automatically takes its
   dates from the children it keeps. From each item that may move, parents

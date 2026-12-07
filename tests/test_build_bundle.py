@@ -385,6 +385,30 @@ def test_an_organisation_address_is_checked(given, message):
         build_bundle.organisation_url(given)
 
 
+@pytest.mark.parametrize(
+    "given",
+    [
+        "admin-user:s3cret-pw@openproject.example.com",
+        # A mistyped scheme, or an invisible character before it, puts the
+        # credentials in the path: refused all the same.
+        "https:/admin-user:s3cret-pw@openproject.example.com",
+        "https//admin-user:s3cret-pw@openproject.example.com",
+        "https;//admin-user:s3cret-pw@openproject.example.com",
+        "http:/admin-user:s3cret-pw@openproject.example.com",
+        "\u200bhttps://admin-user:s3cret-pw@openproject.example.com",
+        "\ufeffhttps://admin-user:s3cret-pw@openproject.example.com",
+        "\x00https://admin-user:s3cret-pw@openproject.example.com",
+    ],
+)
+def test_an_organisation_address_with_credentials_is_refused_unnamed(given):
+    """As OPENPROJECT_URL (#437): the error never repeats them."""
+    with pytest.raises(build_bundle.BundleError) as exc:
+        build_bundle.organisation_url(given)
+    assert str(exc.value).startswith("--url must not hold a user name or password")
+    for part in ("admin-user", "s3cret-pw", "openproject.example.com"):
+        assert part not in str(exc.value)
+
+
 def test_main_writes_the_files_without_a_lock(tmp_path, capsys):
     out = tmp_path / "bundle"
     assert build_bundle.main(["--out", str(out), "--no-lock"]) == 0

@@ -202,17 +202,14 @@ def render_manifest(template: str, version: str, url: str | None) -> str:
 
 
 def organisation_url(value: str) -> str:
-    """--url, read as op-mcp reads OPENPROJECT_URL; never with credentials:
-    the bundle is shared with every member."""
+    """--url, read as op-mcp reads OPENPROJECT_URL, which refuses credentials
+    (#437): the bundle is shared with every member."""
     from openproject_mcp.settings import openproject_address
 
     try:
-        url = openproject_address(value).url
+        return openproject_address(value).url
     except ValueError as error:
         raise BundleError(f"--url {error}") from None
-    if "@" in url.partition("://")[2].partition("/")[0]:
-        raise BundleError("--url must not hold a user name or password")
-    return url
 
 
 def check_out(out: Path, root: Path = ROOT) -> None:

@@ -9,6 +9,9 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.mapping import UNDISCLOSED
+from openproject_mcp.mapping.time_entries import time_entry_list
+from openproject_mcp.presentation import render
+from openproject_mcp.results import Notice, Page
 
 # A write's answer, as OpenProject 16-18 send it (15 has no entity): the
 # work package, user and activity both linked, the link's title naming them,
@@ -434,6 +437,25 @@ async def test_the_text_of_an_empty_list(tool_text):
     result = {"_embedded": {"elements": []}, "count": 0}
     text = await tool_text("list_time_entries", _Client(listed=result))
     assert text == "No time entries found."
+
+
+PAST_THE_END = Page(
+    offset=41, count=0, total=3, total_exact=True, next_offset=None, truncated=False
+)
+
+
+@pytest.mark.parametrize(
+    "page", [None, PAST_THE_END], ids=["empty list", "past the end"]
+)
+def test_an_empty_list_prints_its_notices(page):
+    """time_entry_list sends no notice today; with no entries on the page, a
+    notice would still follow the text, as it does after a list's entries."""
+    result = time_entry_list({"count": 0, "total": 0, "_embedded": {"elements": []}})
+    if page is not None:
+        result = result.model_copy(update={"page": page})
+    notice = Notice(code="example", field=None, message="Note.")
+    noticed = result.model_copy(update={"notices": [notice]})
+    assert render(noticed) == render(result) + "\n⚠️ Note.\n"
 
 
 ACTIVITIES = [

@@ -152,6 +152,12 @@ def test_invalid_values_are_rejected_without_leaking_the_key(clean_env, url, key
             "https://op.example/openproject",
             ("dropped the query", "dropped the fragment"),
         ),
+        # Nor in a page path that is cut off.
+        (
+            "https://op.example/projects/x/wiki/a@b",
+            "https://op.example",
+            ("cut at /projects",),
+        ),
     ],
 )
 def test_the_address_is_read_as_users_paste_it(clean_env, given, used, changes):
@@ -194,6 +200,9 @@ def test_a_refused_address_stays_out_of_the_message(clean_env, url):
 # A user name, with or without a password: op-mcp signs in with the API key,
 # and aiohttp refuses a request with both, so every call failed (#437).
 _USER, _PASSWORD, _HOST = "alice-user", "s3cret-pw", "op-host.example"
+_MISTYPED_SCHEMES = ("https:/", "https//", "https;//", "http:/")
+# A zero-width space, a byte order mark: str.strip() keeps both.
+_INVISIBLE_PREFIXES = ("\u200b", "\ufeff")
 
 
 @pytest.mark.parametrize(
@@ -218,6 +227,19 @@ _USER, _PASSWORD, _HOST = "alice-user", "s3cret-pw", "op-host.example"
         # Without a scheme, and copied from a page: refused all the same.
         (f"{_USER}:{_PASSWORD}@{_HOST}/projects/demo", (_USER, _PASSWORD)),
         (f"http://{_USER}:{_PASSWORD}@{_HOST}:8080/openproject", (_USER, _PASSWORD)),
+        # A mistyped scheme: urlsplit takes "https" for the host, and the
+        # credentials land in the path.
+        *(
+            (f"{typo}{_USER}:{_PASSWORD}@{_HOST}", (_USER, _PASSWORD))
+            for typo in _MISTYPED_SCHEMES
+        ),
+        # An invisible character before the scheme, which strip() keeps.
+        *(
+            (f"{invisible}https://{_USER}:{_PASSWORD}@{_HOST}", (_USER, _PASSWORD))
+            for invisible in _INVISIBLE_PREFIXES
+        ),
+        # Copied from a page, the credentials before the cut.
+        (f"https:/{_USER}:{_PASSWORD}@{_HOST}/projects/demo", (_USER, _PASSWORD)),
     ],
 )
 def test_credentials_in_the_address_are_refused_unnamed(clean_env, url, parts):
@@ -240,14 +262,19 @@ def test_credentials_in_the_address_are_refused_unnamed(clean_env, url, parts):
         assert part not in str(direct.value)
 
 
-def test_credentials_given_by_name_are_refused_too():
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"https://{_USER}:{_PASSWORD}@{_HOST}",
+        f"https:/{_USER}:{_PASSWORD}@{_HOST}",
+        # A NUL before the scheme, which no environment variable can hold.
+        f"\x00https://{_USER}:{_PASSWORD}@{_HOST}",
+    ],
+)
+def test_credentials_given_by_name_are_refused_too(url):
     """The entry point's settings, built in code, are checked the same way."""
     with pytest.raises(ValueError, match="user name or password") as exc:
-        Settings(
-            _env_file=None,
-            openproject_url=f"https://{_USER}:{_PASSWORD}@{_HOST}",
-            openproject_api_key="k",
-        )
+        Settings(_env_file=None, openproject_url=url, openproject_api_key="k")
     assert _USER not in str(exc.value) and _PASSWORD not in str(exc.value)
 
 

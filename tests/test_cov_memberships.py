@@ -8,6 +8,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
+from openproject_mcp.mapping.base import UNDISCLOSED
 from openproject_mcp.presentation import render
 from openproject_mcp.results import Notice, Page, Ref
 from openproject_mcp.results.memberships import MembershipItem, MembershipList
@@ -316,6 +317,33 @@ async def test_get_a_global_membership(tool_text):
     )
     assert "**Project**: none (a global membership, outside any project)\n" in text
     assert "Unknown" not in text
+
+
+async def test_a_name_openproject_did_not_send_prints_as_unknown(tool_text):
+    """A link without a title, or the undisclosed URN, has no name: the text
+    prints "Unknown", and "?" for an ID it doesn't have (the module
+    docstring). The parity check skips null leaves, so this test guards it."""
+    answer = {
+        **MEMBER_LINKS,
+        "_links": {
+            **MEMBER_LINKS["_links"],
+            "principal": {"href": UNDISCLOSED, "title": "Undisclosed"},
+            "project": {"href": "/api/v3/projects/98"},
+            "roles": [{"href": "/api/v3/roles/4"}],
+        },
+    }
+    text = await tool_text(
+        "get_membership", FakeClient(response=answer), membership_id=31
+    )
+    assert "**Project**: Unknown (ID: 98)\n" in text
+    assert "**Member**: Unknown (ID: ?, kind: user)\n" in text
+    assert "**Roles**: Unknown (ID: 4)\n" in text
+    text = await tool_text(
+        "list_memberships", FakeClient(response=collection([answer]))
+    )
+    assert "- **Unknown** (ID: ?, kind: user), membership ID: 31\n" in text
+    assert "  Project: Unknown (ID: 98)\n" in text
+    assert "  Roles: Unknown (ID: 4)\n" in text
 
 
 # --- create ------------------------------------------------------------------------

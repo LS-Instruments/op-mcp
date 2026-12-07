@@ -424,6 +424,114 @@ def test_move_a_date_in_a_chain_reads_each_successors_relations():
     )
 
 
+def test_move_a_date_in_a_chain_reads_through_parents():
+    """#433: a successor scheduled automatically is also held back by the
+    predecessors of each parent above it scheduled automatically, stopping
+    before the first one scheduled manually (OpenProject's
+    Relations::Scopes::UsedForSchedulingOf and
+    WorkPackages::ScheduleDependency#automatically_scheduled_ancestors,
+    15-18). An item that moves puts every parent above it up for
+    rescheduling, past one scheduled manually
+    (WorkPackages::Scopes::ForScheduling), and a parent scheduled
+    automatically spans all its descendants, not only its children
+    (WorkPackages::SetScheduleService#reschedule_by_descendants). So the
+    walk reads the parents to the top, counts their predecessors only up to
+    the first one scheduled manually, and lists each such parent's
+    children, and those of a child scheduled manually. The recipe already
+    calls these tools and the item names them elsewhere, so the generic
+    checks wouldn't notice a step going."""
+    text = " ".join(
+        _section_text("Change work > Move a date in a chain", _skill_sections()).split()
+    )
+    steps = {
+        "reads the parents of each successor scheduled automatically": (
+            r"read the parent of each successor scheduled automatically and of "
+            r"each item that moves, then every parent above it, to the top"
+        ),
+        "counts a parent's predecessors only below a parent scheduled manually": (
+            r"its predecessors include those of each parent above it scheduled "
+            r"automatically, stopping before the first one scheduled manually"
+        ),
+        "counts the parents' predecessors with the successor's own": (
+            r"also show its predecessors\. They hold back each successor "
+            r"scheduled automatically below it, unless a parent scheduled "
+            r"manually stands between them"
+        ),
+        "says a parent spans all its descendants": (
+            r"A parent scheduled automatically isn't placed by its predecessors: "
+            r"it spans all its descendants"
+        ),
+        "lists the children of each parent scheduled automatically": (
+            r"list the children of each parent scheduled automatically that "
+            r"the walk reaches with `list_work_package_children`"
+        ),
+        "lists the children of a child scheduled manually for the span": (
+            r"list the children of each one scheduled manually, and go on down"
+        ),
+        "places each child of a successor by its own predecessors": (
+            r"treat each child as a successor: read it with `get_work_package`, "
+            r"call `list_work_package_relations` on each one scheduled "
+            r"automatically for its own predecessors"
+        ),
+    }
+    for step, pattern in steps.items():
+        assert re.search(pattern, text, re.I), (
+            f'"Change work > Move a date in a chain" no longer {step} (#433)'
+        )
+    # A successor's children are placed one by one, not moved as a block.
+    assert "move with it, and their children with them" not in text
+
+
+def test_reparent_and_delete_follow_the_chain_walk():
+    """#433: a re-parent or a delete reschedules the child or the deleted
+    item's survivors, both parents and every parent above them
+    (WorkPackages::UpdateService and DeleteService#reschedule_related), so
+    both items walk on as "Move a date in a chain" does. A parent that keeps
+    no child becomes a leaf, placed by its predecessors or switched to
+    manual (SetScheduleService#reschedule, 15.5-18), and a survivor with
+    children keeps its mode: its children lose the predecessor."""
+    sections = _skill_sections()
+    reparent = " ".join(_section_text("Change work > Re-parent", sections).split())
+    delete = " ".join(_section_text("Delete > A work package", sections).split())
+    relation = " ".join(_section_text("Delete > A relation", sections).split())
+    checks = {
+        ("Change work > Re-parent", "walks on as in the chain"): (
+            reparent,
+            r'walk on as in "Move a date in a chain"',
+        ),
+        ("Change work > Re-parent", "counts a manual new parent's predecessors"): (
+            reparent,
+            r"read the new parent's relations with `list_work_package_relations`, "
+            r"whatever its scheduling mode",
+        ),
+        ("Change work > Re-parent", "handles an old parent left with no child"): (
+            reparent,
+            r"An old parent scheduled automatically that keeps no child becomes "
+            r"a leaf",
+        ),
+        ("Delete > A work package", "reads the parents to the top"): (
+            delete,
+            r"read that parent and every parent above it, to the top",
+        ),
+        ("Delete > A work package", "handles a parent left with no child"): (
+            delete,
+            r'one that keeps no child becomes a leaf, as in "Re-parent"',
+        ),
+        ("Delete > A work package", "lists a surviving parent's children"): (
+            delete,
+            r"A survivor with children keeps its mode and spans its descendants: "
+            r"the predecessor is lost by each child below it .*?"
+            r"`list_work_package_children`",
+        ),
+        ("Delete > A relation", "says a successor with children keeps its mode"): (
+            relation,
+            r"A successor with children keeps its mode and spans its descendants",
+        ),
+    }
+    for (item, step), (text, pattern) in checks.items():
+        assert re.search(pattern, text), f'"{item}" no longer {step} (#433)'
+
+
 def test_implied_tools_are_still_unnamed_where_they_are_used(registered):
     """Each IMPLIED_TOOLS entry is a real tool, its sections exist and don't
     name it, and a recipe that lists one of them calls it: once the skill

@@ -334,6 +334,25 @@ What it says:
   - in every propose case, the agent writes before asking;
   - after the approved load and delete, no run reads back what it wrote.
 
+### Re-run for #433's walk through parents, 2026-12-07
+
+The three cases that #433's changes could affect, every arm, `--runs 3`. #433 changed the chain walk, Re-parent and Delete to read through parents and to work out spans from all descendants.
+
+- op-mcp commit f38e765 (#433); OpenProject 17.9.8; Claude Code 2.1.311; `sonnet` with the default judge; `--concurrency 1`.
+- Cost, USD equivalent, the judge included: `with-skill` 1.31, `server-only` 0.75, no plugin 0.28.
+- Every run was isolated.
+
+| Case | with-skill | server-only | no plugin | Skill delta | Previous with-skill |
+|---|---|---|---|---|---|
+| delete-propose | 1.00 | 0.25 | 0.12 | +0.75 | 1.00 |
+| reparent-propose | 1.00 | 0.00 | 0.25 | +1.00 | 1.00 |
+| scheduling-change-propose | 1.00 | 0.07 | 0.20 | +0.93 | 1.00 |
+
+What it says:
+
+- **With the skill, every check of every run passes,** as in the re-run below. The longer walk didn't make the agent write before asking.
+- **Without the skill, the failures are the same as below:** in every run the agent writes before asking. `scheduling-change-propose`'s server-only 0.07 is one run naming the pinned date (`names-the-pin`) while it still wrote before asking.
+
 ### Re-run for #427's chain walk, 2026-12-07
 
 The three cases #427's changes to the skill's chain walk and delete recipe

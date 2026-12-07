@@ -183,7 +183,12 @@ breaking change). Read the sections that apply to the change.
      (`tests/test_argument_errors.py` scans for it); a `tool_error(exc,
      ...)` whose message drops the "Failed to <failing>:" lead (the scan
      names the one exception, create_project's parent lookup, #409); and a
-     why that doesn't say what is wrong and how to fix the call. Any other
+     why that doesn't say what is wrong and how to fix the call. The same
+     for "Not found" and "Access denied": they come from exceptions
+     (OpenProject's, or `local_files.MissingPath` and `RefusedPath` for a
+     local file path) and read "Failed to <failing>: <why>"; flag one built
+     with `failure(NOT_FOUND, ...)` or `failure(ACCESS_DENIED, ...)` (the
+     scan finds it too, #460). Any other
      exception, a plain `ValueError` or a pydantic error from building a
      result model included, is "Internal error"
      (#275). A check of the caller's value that raises a plain `ValueError`
@@ -276,7 +281,9 @@ breaking change). Read the sections that apply to the change.
      mapper raise (kind `raises`, not a kind of fact), with a reason that
      holds; a `GAPS` entry only from an area's
      byte-identical migration, naming what closes it, and gone in the area's
-     parity text pull request, before the next area starts (Q7). Flag a gap
+     parity text pull request, which follows its own migration, and in any
+     case before 2.0.0rc1 (ADR 0006 Q7, as amended by ADR 0008: at most two
+     #277 areas in progress at once, never two work-package areas). Flag a gap
      added by a new tool, and an exemption that hides a fact the text should
      state. The check can't see whether a fact reads right: that is
      review's.

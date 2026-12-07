@@ -10,7 +10,7 @@ from openproject_mcp.params import READ_ONLY
 from openproject_mcp.registry import Area
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.utils.formatting import yes_no
+from openproject_mcp.utils.formatting import one_line, yes_no
 from openproject_mcp.utils.paging import truncation_warning
 
 AREA = Area("users", "Users and roles")
@@ -55,7 +55,11 @@ async def list_users(
         result, "users", "Narrow the list with the status or name filters."
     )
     for user in users:
-        text += f"- **{user.get('name', 'Unknown')}** (ID: {user.get('id', 'N/A')})\n"
+        # A name can hold a line break (OpenProject 15-18 allow any
+        # whitespace in first and last names): one line, so its next line
+        # can't read as another user (#423).
+        name = one_line(str(user.get("name", "Unknown")))
+        text += f"- **{name}** (ID: {user.get('id', 'N/A')})\n"
         text += f"  Email: {user.get('email', 'N/A')}\n"
         text += f"  Login: {user.get('login', 'N/A')}\n"
         text += f"  Status: {user.get('status', 'N/A')}\n"
@@ -129,7 +133,11 @@ async def _role_kinds(client: OpenProjectClient) -> dict[Any, str] | None:
 
 
 def _role_line(role: dict[str, Any], note: str | None = None) -> str:
-    line = f"- **{role.get('name', 'Unnamed')}** (ID: {role.get('id', 'N/A')})"
+    """One role in list_roles, its name on one line: a role's name can hold a
+    line break (OpenProject 15-18; only an administrator can set it, outside
+    the API), which would start a line that reads as another role (#423)."""
+    name = one_line(str(role.get("name", "Unnamed")))
+    line = f"- **{name}** (ID: {role.get('id', 'N/A')})"
     return f"{line} ({note})\n" if note else f"{line}\n"
 
 

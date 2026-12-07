@@ -23,7 +23,7 @@ from openproject_mcp.tool_errors import (
     require_created,
     require_updated,
 )
-from openproject_mcp.utils.formatting import format_success
+from openproject_mcp.utils.formatting import format_success, one_line
 from openproject_mcp.utils.paging import truncation_warning
 
 AREA = Area("memberships", "Memberships")
@@ -37,7 +37,16 @@ _KIND_LABELS = {
 
 
 def _format_membership(member: Mapping[str, Any]) -> str:
-    """One membership: member (user/group) and ID, membership ID, project, roles."""
+    """One membership: member (user/group) and ID, membership ID, project, roles.
+
+    The member's, the project's and each role's name are printed on one
+    line: a user's, group's or placeholder user's name can hold a line break
+    (OpenProject 15-18), and so can a role's (only an administrator can set
+    it, outside the API), which would start a line that reads as another
+    membership (#423). Project names can't (OpenProject 15-18 squish them),
+    so other lists print them as sent; this one joins the project's anyway,
+    as it joins the other names on the entry.
+    """
     links = member.get("_links", {})
     principal = links.get("principal", {})
     href = principal.get("href") or ""
@@ -46,12 +55,14 @@ def _format_membership(member: Mapping[str, Any]) -> str:
     project = links.get("project", {})
     project_href = project.get("href") or ""
     project_id = project_href.rstrip("/").split("/")[-1] if project_href else "?"
-    roles = [r.get("title", "Unknown") for r in links.get("roles", [])]
+    roles = [one_line(str(r.get("title", "Unknown"))) for r in links.get("roles", [])]
 
     text = (
-        f"- **{principal.get('title', 'Unknown')}** ({kind} ID: {principal_id}), "
+        f"- **{one_line(str(principal.get('title', 'Unknown')))}** "
+        f"({kind} ID: {principal_id}), "
         f"membership ID: {member.get('id', '?')}\n"
-        f"  Project: {project.get('title', 'Unknown')} (ID: {project_id})\n"
+        f"  Project: {one_line(str(project.get('title', 'Unknown')))} "
+        f"(ID: {project_id})\n"
     )
     if roles:
         text += f"  Roles: {', '.join(roles)}\n"

@@ -28,7 +28,7 @@ from openproject_mcp.tool_errors import (
     require_updated,
 )
 from openproject_mcp.utils.durations import hours_to_float
-from openproject_mcp.utils.formatting import format_success
+from openproject_mcp.utils.formatting import format_success, one_line
 from openproject_mcp.utils.paging import truncation_warning
 
 AREA = Area("time_entries", "Time tracking")
@@ -39,7 +39,11 @@ def _linked_lines(links: dict[str, Any]) -> str:
     OpenProject's time-entry lists embed no resources (15-18). The link's
     title is the name and its href gives the ID. No line for a missing link
     or a null href (no activity, an entry on no work package), nor for one
-    whose href gives no ID and that has no title."""
+    whose href gives no ID and that has no title.
+
+    Each name is printed on one line: a work package's subject and a user's
+    name can hold a line break (OpenProject 15-18), which would start a line
+    that reads as another entry (#423)."""
     work_package = links.get("workPackage")
     entity = links.get("entity") or {}
     # 16+ deprecate workPackage for entity, which may be a meeting instead:
@@ -56,17 +60,18 @@ def _linked_lines(links: dict[str, Any]) -> str:
         ref = ref_of_link(link)
         if ref is None:
             continue
+        name = one_line(ref.name) if ref.name else None
         if link and link.get("href") == UNDISCLOSED:
             # 17.6+: a work package the API key can't see (earlier versions
             # send its href and subject).
             text += f"  {label}: one you can't see (undisclosed)\n"
         elif ref.id is None:  # an href that doesn't end in an ID: the name only
-            if ref.name:
-                text += f"  {label}: {ref.name}\n"
+            if name:
+                text += f"  {label}: {name}\n"
         elif label == "Work Package":
-            text += f"  {label}: #{ref.id}{f' {ref.name}' if ref.name else ''}\n"
+            text += f"  {label}: #{ref.id}{f' {name}' if name else ''}\n"
         else:
-            text += f"  {label}: {ref.name or 'Unknown'} (ID: {ref.id})\n"
+            text += f"  {label}: {name or 'Unknown'} (ID: {ref.id})\n"
     return text
 
 
@@ -140,8 +145,11 @@ async def list_time_entries(
 
         text += _linked_lines(entry.get("_links") or {})
 
-        if entry.get("comment", {}).get("raw"):
-            text += f"  Comment: {entry['comment']['raw']}\n"
+        # A comment can hold line breaks (OpenProject 15-18): one line, as
+        # the names above, and no line for a comment of whitespace only.
+        comment = one_line(str(entry.get("comment", {}).get("raw") or ""))
+        if comment:
+            text += f"  Comment: {comment}\n"
 
         total_hours += hours
         text += "\n"
@@ -395,9 +403,9 @@ async def list_time_entry_activities(
     )
     text = f"✅ **Time entry activities{scope}:**\n\n"
     for activity in activities:
-        text += (
-            f"- **{activity.get('name', 'Unnamed')}** (ID: {activity.get('id', 'N/A')})"
-        )
+        # A name on one line: it can hold a line break (#423).
+        name = one_line(str(activity.get("name", "Unnamed")))
+        text += f"- **{name}** (ID: {activity.get('id', 'N/A')})"
         if activity.get("default") or activity.get("isDefault"):
             text += " (default)"
         text += "\n"

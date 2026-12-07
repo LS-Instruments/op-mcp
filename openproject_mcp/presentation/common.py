@@ -18,6 +18,18 @@ def display_value(value: Any) -> str:
     return yes_no(value) if isinstance(value, bool) else str(value)
 
 
+def one_line(text: str) -> str:
+    """A value as a list prints it: its lines joined with single spaces.
+
+    Every run of whitespace (LF, CRLF, a lone CR, U+2028, tabs, spaces)
+    becomes one space and the ends lose theirs, so a line break in a value
+    (a name, a title, a subject, a description, a comment) can't start a
+    line at the margin that reads as another entry (#419, #423). Whitespace only gives "". A detail prints
+    the value as OpenProject sent it.
+    """
+    return " ".join(text.split())
+
+
 def sent_time(value: datetime) -> str:
     """A timestamp in the form OpenProject sends it: Ruby's ``utc.iso8601(3)``,
     in UTC with milliseconds and "Z" ("2026-11-30T21:08:11.501Z").
@@ -57,8 +69,8 @@ def pagination_footer(
     (#418). Without ``say_complete`` it is ignored, and the text is the one
     ``utils.paging.pagination_footer`` writes for the same window
     (``tests/test_presentation.py``): an area's migration keeps its Markdown
-    byte-identical (ADR 0006, Q7 (b1)), and its parity text pull request
-    opts in, as news's did (#395).
+    byte-identical (ADR 0006 Q7, as amended by ADR 0008), and its parity
+    text pull request opts in, as news's did (#395).
     """
     total = page.total
     if say_complete and singular and total == 1:

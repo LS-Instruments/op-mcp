@@ -22,13 +22,19 @@ area 2):
   bytes).
 
 createdAt is printed from the timestamp in the form OpenProject sends it
-(``sent_time``; #277, Q2), in a list too. A description is printed as
-OpenProject sent it, also in a list (as in versions, #423).
+(``sent_time``; #277, Q2), in a list too. A list prints each description
+and author name on one line, its lines joined with single spaces, so a line
+break in either can't start a line that reads as another attachment (#423:
+OpenProject 15-18 keep line breaks in both; a description of whitespace only
+gets no line there); get_attachment and upload_attachment print them as
+OpenProject sent them. A file name needs no joining: OpenProject stores it
+with every character outside letters, digits and ".-+_" replaced by "_".
 """
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
     notices_block,
+    one_line,
     pagination_footer,
     sent_time,
     truncation_warning,
@@ -60,14 +66,17 @@ def _author(author: Ref) -> str:
     return name if author.id is None else f"{name} (ID: {author.id})"
 
 
-def _attachment(attachment: Attachment) -> str:
+def _attachment(attachment: Attachment, *, listed: bool = False) -> str:
     """An attachment as a list item, as list_attachments and get_attachment
-    show it."""
+    show it; ``listed``, in a list, with its description and author name on
+    one line (#423)."""
+    flat = one_line if listed else str
+    description = flat(attachment.description or "")
     text = f"- **{attachment.file_name}** (ID: {attachment.id})\n"
     text += f"  Size: {attachment.size_bytes} bytes | Type: {attachment.content_type}\n"
-    if attachment.description:
-        text += f"  Description: {attachment.description}\n"
-    text += f"  Author: {_author(attachment.author)}\n"
+    if description:
+        text += f"  Description: {description}\n"
+    text += f"  Author: {flat(_author(attachment.author))}\n"
     text += f"  Created: {sent_time(attachment.created_at)}\n"
     return text + "\n"
 
@@ -90,7 +99,7 @@ def _(result: AttachmentList) -> str:
         f"({len(result.items)}):**\n\n"
     )
     text += truncation_warning(result.page, NOUN)
-    text += "".join(_attachment(item) for item in result.items)
+    text += "".join(_attachment(item, listed=True) for item in result.items)
     return text + footer + notices_block(result.notices)
 
 

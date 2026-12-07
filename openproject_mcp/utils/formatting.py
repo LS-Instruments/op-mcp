@@ -6,6 +6,7 @@ from typing import Any
 # Shared with the renderers; defined in presentation, where they stay when this
 # module goes (ADR 0002, part 2).
 from openproject_mcp.presentation.common import display_value as display_value
+from openproject_mcp.presentation.common import one_line as one_line
 from openproject_mcp.presentation.common import yes_no as yes_no
 
 
@@ -174,10 +175,10 @@ def format_project_list(
         text += f"  Status: {'Active' if project.get('active') else 'Inactive'}\n"
         if project.get("description"):
             desc = project.get("description", {})
-            if isinstance(desc, dict):
-                desc_text = desc.get("raw", "")[:100]
-            else:
-                desc_text = str(desc)[:100]
+            raw = desc.get("raw", "") if isinstance(desc, dict) else str(desc)
+            # Its lines joined before the cut, so a line break in it can't
+            # start a line that reads as another project (#423).
+            desc_text = one_line(raw or "")[:100]
             if desc_text:
                 text += f"  Description: {desc_text}...\n"
         text += "\n"
@@ -236,7 +237,13 @@ def format_work_package_list(
     text = f"{heading}\n\n"
     for wp in work_packages:
         wp_id = wp.get("id", "N/A")
+        # A subject, an assignee's name and a status, type or priority name
+        # can hold a line break (OpenProject 15-18; only an administrator can
+        # set the last three, outside the API): each is printed on one line,
+        # so its next line can't read as another work package (#423).
         subject = wp.get("subject", "No title")
+        if isinstance(subject, str):
+            subject = one_line(subject)
 
         # Extract data from both _embedded and _links (OpenProject uses both)
         embedded = wp.get("_embedded", {})
@@ -247,10 +254,10 @@ def format_work_package_list(
         if not status_data or not status_data.get("name"):
             # Fallback: try getting from _links
             status_link = links.get("status", {})
-            status_name = status_link.get("title", "Unknown")
+            status_name = one_line(str(status_link.get("title", "Unknown")))
             is_closed = "closed" in status_name.lower() or "done" in status_name.lower()
         else:
-            status_name = status_data.get("name", "Unknown")
+            status_name = one_line(str(status_data.get("name", "Unknown")))
             is_closed = status_data.get("isClosed", False)
 
         # Status emoji indicator
@@ -277,9 +284,9 @@ def format_work_package_list(
         # Type - try _embedded first, then _links
         type_data = embedded.get("type", {})
         if type_data and type_data.get("name"):
-            text += f"  Type: {type_data.get('name')}\n"
+            text += f"  Type: {one_line(str(type_data.get('name')))}\n"
         elif "type" in links:
-            type_name = links["type"].get("title", "Unknown")
+            type_name = one_line(str(links["type"].get("title", "Unknown")))
             text += f"  Type: {type_name}\n"
 
         # Priority - try _embedded first, then _links
@@ -290,6 +297,8 @@ def format_work_package_list(
             priority_name = links["priority"].get("title", "Unknown")
         else:
             priority_name = None
+        if isinstance(priority_name, str):
+            priority_name = one_line(priority_name)
 
         if priority_name:
             # Add priority emoji
@@ -306,7 +315,7 @@ def format_work_package_list(
                 priority_display = priority_name
             text += f"  Priority: {priority_display}\n"
 
-        text += f"  Assignee: {assignee_label(links)}\n"
+        text += f"  Assignee: {one_line(assignee_label(links))}\n"
         # Every entry, so a list filtered or sorted by progress shows the
         # values that matched (#237). The collection elements carry
         # percentageDone (null when unset) on 15-18: no extra request.

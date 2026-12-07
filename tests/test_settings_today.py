@@ -281,7 +281,7 @@ async def test_today_lower_case_files_dir_name_is_ignored(runs, env, started, tm
     assert cli.main([]) == 0
     async with Client(runs.servers[-1]) as session:
         error = await _upload_error(session, "x.txt")
-    assert error.startswith("Not found: File not found:")
+    assert error.startswith("Not found: Failed to upload attachment: no file at ")
     assert "OP_MCP_FILES_DIR" not in error
 
 
@@ -574,7 +574,7 @@ async def test_today_a_files_dir_removed_after_the_start_fails_per_call(
         )
         files.mkdir()  # back: used from the next call on
         error = await _upload_error(session, "x.txt")
-    assert error.startswith("Not found: File not found:")
+    assert error.startswith("Not found: Failed to upload attachment: no file at ")
     assert str(files.resolve() / "x.txt") in error
 
 

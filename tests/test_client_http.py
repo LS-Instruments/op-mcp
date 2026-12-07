@@ -1,16 +1,20 @@
 """HTTP-level unit tests for OpenProjectClient (issue #32). Network-free.
 
-aiohttp is faked with aioresponses, so these tests check what actually goes
-over the wire: URLs and query strings, headers, request bodies, and how
-responses and errors come back. They are the safety net for the planned
-client refactors (#33 pooled HTTP client, #35 split into gateways).
+aiohttp is faked with aioresponses (and, for an answer aiohttp's own parser
+must read, by a server on 127.0.0.1: nothing leaves loopback), so these
+tests check what actually goes over the wire: URLs and query strings,
+headers, request bodies, and how responses and errors come back. They are
+the safety net for the planned client refactors (#33 pooled HTTP client,
+#35 split into gateways).
 """
 
+import asyncio
 import base64
 import json
 import logging
 import re
 import traceback
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
@@ -1149,6 +1153,286 @@ async def test_a_network_error_on_openprojects_own_request_names_its_url(client,
     assert str(exc.value) == (
         f"Network error accessing {API}/attachments/5/content: Connection reset"
     )
+
+
+# A malformed Location (#438). A presigned Location's query is a credential.
+# aiohttp refuses an answer whose header holds a NUL, a bare CR or a bare LF
+# when it parses it, before op-mcp sees it, and its message quotes the header:
+# such an answer, OpenProject's first one included, names only the scheme and
+# host that sent it ("Connection failed"). aiohttp accepts other malformed
+# values, which op-mcp follows or refuses as any other Location.
+SIGNED = "X-Amz-Signature=SECRET"
+
+
+def _refused(url, header):
+    """The error aiohttp raises for an answer from ``url`` it can't parse,
+    whose ``header`` line it quotes (its llhttp parser's wording)."""
+    return aiohttp.ClientResponseError(
+        aiohttp.RequestInfo(URL(url), "GET", CIMultiDictProxy(CIMultiDict()), URL(url)),
+        (),
+        status=400,
+        message=f"Missing expected LF after header value:\n\n  {header!r}\n  ^",
+    )
+
+
+def _assert_hidden(error, caplog, *hidden):
+    """None of ``hidden`` is in the error, its traceback or the log."""
+    chain = "".join(traceback.format_exception(error))
+    for text in ("SECRET", *hidden):
+        assert text not in str(error)
+        assert text not in chain
+        assert text not in caplog.text
+
+
+async def test_download_names_only_openproject_when_its_answer_is_refused(
+    client, http, caplog
+):
+    """OpenProject's first answer, refused by aiohttp, names only its scheme
+    and host: aiohttp's message, its exception and the log would show the
+    Location's path and signature."""
+    location = f"{STORAGE}/bucket/f.pdf?{SIGNED}\r"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content",
+        exception=_refused(f"{API}/attachments/5/content", f"Location: {location}"),
+    )
+    with caplog.at_level(logging.DEBUG), pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == f"Network error accessing {BASE}: ClientResponseError"
+    assert category_of(exc.value) == CONNECTION_FAILED
+    assert exc.value.__cause__ is None
+    _assert_hidden(exc.value, caplog, "bucket", "Location")
+
+
+async def test_download_names_only_the_storage_when_its_answer_is_refused(
+    client, http, caplog
+):
+    """A later hop's answer, refused by aiohttp, names only the scheme and
+    host it was sent to, as any network error on a redirect does."""
+    location = f"https://other.example/bucket/f.pdf?{SIGNED}\x00"
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", status=302, headers={"Location": PRESIGNED}
+    )
+    http.get(PRESIGNED, exception=_refused(PRESIGNED, f"Location: {location}"))
+    with caplog.at_level(logging.DEBUG), pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == f"Network error accessing {STORAGE}: ClientResponseError"
+    assert category_of(exc.value) == CONNECTION_FAILED
+    _assert_hidden(exc.value, caplog, "bucket", "other.example", "s3cr3t")
+
+
+# What aioresponses answers for a hop it has no answer for.
+UNMOCKED = "Network error accessing {}: ClientConnectionError"
+CANT_FOLLOW = (
+    f"The download of attachment #5 was redirected by {BASE} (HTTP 302) to "
+    "an address op-mcp can't follow: not a valid URL, or one with "
+    "credentials on OpenProject's own address."
+)
+
+
+@pytest.mark.parametrize(
+    "location,expected",
+    [
+        (f"{STORAGE}/b/f.pdf?{SIGNED}\x01", UNMOCKED.format(STORAGE)),
+        (f"{STORAGE}/b/f.pdf?{SIGNED}\x7f", UNMOCKED.format(STORAGE)),
+        (f"{STORAGE}/b/f.pdf?{SIGNED}\tx", UNMOCKED.format(STORAGE)),
+        (f"{STORAGE}/b/f a.pdf?{SIGNED}", UNMOCKED.format(STORAGE)),
+        (
+            f"https://storage example/b/f.pdf?{SIGNED}",
+            UNMOCKED.format("https://storage?example"),
+        ),
+        (f"https://[storage.example/b/f.pdf?{SIGNED}", CANT_FOLLOW),
+    ],
+    ids=["control-char", "del", "tab", "space", "space-in-host", "unclosed-bracket"],
+)
+async def test_download_with_a_malformed_location_aiohttp_accepts(
+    client, http, caplog, location, expected
+):
+    """A malformed Location aiohttp parses is followed, or refused as a
+    Location op-mcp can't follow: either way the error names a scheme and
+    host, never the Location's path or signature. Nothing leaves the test:
+    the hop isn't mocked, so aioresponses fails it as a network error. (A
+    host whose label is empty or too long is
+    test_download_redirected_to_a_host_that_cant_be_encoded's, an invalid
+    port test_download_to_an_invalid_port_never_shows_the_location's.)"""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(f"{API}/attachments/5/content", status=302, headers={"Location": location})
+    with caplog.at_level(logging.DEBUG), pytest.raises(OpenProjectError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == expected
+    _assert_hidden(exc.value, caplog, "/b/f")
+
+
+# The same over aiohttp's own parser: a server on 127.0.0.1 writes the
+# malformed answer byte for byte (aioresponses builds its answers without the
+# parser). Every Location points back to it, or to a port of 127.0.0.1 no
+# request can reach: nothing leaves loopback, not even a lookup.
+FILE_META = b'{"id": 5, "fileName": "f.pdf", "contentType": "application/pdf"}'
+CONTENT = "/api/v3/attachments/5/content"
+
+
+@pytest.fixture
+async def raw_openproject():
+    """A server on 127.0.0.1 that answers each path in its ``answers`` with
+    those raw bytes, and the attachment's metadata otherwise; ``url`` is its
+    address. It closes the connection after answering a path in its
+    ``cut``."""
+    answers: dict[str, bytes] = {}
+    cut: set[str] = set()
+
+    async def handle(reader, writer):
+        try:
+            while True:
+                head = await reader.readuntil(b"\r\n\r\n")
+                path = head.split(b" ")[1].decode()
+                writer.write(
+                    answers.get(path)
+                    or b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                    b"Content-Length: %d\r\n\r\n%s"
+                    % (len(FILE_META), FILE_META)
+                )
+                await writer.drain()
+                if path in cut:
+                    break
+        except asyncio.IncompleteReadError, ConnectionError:
+            pass
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        yield SimpleNamespace(url=f"http://127.0.0.1:{port}", answers=answers, cut=cut)
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+def _redirect(location: bytes) -> bytes:
+    return b"HTTP/1.1 302 Found\r\nLocation: %s\r\nContent-Length: 0\r\n\r\n" % location
+
+
+async def _download_from(server, caplog):
+    """The error download_attachment raises against ``server``."""
+    async with OpenProjectClient(server.url, "key") as op:
+        with caplog.at_level(logging.DEBUG), pytest.raises(OpenProjectError) as exc:
+            await op.download_attachment(5)
+    return exc.value
+
+
+@pytest.mark.parametrize(
+    "garbage", [b"\x00", b"\r", b"\n"], ids=["nul", "bare-cr", "bare-lf"]
+)
+@pytest.mark.parametrize("hop", ["first", "later"])
+async def test_download_over_aiohttps_parser_never_shows_the_location(
+    raw_openproject, caplog, garbage, hop
+):
+    """aiohttp's parser refuses the answer, and its message quotes the
+    Location (or, after a bare LF, the line that follows): the error names
+    only the scheme and host that sent it, on OpenProject's first answer
+    (#438) and on a later hop."""
+    location = f"{raw_openproject.url}/bucket/f.pdf?{SIGNED}".encode()
+    if hop == "first":
+        raw_openproject.answers[CONTENT] = _redirect(location + garbage + b"x")
+    else:
+        raw_openproject.answers[CONTENT] = _redirect(b"/hop")
+        raw_openproject.answers["/hop"] = _redirect(location + garbage + b"x")
+    error = await _download_from(raw_openproject, caplog)
+    assert str(error) == (
+        f"Network error accessing {raw_openproject.url}: ClientResponseError"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    assert error.__cause__ is None
+    _assert_hidden(error, caplog, "bucket")
+
+
+@pytest.mark.parametrize("hop", ["first", "later"])
+async def test_download_cut_off_in_its_headers_never_shows_the_location(
+    raw_openproject, caplog, hop
+):
+    """An answer cut off before the end of its headers: aiohttp's C parser
+    hands the part it parsed, every header quoted, to ServerDisconnectedError
+    as its message. The error names only the scheme and host that sent it,
+    on OpenProject's first answer (#438) and on a later hop. aiohttp's
+    pure-Python parser drops the partial answer ("Server disconnected"), so
+    there the test passes without showing the leak."""
+    location = f"{raw_openproject.url}/bucket/f.pdf?{SIGNED}".encode()
+    cut_off = b"HTTP/1.1 302 Found\r\nLocation: %s\r\n" % location
+    if hop == "first":
+        raw_openproject.answers[CONTENT] = cut_off
+        raw_openproject.cut.add(CONTENT)
+    else:
+        raw_openproject.answers[CONTENT] = _redirect(b"/hop")
+        raw_openproject.answers["/hop"] = cut_off
+        raw_openproject.cut.add("/hop")
+    error = await _download_from(raw_openproject, caplog)
+    assert str(error) in (
+        f"Network error accessing {raw_openproject.url}: ServerDisconnectedError",
+        # aiohttp's pure-Python parser, on the first hop.
+        f"Network error accessing {raw_openproject.url}{CONTENT}: Server disconnected",
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    _assert_hidden(error, caplog, "bucket")
+
+
+async def test_download_names_only_openproject_when_its_answer_is_cut_off(
+    client, http, caplog
+):
+    """What aiohttp's C parser raises for OpenProject's first answer cut off
+    in its headers: a ServerDisconnectedError whose message is the parsed
+    part, not a str. The error names only OpenProject's scheme and host, and
+    doesn't chain aiohttp's exception."""
+    partial = SimpleNamespace(
+        code=302, headers={"Location": f"{STORAGE}/bucket/f.pdf?{SIGNED}"}
+    )
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content",
+        exception=aiohttp.ServerDisconnectedError(partial),
+    )
+    with caplog.at_level(logging.DEBUG), pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        f"Network error accessing {BASE}: ServerDisconnectedError"
+    )
+    assert category_of(exc.value) == CONNECTION_FAILED
+    assert exc.value.__cause__ is None
+    _assert_hidden(exc.value, caplog, "bucket", "Location")
+
+
+async def test_a_plain_disconnect_on_openprojects_own_request_names_its_url(
+    client, http
+):
+    """A disconnect with no partial answer quotes nothing of an answer: it
+    keeps naming the whole URL and aiohttp's reason, and chains its
+    exception."""
+    http.get(f"{API}/attachments/5", payload=META)
+    http.get(
+        f"{API}/attachments/5/content", exception=aiohttp.ServerDisconnectedError()
+    )
+    with pytest.raises(TransportError) as exc:
+        await client.download_attachment(5)
+    assert str(exc.value) == (
+        f"Network error accessing {API}/attachments/5/content: Server disconnected"
+    )
+    assert isinstance(exc.value.__cause__, aiohttp.ServerDisconnectedError)
+
+
+@pytest.mark.parametrize("port", ["99999", "port"])
+async def test_download_to_an_invalid_port_never_shows_the_location(
+    raw_openproject, caplog, port
+):
+    """aiohttp parses a Location with an invalid port, and refuses to send
+    the request to it: the error names only that scheme, host and port."""
+    location = f"http://127.0.0.1:{port}/bucket/f.pdf?{SIGNED}"
+    raw_openproject.answers[CONTENT] = _redirect(location.encode())
+    error = await _download_from(raw_openproject, caplog)
+    assert str(error) == (
+        f"Network error accessing http://127.0.0.1:{port}: InvalidUrlClientError"
+    )
+    assert category_of(error) == CONNECTION_FAILED
+    _assert_hidden(error, caplog, "bucket")
 
 
 @pytest.mark.parametrize(

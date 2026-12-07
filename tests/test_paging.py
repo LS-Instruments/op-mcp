@@ -5,16 +5,22 @@ OpenProject's ``offset`` is a 1-based page number; the tools' ``offset`` is a
 "next page" (offset=20, page_size=20) fetched page 20. Network-free.
 """
 
+import json
+from pathlib import Path
+
 import pytest
 
 from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.utils.paging import (
+    MAX_PAGE_SIZE,
+    check_paging,
     fetch_matching_window,
     fetch_window,
     pagination_footer,
 )
 
 ITEMS = [{"id": i} for i in range(1, 46)]  # 45 items
+SNAPSHOT = Path(__file__).parent / "snapshots" / "tools_list.json"
 
 
 def _pager(items=ITEMS, calls=None):
@@ -79,6 +85,54 @@ async def test_offset_past_the_end_is_empty():
 async def test_invalid_arguments_raise(offset, size):
     with pytest.raises(InvalidArgument):
         await fetch_window(_pager(), offset=offset, page_size=size)
+
+
+@pytest.mark.parametrize(
+    "arguments, message",
+    [
+        ({"offset": -1, "page_size": 20}, "offset must be >= 0"),
+        ({"page_size": 0}, "page_size must be >= 1"),
+        ({"page_size": 0, "most": 100}, "page_size must be between 1 and 100"),
+        ({"page_size": 101, "most": 100}, "page_size must be between 1 and 100"),
+        # The offset is checked first.
+        ({"offset": -1, "page_size": 0, "most": 100}, "offset must be >= 0"),
+    ],
+)
+def test_check_paging_refuses(arguments, message):
+    with pytest.raises(InvalidArgument) as caught:
+        check_paging(**arguments)
+    assert str(caught.value) == message
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"page_size": 1},
+        {"offset": 0, "page_size": 100, "most": 100},
+        {"offset": 40, "page_size": 1000},
+    ],
+)
+def test_check_paging_accepts(arguments):
+    assert check_paging(**arguments) is None
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "list_work_packages",
+        "search_work_packages",
+        "list_sprints",
+        "list_sprint_work_packages",
+        "list_backlog_work_packages",
+    ],
+)
+def test_max_page_size_is_what_the_list_tools_publish(tool):
+    """The tools that check page_size against MAX_PAGE_SIZE publish it as
+    their schema's maximum."""
+    tools = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    (published,) = (t for t in tools if t["name"] == tool)
+    page_size = published["inputSchema"]["properties"]["page_size"]
+    assert (page_size["minimum"], page_size["maximum"]) == (1, MAX_PAGE_SIZE)
 
 
 def test_footer():

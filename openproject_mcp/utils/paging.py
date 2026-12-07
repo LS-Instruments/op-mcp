@@ -15,6 +15,31 @@ from openproject_mcp.arguments import InvalidArgument
 
 FetchPage = Callable[[int, int], Awaitable[Mapping[str, Any]]]
 
+# The largest page a list tool returns: its schema says so (le=100), and
+# check_paging enforces it for a call that skips the schema.
+MAX_PAGE_SIZE = 100
+
+
+def check_paging(*, page_size: int, offset: int = 0, most: int | None = None) -> None:
+    """Refuse an ``offset`` or a ``page_size`` the caller got wrong.
+
+    The one place a list tool's paging arguments are checked (#429): it
+    raises ``InvalidArgument``, so the tool's registration reports it like
+    its other argument errors, "Invalid input: Failed to list ...: <why>".
+    A tool calls it before its first request, with ``most`` when its page
+    size has a maximum; ``fetch_window`` and ``fetch_matching_window`` call
+    it too.
+
+    Raises:
+        InvalidArgument: if offset < 0, page_size < 1, or page_size > most
+    """
+    if offset < 0:
+        raise InvalidArgument("offset must be >= 0")
+    if most is not None and not 1 <= page_size <= most:
+        raise InvalidArgument(f"page_size must be between 1 and {most}")
+    if page_size < 1:
+        raise InvalidArgument("page_size must be >= 1")
+
 
 async def fetch_window(
     fetch_page: FetchPage, offset: int, page_size: int
@@ -36,12 +61,9 @@ async def fetch_window(
 
     Raises:
         InvalidArgument: if offset < 0 or page_size < 1 (the caller's
-            values, passed on by the tool: "Invalid input")
+            values, passed on by the tool: "Invalid input"; check_paging)
     """
-    if offset < 0:
-        raise InvalidArgument("offset must be >= 0")
-    if page_size < 1:
-        raise InvalidArgument("page_size must be >= 1")
+    check_paging(offset=offset, page_size=page_size)
     page_index, skip = divmod(offset, page_size)
     first = dict(await fetch_page(page_index + 1, page_size))
     embedded = dict(first.get("_embedded") or {})
@@ -105,10 +127,7 @@ async def fetch_matching_window(
     Raises:
         InvalidArgument: as fetch_window
     """
-    if offset < 0:
-        raise InvalidArgument("offset must be >= 0")
-    if page_size < 1:
-        raise InvalidArgument("page_size must be >= 1")
+    check_paging(offset=offset, page_size=page_size)
     matching: list[Any] = []
     seen: set[Any] = set()
     scanned = 0

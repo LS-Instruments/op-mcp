@@ -246,7 +246,11 @@ per pull request.
      client method and `page_of_fetch_all(result)`, which says whether the
      safety limit cut the list (`truncated`). The tool's `offset` is a
      0-based item index; `fetch_window` turns it into the API's 1-based page
-     number.
+     number. A tool that checks its paging arguments before its first
+     request (a maximum page size) calls `check_paging` from the same
+     module, not `invalid_input`: it raises `InvalidArgument`, so the paging
+     errors read like the tool's other argument errors, "Invalid input:
+     Failed to list ...: <why>" (#429).
    - A feature newer than the oldest supported major: add it to
      `compat.FEATURES` and name it in the decorator, as `tools/sprints.py`
      does: `@AREA.tool(annotations=READ_ONLY, requires="<feature>")`, on a

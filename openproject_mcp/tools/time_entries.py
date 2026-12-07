@@ -366,11 +366,7 @@ async def list_time_entry_activities(
     )
 
     if not activities:
-        if not (wp_id or project_id):
-            raise invalid_input(
-                "OpenProject lists time entry activities per project. Pass the "
-                "work_package_id (or project_id) the time will be logged on."
-            )
+        time_entry_queries.require_activity_context(wp_id, project_id)
         raise failure(
             UNAVAILABLE,
             "No time entry activities are enabled for this "

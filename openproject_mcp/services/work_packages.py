@@ -225,5 +225,9 @@ def is_top_level(work_package: Mapping[str, Any]) -> bool:
 
 
 def search_filters(query: str, active_only: bool = True) -> list[Filter]:
-    """Filters for search_work_packages: subject or ID contains ``query``."""
-    return [where("subjectOrId", "**", [query.strip()]), status(active_only)]
+    """Filters for search_work_packages: subject or ID contains ``query``,
+    without its surrounding spaces. A blank query raises ``InvalidArgument``."""
+    text = query.strip()
+    if not text:
+        raise InvalidArgument("Search query cannot be empty")
+    return [where("subjectOrId", "**", [text]), status(active_only)]

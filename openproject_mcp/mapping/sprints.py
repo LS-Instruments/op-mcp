@@ -10,6 +10,8 @@ answer without one of them, or with a status link that isn't the status
 URN, is an "Internal error", and none of them is null. A defining project
 the API key can't see comes as the undisclosed URN, read as
 ``Ref(id=None, name=None)``: a sprint can be shared with other projects.
+Its end date, ``finishDate``, is published as ``due_date``, as versions and
+work packages name theirs (#277).
 """
 
 from collections.abc import Mapping, Sequence
@@ -64,7 +66,7 @@ def _fields(sprint: Sprint) -> dict[str, Any]:
         "status": _status(sprint),
         "project": ref_of_link(links.get("definingWorkspace")),
         "start_date": date_of(sprint.get("startDate")),
-        "finish_date": date_of(sprint.get("finishDate")),
+        "due_date": date_of(sprint.get("finishDate")),
         "project_link": sent_link(links, "definingWorkspace"),
     }
 

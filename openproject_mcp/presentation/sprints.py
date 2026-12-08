@@ -45,7 +45,7 @@ def sprint_lines(sprint: SprintItem, *, listed: bool = False) -> str:
         text += f"  Project: {project}\n"
     # A sprint in planning, or a completed one, may lack either date (#357).
     # No dates: no line. One date: the other is "not set".
-    start, finish = sprint.start_date, sprint.finish_date
+    start, finish = sprint.start_date, sprint.due_date
     if start or finish:
         text += f"  Dates: {start or 'not set'} → {finish or 'not set'}\n"
     return text

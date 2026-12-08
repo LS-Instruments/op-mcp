@@ -529,7 +529,7 @@ SPRINT_ITEM = SprintItem(
     status="active",
     project=Ref(id=8802, name="Optics lab"),
     start_date=date(2026, 9, 7),
-    finish_date=date(2026, 9, 18),
+    due_date=date(2026, 9, 18),
     project_link=SPRINT_PROJECT_LINK,
 )
 PLANNED_SPRINT_ITEM = SprintItem(
@@ -538,7 +538,7 @@ PLANNED_SPRINT_ITEM = SprintItem(
     status="in_planning",
     project=Ref(id=8804, name="Laser bench"),
     start_date=None,
-    finish_date=None,
+    due_date=None,
     project_link=SentLink(href="/api/v3/projects/8804", title="Laser bench"),
 )
 STARTED_SPRINT_ITEM = SprintItem(
@@ -547,7 +547,7 @@ STARTED_SPRINT_ITEM = SprintItem(
     status="completed",
     project=Ref(id=8806, name="Optics lab"),
     start_date=date(2026, 10, 5),
-    finish_date=None,
+    due_date=None,
     project_link=SentLink(href="/api/v3/projects/8806", title="Optics lab"),
 )
 HIDDEN_PROJECT_SPRINT_ITEM = SprintItem(
@@ -556,7 +556,7 @@ HIDDEN_PROJECT_SPRINT_ITEM = SprintItem(
     status="on_hold",
     project=Ref(id=None, name=None),
     start_date=None,
-    finish_date=date(2026, 11, 13),
+    due_date=date(2026, 11, 13),
     project_link=SentLink(
         href="urn:openproject-org:api:v3:undisclosed",
         title="Undisclosed - The selected parent is invisible because of "

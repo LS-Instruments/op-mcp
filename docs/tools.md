@@ -1528,7 +1528,7 @@ Get details of a single sprint by ID.
 | `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `start_date` | string (date) or null | When it starts; null when not set (a sprint in planning or a completed one may have none). |
-| `finish_date` | string (date) or null | When it ends; null when not set (a sprint in planning or a completed one may have none). |
+| `due_date` | string (date) or null | Due date, the sprint's end date; null when not set (a sprint in planning or a completed one may have none). |
 | `created_at` | string (date-time) | When it was created. |
 | `updated_at` | string (date-time) | When it last changed. |
 
@@ -1661,7 +1661,7 @@ no sprints.
 | `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].start_date` | string (date) or null | When it starts; null when not set (a sprint in planning or a completed one may have none). |
-| `items[].finish_date` | string (date) or null | When it ends; null when not set (a sprint in planning or a completed one may have none). |
+| `items[].due_date` | string (date) or null | Due date, the sprint's end date; null when not set (a sprint in planning or a completed one may have none). |
 | `page` | object | Where these sprints sit in the whole list (with status: in the sprints that have it). |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |

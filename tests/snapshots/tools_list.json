@@ -8615,7 +8615,7 @@
           "items": {
             "description": "A sprint, as a list shows it.",
             "properties": {
-              "finish_date": {
+              "due_date": {
                 "anyOf": [
                   {
                     "format": "date",
@@ -8625,7 +8625,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "When it ends; null when not set (a sprint in planning or a completed one may have none)."
+                "description": "Due date, the sprint's end date; null when not set (a sprint in planning or a completed one may have none)."
               },
               "id": {
                 "description": "Sprint ID: what sprint_id takes.",
@@ -8690,7 +8690,7 @@
               "status",
               "project",
               "start_date",
-              "finish_date"
+              "due_date"
             ],
             "type": "object"
           },
@@ -8831,7 +8831,7 @@
           "format": "date-time",
           "type": "string"
         },
-        "finish_date": {
+        "due_date": {
           "anyOf": [
             {
               "format": "date",
@@ -8841,7 +8841,7 @@
               "type": "null"
             }
           ],
-          "description": "When it ends; null when not set (a sprint in planning or a completed one may have none)."
+          "description": "Due date, the sprint's end date; null when not set (a sprint in planning or a completed one may have none)."
         },
         "id": {
           "description": "Sprint ID: what sprint_id takes.",
@@ -8911,7 +8911,7 @@
         "status",
         "project",
         "start_date",
-        "finish_date",
+        "due_date",
         "created_at",
         "updated_at"
       ],

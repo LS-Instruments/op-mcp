@@ -231,10 +231,10 @@ async def test_list_sprints_publishes_each_sprint(call_tool):
         "status": "active",
         "project": {"id": 3, "name": "Demo Project"},
         "start_date": "2026-09-01",
-        "finish_date": "2026-09-14",
+        "due_date": "2026-09-14",
     }
-    assert planned["start_date"] is None and planned["finish_date"] is None
-    assert started["finish_date"] is None and ending["start_date"] is None
+    assert planned["start_date"] is None and planned["due_date"] is None
+    assert started["due_date"] is None and ending["start_date"] is None
     assert paused["status"] == "on_hold"
     assert shared["project"] == {"id": None, "name": None}
     assert data["page"] == {
@@ -296,7 +296,7 @@ async def test_get_sprint_publishes_the_sprint(call_tool):
         "status": "active",
         "project": {"id": 3, "name": "Demo Project"},
         "start_date": "2026-09-01",
-        "finish_date": "2026-09-14",
+        "due_date": "2026-09-14",
         "created_at": "2026-08-01T09:00:00Z",
         "updated_at": "2026-08-02T09:00:00Z",
     }

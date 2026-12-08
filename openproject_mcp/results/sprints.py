@@ -8,7 +8,8 @@ Backlogs module sends from 17.3 on; before 17.3 the tools refuse the call
 send is never null (#277, Q5 (a), Q6 (a); sprint_representer.rb, every
 recorded response): a sprint's ID, name, status and defining project, and
 in full its timestamps. A sprint in planning, or a completed one, may lack
-either date.
+either date. Its end date is ``due_date``, as a version's and a work
+package's are, from OpenProject's ``finishDate`` (#277).
 
 The two work-package lists hold the shared ``WorkPackageItem``
 (results/work_packages.py), with the sprint or the project the list
@@ -52,9 +53,9 @@ class SprintItem(ResultModel):
         description="When it starts; null when not set (a sprint in planning "
         "or a completed one may have none)."
     )
-    finish_date: date | None = Field(
-        description="When it ends; null when not set (a sprint in planning or "
-        "a completed one may have none)."
+    due_date: date | None = Field(
+        description="Due date, the sprint's end date; null when not set (a "
+        "sprint in planning or a completed one may have none)."
     )
     project_link: SentLink | None = Field(
         exclude=True,

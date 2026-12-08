@@ -1778,7 +1778,7 @@ def test_real_sprints_map_every_field(version):
             links["definingWorkspace"]
         )
         assert mapped.start_date == date_of(raw["startDate"])
-        assert mapped.finish_date == date_of(raw["finishDate"])
+        assert mapped.due_date == date_of(raw["finishDate"])
         assert sent_time(mapped.created_at) == raw["createdAt"]
         assert sent_time(mapped.updated_at) == raw["updatedAt"]
         assert sprints_mapping.sprint_item(raw).model_dump() == mapped.model_dump(

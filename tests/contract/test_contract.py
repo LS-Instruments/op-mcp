@@ -41,7 +41,6 @@ from openproject_mcp.services import users as user_queries
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.tools import sprints
 from openproject_mcp.utils import formatting
 from openproject_mcp.utils.formatting import (
     format_work_package_detail,
@@ -1642,8 +1641,8 @@ def test_sprint_status_is_read_from_the_urn(version):
         assert href.startswith(SPRINT_STATUS_URN), href
         value = href.removeprefix(SPRINT_STATUS_URN)
         assert value in ("in_planning", "active", "completed")
-        assert sprints._sprint_status(sprint) == value
-        assert sprints._sprint_status(_in_german(sprint)) == value
+        assert formatting.sprint_status(sprint) == value
+        assert formatting.sprint_status(_in_german(sprint)) == value
 
 
 @pytest.mark.parametrize(

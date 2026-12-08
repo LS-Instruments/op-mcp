@@ -18,22 +18,19 @@ from openproject_mcp.registry import Area
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.utils.formatting import (
-    format_work_package_list,
-    found_work_packages,
-    one_line,
+    format_backlog_work_packages,
+    format_sprint_detail,
+    format_sprint_list,
+    format_sprint_work_packages,
+    sprint_scan_note,
+    sprint_status,
 )
-from openproject_mcp.utils.paging import (
-    MAX_PAGE_SIZE,
-    check_paging,
-    fetch_window,
-    pagination_footer,
-)
+from openproject_mcp.utils.paging import MAX_PAGE_SIZE, check_paging, fetch_window
 
 AREA = Area("sprints", "Sprints and backlog (OpenProject 17.3+)")
 
 # The schema's form of sprint_queries.STATUSES (a test checks they match).
 SprintStatus = Literal["in_planning", "active", "completed"]
-_STATUS_ICONS = {"in_planning": "📋", "active": "🟢", "completed": "✅"}
 
 # Filtering by status reads every sprint, up to this many, and filters here.
 # OpenProject 17.4 added a `status` filter to its sprint query
@@ -48,59 +45,6 @@ def _status_arg(value: Any) -> Any:
     """Schema validation: accept the spellings sprint_queries.normalize_status
     accepts ('Active', 'In planning', 'in-planning') for the enum values."""
     return sprint_queries.normalize_status(value) if isinstance(value, str) else value
-
-
-# OpenProject 17.3+ links a sprint's status as this URN followed by its value
-# (in_planning, active or completed). The link's title is translated (into the
-# API user's language, else the request's Accept-Language, else the instance's
-# default language), so the status is read from the href.
-_STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
-
-
-def _sprint_status(sprint: dict[str, Any]) -> str:
-    """Read a sprint's status from the URN of ``_links.status``.
-
-    Returns the value after the URN prefix, as sent, so a value OpenProject
-    adds later is shown rather than hidden. Returns "unknown" when the link,
-    its href or the value is missing, or the href isn't the status URN.
-    """
-    href = ((sprint.get("_links") or {}).get("status") or {}).get("href")
-    if isinstance(href, str) and href.startswith(_STATUS_URN):
-        return href.removeprefix(_STATUS_URN) or "unknown"
-    return "unknown"
-
-
-def _format_sprint(sprint: dict[str, Any], *, listed: bool = False) -> str:
-    """Format a single sprint for display; ``listed``, in list_sprints, with
-    its name on one line.
-
-    A sprint's name can hold a line break on 17-18: OpenProject checks only
-    its presence, and 17.3 named the sprints it migrated from versions after
-    them, whose names keep line breaks (#423). get_sprint prints it as sent.
-    """
-    sid = sprint.get("id", "N/A")
-    name = sprint.get("name", "Unnamed")
-    if listed and isinstance(name, str):
-        name = one_line(name)
-    status = _sprint_status(sprint)
-    icon = _STATUS_ICONS.get(status, "❓")
-    start = sprint.get("startDate")
-    finish = sprint.get("finishDate")
-    project = ((sprint.get("_links") or {}).get("definingWorkspace") or {}).get(
-        "title", ""
-    )
-
-    text = f"{icon} **{name}** (ID: {sid})\n"
-    text += f"  Status: {status}\n"
-    if project:
-        text += f"  Project: {project}\n"
-    # OpenProject always sends both dates, null when unset. Only an active
-    # sprint must have them: one in planning, or a completed one (such as a
-    # closed version migrated to a sprint in 17.3), may lack either (#357).
-    # No dates: no line. One date: the other is "not set".
-    if start or finish:
-        text += f"  Dates: {start or 'not set'} → {finish or 'not set'}\n"
-    return text
 
 
 async def _all_sprints(client: Any, project_id: int | None) -> dict[str, Any]:
@@ -211,47 +155,34 @@ async def list_sprints(
         # one fetched page missed the matches on the other pages.
         everything = await _all_sprints(client, project_id)
         matching = [
-            s
-            for s in everything["_embedded"]["elements"]
-            if _sprint_status(s) == wanted
+            s for s in everything["_embedded"]["elements"] if sprint_status(s) == wanted
         ]
         sprints = matching[offset : offset + page_size]
         total = len(matching)
         # Fewer scanned than reported (the cap, or a scan that stopped
         # early): total counts the matches among the sprints scanned only,
-        # so it is a lower bound (#357). Only the cap is the safety limit,
-        # and only then does narrowing to a project help.
+        # so it is a lower bound (#357).
         scanned, reported = everything["count"], everything["total"]
         at_least = scanned < reported
         if at_least:
-            capped = scanned >= _ALL_SPRINTS_CAP
-            why = "safety limit" if capped else "the server returned no more"
-            narrow = (
-                " Pass project_id to narrow the search."
-                if capped and not project_id
-                else ""
-            )
-            warning = (
-                f"⚠️ Only the first {scanned} of {reported} sprints were "
-                f"checked for status '{wanted}' ({why}); {total} of "
-                f"them have it.{narrow}\n\n"
+            warning = sprint_scan_note(
+                scanned=scanned,
+                reported=reported,
+                wanted=wanted,
+                total=total,
+                capped=scanned >= _ALL_SPRINTS_CAP,
+                narrow=not project_id,
             )
 
-    footer = pagination_footer(offset, len(sprints), total, at_least=at_least)
-    if not sprints:
-        scope = f"project #{project_id}" if project_id else "all projects"
-        note = f" with status '{status}'" if status else ""
-        return f"{warning}No sprints found for {scope}{note}.{footer}"
-
-    scope_label = f"Project #{project_id}" if project_id else "All Projects"
-    status_label = f" ({status})" if status else ""
-    text = (
-        f"{warning}🏃 **Sprints — {scope_label}{status_label}** "
-        f"({len(sprints)} shown)\n\n"
+    return format_sprint_list(
+        sprints,
+        project_id=project_id,
+        status=status,
+        offset=offset,
+        total=total,
+        at_least=at_least,
+        warning=warning,
     )
-    for sprint in sprints:
-        text += _format_sprint(sprint, listed=True) + "\n"
-    return text + footer
 
 
 @AREA.tool(annotations=READ_ONLY, requires="sprints", failing="get sprint #{sprint_id}")
@@ -267,13 +198,7 @@ async def get_sprint(
     Returns:
         Full sprint details including status, dates, and project.
     """
-    sprint = await client.get_sprint(sprint_id)
-
-    text = "🏃 **Sprint Details**\n\n"
-    text += _format_sprint(sprint)
-    text += f"\n**Created**: {sprint.get('createdAt', 'N/A')}\n"
-    text += f"**Updated**: {sprint.get('updatedAt', 'N/A')}\n"
-    return text
+    return format_sprint_detail(await client.get_sprint(sprint_id))
 
 
 @AREA.tool(annotations=READ_ONLY, requires="sprints")
@@ -330,17 +255,7 @@ async def list_sprint_work_packages(
     work_packages = result.get("_embedded", {}).get("elements", [])
     total = result.get("total", len(work_packages))
 
-    if not work_packages:
-        return f"No work packages found in sprint #{sprint_id}."
-
-    text = format_work_package_list(
-        work_packages,
-        heading=f"📋 **Sprint #{sprint_id} Work Packages**: "
-        f"{found_work_packages(total)}",
-    )
-    if total > len(work_packages):
-        text += f"\n📄 Showing first {len(work_packages)} of {total}.\n"
-    return text
+    return format_sprint_work_packages(work_packages, sprint_id=sprint_id, total=total)
 
 
 @AREA.tool(annotations=READ_ONLY, requires="sprints", failing="list backlog")
@@ -408,14 +323,6 @@ async def list_backlog_work_packages(
     work_packages = result.get("_embedded", {}).get("elements", [])
     total = result.get("total", len(work_packages))
 
-    if not work_packages:
-        return f"Product backlog for project #{project_id} is empty."
-
-    text = format_work_package_list(
-        work_packages,
-        heading=f"📥 **Product Backlog — Project #{project_id}**: "
-        f"{found_work_packages(total)}",
+    return format_backlog_work_packages(
+        work_packages, project_id=project_id, total=total
     )
-    if total > len(work_packages):
-        text += f"\n📄 Showing first {len(work_packages)} of {total}.\n"
-    return text

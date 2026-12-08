@@ -16,7 +16,8 @@ from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.server import mcp
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.tools import sprints
-from openproject_mcp.tools.sprints import _format_sprint, _sprint_status
+from openproject_mcp.utils.formatting import format_sprint as _format_sprint
+from openproject_mcp.utils.formatting import sprint_status as _sprint_status
 
 _STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
 _ENGLISH = {"in_planning": "In planning", "active": "Active", "completed": "Completed"}

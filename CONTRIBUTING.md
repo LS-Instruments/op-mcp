@@ -1241,9 +1241,13 @@ unsigned (`--no-signed`).
    tag, its push, the draft prerelease, with the notes as shown (copied to
    `.release/2.1.0rc1/notes.published.md`), and the Release workflow on the
    tag. Anything but the version stops it, and nothing changes. A failure
-   before the tag push changes nothing public; one after it, or an
-   interruption (Ctrl-C), names the commands that remain: fix the cause and
-   run them. Running `publish` again is safe too: if GitHub has the tag on
+   before the tag push changes nothing public. After it, a step that failed
+   may have happened all the same (gh can exit with an error once GitHub has
+   taken the request), and so may one interrupted (Ctrl-C): the script names
+   the commands that remain, and how to check first whether the release
+   exists (`gh release view`) or a run started (`gh run list`). Run a step
+   only if it didn't happen: a second run on the tag would publish it too.
+   Running `publish` again makes that check itself: if GitHub has the tag on
    the prepared commit, it refuses and names what remains of it (the release,
    the workflow run, or re-running the failed jobs of its run), rather than a
    new number. It starts no second run while one on the tag is in progress,

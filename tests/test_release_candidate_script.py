@@ -91,6 +91,9 @@ class Fake:
         # the final's tag), and "rc release lookup" (gh's list of a
         # candidate's releases).
         self.fail: set[str] = set()
+        # "release create", "workflow run": the step takes effect on GitHub,
+        # then gh exits non-zero all the same (a 502 after the request).
+        self.fail_after: set[str] = set()
         # The same steps, and prepare's "set_version", "tests", "commit" and
         # "rc push": Ctrl-C during them; "after <step>": once it has run.
         self.interrupt: set[str] = set()
@@ -215,6 +218,8 @@ class Fake:
                     "url": f"https://github.com/{REPO}/actions/runs/{number}",
                 }
             )
+            if "workflow run" in self.fail_after:
+                return 1, "", "HTTP 502: Bad Gateway"
             return 0, "", ""
         if args[:2] == ["release", "create"]:
             tag = args[2]
@@ -228,6 +233,8 @@ class Fake:
             self.releases[tag] = "--draft" in args
             notes = Path(args[args.index("--notes-file") + 1])
             self.release_notes[tag] = notes.read_text()
+            if "release create" in self.fail_after:
+                return 1, "", "HTTP 502: Bad Gateway"
             return 0, "", ""
         raise AssertionError(f"unexpected gh call {args}")
 
@@ -510,7 +517,7 @@ def test_a_candidate_may_follow_a_lower_one_or_another_finals(world):
 
 def test_prepare_refuses_when_the_tests_fail(world, capsys):
     """And undoes the version: a 2.0.0 candidate fails them while a tool is
-    pending (#277)."""
+    pending (#277) or a gap is listed (ADR 0008)."""
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
     fake.tests_status = 1
@@ -518,6 +525,7 @@ def test_prepare_refuses_when_the_tests_fail(world, capsys):
     err = capsys.readouterr().err
     assert "unit tests failed" in err
     assert "#277" in err
+    assert "test_no_gap_is_listed_from_2_0_0" in err
     assert f"The version is undone: the checkout is back at {base[:12]} on main" in err
     assert _git(root, "rev-parse", "HEAD") == base
     assert _git(root, "symbolic-ref", "--short", "HEAD") == "main"
@@ -1736,15 +1744,57 @@ def test_a_failed_tag_push_leaves_nothing_behind(prepared, capsys):
     assert not [c for c in fake.log if c[:2] in (["gh", "release"], ["gh", "workflow"])]
 
 
-def test_a_failure_after_the_tag_push_names_what_remains(prepared, capsys):
-    root, fake = prepared
-    fake.fail.add("release create")
+@pytest.mark.parametrize("took_effect", [False, True])
+def test_a_failed_release_after_the_tag_push_says_check_it_first(
+    prepared, took_effect, capsys
+):
+    """gh can exit non-zero after GitHub created the draft: the advice
+    checks for it before creating it again."""
+    _, fake = prepared
+    (fake.fail_after if took_effect else fake.fail).add("release create")
     assert _publish(fake) == 1
     err = capsys.readouterr().err
-    assert "after the tag was pushed" in err
-    assert "gh release create v2.0.0rc1 --verify-tag" in err
-    assert f"gh workflow run release.yml --ref {TAG} -R {REPO}" in err
+    assert "gh release create failed after the tag was pushed" in err
+    assert "the step may have happened all the same" in err
+    check = err.index(f"Check whether the release exists (gh release view {TAG}")
+    create = err.index("if not, create it:\n  gh release create v2.0.0rc1 --verify-tag")
+    start = err.index(
+        f"Then start the workflow:\n  gh workflow run release.yml --ref {TAG} -R {REPO}"
+    )
+    assert check < create < start
+    assert "Running publish again is safe" in err
     assert not [c for c in fake.log if c[:3] == ["gh", "workflow", "run"]]
+    assert (TAG in fake.releases) == took_effect
+
+
+@pytest.mark.parametrize("took_effect", [False, True])
+def test_a_failed_dispatch_after_the_tag_push_says_check_for_a_run_first(
+    prepared, took_effect, capsys
+):
+    """gh can exit non-zero after GitHub started the run: a second one on
+    the tag would publish it too, so the advice looks for it first, and
+    publish run again starts none."""
+    _, fake = prepared
+    (fake.fail_after if took_effect else fake.fail).add("workflow run")
+    assert _publish(fake) == 1
+    err = capsys.readouterr().err
+    assert "gh workflow run failed after the tag was pushed" in err
+    check = err.index(
+        f"Check whether a run started (gh run list --workflow release.yml "
+        f"--branch {TAG} -R {REPO})"
+    )
+    start = err.index(
+        f"if not, start it:\n  gh workflow run release.yml --ref {TAG} -R {REPO}"
+    )
+    assert check < start
+    assert "Running publish again is safe" in err
+    assert "gh release create" not in err
+    on_tag = [run for run in fake.runs if run["headBranch"] == TAG]
+    assert len(on_tag) == int(took_effect)
+    if took_effect:
+        fake.fail_after.clear()
+        again = _publish_again(fake, capsys)
+        assert f"gh workflow run release.yml --ref {TAG}" not in again
 
 
 def test_a_failed_tag_push_says_publish_can_run_again(prepared, capsys):

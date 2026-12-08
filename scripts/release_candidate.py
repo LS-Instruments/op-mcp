@@ -88,7 +88,9 @@ commit, pushes the tag to the repository's URL, creates the draft prerelease
 (`--verify-tag`) with that copy, and starts the Release workflow on the
 tag. A failure before the tag
 push changes nothing public (a tag it made locally is deleted again); after
-it, or when interrupted (Ctrl-C), the script names the steps that remain.
+it, or when interrupted (Ctrl-C), the script names the steps that remain and
+how to check first whether the one it was in happened all the same (gh can
+exit with an error once GitHub has taken the request).
 Run again for a tag an earlier publish pushed on the prepared commit,
 `publish` refuses and names what remains of that one (the release, the
 workflow run, or re-running a failed run's jobs) rather than asking for a new
@@ -1006,7 +1008,9 @@ def _version_commit(
         raise Refused(
             f"The unit tests failed with version {rc.version} set. (A 2.0.0 "
             "candidate fails them while a tool is still pending: #277, "
-            "test_no_tool_is_pending_from_2_0_0.)"
+            "test_no_tool_is_pending_from_2_0_0; or while a GAPS entry or a "
+            'DESCRIPTIONS_ALLOWED entry of kind "issue" is left: ADR 0008, '
+            "test_no_gap_is_listed_from_2_0_0.)"
         )
     # The tests take minutes: a commit made meanwhile (`git commit -a` takes
     # set_version.py's files too) is refused, and _undo names it.
@@ -1834,17 +1838,39 @@ def _after_failed_push(
     )
 
 
+_AGAIN = (
+    "Running publish again is safe: it checks what GitHub has and names what remains."
+)
+
+
+def _run_list(rc: Candidate) -> str:
+    return f"gh run list --workflow {WORKFLOW} --branch {rc.tag} -R {REPO}"
+
+
+def _check_then_run(rc: Candidate, stage: str, remaining: list[list[str]]) -> str:
+    """What remains of publish after the tag push, from its "release" or
+    "workflow" stage, when that stage's step may have happened: a Ctrl-C, or
+    a non-zero exit that can come after GitHub took the request (a 502, a
+    timeout). Running the step again unchecked could start a second run on
+    the tag, which would publish it too."""
+    if stage == "release":
+        return (
+            f"Check whether the release exists (gh release view {rc.tag} "
+            f"-R {REPO}): if not, create it:\n{_listed(remaining[:1])}\n"
+            f"Then start the workflow:\n{_listed(remaining[1:])}\n{_AGAIN}"
+        )
+    return (
+        f"Check whether a run started ({_run_list(rc)}): if not, start it:\n"
+        f"{_listed(remaining)}\n{_AGAIN}"
+    )
+
+
 def _interrupted(
     rc: Candidate, commit: str, stage: str, remaining: list[list[str]]
 ) -> str:
     """What to do after publish stopped at stage without a failure it caught
     (Ctrl-C, or an error of its own): the step it was in may have happened."""
-    again = (
-        "Running publish again is safe: it checks what GitHub has and names "
-        "what remains."
-    )
     look = _shown(["git", "ls-remote", REPO_URL, f"refs/tags/{rc.tag}"])
-    runs = f"gh run list --workflow {WORKFLOW} --branch {rc.tag} -R {REPO}"
     match stage:
         case "tag":
             return "Stopped before the tag push: nothing was published."
@@ -1852,23 +1878,22 @@ def _interrupted(
             return (
                 f"Stopped while pushing the tag. If {look} shows {commit}, run "
                 f"what remains:\n{_listed(remaining)}\nIf it shows nothing, "
-                f"nothing was published. {again}"
+                f"nothing was published. {_AGAIN}"
             )
         case "release":
             return (
                 f"Stopped while creating the release; the tag {rc.tag} stays. "
-                f"Check whether the release exists (gh release view {rc.tag} "
-                f"-R {REPO}): if not, create it:\n{_listed(remaining[:1])}\n"
-                f"Then start the workflow:\n{_listed(remaining[1:])}\n{again}"
+                + _check_then_run(rc, stage, remaining)
             )
         case "workflow":
             return (
                 "Stopped while starting the Release workflow; the tag and the "
-                f"draft release stay. Check whether a run started ({runs}): if "
-                f"not, start it:\n{_listed(remaining)}\n{again}"
+                "draft release stay. " + _check_then_run(rc, stage, remaining)
             )
         case _:
-            return f"Stopped after everything was started. Find the run: {runs}"
+            return (
+                f"Stopped after everything was started. Find the run: {_run_list(rc)}"
+            )
 
 
 def publish(version: str, ctx: Context, top: Path) -> int:
@@ -1938,10 +1963,12 @@ def publish(version: str, ctx: Context, top: Path) -> int:
             stage = name
             status, out, err = ctx.run(step, False)
             if status:
+                # A non-zero exit doesn't prove GitHub refused the request.
                 raise Refused(
                     f"{_shown(step[:3])} failed after the tag was pushed: "
-                    f"{err.strip() or out.strip()}\nThe tag stays. Fix the cause, "
-                    f"then run what remains:\n{_listed(remaining)}"
+                    f"{err.strip() or out.strip()}\nThe tag {rc.tag} stays, and "
+                    "the step may have happened all the same. "
+                    + _check_then_run(rc, name, remaining)
                 )
             remaining = remaining[1:]
         stage = "done"

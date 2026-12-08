@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
+from fixtures import hal
 
 from openproject_mcp.arguments import InvalidArgument
 from openproject_mcp.utils.paging import (
@@ -167,7 +168,7 @@ class _WpClient:
             "total": 45,
             "_embedded": {
                 "elements": [
-                    {"id": i, "subject": f"WP {i}", "_embedded": {}, "_links": {}}
+                    hal.listed_work_package(i, f"WP {i}")
                     for i in range(start + 1, min(start + page_size, 45) + 1)
                 ]
             },

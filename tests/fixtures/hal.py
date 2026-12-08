@@ -14,6 +14,67 @@ def collection(elements, total=None):
     }
 
 
+# A work package's type, status and priority links as OpenProject 15-18 send
+# them, titled with their names (work_package_representer.rb; the recorded
+# tests/contract/fixtures/<major>/work_package*.json).
+WORK_PACKAGE_LINKS = {
+    "type": {"href": "/api/v3/types/1", "title": "Task"},
+    "status": {"href": "/api/v3/statuses/1", "title": "New"},
+    "priority": {"href": "/api/v3/priorities/8", "title": "Normal"},
+    "assignee": {"href": None},
+    "parent": {"href": None},
+}
+
+
+def listed_work_package(wp_id, subject, **fields):
+    """A work package as a list returns it on OpenProject 15-18: nothing
+    embedded, its type, status and priority linked. ``fields`` replace its
+    own; ``_links`` in them replace links of the same name."""
+    links = fields.pop("_links", {})
+    return {
+        "_type": "WorkPackage",
+        "id": wp_id,
+        "subject": subject,
+        "startDate": None,
+        "dueDate": None,
+        "percentageDone": None,
+        **fields,
+        "_links": {
+            "self": {"href": f"/api/v3/work_packages/{wp_id}", "title": subject},
+            **WORK_PACKAGE_LINKS,
+            **links,
+        },
+    }
+
+
+def work_package(wp_id, subject, **fields):
+    """A work package as GET /work_packages/{id} returns it on OpenProject
+    15-18: a listed one's links, with its type, status, priority and project
+    also embedded, its scheduling mode, lock version and timestamps."""
+    embedded = {
+        "type": {"_type": "Type", "id": 1, "name": "Task"},
+        "status": {"_type": "Status", "id": 1, "name": "New"},
+        "priority": {"_type": "Priority", "id": 8, "name": "Normal"},
+        "project": {
+            "_type": "Project",
+            "id": 98,
+            "name": "CS Tasks",
+            "identifier": "tasks",
+        },
+    }
+    single = {
+        "lockVersion": 1,
+        "scheduleManually": False,
+        "createdAt": "2026-10-28T09:12:00.120Z",
+        "updatedAt": "2026-11-18T13:06:23.457Z",
+        "_embedded": embedded,
+        **fields,
+    }
+    links = single.pop("_links", {})
+    project = {"project": {"href": "/api/v3/projects/98", "title": "CS Tasks"}}
+    return listed_work_package(wp_id, subject, **single, _links={**project, **links})
+
+
 WORK_PACKAGES = [
     {
         "id": 101,

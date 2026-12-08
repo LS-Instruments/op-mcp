@@ -1,25 +1,51 @@
 """The Markdown of the project results (tools/projects.py).
 
-The text is the one the tools wrote before they returned result models,
-byte for byte (ADR 0002, part 6): ``tests/test_cov_projects.py`` and
-``tests/contract/test_contract.py`` compare it with ``utils.formatting``'s
-project formatters. What it doesn't say yet that the structured content
-carries, the parity check lists in ``tests/parity_lists.py`` (GAPS), for the
-area's parity text pull request (ADR 0006, Q7, as amended by ADR 0008).
+The text carries every fact the structured content carries (ADR 0006, #277
+area 10):
 
-list_projects prints the flat list, or, when the call asked for it
-(``show_hierarchy``), the tree: each subproject under its parent, and a
-project whose parent isn't in the list at the top level, every project once.
-The flat list prints a description on one line, so a line break in it can't
-start a line that reads as another project (#423), cut at 100 characters.
-Project names can't hold a line break (OpenProject 15-18 squish them). A
-detail prints the description as OpenProject sent it. createdAt and
-updatedAt are printed from the timestamps in the form OpenProject sends them
-(``sent_time``; #277, Q2).
+- each project's kind as the published value, "project" included, in the
+  list ("**Website** (ID: 3, identifier: website, kind: project)") and in
+  get_project and both write confirmations ("**Kind**: program");
+- the parent by name, ID and kind ("Launch (ID: 2, kind: program)"), in
+  both views of the list, in get_project and in both write confirmations;
+  a parent the API key can't see, whose reference has neither ID nor name,
+  as hidden ("hidden (a project you can't see)", as versions word a hidden
+  project), so that the project doesn't read as a top-level one. A
+  top-level project gets no parent line in the list, and "none (top-level
+  project)" elsewhere;
+- the description, in both views of the list, cut at 100 characters with
+  "..." only when it was cut, and whole in get_project and both write
+  confirmations; and when the project was created and last changed, in the
+  confirmations too;
+- whether the call asked for the hierarchy view (``show_hierarchy``): the
+  list is then a tree, under a heading that says so;
+- in the list, the notices, the safety limit's warning and the footer,
+  which says when the list is whole ("Showing 1-3 of 3 projects total: the
+  whole list"; "1 project" for one, #418) and gives an empty page past the
+  end its total, although list_projects reads the whole list and sends no
+  notice today.
+
+The tree puts each subproject under its parent, and a project whose parent
+isn't in the list at the top level, every project once; there, a parent
+with an ID is marked "(not in this list)". A subproject's parent line
+names the parent the tree puts it under, from the subproject's own
+reference. A list prints a description on one line, so a line break in it
+can't start a line that reads as another project (#423). Project names
+can't hold a line break (OpenProject 15-18 squish them). A detail and a
+confirmation print the description as OpenProject sent it. createdAt and
+updatedAt are printed from the timestamps in the form OpenProject sends
+them (``sent_time``; #277, Q2).
 """
 
 from openproject_mcp.presentation.base import render
-from openproject_mcp.presentation.common import one_line, sent_time, yes_no
+from openproject_mcp.presentation.common import (
+    notices_block,
+    one_line,
+    pagination_footer,
+    sent_time,
+    truncation_warning,
+    yes_no,
+)
 from openproject_mcp.results.projects import (
     CreatedProject,
     DeletedProject,
@@ -29,50 +55,72 @@ from openproject_mcp.results.projects import (
     UpdatedProject,
 )
 
-# How many characters of a description the flat list shows.
+NOUN = "projects"
+SINGULAR = "project"
+# How many characters of a description a list shows.
 DESCRIPTION_PREVIEW = 100
+# A parent the API key can't see: a reference without ID or name (the
+# undisclosed URN), worded as versions word a hidden project.
+HIDDEN_PARENT = "hidden (a project you can't see)"
+NARROW = "Narrow it with name_contains to find a specific project."
 
 
 def _label(project: ProjectItem) -> str:
-    """One-line project label: bold name plus ID and identifier, and the kind
-    of workspace if it isn't a project (a portfolio or program, 17+)."""
-    label = f"**{project.name}** ("
-    if project.kind != "project":
-        label += f"{project.kind}, "
-    label += f"ID: {project.id}"
+    """One-line project label: bold name, then its ID, identifier and kind."""
+    label = f"**{project.name}** (ID: {project.id}"
     if project.identifier:
         label += f", identifier: {project.identifier}"
-    return label + ")"
+    return label + f", kind: {project.kind})"
 
 
 def _status(project: ProjectItem) -> str:
     return "Active" if project.active else "Inactive"
 
 
-def _header(result: ProjectList, view: str | None = None) -> str:
-    """The list's first line, which never implies that a list the safety
-    limit cut is complete."""
-    shown, total = len(result.items), result.page.total
-    suffix = f" in {view}" if view else ""
-    if total is not None and total > shown:
-        return (
-            f"⚠️ Showing {shown} of {total} project(s){suffix} -- the list is "
-            f"truncated. Narrow it with name_contains to find a specific project.\n\n"
-        )
-    return f"✅ Found {shown} project(s){suffix}:\n\n"
+def _parent(project: ProjectItem) -> str | None:
+    """The parent by name, ID and kind ("Launch (ID: 2, kind: program)"),
+    "hidden" for one the API key can't see, None for none."""
+    parent = project.parent
+    if parent is None:
+        return None
+    if parent.id is None and parent.name is None:
+        return HIDDEN_PARENT
+    about = [] if parent.id is None else [f"ID: {parent.id}"]
+    if project.parent_kind is not None:
+        about.append(f"kind: {project.parent_kind}")
+    name = parent.name or "Unknown"
+    return f"{name} ({', '.join(about)})" if about else name
+
+
+def _preview(description: str | None) -> str:
+    """A description as a list shows it: on one line (#423), its first
+    ``DESCRIPTION_PREVIEW`` characters, and "..." only when it was cut."""
+    text = one_line(description or "")
+    if len(text) > DESCRIPTION_PREVIEW:
+        return text[:DESCRIPTION_PREVIEW] + "..."
+    return text
+
+
+def _item(
+    project: ProjectItem, prefix: str = "", *, unlisted_parent: bool = False
+) -> str:
+    """A project as a list item, its lines indented by ``prefix``;
+    ``unlisted_parent``, at the top of the tree: the parent isn't in the
+    list."""
+    text = f"{prefix}- {_label(project)}\n"
+    text += f"{prefix}  Status: {_status(project)}\n"
+    parent = _parent(project)
+    if parent is not None:
+        unlisted = unlisted_parent and parent != HIDDEN_PARENT
+        text += f"{prefix}  Parent: {parent}{' (not in this list)' * unlisted}\n"
+    preview = _preview(project.description)
+    if preview:
+        text += f"{prefix}  Description: {preview}\n"
+    return text
 
 
 def _flat(result: ProjectList) -> str:
-    text = _header(result)
-    for project in result.items:
-        text += f"- {_label(project)}\n"
-        text += f"  Status: {_status(project)}\n"
-        # Its lines joined before the cut (#423).
-        preview = one_line(project.description or "")[:DESCRIPTION_PREVIEW]
-        if preview:
-            text += f"  Description: {preview}...\n"
-        text += "\n"
-    return text
+    return "".join(_item(project) + "\n" for project in result.items)
 
 
 def _tree(result: ProjectList) -> str:
@@ -95,52 +143,46 @@ def _tree(result: ProjectList) -> str:
         if project.id in shown:  # guard against cycles and duplicates
             return ""
         shown.add(project.id)
-        prefix = "  " * indent
-        text = f"{prefix}- {_label(project)}\n"
-        text += f"{prefix}  Status: {_status(project)}\n"
-        parent = project.parent
-        if indent == 0 and parent is not None and parent.id is not None:
-            text += (
-                f"{prefix}  Parent: {project.parent_kind} {parent.id} "
-                "(not in this list)\n"
-            )
+        text = _item(project, "  " * indent, unlisted_parent=indent == 0)
         for child in children.get(project.id, []):
             text += branch(child, indent + 1)
         return text
 
-    return _header(result, view="hierarchical view") + "".join(
-        branch(root) for root in roots
-    )
+    return "".join(branch(root) for root in roots)
 
 
 @render.register
 def _(result: ProjectList) -> str:
+    footer = pagination_footer(result.page, NOUN, say_complete=True, singular=SINGULAR)
+    view = " in hierarchical view" if result.show_hierarchy else ""
     if not result.items:
-        return "No projects found."
-    return _tree(result) if result.show_hierarchy else _flat(result)
+        # An empty list, or an empty page of a longer one: the footer says
+        # where the page is and how many projects the list holds in all.
+        head = (
+            f"✅ No projects on this page{view}.\n"
+            if footer
+            else f"No projects found{view}."
+        )
+        return head + footer + notices_block(result.notices)
+    count = len(result.items)
+    text = f"✅ Found {count} {SINGULAR if count == 1 else NOUN}{view}:\n\n"
+    text += truncation_warning(result.page, NOUN, NARROW)
+    text += _tree(result) if result.show_hierarchy else _flat(result)
+    return text + footer + notices_block(result.notices)
 
 
-def _parent(result: Project) -> str:
-    """The parent as "<name> (#id)" ("<name> (<kind> #id)" for a portfolio or
-    program, 17+), or what to say instead (#178)."""
-    parent = result.parent
+def _parent_line(result: Project) -> str:
+    """The parent as get_project and the write confirmations give it."""
+    parent = _parent(result)
     if parent is None:
-        return f"none (top-level {result.kind})"
-    if parent.id is None:
-        return "a project you can't see (undisclosed)"
-    kind = result.parent_kind
-    number = f"#{parent.id}" if kind == "project" else f"{kind} #{parent.id}"
-    return f"{parent.name or 'Unknown'} ({number})"
+        parent = f"none (top-level {result.kind})"
+    return f"**Parent**: {parent}\n"
 
 
-@render.register
-def _(result: Project) -> str:
-    text = f"✅ {result.kind.capitalize()} #{result.id}\n\n"
-    text += f"**Name**: {result.name}\n"
-    text += f"**Identifier**: {result.identifier}\n"
-    text += f"**Status**: {_status(result)}\n"
-    text += f"**Public**: {yes_no(result.public)}\n"
-    text += f"**Parent**: {_parent(result)}\n"
+def _description_and_times(result: Project) -> str:
+    """The description, as OpenProject sent it, and when the project was
+    created and last changed."""
+    text = ""
     if result.description:
         text += f"\n**Description**:\n{result.description}\n"
     text += f"\n**Created**: {sent_time(result.created_at)}\n"
@@ -149,28 +191,42 @@ def _(result: Project) -> str:
 
 
 @render.register
+def _(result: Project) -> str:
+    text = f"✅ {result.kind.capitalize()} #{result.id}\n\n"
+    text += f"**Name**: {result.name}\n"
+    text += f"**Identifier**: {result.identifier}\n"
+    text += f"**Kind**: {result.kind}\n"
+    text += f"**Status**: {_status(result)}\n"
+    text += f"**Public**: {yes_no(result.public)}\n"
+    text += _parent_line(result)
+    return text + _description_and_times(result)
+
+
+def _confirmed(result: Project) -> str:
+    """What both write confirmations give after the name (and ID): the
+    project as get_project gives it, its active flag as "Active"."""
+    text = f"**Identifier**: {result.identifier}\n"
+    text += f"**Kind**: {result.kind}\n"
+    text += f"**Public**: {yes_no(result.public)}\n"
+    text += f"**Active**: {yes_no(result.active)}\n"
+    # The project's own parent link (#277, Q27 (a)).
+    text += _parent_line(result)
+    return text + _description_and_times(result)
+
+
+@render.register
 def _(result: CreatedProject) -> str:
     text = "✅ Project created successfully!\n\n"
     text += f"**Name**: {result.name}\n"
     text += f"**ID**: #{result.id}\n"
-    text += f"**Identifier**: {result.identifier}\n"
-    text += f"**Public**: {yes_no(result.public)}\n"
-    text += f"**Active**: {yes_no(result.active)}\n"
-    parent = result.parent
-    if parent is not None:
-        # The created project's own parent link (#277, Q27 (a)).
-        text += f"**Parent project**: {parent.name or 'N/A'} (ID: #{parent.id})\n"
-    return text
+    return text + _confirmed(result)
 
 
 @render.register
 def _(result: UpdatedProject) -> str:
     text = f"✅ Project #{result.id} updated successfully!\n\n"
     text += f"**Name**: {result.name}\n"
-    text += f"**Identifier**: {result.identifier}\n"
-    text += f"**Public**: {yes_no(result.public)}\n"
-    text += f"**Active**: {yes_no(result.active)}\n"
-    return text
+    return text + _confirmed(result)
 
 
 @render.register

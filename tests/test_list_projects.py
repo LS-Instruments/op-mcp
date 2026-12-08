@@ -141,9 +141,10 @@ async def test_list_projects_shows_identifier_and_complete_count(tool_text):
 
     result = await tool_text("list_projects", fake)
 
-    assert result.startswith("✅ Found 2 project(s)")
-    assert "**Tasks** (ID: 450, identifier: tasks-2)" in result
-    assert "**CS Tasks** (ID: 98, identifier: tasks)" in result
+    assert result.startswith("✅ Found 2 projects:")
+    assert "**Tasks** (ID: 450, identifier: tasks-2, kind: project)" in result
+    assert "**CS Tasks** (ID: 98, identifier: tasks, kind: project)" in result
+    assert result.endswith("Showing 1-2 of 2 projects total: the whole list\n")
 
 
 async def test_list_projects_warns_when_truncated(tool_text):
@@ -151,9 +152,9 @@ async def test_list_projects_warns_when_truncated(tool_text):
 
     result = await tool_text("list_projects", fake)
 
-    assert "Showing 1 of 1500 project(s)" in result
-    assert "truncated" in result
-    assert "Found" not in result
+    assert "Showing 1 of 1500 projects: the list was cut at the safety limit" in result
+    assert result.endswith("Showing 1-1 of 1500 projects total\n")
+    assert "the whole list" not in result
 
 
 async def test_list_projects_name_filter(tool_text):
@@ -183,12 +184,12 @@ async def test_hierarchy_shows_every_project_once(tool_text):
 
     result = await tool_text("list_projects", fake, show_hierarchy=True)
 
-    assert "Found 6 project(s) in hierarchical view" in result
+    assert "Found 6 projects in hierarchical view" in result
     for p in projects:
-        assert result.count(f"(ID: {p['id']},") == 1, p["name"]
+        assert result.count(f"(ID: {p['id']}, identifier:") == 1, p["name"]
     assert "  - **Child**" in result
     assert "    - **Grandchild**" in result
-    assert "Parent: project 77 (not in this list)" in result
+    assert "Parent: Unknown (ID: 77, kind: project) (not in this list)" in result
     assert "  - **Orphan child**" in result
 
 

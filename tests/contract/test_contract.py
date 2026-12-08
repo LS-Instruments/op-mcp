@@ -410,10 +410,10 @@ def test_real_project_lists_map_every_project(version, fixture):
             parent = _parent_text(element)
             if parent is not None:
                 assert f"  Parent: {parent}" in text, text
-        # A member's list holds a project whose parent the member can't see,
-        # which the parity check can't find (it skips nulls, and its result
-        # table leaves that list out, as changing that parent's href to an ID
-        # moves the project in the tree): it reads as hidden, not top-level.
+        # A member's list holds a project whose parent the member can't see.
+        # The parity check (result cases "member key") finds the line left
+        # out, but not its wording: it reads as hidden, not top-level or
+        # Unknown.
         if fixture == "projects_collection_as_member":
             assert f"  Parent: {HIDDEN_PARENT}\n" in text, text
         count = len(elements)

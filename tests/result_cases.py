@@ -735,7 +735,8 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         fixed={"delete_membership": True},
     ),
     # projects: an admin's list (recorded without filters), flat and as a
-    # tree; a project's subprojects; OpenProject 17+'s workspaces (a
+    # tree; a member's list with a hidden parent, flat and as a tree; a
+    # project's subprojects; OpenProject 17+'s workspaces (a
     # portfolio, a program in it, a project in that), flat and as a tree; a
     # project alone (top-level, a subproject, one with a hidden parent, a
     # program, a project in a program); a subproject and a project in a
@@ -766,6 +767,26 @@ RESULT_CASES: tuple[ResultCase, ...] = (
                 _listed_workspaces(hierarchy=True),
             ),
         )
+    ),
+    # A member's list: one project's parent href is the undisclosed URN. The
+    # check changes it only to what OpenProject 15-18 send instead (no
+    # parent, a listed project, one outside the list), not to a URN no answer
+    # holds (ADR 0006, Q6).
+    *(
+        ResultCase(
+            "list_projects",
+            {"get_all_projects": "projects_collection_as_member"},
+            _listed_projects(hierarchy=tree),
+            label=label,
+            values={
+                "_embedded.elements[]._links.parent.href": (
+                    None,
+                    "/api/v3/projects/2",
+                    "/api/v3/projects/99",
+                )
+            },
+        )
+        for label, tree in (("member key", False), ("member key, tree", True))
     ),
     *(
         ResultCase(

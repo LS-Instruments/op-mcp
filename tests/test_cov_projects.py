@@ -673,8 +673,9 @@ async def test_delete_project_failure(tool_text):
 #
 # The text states every fact the structured content carries. The parity
 # check (tests/test_parity.py) finds most of them by value; these tests pin
-# the lines it can't guard: a parent the API key can't see as hidden, not as
-# top-level (the check skips nulls), every item's kind, "project" included
+# the lines it can't guard: a parent the API key can't see worded as hidden,
+# not as top-level or Unknown (the check finds the line left out, not its
+# wording), every item's kind, "project" included
 # (the heading holds the word), the tree's layout, and "..." only after a
 # description the list cut.
 

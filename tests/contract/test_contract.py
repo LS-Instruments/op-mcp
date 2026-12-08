@@ -22,10 +22,14 @@ from result_cases import FIXTURES, RESULT_CASES, VERSIONS, tools_by_name
 
 import openproject_mcp.server as server
 from openproject_mcp import compat
+from openproject_mcp.api.time_entries import allowed_activities
 from openproject_mcp.client import OpenProjectClient, normalize_collection
 from openproject_mcp.mapping import attachments as attachments_mapping
+from openproject_mcp.mapping import memberships as memberships_mapping
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
+from openproject_mcp.mapping import time_entries as time_entries_mapping
+from openproject_mcp.mapping import users as users_mapping
 from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.services import users as user_queries
@@ -267,6 +271,130 @@ def test_membership_principal_kind(version, fixture, kind):
     """The member's kind from a real membership's principal link (#353)."""
     principal = load(version, fixture)["body"]["_links"]["principal"]
     assert principal_kind_of_href(principal["href"]) == kind
+    assert memberships_mapping.membership(
+        load(version, fixture)["body"]
+    ).member_kind == (kind)
+
+
+MEMBERSHIPS = [
+    "membership",
+    "membership_created",
+    "membership_updated",
+    "membership_group_created",
+    "membership_global_created",
+]
+
+
+@pytest.mark.parametrize("fixture", MEMBERSHIPS)
+def test_real_memberships_map_every_field(version, fixture):
+    """Every recorded membership maps its fields from its links: OpenProject
+    15-18 link the member and the roles (one at least) with their names as
+    titles, the project with a null href for a global membership, and send
+    createdAt and updatedAt (#277, Q5 (a)). A write's answer embeds the same
+    names."""
+    raw = load(version, fixture)["body"]
+    mapped = memberships_mapping.membership(raw)
+    links = raw["_links"]
+    assert mapped.id == raw["id"]
+    assert mapped.member.id == int(links["principal"]["href"].rsplit("/", 1)[-1])
+    assert mapped.member.name == links["principal"]["title"]
+    assert mapped.roles
+    assert [(r.id, r.name) for r in mapped.roles] == [
+        (int(r["href"].rsplit("/", 1)[-1]), r["title"]) for r in links["roles"]
+    ]
+    if fixture == "membership_global_created":
+        assert links["project"] == {"href": None}
+        assert mapped.project is None
+    else:
+        assert mapped.project is not None
+        assert mapped.project.name == links["project"]["title"]
+    assert sent_time(mapped.created_at) == raw["createdAt"]
+    assert sent_time(mapped.updated_at) == raw["updatedAt"]
+    embedded = raw.get("_embedded") or {}
+    if "principal" in embedded:
+        assert embedded["principal"]["name"] == mapped.member.name
+        assert [r["name"] for r in embedded["roles"]] == [r.name for r in mapped.roles]
+    if "project" in embedded:
+        assert mapped.project is not None
+        assert embedded["project"]["name"] == mapped.project.name
+
+
+def _membership_lines(raw: dict[str, Any]) -> tuple[str, str, str]:
+    """A recorded membership's project, member and roles as the text gives
+    them, from its links: each with its ID, the member with its kind, and a
+    global membership's project (a null href) as global."""
+    links = raw["_links"]
+    project = links["project"]
+    if project["href"] is None:
+        where = "none (a global membership, outside any project)"
+    else:
+        where = f"{project['title']} (ID: {project['href'].rsplit('/', 1)[-1]})"
+    principal = links["principal"]
+    member = (
+        f"{principal['title']} (ID: {principal['href'].rsplit('/', 1)[-1]}, "
+        f"kind: {principal_kind_of_href(principal['href'])})"
+    )
+    roles = ", ".join(
+        f"{role['title']} (ID: {role['href'].rsplit('/', 1)[-1]})"
+        for role in links["roles"]
+    )
+    return where, member, roles
+
+
+@pytest.mark.parametrize("fixture", MEMBERSHIPS)
+def test_the_text_of_real_memberships_states_every_fact(version, fixture):
+    """Each recorded membership, alone and as a write's answer, gives the
+    project, the member and the roles with their IDs, the member's kind and
+    when it was created and last changed (ADR 0006, #277 area 4); a global
+    one, which no tool creates (create_membership takes a project), says it
+    is global."""
+    raw = load(version, fixture)["body"]
+    project, member, roles = _membership_lines(raw)
+    lines = (
+        f"**Project**: {project}\n**Member**: {member}\n**Roles**: {roles}\n"
+        f"**Created**: {raw['createdAt']}\n**Updated**: {raw['updatedAt']}\n"
+    )
+    membership_id = raw["id"]
+    assert render(memberships_mapping.membership(raw)) == (
+        f"✅ **Membership #{membership_id}**\n\n" + lines
+    )
+    assert render(memberships_mapping.created_membership(raw)) == (
+        f"✅ Membership created successfully!\n\n**ID**: #{membership_id}\n" + lines
+    )
+    assert render(memberships_mapping.updated_membership(raw)) == (
+        f"✅ Membership #{membership_id} updated successfully!\n\n" + lines
+    )
+
+
+@pytest.mark.parametrize(
+    "fixture", ["memberships_collection", "memberships_collection_project"]
+)
+def test_real_membership_lists_map_every_membership(version, fixture):
+    """The recorded lists (a user's, with a global membership, and a
+    project's) map each membership and are whole."""
+    collection = normalize_collection(load(version, fixture)["body"])
+    elements = collection["_embedded"]["elements"]
+    listed = memberships_mapping.membership_list(collection)
+    assert [item.id for item in listed.items] == [e["id"] for e in elements]
+    assert listed.page.total == collection["total"] == len(elements)
+    projects = [item.project for item in listed.items]
+    if fixture == "memberships_collection":
+        assert None in projects
+    else:
+        assert None not in projects
+    text = render(listed)
+    for element in elements:
+        project, member, roles = _membership_lines(element)
+        name, _, about = member.partition(" (")
+        assert (
+            f"- **{name}** (member {about}, membership ID: {element['id']}\n"
+            f"  Project: {project}\n  Roles: {roles}\n\n"
+        ) in text, text
+    count = len(elements)
+    noun = "membership" if count == 1 else "memberships"
+    assert text.endswith(
+        f"Showing 1-{count} of {count} {noun} total: the whole list\n"
+    ), text
 
 
 @pytest.mark.parametrize(
@@ -614,7 +742,8 @@ async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
     for name in ("Non member", "Anonymous"):
         assert name not in project
         assert re.search(
-            rf"- \*\*{name}\*\* \(ID: \d+\) \(built-in: can't be given in a project\)",
+            rf"- \*\*{name}\*\* \(ID: \d+, kind: builtin\) "
+            r"\(OpenProject applies it itself\)",
             others,
         ), text
 
@@ -623,28 +752,30 @@ async def test_list_roles_marks_the_seeded_special_roles(version, tool_text):
 
     # Every recorded role lands where its filter puts it, on every major.
     marked = {
-        "roles_global": "global role: not for project memberships",
-        "roles_builtin": "built-in: can't be given in a project",
+        "roles_global": ("global", "given outside any project"),
+        "roles_builtin": ("builtin", "OpenProject applies it itself"),
     }
     special = set()
-    for name, note in marked.items():
+    for name, (kind, note) in marked.items():
         assert elements(name), f"{name} is empty for OpenProject {version}"
         for role in elements(name):
             special.add(role["id"])
-            line = f"- **{role['name']}** (ID: {role['id']}) ({note})\n"
+            line = f"- **{role['name']}** (ID: {role['id']}, kind: {kind}) ({note})\n"
             assert line in others, text
     project_ids = {role["id"] for role in elements("roles_project")}
     assert project_ids, f"roles_project is empty for OpenProject {version}"
     assert not project_ids & special
     for role in elements("roles_collection"):
-        line = f"- **{role['name']}** (ID: {role['id']})"
+        line = f"- **{role['name']}** (ID: {role['id']}"
         if role["id"] in project_ids:
-            assert f"{line}\n" in project, text
+            assert f"{line}, kind: project)\n" in project, text
         else:
             assert line not in project, text
             if role["id"] not in special:
-                note = "not a project role: can't be given in a project"
-                assert f"{line} ({note})\n" in others, text
+                note = (
+                    "for example a role for sharing one work package or a project query"
+                )
+                assert f"{line}, kind: other) ({note})\n" in others, text
 
 
 async def test_get_role_shows_the_recorded_role(version, tool_text):
@@ -674,8 +805,105 @@ async def test_get_role_shows_the_recorded_role(version, tool_text):
     assert text == (
         f"✅ **Role #{role['body']['id']}**\n\n"
         f"**Name**: {role['body']['name']}\n"
-        "**Kind**: project role: use it in create_membership and update_membership\n"
+        "**Kind**: project (use it in role_ids of create_membership and "
+        "update_membership)\n"
     )
+
+
+def _recorded_role_kinds(version) -> dict[Any, str]:
+    """The role kinds the recorded filtered lists give, as the roles tools
+    find them."""
+    lists = [
+        normalize_collection(load(version, name)["body"])
+        for name in ("roles_project", "roles_global", "roles_builtin")
+    ]
+    return users_mapping.role_kinds(*lists)
+
+
+def test_the_text_of_real_roles_states_every_fact(version):
+    """With the kinds the recorded filtered lists give, list_roles and
+    get_role give each role's kind as its value (ADR 0006, #277 area 4); the
+    project roles come first, each group in OpenProject's order, and the
+    list says it is whole. Without kinds, the list prints its notice."""
+    collection = normalize_collection(load(version, "roles_collection")["body"])
+    kinds = _recorded_role_kinds(version)
+    listed = users_mapping.role_list(collection, kinds)
+    assert {role.kind for role in listed.items} == {
+        "project",
+        "global",
+        "builtin",
+        "other",
+    }
+    first_other = next(
+        i for i, role in enumerate(listed.items) if role.kind != "project"
+    )
+    assert all(role.kind != "project" for role in listed.items[first_other:])
+    text = render(listed)
+    for role in listed.items:
+        line = f"- **{role.name}** (ID: {role.id}, kind: {role.kind})"
+        assert line in text, text
+    count = len(listed.items)
+    assert text.endswith(f"Showing 1-{count} of {count} roles total: the whole list\n")
+    unknown = render(users_mapping.role_list(collection, None))
+    for role in listed.items:
+        assert f"- **{role.name}** (ID: {role.id})\n" in unknown, unknown
+    assert unknown.endswith(f"\n⚠️ {users_mapping.KINDS_UNKNOWN.message}\n")
+    role = load(version, "role")["body"]
+    mapped = users_mapping.role(role, kinds)
+    assert (mapped.id, mapped.name, mapped.kind) == (
+        role["id"],
+        role["name"],
+        "project",
+    )
+    head = f"✅ **Role #{role['id']}**\n\n**Name**: {role['name']}\n"
+    assert render(mapped) == head + (
+        "**Kind**: project (use it in role_ids of create_membership and "
+        "update_membership)\n"
+    )
+    assert render(users_mapping.role(role, None)) == head + (
+        "**Kind**: not found out (op-mcp couldn't tell whether it can be given "
+        "in a project membership)\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "fixture", ["user", "users_me", "users_me_member", "users_me_system"]
+)
+def test_real_users_map_every_field(version, fixture):
+    """Every recorded user maps its fields as OpenProject sends them: the
+    admin flag only to an admin's key (users_me_member has none: null), no
+    email for the System user, and an empty login (#277, Q8)."""
+    raw = load(version, fixture)["body"]
+    mapped = users_mapping.user(raw)
+    assert mapped.id == raw["id"]
+    assert mapped.name == raw["name"]
+    assert mapped.email == raw.get("email")
+    assert mapped.login == raw["login"]
+    assert mapped.status == raw["status"]
+    assert mapped.admin == raw.get("admin")
+    assert sent_time(mapped.created_at) == raw["createdAt"]
+    assert sent_time(mapped.updated_at) == raw["updatedAt"]
+    assert ("admin" in raw) == (fixture != "users_me_member")
+    assert ("email" in raw) == (fixture != "users_me_system")
+
+
+def test_real_user_lists_map_every_field(version):
+    """The recorded users list (an admin's) maps each user's fields, and is
+    whole."""
+    collection = normalize_collection(load(version, "users_collection")["body"])
+    elements = collection["_embedded"]["elements"]
+    listed = users_mapping.user_list(collection)
+    assert [item.id for item in listed.items] == [e["id"] for e in elements]
+    for item, raw in zip(listed.items, elements, strict=True):
+        assert (item.name, item.email, item.login, item.status, item.admin) == (
+            raw["name"],
+            raw["email"],
+            raw["login"],
+            raw["status"],
+            raw["admin"],
+        )
+    assert listed.page.total == collection["total"] == len(elements)
+    assert not listed.page.truncated
 
 
 # --- time entries (#354) -----------------------------------------------------------
@@ -746,11 +974,24 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
     Draft202012Validator(schema).validate(payload)
 
 
+def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
+    """A recorded collection as the gateway that reads every page returned
+    it (Transport._get_all_pages): ``count`` the elements read, ``total`` at
+    least as many."""
+    elements = normalize_collection(body)["_embedded"]["elements"]
+    total = body.get("total", len(elements))
+    return {
+        "_embedded": {"elements": elements},
+        "total": max(total or 0, len(elements)),
+        "count": len(elements),
+    }
+
+
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
 # table (ADR 0006, Q8). Empty between areas: news, versions and connection,
-# and attachments have moved off it.
+# attachments, time entries, and users and memberships have moved off it.
 TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {}
 
 
@@ -772,6 +1013,98 @@ async def test_the_text_of_a_recorded_response_is_todays(version, case):
         tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
     )
     assert text == TEXT_BEFORE[case.tool](json.loads(json.dumps(bodies)), arguments)
+
+
+def test_real_time_entries_map_every_field(version):
+    """Every recorded time entry maps its fields: OpenProject sends each
+    one's ID, hours (null while its timer runs), date, comment, and its work
+    package, user and activity as titled links, which a write's answer also
+    embeds under the same names (#277)."""
+    collection = _read_whole(result_cases.load(version, result_cases.TIME_ENTRIES))
+    entries = [
+        *collection["_embedded"]["elements"],
+        *(
+            load(version, name)["body"]
+            for name in (
+                "time_entry_created",
+                "time_entry_updated",
+                "time_entry_ongoing",
+            )
+        ),
+    ]
+    for raw in entries:
+        mapped = time_entries_mapping.time_entry(raw)
+        links = raw["_links"]
+        assert mapped.id == raw["id"]
+        assert str(mapped.spent_on) == raw["spentOn"]
+        assert mapped.comment == (raw["comment"]["raw"] or None)
+        assert mapped.work_package is not None and mapped.activity is not None
+        for ref, name, embedded in (
+            (mapped.work_package, "workPackage", "subject"),
+            (mapped.user, "user", "name"),
+            (mapped.activity, "activity", "name"),
+        ):
+            assert ref.id == int(links[name]["href"].rsplit("/", 1)[-1])
+            assert ref.name == links[name]["title"]
+            if "_embedded" in raw:
+                assert raw["_embedded"][name][embedded] == ref.name
+        if raw["ongoing"]:
+            assert raw["hours"] is None and mapped.hours is None
+        else:
+            assert mapped.hours in (1.5, 2.0)
+    listed = time_entries_mapping.time_entry_list(collection)
+    assert listed.total_hours == 2.0
+    assert listed.page.total == collection["total"] == 1
+
+
+def test_real_time_entry_activities_map_every_field(version):
+    """Every activity a recorded form allows maps: its ID, name and whether
+    it is the default (#277). The form asked for no work package or
+    project allows none."""
+    assert not (
+        load(version, "time_entry_form_unscoped")["body"]["_embedded"]["schema"][
+            "activity"
+        ]["_embedded"]["allowedValues"]
+    )
+    for name in ("time_entry_form_work_package", "time_entry_form_project"):
+        allowed = allowed_activities(load(version, name)["body"])
+        listed = time_entries_mapping.activity_list(allowed, None, 3)
+        assert [(a.id, a.name, a.is_default) for a in listed.items] == [
+            (raw["id"], raw["name"], raw["default"]) for raw in allowed
+        ]
+        assert sum(a.is_default for a in listed.items) == 1
+
+
+def test_the_time_entries_text_of_real_responses_states_every_fact(version):
+    """The text of a recorded list, write and running timer gives what the
+    JSON gives (ADR 0006, #277 area 3): hours to every digit, a running
+    timer as running, the work package, user and activity with their IDs,
+    and that the list is whole."""
+    collection = _read_whole(result_cases.load(version, result_cases.TIME_ENTRIES))
+    listed = time_entries_mapping.time_entry_list(collection)
+    text = render(listed)
+    for item in listed.items:
+        assert f"**Time Entry #{item.id}**\n  Hours: {item.hours!r}\n" in text, text
+    assert f"**Total Hours**: {listed.total_hours!r}\n" in text, text
+    count = len(listed.items)
+    assert text.endswith(
+        f"Showing 1-{count} of {count} "
+        f"{'time entry' if count == 1 else 'time entries'} total: the whole list\n"
+    ), text
+    for name in ("time_entry_created", "time_entry_updated", "time_entry_ongoing"):
+        raw = load(version, name)["body"]
+        written = time_entries_mapping.updated_time_entry(raw)
+        text = render(written)
+        links = raw["_links"]
+        hours = "none yet, its timer is running" if raw["ongoing"] else written.hours
+        assert f"**Hours**: {hours}\n" in text, text
+        wp_id = links["workPackage"]["href"].rsplit("/", 1)[-1]
+        assert (
+            f"**Work Package**: #{wp_id} {links['workPackage']['title']}\n"
+        ) in text, text
+        for label, link in (("Activity", "activity"), ("User", "user")):
+            ref_id = links[link]["href"].rsplit("/", 1)[-1]
+            assert f"**{label}**: {links[link]['title']} (ID: {ref_id})\n" in text, text
 
 
 def test_real_attachments_map_every_field(version):

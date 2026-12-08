@@ -8,15 +8,25 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
-from openproject_mcp.mapping.base import _PRINCIPAL_KINDS
+from openproject_mcp.mapping.base import UNDISCLOSED
+from openproject_mcp.presentation import render
+from openproject_mcp.results import Notice, Page, Ref
+from openproject_mcp.results.memberships import MembershipItem, MembershipList
 from openproject_mcp.server import mcp
 from openproject_mcp.tools import memberships
 
+# Memberships as OpenProject 15-18 send them (membership_representer.rb; the
+# recorded tests/contract/fixtures/<major>/membership*.json): every one has
+# its member (principal), project and roles as links titled with their names,
+# at least one role, and createdAt and updatedAt in UTC with milliseconds. A
+# write's answer also embeds the member, the project and the roles.
 MEMBER_LINKS = {
+    "_type": "Membership",
     "id": 31,
-    "createdAt": "2026-10-01T08:00:00Z",
-    "updatedAt": "2026-11-02T09:30:00Z",
+    "createdAt": "2026-10-01T08:00:00.431Z",
+    "updatedAt": "2026-11-02T09:30:00.120Z",
     "_links": {
+        "self": {"href": "/api/v3/memberships/31", "title": "Ada Lovelace"},
         "principal": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
         "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
         "roles": [
@@ -27,22 +37,57 @@ MEMBER_LINKS = {
 }
 
 GROUP_MEMBER = {
+    "_type": "Membership",
     "id": 32,
+    "createdAt": "2026-10-03T10:15:42.007Z",
+    "updatedAt": "2026-10-03T10:15:42.009Z",
     "_links": {
+        "self": {"href": "/api/v3/memberships/32", "title": "Optics team"},
         "principal": {"href": "/api/v3/groups/9", "title": "Optics team"},
         "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
-        "roles": [],
+        "roles": [{"href": "/api/v3/roles/5", "title": "Reader"}],
     },
 }
 
 CREATED = {
+    "_type": "Membership",
     "id": 40,
+    "createdAt": "2026-12-01T14:02:11.250Z",
+    "updatedAt": "2026-12-01T14:02:11.253Z",
+    "_links": {
+        "self": {"href": "/api/v3/memberships/40", "title": "Ada Lovelace"},
+        "principal": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
+        "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+        "roles": [
+            {"href": "/api/v3/roles/3", "title": "Project admin"},
+            {"href": "/api/v3/roles/4", "title": "Member"},
+        ],
+    },
     "_embedded": {
-        "project": {"id": 98, "name": "CS Tasks"},
-        "principal": {"id": 3, "name": "Ada Lovelace"},
-        "roles": [{"id": 3, "name": "Project admin"}, {"id": 4, "name": "Member"}],
+        "project": {"_type": "Project", "id": 98, "name": "CS Tasks"},
+        "principal": {"_type": "User", "id": 3, "name": "Ada Lovelace"},
+        "roles": [
+            {"_type": "Role", "id": 3, "name": "Project admin"},
+            {"_type": "Role", "id": 4, "name": "Member"},
+        ],
     },
 }
+
+
+def member(membership_id, principal, *, title="Someone"):
+    """A listed membership of ``principal`` (an href) in project #98 as
+    Member."""
+    return {
+        "_type": "Membership",
+        "id": membership_id,
+        "createdAt": "2026-10-05T07:00:00.000Z",
+        "updatedAt": "2026-10-05T07:00:00.000Z",
+        "_links": {
+            "principal": {"href": principal, "title": title},
+            "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+            "roles": [{"href": "/api/v3/roles/4", "title": "Member"}],
+        },
+    }
 
 
 class FakeClient:
@@ -90,12 +135,12 @@ async def test_list_all_shows_principal_project_and_roles(tool_text):
     text = await tool_text("list_memberships", fake)
 
     assert fake.calls == [("list", None, None)]
-    assert text.startswith("✅ **Found 2 membership(s):**")
-    assert "- **Ada Lovelace** (User ID: 3), membership ID: 31\n" in text
-    assert "- **Optics team** (Group ID: 9), membership ID: 32\n" in text
+    assert text.startswith("✅ **Found 2 memberships:**")
+    assert "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 31\n" in text
+    assert "- **Optics team** (member ID: 9, kind: group), membership ID: 32\n" in text
     assert text.count("  Project: CS Tasks (ID: 98)\n") == 2
-    assert "  Roles: Project admin, Member\n" in text
-    assert text.count("Roles:") == 1  # the group has no roles listed
+    assert "  Roles: Project admin (ID: 3), Member (ID: 4)\n" in text
+    assert "  Roles: Reader (ID: 5)\n" in text
     assert "⚠️" not in text
 
 
@@ -103,9 +148,10 @@ async def test_list_entry_layout(tool_text):
     fake = FakeClient(response=collection([MEMBER_LINKS]))
     text = await tool_text("list_memberships", fake)
     assert text.endswith(
-        "- **Ada Lovelace** (User ID: 3), membership ID: 31\n"
+        "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 31\n"
         "  Project: CS Tasks (ID: 98)\n"
-        "  Roles: Project admin, Member\n\n"
+        "  Roles: Project admin (ID: 3), Member (ID: 4)\n\n"
+        "\n📄 **Pagination**: Showing 1-1 of 1 membership total: the whole list\n"
     )
 
 
@@ -117,20 +163,14 @@ async def test_list_by_project_still_shows_the_project(tool_text):
 
     assert fake.calls == [("list", 98, None)]
     assert text.count("Project: CS Tasks (ID: 98)") == 2
-    assert "(Group ID: 9)" in text
-    assert "Roles: Project admin, Member" in text
+    assert "(member ID: 9, kind: group), membership ID: 32\n" in text
+    assert "Roles: Project admin (ID: 3), Member (ID: 4)" in text
 
 
 async def test_list_by_user_shows_each_project(tool_text):
     """A user's projects (formerly list_user_projects): filter sent, projects named."""
-    other = {
-        "id": 33,
-        "_links": {
-            "principal": {"href": "/api/v3/users/3", "title": "Ada Lovelace"},
-            "project": {"href": "/api/v3/projects/12", "title": "Optics"},
-            "roles": [{"href": "/api/v3/roles/4", "title": "Member"}],
-        },
-    }
+    other = member(33, "/api/v3/users/3", title="Ada Lovelace")
+    other["_links"]["project"] = {"href": "/api/v3/projects/12", "title": "Optics"}
     fake = FakeClient(response=collection([MEMBER_LINKS, other]))
 
     text = await tool_text("list_memberships", fake, user_id=3)
@@ -148,68 +188,80 @@ async def test_list_by_project_and_user(tool_text):
     assert "Project: CS Tasks (ID: 98)" in text
 
 
-async def test_list_member_without_links(tool_text):
-    fake = FakeClient(response=collection([{"id": 1}]))
-    text = await tool_text("list_memberships", fake)
-    assert "- **Unknown** (User ID: ?), membership ID: 1\n" in text
-    assert "Project: Unknown (ID: ?)" in text
-    assert "Roles:" not in text
+def _without(membership, *path):
+    """``membership`` without the key at ``path`` (a key of ``_links``, or a
+    top-level one)."""
+    copy = {**membership, "_links": dict(membership["_links"])}
+    *parents, key = path
+    del (copy["_links"] if parents else copy)[key]
+    return copy
 
 
-async def test_list_member_without_id_or_hrefs(tool_text):
-    member = {
+# Answers without something OpenProject 15-18 always send (#277, Q6 (a)):
+# the ID, the member (with an href), the project link (its href is null for a
+# global membership, but the link is there), the roles, the timestamps.
+UNREADABLE = {
+    "no links": {"id": 1},
+    "no ID": _without(MEMBER_LINKS, "id"),
+    "no principal": _without(MEMBER_LINKS, "_links", "principal"),
+    "no principal href": {
+        **MEMBER_LINKS,
         "_links": {
+            **MEMBER_LINKS["_links"],
             "principal": {"title": "Ghost", "href": None},
-            "project": {"title": "Hidden"},
-        }
-    }
-    fake = FakeClient(response=collection([member]))
-    text = await tool_text("list_memberships", fake)
-    assert "- **Ghost** (User ID: ?), membership ID: ?\n" in text
-    assert "Project: Hidden (ID: ?)" in text
+        },
+    },
+    "no project link": _without(MEMBER_LINKS, "_links", "project"),
+    "no roles": _without(MEMBER_LINKS, "_links", "roles"),
+    "no createdAt": _without(MEMBER_LINKS, "createdAt"),
+}
+
+
+@pytest.mark.parametrize("answer", UNREADABLE.values(), ids=UNREADABLE)
+async def test_a_membership_op_mcp_cant_read_is_an_internal_error(tool_text, answer):
+    """An answer without what OpenProject always sends is op-mcp's to report,
+    not a success built from placeholders ("Unknown", "?") (#277, Q6)."""
+    with pytest.raises(ToolError, match=r"^Internal error: "):
+        await tool_text("get_membership", FakeClient(response=answer), membership_id=31)
+    if answer is not UNREADABLE["no createdAt"]:  # a list item has no timestamps
+        with pytest.raises(ToolError, match=r"^Internal error: "):
+            await tool_text(
+                "list_memberships", FakeClient(response=collection([answer]))
+            )
 
 
 async def test_list_ids_tolerate_trailing_slash(tool_text):
-    member = {
-        "id": 7,
-        "_links": {
-            "principal": {"href": "/api/v3/groups/9/", "title": "Optics team"},
-            "project": {"href": "/api/v3/projects/98/", "title": "CS Tasks"},
-        },
-    }
-    fake = FakeClient(response=collection([member]))
+    trailing = member(7, "/api/v3/groups/9/", title="Optics team")
+    trailing["_links"]["project"]["href"] = "/api/v3/projects/98/"
+    fake = FakeClient(response=collection([trailing]))
     text = await tool_text("list_memberships", fake)
-    assert "(Group ID: 9), membership ID: 7" in text
+    assert "(member ID: 9, kind: group), membership ID: 7" in text
     assert "Project: CS Tasks (ID: 98)" in text
 
 
 @pytest.mark.parametrize(
     "href, label",
     [
-        ("/api/v3/users/5", "User ID: 5"),
-        ("/api/v3/groups/5", "Group ID: 5"),
-        ("/api/v3/placeholder_users/5", "Placeholder user ID: 5"),
+        ("/api/v3/users/5", "member ID: 5, kind: user"),
+        ("/api/v3/groups/5", "member ID: 5, kind: group"),
+        ("/api/v3/placeholder_users/5", "member ID: 5, kind: placeholder_user"),
         # An instance served under a path that names another kind.
-        ("/groups/op/api/v3/users/5", "User ID: 5"),
-        ("https://host.example/placeholder_users/api/v3/users/5", "User ID: 5"),
-        ("/users/op/api/v3/groups/5", "Group ID: 5"),
+        ("/groups/op/api/v3/users/5", "member ID: 5, kind: user"),
+        (
+            "https://host.example/placeholder_users/api/v3/users/5",
+            "member ID: 5, kind: user",
+        ),
+        ("/users/op/api/v3/groups/5", "member ID: 5, kind: group"),
         # An unknown segment keeps the fallback.
-        ("/api/v3/principals/5", "User ID: 5"),
+        ("/api/v3/principals/5", "member ID: 5, kind: user"),
     ],
 )
 async def test_list_member_kind_comes_from_the_segment_before_the_id(
     tool_text, href, label
 ):
-    member = {"id": 7, "_links": {"principal": {"href": href, "title": "Someone"}}}
-    fake = FakeClient(response=collection([member]))
+    fake = FakeClient(response=collection([member(7, href)]))
     text = await tool_text("list_memberships", fake)
     assert f"- **Someone** ({label}), membership ID: 7\n" in text
-
-
-def test_every_principal_kind_has_a_label():
-    """The list's labels keep in step with the mapper's kinds, its "user"
-    fallback included: a kind without a label would fail the whole list."""
-    assert set(memberships._KIND_LABELS) == set(_PRINCIPAL_KINDS.values()) | {"user"}
 
 
 @pytest.mark.parametrize("response", [{}, collection([])])
@@ -248,17 +300,53 @@ async def test_get_shows_all_details(tool_text):
 
     assert fake.calls == [("get", 31)]
     assert text.startswith("✅ **Membership #31**")
-    assert "**Project**: CS Tasks" in text
-    assert "**User/Group**: Ada Lovelace" in text
-    assert "**Roles**: Project admin, Member" in text
-    assert "**Created**: 2026-10-01T08:00:00Z" in text
-    assert "**Updated**: 2026-11-02T09:30:00Z" in text
+    assert "**Project**: CS Tasks (ID: 98)" in text
+    assert "**Member**: Ada Lovelace (ID: 3, kind: user)" in text
+    assert "**Roles**: Project admin (ID: 3), Member (ID: 4)" in text
+    assert "**Created**: 2026-10-01T08:00:00.431Z" in text
+    assert "**Updated**: 2026-11-02T09:30:00.120Z" in text
 
 
-async def test_get_minimal(tool_text):
-    fake = FakeClient(response={"id": 5})
-    text = await tool_text("get_membership", fake, membership_id=5)
-    assert text == "✅ **Membership #5**\n\n"
+async def test_get_a_global_membership(tool_text):
+    """A global membership (global roles, outside projects; admins only) has a
+    project link with a null href: no project, which the text says, not an
+    unknown one (#277 area 4, decision 3 (b))."""
+    answer = {
+        **MEMBER_LINKS,
+        "_links": {**MEMBER_LINKS["_links"], "project": {"href": None}},
+    }
+    text = await tool_text(
+        "get_membership", FakeClient(response=answer), membership_id=31
+    )
+    assert "**Project**: none (a global membership, outside any project)\n" in text
+    assert "Unknown" not in text
+
+
+async def test_a_name_openproject_did_not_send_prints_as_unknown(tool_text):
+    """A link without a title, or the undisclosed URN, has no name: the text
+    prints "Unknown", and "?" for an ID it doesn't have (the module
+    docstring). The parity check skips null leaves, so this test guards it."""
+    answer = {
+        **MEMBER_LINKS,
+        "_links": {
+            **MEMBER_LINKS["_links"],
+            "principal": {"href": UNDISCLOSED, "title": "Undisclosed"},
+            "project": {"href": "/api/v3/projects/98"},
+            "roles": [{"href": "/api/v3/roles/4"}],
+        },
+    }
+    text = await tool_text(
+        "get_membership", FakeClient(response=answer), membership_id=31
+    )
+    assert "**Project**: Unknown (ID: 98)\n" in text
+    assert "**Member**: Unknown (ID: ?, kind: user)\n" in text
+    assert "**Roles**: Unknown (ID: 4)\n" in text
+    text = await tool_text(
+        "list_memberships", FakeClient(response=collection([answer]))
+    )
+    assert "- **Unknown** (member ID: ?, kind: user), membership ID: 31\n" in text
+    assert "  Project: Unknown (ID: 98)\n" in text
+    assert "  Roles: Unknown (ID: 4)\n" in text
 
 
 # --- create ------------------------------------------------------------------------
@@ -294,9 +382,9 @@ async def test_create_builds_data(kwargs, sent, tool_text):
     assert fake.calls == [("create", sent)]
     assert text.startswith("✅")
     assert "**ID**: #40" in text
-    assert "**Project**: CS Tasks" in text
-    assert "**User/Group**: Ada Lovelace" in text
-    assert "**Roles**: Project admin, Member" in text
+    assert "**Project**: CS Tasks (ID: 98)" in text
+    assert "**Member**: Ada Lovelace (ID: 3, kind: user)" in text
+    assert "**Roles**: Project admin (ID: 3), Member (ID: 4)" in text
 
 
 async def test_create_sends_role_ids_only(tool_text):
@@ -307,13 +395,25 @@ async def test_create_sends_role_ids_only(tool_text):
     assert "role_id" not in data
 
 
-async def test_create_minimal_response(tool_text):
-    fake = FakeClient(response={"id": 41})
-    text = await tool_text(
-        "create_membership", fake, project_id=98, user_id=3, role_ids=[4]
+@pytest.mark.parametrize(
+    "answer", [{"id": 41}, _without({**CREATED, "id": 41}, "_links", "roles")]
+)
+async def test_an_unreadable_create_answer_says_the_member_was_added(tool_text, answer):
+    """OpenProject added the member but op-mcp can't read its answer: the
+    error says so, so that a retry doesn't add it again (#277, Q6)."""
+    fake = FakeClient(response=answer)
+    with pytest.raises(ToolError) as caught:
+        await tool_text(
+            "create_membership", fake, project_id=98, user_id=3, role_ids=[4]
+        )
+    message = str(caught.value)
+    assert message.startswith(
+        "Internal error: OpenProject added user #3 to project #98 as membership "
+        "#41, but op-mcp couldn't read its answer ("
     )
-    assert "**ID**: #41" in text
-    assert "**Project**" not in text and "**Roles**" not in text
+    assert message.endswith(
+        "Check it with get_membership (membership_id=41) before retrying."
+    )
 
 
 async def test_create_rejects_missing_principal(tool_text):
@@ -526,13 +626,22 @@ async def test_update_builds_data(kwargs, sent, tool_text):
     assert fake.calls == [("update", 40, sent)]
     assert text.startswith("✅")
     assert "Membership #40 updated" in text
-    assert "**Roles**: Project admin, Member" in text
+    assert "**Roles**: Project admin (ID: 3), Member (ID: 4)" in text
 
 
-async def test_update_response_without_roles(tool_text):
-    fake = FakeClient(response={"id": 40})
-    text = await tool_text("update_membership", fake, membership_id=40, role_ids=[4])
-    assert "**Roles**" not in text
+@pytest.mark.parametrize("answer", [{"id": 40}, _without(CREATED, "updatedAt")])
+async def test_an_unreadable_update_answer_says_the_change_was_made(tool_text, answer):
+    fake = FakeClient(response=answer)
+    with pytest.raises(ToolError) as caught:
+        await tool_text("update_membership", fake, membership_id=40, role_ids=[4])
+    message = str(caught.value)
+    assert message.startswith(
+        "Internal error: OpenProject updated membership #40, but op-mcp "
+        "couldn't read its answer ("
+    )
+    assert message.endswith(
+        "Check it with get_membership (membership_id=40) before retrying."
+    )
 
 
 async def test_update_without_fields_is_rejected(tool_text):
@@ -633,24 +742,14 @@ async def test_delete_client_error_keeps_its_category(tool_text):
 
 
 async def test_placeholder_users_are_not_labelled_as_users(tool_text):
-    member = {
-        "id": 77,
-        "_links": {
-            "principal": {
-                "href": "/api/v3/placeholder_users/12",
-                "title": "Designer TBD",
-            },
-            "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
-            "roles": [],
-        },
-    }
+    placeholder = member(77, "/api/v3/placeholder_users/12", title="Designer TBD")
 
     class _Fake:
         async def get_memberships(self, project_id=None, user_id=None):
-            return {"_embedded": {"elements": [member]}, "total": 1, "count": 1}
+            return {"_embedded": {"elements": [placeholder]}, "total": 1, "count": 1}
 
     text = await tool_text("list_memberships", _Fake(), project_id=98)
-    assert "(Placeholder user ID: 12), membership ID: 77" in text
+    assert "(member ID: 12, kind: placeholder_user), membership ID: 77" in text
 
 
 async def test_create_refuses_both_user_and_group(tool_text):
@@ -675,3 +774,389 @@ async def test_create_refuses_both_user_and_group(tool_text):
             group_id=9,
         )
     assert calls == []
+
+
+# --- the result models (ADR 0002, #277) and their text (ADR 0006) -------------------
+#
+# The text states every fact the structured content gives (#277 area 4's
+# parity text pull request): the member's, the project's and the roles' IDs,
+# the member's kind as its value, a global membership as global, a write's
+# member, project and times, and the list's footer, notices and warning.
+
+# A global membership (global roles, outside projects; admins only): its
+# project link has a null href, and a write's answer embeds no project.
+GLOBAL_MEMBER = {
+    **MEMBER_LINKS,
+    "id": 34,
+    "_links": {
+        **MEMBER_LINKS["_links"],
+        "project": {"href": None},
+        "roles": [{"href": "/api/v3/roles/11", "title": "Staff manager"}],
+    },
+}
+# Names with a line break: a list prints them on one line (#423).
+BROKEN_NAMES = {
+    **MEMBER_LINKS,
+    "id": 35,
+    "_links": {
+        **MEMBER_LINKS["_links"],
+        "principal": {"href": "/api/v3/users/3", "title": "Ada\nLovelace"},
+        "roles": [{"href": "/api/v3/roles/3", "title": "Project\nadmin"}],
+    },
+}
+PLACEHOLDER = member(77, "/api/v3/placeholder_users/12", title="Designer TBD")
+GROUP_CREATED = {
+    **CREATED,
+    "id": 42,
+    "_links": {
+        **CREATED["_links"],
+        "principal": {"href": "/api/v3/groups/9", "title": "Optics team"},
+        "roles": [{"href": "/api/v3/roles/5", "title": "Reader"}],
+    },
+    "_embedded": {
+        **CREATED["_embedded"],
+        "principal": {"_type": "Group", "id": 9, "name": "Optics team"},
+        "roles": [{"_type": "Role", "id": 5, "name": "Reader"}],
+    },
+}
+GLOBAL_CREATED = {
+    **GLOBAL_MEMBER,
+    "id": 43,
+    "_embedded": {
+        "principal": CREATED["_embedded"]["principal"],
+        "roles": [{"_type": "Role", "id": 11, "name": "Staff manager"}],
+    },
+}
+
+ADA_ITEM = (
+    "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 31\n"
+    "  Project: CS Tasks (ID: 98)\n"
+    "  Roles: Project admin (ID: 3), Member (ID: 4)\n\n"
+)
+GROUP_ITEM = (
+    "- **Optics team** (member ID: 9, kind: group), membership ID: 32\n"
+    "  Project: CS Tasks (ID: 98)\n"
+    "  Roles: Reader (ID: 5)\n\n"
+)
+PLACEHOLDER_ITEM = (
+    "- **Designer TBD** (member ID: 12, kind: placeholder_user), membership ID: 77\n"
+    "  Project: CS Tasks (ID: 98)\n"
+    "  Roles: Member (ID: 4)\n\n"
+)
+GLOBAL_ITEM = (
+    "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 34\n"
+    "  Project: none (a global membership, outside any project)\n"
+    "  Roles: Staff manager (ID: 11)\n\n"
+)
+
+
+@pytest.mark.parametrize(
+    "elements, items",
+    [
+        (
+            [MEMBER_LINKS, GROUP_MEMBER, PLACEHOLDER],
+            [ADA_ITEM, GROUP_ITEM, PLACEHOLDER_ITEM],
+        ),
+        ([GLOBAL_MEMBER, MEMBER_LINKS], [GLOBAL_ITEM, ADA_ITEM]),
+        (
+            [BROKEN_NAMES],
+            [
+                "- **Ada Lovelace** (member ID: 3, kind: user), membership ID: 35\n"
+                "  Project: CS Tasks (ID: 98)\n"
+                "  Roles: Project admin (ID: 3)\n\n"
+            ],
+        ),
+    ],
+    ids=["users and groups", "global", "line breaks"],
+)
+async def test_the_list_text_states_every_fact(tool_text, elements, items):
+    text = await tool_text(
+        "list_memberships", FakeClient(response=collection(elements))
+    )
+    count = len(elements)
+    noun = "membership" if count == 1 else "memberships"
+    assert text == (
+        f"✅ **Found {count} {noun}:**\n\n"
+        + "".join(items)
+        + f"\n📄 **Pagination**: Showing 1-{count} of {count} {noun} total: "
+        "the whole list\n"
+    )
+
+
+async def test_a_cut_membership_list_gives_the_total(tool_text):
+    fake = FakeClient(response=collection([MEMBER_LINKS], total=3455))
+    text = await tool_text("list_memberships", fake)
+    assert text == (
+        "✅ **Found 1 membership:**\n\n"
+        "⚠️ Showing 1 of 3455 memberships: the list was cut at the safety limit. "
+        "Filter by project_id or user_id.\n\n"
+        + ADA_ITEM
+        + "\n📄 **Pagination**: Showing 1-1 of 3455 memberships total\n"
+    )
+
+
+def _page(**fields):
+    """A first page that holds the whole list of one, with ``fields``
+    changed."""
+    page = {
+        "offset": 0,
+        "count": 1,
+        "total": 1,
+        "total_exact": True,
+        "next_offset": None,
+        "truncated": False,
+    }
+    return Page(**{**page, **fields})
+
+
+ITEM = MembershipItem(
+    id=31,
+    member=Ref(id=3, name="Ada Lovelace"),
+    member_kind="user",
+    project=Ref(id=98, name="CS Tasks"),
+    roles=[Ref(id=3, name="Project admin"), Ref(id=4, name="Member")],
+)
+
+
+def test_a_membership_list_prints_its_notices():
+    notice = Notice(code="x", field=None, message="Only some are listed.")
+    text = render(MembershipList(items=[ITEM], page=_page(), notices=[notice]))
+    assert text == (
+        "✅ **Found 1 membership:**\n\n"
+        + ADA_ITEM
+        + "\n📄 **Pagination**: Showing 1-1 of 1 membership total: the whole list\n"
+        "\n⚠️ Only some are listed.\n"
+    )
+
+
+def test_a_page_of_memberships_past_the_end_gives_the_total():
+    page = _page(offset=40, count=0, total=3)
+    assert render(MembershipList(items=[], page=page, notices=[])) == (
+        "✅ No memberships on this page.\n"
+        "\n📄 **Pagination**: offset 40 is past the end (3 memberships total)\n"
+    )
+
+
+def _lines(project, member, roles, created, updated):
+    return (
+        f"**Project**: {project}\n**Member**: {member}\n**Roles**: {roles}\n"
+        f"**Created**: {created}\n**Updated**: {updated}\n"
+    )
+
+
+ADA_LINES = _lines(
+    "CS Tasks (ID: 98)",
+    "Ada Lovelace (ID: 3, kind: user)",
+    "Project admin (ID: 3), Member (ID: 4)",
+    "2026-10-01T08:00:00.431Z",
+    "2026-11-02T09:30:00.120Z",
+)
+CREATED_LINES = _lines(
+    "CS Tasks (ID: 98)",
+    "Ada Lovelace (ID: 3, kind: user)",
+    "Project admin (ID: 3), Member (ID: 4)",
+    "2026-12-01T14:02:11.250Z",
+    "2026-12-01T14:02:11.253Z",
+)
+GROUP_CREATED_LINES = _lines(
+    "CS Tasks (ID: 98)",
+    "Optics team (ID: 9, kind: group)",
+    "Reader (ID: 5)",
+    "2026-12-01T14:02:11.250Z",
+    "2026-12-01T14:02:11.253Z",
+)
+# A global membership's project is null: the text says it is a global one,
+# not an unknown project (#277 area 4, decision 3 (b)). The parity check
+# skips null leaves, so this test guards it.
+GLOBAL_LINES = _lines(
+    "none (a global membership, outside any project)",
+    "Ada Lovelace (ID: 3, kind: user)",
+    "Staff manager (ID: 11)",
+    "2026-10-01T08:00:00.431Z",
+    "2026-11-02T09:30:00.120Z",
+)
+
+
+@pytest.mark.parametrize(
+    "answer, lines",
+    [
+        (MEMBER_LINKS, ADA_LINES),
+        (
+            GROUP_MEMBER,
+            _lines(
+                "CS Tasks (ID: 98)",
+                "Optics team (ID: 9, kind: group)",
+                "Reader (ID: 5)",
+                "2026-10-03T10:15:42.007Z",
+                "2026-10-03T10:15:42.009Z",
+            ),
+        ),
+        (GLOBAL_MEMBER, GLOBAL_LINES),
+        (
+            BROKEN_NAMES,
+            _lines(
+                "CS Tasks (ID: 98)",
+                "Ada\nLovelace (ID: 3, kind: user)",
+                "Project\nadmin (ID: 3)",
+                "2026-10-01T08:00:00.431Z",
+                "2026-11-02T09:30:00.120Z",
+            ),
+        ),
+        (
+            PLACEHOLDER,
+            _lines(
+                "CS Tasks (ID: 98)",
+                "Designer TBD (ID: 12, kind: placeholder_user)",
+                "Member (ID: 4)",
+                "2026-10-05T07:00:00.000Z",
+                "2026-10-05T07:00:00.000Z",
+            ),
+        ),
+        (CREATED, CREATED_LINES),
+    ],
+    ids=["user", "group", "global", "line breaks", "placeholder user", "embedded"],
+)
+async def test_the_detail_text_states_every_fact(tool_text, answer, lines):
+    fake = FakeClient(response=answer)
+    text = await tool_text("get_membership", fake, membership_id=answer["id"])
+    assert text == f"✅ **Membership #{answer['id']}**\n\n" + lines
+
+
+@pytest.mark.parametrize(
+    "answer, principal, lines",
+    [
+        (CREATED, {"user_id": 3}, CREATED_LINES),
+        (GROUP_CREATED, {"group_id": 9}, GROUP_CREATED_LINES),
+        (GLOBAL_CREATED, {"user_id": 3}, GLOBAL_LINES),
+    ],
+    ids=["user", "group", "global"],
+)
+async def test_the_create_text_gives_the_membership(
+    tool_text, answer, principal, lines
+):
+    fake = FakeClient(response=answer)
+    text = await tool_text(
+        "create_membership", fake, project_id=98, role_ids=[4], **principal
+    )
+    assert text == (
+        f"✅ Membership created successfully!\n\n**ID**: #{answer['id']}\n" + lines
+    )
+
+
+@pytest.mark.parametrize(
+    "answer, lines",
+    [(CREATED, CREATED_LINES), (GROUP_CREATED, GROUP_CREATED_LINES)],
+    ids=["user", "group"],
+)
+async def test_the_update_text_gives_the_membership(tool_text, answer, lines):
+    """The confirmation gives the member, the project and the times too, as
+    get_membership does, not the roles' names alone."""
+    fake = FakeClient(response=answer)
+    text = await tool_text(
+        "update_membership", fake, membership_id=answer["id"], role_ids=[4]
+    )
+    assert text == (f"✅ Membership #{answer['id']} updated successfully!\n\n" + lines)
+
+
+async def test_the_delete_text_names_the_membership(tool_text):
+    text = await tool_text(
+        "delete_membership", FakeClient(response=True), membership_id=31
+    )
+    assert text == "✅ Membership #31 deleted successfully"
+
+
+MEMBER_LINKS_DATA = {
+    "id": 31,
+    "member": {"id": 3, "name": "Ada Lovelace"},
+    "member_kind": "user",
+    "project": {"id": 98, "name": "CS Tasks"},
+    "roles": [{"id": 3, "name": "Project admin"}, {"id": 4, "name": "Member"}],
+}
+
+
+async def test_a_list_publishes_each_member_and_its_kind(call_tool):
+    fake = FakeClient(response=collection([MEMBER_LINKS, GROUP_MEMBER, GLOBAL_MEMBER]))
+    result = await call_tool("list_memberships", {"user_id": 3}, fake)
+    data = result.structured_content
+    assert data["items"] == [
+        MEMBER_LINKS_DATA,
+        {
+            "id": 32,
+            "member": {"id": 9, "name": "Optics team"},
+            "member_kind": "group",
+            "project": {"id": 98, "name": "CS Tasks"},
+            "roles": [{"id": 5, "name": "Reader"}],
+        },
+        {
+            **MEMBER_LINKS_DATA,
+            "id": 34,
+            "project": None,
+            "roles": [{"id": 11, "name": "Staff manager"}],
+        },
+    ]
+    assert data["page"] == {
+        "offset": 0,
+        "count": 3,
+        "total": 3,
+        "total_exact": True,
+        "next_offset": None,
+        "truncated": False,
+    }
+    assert data["notices"] == []
+
+
+async def test_a_cut_list_says_so(call_tool):
+    fake = FakeClient(response=collection([MEMBER_LINKS], total=3455))
+    result = await call_tool("list_memberships", {}, fake)
+    page = result.structured_content["page"]
+    assert (page["count"], page["total"], page["truncated"]) == (1, 3455, True)
+
+
+async def test_a_placeholder_user_is_published_as_one(call_tool):
+    fake = FakeClient(response=collection([PLACEHOLDER]))
+    result = await call_tool("list_memberships", {}, fake)
+    (item,) = result.structured_content["items"]
+    assert (item["member"], item["member_kind"]) == (
+        {"id": 12, "name": "Designer TBD"},
+        "placeholder_user",
+    )
+
+
+TIMES = {
+    "created_at": "2026-10-01T08:00:00.431000Z",
+    "updated_at": "2026-11-02T09:30:00.120000Z",
+}
+
+
+async def test_get_publishes_the_membership(call_tool):
+    fake = FakeClient(response=MEMBER_LINKS)
+    result = await call_tool("get_membership", {"membership_id": 31}, fake)
+    assert result.structured_content == {**MEMBER_LINKS_DATA, **TIMES}
+
+
+async def test_create_and_update_publish_the_stored_membership(call_tool):
+    stored = {
+        **MEMBER_LINKS_DATA,
+        "id": 40,
+        "created_at": "2026-12-01T14:02:11.250000Z",
+        "updated_at": "2026-12-01T14:02:11.253000Z",
+    }
+    created = await call_tool(
+        "create_membership",
+        {"project_id": 98, "user_id": 3, "role_ids": [3, 4]},
+        FakeClient(response=CREATED),
+    )
+    assert created.structured_content == stored
+    updated = await call_tool(
+        "update_membership",
+        {"membership_id": 40, "role_ids": [3, 4]},
+        FakeClient(response=CREATED),
+    )
+    assert updated.structured_content == stored
+
+
+async def test_delete_publishes_the_id(call_tool):
+    result = await call_tool(
+        "delete_membership", {"membership_id": 31}, FakeClient(response=True)
+    )
+    assert result.structured_content == {"id": 31}

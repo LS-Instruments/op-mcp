@@ -9,6 +9,8 @@ them and the tool shows numeric hours plus a total. The work-package filter
 import json
 
 import pytest
+from fastmcp.exceptions import ToolError
+from fixtures import hal
 
 from openproject_mcp.utils.durations import hours_to_float
 
@@ -26,7 +28,7 @@ class _Client:
 
 
 def _entry(entry_id, hours):
-    return {"id": entry_id, "hours": hours, "spentOn": "2026-09-01"}
+    return hal.time_entry(entry_id, hours, "2026-09-01")
 
 
 @pytest.mark.parametrize(
@@ -51,9 +53,16 @@ def _entry(entry_id, hours):
         ("nan-ish", 0.0),
         ("nan", 0.0),
         ("inf", 0.0),
+        ("PT1.2.3H", 0.0),
+        (float("inf"), 0.0),
+        (10**400, 0.0),
+        ("P1DT", 0.0),
+        (True, 0.0),
     ],
 )
 def test_hours_to_float(value, expected):
+    """Lenient, unlike the mappers' ``hours_of``: anything that doesn't read
+    as a finite duration is 0.0 (the deletion report)."""
     assert hours_to_float(value) == pytest.approx(expected)
 
 
@@ -64,25 +73,47 @@ async def test_durations_are_shown_as_hours_and_summed(tool_text):
     assert "Found 2 time entries" in result
     assert "Hours: 4.0" in result
     assert "Hours: 1.5" in result
-    assert result.endswith("**Total Hours**: 5.5\n")
+    assert "**Total Hours**: 5.5\n" in result
     assert "PT" not in result
 
 
-async def test_hours_and_total_are_rounded(tool_text):
-    result = await tool_text(
-        "list_time_entries", _Client([_entry(1, "PT20M"), _entry(2, "PT20M")])
-    )
-    assert result.count("Hours: 0.33") == 2
-    assert "**Total Hours**: 0.67" in result
-
-
-async def test_unparseable_hours_count_as_zero(tool_text):
+async def test_hours_and_total_give_every_digit(tool_text):
+    """The text gives the JSON's numbers, where 1.x rounded them to two
+    decimals (0.33, 0.67); the total is the exact sum's, without float
+    noise (#277 area 3)."""
     result = await tool_text(
         "list_time_entries",
-        _Client([_entry(1, "PT2H"), _entry(2, None), _entry(3, "bogus")]),
+        _Client([_entry(1, "PT20M"), _entry(2, "PT20M"), _entry(3, "PT19M48S")]),
     )
-    assert "❌" not in result
+    assert result.count("  Hours: 0.3333333333333333\n") == 2
+    assert "  Hours: 0.33\n" in result
+    assert "**Total Hours**: 0.9966666666666667\n" in result
+
+
+async def test_the_total_has_no_float_noise(tool_text):
+    result = await tool_text(
+        "list_time_entries", _Client([_entry(1, "PT6M"), _entry(2, "PT12M")])
+    )
+    assert "**Total Hours**: 0.3\n" in result  # not 0.30000000000000004
+
+
+async def test_a_running_timer_counts_as_zero_in_the_total(tool_text):
+    result = await tool_text(
+        "list_time_entries", _Client([_entry(1, "PT2H"), _entry(2, None)])
+    )
     assert "**Total Hours**: 2.0" in result
+
+
+async def test_unreadable_hours_are_an_internal_error(tool_text):
+    """An entry whose duration doesn't read is op-mcp's to report (#277,
+    Q6 (a)), where 1.x counted it as 0 hours: OpenProject 15-18 never send
+    one."""
+    with pytest.raises(ToolError) as caught:
+        await tool_text(
+            "list_time_entries", _Client([_entry(1, "PT2H"), _entry(3, "bogus")])
+        )
+    assert str(caught.value).startswith("Internal error: ")
+    assert "unreadable duration: 'bogus'" in str(caught.value)
 
 
 async def test_single_entry_wording(tool_text):

@@ -1,10 +1,10 @@
 """Users, roles and the current user's permissions. Part of OpenProjectClient (issue #35)."""
 
-from typing import Any, cast
+from typing import cast
 from urllib.parse import quote
 
 from openproject_mcp.api.transport import Transport, normalize_collection
-from openproject_mcp.api.types import Collection, User
+from openproject_mcp.api.types import Collection, Named, User
 
 
 class UsersGateway(Transport):
@@ -55,7 +55,7 @@ class UsersGateway(Transport):
         """
         return cast(User, await self._request("GET", "/users/me"))
 
-    async def get_roles(self, filters: str | None = None) -> dict[str, Any]:
+    async def get_roles(self, filters: str | None = None) -> Collection[Named]:
         """
         Retrieve available roles.
 
@@ -70,9 +70,9 @@ class UsersGateway(Transport):
             endpoint += f"?filters={quote(filters)}"
         result = await self._request("GET", endpoint)
 
-        return normalize_collection(result)
+        return cast(Collection[Named], normalize_collection(result))
 
-    async def get_role(self, role_id: int) -> dict[str, Any]:
+    async def get_role(self, role_id: int) -> Named:
         """
         Retrieve a specific role by ID.
 
@@ -82,4 +82,4 @@ class UsersGateway(Transport):
         Returns:
             Dict: Role data
         """
-        return await self._request("GET", f"/roles/{role_id}")
+        return cast(Named, await self._request("GET", f"/roles/{role_id}"))

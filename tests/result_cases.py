@@ -35,7 +35,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from openproject_mcp.api.transport import normalize_collection
+from openproject_mcp.api.time_entries import allowed_activities
+from openproject_mcp.api.transport import Transport, normalize_collection
 from openproject_mcp.mapping import id_of_href
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.tools import AREAS
@@ -48,22 +49,66 @@ VERSIONS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
 
 def load(version: str, fixture: str) -> Any | None:
     """The body of a recorded response; None when the major lacks it. A
-    case runs only on recorded successes: an error recording fails here."""
-    path = FIXTURES / version / f"{fixture}.json"
-    if not path.exists():
-        return None
-    recorded = json.loads(path.read_text())
-    assert recorded["status"] in (200, 201), (version, fixture, recorded["status"])
-    return recorded["body"]
+    case runs only on recorded successes: an error recording fails here.
+
+    ``fixture`` may name alternatives, ``"a|b"``: the first one the major
+    recorded as a success, for a call whose form depends on the major (the
+    time entries of a work package: one filter on 15, another on 16+). The
+    others may be recorded as errors."""
+    names = fixture.split("|")
+    for name in names:
+        path = FIXTURES / version / f"{name}.json"
+        if not path.exists():
+            continue
+        recorded = json.loads(path.read_text())
+        if len(names) > 1 and recorded["status"] not in (200, 201):
+            continue
+        assert recorded["status"] in (200, 201), (version, name, recorded["status"])
+        return recorded["body"]
+    return None
 
 
 def tools_by_name() -> dict[str, ToolFunction]:
     return {fn.__name__: fn for area in AREAS for fn in area.tools}
 
 
+class _Pages:
+    """A transport whose every request answers ``body``: the one page
+    ``Transport._get_all_pages`` reads of a recorded collection."""
+
+    def __init__(self, body: Any):
+        self.body = body
+
+    async def _request(self, *args: Any, **kwargs: Any) -> Any:
+        return copy.deepcopy(self.body)
+
+
+async def _all_pages(body: Any) -> Any:
+    """A recorded collection as a gateway that reads every page returns it:
+    ``count`` the elements read, ``total`` at least as many."""
+    return await Transport._get_all_pages(_Pages(body), "/recorded")
+
+
+async def _activities(form: Any) -> Any:
+    return allowed_activities(form)
+
+
+# What a gateway makes of the recorded response before the tool reads it,
+# for a method that returns more or less than the body (the gateway's own
+# code, run on it): the parity check changes the body, and only what the
+# gateway passes on reaches the tool.
+VIEWS: Mapping[str, Callable[[Any], Any]] = {
+    "get_time_entries": _all_pages,
+    "get_time_entry_activities": _activities,
+    "get_users": _all_pages,
+    "get_memberships": _all_pages,
+}
+
+
 class FakeClient:
     """An OpenProject client whose methods return the given bodies: a fresh
-    copy on each call, a collection normalized as the gateways do."""
+    copy on each call, a collection normalized as the gateways do, and a
+    body some gateway reads into something else (``VIEWS``) as it does."""
 
     def __init__(
         self, bodies: Mapping[str, Any], fixed: Mapping[str, Any], collections: set[str]
@@ -78,6 +123,8 @@ class FakeClient:
             if name in self._fixed:
                 return copy.deepcopy(self._fixed[name])
             body = copy.deepcopy(self._bodies[name])
+            if name in VIEWS:
+                return await VIEWS[name](body)
             return normalize_collection(body) if name in self._collections else body
 
         return method
@@ -286,6 +333,113 @@ def _uploaded(*, described: bool) -> Callable[[Bodies], dict[str, Any]]:
     return arguments
 
 
+# --- time entries -----------------------------------------------------------------
+#
+# The time entries of the recorded work package: the collection of the
+# work-package filter the major accepts, entity_* on 16+ and work_package on
+# 15 (compat._time_entry_wp_filters; the other is recorded as its error).
+TIME_ENTRIES = "time_entries_by_entity|time_entries_by_work_package"
+
+
+def _work_package_of(entry: Bodies) -> int | None:
+    """The work package a recorded time entry is logged on."""
+    return id_of_href(entry["_links"]["workPackage"]["href"])
+
+
+def _listed_time_entries(bodies: Bodies) -> dict[str, Any]:
+    """The time entries of the recorded work package, as recorded."""
+    first = bodies["get_time_entries"]["_embedded"]["elements"][0]
+    return {"work_package_id": _work_package_of(first)}
+
+
+def _logged_time(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that logged the recorded entry (the recorder sent "PT1H30M",
+    1.5 hours)."""
+    entry = bodies["create_time_entry"]
+    return {
+        "work_package_id": _work_package_of(entry),
+        "hours": 1.5,
+        "spent_on": entry["spentOn"],
+        "activity_id": id_of_href(entry["_links"]["activity"]["href"]),
+        "comment": entry["comment"]["raw"],
+    }
+
+
+def _updated_time_entry(bodies: Bodies) -> dict[str, Any]:
+    """The update of the recorded entry's hours ("PT2H") and comment."""
+    entry = bodies["update_time_entry"]
+    return {
+        "time_entry_id": entry["id"],
+        "hours": 2.0,
+        "comment": entry["comment"]["raw"],
+    }
+
+
+def _activities_scope(bodies: Bodies) -> dict[str, Any]:
+    """The work package (15: workPackage; 16+: entity) or else the project the
+    recorded form was asked for."""
+    links = bodies["get_time_entry_activities"]["_embedded"]["payload"]["_links"]
+    work_package = (links.get("workPackage") or links.get("entity") or {}).get("href")
+    if work_package:
+        return {"work_package_id": id_of_href(work_package)}
+    return {"project_id": id_of_href(links["project"]["href"])}
+
+
+# --- users and roles --------------------------------------------------------------
+#
+# The fake client answers every get_roles call with the one recorded body, the
+# whole list: the filters that tell the roles' kinds apart (tools/users.py,
+# _role_kinds) then find every role a project role. The samples
+# (tests/result_samples.py) give the other kinds, and the contract test reads
+# the recorded filtered lists (test_real_roles_map_their_kinds).
+
+
+def _user_id(bodies: Bodies) -> dict[str, Any]:
+    return {"user_id": bodies["get_user"]["id"]}
+
+
+def _role_id(bodies: Bodies) -> dict[str, Any]:
+    return {"role_id": bodies["get_role"]["id"]}
+
+
+# --- memberships ------------------------------------------------------------------
+
+
+def _listed_memberships(*, by: str) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded list's filter: the first membership's member (``by``
+    "user_id", which takes a group's ID too) or its project ("project_id")."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        links = bodies["get_memberships"]["_embedded"]["elements"][0]["_links"]
+        given: dict[str, Any] = {"project_id": None, "user_id": None}
+        link = links["principal"] if by == "user_id" else links["project"]
+        return given | {by: id_of_href(link["href"])}
+
+    return arguments
+
+
+def _role_ids(membership: Bodies) -> list[int | None]:
+    return [id_of_href(role["href"]) for role in membership["_links"]["roles"]]
+
+
+def _created_membership(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that added the recorded member: a user, or a group."""
+    links = bodies["create_membership"]["_links"]
+    principal = links["principal"]["href"]
+    member = "group_id" if "/groups/" in principal else "user_id"
+    return {
+        "project_id": id_of_href(links["project"]["href"]),
+        member: id_of_href(principal),
+        "role_ids": _role_ids(bodies["create_membership"]),
+    }
+
+
+def _updated_membership(bodies: Bodies) -> dict[str, Any]:
+    """The update of the recorded membership's roles."""
+    membership = bodies["update_membership"]
+    return {"membership_id": membership["id"], "role_ids": _role_ids(membership)}
+
+
 RESULT_CASES: tuple[ResultCase, ...] = (
     # news
     ResultCase("list_news", {"get_news": "news_collection"}, _listed_news),
@@ -412,5 +566,99 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "delete_attachment",
         arguments=lambda bodies: {"attachment_id": DOWNLOADED_ID},
         fixed={"delete_attachment": True},
+    ),
+    # time entries: a work package's, the entry logged, then updated, a
+    # delete, and the activities of a work package's and a project's form
+    ResultCase(
+        "list_time_entries", {"get_time_entries": TIME_ENTRIES}, _listed_time_entries
+    ),
+    ResultCase(
+        "create_time_entry", {"create_time_entry": "time_entry_created"}, _logged_time
+    ),
+    ResultCase(
+        "update_time_entry",
+        {"update_time_entry": "time_entry_updated"},
+        _updated_time_entry,
+    ),
+    ResultCase(
+        "delete_time_entry",
+        arguments=lambda bodies: {"time_entry_id": 1},
+        fixed={"delete_time_entry": True},
+    ),
+    *(
+        ResultCase(
+            "list_time_entry_activities",
+            {"get_time_entry_activities": form},
+            _activities_scope,
+            label=label,
+        )
+        for label, form in (
+            ("work package", "time_entry_form_work_package"),
+            ("project", "time_entry_form_project"),
+        )
+    ),
+    # users and roles: an admin's list (recorded without filters), a user as
+    # an admin sees them, a member's own user as the member sees it (no
+    # admin flag), the System user (no email, an empty login), and the roles
+    ResultCase(
+        "list_users",
+        {"get_users": "users_collection"},
+        lambda bodies: {"name": None, "status": None},
+    ),
+    *(
+        ResultCase("get_user", {"get_user": fixture}, _user_id, label=label)
+        for label, fixture in (
+            ("admin key", "user"),
+            ("member key", "users_me_member"),
+            ("System user", "users_me_system"),
+        )
+    ),
+    ResultCase("list_roles", {"get_roles": "roles_collection"}),
+    ResultCase(
+        "get_role",
+        {"get_role": "role", "get_roles": "roles_collection"},
+        _role_id,
+    ),
+    # memberships: a user's (one of them global, outside projects) and a
+    # project's, one alone, a user and a group added, an update of the roles
+    # and a delete
+    *(
+        ResultCase(
+            "list_memberships",
+            {"get_memberships": fixture},
+            _listed_memberships(by=by),
+            label=label,
+        )
+        for label, fixture, by in (
+            ("by user", "memberships_collection", "user_id"),
+            ("by project", "memberships_collection_project", "project_id"),
+        )
+    ),
+    ResultCase(
+        "get_membership",
+        {"get_membership": "membership"},
+        lambda bodies: {"membership_id": bodies["get_membership"]["id"]},
+    ),
+    *(
+        ResultCase(
+            "create_membership",
+            {"create_membership": fixture},
+            _created_membership,
+            label=label,
+        )
+        for label, fixture in (
+            ("user", "membership_created"),
+            ("group", "membership_group_created"),
+        )
+    ),
+    ResultCase(
+        "update_membership",
+        {"update_membership": "membership_updated"},
+        _updated_membership,
+    ),
+    ResultCase(
+        "delete_membership",
+        arguments=lambda bodies: {"membership_id": 5},
+        fixed={"delete_membership": True},
     ),
 )

@@ -6,12 +6,12 @@ from pydantic import Field
 
 from openproject_mcp.client import OpenProjectClient, OpenProjectError
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import users as users_mapping
 from openproject_mcp.params import READ_ONLY
 from openproject_mcp.registry import Area
+from openproject_mcp.results.users import Role, RoleList, User, UserList
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.utils.formatting import one_line, yes_no
-from openproject_mcp.utils.paging import truncation_warning
 
 AREA = Area("users", "Users and roles")
 
@@ -36,7 +36,7 @@ async def list_users(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> UserList:
     """List OpenProject users with their ID, email, login, status and admin flag.
 
     Use the IDs wherever a tool takes a user ID (assignee, time entries,
@@ -45,71 +45,17 @@ async def list_users(
     filters_json = encode(user_queries.list_filters(name, status))
 
     result = await client.get_users(filters_json)
-    users = result.get("_embedded", {}).get("elements", [])
-
-    if not users:
-        return "No users found."
-
-    text = f"✅ **Found {len(users)} user(s):**\n\n"
-    text += truncation_warning(
-        result, "users", "Narrow the list with the status or name filters."
-    )
-    for user in users:
-        # A name can hold a line break (OpenProject 15-18 allow any
-        # whitespace in first and last names): one line, so its next line
-        # can't read as another user (#423).
-        name = one_line(str(user.get("name", "Unknown")))
-        text += f"- **{name}** (ID: {user.get('id', 'N/A')})\n"
-        text += f"  Email: {user.get('email', 'N/A')}\n"
-        text += f"  Login: {user.get('login', 'N/A')}\n"
-        text += f"  Status: {user.get('status', 'N/A')}\n"
-        if user.get("admin"):
-            text += "  ✓ Administrator\n"
-        text += "\n"
-
-    return text
+    return users_mapping.user_list(result)
 
 
 @AREA.tool(annotations=READ_ONLY)
 async def get_user(
     user_id: Annotated[int, Field(description="User ID (see list_users)", gt=0)],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> User:
     """Get one user: name, email, login, status, admin flag and timestamps."""
     user = await client.get_user(user_id)
-
-    text = f"✅ **User #{user.get('id')}**\n\n"
-    text += f"**Name**: {user.get('name', 'Unknown')}\n"
-    text += f"**Email**: {user.get('email', 'N/A')}\n"
-    text += f"**Login**: {user.get('login', 'N/A')}\n"
-    text += f"**Status**: {user.get('status', 'N/A')}\n"
-    text += f"**Admin**: {yes_no(user.get('admin'))}\n"
-
-    if user.get("createdAt"):
-        text += f"**Created**: {user['createdAt']}\n"
-    if user.get("updatedAt"):
-        text += f"**Updated**: {user['updatedAt']}\n"
-
-    return text
-
-
-# Role kinds (#196): whether a role can be given in a project membership and, if
-# not, why. Shown next to the role as a suffix.
-PROJECT = "project"
-GLOBAL = "global"
-BUILTIN = "builtin"
-OTHER = "other"
-
-KIND_NOTES = {
-    PROJECT: "project role: use it in create_membership and update_membership",
-    GLOBAL: "global role: not for project memberships",
-    BUILTIN: "built-in: can't be given in a project",
-    OTHER: "not a project role: can't be given in a project",
-}
-
-
-def _ids(collection: dict[str, Any]) -> set[Any]:
-    return {r.get("id") for r in collection.get("_embedded", {}).get("elements", [])}
+    return users_mapping.user(user)
 
 
 async def _role_kinds(client: OpenProjectClient) -> dict[Any, str] | None:
@@ -118,7 +64,7 @@ async def _role_kinds(client: OpenProjectClient) -> dict[Any, str] | None:
     The role resources carry no type or built-in flag on 15-18, but the
     collection filters "grantable" and "unit" tell them apart. None when those
     requests fail (a server that rejects the filters, a timeout), so the caller
-    shows the roles unmarked rather than failing.
+    lists the roles without their kinds rather than failing.
     """
     try:
         project = await client.get_roles(encode(user_queries.project_role_filters()))
@@ -126,81 +72,31 @@ async def _role_kinds(client: OpenProjectClient) -> dict[Any, str] | None:
         builtin = await client.get_roles(encode(user_queries.builtin_role_filters()))
     except OpenProjectError:
         return None
-    kinds = dict.fromkeys(_ids(builtin), BUILTIN)
-    kinds.update(dict.fromkeys(_ids(system), GLOBAL))
-    kinds.update(dict.fromkeys(_ids(project), PROJECT))
-    return kinds
-
-
-def _role_line(role: dict[str, Any], note: str | None = None) -> str:
-    """One role in list_roles, its name on one line: a role's name can hold a
-    line break (OpenProject 15-18; only an administrator can set it, outside
-    the API), which would start a line that reads as another role (#423)."""
-    name = one_line(str(role.get("name", "Unnamed")))
-    line = f"- **{name}** (ID: {role.get('id', 'N/A')})"
-    return f"{line} ({note})\n" if note else f"{line}\n"
+    return users_mapping.role_kinds(project, system, builtin)
 
 
 @AREA.tool(annotations=READ_ONLY)
-async def list_roles(client: OpenProjectClient = CLIENT) -> str:
+async def list_roles(client: OpenProjectClient = CLIENT) -> RoleList:
     """List the roles defined in OpenProject, with their IDs.
 
     Project roles come first: use their IDs as role_ids in create_membership
-    and update_membership. The other roles are listed after them, each marked
-    with why it can't be given in a project: built-in ("Non member",
+    and update_membership. The other roles follow them, each with its kind,
+    which says why it can't be given in a project: built-in ("Non member",
     "Anonymous"), global, or not a project role (e.g. roles for sharing a
     single work package).
     """
     result = await client.get_roles()
-    roles = result.get("_embedded", {}).get("elements", [])
-
-    if not roles:
-        return "No roles found."
-
-    text = "✅ **Available Roles:**\n\n"
-    kinds = await _role_kinds(client)
-    if kinds is None:
-        text += (
-            "(Couldn't find out which of these are project roles. The "
-            'built-in "Non member" and "Anonymous" roles and global roles '
-            "can't be given in a project.)\n\n"
-        )
-        for role in roles:
-            text += _role_line(role)
-        return text
-
-    project = [r for r in roles if kinds.get(r.get("id")) == PROJECT]
-    others = [r for r in roles if kinds.get(r.get("id")) != PROJECT]
-    text += (
-        "**Project roles** (for role_ids in create_membership and update_membership):\n"
-    )
-    for role in project:
-        text += _role_line(role)
-    if not project:
-        text += "- none visible to this API key\n"
-    if others:
-        text += "\n**Other roles** (can't be given in a project membership):\n"
-        for role in others:
-            kind = kinds.get(role.get("id"), OTHER)
-            text += _role_line(role, KIND_NOTES[kind])
-
-    return text
+    # No roles: no kinds to find out, and no notice that they are unknown.
+    if not (result.get("_embedded") or {}).get("elements"):
+        return users_mapping.role_list(result, {})
+    return users_mapping.role_list(result, await _role_kinds(client))
 
 
 @AREA.tool(annotations=READ_ONLY)
 async def get_role(
     role_id: Annotated[int, Field(description="Role ID (see list_roles)", gt=0)],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> Role:
     """Get one role: its name and whether it can be given in a project membership."""
     role = await client.get_role(role_id)
-
-    text = f"✅ **Role #{role.get('id')}**\n\n"
-    text += f"**Name**: {role.get('name', 'Unknown')}\n"
-
-    kinds = await _role_kinds(client)
-    if kinds is not None:
-        note = KIND_NOTES[kinds.get(role.get("id"), OTHER)]
-        text += f"**Kind**: {note}\n"
-
-    return text
+    return users_mapping.role(role, await _role_kinds(client))

@@ -1719,7 +1719,173 @@
       "type": "object"
     },
     "name": "list_users",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The users list_users found.",
+      "properties": {
+        "items": {
+          "description": "The users.",
+          "items": {
+            "description": "A user, as list_users shows them.",
+            "properties": {
+              "admin": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins."
+              },
+              "email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Email address; null when the API key may not see it, or the user has none."
+              },
+              "id": {
+                "description": "User ID: what assignee_id, user_id and the other user parameters take.",
+                "type": "integer"
+              },
+              "login": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user."
+              },
+              "name": {
+                "description": "The user's name, as OpenProject shows it.",
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Account status: active, registered, locked or invited; null when the API key may not see it (as for login)."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "email",
+              "login",
+              "status",
+              "admin"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these users sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Users"
   },
   {
@@ -1753,7 +1919,98 @@
       "type": "object"
     },
     "name": "get_user",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A user, as get_user shows them: a list's fields and when the account\nwas created and last changed.",
+      "properties": {
+        "admin": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins."
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the account was created; null when the API key may not see it (only admins and the user themself do)."
+        },
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Email address; null when the API key may not see it, or the user has none."
+        },
+        "id": {
+          "description": "User ID: what assignee_id, user_id and the other user parameters take.",
+          "type": "integer"
+        },
+        "login": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user."
+        },
+        "name": {
+          "description": "The user's name, as OpenProject shows it.",
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Account status: active, registered, locked or invited; null when the API key may not see it (as for login)."
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the account last changed; null when the API key may not see it (as for created_at)."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "login",
+        "status",
+        "admin",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "title": "Get User"
   },
   {
@@ -1769,7 +2026,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the roles defined in OpenProject, with their IDs.\n\nProject roles come first: use their IDs as role_ids in create_membership\nand update_membership. The other roles are listed after them, each marked\nwith why it can't be given in a project: built-in (\"Non member\",\n\"Anonymous\"), global, or not a project role (e.g. roles for sharing a\nsingle work package).",
+    "description": "List the roles defined in OpenProject, with their IDs.\n\nProject roles come first: use their IDs as role_ids in create_membership\nand update_membership. The other roles follow them, each with its kind,\nwhich says why it can't be given in a project: built-in (\"Non member\",\n\"Anonymous\"), global, or not a project role (e.g. roles for sharing a\nsingle work package).",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1778,7 +2035,137 @@
       "type": "object"
     },
     "name": "list_roles",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The roles defined in OpenProject: the project roles first, then the\nothers.",
+      "properties": {
+        "items": {
+          "description": "The roles: those of kind project first, then the others.",
+          "items": {
+            "description": "A role, and whether it can be given in a project membership.",
+            "properties": {
+              "id": {
+                "description": "Role ID: what create_membership and update_membership take in role_ids, for a project role.",
+                "type": "integer"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Whether it can be given in a project membership: project (it can), global (a global role, given outside projects), builtin (OpenProject applies it itself: \"Non member\", \"Anonymous\") or other (not a project role, such as a role for sharing one work package); null when op-mcp couldn't find out. New kinds may be added."
+              },
+              "name": {
+                "description": "The role's name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: role_kinds_unknown (op-mcp couldn't find out which roles are project roles: every kind is null).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these roles sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Roles"
   },
   {
@@ -1812,7 +2199,36 @@
       "type": "object"
     },
     "name": "get_role",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A role, and whether it can be given in a project membership.",
+      "properties": {
+        "id": {
+          "description": "Role ID: what create_membership and update_membership take in role_ids, for a project role.",
+          "type": "integer"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether it can be given in a project membership: project (it can), global (a global role, given outside projects), builtin (OpenProject applies it itself: \"Non member\", \"Anonymous\") or other (not a project role, such as a role for sharing one work package); null when op-mcp couldn't find out. New kinds may be added."
+        },
+        "name": {
+          "description": "The role's name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "type": "object"
+    },
     "title": "Get Role"
   },
   {
@@ -1828,7 +2244,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List project members and their roles: who is a member of which project.\n\nFilter by project_id for a project's members, by user_id for the projects\na user belongs to, or both. Each entry shows the member (user or group)\nwith its ID, the membership ID (for get_membership, update_membership and\ndelete_membership), the project with its ID, and the roles.",
+    "description": "List project members and their roles: who is a member of which project.\n\nFilter by project_id for a project's members, by user_id for the projects\na user belongs to, or both. Each entry shows the member (a user, a group\nor a placeholder user, and which of them) with its ID, the membership ID\n(for get_membership, update_membership and delete_membership), the project\nwith its ID, and the roles.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1858,13 +2274,242 @@
             }
           ],
           "default": null,
-          "description": "Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group ID works too. Omit for all members."
+          "description": "Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group's or placeholder user's ID works too. Omit for all members."
         }
       },
       "type": "object"
     },
     "name": "list_memberships",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The memberships list_memberships found.",
+      "properties": {
+        "items": {
+          "description": "The memberships.",
+          "items": {
+            "description": "A membership, as list_memberships shows it.",
+            "properties": {
+              "id": {
+                "description": "Membership ID: what get_membership, update_membership and delete_membership take.",
+                "type": "integer"
+              },
+              "member": {
+                "description": "The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "member_kind": {
+                "description": "What the member is: user, group or placeholder_user. New kinds may be added.",
+                "type": "string"
+              },
+              "project": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The project; null for a global membership (global roles, given outside any project), which only admins see."
+              },
+              "roles": {
+                "description": "The roles the member has through this membership (see list_roles).",
+                "items": {
+                  "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                  "properties": {
+                    "id": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The resource's ID; null when the API key can't see the resource."
+                    },
+                    "name": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "member",
+              "member_kind",
+              "project",
+              "roles"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these memberships sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Memberships"
   },
   {
@@ -1880,7 +2525,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "Get a membership: its project, member (user or group), roles, and when\nit was created and last updated.",
+    "description": "Get a membership: its project, member (a user, a group or a placeholder\nuser), roles, and when it was created and last updated.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -1898,7 +2543,147 @@
       "type": "object"
     },
     "name": "get_membership",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A membership, as get_membership shows it: a list's fields and when it\nwas created and last changed.",
+      "properties": {
+        "created_at": {
+          "description": "When the membership was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "description": "Membership ID: what get_membership, update_membership and delete_membership take.",
+          "type": "integer"
+        },
+        "member": {
+          "description": "The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "member_kind": {
+          "description": "What the member is: user, group or placeholder_user. New kinds may be added.",
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project; null for a global membership (global roles, given outside any project), which only admins see."
+        },
+        "roles": {
+          "description": "The roles the member has through this membership (see list_roles).",
+          "items": {
+            "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The resource's ID; null when the API key can't see the resource."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "updated_at": {
+          "description": "When the membership last changed: its roles, for example.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "member",
+        "member_kind",
+        "project",
+        "roles",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "title": "Get Membership"
   },
   {
@@ -1980,7 +2765,147 @@
       "type": "object"
     },
     "name": "create_membership",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The membership create_membership added, as OpenProject stored it.",
+      "properties": {
+        "created_at": {
+          "description": "When the membership was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "description": "Membership ID: what get_membership, update_membership and delete_membership take.",
+          "type": "integer"
+        },
+        "member": {
+          "description": "The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "member_kind": {
+          "description": "What the member is: user, group or placeholder_user. New kinds may be added.",
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project; null for a global membership (global roles, given outside any project), which only admins see."
+        },
+        "roles": {
+          "description": "The roles the member has through this membership (see list_roles).",
+          "items": {
+            "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The resource's ID; null when the API key can't see the resource."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "updated_at": {
+          "description": "When the membership last changed: its roles, for example.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "member",
+        "member_kind",
+        "project",
+        "roles",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "title": "Create Membership"
   },
   {
@@ -2037,7 +2962,147 @@
       "type": "object"
     },
     "name": "update_membership",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The membership update_membership changed, as OpenProject stored it.",
+      "properties": {
+        "created_at": {
+          "description": "When the membership was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "description": "Membership ID: what get_membership, update_membership and delete_membership take.",
+          "type": "integer"
+        },
+        "member": {
+          "description": "The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "member_kind": {
+          "description": "What the member is: user, group or placeholder_user. New kinds may be added.",
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project; null for a global membership (global roles, given outside any project), which only admins see."
+        },
+        "roles": {
+          "description": "The roles the member has through this membership (see list_roles).",
+          "items": {
+            "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The resource's ID; null when the API key can't see the resource."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "updated_at": {
+          "description": "When the membership last changed: its roles, for example.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "member",
+        "member_kind",
+        "project",
+        "roles",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "title": "Update Membership"
   },
   {
@@ -2053,7 +3118,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Remove a user or group from a project by deleting its membership.",
+    "description": "Remove a user, group or placeholder user from a project by deleting its\nmembership.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2071,7 +3136,19 @@
       "type": "object"
     },
     "name": "delete_membership",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The membership delete_membership deleted.",
+      "properties": {
+        "id": {
+          "description": "The deleted membership's ID.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "title": "Delete Membership"
   },
   {
@@ -2405,7 +3482,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List time entries, optionally filtered by work package, user and dates.\n\nThe filters combine (all must match). Each entry shows its ID, hours, date,\nwork package, user, activity and comment, followed by the total hours.",
+    "description": "List time entries, optionally filtered by work package, user and dates.\n\nThe filters combine (all must match). The answer gives each entry's ID,\nhours, date, work package, user, activity and comment, and the total of\nthe hours listed.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2470,7 +3547,270 @@
       "type": "object"
     },
     "name": "list_time_entries",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The time entries that match list_time_entries' filters.",
+      "properties": {
+        "items": {
+          "description": "The time entries.",
+          "items": {
+            "description": "Time logged in OpenProject, usually on a work package.",
+            "properties": {
+              "activity": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The kind of work (see list_time_entry_activities); null when the entry has none."
+              },
+              "comment": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its comment, as plain text; null when it has none."
+              },
+              "hours": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running."
+              },
+              "id": {
+                "description": "Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id.",
+                "type": "integer"
+              },
+              "spent_on": {
+                "description": "The day the time was spent.",
+                "format": "date",
+                "type": "string"
+              },
+              "user": {
+                "description": "Who the time is logged for.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "work_package": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting."
+              }
+            },
+            "required": [
+              "id",
+              "hours",
+              "spent_on",
+              "work_package",
+              "user",
+              "activity",
+              "comment"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these entries sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "total_hours": {
+          "description": "The hours of the entries listed, added up (an entry whose timer is running counts as 0). When page.truncated is true, the total of these entries only.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "items",
+        "total_hours",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Time Entries"
   },
   {
@@ -2555,7 +3895,164 @@
       "type": "object"
     },
     "name": "create_time_entry",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The time entry create_time_entry logged, as OpenProject returned it.",
+      "properties": {
+        "activity": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The kind of work (see list_time_entry_activities); null when the entry has none."
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its comment, as plain text; null when it has none."
+        },
+        "hours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running."
+        },
+        "id": {
+          "description": "Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id.",
+          "type": "integer"
+        },
+        "spent_on": {
+          "description": "The day the time was spent.",
+          "format": "date",
+          "type": "string"
+        },
+        "user": {
+          "description": "Who the time is logged for.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "work_package": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting."
+        }
+      },
+      "required": [
+        "id",
+        "hours",
+        "spent_on",
+        "work_package",
+        "user",
+        "activity",
+        "comment"
+      ],
+      "type": "object"
+    },
     "title": "Create Time Entry"
   },
   {
@@ -2633,7 +4130,164 @@
       "type": "object"
     },
     "name": "update_time_entry",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The time entry update_time_entry changed, as it is now.",
+      "properties": {
+        "activity": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The kind of work (see list_time_entry_activities); null when the entry has none."
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its comment, as plain text; null when it has none."
+        },
+        "hours": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running."
+        },
+        "id": {
+          "description": "Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id.",
+          "type": "integer"
+        },
+        "spent_on": {
+          "description": "The day the time was spent.",
+          "format": "date",
+          "type": "string"
+        },
+        "user": {
+          "description": "Who the time is logged for.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "work_package": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting."
+        }
+      },
+      "required": [
+        "id",
+        "hours",
+        "spent_on",
+        "work_package",
+        "user",
+        "activity",
+        "comment"
+      ],
+      "type": "object"
+    },
     "title": "Update Time Entry"
   },
   {
@@ -2667,7 +4321,19 @@
       "type": "object"
     },
     "name": "delete_time_entry",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The time entry delete_time_entry deleted.",
+      "properties": {
+        "id": {
+          "description": "ID of the deleted time entry.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "title": "Delete Time Entry"
   },
   {
@@ -2724,7 +4390,154 @@
       "type": "object"
     },
     "name": "list_time_entry_activities",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The time entry activities OpenProject allows on a work package, or in\na project.",
+      "properties": {
+        "items": {
+          "description": "The activities.",
+          "items": {
+            "description": "A kind of work time can be logged as.",
+            "properties": {
+              "id": {
+                "description": "Activity ID: what create_time_entry and update_time_entry take as activity_id.",
+                "type": "integer"
+              },
+              "is_default": {
+                "description": "true for the activity OpenProject proposes by default.",
+                "type": "boolean"
+              },
+              "name": {
+                "description": "Its name, as OpenProject shows it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "is_default"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these activities sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project the activities are allowed in; null when they are listed for a work package, which takes precedence."
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package the activities are allowed on (a project-based ID given resolved to its numeric ID); null when they are listed for a project."
+        }
+      },
+      "required": [
+        "work_package_id",
+        "project_id",
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Time Entry Activities"
   },
   {

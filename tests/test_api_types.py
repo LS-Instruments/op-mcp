@@ -82,6 +82,13 @@ CASES = [
     ("project", t.Project),
     ("projects_collection", t.Collection[t.Project]),
     ("users_me", t.User),
+    ("user", t.User),
+    ("users_me_member", t.User),
+    ("users_collection", t.Collection[t.User]),
+    ("roles_collection", t.Collection[t.Named]),
+    ("membership", t.Membership),
+    ("membership_created", t.Membership),
+    ("memberships_collection", t.Collection[t.Membership]),
     ("news", t.News),
     ("news_created", t.News),
     ("news_updated", t.News),
@@ -89,6 +96,9 @@ CASES = [
     ("attachment", t.Attachment),
     ("attachment_uploaded_described", t.Attachment),
     ("attachments_collection", t.Collection[t.Attachment]),
+    ("time_entry_created", t.TimeEntry),
+    ("time_entry_updated", t.TimeEntry),
+    ("time_entry_ongoing", t.TimeEntry),
 ]
 
 
@@ -108,6 +118,33 @@ def test_the_checker_rejects_wrong_values_in_nullable_fields(value):
 
 def test_the_checker_accepts_null_in_nullable_fields():
     assert _check({"percentageDone": None, "dueDate": None}, t.WorkPackage, "wp") == 3
+
+
+@pytest.mark.parametrize("major", MAJORS)
+def test_recorded_time_entries_fit_the_declared_type(major):
+    """The time entries of a work package: 15 accepts its filter under one
+    name, 16+ under another; the other is recorded as an error."""
+    for name in ("time_entries_by_entity", "time_entries_by_work_package"):
+        recorded = json.loads((FIXTURES / major / f"{name}.json").read_text())
+        if recorded["status"] == 200:
+            hint = t.Collection[t.TimeEntry]
+            assert _check(recorded["body"], hint, name) > 5
+            return
+    pytest.fail(f"no time entries recorded for OpenProject {major}")
+
+
+@pytest.mark.parametrize("major", MAJORS)
+@pytest.mark.parametrize(
+    "name", ["time_entry_form_work_package", "time_entry_form_project"]
+)
+def test_recorded_activities_fit_the_declared_type(major, name):
+    """The activities a time entry form allows (api.time_entries
+    .allowed_activities)."""
+    schema = _body(major, name)["_embedded"]["schema"]
+    allowed = schema["activity"]["_embedded"]["allowedValues"]
+    assert allowed
+    for i, activity in enumerate(allowed):
+        assert _check(activity, t.TimeEntryActivity, f"{name}[{i}]") > 5
 
 
 def test_the_checker_catches_a_wrong_annotation():

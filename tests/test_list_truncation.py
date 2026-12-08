@@ -8,6 +8,8 @@ warning. Network-free.
 import json
 from urllib.parse import parse_qs, unquote, urlparse
 
+from fixtures import hal
+
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.utils.paging import truncation_warning
 
@@ -96,13 +98,18 @@ class _FakeClient:
         self.membership_kwargs.append(kwargs)
         return self._result(
             {
-                "_links": {"principal": {"title": "A", "href": "/api/v3/users/3"}},
-                "_embedded": {},
+                "_type": "Membership",
+                "id": 31,
+                "_links": {
+                    "principal": {"title": "A", "href": "/api/v3/users/3"},
+                    "project": {"title": "CS Tasks", "href": "/api/v3/projects/98"},
+                    "roles": [{"title": "Member", "href": "/api/v3/roles/4"}],
+                },
             }
         )
 
     async def get_time_entries(self, filters=None):
-        return self._result({"id": 1, "hours": "PT1H", "_embedded": {}})
+        return self._result(hal.time_entry(1, "PT1H"))
 
 
 async def test_list_memberships_filters_by_user(tool_text):
@@ -112,8 +119,9 @@ async def test_list_memberships_filters_by_user(tool_text):
     result = await tool_text("list_memberships", fake, user_id=3)
 
     assert fake.membership_kwargs == [{"project_id": None, "user_id": 3}]
-    assert result.startswith("✅ **Found 2 membership(s):**")
-    assert "Showing" not in result
+    assert result.startswith("✅ **Found 2 memberships:**")
+    assert "⚠️" not in result
+    assert result.endswith("Showing 1-2 of 2 memberships total: the whole list\n")
 
 
 async def test_tools_warn_when_capped(tool_text):

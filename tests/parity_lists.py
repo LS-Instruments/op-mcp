@@ -61,8 +61,10 @@ GAPS: dict[Key, Gap] = {
         "maintainers decided on 2026-12-06 (#368), each area's text pull "
         "request turns it on for its own lists with say_complete=True (news "
         "since #395, versions since #277's area 1, attachments since its area "
-        "2), in the wording 'Showing 1-3 of 3 news entries total: the whole "
-        "list', and the shared default stays as it is; the per-list "
+        "2, time entries and their activities since its area 3, users, roles"
+        " and memberships since its area 4), in the "
+        "wording 'Showing 1-3 of 3 news entries total: the whole list', and "
+        "the shared default stays as it is; the per-list "
         "check (list_piece_findings) asks every list for it, and #368 stays "
         "open until the last area has done so",
     ),
@@ -78,6 +80,19 @@ GAPS: dict[Key, Gap] = {
     # (#277 area 2: the author's ID, the list's shared pieces, the
     # upload's description, author and time, and the download's ID, a
     # saved file's content type and that it is whole).
+    #
+    # time entries: none. Their parity text pull request closed their gaps
+    # (#277 area 3: hours to every digit, the total without float noise, a
+    # running timer as running, the lists' shared pieces, and the IDs of a
+    # write's work package, user and activity, and the work package and
+    # user of an update).
+    #
+    # users, roles and memberships: none. Their parity text pull request
+    # closed their gaps (#277 area 4: whether a user is an administrator,
+    # null as not shown, a role's kind as its value, the lists' shared
+    # pieces, the IDs of a membership's member, project and roles and the
+    # member's kind, a global membership as global, and a write's member,
+    # project and times).
 }
 
 
@@ -111,6 +126,14 @@ DESCRIPTIONS_ALLOWED: dict[tuple[str, str], Allowed] = {
     ),
     ("list_work_packages sort_by", "created_at"): Allowed(
         "value", "a sort_by value, not the result field"
+    ),
+    # users: get_user's result has updated_at (#277 area 4), which is also a
+    # sort_by value
+    ("list_work_packages sort_by", "updated_at"): Allowed(
+        "value", "a sort_by value, not the result field"
+    ),
+    ("skill openproject-project-management/references/reporting.md", "updated_at"): (
+        Allowed("value", "the example's sort_by value, not the result field")
     ),
     ("list_work_package_children offset", "footer"): Allowed(
         "pending",

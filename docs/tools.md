@@ -518,6 +518,24 @@ otherwise OpenProject refuses with a permission or validation error.
 | `comment` | string | no | `None` |  | Free-text comment. Omitted or empty: none. |
 | `user_id` | integer | no | `None` | > 0 | Log the time on behalf of this user (ID; see list_users). Omitted: the authenticated user. Requires the 'Log time for other users' project permission; the target user must be a project member. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
+| `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
+| `spent_on` | string (date) | The day the time was spent. |
+| `work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
+| `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `user` | object | Who the time is logged for. |
+| `user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `activity` | object or null | The kind of work (see list_time_entry_activities); null when the entry has none. |
+| `activity.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `activity.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `comment` | string or null | Its comment, as plain text; null when it has none. |
+
 ### `delete_time_entry`
 
 Delete a time entry.
@@ -526,12 +544,19 @@ Delete a time entry.
 |---|---|---|---|---|---|
 | `time_entry_id` | integer | yes |  | > 0 | Time entry ID (see list_time_entries) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | ID of the deleted time entry. |
+
 ### `list_time_entries`
 
 List time entries, optionally filtered by work package, user and dates.
 
-The filters combine (all must match). Each entry shows its ID, hours, date,
-work package, user, activity and comment, followed by the total hours.
+The filters combine (all must match). The answer gives each entry's ID,
+hours, date, work package, user, activity and comment, and the total of
+the hours listed.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -539,6 +564,37 @@ work package, user, activity and comment, followed by the total hours.
 | `user_id` | integer | no | `None` | > 0 | Only time logged by this user (ID; see list_users, or check_permissions for your own). Omitted: any user. |
 | `from_date` | string | no | `None` |  | Only time spent on or after this date (YYYY-MM-DD, inclusive). Omitted: no lower bound. |
 | `to_date` | string | no | `None` |  | Only time spent on or before this date (YYYY-MM-DD, inclusive). Omitted: no upper bound. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The time entries. |
+| `items[].id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
+| `items[].hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
+| `items[].spent_on` | string (date) | The day the time was spent. |
+| `items[].work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
+| `items[].work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].user` | object | Who the time is logged for. |
+| `items[].user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].activity` | object or null | The kind of work (see list_time_entry_activities); null when the entry has none. |
+| `items[].activity.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].activity.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].comment` | string or null | Its comment, as plain text; null when it has none. |
+| `total_hours` | number | The hours of the entries listed, added up (an entry whose timer is running counts as 0). When page.truncated is true, the total of these entries only. |
+| `page` | object | Where these entries sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `list_time_entry_activities`
 
@@ -553,6 +609,28 @@ create_time_entry and update_time_entry.
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | no | `None` | > 0, max length 120 | Work package the time will be logged on (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+; most precise). Takes precedence over project_id. |
 | `project_id` | integer | no | `None` | > 0 | Project the time will be logged in (ID; see list_projects). Used only when work_package_id is omitted. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `work_package_id` | integer or null | The work package the activities are allowed on (a project-based ID given resolved to its numeric ID); null when they are listed for a project. |
+| `project_id` | integer or null | The project the activities are allowed in; null when they are listed for a work package, which takes precedence. |
+| `items` | array of object | The activities. |
+| `items[].id` | integer | Activity ID: what create_time_entry and update_time_entry take as activity_id. |
+| `items[].name` | string | Its name, as OpenProject shows it. |
+| `items[].is_default` | boolean | true for the activity OpenProject proposes by default. |
+| `page` | object | Where these activities sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `update_time_entry`
 
@@ -569,6 +647,24 @@ changed here.
 | `activity_id` | integer | no | `None` | > 0 | New activity ID (see list_time_entry_activities). Omitted: unchanged. |
 | `comment` | string | no | `None` |  | New comment; "" clears it. Omitted: unchanged. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Time entry ID: what update_time_entry and delete_time_entry take as time_entry_id. |
+| `hours` | number or null | Hours spent, in decimal hours (1.5 = 1h30); null while the entry's timer is running. |
+| `spent_on` | string (date) | The day the time was spent. |
+| `work_package` | object or null | The work package the time is logged on; null when it is logged on none: on OpenProject 15, time logged on the project alone; from 16 on, time logged on a meeting. |
+| `work_package.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `work_package.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `user` | object | Who the time is logged for. |
+| `user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `activity` | object or null | The kind of work (see list_time_entry_activities); null when the entry has none. |
+| `activity.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `activity.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `comment` | string or null | Its comment, as plain text; null when it has none. |
+
 ## Users and roles
 
 ### `get_role`
@@ -579,6 +675,14 @@ Get one role: its name and whether it can be given in a project membership.
 |---|---|---|---|---|---|
 | `role_id` | integer | yes |  | > 0 | Role ID (see list_roles) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Role ID: what create_membership and update_membership take in role_ids, for a project role. |
+| `name` | string | The role's name. |
+| `kind` | string or null | Whether it can be given in a project membership: project (it can), global (a global role, given outside projects), builtin (OpenProject applies it itself: "Non member", "Anonymous") or other (not a project role, such as a role for sharing one work package); null when op-mcp couldn't find out. New kinds may be added. |
+
 ### `get_user`
 
 Get one user: name, email, login, status, admin flag and timestamps.
@@ -587,17 +691,50 @@ Get one user: name, email, login, status, admin flag and timestamps.
 |---|---|---|---|---|---|
 | `user_id` | integer | yes |  | > 0 | User ID (see list_users) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | User ID: what assignee_id, user_id and the other user parameters take. |
+| `name` | string | The user's name, as OpenProject shows it. |
+| `email` | string or null | Email address; null when the API key may not see it, or the user has none. |
+| `login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user. |
+| `status` | string or null | Account status: active, registered, locked or invited; null when the API key may not see it (as for login). |
+| `admin` | boolean or null | Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins. |
+| `created_at` | string (date-time) or null | When the account was created; null when the API key may not see it (only admins and the user themself do). |
+| `updated_at` | string (date-time) or null | When the account last changed; null when the API key may not see it (as for created_at). |
+
 ### `list_roles`
 
 List the roles defined in OpenProject, with their IDs.
 
 Project roles come first: use their IDs as role_ids in create_membership
-and update_membership. The other roles are listed after them, each marked
-with why it can't be given in a project: built-in ("Non member",
+and update_membership. The other roles follow them, each with its kind,
+which says why it can't be given in a project: built-in ("Non member",
 "Anonymous"), global, or not a project role (e.g. roles for sharing a
 single work package).
 
 _No parameters._
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The roles: those of kind project first, then the others. |
+| `items[].id` | integer | Role ID: what create_membership and update_membership take in role_ids, for a project role. |
+| `items[].name` | string | The role's name. |
+| `items[].kind` | string or null | Whether it can be given in a project membership: project (it can), global (a global role, given outside projects), builtin (OpenProject applies it itself: "Non member", "Anonymous") or other (not a project role, such as a role for sharing one work package); null when op-mcp couldn't find out. New kinds may be added. |
+| `page` | object | Where these roles sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. Codes: role_kinds_unknown (op-mcp couldn't find out which roles are project roles: every kind is null). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `list_users`
 
@@ -610,6 +747,29 @@ memberships). Which users are visible depends on the API key's permissions.
 |---|---|---|---|---|---|
 | `name` | string | no | `None` |  | Only users whose name contains this text. Omitted or empty: any name. |
 | `status` | string | no | `None` | one of `active`, `registered`, `locked`, `invited` | Only users with this account status: active, registered (not yet activated), locked or invited. Omitted: any status. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The users. |
+| `items[].id` | integer | User ID: what assignee_id, user_id and the other user parameters take. |
+| `items[].name` | string | The user's name, as OpenProject shows it. |
+| `items[].email` | string or null | Email address; null when the API key may not see it, or the user has none. |
+| `items[].login` | string or null | Login name; null when the API key may not see it (only admins, users who may manage users and the user themself do); empty for OpenProject's built-in System user. |
+| `items[].status` | string or null | Account status: active, registered, locked or invited; null when the API key may not see it (as for login). |
+| `items[].admin` | boolean or null | Whether the user is an administrator; null when the API key isn't an admin's: OpenProject tells only admins. |
+| `page` | object | Where these users sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ## Memberships
 
@@ -625,36 +785,108 @@ Add a user or a group to a project with the given roles.
 | `group_id` | integer | no | `None` | > 0 | ID of the group to add. Give exactly one of user_id and group_id. |
 | `notification_message` | string | no | `None` |  | Custom text for the notification OpenProject sends to the new member, in place of the standard one. Omit for the standard notification. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Membership ID: what get_membership, update_membership and delete_membership take. |
+| `member` | object | The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id. |
+| `member.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `member.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `member_kind` | string | What the member is: user, group or placeholder_user. New kinds may be added. |
+| `project` | object or null | The project; null for a global membership (global roles, given outside any project), which only admins see. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `roles` | array of object | The roles the member has through this membership (see list_roles). |
+| `roles[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `roles[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) | When the membership was created. |
+| `updated_at` | string (date-time) | When the membership last changed: its roles, for example. |
+
 ### `delete_membership`
 
-Remove a user or group from a project by deleting its membership.
+Remove a user, group or placeholder user from a project by deleting its
+membership.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `membership_id` | integer | yes |  | > 0 | ID of the membership to delete (see list_memberships) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | The deleted membership's ID. |
+
 ### `get_membership`
 
-Get a membership: its project, member (user or group), roles, and when
-it was created and last updated.
+Get a membership: its project, member (a user, a group or a placeholder
+user), roles, and when it was created and last updated.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `membership_id` | integer | yes |  | > 0 | Membership ID (see list_memberships) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Membership ID: what get_membership, update_membership and delete_membership take. |
+| `member` | object | The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id. |
+| `member.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `member.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `member_kind` | string | What the member is: user, group or placeholder_user. New kinds may be added. |
+| `project` | object or null | The project; null for a global membership (global roles, given outside any project), which only admins see. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `roles` | array of object | The roles the member has through this membership (see list_roles). |
+| `roles[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `roles[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) | When the membership was created. |
+| `updated_at` | string (date-time) | When the membership last changed: its roles, for example. |
 
 ### `list_memberships`
 
 List project members and their roles: who is a member of which project.
 
 Filter by project_id for a project's members, by user_id for the projects
-a user belongs to, or both. Each entry shows the member (user or group)
-with its ID, the membership ID (for get_membership, update_membership and
-delete_membership), the project with its ID, and the roles.
+a user belongs to, or both. Each entry shows the member (a user, a group
+or a placeholder user, and which of them) with its ID, the membership ID
+(for get_membership, update_membership and delete_membership), the project
+with its ID, and the roles.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` | > 0 | Only this project's members (project ID). Omit for all projects. |
-| `user_id` | integer | no | `None` | > 0 | Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group ID works too. Omit for all members. |
+| `user_id` | integer | no | `None` | > 0 | Only the memberships of this user (ID; see list_users): the projects the user belongs to. A group's or placeholder user's ID works too. Omit for all members. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The memberships. |
+| `items[].id` | integer | Membership ID: what get_membership, update_membership and delete_membership take. |
+| `items[].member` | object | The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id. |
+| `items[].member.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].member.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].member_kind` | string | What the member is: user, group or placeholder_user. New kinds may be added. |
+| `items[].project` | object or null | The project; null for a global membership (global roles, given outside any project), which only admins see. |
+| `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].roles` | array of object | The roles the member has through this membership (see list_roles). |
+| `items[].roles[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].roles[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `page` | object | Where these memberships sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `update_membership`
 
@@ -665,6 +897,24 @@ Change a membership's roles (role_ids replaces them all).
 | `membership_id` | integer | yes |  | > 0 | ID of the membership to update (see list_memberships) |
 | `role_ids` | array of integer | no | `None` | at least 1 item(s), each > 0 | The new role IDs (see list_roles); they replace the current roles. Omit to keep them. |
 | `notification_message` | string | no | `None` |  | Custom text for the notification OpenProject sends about the role change, in place of the standard one; only with role_ids. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Membership ID: what get_membership, update_membership and delete_membership take. |
+| `member` | object | The member: a user, a group or a placeholder user (member_kind says which). Its ID is what list_memberships takes as user_id. |
+| `member.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `member.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `member_kind` | string | What the member is: user, group or placeholder_user. New kinds may be added. |
+| `project` | object or null | The project; null for a global membership (global roles, given outside any project), which only admins see. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `roles` | array of object | The roles the member has through this membership (see list_roles). |
+| `roles[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `roles[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `created_at` | string (date-time) | When the membership was created. |
+| `updated_at` | string (date-time) | When the membership last changed: its roles, for example. |
 
 ## Versions
 

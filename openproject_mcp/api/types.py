@@ -128,18 +128,29 @@ class User(TypedDict, total=False):
     _links: Links
 
 
+class TimeEntryWorkPackage(TypedDict, total=False):
+    """The work package a time entry write's answer embeds: 15 embeds it as
+    the API represents a work package, 16-18 as the database row (snake_case
+    columns, ``description`` a plain string or null). Only these two keys are
+    common to both."""
+
+    id: int
+    subject: str
+
+
 class TimeEntryEmbedded(TypedDict, total=False):
     activity: Named
     user: Named
-    workPackage: WorkPackage
+    workPackage: TimeEntryWorkPackage
     project: Named
 
 
 class TimeEntry(TypedDict, total=False):
     _type: str
     id: int
-    hours: str
-    """ISO-8601 duration, e.g. "PT1H30M" (see openproject_mcp/utils/durations.py)."""
+    hours: str | None
+    """ISO-8601 duration, e.g. "PT1H30M" (see ``mapping.hours_of``); null while
+    the entry's timer is running (``ongoing``)."""
     spentOn: str
     comment: Formattable
     ongoing: bool
@@ -225,4 +236,16 @@ class Attachment(TypedDict, total=False):
     description: Formattable
     status: str
     createdAt: str
+    _links: Links
+
+
+class TimeEntryActivity(TypedDict, total=False):
+    """An activity the time entry form allows (its schema's
+    ``activity._embedded.allowedValues``)."""
+
+    _type: str
+    id: int
+    name: str
+    position: int
+    default: bool
     _links: Links

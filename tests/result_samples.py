@@ -12,11 +12,13 @@ import importlib
 import inspect
 import pkgutil
 from datetime import UTC, date, datetime
+from fractions import Fraction
 from pathlib import Path
 
 from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
+from openproject_mcp.mapping.users import KINDS_UNKNOWN
 from openproject_mcp.results import Notice, Page, Ref, ResultModel, SentLink
 from openproject_mcp.results.attachments import (
     Attachment,
@@ -26,6 +28,14 @@ from openproject_mcp.results.attachments import (
     UploadedAttachment,
 )
 from openproject_mcp.results.connection import Connection, CurrentUser
+from openproject_mcp.results.memberships import (
+    CreatedMembership,
+    DeletedMembership,
+    Membership,
+    MembershipItem,
+    MembershipList,
+    UpdatedMembership,
+)
 from openproject_mcp.results.news import (
     CreatedNews,
     DeletedNews,
@@ -34,6 +44,16 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
+from openproject_mcp.results.time_entries import (
+    CreatedTimeEntry,
+    DeletedTimeEntry,
+    TimeEntry,
+    TimeEntryActivity,
+    TimeEntryActivityList,
+    TimeEntryList,
+    UpdatedTimeEntry,
+)
+from openproject_mcp.results.users import Role, RoleList, User, UserItem, UserList
 from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 
@@ -226,6 +246,124 @@ BARE_ATTACHMENT = Attachment(
 )
 # A file whose text is longer than the inline limit: the text is cut.
 CUT_TEXT = "Line 1 of the release checklist\nLine 2 of the release checklist"
+
+
+# time entries. Hours of 100 or more, so the parity check finds them by value;
+# one whose minutes aren't a whole hundredth of an hour (7701's 20 minutes),
+# which the text gives to every digit, as the JSON does.
+TIME_ENTRY_HOURS = Fraction(361, 3)  # PT120H20M, exactly
+TIME_ENTRY = TimeEntry(
+    id=7701,
+    hours=float(TIME_ENTRY_HOURS),
+    spent_on=date(2026, 11, 3),
+    work_package=Ref(id=7702, name="Calibrate laser module"),
+    user=Ref(id=7703, name="Ada Lovelace"),
+    activity=Ref(id=7704, name="Development"),
+    comment="Alignment of the second arm",
+)
+# One with what can be null left so: a running timer (no hours), no work
+# package (a meeting), no activity and no comment, and a user link without a
+# title.
+BARE_TIME_ENTRY = TimeEntry(
+    id=7705,
+    hours=None,
+    spent_on=date(2025, 6, 30),
+    work_package=None,
+    user=Ref(id=7706, name=None),
+    activity=None,
+    comment=None,
+)
+# One on a work package the API key can't see (17.6+), with a comment of
+# several lines.
+HIDDEN_TIME_ENTRY = TimeEntry(
+    id=7707,
+    hours=101.25,
+    spent_on=date(2026, 10, 1),
+    work_package=Ref(id=None, name=None),
+    user=Ref(id=7708, name="Grace Hopper"),
+    activity=Ref(id=7709, name="Testing"),
+    comment="Ran the suite.\nTwo failures left.",
+)
+TIME_ENTRY_ACTIVITY = TimeEntryActivity(id=7710, name="Management", is_default=True)
+OTHER_ACTIVITY = TimeEntryActivity(id=7711, name="Specification", is_default=False)
+
+# users and roles
+USER = User(
+    id=7801,
+    name="Ada Lovelace",
+    email="ada@example.test",
+    login="ada.lovelace",
+    status="active",
+    admin=True,
+    created_at=datetime(2026, 3, 2, 8, 15, 30, 250000, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 20, 16, 45, 10, 500000, tzinfo=UTC),
+)
+# Another user as a member's API key sees them: the ID and the name only.
+BARE_USER = User(
+    id=7802,
+    name="Charles Babbage",
+    email=None,
+    login=None,
+    status=None,
+    admin=None,
+    created_at=None,
+    updated_at=None,
+)
+# A locked user who isn't an administrator, as an admin sees them.
+LOCKED_USER = UserItem(
+    id=7803,
+    name="Mary Somerville",
+    email="mary@example.test",
+    login="mary.somerville",
+    status="locked",
+    admin=False,
+)
+
+
+def _user_item(user: User) -> UserItem:
+    return UserItem(**user.model_dump(exclude={"created_at", "updated_at"}))
+
+
+# One role of each kind, and one whose kind couldn't be found out.
+PROJECT_ROLE = Role(id=7811, name="Developer", kind="project")
+OTHER_ROLES = [
+    Role(id=7812, name="Project auditor", kind="global"),
+    Role(id=7813, name="Non member", kind="builtin"),
+    Role(id=7814, name="Work package editor", kind="other"),
+]
+
+# memberships: a user's in a project with two roles, a group's, a placeholder
+# user's, and a global one (no project; admins only)
+MEMBERSHIP = Membership(
+    id=7901,
+    member=Ref(id=7902, name="Ada Lovelace"),
+    member_kind="user",
+    project=Ref(id=7903, name="Platform"),
+    roles=[Ref(id=7904, name="Developer"), Ref(id=7905, name="Reviewer")],
+    created_at=datetime(2026, 9, 14, 6, 40, 2, 718000, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 3, 15, 21, 49, 64000, tzinfo=UTC),
+)
+GLOBAL_MEMBERSHIP = Membership(
+    id=7906,
+    member=Ref(id=7907, name="Optics team"),
+    member_kind="group",
+    project=None,
+    roles=[Ref(id=7908, name="Staff manager")],
+    created_at=datetime(2026, 8, 1, 12, 0, 30, 5000, tzinfo=UTC),
+    updated_at=datetime(2026, 8, 2, 13, 1, 31, 6000, tzinfo=UTC),
+)
+PLACEHOLDER_MEMBERSHIP = MembershipItem(
+    id=7909,
+    member=Ref(id=7910, name="Designer to be hired"),
+    member_kind="placeholder_user",
+    project=Ref(id=7903, name="Platform"),
+    roles=[Ref(id=7911, name="Planner")],
+)
+
+
+def _membership_item(membership: Membership) -> MembershipItem:
+    return MembershipItem(**membership.model_dump(exclude={"created_at", "updated_at"}))
+
 
 SAMPLES: list[ResultModel] = [
     Ref(id=42, name="Platform"),
@@ -453,6 +591,244 @@ SAMPLES: list[ResultModel] = [
         truncated=False,
     ),
     DeletedAttachment(id=7613),
+    # time entries: a list cut at the safety limit, with a notice, and a
+    # whole list of one (an empty list totals 0 hours, which the parity check
+    # can't find by value; tests/test_cov_time_entries.py has its text)
+    TIME_ENTRY,
+    BARE_TIME_ENTRY,
+    HIDDEN_TIME_ENTRY,
+    TimeEntryList(
+        items=[TIME_ENTRY, BARE_TIME_ENTRY, HIDDEN_TIME_ENTRY],
+        # As mapping.time_entry_list adds them: exactly, rounded once (a
+        # running timer counts 0), so 221.58333333333334, not the float sum's
+        # ...31. A text that adds the items' floats up itself then differs.
+        total_hours=float(TIME_ENTRY_HOURS + Fraction(HIDDEN_TIME_ENTRY.hours)),
+        page=Page(
+            offset=0,
+            count=3,
+            total=7720,
+            total_exact=True,
+            next_offset=None,
+            truncated=True,
+        ),
+        notices=[
+            Notice(
+                code="parity_sample",
+                field="work_package_id",
+                message="Notice 7714: only the entries of this work package are listed.",
+            )
+        ],
+    ),
+    TimeEntryList(
+        items=[HIDDEN_TIME_ENTRY],
+        total_hours=HIDDEN_TIME_ENTRY.hours,
+        page=Page(
+            offset=0,
+            count=1,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    CreatedTimeEntry(**TIME_ENTRY.model_dump()),
+    CreatedTimeEntry(**BARE_TIME_ENTRY.model_dump()),
+    CreatedTimeEntry(**HIDDEN_TIME_ENTRY.model_dump()),
+    UpdatedTimeEntry(**TIME_ENTRY.model_dump()),
+    UpdatedTimeEntry(**BARE_TIME_ENTRY.model_dump()),
+    UpdatedTimeEntry(**HIDDEN_TIME_ENTRY.model_dump()),
+    DeletedTimeEntry(id=7715),
+    TIME_ENTRY_ACTIVITY,
+    # The activities of a work package's form, then of a project's, and none
+    TimeEntryActivityList(
+        work_package_id=7716,
+        project_id=None,
+        items=[TIME_ENTRY_ACTIVITY, OTHER_ACTIVITY],
+        page=Page(
+            offset=0,
+            count=2,
+            total=2,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    TimeEntryActivityList(
+        work_package_id=None,
+        project_id=7717,
+        items=[OTHER_ACTIVITY],
+        page=Page(
+            offset=0,
+            count=1,
+            total=1,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    TimeEntryActivityList(
+        work_package_id=None,
+        project_id=7718,
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    # users and roles
+    USER,
+    BARE_USER,
+    LOCKED_USER,
+    UserList(
+        items=[_user_item(USER), _user_item(BARE_USER), LOCKED_USER],
+        page=Page(
+            offset=0,
+            count=3,
+            total=3,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    # A list cut at the safety limit.
+    UserList(
+        items=[LOCKED_USER],
+        page=Page(
+            offset=0,
+            count=1,
+            total=7804,
+            total_exact=True,
+            next_offset=None,
+            truncated=True,
+        ),
+        notices=[],
+    ),
+    UserList(
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    PROJECT_ROLE,
+    *OTHER_ROLES,
+    Role(id=7815, name="Reviewer", kind=None),
+    RoleList(
+        items=[PROJECT_ROLE, *OTHER_ROLES],
+        page=Page(
+            offset=0,
+            count=4,
+            total=4,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    # No project role the API key can see.
+    RoleList(
+        items=OTHER_ROLES,
+        page=Page(
+            offset=0,
+            count=3,
+            total=3,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    # The kinds couldn't be found out.
+    RoleList(
+        items=[
+            Role(id=7816, name="Developer", kind=None),
+            Role(id=7817, name="Anonymous", kind=None),
+        ],
+        page=Page(
+            offset=0,
+            count=2,
+            total=2,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[KINDS_UNKNOWN],
+    ),
+    RoleList(
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    # memberships
+    MEMBERSHIP,
+    GLOBAL_MEMBERSHIP,
+    PLACEHOLDER_MEMBERSHIP,
+    MembershipList(
+        items=[
+            _membership_item(MEMBERSHIP),
+            _membership_item(GLOBAL_MEMBERSHIP),
+            PLACEHOLDER_MEMBERSHIP,
+        ],
+        page=Page(
+            offset=0,
+            count=3,
+            total=3,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    # A list cut at the safety limit.
+    MembershipList(
+        items=[PLACEHOLDER_MEMBERSHIP],
+        page=Page(
+            offset=0,
+            count=1,
+            total=7912,
+            total_exact=True,
+            next_offset=None,
+            truncated=True,
+        ),
+        notices=[],
+    ),
+    MembershipList(
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+    ),
+    CreatedMembership(**MEMBERSHIP.model_dump()),
+    CreatedMembership(**GLOBAL_MEMBERSHIP.model_dump()),
+    UpdatedMembership(**MEMBERSHIP.model_dump()),
+    DeletedMembership(id=7913),
 ]
 
 

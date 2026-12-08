@@ -63,17 +63,6 @@ PENDING = frozenset(
         "create_project",
         "update_project",
         "delete_project",
-        # users
-        "list_users",
-        "get_user",
-        "list_roles",
-        "get_role",
-        # memberships
-        "list_memberships",
-        "get_membership",
-        "create_membership",
-        "update_membership",
-        "delete_membership",
         # hierarchy
         "list_work_package_children",
         # relations
@@ -82,12 +71,6 @@ PENDING = frozenset(
         "get_work_package_relation",
         "update_work_package_relation",
         "delete_work_package_relation",
-        # time_entries
-        "list_time_entries",
-        "create_time_entry",
-        "update_time_entry",
-        "delete_time_entry",
-        "list_time_entry_activities",
         # sprints
         "list_sprints",
         "get_sprint",

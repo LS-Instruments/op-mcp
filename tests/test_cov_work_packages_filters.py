@@ -20,6 +20,7 @@ from tool_args import validate_args
 
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.tools import work_packages as wp
+from openproject_mcp.utils import formatting
 
 TODAY = dt.date(2026, 12, 1)
 OPEN = {"status": {"operator": "o", "values": []}}
@@ -91,16 +92,28 @@ def _sort(fake, call=0):
     return None if raw is None else json.loads(raw)
 
 
+# A listed work package's links, as OpenProject 15-18 send them: a list
+# embeds nothing, and links the type, status and priority, titled with their
+# names (the recorded tests/contract/fixtures/<major>/work_packages_*.json).
+LISTED_LINKS = {
+    "type": {"href": "/api/v3/types/1", "title": "Task"},
+    "status": {"href": "/api/v3/statuses/1", "title": "New"},
+    "priority": {"href": "/api/v3/priorities/8", "title": "Normal"},
+    "assignee": {"href": None},
+    "parent": {"href": None},
+}
+
+
 def _wp(wp_id, subject, due=None, pct=None, created=None):
     item = {
+        "_type": "WorkPackage",
         "id": wp_id,
         "subject": subject,
+        "startDate": None,
         "dueDate": due,
-        "_embedded": {"status": {"name": "New", "isClosed": False}},
-        "_links": {"assignee": {"href": None}},
+        "percentageDone": pct,
+        "_links": dict(LISTED_LINKS),
     }
-    if pct is not None:
-        item["percentageDone"] = pct
     if created is not None:
         item["createdAt"] = created
     return item
@@ -561,7 +574,7 @@ async def test_unset_progress_note_follows_the_listing_and_footer(tool_text):
         page_size=2,
     )
     assert result.index("Showing 1-2 of 3 total") < result.index(UNSET_NOTE)
-    assert result.endswith(wp.UNSET_PROGRESS_NOTE)
+    assert result.endswith(formatting.UNSET_PROGRESS_NOTE)
 
 
 @pytest.mark.parametrize(
@@ -824,43 +837,60 @@ def test_schema_rejects(arguments):
 # --- list_work_packages: overdue and due-soon output ---------------------------
 
 
-async def test_overdue_shows_days_overdue_in_server_order(tool_text):
+async def test_overdue_shows_days_overdue_in_server_order(tool_text, call_tool):
     fake = _Client(
         [
             _wp(2, "Ten days late", due="2026-11-21"),
             _wp(1, "One day late", due="2026-11-30"),
             _wp(3, "No due date"),
-            _wp(4, "Garbled date", due="30/11/2026"),
         ]
     )
     result = await tool_text("list_work_packages", fake, overdue_only=True)
-    assert result.startswith("✅ Found 4 work package(s):")
-    order = [result.index(f"#{i}:") for i in (2, 1, 3, 4)]
+    assert result.startswith("✅ Found 3 work package(s):")
+    order = [result.index(f"#{i}:") for i in (2, 1, 3)]
     assert order == sorted(order)  # the server's (due date) order is kept
     assert "Due: 2026-11-21 ⚠️ **10 days overdue**" in result
     assert "Due: 2026-11-30 ⚠️ **1 day overdue**" in result
-    # an unreadable date is shown as is, with no made-up day count
-    assert "  Due: 30/11/2026\n" in result
     assert result.count("overdue**") == 2
+    data = (
+        await call_tool("list_work_packages", {"overdue_only": True}, fake)
+    ).structured_content
+    assert [item["days_overdue"] for item in data["items"]] == [10, 1, None]
+    assert {item["days_left"] for item in data["items"]} == {None}
 
 
-async def test_due_soon_shows_days_left_in_server_order(tool_text):
+@pytest.mark.parametrize("arguments", [{"overdue_only": True}, {"due_within_days": 7}])
+async def test_an_unreadable_due_date_is_an_internal_error(arguments, tool_text):
+    """OpenProject 15-18 send dates as YYYY-MM-DD: the strict mapping (#277,
+    Q6 (a)) refuses another, where 1.x printed it as it came, without a day
+    count."""
+    fake = _Client([_wp(4, "Garbled date", due="30/11/2026")])
+    with pytest.raises(
+        ToolError, match=r"^Internal error: Failed to list work packages"
+    ):
+        await tool_text("list_work_packages", fake, **arguments)
+
+
+async def test_due_soon_shows_days_left_in_server_order(tool_text, call_tool):
     fake = _Client(
         [
             _wp(2, "Today", due="2026-12-01"),
             _wp(3, "Tomorrow", due="2026-12-02"),
             _wp(1, "In five days", due="2026-12-06"),
             _wp(4, "No due date"),
-            _wp(5, "Garbled", due="soon"),
         ]
     )
     result = await tool_text("list_work_packages", fake, due_within_days=7)
-    order = [result.index(f"#{i}:") for i in (2, 3, 1, 4, 5)]
+    order = [result.index(f"#{i}:") for i in (2, 3, 1, 4)]
     assert order == sorted(order)
     assert "Due: 2026-12-01 🔴 **Due today!**" in result
     assert "Due: 2026-12-02 🟠 **Due tomorrow**" in result
     assert "Due: 2026-12-06 ⏰ **Due in 5 days**" in result
-    assert "  Due: soon\n" in result
+    data = (
+        await call_tool("list_work_packages", {"due_within_days": 7}, fake)
+    ).structured_content
+    assert [item["days_left"] for item in data["items"]] == [0, 1, 5, None]
+    assert {item["days_overdue"] for item in data["items"]} == {None}
 
 
 async def test_day_counts_do_not_change_the_fetched_work_packages(tool_text):
@@ -918,11 +948,9 @@ async def test_empty_listing(client, kwargs, tool_text):
 
 def _row(wp_id, parent=None):
     href = f"/api/v3/work_packages/{parent}" if parent else None
-    return {
-        "id": wp_id,
-        "subject": f"WP {wp_id}",
-        "_links": {"parent": {"href": href}},
-    }
+    row = _wp(wp_id, f"WP {wp_id}")
+    row["_links"]["parent"] = {"href": href}
+    return row
 
 
 # ids 1-30; every third one is top-level (3, 6, ..., 30: 10 of them)

@@ -337,6 +337,45 @@ dates, progress and lock version -- read it before updating a work package.
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package to retrieve: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Work package ID: what work_package_id and the other work package parameters take. |
+| `display_id` | string or null | The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4). |
+| `subject` | string | Its subject. |
+| `description` | string or null | Its description, as raw Markdown; null when it has none. |
+| `type` | object | Its type (see list_types). |
+| `type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `status` | object | Its status (see list_statuses). |
+| `status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `priority` | object | Its priority (see list_priorities). |
+| `priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `project` | object | The project it belongs to. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `project.identifier` | string or null | Its identifier, the short name in its URL and in project-based work package IDs such as 'PROJ-42'; null when OpenProject doesn't send it. |
+| `assignee` | object or null | Who it is assigned to: a user, group or placeholder user; null when nobody is. |
+| `assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
+| `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `versions` | array of object | The versions it is planned for (see list_versions): one at most, or several from OpenProject 17.7 on, where the instance allows several; [] for none. |
+| `versions[].id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `versions[].name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
+| `due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
+| `is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
+| `schedule_manually` | boolean | true when it is scheduled manually: its dates stay as set, but OpenProject may switch it to automatic when it gets a predecessor; false when its dates follow its predecessors and children. |
+| `percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
+| `lock_version` | integer | Its lock version, which OpenProject raises with each change. |
+| `created_at` | string (date-time) | When it was created. |
+| `updated_at` | string (date-time) | When it last changed. |
+
 ### `get_work_package_allowed_values`
 
 Show which values a work package's fields accept, before writing them.
@@ -427,6 +466,47 @@ due_within_days, then due_before/due_after.
 | `no_parent_only` | boolean | no | `False` |  | Only top-level work packages (without a parent). Takes precedence over parent_id. OpenProject can't filter for this, so the tool reads the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |
 | `sort_by` | string | no | `None` | one of `due_date`, `-due_date`, `created_at`, `-created_at`, `updated_at`, `-updated_at`, `priority`, `-priority`, `percentage_done`, `-percentage_done` | Order of the results, applied by OpenProject before paging: due_date, created_at, updated_at, priority or percentage_done; prefix '-' for descending (e.g. '-priority' = highest priority first, '-created_at' = newest first). Default: due_date when overdue_only or due_within_days is set, otherwise OpenProject's order |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The work packages. |
+| `items[].id` | integer | Work package ID: what work_package_id and the other work package parameters take. |
+| `items[].display_id` | string or null | The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4). |
+| `items[].subject` | string | Its subject. |
+| `items[].type` | object | Its type (see list_types). |
+| `items[].type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].status` | object | Its status (see list_statuses). |
+| `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].priority` | object | Its priority (see list_priorities). |
+| `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].assignee` | object or null | Who it is assigned to: a user, group or placeholder user; null when nobody is. |
+| `items[].assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
+| `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
+| `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
+| `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
+| `items[].percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
+| `items[].days_overdue` | integer or null | Days since its due date: only with overdue_only; null otherwise, and when it has no due date. |
+| `items[].days_left` | integer or null | Days from today until its due date (0: due today): only with due_within_days, without overdue_only; null otherwise, and when it has no due date. |
+| `page` | object | Where these work packages sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. Codes: progress_unset (a percentage_done filter leaves out the work packages whose progress is not set), scan_capped (op-mcp stopped checking the conditions OpenProject can't apply at its safety limit: there are more). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `search_work_packages`
 
 Search work packages by subject text or ID.
@@ -443,6 +523,45 @@ assignee, dates and so on. Results are paged: offset/page_size.
 | `active_only` | boolean | no | `True` |  | Only open work packages (default true); false also searches closed ones |
 | `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first result to return |
 | `page_size` | integer | no | `20` | ≥ 1, ≤ 100 | Number of results to return (1-100) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The work packages. |
+| `items[].id` | integer | Work package ID: what work_package_id and the other work package parameters take. |
+| `items[].display_id` | string or null | The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4). |
+| `items[].subject` | string | Its subject. |
+| `items[].type` | object | Its type (see list_types). |
+| `items[].type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].status` | object | Its status (see list_statuses). |
+| `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].priority` | object | Its priority (see list_priorities). |
+| `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].assignee` | object or null | Who it is assigned to: a user, group or placeholder user; null when nobody is. |
+| `items[].assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
+| `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
+| `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
+| `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
+| `items[].percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
+| `page` | object | Where these work packages sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `update_work_package`
 
@@ -495,8 +614,48 @@ To change a work package's parent, use update_work_package (parent_id).
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | yes |  | > 0, max length 120 | The parent work package: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
-| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first child to show; the footer gives the offset of the next page |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first child to show; each answer gives the offset of the next page when there is one |
 | `page_size` | integer | no | `20` | ≥ 1 | Number of children to show |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `work_package_id` | integer | The parent work package (a project-based ID given resolved to its numeric ID). |
+| `items` | array of object | Its children. |
+| `items[].id` | integer | Work package ID: what work_package_id and the other work package parameters take. |
+| `items[].display_id` | string or null | The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4). |
+| `items[].subject` | string | Its subject. |
+| `items[].type` | object | Its type (see list_types). |
+| `items[].type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].status` | object | Its status (see list_statuses). |
+| `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].priority` | object | Its priority (see list_priorities). |
+| `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].assignee` | object or null | Who it is assigned to: a user, group or placeholder user; null when nobody is. |
+| `items[].assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
+| `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
+| `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
+| `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
+| `items[].percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
+| `page` | object | Where these children sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ## Relations
 

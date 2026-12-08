@@ -44,6 +44,14 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
+from openproject_mcp.results.projects import (
+    CreatedProject,
+    DeletedProject,
+    Project,
+    ProjectItem,
+    ProjectList,
+    UpdatedProject,
+)
 from openproject_mcp.results.time_entries import (
     CreatedTimeEntry,
     DeletedTimeEntry,
@@ -363,6 +371,102 @@ PLACEHOLDER_MEMBERSHIP = MembershipItem(
 
 def _membership_item(membership: Membership) -> MembershipItem:
     return MembershipItem(**membership.model_dump(exclude={"created_at", "updated_at"}))
+
+
+# projects: a subproject with a description, a program in a portfolio, a
+# top-level project, and one whose parent the API key can't see
+PROJECT = Project(
+    id=8501,
+    identifier="platform-web-8501",
+    name="Platform web",
+    kind="project",
+    active=True,
+    parent=Ref(id=8502, name="Platform"),
+    parent_kind="project",
+    description="The **web** front end of the platform, from the login page "
+    "to the account settings: 8503 words of goals.\n\nSecond paragraph.",
+    public=True,
+    created_at=datetime(2026, 7, 9, 10, 11, 12, 345000, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 20, 16, 17, 18, 901000, tzinfo=UTC),
+)
+PROGRAM = Project(
+    id=8504,
+    identifier="launch-8504",
+    name="Launch effort",
+    kind="program",
+    active=False,
+    parent=Ref(id=8505, name="Strategy group"),
+    parent_kind="portfolio",
+    description=None,
+    public=False,
+    created_at=datetime(2026, 6, 1, 8, 0, 0, 7000, tzinfo=UTC),
+    updated_at=datetime(2026, 6, 2, 9, 30, 1, 8000, tzinfo=UTC),
+)
+TOP_LEVEL_PROJECT = Project(
+    id=8506,
+    identifier="operations-8506",
+    name="Operations",
+    kind="project",
+    active=True,
+    parent=None,
+    parent_kind=None,
+    description="Short note 8507.",
+    public=False,
+    created_at=datetime(2026, 5, 4, 3, 2, 1, 9000, tzinfo=UTC),
+    updated_at=datetime(2026, 5, 5, 3, 2, 1, 10000, tzinfo=UTC),
+)
+HIDDEN_PARENT_PROJECT = Project(
+    id=8508,
+    identifier="visible-8508",
+    name="Visible subproject",
+    kind="project",
+    active=True,
+    parent=Ref(id=None, name=None),
+    parent_kind=None,
+    description=None,
+    public=False,
+    created_at=datetime(2026, 4, 3, 2, 1, 0, 11000, tzinfo=UTC),
+    updated_at=datetime(2026, 4, 4, 2, 1, 0, 12000, tzinfo=UTC),
+)
+
+
+def _project_item(project: Project) -> ProjectItem:
+    return ProjectItem(
+        **project.model_dump(exclude={"public", "created_at", "updated_at"})
+    )
+
+
+# The list: the parent of PROJECT, PROJECT under it, the program (whose
+# portfolio isn't listed), the top-level one, the one with a hidden parent
+# and a top-level portfolio. No name holds a kind's word ("programme",
+# "portfolio"): the sample check finds a value anywhere in the text, so such
+# a name would hide a kind the text leaves out.
+PROJECT_ITEMS = [
+    ProjectItem(
+        id=8502,
+        identifier="platform-8502",
+        name="Platform",
+        kind="project",
+        active=True,
+        parent=None,
+        parent_kind=None,
+        description=None,
+    ),
+    *(
+        _project_item(project)
+        for project in (PROJECT, PROGRAM, TOP_LEVEL_PROJECT, HIDDEN_PARENT_PROJECT)
+    ),
+    ProjectItem(
+        id=8511,
+        identifier="growth-8511",
+        name="Growth",
+        kind="portfolio",
+        active=True,
+        parent=None,
+        parent_kind=None,
+        description=None,
+    ),
+]
 
 
 SAMPLES: list[ResultModel] = [
@@ -829,6 +933,64 @@ SAMPLES: list[ResultModel] = [
     CreatedMembership(**GLOBAL_MEMBERSHIP.model_dump()),
     UpdatedMembership(**MEMBERSHIP.model_dump()),
     DeletedMembership(id=7913),
+    # projects
+    PROJECT,
+    PROGRAM,
+    TOP_LEVEL_PROJECT,
+    HIDDEN_PARENT_PROJECT,
+    *PROJECT_ITEMS,
+    *(
+        ProjectList(
+            items=PROJECT_ITEMS,
+            page=Page(
+                offset=0,
+                count=6,
+                total=6,
+                total_exact=True,
+                next_offset=None,
+                truncated=False,
+            ),
+            notices=[],
+            show_hierarchy=tree,
+        )
+        for tree in (False, True)
+    ),
+    # A list cut at the safety limit, flat and as a tree.
+    *(
+        ProjectList(
+            items=PROJECT_ITEMS[1:3],
+            page=Page(
+                offset=0,
+                count=2,
+                total=8509,
+                total_exact=True,
+                next_offset=None,
+                truncated=True,
+            ),
+            notices=[],
+            show_hierarchy=tree,
+        )
+        for tree in (False, True)
+    ),
+    ProjectList(
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+        show_hierarchy=False,
+    ),
+    CreatedProject(**PROJECT.model_dump()),
+    CreatedProject(**PROGRAM.model_dump()),
+    CreatedProject(**TOP_LEVEL_PROJECT.model_dump()),
+    UpdatedProject(**PROJECT.model_dump()),
+    UpdatedProject(**PROGRAM.model_dump()),
+    DeletedProject(id=8510),
 ]
 
 

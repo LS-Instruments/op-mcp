@@ -102,6 +102,7 @@ VIEWS: Mapping[str, Callable[[Any], Any]] = {
     "get_time_entry_activities": _activities,
     "get_users": _all_pages,
     "get_memberships": _all_pages,
+    "get_all_projects": _all_pages,
 }
 
 
@@ -440,6 +441,78 @@ def _updated_membership(bodies: Bodies) -> dict[str, Any]:
     return {"membership_id": membership["id"], "role_ids": _role_ids(membership)}
 
 
+# --- projects ---------------------------------------------------------------------
+
+
+def _listed_projects(
+    *, hierarchy: bool, active_only: bool = False
+) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded list's arguments: recorded without filters (every
+    project, archived ones too), shown flat or as a tree."""
+    return lambda bodies: {
+        "active_only": active_only,
+        "show_hierarchy": hierarchy,
+        "name_contains": None,
+        "parent_id": None,
+    }
+
+
+def _first_project(bodies: Bodies) -> Bodies:
+    element: Bodies = bodies["get_all_projects"]["_embedded"]["elements"][0]
+    return element
+
+
+def _listed_subprojects(bodies: Bodies) -> dict[str, Any]:
+    """The active subprojects of the recorded subproject's parent."""
+    parent = _first_project(bodies)["_links"]["parent"]["href"]
+    return {
+        "active_only": True,
+        "show_hierarchy": False,
+        "name_contains": None,
+        "parent_id": id_of_href(parent),
+    }
+
+
+def _listed_workspaces(*, hierarchy: bool) -> Callable[[Bodies], dict[str, Any]]:
+    """The active projects whose name holds the recorded workspaces' tag
+    (OpenProject 17+: a portfolio, a program in it, and a project in that)."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        identifier = _first_project(bodies)["identifier"]
+        return {
+            "active_only": True,
+            "show_hierarchy": hierarchy,
+            "name_contains": identifier.rsplit("-", 1)[-1],
+            "parent_id": None,
+        }
+
+    return arguments
+
+
+def _created_project(bodies: Bodies) -> dict[str, Any]:
+    """The arguments that created the recorded project, under its parent."""
+    project = bodies["create_project"]
+    arguments = {
+        "name": project["name"],
+        "identifier": project["identifier"],
+        "parent_id": id_of_href(project["_links"]["parent"]["href"]),
+    }
+    if project["description"]["raw"]:
+        arguments["description"] = project["description"]["raw"]
+    return arguments
+
+
+def _updated_project(bodies: Bodies) -> dict[str, Any]:
+    """The recorded update: the name, and the project made public."""
+    project = bodies["update_project"]
+    return {"project_id": project["id"], "name": project["name"], "public": True}
+
+
+# create_project reads the parent first, to refuse an archived one: an active
+# parent, whatever its ID. Fixed, so the parity check doesn't archive it.
+ACTIVE_PARENT = {"_type": "Project", "id": 1, "active": True}
+
+
 RESULT_CASES: tuple[ResultCase, ...] = (
     # news
     ResultCase("list_news", {"get_news": "news_collection"}, _listed_news),
@@ -660,5 +733,85 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "delete_membership",
         arguments=lambda bodies: {"membership_id": 5},
         fixed={"delete_membership": True},
+    ),
+    # projects: an admin's list (recorded without filters), flat and as a
+    # tree; a project's subprojects; OpenProject 17+'s workspaces (a
+    # portfolio, a program in it, a project in that), flat and as a tree; a
+    # project alone (top-level, a subproject, one with a hidden parent, a
+    # program, a project in a program); a subproject and a project in a
+    # program created; an update; a delete
+    *(
+        ResultCase(
+            "list_projects",
+            {"get_all_projects": fixture},
+            arguments,
+            label=label,
+        )
+        for label, fixture, arguments in (
+            ("admin key", "projects_collection", _listed_projects(hierarchy=False)),
+            (
+                "admin key, tree",
+                "projects_collection",
+                _listed_projects(hierarchy=True),
+            ),
+            ("subprojects", "projects_collection_subprojects", _listed_subprojects),
+            (
+                "workspaces",
+                "projects_collection_workspaces",
+                _listed_workspaces(hierarchy=False),
+            ),
+            (
+                "workspaces, tree",
+                "projects_collection_workspaces",
+                _listed_workspaces(hierarchy=True),
+            ),
+        )
+    ),
+    *(
+        ResultCase(
+            "get_project",
+            {"get_project": fixture},
+            lambda bodies: {"project_id": bodies["get_project"]["id"]},
+            label=label,
+        )
+        for label, fixture in (
+            ("top-level", "project"),
+            ("subproject", "project_subproject"),
+            ("program", "project_program"),
+            ("in a program", "project_in_program"),
+        )
+    ),
+    # The parent href is the undisclosed URN: the check changes it only to
+    # what OpenProject 15-18 send instead (no parent, a visible parent), not
+    # to a URN no answer holds (ADR 0006, Q6).
+    ResultCase(
+        "get_project",
+        {"get_project": "project_undisclosed_parent"},
+        lambda bodies: {"project_id": bodies["get_project"]["id"]},
+        label="hidden parent",
+        values={"_links.parent.href": (None, "/api/v3/projects/2")},
+    ),
+    *(
+        ResultCase(
+            "create_project",
+            {"create_project": fixture},
+            _created_project,
+            fixed={"get_project": ACTIVE_PARENT},
+            label=label,
+        )
+        for label, fixture in (
+            ("subproject", "project_created"),
+            ("in a program", "project_created_in_program"),
+        )
+    ),
+    ResultCase(
+        "update_project",
+        {"update_project": "project_updated"},
+        _updated_project,
+    ),
+    ResultCase(
+        "delete_project",
+        arguments=lambda bodies: {"project_id": 5},
+        fixed={"delete_project": True},
     ),
 )

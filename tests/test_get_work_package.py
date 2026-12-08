@@ -247,9 +247,12 @@ async def test_overdue_listing_counts_days_from_a_milestones_date(
 def test_progress_line_says_not_set_for_null(done, line):
     """OpenProject 15+ sends percentageDone null when nobody set progress:
     say "not set", never "None%" (found in the 1.0.1 re-test)."""
-    from openproject_mcp.utils.formatting import format_work_package_detail
+    from fixtures import hal
 
-    text = format_work_package_detail({"id": 1, "subject": "S", "percentageDone": done})
+    from openproject_mcp.mapping.work_packages import work_package
+    from openproject_mcp.presentation import render
+
+    text = render(work_package(hal.work_package(1, "S", percentageDone=done)))
     assert line in text
     assert "None%" not in text
 

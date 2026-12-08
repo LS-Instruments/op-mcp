@@ -193,6 +193,38 @@ async def test_hierarchy_shows_every_project_once(tool_text):
     assert "  - **Orphan child**" in result
 
 
+@pytest.mark.parametrize(
+    "projects",
+    [
+        # Two pages read either side of two moves: A under B, B under A.
+        [
+            _project(1, "A", "a", parent=2),
+            _project(2, "B", "b", parent=1),
+            _project(3, "C", "c"),
+            _project(4, "Under A", "under-a", parent=1),
+        ],
+        [_project(1, "A", "a", parent=1), _project(3, "C", "c")],
+    ],
+    ids=["two-project cycle", "own parent"],
+)
+async def test_hierarchy_shows_a_parent_cycle(tool_text, projects):
+    """A project no root reaches, on a cycle of parent links, is printed at
+    the top level, once, and its parent, which is listed, isn't marked as
+    not in the list: the text holds every project the heading counts."""
+    fake = _FakeClient(projects)
+
+    result = await tool_text("list_projects", fake, show_hierarchy=True)
+
+    assert f"Found {len(projects)} projects in hierarchical view" in result
+    for p in projects:
+        assert result.count(f"(ID: {p['id']}, identifier:") == 1, p["name"]
+    assert "(not in this list)" not in result
+    assert "\n- **A** (ID: 1," in result
+    if len(projects) == 4:
+        assert "\n  - **B** (ID: 2," in result
+        assert "\n  - **Under A** (ID: 4," in result
+
+
 async def test_get_project_tool_accepts_identifier_and_numeric_string(tool_text):
     fake = _FakeClient([])
 

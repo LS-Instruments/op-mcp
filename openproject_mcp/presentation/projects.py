@@ -27,14 +27,16 @@ area 10):
 
 The tree puts each subproject under its parent, and a project whose parent
 isn't in the list at the top level, every project once; there, a parent
-with an ID is marked "(not in this list)". A subproject's parent line
-names the parent the tree puts it under, from the subproject's own
-reference. A list prints a description on one line, so a line break in it
-can't start a line that reads as another project (#423). Project names
-can't hold a line break (OpenProject 15-18 squish them). A detail and a
-confirmation print the description as OpenProject sent it. createdAt and
-updatedAt are printed from the timestamps in the form OpenProject sends
-them (``sent_time``; #277, Q2).
+with an ID is marked "(not in this list)". A project on a cycle of parent
+links, which no top-level project reaches, goes at the top level too,
+without the mark. A subproject's parent line names the parent the tree
+puts it under, from the subproject's own reference. A list prints a
+description on one line, so a line break in it can't start a line that
+reads as another project (#423). Project names can't hold a line break
+(OpenProject 15-18 squish them). A detail and a confirmation print the
+description as OpenProject sent it. createdAt and updatedAt are printed
+from the timestamps in the form OpenProject sends them (``sent_time``;
+#277, Q2).
 """
 
 from openproject_mcp.presentation.base import render
@@ -126,7 +128,10 @@ def _flat(result: ProjectList) -> str:
 def _tree(result: ProjectList) -> str:
     """The hierarchy view: each project under its parent, a project whose
     parent is not in the list (filtered out, archived, or one the API key
-    can't see) at the top level, so every project appears exactly once."""
+    can't see) at the top level, so every project appears exactly once. A
+    project on a cycle of parent links, which no root reaches (a list read
+    across pages while projects moved), goes at the top level too, its
+    parent line without "(not in this list)": its parent is listed."""
     present = {project.id for project in result.items}
     children: dict[int, list[ProjectItem]] = {}
     roots: list[ProjectItem] = []
@@ -140,15 +145,21 @@ def _tree(result: ProjectList) -> str:
     shown: set[int] = set()
 
     def branch(project: ProjectItem, indent: int = 0) -> str:
-        if project.id in shown:  # guard against cycles and duplicates
+        if project.id in shown:  # a cycle's walk comes back to its start
             return ""
         shown.add(project.id)
-        text = _item(project, "  " * indent, unlisted_parent=indent == 0)
+        parent_id = project.parent.id if project.parent else None
+        text = _item(
+            project,
+            "  " * indent,
+            unlisted_parent=indent == 0 and parent_id not in present,
+        )
         for child in children.get(project.id, []):
             text += branch(child, indent + 1)
         return text
 
-    return "".join(branch(root) for root in roots)
+    # Then what no root reached: the projects on a cycle of parent links.
+    return "".join(branch(project) for project in [*roots, *result.items])
 
 
 @render.register

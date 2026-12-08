@@ -189,7 +189,9 @@ async def test_create_form_ignores_missing_subject(tool_text):
     form = {
         "_embedded": {
             "payload": {},
-            "schema": {"status": {"type": "Status", "name": "Status"}},
+            "schema": {
+                "status": {"type": "Status", "name": "Status", "writable": True}
+            },
             "validationErrors": {
                 "subject": {"message": "Subject can't be blank."},
             },

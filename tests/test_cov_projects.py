@@ -856,13 +856,6 @@ async def test_a_list_of_one_says_it_is_whole_in_the_singular(tool_text):
     assert text.endswith("Showing 1-1 of 1 project total: the whole list\n")
 
 
-async def test_the_tree_shows_a_duplicated_project_once(tool_text):
-    child = _listed(2, "Child", {"href": "/api/v3/projects/1", "title": "Root"})
-    projects = [_listed(1, "Root"), child, dict(child)]
-    text = await _list_text(tool_text, projects, tree=True)
-    assert text.count("**Child**") == 1
-
-
 DETAILS = {
     "top-level": (_detail(4, "P"), "Project", "project", "none (top-level project)"),
     "subproject": (

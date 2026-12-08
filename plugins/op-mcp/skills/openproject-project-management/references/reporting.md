@@ -20,9 +20,9 @@ stretch the period silently.
 
 Every `list_work_packages` call below takes the report's `project_id`.
 
-- **Done**: find the closed statuses (`list_statuses` marks them), then
-  `list_work_packages(project_id, status_ids=<closed>, updated_after=<start>,
-  sort_by="-updated_at")`. See the caveats below.
+- **Done**: find the closed statuses (`list_statuses` says which are
+  closed), then `list_work_packages(project_id, status_ids=<closed>,
+  updated_after=<start>, sort_by="-updated_at")`. See the caveats below.
 - **In progress**: open work in an in-progress status. Its due date is the
   ETA (to be decided when unset).
 - **Planned, not started**: open work still in the initial status, or in the

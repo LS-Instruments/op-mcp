@@ -26,10 +26,19 @@ from dataclasses import dataclass
 
 from parity import (
     ABRIDGED,
+    FALSE_ELLIPSIS,
+    NOT_IN_JSON,
     NOT_IN_TEXT,
+    UNLABELLED,
     Exempt,
     Gap,
     Key,
+)
+
+# Where the projects gaps are closed (#277 area 10).
+PROJECTS_TEXT = (
+    "the projects area's parity text pull request (ADR 0006 Q7, as amended "
+    "by ADR 0008), before 2.0.0rc1"
 )
 
 EXEMPT: dict[Key, Exempt] = {
@@ -49,6 +58,15 @@ EXEMPT: dict[Key, Exempt] = {
         "the list joins a summary's lines with single spaces and shows its "
         "first 150 characters and then '...' (presentation/news.py, "
         "_preview, SUMMARY_PREVIEW); get_news gives it whole",
+    ),
+    # projects (#277 area 10). The flat list also joins a description's
+    # lines (#423), which needs no entry (#419); only the cut is listed.
+    ("list_projects", "items[].description", ABRIDGED): Exempt(
+        "abridged",
+        "the flat list joins a description's lines with single spaces and "
+        "shows its first 100 characters and then '...' "
+        "(presentation/projects.py, DESCRIPTION_PREVIEW); get_project gives "
+        "it whole",
     ),
 }
 
@@ -93,6 +111,256 @@ GAPS: dict[Key, Gap] = {
     # pieces, the IDs of a membership's member, project and roles and the
     # member's kind, a global membership as global, and a write's member,
     # project and times).
+    #
+    # projects (#277 area 10: migrated byte-identical, ADR 0006 Q7 as amended
+    # by ADR 0008). A "where" with a label ("workspaces: ...") is the result
+    # table's case (tests/result_cases.py); the samples' findings carry none.
+    #
+    # list_projects: the flat list prints no parent at all; the tree prints
+    # a parent only for a project at its top whose parent isn't listed, as
+    # "Parent: <kind> <id> (not in this list)", without its name and without
+    # calling the number an ID. The flat list prints "..." after every
+    # description, and the tree prints none.
+    **{
+        ("list_projects", where, effect): Gap(PROJECTS_TEXT, reason)
+        for where, effect, reason in (
+            (
+                "items[].parent.id",
+                NOT_IN_TEXT,
+                "the flat list doesn't give a project's parent; the tree gives "
+                "it only for a project at its top whose parent isn't listed",
+            ),
+            (
+                "items[].parent.id",
+                UNLABELLED,
+                "the tree's 'Parent: project 77 (not in this list)' doesn't "
+                "call the number an ID",
+            ),
+            ("items[].parent.name", NOT_IN_TEXT, "neither view names the parent"),
+            (
+                "items[].parent_kind",
+                NOT_IN_TEXT,
+                "the flat list doesn't give the parent's kind; the tree gives "
+                "it only for a project at its top whose parent isn't listed",
+            ),
+            (
+                "items[].description",
+                NOT_IN_TEXT,
+                "the tree (show_hierarchy) prints no description",
+            ),
+            (
+                "items[].description",
+                FALSE_ELLIPSIS,
+                "the flat list prints '...' after every description, also one "
+                "it didn't cut",
+            ),
+        )
+    },
+    # The same, as the result table finds them on the recorded lists.
+    **{
+        ("list_projects", f"{label}: {where}", NOT_IN_TEXT): Gap(
+            PROJECTS_TEXT, f"the {view} doesn't give {what}; {why}"
+        )
+        for label, where, view, what, why in (
+            *(
+                (
+                    "subprojects",
+                    where,
+                    "flat list",
+                    what,
+                    "the recorded list holds a subproject",
+                )
+                for where, what in (
+                    ("items[].parent.id", "a project's parent"),
+                    ("items[].parent.name", "a project's parent"),
+                    ("items[].parent_kind @kind", "the parent's kind"),
+                )
+            ),
+            *(
+                (
+                    "workspaces",
+                    where,
+                    "flat list",
+                    what,
+                    "the recorded list (OpenProject 17+) holds a program in a "
+                    "portfolio and a project in the program",
+                )
+                for where, what in (
+                    ("items[].parent.id", "a project's parent"),
+                    ("items[].parent.name", "a project's parent"),
+                    ("items[].parent_kind @kind", "the parent's kind"),
+                )
+            ),
+            (
+                "workspaces, tree",
+                "items[].parent.name",
+                "tree",
+                "the parent's name",
+                "the recorded list (OpenProject 17+) holds a program in a "
+                "portfolio and a project in the program",
+            ),
+            (
+                "workspaces, tree",
+                "items[].parent_kind @kind",
+                "tree",
+                "the kind of a parent it lists",
+                "the recorded list (OpenProject 17+) holds a program in a "
+                "portfolio and a project in the program",
+            ),
+            *(
+                (
+                    label,
+                    "items[].description",
+                    "tree",
+                    "a description",
+                    "it prints none",
+                )
+                for label in ("admin key, tree", "workspaces, tree")
+            ),
+        )
+    },
+    # show_hierarchy decides the text's layout and nothing in the structured
+    # content, which is the flat list with each project's parent either way
+    # (ADR 0002, part 5, "Structure"): a hidden presentation flag (ADR 0004,
+    # D1's first kind). The text echoes it ("in hierarchical view"), which
+    # ADR 0006, Q4 counts as a gap, not an exemption.
+    **{
+        ("list_projects", f"{label}: argument show_hierarchy", NOT_IN_JSON): Gap(
+            PROJECTS_TEXT,
+            "the text shows the list as a tree and says 'in hierarchical "
+            "view' when the call asks for it; the structured content is the "
+            "same flat list either way. Whether the result publishes the "
+            "choice, or the layout counts as no fact, is for the text pull "
+            "request",
+        )
+        for label in (
+            "admin key",
+            "admin key, tree",
+            "subprojects",
+            "workspaces",
+            "workspaces, tree",
+        )
+    },
+    # The list's shared pieces (ADR 0006, (v)): it is read whole, up to the
+    # safety limit (page_of_fetch_all), whose cut its header states in words
+    # of its own.
+    ("list_projects", "notices[].message", NOT_IN_TEXT): Gap(
+        PROJECTS_TEXT,
+        "the list renderer doesn't print notices_block (ADR 0006, (v)); "
+        "list_projects sends no notice today, so no answer is wrong",
+    ),
+    ("list_projects", "page.truncated", NOT_IN_TEXT): Gap(
+        PROJECTS_TEXT,
+        "the list renderer doesn't print truncation_warning (ADR 0006, (v)): "
+        "its header says 'Showing 1 of 1500 project(s) -- the list is "
+        "truncated' instead, in words of its own",
+    ),
+    ("list_projects", "page.next_offset", NOT_IN_TEXT): Gap(
+        PROJECTS_TEXT,
+        "the list renderer doesn't print pagination_footer (ADR 0006, (v)); "
+        "list_projects takes no offset and reads the list whole, so its page "
+        "never has a next one and no answer is wrong today",
+    ),
+    ("list_projects", "past the end", NOT_IN_TEXT): Gap(
+        PROJECTS_TEXT,
+        "the same: without the footer an empty page past the end wouldn't "
+        "give the total; list_projects takes no offset, so it never reads one",
+    ),
+    ("list_projects", "complete list", NOT_IN_TEXT): Gap(
+        "#368",
+        "the list doesn't say that it holds every project; the area's text "
+        "pull request turns it on with say_complete=True, as the maintainers "
+        "decided on 2026-12-06 (#368)",
+    ),
+    # get_project
+    ("get_project", "kind", NOT_IN_TEXT): Gap(
+        PROJECTS_TEXT,
+        "the heading gives the kind capitalized ('✅ Project #7', '✅ "
+        "Program #10'), not as the published value project, program or "
+        "portfolio",
+    ),
+    ("get_project", "parent_kind", NOT_IN_TEXT): Gap(
+        PROJECTS_TEXT,
+        "the parent line names a program's or portfolio's kind ('Launch "
+        "(program #2)') but not a project's ('Platform (#2)')",
+    ),
+    # A parent link whose href is neither an API path ending in an ID nor the
+    # undisclosed URN: OpenProject 15-18 never send one, so no real answer
+    # reads wrong; the check finds it by changing the URN.
+    **{
+        ("get_project", f"hidden parent: {where}", NOT_IN_TEXT): Gap(
+            PROJECTS_TEXT,
+            "for a parent href that ends in no ID and isn't the undisclosed "
+            "URN, the text says 'a project you can't see (undisclosed)' while "
+            "the JSON names the parent by the link's title and the kind of "
+            "its path; OpenProject 15-18 never send one",
+        )
+        for where in ("parent.name", "parent_kind")
+    },
+    # The confirmations: create_project's gives the name, ID, identifier,
+    # the public and active flags and the parent by name and ID;
+    # update_project's the name, identifier and the two flags.
+    **{
+        (tool, where, NOT_IN_TEXT): Gap(PROJECTS_TEXT, reason)
+        for tool, paths, reason in (
+            (
+                "create_project",
+                ("kind",),
+                "the confirmation doesn't say what it created (a project: "
+                "create_project creates no program or portfolio)",
+            ),
+            (
+                "create_project",
+                ("description", "subproject: description", "in a program: description"),
+                "the confirmation doesn't give the description",
+            ),
+            (
+                "create_project",
+                (
+                    f"{label}{path}{precision}"
+                    for label in ("", "subproject: ", "in a program: ")
+                    for path in ("created_at", "updated_at")
+                    for precision in ("", " @precision")
+                    if label or not precision
+                ),
+                "the confirmation doesn't say when the project was created "
+                "and last changed",
+            ),
+            (
+                "create_project",
+                ("subproject: parent_kind @kind", "in a program: parent_kind @kind"),
+                "the confirmation names the parent and its ID, not its kind "
+                "(a program, on OpenProject 17+)",
+            ),
+            (
+                "update_project",
+                ("kind",),
+                "the confirmation doesn't say what the project is",
+            ),
+            (
+                "update_project",
+                ("description",),
+                "the confirmation doesn't give the description",
+            ),
+            (
+                "update_project",
+                ("parent.id", "parent.name", "parent_kind", "parent_kind @kind"),
+                "the confirmation doesn't give the parent, also when parent_id "
+                "moved the project",
+            ),
+            (
+                "update_project",
+                (
+                    f"{path}{precision}"
+                    for path in ("created_at", "updated_at")
+                    for precision in ("", " @precision")
+                ),
+                "the confirmation doesn't say when the project was created "
+                "and last changed",
+            ),
+        )
+        for where in paths
+    },
 }
 
 

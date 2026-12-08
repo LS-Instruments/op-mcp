@@ -9,24 +9,25 @@ from openproject_mcp.api.errors import AuthError, NotFound
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import projects as projects_mapping
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.registry import Area
+from openproject_mcp.results.projects import (
+    CreatedProject,
+    DeletedProject,
+    Project,
+    ProjectList,
+    UpdatedProject,
+)
 from openproject_mcp.services import projects as project_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
+    after_write,
     failure,
     require_created,
     require_updated,
     tool_error,
-)
-from openproject_mcp.utils.formatting import (
-    format_created_project,
-    format_deleted_project,
-    format_project_detail,
-    format_project_hierarchy,
-    format_project_list,
-    format_updated_project,
 )
 
 AREA = Area("projects", "Projects")
@@ -60,28 +61,22 @@ async def list_projects(
         Field(gt=0, description="Only the direct subprojects of this project (ID)"),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> ProjectList:
     """List the projects visible to the API key, all of them (not a page).
 
-    Each project is shown with its numeric ID and its identifier. On
-    OpenProject 17+ the list also has the portfolios and programs, marked as
-    such. Project names are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
+    Each project comes with its numeric ID and its identifier. On
+    OpenProject 17+ the list also has the portfolios and programs, each with
+    its kind. Project names are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
     before using a project, or narrow the list with name_contains. The filters
-    combine (AND). The header gives the total reported by OpenProject and warns
-    if the list was cut at the safety limit.
+    combine (AND). The answer gives the total reported by OpenProject and
+    says if the list was cut at the safety limit.
     """
     filters = encode(
         project_queries.list_filters(active_only, name_contains, parent_id)
     )
 
     result = await client.get_all_projects(filters)
-    projects = result.get("_embedded", {}).get("elements", [])
-    total = result.get("total", len(projects))
-
-    if not show_hierarchy:
-        return format_project_list(projects, total=total)
-
-    return format_project_hierarchy(projects, total=total)
+    return projects_mapping.project_list(result, show_hierarchy=show_hierarchy)
 
 
 def _is_about_the_parent(exc: NotFound | AuthError) -> bool:
@@ -115,11 +110,11 @@ async def get_project(
         ),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> Project:
     """Get a project: ID, name, identifier, active, public, its parent project
     (or that it is top-level), description, and when it was created and last
-    updated. On OpenProject 17+ it may be a portfolio or program; the
-    heading says so."""
+    updated. On OpenProject 17+ it may be a portfolio or program; its kind
+    says so."""
     if isinstance(project_id, str):
         project_id = project_id.strip()
         if not project_id or "/" in project_id:
@@ -141,7 +136,7 @@ async def get_project(
                 ) from None
 
     project = await client.get_project(project_id)
-    return format_project_detail(project)
+    return projects_mapping.project(project)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -183,7 +178,7 @@ async def create_project(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> CreatedProject:
     """Create a project, optionally as a subproject of another.
 
     Example:
@@ -229,9 +224,18 @@ async def create_project(
         f"Check it with get_project (project_id={json.dumps(identifier)})",
     )
 
-    return format_created_project(
-        result, created_id, parent_id, parent if parent_id is not None else None
-    )
+    # A failure of the request is the registry's to report; one reading its
+    # answer is not: OpenProject has created the project by then.
+    try:
+        return projects_mapping.created_project(result)
+    except Exception as e:
+        # Say that it was created, so that a retry doesn't fail on (or
+        # create) the project again.
+        raise after_write(
+            e,
+            f"created the project {json.dumps(identifier)} as project #{created_id}",
+            f"Check it with get_project (project_id={created_id})",
+        ) from e
 
 
 @AREA.tool(annotations=None)
@@ -263,7 +267,7 @@ async def update_project(
         Field(description="Move it under this parent project (ID)", gt=0),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> UpdatedProject:
     """Update a project. Omitted parameters stay unchanged; at least one is
     needed."""
     update_data: dict[str, Any] = {}
@@ -292,14 +296,21 @@ async def update_project(
         f"Check it with get_project (project_id={project_id})",
     )
 
-    return format_updated_project(result, project_id)
+    try:
+        return projects_mapping.updated_project(result)
+    except Exception as e:
+        raise after_write(
+            e,
+            f"updated project #{project_id}",
+            f"Check it with get_project (project_id={project_id})",
+        ) from e
 
 
 @AREA.tool(annotations=DESTRUCTIVE)
 async def delete_project(
     project_id: Annotated[int, Field(gt=0, description="ID of the project to delete")],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> DeletedProject:
     """Delete a project permanently, with its work packages and subprojects.
 
     This cannot be undone. OpenProject may finish the deletion in the
@@ -308,5 +319,5 @@ async def delete_project(
     success = await client.delete_project(project_id)
 
     if success:
-        return format_deleted_project(project_id)
+        return projects_mapping.deleted_project(project_id)
     raise failure(OPENPROJECT_ERROR, f"Failed to delete project #{project_id}")

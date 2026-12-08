@@ -2511,7 +2511,7 @@
         },
         "show_hierarchy": {
           "default": false,
-          "description": "Indent subprojects under their parent. A project whose parent is not in the list is shown at the top level",
+          "description": "Ask for the hierarchy view: each subproject under its parent, and a project whose parent is not in the list at the top level. Every project names its parent in either view",
           "type": "boolean"
         }
       },
@@ -2708,12 +2708,17 @@
             "truncated"
           ],
           "type": "object"
+        },
+        "show_hierarchy": {
+          "description": "Whether the call asked for the hierarchy view (show_hierarchy): each subproject arranged under its parent. The items are the same either way, each with its parent.",
+          "type": "boolean"
         }
       },
       "required": [
         "items",
         "page",
-        "notices"
+        "notices",
+        "show_hierarchy"
       ],
       "type": "object"
     },

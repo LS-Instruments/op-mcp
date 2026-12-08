@@ -124,23 +124,36 @@ async def test_portfolios_and_programs_are_reported_as_such(
     created.append(project)
 
     listed = await op_tool("list_projects", name_contains=tag)
-    assert f"**mcp-portfolio-{tag}** (portfolio, ID: {portfolio}, " in listed, listed
-    assert f"**mcp-program-{tag}** (program, ID: {program}, " in listed, listed
-    assert f"**mcp-in-program-{tag}** (ID: {project}, " in listed, listed
+    for name, number, kind in (
+        (f"mcp-portfolio-{tag}", portfolio, "portfolio"),
+        (f"mcp-program-{tag}", program, "program"),
+        (f"mcp-in-program-{tag}", project, "project"),
+    ):
+        label = f"**{name}** (ID: {number}, identifier: {name}, kind: {kind})\n"
+        assert label in listed, listed
+    in_portfolio = f"Parent: mcp-portfolio-{tag} (ID: {portfolio}, kind: portfolio)\n"
+    in_program = f"Parent: mcp-program-{tag} (ID: {program}, kind: program)\n"
+    assert in_portfolio in listed, listed
+    assert in_program in listed, listed
 
     tree = await op_tool("list_projects", name_contains=tag, show_hierarchy=True)
-    assert f"  - **mcp-program-{tag}** (program, ID: {program}" in tree, tree
-    assert f"    - **mcp-in-program-{tag}** (ID: {project}" in tree, tree
+    assert f"  - **mcp-program-{tag}** (ID: {program}, " in tree, tree
+    assert f"    - **mcp-in-program-{tag}** (ID: {project}, " in tree, tree
+    assert f"    {in_portfolio}" in tree, tree
+    assert f"      {in_program}" in tree, tree
 
     shown = await op_tool("get_project", project_id=portfolio)
     assert shown.startswith(f"✅ Portfolio #{portfolio}\n"), shown
     assert "**Parent**: none (top-level portfolio)\n" in shown, shown
     shown = await op_tool("get_project", project_id=program)
     assert shown.startswith(f"✅ Program #{program}\n"), shown
-    assert f"(portfolio #{portfolio})\n" in shown, shown
+    assert "**Kind**: program\n" in shown, shown
+    assert f"(ID: {portfolio}, kind: portfolio)\n" in shown, shown
     shown = await op_tool("get_project", project_id=project)
     assert shown.startswith(f"✅ Project #{project}\n"), shown
-    assert f"**Parent**: mcp-program-{tag} (program #{program})\n" in shown, shown
+    assert f"**Parent**: mcp-program-{tag} (ID: {program}, kind: program)\n" in (
+        shown
+    ), shown
 
     # Work in a portfolio is read through /workspaces like a project's.
     listed = await op_tool("list_work_packages", project_id=portfolio)

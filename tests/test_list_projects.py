@@ -141,9 +141,10 @@ async def test_list_projects_shows_identifier_and_complete_count(tool_text):
 
     result = await tool_text("list_projects", fake)
 
-    assert result.startswith("✅ Found 2 project(s)")
-    assert "**Tasks** (ID: 450, identifier: tasks-2)" in result
-    assert "**CS Tasks** (ID: 98, identifier: tasks)" in result
+    assert result.startswith("✅ Found 2 projects:")
+    assert "**Tasks** (ID: 450, identifier: tasks-2, kind: project)" in result
+    assert "**CS Tasks** (ID: 98, identifier: tasks, kind: project)" in result
+    assert result.endswith("Showing 1-2 of 2 projects total: the whole list\n")
 
 
 async def test_list_projects_warns_when_truncated(tool_text):
@@ -151,9 +152,9 @@ async def test_list_projects_warns_when_truncated(tool_text):
 
     result = await tool_text("list_projects", fake)
 
-    assert "Showing 1 of 1500 project(s)" in result
-    assert "truncated" in result
-    assert "Found" not in result
+    assert "Showing 1 of 1500 projects: the list was cut at the safety limit" in result
+    assert result.endswith("Showing 1-1 of 1500 projects total\n")
+    assert "the whole list" not in result
 
 
 async def test_list_projects_name_filter(tool_text):
@@ -183,13 +184,45 @@ async def test_hierarchy_shows_every_project_once(tool_text):
 
     result = await tool_text("list_projects", fake, show_hierarchy=True)
 
-    assert "Found 6 project(s) in hierarchical view" in result
+    assert "Found 6 projects in hierarchical view" in result
     for p in projects:
-        assert result.count(f"(ID: {p['id']},") == 1, p["name"]
+        assert result.count(f"(ID: {p['id']}, identifier:") == 1, p["name"]
     assert "  - **Child**" in result
     assert "    - **Grandchild**" in result
-    assert "Parent: project 77 (not in this list)" in result
+    assert "Parent: Unknown (ID: 77, kind: project) (not in this list)" in result
     assert "  - **Orphan child**" in result
+
+
+@pytest.mark.parametrize(
+    "projects",
+    [
+        # Two pages read either side of two moves: A under B, B under A.
+        [
+            _project(1, "A", "a", parent=2),
+            _project(2, "B", "b", parent=1),
+            _project(3, "C", "c"),
+            _project(4, "Under A", "under-a", parent=1),
+        ],
+        [_project(1, "A", "a", parent=1), _project(3, "C", "c")],
+    ],
+    ids=["two-project cycle", "own parent"],
+)
+async def test_hierarchy_shows_a_parent_cycle(tool_text, projects):
+    """A project no root reaches, on a cycle of parent links, is printed at
+    the top level, once, and its parent, which is listed, isn't marked as
+    not in the list: the text holds every project the heading counts."""
+    fake = _FakeClient(projects)
+
+    result = await tool_text("list_projects", fake, show_hierarchy=True)
+
+    assert f"Found {len(projects)} projects in hierarchical view" in result
+    for p in projects:
+        assert result.count(f"(ID: {p['id']}, identifier:") == 1, p["name"]
+    assert "(not in this list)" not in result
+    assert "\n- **A** (ID: 1," in result
+    if len(projects) == 4:
+        assert "\n  - **B** (ID: 2," in result
+        assert "\n  - **Under A** (ID: 4," in result
 
 
 async def test_get_project_tool_accepts_identifier_and_numeric_string(tool_text):

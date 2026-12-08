@@ -3,7 +3,8 @@
 get_project edge cases, the hierarchy view's corner cases, listing the
 subprojects of a project, and create/update/delete_project: the payload sent
 to the client, the validation done before it (an active parent, #144), and
-the text returned.
+the text returned, which states every fact the structured content carries
+(ADR 0006, #277 area 10).
 """
 
 import json
@@ -18,8 +19,8 @@ from openproject_mcp.api.errors import (
     UnreadableAnswer,
 )
 from openproject_mcp.client import OpenProjectClient
+from openproject_mcp.mapping import projects as projects_mapping
 from openproject_mcp.server import mcp
-from openproject_mcp.utils import formatting
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
 VERSIONS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)
@@ -151,7 +152,7 @@ async def test_hierarchy_of_nothing(tool_text):
     fake = _Client(projects=[])
     assert (
         await tool_text("list_projects", fake, show_hierarchy=True)
-        == "No projects found."
+        == "No projects found in hierarchical view."
     )
 
 
@@ -166,14 +167,8 @@ async def test_hierarchy_of_nothing(tool_text):
     ],
 )
 def test_parent_id(href, expected):
-    assert (
-        formatting.project_parent_id({"_links": {"parent": {"href": href}}}) == expected
-    )
-
-
-def test_parent_id_without_links():
-    assert formatting.project_parent_id({}) is None
-    assert formatting.project_parent_id({"_links": {"parent": None}}) is None
+    item = projects_mapping.project_item(_project(1, "P", href))
+    assert (item.parent.id if item.parent else None) == expected
 
 
 async def test_hierarchy_nests_children_and_marks_orphans(tool_text):
@@ -188,18 +183,26 @@ async def test_hierarchy_nests_children_and_marks_orphans(tool_text):
     result = await tool_text(
         "list_projects", fake, show_hierarchy=True, active_only=False
     )
-    assert "- **Root** (ID: 1, identifier: root)\n  Status: Active\n" in result
-    assert "  - **Child** (ID: 2, identifier: child)\n    Status: Active\n" in result
     assert (
-        "    - **Grandchild** (ID: 3, identifier: grandchild)\n      Status: Inactive\n"
-        in result
-    )
+        "- **Root** (ID: 1, identifier: root, kind: project)\n  Status: Active\n"
+    ) in result
     assert (
-        "- **Orphan** (ID: 4, identifier: orphan)\n  Status: Active\n  Parent: project 77 (not in this list)\n"
-        in result
-    )
-    assert "- **Odd** (ID: 5, identifier: odd)\n  Status: Active\n" in result
-    assert "Parent: project not-a-number" not in result
+        "  - **Child** (ID: 2, identifier: child, kind: project)\n"
+        "    Status: Active\n"
+        "    Parent: Unknown (ID: 1, kind: project)\n"
+    ) in result
+    assert (
+        "    - **Grandchild** (ID: 3, identifier: grandchild, kind: project)\n"
+        "      Status: Inactive\n"
+        "      Parent: Unknown (ID: 2, kind: project)\n"
+    ) in result
+    assert (
+        "- **Orphan** (ID: 4, identifier: orphan, kind: project)\n"
+        "  Status: Active\n"
+        "  Parent: Unknown (ID: 77, kind: project) (not in this list)\n"
+    ) in result
+    assert "- **Odd** (ID: 5, identifier: odd, kind: project)\n" in result
+    assert "not-a-number" not in result
 
 
 async def test_hierarchy_shows_duplicated_entries_once(tool_text):
@@ -245,8 +248,8 @@ async def test_list_projects_lists_the_children_it_gets(tool_text):
     ]
     fake = _Client(projects=children)
     result = await tool_text("list_projects", fake, parent_id=98, active_only=False)
-    assert "**Optics** (ID: 120, identifier: optics)" in result
-    assert "**Mechanics** (ID: 121, identifier: mechanics)" in result
+    assert "**Optics** (ID: 120, identifier: optics, kind: project)" in result
+    assert "**Mechanics** (ID: 121, identifier: mechanics, kind: project)" in result
 
 
 async def test_list_projects_no_children(tool_text):
@@ -286,9 +289,12 @@ async def test_get_project_rejects_blank_identifier(tool_text, project_id):
     [
         (
             {"href": "/api/v3/projects/489", "title": "Example Group"},
-            "**Parent**: Example Group (#489)\n",
+            "**Parent**: Example Group (ID: 489, kind: project)\n",
         ),
-        ({"href": "/api/v3/projects/489"}, "**Parent**: Unknown (#489)\n"),
+        (
+            {"href": "/api/v3/projects/489"},
+            "**Parent**: Unknown (ID: 489, kind: project)\n",
+        ),
         ({"href": None}, "**Parent**: none (top-level project)\n"),
         (None, "**Parent**: none (top-level project)\n"),
         (
@@ -297,7 +303,7 @@ async def test_get_project_rejects_blank_identifier(tool_text, project_id):
                 "title": "Undisclosed - The parent is invisible because of "
                 "lacking permissions.",
             },
-            "**Parent**: a project you can't see (undisclosed)\n",
+            "**Parent**: hidden (a project you can't see)\n",
         ),
     ],
 )
@@ -326,7 +332,7 @@ async def test_get_project_recorded_response(tool_text, version):
     assert f"**Updated**: {body['updatedAt']}\n" in result
     parent = body["_links"].get("parent") or {}
     if parent.get("href"):
-        assert f"**Parent**: {parent['title']} (#" in result
+        assert f"**Parent**: {parent['title']} (ID: " in result
     else:
         assert "**Parent**: none (top-level project)\n" in result
     # The recorded project has an empty markdown description: no empty section.
@@ -373,9 +379,12 @@ async def test_create_project_sends_all_fields(tool_text):
         "**Name**: Optics\n"
         "**ID**: #120\n"
         "**Identifier**: optics\n"
+        "**Kind**: project\n"
         "**Public**: Yes\n"
         "**Active**: Yes\n"
-        "**Parent project**: CS Tasks (ID: #98)\n"
+        "**Parent**: CS Tasks (ID: 98, kind: project)\n"
+        "\n**Created**: 2026-10-01T08:00:00.431Z\n"
+        "**Updated**: 2026-11-02T09:30:00.120Z\n"
     )
 
 
@@ -384,7 +393,7 @@ async def test_create_project_minimal(tool_text):
     result = await tool_text(
         "create_project", fake, name="Optics", identifier="optics", public=False
     )
-    # No parent: no parent lookup, no parent line.
+    # No parent: no parent lookup.
     assert fake.calls == [
         ("create_project", {"name": "Optics", "identifier": "optics", "public": False})
     ]
@@ -393,8 +402,12 @@ async def test_create_project_minimal(tool_text):
         "**Name**: Optics\n"
         "**ID**: #120\n"
         "**Identifier**: optics\n"
+        "**Kind**: project\n"
         "**Public**: No\n"
         "**Active**: Yes\n"
+        "**Parent**: none (top-level project)\n"
+        "\n**Created**: 2026-10-01T08:00:00.431Z\n"
+        "**Updated**: 2026-11-02T09:30:00.120Z\n"
     )
 
 
@@ -598,8 +611,12 @@ async def test_update_project_sends_only_given_fields(tool_text):
         "✅ Project #120 updated successfully!\n\n"
         "**Name**: Optics\n"
         "**Identifier**: optics\n"
+        "**Kind**: project\n"
         "**Public**: Yes\n"
         "**Active**: Yes\n"
+        "**Parent**: CS Tasks (ID: 98, kind: project)\n"
+        "\n**Created**: 2026-10-01T08:00:00.431Z\n"
+        "**Updated**: 2026-11-02T09:30:00.120Z\n"
     )
 
 
@@ -652,18 +669,25 @@ async def test_delete_project_failure(tool_text):
     assert fake.calls == [("delete_project", 120)]
 
 
-# --- the result models (ADR 0002, #277) ---------------------------------------------
+# --- the text (ADR 0006, #277 area 10) ----------------------------------------------
 #
-# Before they returned result models, the tools wrote their text with
-# utils.formatting's project formatters. The renderers write the same text,
-# byte for byte, for every answer these tests give (and for every recorded
-# one: tests/contract/test_contract.py).
+# The text states every fact the structured content carries. The parity
+# check (tests/test_parity.py) finds most of them by value; these tests pin
+# the lines it can't guard: a parent the API key can't see worded as hidden,
+# not as top-level or Unknown (the check finds the line left out, not its
+# wording), every item's kind, "project" included
+# (the heading holds the word), the tree's layout, and "..." only after a
+# description the list cut.
 
 UNDISCLOSED_PARENT = {
     "href": "urn:openproject-org:api:v3:undisclosed",
     "title": "Undisclosed - The parent is invisible because of lacking permissions.",
 }
 PROGRAM_PARENT = {"href": "/api/v3/programs/2", "title": "Launch"}
+HIDDEN = "hidden (a project you can't see)"
+WHOLE_LIST = (
+    "\n📄 **Pagination**: Showing 1-{0} of {0} projects total: the whole list\n"
+)
 
 
 def _listed(pid, name, parent=None, **fields):
@@ -695,110 +719,288 @@ PROJECT_LISTS = {
         _listed(3, "Website", PROGRAM_PARENT),
         _listed(4, "Orphan", {"href": "/api/v3/portfolios/99", "title": "Gone"}),
     ],
-    "long description": [
-        _listed(6, "Ops", description={"raw": "word\n\n" * 30}),
-        _listed(7, "Blank", description={"raw": "  \n "}),
-    ],
-    "duplicated": [
-        _listed(1, "Root"),
-        _listed(2, "Child", {"href": "/api/v3/projects/1", "title": "Root"}),
-        _listed(2, "Child", {"href": "/api/v3/projects/1", "title": "Root"}),
-    ],
-    "empty": [],
 }
 
 
-@pytest.mark.parametrize("projects", PROJECT_LISTS.values(), ids=PROJECT_LISTS)
-@pytest.mark.parametrize("total", [None, 1500], ids=["whole", "cut"])
-@pytest.mark.parametrize("hierarchy", [False, True], ids=["flat", "tree"])
-async def test_the_list_text_is_todays(tool_text, projects, total, hierarchy):
+async def _list_text(tool_text, projects, *, tree, total=None):
     fake = _Client(projects=projects)
     if total is not None:
         fake.projects_total = total
-    text = await tool_text(
-        "list_projects", fake, show_hierarchy=hierarchy, active_only=False
+    return await tool_text(
+        "list_projects", fake, show_hierarchy=tree, active_only=False
     )
-    total = len(projects) if total is None else total
-    before = (
-        formatting.format_project_hierarchy(projects, total=total)
-        if hierarchy
-        else formatting.format_project_list(projects, total=total)
+
+
+async def test_the_flat_list_gives_each_projects_kind_and_parent(tool_text):
+    """Every item names its kind, "project" included, and its parent by name,
+    ID and kind; a parent the API key can't see reads as hidden, and a
+    top-level project gets no parent line."""
+    text = await _list_text(tool_text, PROJECT_LISTS["nested"], tree=False)
+    assert text == (
+        "✅ Found 5 projects:\n\n"
+        "- **Root** (ID: 1, identifier: root, kind: project)\n"
+        "  Status: Active\n"
+        "  Description: Root work\n\n"
+        "- **Child** (ID: 2, identifier: child, kind: project)\n"
+        "  Status: Active\n"
+        "  Parent: Root (ID: 1, kind: project)\n\n"
+        "- **Grandchild** (ID: 3, identifier: grandchild, kind: project)\n"
+        "  Status: Inactive\n"
+        "  Parent: Child (ID: 2, kind: project)\n\n"
+        "- **Orphan** (ID: 4, identifier: orphan, kind: project)\n"
+        "  Status: Active\n"
+        "  Parent: Gone (ID: 77, kind: project)\n\n"
+        "- **Hidden parent** (ID: 5, identifier: hidden parent, kind: project)\n"
+        "  Status: Active\n"
+        f"  Parent: {HIDDEN}\n\n" + WHOLE_LIST.format(5)
     )
-    assert text == before
+
+
+async def test_the_tree_nests_each_project_under_its_parent(tool_text):
+    """The tree puts a subproject under its parent and still names the
+    parent; a project whose parent isn't listed sits at the top with its
+    parent marked as not in the list, and one whose parent is hidden at the
+    top with its parent as hidden, not as a top-level project."""
+    text = await _list_text(tool_text, PROJECT_LISTS["nested"], tree=True)
+    assert text == (
+        "✅ Found 5 projects in hierarchical view:\n\n"
+        "- **Root** (ID: 1, identifier: root, kind: project)\n"
+        "  Status: Active\n"
+        "  Description: Root work\n"
+        "  - **Child** (ID: 2, identifier: child, kind: project)\n"
+        "    Status: Active\n"
+        "    Parent: Root (ID: 1, kind: project)\n"
+        "    - **Grandchild** (ID: 3, identifier: grandchild, kind: project)\n"
+        "      Status: Inactive\n"
+        "      Parent: Child (ID: 2, kind: project)\n"
+        "- **Orphan** (ID: 4, identifier: orphan, kind: project)\n"
+        "  Status: Active\n"
+        "  Parent: Gone (ID: 77, kind: project) (not in this list)\n"
+        "- **Hidden parent** (ID: 5, identifier: hidden parent, kind: project)\n"
+        "  Status: Active\n"
+        f"  Parent: {HIDDEN}\n" + WHOLE_LIST.format(5)
+    )
+
+
+@pytest.mark.parametrize("tree", [False, True], ids=["flat", "tree"])
+async def test_a_hidden_parent_never_reads_as_top_level(tool_text, tree):
+    """A project whose parent the API key can't see (the undisclosed URN,
+    published as a parent with a null ID and name) says so in both views;
+    only a top-level one has no parent line (#277 area 10, decision 3)."""
+    projects = [
+        _listed(5, "Hidden parent", UNDISCLOSED_PARENT),
+        _listed(6, "Top"),
+    ]
+    text = await _list_text(tool_text, projects, tree=tree)
+    hidden, top = text.split("- **Top**")
+    assert f"  Parent: {HIDDEN}\n" in hidden
+    assert "Parent" not in top
+    assert "not in this list" not in text
+
+
+@pytest.mark.parametrize("tree", [False, True], ids=["flat", "tree"])
+async def test_the_list_gives_programs_and_portfolios_their_kind(tool_text, tree):
+    text = await _list_text(tool_text, PROJECT_LISTS["workspaces"], tree=tree)
+    indent = "  " if tree else ""
+    for line in (
+        "- **Strategy** (ID: 1, identifier: strategy, kind: portfolio)\n",
+        f"{indent}- **Launch** (ID: 2, identifier: launch, kind: program)\n",
+        f"{indent}  Parent: Strategy (ID: 1, kind: portfolio)\n",
+        f"{indent * 2}- **Website** (ID: 3, identifier: website, kind: project)\n",
+        f"{indent * 2}  Parent: Launch (ID: 2, kind: program)\n",
+        "  Parent: Gone (ID: 99, kind: portfolio)"
+        + (" (not in this list)\n" if tree else "\n"),
+    ):
+        assert line in text, (line, text)
+
+
+@pytest.mark.parametrize("tree", [False, True], ids=["flat", "tree"])
+async def test_only_a_cut_description_ends_in_an_ellipsis(tool_text, tree):
+    """Both views give the description on one line; one longer than 100
+    characters is cut there and followed by "...", a shorter one is given
+    whole, without it, and one of whitespace only gets no line."""
+    long = "word\n\n" * 30
+    exact = "x" * 100
+    projects = [
+        _listed(6, "Ops", description={"raw": long}),
+        _listed(7, "Short", description={"raw": "Lens work\nand mounts"}),
+        _listed(8, "Exact", description={"raw": exact}),
+        _listed(9, "Blank", description={"raw": "  \n "}),
+    ]
+    text = await _list_text(tool_text, projects, tree=tree)
+    assert f"  Description: {('word ' * 20)[:100]}...\n" in text
+    assert "  Description: Lens work and mounts\n" in text
+    assert f"  Description: {exact}\n" in text
+    assert text.count("Description:") == 3
+    assert text.count("...") == 1
+
+
+@pytest.mark.parametrize("tree", [False, True], ids=["flat", "tree"])
+async def test_a_cut_list_warns_and_gives_the_total(tool_text, tree):
+    """A list the safety limit cut says so with the shared warning, and the
+    footer gives the total; the heading counts what it shows, in the
+    singular for one."""
+    text = await _list_text(tool_text, [_listed(1, "A")], tree=tree, total=1500)
+    view = " in hierarchical view" if tree else ""
+    assert text.startswith(
+        f"✅ Found 1 project{view}:\n\n"
+        "⚠️ Showing 1 of 1500 projects: the list was cut at the safety limit. "
+        "Narrow it with name_contains to find a specific project.\n\n"
+        "- **A** (ID: 1, identifier: a, kind: project)\n"
+    ), text
+    assert text.endswith("\n📄 **Pagination**: Showing 1-1 of 1500 projects total\n")
+
+
+async def test_a_list_of_one_says_it_is_whole_in_the_singular(tool_text):
+    text = await _list_text(tool_text, [_listed(1, "A")], tree=False)
+    assert text.startswith("✅ Found 1 project:\n\n")
+    assert text.endswith("Showing 1-1 of 1 project total: the whole list\n")
 
 
 DETAILS = {
-    "top-level": _detail(4, "P"),
-    "subproject": _detail(
-        5,
-        "Sub",
-        parent={"href": "/api/v3/projects/489", "title": "Example Group"},
-        description={"format": "markdown", "raw": "Line one\n\n## Two", "html": ""},
-        public=True,
+    "top-level": (_detail(4, "P"), "Project", "project", "none (top-level project)"),
+    "subproject": (
+        _detail(
+            5, "Sub", parent={"href": "/api/v3/projects/489", "title": "Example Group"}
+        ),
+        "Project",
+        "project",
+        "Example Group (ID: 489, kind: project)",
     ),
-    "untitled parent": _detail(5, "Sub", parent={"href": "/api/v3/projects/489"}),
-    "hidden parent": _detail(7, "Visible", parent=UNDISCLOSED_PARENT),
-    "in a program": _detail(3, "Website", parent=PROGRAM_PARENT, active=False),
-    "program": _detail(
-        2,
-        "Launch",
-        parent={"href": "/api/v3/portfolios/1", "title": "Strategy"},
-        _type="Program",
+    "hidden parent": (
+        _detail(7, "Visible", parent=UNDISCLOSED_PARENT),
+        "Project",
+        "project",
+        HIDDEN,
     ),
-    "portfolio": _detail(1, "Strategy", _type="Portfolio"),
-    "kind from the self link": {
-        **_detail(9, "Untyped"),
-        "_type": "Workspace",
-        "_links": {
-            "self": {"href": "/api/v3/programs/9"},
-            "parent": {"href": None},
+    "in a program": (
+        _detail(3, "Website", parent=PROGRAM_PARENT),
+        "Project",
+        "project",
+        "Launch (ID: 2, kind: program)",
+    ),
+    "program": (
+        _detail(
+            2,
+            "Launch",
+            parent={"href": "/api/v3/portfolios/1", "title": "Strategy"},
+            _type="Program",
+        ),
+        "Program",
+        "program",
+        "Strategy (ID: 1, kind: portfolio)",
+    ),
+    "portfolio": (
+        _detail(1, "Strategy", _type="Portfolio"),
+        "Portfolio",
+        "portfolio",
+        "none (top-level portfolio)",
+    ),
+    "kind from the self link": (
+        {
+            **_detail(9, "Untyped"),
+            "_type": "Workspace",
+            "_links": {
+                "self": {"href": "/api/v3/programs/9"},
+                "parent": {"href": None},
+            },
         },
-    },
-    "blank description": _detail(
-        4, "P", description={"format": "markdown", "raw": " \n", "html": ""}
+        "Program",
+        "program",
+        "none (top-level program)",
     ),
 }
 
 
-@pytest.mark.parametrize("project", DETAILS.values(), ids=DETAILS)
-async def test_the_detail_text_is_todays(tool_text, project):
+@pytest.mark.parametrize(
+    "project, heading, kind, parent", DETAILS.values(), ids=DETAILS
+)
+async def test_the_detail_gives_the_kind_and_the_parents(
+    tool_text, project, heading, kind, parent
+):
+    """get_project gives the kind as its value, and the parent by name, ID
+    and kind (a project's too), or as hidden or none."""
     fake = _Client(project=project)
     text = await tool_text("get_project", fake, project_id=project["id"])
-    assert text == formatting.format_project_detail(project)
+    name = project["name"]
+    assert text == (
+        f"✅ {heading} #{project['id']}\n\n"
+        f"**Name**: {name}\n"
+        f"**Identifier**: {name.lower()}\n"
+        f"**Kind**: {kind}\n"
+        "**Status**: Active\n"
+        "**Public**: No\n"
+        f"**Parent**: {parent}\n\n"
+        "**Created**: 2026-10-01T08:00:00.431Z\n"
+        "**Updated**: 2026-11-02T09:30:00.120Z\n"
+    )
 
 
-@pytest.mark.parametrize(
-    "answer, arguments",
-    [
-        (CREATED, {}),
-        (CREATED_UNDER_98, {"parent_id": 98}),
-        ({**CREATED, "active": False, "public": False}, {}),
-    ],
-    ids=["top-level", "subproject", "inactive"],
+async def test_the_detail_gives_the_description_as_sent(tool_text):
+    description = "Line one\n\n## Two"
+    project = _detail(
+        5, "Sub", description={"format": "markdown", "raw": description, "html": ""}
+    )
+    text = await tool_text("get_project", _Client(project=project), project_id=5)
+    assert (
+        f"**Parent**: none (top-level project)\n\n**Description**:\n{description}\n\n**Created**: "
+        in text
+    )
+
+
+# A project created in a program (OpenProject 17+), with a description.
+CREATED_IN_PROGRAM = _detail(
+    121,
+    "Website",
+    parent=PROGRAM_PARENT,
+    description={"format": "markdown", "raw": "Front end\n\n- login", "html": ""},
+    active=False,
 )
-async def test_the_create_text_is_todays(tool_text, answer, arguments):
-    """The parent's name comes from the created project's own parent link,
-    which OpenProject titles with the parent's name: the name the tool read
-    when it checked the parent (#277, Q27 (a))."""
-    fake = _Client(result=answer)
+WRITTEN = (
+    "**Kind**: project\n"
+    "**Public**: No\n"
+    "**Active**: No\n"
+    "**Parent**: Launch (ID: 2, kind: program)\n\n"
+    "**Description**:\nFront end\n\n- login\n\n"
+    "**Created**: 2026-10-01T08:00:00.431Z\n"
+    "**Updated**: 2026-11-02T09:30:00.120Z\n"
+)
+
+
+async def test_the_create_text_gives_the_created_project(tool_text):
+    """The confirmation gives the project as get_project does: its kind,
+    description, times and its parent by name, ID and kind, from the
+    created project's own parent link (#277, Q27 (a))."""
+    fake = _Client(project={**PARENT, "id": 2}, result=CREATED_IN_PROGRAM)
     text = await tool_text(
-        "create_project", fake, name="Optics", identifier="optics", **arguments
+        "create_project", fake, name="Website", identifier="website", parent_id=2
     )
-    assert text == formatting.format_created_project(
-        answer, answer["id"], arguments.get("parent_id"), PARENT
+    assert text == (
+        "✅ Project created successfully!\n\n"
+        "**Name**: Website\n**ID**: #121\n**Identifier**: website\n" + WRITTEN
     )
 
 
-@pytest.mark.parametrize("answer", [CREATED, {**CREATED_UNDER_98, "active": False}])
-async def test_the_update_text_is_todays(tool_text, answer):
-    fake = _Client(result=answer)
-    text = await tool_text("update_project", fake, project_id=120, name="Optics")
-    assert text == formatting.format_updated_project(answer, 120)
+async def test_the_update_text_gives_the_updated_project(tool_text):
+    fake = _Client(result=CREATED_IN_PROGRAM)
+    text = await tool_text("update_project", fake, project_id=121, parent_id=2)
+    assert text == (
+        "✅ Project #121 updated successfully!\n\n"
+        "**Name**: Website\n**Identifier**: website\n" + WRITTEN
+    )
 
 
-async def test_the_delete_text_is_todays(tool_text):
+async def test_a_write_names_a_hidden_parent_as_hidden(tool_text):
+    answer = _detail(120, "Optics", parent=UNDISCLOSED_PARENT)
+    text = await tool_text(
+        "update_project", _Client(result=answer), project_id=120, name="Optics"
+    )
+    assert f"**Parent**: {HIDDEN}\n" in text
+
+
+async def test_the_delete_text(tool_text):
     text = await tool_text("delete_project", _Client(), project_id=120)
-    assert text == formatting.format_deleted_project(120)
+    assert text == "✅ Project #120 deleted successfully"
 
 
 def _without(project, *path):
@@ -920,7 +1122,12 @@ async def test_a_list_publishes_each_project_with_its_parent(call_tool):
         "truncated": False,
     }
     assert data["notices"] == []
-    assert "show_hierarchy" not in data
+    # The view the call asked for: a fact in both forms (#277 area 10,
+    # decision 1).
+    assert data["show_hierarchy"] is True
+    flat = await call_tool("list_projects", {}, fake)
+    assert flat.structured_content["show_hierarchy"] is False
+    assert flat.structured_content["items"] == data["items"]
 
 
 async def test_a_cut_list_says_so(call_tool):

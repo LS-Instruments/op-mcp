@@ -243,7 +243,10 @@ def _sprint(name):
                 "href": "urn:openproject-org:api:v3:sprints:status:active",
                 "title": "Active",
             },
-            "definingWorkspace": {"title": "Demo Project"},
+            "definingWorkspace": {
+                "href": "/api/v3/projects/3",
+                "title": "Demo Project",
+            },
         },
     }
 

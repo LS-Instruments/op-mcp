@@ -268,3 +268,42 @@ VERSIONS = [
         },
     },
 ]
+
+
+SPRINT_STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
+SPRINT_STATUS_TITLES = {
+    "in_planning": "In planning",
+    "active": "Active",
+    "completed": "Completed",
+}
+
+
+def sprint(sprint_id, name, status="active", **fields):
+    """A sprint as OpenProject 17.3-18 return it (sprint_representer.rb; the
+    recorded tests/contract/fixtures/<major>/sprint*.json): its status linked
+    as a URN, titled in the API user's language, its defining project
+    linked, both dates (null when unset) and its timestamps. ``fields``
+    replace its own; ``_links`` in them replace links of the same name."""
+    links = fields.pop("_links", {})
+    return {
+        "_type": "Sprint",
+        "id": sprint_id,
+        "name": name,
+        "startDate": "2026-09-01",
+        "finishDate": "2026-09-14",
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-02T09:00:00.000Z",
+        **fields,
+        "_links": {
+            "self": {"href": f"/api/v3/sprints/{sprint_id}", "title": name},
+            "status": {
+                "href": SPRINT_STATUS_URN + status,
+                "title": SPRINT_STATUS_TITLES.get(status, status),
+            },
+            "definingWorkspace": {
+                "href": "/api/v3/projects/3",
+                "title": "Demo Project",
+            },
+            **links,
+        },
+    }

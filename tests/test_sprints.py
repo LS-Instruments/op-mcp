@@ -10,6 +10,7 @@ from typing import get_args
 
 import pytest
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.arguments import InvalidArgument
@@ -33,12 +34,17 @@ def _sprint(sid, name, status, title=None, start="2026-09-01", finish="2026-09-1
         "name": name,
         "startDate": start,
         "finishDate": finish,
+        "createdAt": "2026-08-01T09:00:00.000Z",
+        "updatedAt": "2026-08-01T09:00:00.000Z",
         "_links": {
             "status": {
                 "href": _STATUS_URN + status,
                 "title": _ENGLISH[status] if title is None else title,
             },
-            "definingWorkspace": {"title": "Demo Project"},
+            "definingWorkspace": {
+                "href": "/api/v3/projects/3",
+                "title": "Demo Project",
+            },
         },
     }
 
@@ -485,12 +491,7 @@ class _ClientWithWorkPackages(_Client):
     async def get_work_packages(self, *args, **kwargs):
         await super().get_work_packages(*args, **kwargs)
         elements = [
-            {
-                "id": i,
-                "subject": f"Item {i}",
-                "percentageDone": done,
-                "_links": {"status": {"title": "New"}},
-            }
+            hal.listed_work_package(i, f"Item {i}", percentageDone=done)
             for i, done in ((101, 30), (102, None))
         ]
         return {"_embedded": {"elements": elements}, "total": self.wp_total}
@@ -571,16 +572,16 @@ class _ClientWithOneSprint(_Client):
             raise OpenProjectAPIError(404, "The requested resource could not be found.")
         return {
             **_sprint(7, "Sprint 7", "active"),
-            "createdAt": "2026-08-01T09:00:00Z",
-            "updatedAt": "2026-08-02T09:00:00Z",
+            "createdAt": "2026-08-01T09:00:00.000Z",
+            "updatedAt": "2026-08-02T09:00:00.000Z",
         }
 
 
 async def test_get_sprint(tool_text):
     result = await tool_text("get_sprint", _ClientWithOneSprint(), sprint_id=7)
     assert result.startswith("🏃 **Sprint Details**\n\n🟢 **Sprint 7** (ID: 7)\n")
-    assert "**Created**: 2026-08-01T09:00:00Z\n" in result
-    assert "**Updated**: 2026-08-02T09:00:00Z\n" in result
+    assert "**Created**: 2026-08-01T09:00:00.000Z\n" in result
+    assert "**Updated**: 2026-08-02T09:00:00.000Z\n" in result
 
 
 async def test_get_sprint_not_found_names_the_sprint(tool_text):

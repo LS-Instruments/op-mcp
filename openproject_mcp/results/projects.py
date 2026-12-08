@@ -15,11 +15,12 @@ add_project globally: a key whose only access to the project is a shared
 work package sees it without one, which the mapping reads as null.
 
 createdAt and updatedAt are printed from the timestamps in the form
-OpenProject sends them (#277, Q2). One hidden field: ``ProjectList``'s
-``show_hierarchy``, a presentation flag (ADR 0004, D1's first kind): the
-text arranges the list as a tree when the call asked for it, while the
-structured content is the flat list either way, each project with its
-parent (ADR 0002, part 5, "Structure").
+OpenProject sends them (#277, Q2). ``ProjectList`` publishes
+``show_hierarchy``, whether the call asked for the hierarchy view: the
+items are the same flat list either way, each project with its parent (ADR
+0002, part 5, "Structure"), and the Markdown arranges them as a tree when
+it is true. The text states it, so it is a fact in both forms (ADR 0006,
+Q4; #277 area 10, decision 1).
 """
 
 from datetime import datetime
@@ -75,9 +76,9 @@ class ProjectList(ResultModel):
     page: Page = Field(description="Where these projects sit in the whole list.")
     notices: list[Notice] = Field(description="What to know about this answer.")
     show_hierarchy: bool = Field(
-        exclude=True,
-        description="Whether the call asked for the hierarchy view: the text "
-        "then shows each subproject under its parent. Not sent.",
+        description="Whether the call asked for the hierarchy view "
+        "(show_hierarchy): each subproject arranged under its parent. The "
+        "items are the same either way, each with its parent."
     )
 
 

@@ -32,7 +32,6 @@ from openproject_mcp.presentation.common import one_line
 from openproject_mcp.services.deletion import Subtree, format_deleted
 from openproject_mcp.services.rescheduling import Change, ScheduleState, format_report
 from openproject_mcp.tools import work_packages as wp_tools
-from openproject_mcp.utils.formatting import format_project_list
 
 # The line breaks str.splitlines() knows besides LF; str.split(), and so
 # one_line, splits on each of them too.
@@ -402,33 +401,35 @@ async def test_list_time_entries_prints_names_on_one_line(
     assert_joined(text, expected)
 
 
-# --- projects, work package lists (utils/formatting.py) ----------------------------
+# --- projects (presentation/projects.py) --------------------------------------------
 
 
-async def test_list_projects_prints_a_description_on_one_line(tool_text):
-    """In the flat view; the hierarchy prints no description."""
-    project = {
+def _project(description: str) -> dict:
+    return {
         "id": 98,
         "name": "Ops",
         "identifier": "ops",
         "active": True,
-        "description": {"format": "markdown", "raw": BROKEN},
+        "description": {"format": "markdown", "raw": description},
         "_links": {"parent": {"href": None}},
     }
-    fake = Fake(get_all_projects=collection([project]))
+
+
+@pytest.mark.parametrize("tree", [False, True], ids=["flat", "tree"])
+async def test_list_projects_prints_a_description_on_one_line(tool_text, tree):
+    """In both views."""
+    fake = Fake(get_all_projects=collection([_project(BROKEN)]))
+    text = await tool_text("list_projects", fake, show_hierarchy=tree)
+    assert_joined(text, f"  Description: {FLAT}\n")
+
+
+async def test_list_projects_cuts_a_description_after_joining_its_lines(tool_text):
+    fake = Fake(get_all_projects=collection([_project("word\n\n" * 30)]))
     text = await tool_text("list_projects", fake)
-    assert_joined(text, f"  Description: {FLAT}...\n")
-
-
-def test_list_projects_cuts_a_description_after_joining_its_lines():
-    project = {
-        "id": 98,
-        "name": "Ops",
-        "active": True,
-        "description": {"raw": "word\n\n" * 30},
-    }
-    text = format_project_list([project])
     assert f"  Description: {('word ' * 20)[:100]}...\n" in text
+
+
+# --- work package lists (utils/formatting.py) ---------------------------------------
 
 
 def _work_package(**changes):

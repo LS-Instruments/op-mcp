@@ -15,12 +15,8 @@ from aioresponses import aioresponses
 
 from openproject_mcp import compat
 from openproject_mcp.client import OpenProjectAPIError, OpenProjectClient
+from openproject_mcp.mapping.projects import workspace_kind, workspace_kind_of_href
 from openproject_mcp.utils import compat_docs as cd
-from openproject_mcp.utils.formatting import (
-    format_project_label,
-    workspace_kind,
-    workspace_kind_of_href,
-)
 
 NESTED = ("work_packages", "work_packages/form", "types", "versions")
 
@@ -276,15 +272,6 @@ def test_before_17_everything_is_a_project():
     assert workspace_kind_of_href("/programs/api/v3/projects/3") == "project"
 
 
-def test_the_label_names_the_kind_unless_it_is_a_project():
-    assert format_project_label(_workspace("project")) == (
-        "**Space** (ID: 7, identifier: space-7)"
-    )
-    assert format_project_label(_workspace("portfolio")) == (
-        "**Space** (portfolio, ID: 7, identifier: space-7)"
-    )
-
-
 async def test_list_projects_marks_portfolios_and_programs(tool_text):
     class _Projects:
         async def get_all_projects(self, filters=None):
@@ -298,14 +285,14 @@ async def test_list_projects_marks_portfolios_and_programs(tool_text):
 
     fake = _Projects()
     flat = await tool_text("list_projects", fake)
-    assert "- **Strategy** (portfolio, ID: 1, identifier: space-1)\n" in flat
-    assert "- **Launch** (program, ID: 2, identifier: space-2)\n" in flat
-    assert "- **Website** (ID: 3, identifier: space-3)\n" in flat
+    assert "- **Strategy** (ID: 1, identifier: space-1, kind: portfolio)\n" in flat
+    assert "- **Launch** (ID: 2, identifier: space-2, kind: program)\n" in flat
+    assert "- **Website** (ID: 3, identifier: space-3, kind: project)\n" in flat
 
     tree = await tool_text("list_projects", fake, show_hierarchy=True)
-    assert "  - **Launch** (program, ID: 2" in tree
-    assert "    - **Website** (ID: 3" in tree
-    assert "  Parent: portfolio 99 (not in this list)\n" in tree
+    assert "  - **Launch** (ID: 2, identifier: space-2, kind: program)" in tree
+    assert "    - **Website** (ID: 3, identifier: space-3, kind: project)" in tree
+    assert "  Parent: Parent (ID: 99, kind: portfolio) (not in this list)\n" in tree
 
 
 @pytest.mark.parametrize(
@@ -315,17 +302,17 @@ async def test_list_projects_marks_portfolios_and_programs(tool_text):
         (
             _workspace("program", parent_href="/api/v3/portfolios/1"),
             "✅ Program #7",
-            "Parent (portfolio #1)",
+            "Parent (ID: 1, kind: portfolio)",
         ),
         (
             _workspace("project", parent_href="/api/v3/programs/2"),
             "✅ Project #7",
-            "Parent (program #2)",
+            "Parent (ID: 2, kind: program)",
         ),
         (
             _workspace("project", parent_href="/api/v3/projects/2"),
             "✅ Project #7",
-            "Parent (#2)",
+            "Parent (ID: 2, kind: project)",
         ),
     ],
 )
@@ -338,4 +325,6 @@ async def test_get_project_says_what_it_is_and_what_its_parent_is(
 
     text = await tool_text("get_project", _One(), project_id=7)
     assert text.startswith(heading + "\n\n"), text
+    kind = heading.split()[1].lower()
+    assert f"**Kind**: {kind}\n" in text, text
     assert f"**Parent**: {parent}\n" in text, text

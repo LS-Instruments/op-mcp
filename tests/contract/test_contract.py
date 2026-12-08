@@ -44,7 +44,6 @@ from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils import formatting
 from openproject_mcp.utils.formatting import (
-    format_project_list,
     format_work_package_detail,
     format_work_package_list,
 )
@@ -262,10 +261,9 @@ async def test_list_work_packages_header_says_at_least_when_not_all_were_checked
 
 
 def test_project_list_shows_identifiers(version):
-    collection = load(version, "projects_collection")["body"]
-    elements = normalize_collection(collection)["_embedded"]["elements"]
-    text = format_project_list(elements, total=collection["total"])
-    for project in elements:
+    collection = _read_whole(load(version, "projects_collection")["body"])
+    text = render(projects_mapping.project_list(collection, show_hierarchy=False))
+    for project in collection["_embedded"]["elements"]:
         assert f"identifier: {project['identifier']}" in text
 
 
@@ -319,6 +317,59 @@ def test_real_projects_map_every_field(version, fixture):
         assert mapped.parent_kind == segment.removesuffix("s")
 
 
+HIDDEN_PARENT = "hidden (a project you can't see)"
+
+
+def _parent_text(raw: dict[str, Any]) -> str | None:
+    """A recorded project's parent as the text gives it, from its parent
+    link: by name, ID and kind, as hidden for the undisclosed URN, None for
+    none."""
+    href = raw["_links"]["parent"]["href"]
+    if href is None:
+        return None
+    if href == "urn:openproject-org:api:v3:undisclosed":
+        return HIDDEN_PARENT
+    segment, number = href.rsplit("/", 2)[-2:]
+    title = raw["_links"]["parent"]["title"]
+    return f"{title} (ID: {number}, kind: {segment.removesuffix('s')})"
+
+
+@pytest.mark.parametrize("fixture", PROJECTS)
+def test_the_text_of_real_projects_states_every_fact(version, fixture):
+    """Each recorded project, alone and as a write's answer, gives its kind,
+    its parent by name, ID and kind (as hidden when the API key can't see
+    it, none for a top-level one), its description and when it was created
+    and last changed (ADR 0006, #277 area 10)."""
+    raw = load(version, fixture)["body"]
+    kind = raw["_type"].lower()
+    parent = _parent_text(raw) or f"none (top-level {kind})"
+    description = raw["description"]["raw"]
+    tail = f"**Parent**: {parent}\n"
+    if description:
+        tail += f"\n**Description**:\n{description}\n"
+    tail += f"\n**Created**: {raw['createdAt']}\n**Updated**: {raw['updatedAt']}\n"
+    public = "Yes" if raw["public"] else "No"
+    active = "Yes" if raw["active"] else "No"
+    status = "Active" if raw["active"] else "Inactive"
+    assert render(projects_mapping.project(raw)) == (
+        f"✅ {kind.capitalize()} #{raw['id']}\n\n**Name**: {raw['name']}\n"
+        f"**Identifier**: {raw['identifier']}\n**Kind**: {kind}\n"
+        f"**Status**: {status}\n**Public**: {public}\n" + tail
+    )
+    written = (
+        f"**Identifier**: {raw['identifier']}\n**Kind**: {kind}\n"
+        f"**Public**: {public}\n**Active**: {active}\n" + tail
+    )
+    assert render(projects_mapping.created_project(raw)) == (
+        "✅ Project created successfully!\n\n"
+        f"**Name**: {raw['name']}\n**ID**: #{raw['id']}\n" + written
+    )
+    assert render(projects_mapping.updated_project(raw)) == (
+        f"✅ Project #{raw['id']} updated successfully!\n\n"
+        f"**Name**: {raw['name']}\n" + written
+    )
+
+
 @pytest.mark.parametrize(
     "created, parent",
     [("project_created", "project"), ("project_created_in_program", "project_program")],
@@ -343,9 +394,10 @@ def test_a_created_projects_parent_link_names_the_parent(version, created, paren
     ],
 )
 def test_real_project_lists_map_every_project(version, fixture):
-    """The recorded lists map each project, in OpenProject's order, are
-    whole, and get the text the tool wrote before it returned a result model
-    (#277), flat and as a tree."""
+    """The recorded lists map each project, in OpenProject's order, and are
+    whole; flat and as a tree, the text gives each project with its kind and
+    its parent by name, ID and kind, and says the list is whole (ADR 0006,
+    #277 area 10)."""
     collection = _read_whole(load(version, fixture)["body"])
     elements = collection["_embedded"]["elements"]
     for tree in (False, True):
@@ -356,15 +408,26 @@ def test_real_project_lists_map_every_project(version, fixture):
         ]
         assert listed.page.total == collection["total"] == len(elements)
         assert not listed.page.truncated
-        before = (
-            formatting.format_project_hierarchy
-            if tree
-            else formatting.format_project_list
-        )
-        # A member's list holds a project whose parent the member can't see:
-        # the parity check's result table leaves it out, as changing that
-        # parent's href to an ID moves the project in the tree.
-        assert render(listed) == before(elements, total=collection["total"])
+        text = render(listed)
+        for element in elements:
+            assert (
+                f"- **{element['name']}** (ID: {element['id']}, identifier: "
+                f"{element['identifier']}, kind: {element['_type'].lower()})\n"
+            ) in text, text
+            parent = _parent_text(element)
+            if parent is not None:
+                assert f"  Parent: {parent}" in text, text
+        # A member's list holds a project whose parent the member can't see.
+        # The parity check (result cases "member key") finds the line left
+        # out, but not its wording: it reads as hidden, not top-level or
+        # Unknown.
+        if fixture == "projects_collection_as_member":
+            assert f"  Parent: {HIDDEN_PARENT}\n" in text, text
+        count = len(elements)
+        noun = "project" if count == 1 else "projects"
+        assert text.endswith(
+            f"Showing 1-{count} of {count} {noun} total: the whole list\n"
+        ), text
 
 
 # No recorded membership has a placeholder-user principal: "placeholder_users"
@@ -1186,9 +1249,10 @@ async def _children_before(bodies: dict[str, Any], arguments: dict[str, Any]) ->
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
-# table (ADR 0006, Q8). news, versions and connection, attachments, time
-# entries, and users and memberships have moved off it. An entry may be a
-# coroutine function: a list tool's old text needs the window it read.
+# table (ADR 0006, Q8). News, versions and connection, attachments, time
+# entries, users and memberships, and projects have moved off it. An entry
+# may be a coroutine function: a list tool's old text needs the window it
+# read.
 TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
     # work packages and their children (#277 area 5)
     "list_work_packages": _listed_before,
@@ -1197,33 +1261,6 @@ TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
         bodies["get_work_package"]
     ),
     "list_work_package_children": _children_before,
-    # projects (#277 area 10)
-    "list_projects": lambda bodies, arguments: (
-        formatting.format_project_hierarchy
-        if arguments["show_hierarchy"]
-        else formatting.format_project_list
-    )(
-        _read_whole(bodies["get_all_projects"])["_embedded"]["elements"],
-        total=_read_whole(bodies["get_all_projects"])["total"],
-    ),
-    "get_project": lambda bodies, arguments: formatting.format_project_detail(
-        bodies["get_project"]
-    ),
-    # The tool printed the name of the parent it read first, which is the
-    # title of the created project's parent link (#277, Q27 (a);
-    # test_a_created_projects_parent_link_names_the_parent).
-    "create_project": lambda bodies, arguments: formatting.format_created_project(
-        bodies["create_project"],
-        bodies["create_project"]["id"],
-        arguments["parent_id"],
-        {"name": bodies["create_project"]["_links"]["parent"]["title"]},
-    ),
-    "update_project": lambda bodies, arguments: formatting.format_updated_project(
-        bodies["update_project"], arguments["project_id"]
-    ),
-    "delete_project": lambda bodies, arguments: formatting.format_deleted_project(
-        arguments["project_id"]
-    ),
 }
 
 

@@ -45,6 +45,8 @@ class Named(TypedDict, total=False):
     name: str
     isClosed: bool
     isDefault: bool
+    isMilestone: bool
+    identifier: str
     _links: Links
 
 
@@ -79,6 +81,7 @@ class WorkPackageEmbedded(TypedDict, total=False):
 class WorkPackage(TypedDict, total=False):
     _type: str
     id: int
+    displayId: str
     lockVersion: int
     subject: str
     description: Formattable

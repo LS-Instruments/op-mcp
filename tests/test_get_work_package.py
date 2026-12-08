@@ -178,11 +178,16 @@ async def test_get_work_package_shows_manual_scheduling(tool_text):
     )
 
 
-async def test_get_work_package_without_a_scheduling_mode_shows_none(tool_text):
-    unscheduled = {k: v for k, v in WP.items() if k != "scheduleManually"}
-    assert "Scheduling mode" not in await tool_text(
-        "get_work_package", _FakeClient(unscheduled), work_package_id=1
-    )
+@pytest.mark.parametrize(
+    "field", ["scheduleManually", "lockVersion", "createdAt", "updatedAt", "subject"]
+)
+async def test_get_work_package_without_what_openproject_always_sends(field, tool_text):
+    """OpenProject 15-18 always send a work package's scheduling mode, lock
+    version, timestamps and subject: the strict mapping (#277, Q6 (a))
+    refuses an answer without one, where 1.x left its line out."""
+    partial = {k: v for k, v in WP.items() if k != field}
+    with pytest.raises(ToolError, match=r"^Internal error: Failed to get work package"):
+        await tool_text("get_work_package", _FakeClient(partial), work_package_id=1)
 
 
 def test_list_rows_show_a_milestones_date():

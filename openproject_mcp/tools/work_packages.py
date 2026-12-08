@@ -4,7 +4,7 @@ comment on them, and list the types, statuses and priorities they use."""
 import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field
 
@@ -13,7 +13,8 @@ from openproject_mcp.api.types import Collection, WorkPackage
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient, ValidationError
 from openproject_mcp.deps import CLIENT
-from openproject_mcp.mapping import id_of_href
+from openproject_mcp.mapping import id_of_href, page_of_matching_window, page_of_window
+from openproject_mcp.mapping import work_packages as wp_mapping
 from openproject_mcp.params import (
     ADDITIVE,
     DESTRUCTIVE,
@@ -25,6 +26,11 @@ from openproject_mcp.params import (
     as_list,
 )
 from openproject_mcp.registry import Area
+from openproject_mcp.results.work_packages import WorkPackage as WorkPackageResult
+from openproject_mcp.results.work_packages import (
+    WorkPackageList,
+    WorkPackageSearchList,
+)
 from openproject_mcp.services import deletion, rescheduling, work_package_refs
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services import work_packages as wp_queries
@@ -42,13 +48,9 @@ from openproject_mcp.utils.formatting import (
     assignee_label,
     date_fields,
     display_value,
-    format_listed_work_packages,
     format_success,
-    format_work_package_detail,
-    format_work_package_search,
     is_milestone,
     one_line,
-    scan_note,
     scheduling_mode,
     version_links,
 )
@@ -263,7 +265,7 @@ async def list_work_packages(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> WorkPackageList:
     """List work packages, with any combination of filters (all must match).
 
     The one tool for finding work packages: overdue work (overdue_only), work
@@ -370,8 +372,11 @@ async def list_work_packages(
     if at_most_max is not None:
         checks.append(("against percentage_done_max", at_most_max))
 
-    scan_warning = ""
-    at_least = False
+    # OpenProject's percentageDone filter leaves out the work packages whose
+    # progress is not set (#192): the answer says so.
+    notices = []
+    if percentage_done_min is not None or percentage_done_max is not None:
+        notices.append(wp_mapping.UNSET_PROGRESS)
     if checks:
         # Page over the rows that pass every check only. The scan stops
         # once this page is full, so the total may be a lower bound.
@@ -382,32 +387,31 @@ async def list_work_packages(
             page_size,
         )
         work_packages = window.elements
-        total = window.total
-        at_least = not window.complete
+        page = page_of_matching_window(window, offset)
         if window.capped:
-            scan_warning = scan_note(
-                scanned=window.scanned,
-                server_total=window.server_total,
-                total=total,
-                no_parent_only=no_parent_only,
-                percentage_range=at_most_max is not None,
+            notices.append(
+                wp_mapping.scan_capped(
+                    scanned=window.scanned,
+                    server_total=window.server_total,
+                    total=window.total,
+                    no_parent_only=no_parent_only,
+                    percentage_range=at_most_max is not None,
+                )
             )
     else:
         result = await fetch_window(fetch_page, offset, page_size)
         work_packages = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", len(work_packages))
+        # fetch_window keeps the collection's shape: a window of work packages.
+        page = page_of_window(cast(Collection[WorkPackage], result), offset)
 
-    return format_listed_work_packages(
-        work_packages,
-        offset=offset,
-        total=total,
-        at_least=at_least,
-        today=today,
-        overdue_only=overdue_only,
-        due_within_days=due_within_days,
-        percentage_filtered=percentage_done_min is not None
-        or percentage_done_max is not None,
-        scan_warning=scan_warning,
+    # The days overdue, or left until the due date, in those modes (#277, Q20).
+    days: wp_mapping.Days = None
+    if overdue_only:
+        days = "overdue"
+    elif due_within_days is not None:
+        days = "left"
+    return wp_mapping.work_package_list(
+        work_packages, page, days=days, today=today, notices=notices
     )
 
 
@@ -445,7 +449,7 @@ async def search_work_packages(
         Field(ge=1, le=100, description="Number of results to return (1-100)"),
     ] = 20,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> WorkPackageSearchList:
     """Search work packages by subject text or ID.
 
     The search runs on the OpenProject server: a work package matches when its
@@ -461,7 +465,7 @@ async def search_work_packages(
         page_size: Number of results per page (default: 20, max: 100)
 
     Returns:
-        Formatted list of matching work packages
+        The matching work packages, a page at a time
 
     Examples:
         Work packages whose subject contains "login":
@@ -486,16 +490,12 @@ async def search_work_packages(
         page_size,
     )
 
-    work_packages = result.get("_embedded", {}).get("elements", [])
-    total = result.get("total", len(work_packages))
-
-    return format_work_package_search(
-        work_packages,
+    return wp_mapping.work_package_search_list(
+        cast(Collection[WorkPackage], result),
+        offset,
         query=query,
         project_id=project_id,
         active_only=active_only,
-        offset=offset,
-        total=total,
     )
 
 
@@ -1313,7 +1313,7 @@ async def get_work_package(
         ),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> WorkPackageResult:
     """Get the full details of a single work package by ID.
 
     Unlike list/search tools (which return summaries), this returns the full
@@ -1324,10 +1324,10 @@ async def get_work_package(
         work_package_id: ID of the work package
 
     Returns:
-        Formatted work package details, or an error message
+        The work package's details
     """
     _, wp = await work_package_refs.fetch(client, work_package_id)
-    return format_work_package_detail(wp)
+    return wp_mapping.work_package(wp)
 
 
 DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "version"]

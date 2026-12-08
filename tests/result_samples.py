@@ -19,6 +19,7 @@ from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
 from openproject_mcp.mapping.users import KINDS_UNKNOWN
+from openproject_mcp.mapping.work_packages import UNSET_PROGRESS, scan_capped
 from openproject_mcp.results import Notice, Page, Ref, ResultModel, SentLink
 from openproject_mcp.results.attachments import (
     Attachment,
@@ -55,6 +56,14 @@ from openproject_mcp.results.time_entries import (
 )
 from openproject_mcp.results.users import Role, RoleList, User, UserItem, UserList
 from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
+from openproject_mcp.results.work_packages import (
+    ProjectRef,
+    WorkPackage,
+    WorkPackageItem,
+    WorkPackageList,
+    WorkPackageListItem,
+    WorkPackageSearchList,
+)
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 
 # Values are distinctive (IDs such as 7301), so the parity check
@@ -363,6 +372,132 @@ PLACEHOLDER_MEMBERSHIP = MembershipItem(
 
 def _membership_item(membership: Membership) -> MembershipItem:
     return MembershipItem(**membership.model_dump(exclude={"created_at", "updated_at"}))
+
+
+# work packages (#277 area 5). A percentage below 100 isn't found by value:
+# the samples that publish one give 100.
+WORK_PACKAGE_ITEM = WorkPackageItem(
+    id=8501,
+    display_id="OPT-8501",
+    subject="Align the interferometer",
+    type=Ref(id=8502, name="Task"),
+    status=Ref(id=8503, name="In progress"),
+    priority=Ref(id=8504, name="High"),
+    assignee=Ref(id=8505, name="Ada Lovelace"),
+    parent=Ref(id=8506, name="Optics bench"),
+    start_date=date(2026, 9, 14),
+    due_date=date(2026, 10, 2),
+    is_milestone=False,
+    percentage_done=100,
+)
+# What can be null left so: nobody assigned, no parent, no dates, progress
+# not set, no displayId (before 17.4), and names OpenProject didn't send.
+BARE_WORK_PACKAGE_ITEM = WorkPackageItem(
+    id=8507,
+    display_id=None,
+    subject="Order lenses",
+    type=Ref(id=8508, name=None),
+    status=Ref(id=8509, name=None),
+    priority=Ref(id=8510, name=None),
+    assignee=None,
+    parent=None,
+    start_date=None,
+    due_date=None,
+    is_milestone=False,
+    percentage_done=None,
+)
+# A milestone: one date, as both start_date and due_date; a subject of
+# several lines, which a list joins.
+MILESTONE_ITEM = WorkPackageItem(
+    id=8511,
+    display_id="8511",
+    subject="Beta\nrelease",
+    type=Ref(id=8512, name="Milestone"),
+    status=Ref(id=8513, name="Closed"),
+    priority=Ref(id=8514, name="Normal"),
+    assignee=Ref(id=8515, name=None),
+    parent=None,
+    start_date=date(2026, 12, 21),
+    due_date=date(2026, 12, 21),
+    is_milestone=True,
+    percentage_done=None,
+)
+OVERDUE_ITEM = WorkPackageListItem(
+    **WORK_PACKAGE_ITEM.model_dump(), days_overdue=120, days_left=None
+)
+DUE_SOON_ITEM = WorkPackageListItem(
+    **{**MILESTONE_ITEM.model_dump(), "id": 8516}, days_overdue=None, days_left=130
+)
+WORK_PACKAGE = WorkPackage(
+    id=8521,
+    display_id="OPT-8521",
+    subject="Calibrate the laser",
+    description="## Steps\n\n1. Warm up\n2. Measure\n\n```\n# not a heading\n```",
+    type=Ref(id=8522, name="Task"),
+    status=Ref(id=8523, name="In progress"),
+    priority=Ref(id=8524, name="High"),
+    project=ProjectRef(id=8525, name="Optics lab", identifier="optics-lab"),
+    assignee=Ref(id=8526, name="Grace Hopper"),
+    parent=Ref(id=8527, name="Laser bench"),
+    versions=[Ref(id=8528, name="Sprint 12"), Ref(id=8529, name="Release 3")],
+    start_date=date(2026, 11, 2),
+    due_date=date(2026, 11, 20),
+    is_milestone=False,
+    schedule_manually=True,
+    percentage_done=100,
+    lock_version=8530,
+    created_at=datetime(2026, 10, 28, 9, 12, 0, 120000, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 18, 13, 6, 23, 457000, tzinfo=UTC),
+)
+# What can be null or empty left so, a link without a title, and a project
+# from its link alone (no identifier).
+BARE_WORK_PACKAGE = WorkPackage(
+    id=8531,
+    display_id=None,
+    subject="Order lenses",
+    description=None,
+    type=Ref(id=8532, name=None),
+    status=Ref(id=8533, name=None),
+    priority=Ref(id=8534, name=None),
+    project=ProjectRef(id=8535, name=None, identifier=None),
+    assignee=None,
+    parent=None,
+    versions=[],
+    start_date=None,
+    due_date=None,
+    is_milestone=False,
+    schedule_manually=False,
+    percentage_done=None,
+    lock_version=8536,
+    created_at=datetime(2025, 5, 6, 7, 8, 9, 10000, tzinfo=UTC),
+    updated_at=datetime(2025, 6, 7, 8, 9, 10, 11000, tzinfo=UTC),
+)
+MILESTONE = WorkPackage(
+    **{
+        **BARE_WORK_PACKAGE.model_dump(),
+        "id": 8537,
+        "display_id": "8537",
+        "start_date": date(2026, 12, 21),
+        "due_date": date(2026, 12, 21),
+        "is_milestone": True,
+        "assignee": Ref(id=8538, name=None),
+        "parent": Ref(id=8539, name=None),
+    }
+)
+
+
+def _work_package_page(count: int, total: int, **fields: object) -> Page:
+    return Page(
+        **{
+            "offset": 0,
+            "count": count,
+            "total": total,
+            "total_exact": True,
+            "next_offset": None,
+            "truncated": False,
+            **fields,
+        }
+    )
 
 
 SAMPLES: list[ResultModel] = [
@@ -829,6 +964,69 @@ SAMPLES: list[ResultModel] = [
     CreatedMembership(**GLOBAL_MEMBERSHIP.model_dump()),
     UpdatedMembership(**MEMBERSHIP.model_dump()),
     DeletedMembership(id=7913),
+    # work packages: the items, a list in each of its modes (plain, overdue,
+    # due soon), one whose scan stopped at the safety limit with its notices,
+    # a page past the end and an empty list; a search, with and without a
+    # project, and one that found nothing; a work package in full, bare, and
+    # a milestone; children, and a work package without any
+    WORK_PACKAGE_ITEM,
+    OVERDUE_ITEM,
+    WORK_PACKAGE.project,
+    WorkPackageList(
+        items=[
+            WorkPackageListItem(**item.model_dump(), days_overdue=None, days_left=None)
+            for item in (WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM)
+        ],
+        page=_work_package_page(3, 8540, next_offset=3),
+        notices=[],
+    ),
+    WorkPackageList(
+        items=[OVERDUE_ITEM, DUE_SOON_ITEM],
+        page=_work_package_page(
+            2, 8541, total_exact=False, next_offset=2, truncated=True
+        ),
+        notices=[
+            UNSET_PROGRESS,
+            scan_capped(
+                scanned=2000,
+                server_total=8542,
+                total=8541,
+                no_parent_only=True,
+                percentage_range=True,
+            ),
+        ],
+    ),
+    WorkPackageList(
+        items=[], page=_work_package_page(0, 8543, offset=8560), notices=[]
+    ),
+    WorkPackageList(items=[], page=_work_package_page(0, 0), notices=[]),
+    WorkPackageSearchList(
+        items=[WORK_PACKAGE_ITEM, MILESTONE_ITEM],
+        page=_work_package_page(2, 2),
+        notices=[],
+        query_given="interferometer",
+        project_id_given=8544,
+        active_only_given=True,
+    ),
+    WorkPackageSearchList(
+        items=[],
+        page=_work_package_page(0, 0),
+        notices=[],
+        query_given="lenses",
+        project_id_given=8545,
+        active_only_given=False,
+    ),
+    WorkPackageSearchList(
+        items=[],
+        page=_work_package_page(0, 0),
+        notices=[],
+        query_given="mirror",
+        project_id_given=None,
+        active_only_given=True,
+    ),
+    WORK_PACKAGE,
+    BARE_WORK_PACKAGE,
+    MILESTONE,
 ]
 
 

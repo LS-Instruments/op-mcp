@@ -19,6 +19,7 @@ from openproject_mcp.presentation import news as news
 from openproject_mcp.presentation import time_entries as time_entries
 from openproject_mcp.presentation import users as users
 from openproject_mcp.presentation import versions as versions
+from openproject_mcp.presentation import work_packages as work_packages
 from openproject_mcp.presentation.base import has_renderer, render
 from openproject_mcp.presentation.common import (
     display_value,

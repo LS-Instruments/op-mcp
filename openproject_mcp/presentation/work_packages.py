@@ -14,8 +14,9 @@ area 5):
   undisclosed link: ``Ref(id=None, name=None)``), reads "hidden (a work
   package you can't see)", as time entries word a hidden work package; a
   parent sent as none (null), which is also how 17.9.8 sends a hidden one,
-  gets no line in a list and reads "none (top-level, or one you can't see)"
-  in get_work_package;
+  gets no line in a list (the server instructions say once that such a work
+  package can have a parent the key can't see) and reads "none (top-level,
+  or one you can't see)" in get_work_package;
 - a milestone without its date says so ("Date: not set (milestone)"), so it
   doesn't read like any work package without dates;
 - search_work_packages states what the call searched: the query, the project

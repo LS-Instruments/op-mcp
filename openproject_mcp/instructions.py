@@ -57,6 +57,11 @@ Dates and hierarchy
 - A milestone has a single date. In create_work_package give it as \
 start_date or due_date; in update_work_package pass start_date and due_date \
 as the same day.
+- OpenProject can send a work package whose parent the API key can't see \
+as one without a parent. In list_work_packages and search_work_packages it \
+then has no Parent line, like a top-level one, and no_parent_only keeps it; \
+get_work_package reads its parent as "none (top-level, or one you can't \
+see)".
 
 Deleting
 - delete_work_package also deletes the work package's descendants, their \

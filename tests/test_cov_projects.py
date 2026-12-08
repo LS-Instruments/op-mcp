@@ -19,7 +19,7 @@ from openproject_mcp.api.errors import (
 )
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.server import mcp
-from openproject_mcp.tools import projects as pj
+from openproject_mcp.utils import formatting
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
 VERSIONS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)
@@ -133,12 +133,14 @@ async def test_hierarchy_of_nothing(tool_text):
     ],
 )
 def test_parent_id(href, expected):
-    assert pj._parent_id({"_links": {"parent": {"href": href}}}) == expected
+    assert (
+        formatting.project_parent_id({"_links": {"parent": {"href": href}}}) == expected
+    )
 
 
 def test_parent_id_without_links():
-    assert pj._parent_id({}) is None
-    assert pj._parent_id({"_links": {"parent": None}}) is None
+    assert formatting.project_parent_id({}) is None
+    assert formatting.project_parent_id({"_links": {"parent": None}}) is None
 
 
 async def test_hierarchy_nests_children_and_marks_orphans(tool_text):

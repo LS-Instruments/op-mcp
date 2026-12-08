@@ -1,7 +1,6 @@
 """Project management tools."""
 
 import json
-from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -10,7 +9,6 @@ from openproject_mcp.api.errors import AuthError, NotFound
 from openproject_mcp.arguments import InvalidArgument, nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
-from openproject_mcp.mapping import id_of_href
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY
 from openproject_mcp.registry import Area
 from openproject_mcp.services import projects as project_queries
@@ -23,13 +21,12 @@ from openproject_mcp.tool_errors import (
     tool_error,
 )
 from openproject_mcp.utils.formatting import (
-    format_project_label,
+    format_created_project,
+    format_deleted_project,
+    format_project_detail,
+    format_project_hierarchy,
     format_project_list,
-    format_success,
-    project_list_header,
-    workspace_kind,
-    workspace_kind_of_href,
-    yes_no,
+    format_updated_project,
 )
 
 AREA = Area("projects", "Projects")
@@ -84,7 +81,7 @@ async def list_projects(
     if not show_hierarchy:
         return format_project_list(projects, total=total)
 
-    return _format_project_hierarchy(projects, total=total)
+    return format_project_hierarchy(projects, total=total)
 
 
 def _is_about_the_parent(exc: NotFound | AuthError) -> bool:
@@ -98,83 +95,6 @@ def _is_about_the_parent(exc: NotFound | AuthError) -> bool:
     return isinstance(exc, NotFound) or (
         exc.status == 403 and exc.has("MissingPermission")
     )
-
-
-def _parent_id(project: Mapping[str, Any]) -> int | None:
-    """Return the parent project ID from a project's _links, or None."""
-    return id_of_href((project.get("_links", {}).get("parent") or {}).get("href"))
-
-
-def _parent_label(project: Mapping[str, Any]) -> str:
-    """The parent as "<name> (#id)" ("<name> (<kind> #id)" for a portfolio or
-    program, 17+), or what to say instead (#178).
-
-    The parent link has no href for a top-level project; for a parent the
-    API key can't see, OpenProject (15-17; 18 not checked) sends an "undisclosed" URN.
-    """
-    link = project.get("_links", {}).get("parent") or {}
-    href = link.get("href")
-    if not href:
-        return f"none (top-level {workspace_kind(project)})"
-    parent_id = _parent_id(project)
-    if parent_id is None:
-        return "a project you can't see (undisclosed)"
-    kind = workspace_kind_of_href(href)
-    number = f"#{parent_id}" if kind == "project" else f"{kind} #{parent_id}"
-    return f"{link.get('title') or 'Unknown'} ({number})"
-
-
-def _format_project_hierarchy(projects: list[Any], total: int | None = None) -> str:
-    """Format projects in hierarchical structure.
-
-    A project whose parent is not in the result set (filtered out, inactive, or
-    not visible) is shown as a root, so every project appears exactly once.
-
-    Args:
-        projects: List of project dictionaries
-        total: Size of the whole collection as reported by the API
-
-    Returns:
-        Formatted hierarchical string
-    """
-    if not projects:
-        return "No projects found."
-
-    ids_present = {p.get("id") for p in projects}
-    children_map: dict[Any, list[dict[str, Any]]] = {}
-    root_projects = []
-
-    for project in projects:
-        parent_id = _parent_id(project)
-        if parent_id is not None and parent_id in ids_present:
-            children_map.setdefault(parent_id, []).append(project)
-        else:
-            root_projects.append(project)
-
-    shown: set[Any] = set()
-
-    def format_tree(project: dict[str, Any], indent: int = 0) -> str:
-        if project.get("id") in shown:  # guard against cycles
-            return ""
-        shown.add(project.get("id"))
-        prefix = "  " * indent
-        text = f"{prefix}- {format_project_label(project)}\n"
-        text += (
-            f"{prefix}  Status: {'Active' if project.get('active') else 'Inactive'}\n"
-        )
-        parent_id = _parent_id(project)
-        if indent == 0 and parent_id is not None:
-            kind = workspace_kind_of_href(project["_links"]["parent"]["href"])
-            text += f"{prefix}  Parent: {kind} {parent_id} (not in this list)\n"
-        for child in children_map.get(project.get("id"), []):
-            text += format_tree(child, indent + 1)
-        return text
-
-    text = project_list_header(len(projects), total, view="hierarchical view")
-    for root in root_projects:
-        text += format_tree(root)
-
-    return text
 
 
 def _not_a_project(value: str) -> str:
@@ -221,27 +141,7 @@ async def get_project(
                 ) from None
 
     project = await client.get_project(project_id)
-
-    kind = workspace_kind(project).capitalize()
-    text = f"✅ {kind} #{project.get('id')}\n\n"
-    text += f"**Name**: {project.get('name', 'Unknown')}\n"
-    text += f"**Identifier**: {project.get('identifier', 'N/A')}\n"
-    text += f"**Status**: {'Active' if project.get('active') else 'Inactive'}\n"
-    text += f"**Public**: {yes_no(project.get('public'))}\n"
-    text += f"**Parent**: {_parent_label(project)}\n"
-
-    if project.get("description"):
-        desc = project["description"]
-        desc_text = desc.get("raw", "") if isinstance(desc, dict) else str(desc)
-        if desc_text:
-            text += f"\n**Description**:\n{desc_text}\n"
-
-    if project.get("createdAt"):
-        text += f"\n**Created**: {project['createdAt']}\n"
-    if project.get("updatedAt"):
-        text += f"**Updated**: {project['updatedAt']}\n"
-
-    return text
+    return format_project_detail(project)
 
 
 @AREA.tool(annotations=ADDITIVE)
@@ -329,16 +229,9 @@ async def create_project(
         f"Check it with get_project (project_id={json.dumps(identifier)})",
     )
 
-    text = format_success("Project created successfully!\n\n")
-    text += f"**Name**: {result.get('name', 'N/A')}\n"
-    text += f"**ID**: #{created_id}\n"
-    text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
-    text += f"**Public**: {yes_no(result.get('public'))}\n"
-    text += f"**Active**: {yes_no(result.get('active', True))}\n"
-    if parent_id is not None:
-        text += f"**Parent project**: {parent.get('name', 'N/A')} (ID: #{parent_id})\n"
-
-    return text
+    return format_created_project(
+        result, created_id, parent_id, parent if parent_id is not None else None
+    )
 
 
 @AREA.tool(annotations=None)
@@ -399,13 +292,7 @@ async def update_project(
         f"Check it with get_project (project_id={project_id})",
     )
 
-    text = format_success(f"Project #{project_id} updated successfully!\n\n")
-    text += f"**Name**: {result.get('name', 'N/A')}\n"
-    text += f"**Identifier**: {result.get('identifier', 'N/A')}\n"
-    text += f"**Public**: {yes_no(result.get('public'))}\n"
-    text += f"**Active**: {yes_no(result.get('active', True))}\n"
-
-    return text
+    return format_updated_project(result, project_id)
 
 
 @AREA.tool(annotations=DESTRUCTIVE)
@@ -421,5 +308,5 @@ async def delete_project(
     success = await client.delete_project(project_id)
 
     if success:
-        return format_success(f"Project #{project_id} deleted successfully")
+        return format_deleted_project(project_id)
     raise failure(OPENPROJECT_ERROR, f"Failed to delete project #{project_id}")

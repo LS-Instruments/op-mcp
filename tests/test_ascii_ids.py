@@ -17,7 +17,7 @@ from openproject_mcp.mapping import id_of_href as mapping_id_of_href
 from openproject_mcp.services import deletion, relations, rescheduling
 from openproject_mcp.services.links import ascii_id
 from openproject_mcp.services.links import id_of_href as service_id_of_href
-from openproject_mcp.tools import projects
+from openproject_mcp.utils import formatting
 
 # The last segment of an href (or an embedded ``id``), and the ID it gives.
 CASES = [
@@ -58,7 +58,7 @@ READERS: dict[str, Callable[[str], int | None]] = {
     "relations.end (embedded)": lambda tail: relations.end(
         {"_embedded": {"from": {"id": tail, "subject": "A"}}}, "from"
     )[0],
-    "projects._parent_id": lambda tail: projects._parent_id(
+    "formatting.project_parent_id": lambda tail: formatting.project_parent_id(
         {"_links": {"parent": {"href": f"/api/v3/projects/{tail}"}}}
     ),
 }
@@ -100,7 +100,8 @@ def test_a_trailing_slash_is_ignored():
 def test_no_href_is_no_id():
     assert mapping_id_of_href(None) is None
     assert service_id_of_href(None) is None
-    assert projects._parent_id({"_links": {"parent": {"href": None}}}) is None
+    parent = {"_links": {"parent": {"href": None}}}
+    assert formatting.project_parent_id(parent) is None
 
 
 def test_an_embedded_non_id_falls_back_to_the_link():

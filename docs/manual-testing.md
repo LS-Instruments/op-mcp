@@ -298,11 +298,11 @@ item.
   the `offset` for the next page (`pagination_footer` in
   `openproject_mcp/utils/paging.py`).
 - **Cut list:** a `⚠️ Showing N of M ...` line says the list stopped at the
-  safety limit and how to narrow it (`truncation_warning`, or
-  `project_list_header` for projects). A tool that filters on its own side
-  after fetching (`list_work_packages` with its client-side filters,
-  `list_sprints` with `status`) says instead `⚠️ Only the first N of M ...
-  were checked ...`: the count it gives is a lower bound, and the pagination
+  safety limit and how to narrow it (`truncation_warning`). A tool that
+  filters on its own side after fetching (`list_work_packages` with its
+  client-side filters, `list_sprints` with `status`) says instead `⚠️ Only
+  the first N of M ... were checked ...`: the count it gives is a lower
+  bound, and the pagination
   footer then reads `of at least N` instead of `of N total`. A ⚠️ alone
   doesn't mean a cut list: an overdue listing marks each item
   `⚠️ **N days overdue**`.

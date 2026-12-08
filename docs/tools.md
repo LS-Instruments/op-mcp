@@ -203,7 +203,7 @@ says if the list was cut at the safety limit.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `active_only` | boolean | no | `True` |  | Only active projects (true, the default); false also lists archived ones |
-| `show_hierarchy` | boolean | no | `False` |  | Indent subprojects under their parent. A project whose parent is not in the list is shown at the top level |
+| `show_hierarchy` | boolean | no | `False` |  | Ask for the hierarchy view: each subproject under its parent, and a project whose parent is not in the list at the top level. Every project names its parent in either view |
 | `name_contains` | string | no | `None` |  | Only projects whose name or identifier contains this text (case-insensitive). Use it to resolve a project by name. |
 | `parent_id` | integer | no | `None` | > 0 | Only the direct subprojects of this project (ID) |
 
@@ -233,6 +233,7 @@ says if the list was cut at the safety limit.
 | `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
 | `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
 | `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+| `show_hierarchy` | boolean | Whether the call asked for the hierarchy view (show_hierarchy): each subproject arranged under its parent. The items are the same either way, each with its parent. |
 
 ### `update_project`
 

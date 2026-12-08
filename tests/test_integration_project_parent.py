@@ -41,8 +41,8 @@ async def test_get_project_shows_parent_or_top_level(
 
         shown = await op_tool("get_project", project_id=sub_id)
         assert (
-            f"**Parent**: {parent['name']} (#{openproject_target.project_id})\n"
-            in shown
+            f"**Parent**: {parent['name']} (ID: {openproject_target.project_id}, "
+            "kind: project)\n" in shown
         ), shown
 
         top = await op_tool("get_project", project_id=openproject_target.project_id)

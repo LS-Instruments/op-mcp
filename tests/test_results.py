@@ -89,8 +89,6 @@ HIDDEN = {
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
-    # list_projects' hierarchy view (#277 area 10)
-    "projects.ProjectList.show_hierarchy": "flag",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

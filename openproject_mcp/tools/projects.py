@@ -45,8 +45,9 @@ async def list_projects(
     show_hierarchy: Annotated[
         bool,
         Field(
-            description="Indent subprojects under their parent. A project whose "
-            "parent is not in the list is shown at the top level"
+            description="Ask for the hierarchy view: each subproject under its "
+            "parent, and a project whose parent is not in the list at the top "
+            "level. Every project names its parent in either view"
         ),
     ] = False,
     name_contains: Annotated[

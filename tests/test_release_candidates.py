@@ -158,6 +158,30 @@ def test_a_version_is_final_or_a_release_candidate(version: str, tmp_path: Path)
             release_checks.kind(version)
 
 
+# Other spellings of a version: uv and PyPI normalise them (2.0.00rc1 is
+# 2.0.0rc1), so the checks would look up the wrong tags. CI passes uv's
+# normalised version; a version typed by hand can be any of these.
+NOT_CANONICAL = [
+    "2.0.0rc1\n",
+    "2.0.0\n",
+    "2.0.00rc1",
+    "02.0.0rc1",
+    "2.00.0",
+    "\u0662.0.0rc1",
+    "2.0.0rc\u0661",
+]
+
+
+@pytest.mark.parametrize("version", NOT_CANONICAL)
+def test_a_version_is_written_canonically(version: str):
+    with pytest.raises(release_checks.Refused):
+        release_checks.kind(version)
+    with pytest.raises(release_checks.Refused):
+        release_checks.final_of(version)
+    with pytest.raises(set_version.Refused):
+        set_version.release(version)
+
+
 def test_the_build_hands_its_kind_to_the_release_checks():
     assert JOBS["build"]["outputs"]["kind"] == "${{ steps.kind.outputs.kind }}"
     step = _step("build", "What is released is main, or main plus its version")
@@ -582,6 +606,10 @@ def test_set_version_refuses_a_lock_it_cant_pin_from(tmp_path: Path):
         "2.0.0rc0",
         "2.0.0rc1.dev1",
         "",
+        "2.0.0rc1\n",
+        "2.0.00rc1",
+        "02.0.0rc1",
+        "\u0662.0.0rc1",
     ],
 )
 def test_set_version_makes_only_release_candidates(version: str, tmp_path: Path):

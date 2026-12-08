@@ -512,7 +512,8 @@ def _work_package_page(count: int, total: int, **fields: object) -> Page:
 
 
 # projects: a subproject with a description, a program in a portfolio, a
-# top-level project, and one whose parent the API key can't see
+# top-level project, one whose parent the API key can't see, and (for the
+# detail and the confirmations) one with a long, padded description
 PROJECT = Project(
     id=8501,
     identifier="platform-web-8501",
@@ -565,6 +566,27 @@ HIDDEN_PARENT_PROJECT = Project(
     public=False,
     created_at=datetime(2026, 4, 3, 2, 1, 0, 11000, tzinfo=UTC),
     updated_at=datetime(2026, 4, 4, 2, 1, 0, 12000, tzinfo=UTC),
+)
+
+# A detail and both write confirmations print the description whole, as
+# OpenProject sent it: this one is several KB long, with an indented first
+# line, a CRLF, a tab and a trailing newline, so the exact comparison of a
+# detail fails on a description cut or stripped. Only the detail and the
+# confirmations use it: a list previews descriptions.
+SPACED_PROJECT = Project(
+    id=8512,
+    identifier="handbook-8512",
+    name="Handbook",
+    kind="project",
+    active=True,
+    parent=Ref(id=8513, name="Documentation"),
+    parent_kind="project",
+    description="  Indented first line, 8514.\r\n\n"
+    + "A long paragraph of goals and milestones for the writers. " * 100
+    + "\n\tlast line\n",
+    public=True,
+    created_at=datetime(2026, 3, 2, 1, 0, 59, 13000, tzinfo=UTC),
+    updated_at=datetime(2026, 3, 3, 1, 0, 59, 14000, tzinfo=UTC),
 )
 
 
@@ -1149,6 +1171,7 @@ SAMPLES: list[ResultModel] = [
     PROGRAM,
     TOP_LEVEL_PROJECT,
     HIDDEN_PARENT_PROJECT,
+    SPACED_PROJECT,
     *PROJECT_ITEMS,
     *(
         ProjectList(
@@ -1199,8 +1222,10 @@ SAMPLES: list[ResultModel] = [
     CreatedProject(**PROJECT.model_dump()),
     CreatedProject(**PROGRAM.model_dump()),
     CreatedProject(**TOP_LEVEL_PROJECT.model_dump()),
+    CreatedProject(**SPACED_PROJECT.model_dump()),
     UpdatedProject(**PROJECT.model_dump()),
     UpdatedProject(**PROGRAM.model_dump()),
+    UpdatedProject(**SPACED_PROJECT.model_dump()),
     DeletedProject(id=8510),
 ]
 

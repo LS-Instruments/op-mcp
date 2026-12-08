@@ -435,7 +435,9 @@ OVERDUE_ITEM = WorkPackageListItem(
     **WORK_PACKAGE_ITEM.model_dump(), days_overdue=120, days_left=None
 )
 DUE_SOON_ITEM = WorkPackageListItem(
-    **{**MILESTONE_ITEM.model_dump(), "id": 8616}, days_overdue=None, days_left=130
+    **{**MILESTONE_ITEM.model_dump(), "id": 8616, "display_id": "8616"},
+    days_overdue=None,
+    days_left=130,
 )
 WORK_PACKAGE = WorkPackage(
     id=8621,
@@ -1132,25 +1134,25 @@ SAMPLES: list[ResultModel] = [
         items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM],
         page=_work_package_page(3, 3),
         notices=[],
-        query_given="interferometer",
-        project_id_given=8644,
-        active_only_given=True,
+        query="interferometer",
+        project_id=8644,
+        active_only=True,
     ),
     WorkPackageSearchList(
         items=[],
         page=_work_package_page(0, 0),
         notices=[],
-        query_given="lenses",
-        project_id_given=8645,
-        active_only_given=False,
+        query="lenses",
+        project_id=8645,
+        active_only=False,
     ),
     WorkPackageSearchList(
         items=[],
         page=_work_package_page(0, 0),
         notices=[],
-        query_given="mirror",
-        project_id_given=None,
-        active_only_given=True,
+        query="mirror",
+        project_id=None,
+        active_only=True,
     ),
     WORK_PACKAGE,
     BARE_WORK_PACKAGE,

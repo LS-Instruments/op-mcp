@@ -147,7 +147,8 @@ async def test_no_parent_only_pages_over_top_level_work_packages(
         sort_by="created_at",
     )
     assert _listed_ids(second) == everything[1:2]
-    assert f"Showing 2-2 of {len(everything)} total" in second, second
+    noun = "work package" if len(everything) == 1 else "work packages"
+    assert f"Showing 2-2 of {len(everything)} {noun} total" in second, second
 
 
 # --- #174: milestone dates and the scheduling mode -------------------------------

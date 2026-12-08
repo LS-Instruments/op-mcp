@@ -248,10 +248,12 @@ async def list_work_packages(
     no_parent_only: Annotated[
         bool,
         Field(
-            description="Only top-level work packages (without a parent). Takes "
-            "precedence over parent_id. OpenProject can't filter for this, so "
-            "the tool reads the matching work packages (up to 2000) until the "
-            "page is full; on a long list the total is then a lower bound",
+            description="Only top-level work packages (without a parent; "
+            "OpenProject can send a parent the API key can't see as none, so "
+            "its children count too). Takes precedence over parent_id. "
+            "OpenProject can't filter for this, so the tool reads the matching "
+            "work packages (up to 2000) until the page is full; on a long list "
+            "the total is then a lower bound",
         ),
     ] = False,
     sort_by: Annotated[

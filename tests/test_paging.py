@@ -200,7 +200,7 @@ async def test_list_work_packages_second_page(tool_text):
     result = await tool_text("list_work_packages", fake, offset=20, page_size=20)
 
     assert fake.offsets == [2]  # page 2, not page 20
-    assert "Showing 21-40 of 45 total" in result
+    assert "Showing 21-40 of 45 work packages total" in result
     assert "`offset=40`" in result
 
 

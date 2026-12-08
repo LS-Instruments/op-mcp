@@ -184,8 +184,9 @@ class ResultCase:
       "where" of the case's differential findings (tests/parity.py).
     - ``values``: path pattern (``_embedded.elements[].status``) -> the
       other valid values of that leaf, for a leaf whose type has a fixed
-      set of values (an enum, a URN): the parity check changes it only to
-      those (ADR 0006, Q6). An argument's key is "argument <pattern>"
+      set of values (an enum, a URN), or whose null must read apart from a
+      value (% complete: "not set", "0%"): the parity check changes it only
+      to those, a null leaf of the pattern too (ADR 0006, Q6). An argument's key is "argument <pattern>"
       ("argument clear[]"); an argument typed as a ``Literal`` or an enum
       needs none, its values come from the tool's signature.
     """
@@ -524,6 +525,46 @@ def _searched_work_packages(bodies: Bodies) -> dict[str, Any]:
     }
 
 
+# A search that finds nothing, as OpenProject answers it: no recording holds
+# one, so the answer is fixed. Its case lets the parity check change the
+# arguments the empty answer states (the query, the project, the open-only
+# flag) and the offset, which no recorded search shows alone (#277 area 5,
+# decision 4 (a)). A work package without children gets the same answer: its
+# case changes the offset, so an empty list past the end must give its total
+# of 0.
+EMPTY_WORK_PACKAGES = {
+    "_type": "Collection",
+    "total": 0,
+    "count": 0,
+    "pageSize": 5,
+    "offset": 1,
+    "_embedded": {"elements": []},
+}
+
+
+def _searched_nothing(bodies: Bodies) -> dict[str, Any]:
+    """A search for a subject no work package has, open work packages of
+    one project, its first page of 5."""
+    return {
+        "query": "Periscope",
+        "project_id": 7,
+        "active_only": True,
+        "offset": 0,
+        "page_size": 5,
+    }
+
+
+def _no_children(bodies: Bodies) -> dict[str, Any]:
+    """The children of a work package that has none, the first page of 5."""
+    return {"work_package_id": 9, "offset": 0, "page_size": 5}
+
+
+# The other values of a work package's % complete: 0 and none (null) read
+# differently ("0%", "not set"), and a value of a list or detail that has
+# one is changed to each (ADR 0006, Q6).
+_PROGRESS = (0, 80, None)
+
+
 def _children_of(bodies: Bodies) -> dict[str, Any]:
     """The children of the recorded parent, the first child's parent."""
     first = bodies["list_work_package_children"]["_embedded"]["elements"][0]
@@ -778,14 +819,17 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ),
     # work packages: a project's, its overdue ones, the same counted as due
     # soon, its top-level ones (op-mcp checks the parent itself) and with a
-    # progress filter (a notice); a search; one work package with children, a
-    # child, a milestone and a plain one; and a parent's children
+    # progress filter (a notice); a search, and one that finds nothing; one
+    # work package with children, a child, a milestone and a plain one; a
+    # parent's children, and a work package without any. Their % complete
+    # also goes to 0 and to none (_PROGRESS).
     *(
         ResultCase(
             "list_work_packages",
             {"get_work_packages": fixture},
             _listed_work_packages(**given),
             label=label,
+            values={"_embedded.elements[].percentageDone": _PROGRESS},
         )
         for label, fixture, given in (
             ("all", "work_packages_collection", {}),
@@ -799,6 +843,13 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "search_work_packages",
         {"get_work_packages": "work_packages_search_collection"},
         _searched_work_packages,
+        values={"_embedded.elements[].percentageDone": _PROGRESS},
+    ),
+    ResultCase(
+        "search_work_packages",
+        arguments=_searched_nothing,
+        fixed={"get_work_packages": EMPTY_WORK_PACKAGES},
+        label="nothing found",
     ),
     *(
         ResultCase(
@@ -806,6 +857,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             {"get_work_package": fixture},
             lambda bodies: {"work_package_id": bodies["get_work_package"]["id"]},
             label=label,
+            values={"percentageDone": _PROGRESS},
         )
         for label, fixture in (
             ("parent", "work_package_full"),
@@ -818,6 +870,12 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "list_work_package_children",
         {"list_work_package_children": "work_package_children_collection"},
         _children_of,
+    ),
+    ResultCase(
+        "list_work_package_children",
+        arguments=_no_children,
+        fixed={"list_work_package_children": EMPTY_WORK_PACKAGES},
+        label="no children",
     ),
     # projects: an admin's list (recorded without filters), flat and as a
     # tree; a member's list with a hidden parent, flat and as a tree; a

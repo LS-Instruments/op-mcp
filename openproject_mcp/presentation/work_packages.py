@@ -75,9 +75,11 @@ NO_MILESTONE_DATE = "not set (milestone)"
 
 def found_work_packages(total: int | None, at_least: bool = False) -> str:
     """The count every work package list's header gives: "Found N work
-    package(s)", N the size of the whole result, not of the page shown (#233);
-    "at least N" for a lower bound."""
-    return f"Found {'at least ' if at_least else ''}{total} work package(s)"
+    packages", "Found 1 work package" for one, as the footer words it (#418;
+    #277 area 4, decision 5), N the size of the whole result, not of the page
+    shown (#233); "at least N" for a lower bound."""
+    noun = WORK_PACKAGE if total == 1 else WORK_PACKAGES
+    return f"Found {'at least ' if at_least else ''}{total} {noun}"
 
 
 def _with_id(name: str, ref: Ref) -> str:
@@ -220,7 +222,7 @@ def work_package_list(
     """A list of work packages: its heading and its items, without the
     footer.
 
-    ``heading`` replaces the default "✅ Found N work package(s):", for a
+    ``heading`` replaces the default "✅ Found N work packages:", for a
     list with a title of its own (one header, not two: #194); N is the
     total, "at least N" for a lower bound (#233). With no items: "No work
     packages found." when the whole list is empty, else (a page past the

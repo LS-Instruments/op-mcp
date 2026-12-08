@@ -3,8 +3,8 @@
 - Booleans read "Yes"/"No", never Python's True/False
   (get_work_package_allowed_values on scheduleManually).
 - search_work_packages and list_work_package_children print one header, not
-  their own title plus a second "Found N work package(s)" line; the title
-  says "Found N work package(s)" like every work package list (#233).
+  their own title plus a second "Found N work packages" line; the title
+  says "Found N work packages" like every work package list (#233).
 - A 404 asks the caller to check the ID (an MCP caller has no URL) and keeps
   the "Not found:" category.
 
@@ -67,7 +67,7 @@ async def test_children_list_has_one_header(family, op_tool):
     parent, children, _ = family
     text = await op_tool("list_work_package_children", work_package_id=parent)
     assert text.startswith(
-        f"✅ **Children of Work Package #{parent}**: Found 2 work package(s)\n\n### "
+        f"✅ **Children of Work Package #{parent}**: Found 2 work packages\n\n### "
     ), text
     assert text.count("Found") == 1, text
     for child in children:
@@ -79,7 +79,7 @@ async def test_search_has_one_header(family, op_tool):
     text = await op_tool("search_work_packages", query=marker)
     assert text.startswith(
         f"🔍 **Search Results for '{marker}'** (active only): "
-        "Found 3 work package(s)\n\n### "
+        "Found 3 work packages\n\n### "
     ), text
     assert text.count("Found") == 1, text
 

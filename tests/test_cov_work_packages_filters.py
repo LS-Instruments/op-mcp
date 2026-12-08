@@ -512,7 +512,7 @@ async def test_offset_is_translated_to_page_number_and_footer(tool_text):
     result = await tool_text("list_work_packages", fake, offset=20, page_size=10)
     assert [(c["offset"], c["page_size"]) for c in fake.calls] == [(3, 10)]
     # The header counts the whole result, not the page of 10 (#233).
-    assert result.startswith("✅ Found 45 work package(s):\n\n### 📋 #21: Task 21")
+    assert result.startswith("✅ Found 45 work packages:\n\n### 📋 #21: Task 21")
     assert "#31:" not in result
     assert "Showing 21-30 of 45 work packages total" in result
     assert "Use `offset=30` to see the next page" in result
@@ -521,7 +521,7 @@ async def test_offset_is_translated_to_page_number_and_footer(tool_text):
 async def test_list_output_says_the_list_is_whole_when_everything_fits(tool_text):
     """No next page: the footer says the list is whole (#368)."""
     result = await tool_text("list_work_packages", _Client(hal.WORK_PACKAGES))
-    assert result.startswith("✅ Found 2 work package(s):")
+    assert result.startswith("✅ Found 2 work packages:")
     assert result.endswith(
         "\n📄 **Pagination**: Showing 1-2 of 2 work packages total: the whole list\n"
     )
@@ -538,7 +538,7 @@ async def test_list_page_past_the_end_keeps_the_total(tool_text):
     fake = _Client([_wp(i, f"Task {i}") for i in range(1, 46)])
     result = await tool_text("list_work_packages", fake, offset=60)
     assert result == (
-        "✅ Found 45 work package(s)\n"
+        "✅ Found 45 work packages\n"
         "\n📄 **Pagination**: offset 60 is past the end (45 work packages total)\n"
     )
 
@@ -661,7 +661,7 @@ async def test_search_results(tool_text):
         "search_work_packages", _Client(hal.WORK_PACKAGES, total=2), query="laser"
     )
     assert result.startswith(
-        "🔍 **Search Results for 'laser'** (active only): Found 2 work package(s)\n\n### "
+        "🔍 **Search Results for 'laser'** (active only): Found 2 work packages\n\n### "
     )
     assert result.count("Found") == 1  # one header, not two (#194)
     assert "#101: Calibrate laser module" in result
@@ -682,7 +682,7 @@ async def test_search_page_past_the_end_keeps_the_total(tool_text):
     fake = _Client([_wp(i, f"Hit {i}") for i in range(1, 31)])
     result = await tool_text("search_work_packages", fake, query="Hit", offset=40)
     assert result == (
-        "🔍 **Search Results for 'Hit'** (active only): Found 30 work package(s)\n"
+        "🔍 **Search Results for 'Hit'** (active only): Found 30 work packages\n"
         "\n📄 **Pagination**: offset 40 is past the end (30 work packages total)\n"
     )
 
@@ -855,7 +855,7 @@ async def test_overdue_shows_days_overdue_in_server_order(tool_text, call_tool):
         ]
     )
     result = await tool_text("list_work_packages", fake, overdue_only=True)
-    assert result.startswith("✅ Found 3 work package(s):")
+    assert result.startswith("✅ Found 3 work packages:")
     order = [result.index(f"#{i}:") for i in (2, 1, 3)]
     assert order == sorted(order)  # the server's (due date) order is kept
     assert "Due: 2026-11-21 ⚠️ **10 days overdue**" in result
@@ -1042,7 +1042,7 @@ async def test_no_parent_only_page_past_the_end_keeps_the_lower_bound(tool_text)
         page_size=5,
     )
     assert result.startswith(
-        "✅ Found at least 1000 work package(s)\n"
+        "✅ Found at least 1000 work packages\n"
         "\n📄 **Pagination**: offset 1100 is past the end (at least 1000 work packages)\n"
     )
     assert "safety limit" in result

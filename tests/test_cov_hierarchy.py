@@ -63,7 +63,7 @@ async def test_list_children_single_page(tool_text):
 
     assert fake.calls == [("children", 100, 1, 20)]
     assert text.startswith(
-        "✅ **Children of Work Package #100**: Found 2 work package(s)\n\n### "
+        "✅ **Children of Work Package #100**: Found 2 work packages\n\n### "
     )
     assert text.count("Found") == 1  # one header, not two (#194)
     assert "#101: Calibrate laser module" in text
@@ -106,7 +106,7 @@ async def test_list_children_page_past_the_end_keeps_the_total(tool_text):
         "list_work_package_children", fake, work_package_id=100, offset=60
     )
     assert text == (
-        "✅ **Children of Work Package #100**: Found 45 work package(s)\n"
+        "✅ **Children of Work Package #100**: Found 45 work packages\n"
         "\n📄 **Pagination**: offset 60 is past the end (45 work packages total)\n"
     )
 

@@ -271,6 +271,18 @@ WORK_PACKAGE_LISTS = [
         "📥 **Product Backlog — Project #1**: ",
     ),
 ]
+# The sprint lists keep "work package(s)" until their own migration (#277
+# area 6); the others count in the singular for one, as their footer does.
+_SPRINT_LISTS = {"list_sprint_work_packages", "list_backlog_work_packages"}
+
+
+def _found(tool: str, count: int, at_least: bool = False) -> str:
+    """The count a work package list's header gives."""
+    if tool in _SPRINT_LISTS:
+        noun = "work package(s)"
+    else:
+        noun = "work package" if count == 1 else "work packages"
+    return f"Found {'at least ' if at_least else ''}{count} {noun}"
 
 
 @pytest.mark.parametrize("total", [None, 60], ids=["one page", "more pages"])
@@ -282,14 +294,14 @@ WORK_PACKAGE_LISTS = [
 async def test_work_package_list_header_counts_the_whole_result(
     version, tool_text, tool, fixture, arguments, title, total
 ):
-    """Every work package list's header says "Found N work package(s)", N
+    """Every work package list's header says "Found N work packages", N
     the total OpenProject reports, not the size of the page (#233): a
     recorded page, with more on the server than the page holds."""
     client = _WorkPackagesClient(version, fixture, total)
     shown = client.returned
     text = await tool_text(tool, client, page_size=shown, **arguments)
     expected = total or shown
-    assert text.startswith(f"{title}Found {expected} work package(s)"), text
+    assert text.startswith(f"{title}{_found(tool, expected)}"), text
     assert text.count("Found") == 1, text
     assert text.count("\n### ") == shown, text
     if total:
@@ -316,7 +328,7 @@ async def test_work_package_list_page_past_the_end_keeps_the_total(
     header gives the 45 and the footer says the page is past the end (#233)."""
     client = _WorkPackagesClient(version, fixture, total=45)
     text = await tool_text(tool, client, offset=60, page_size=20, **arguments)
-    assert text.startswith(f"{title}Found 45 work package(s)\n"), text
+    assert text.startswith(f"{title}{_found(tool, 45)}\n"), text
     assert "offset 60 is past the end (45 work packages total)" in text, text
     assert "\n### " not in text, text
 
@@ -331,7 +343,7 @@ async def test_list_work_packages_header_says_at_least_when_not_all_were_checked
     text = await tool_text(
         "list_work_packages", client, no_parent_only=True, page_size=1
     )
-    assert text.startswith("✅ Found at least 1 work package(s):\n\n### "), text
+    assert text.startswith("✅ Found at least 1 work package:\n\n### "), text
 
 
 def test_project_list_shows_identifiers(version):

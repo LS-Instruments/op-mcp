@@ -126,7 +126,7 @@ for _row in ROWS[2:3]:
 # ID, the parent, a closed status by its name, a milestone's one date, and
 # the footer saying the list is whole (#368).
 LISTED = (
-    "✅ Found 5 work package(s):\n\n"
+    "✅ Found 5 work packages:\n\n"
     "### 📋 #1: Calibrate\n"
     "**Status**: New (ID: 1)\n"
     "  Type: Task (ID: 1)\n"
@@ -350,9 +350,11 @@ async def test_get_work_package_says_a_milestone_has_no_date(tool_text):
 )
 async def test_each_list_says_where_its_page_is(tool, arguments, empty, tool_text):
     """The footer says when the first page holds the whole list (#368), in
-    the singular for one (#418), and gives a page past the end the total;
-    an empty list says so alone, and an offset past it gives the 0."""
+    the singular for one (#418), as the heading does; it gives a page past
+    the end the total; an empty list says so alone, and an offset past it
+    gives the 0."""
     text = await tool_text(tool, _Client(ROWS[:1]), **arguments)
+    assert "Found 1 work package\n" in text or "Found 1 work package:\n" in text
     assert text.endswith(
         "\n📄 **Pagination**: Showing 1-1 of 1 work package total: the whole list\n"
     ), text
@@ -365,7 +367,7 @@ async def test_each_list_says_where_its_page_is(tool, arguments, empty, tool_tex
     assert text.endswith(
         "\n\n📄 **Pagination**: offset 40 is past the end (5 work packages total)\n"
     ), text
-    assert "Found 5 work package(s)\n" in text
+    assert "Found 5 work packages\n" in text
     assert await tool_text(tool, _Client([]), **arguments) == empty
     text = await tool_text(tool, _Client([]), offset=20, **arguments)
     assert text == (
@@ -400,7 +402,7 @@ async def test_a_cut_scan_gives_its_total_as_a_lower_bound_and_says_why(tool_tex
         no_parent_only=True,
         page_size=5,
     )
-    assert text.startswith("✅ Found at least 4 work package(s):\n\n### 📋 #500"), text
+    assert text.startswith("✅ Found at least 4 work packages:\n\n### 📋 #500"), text
     # A first page with a lower bound gets no footer: it can't vouch for a
     # whole list (pagination_footer).
     assert text.endswith(
@@ -445,11 +447,11 @@ async def test_the_progress_note_stays_apart_from_the_cut(tool_text):
     [
         (
             {"query": "Cal"},
-            "🔍 **Search Results for 'Cal'** (active only): Found 5 work package(s)",
+            "🔍 **Search Results for 'Cal'** (active only): Found 5 work packages",
         ),
         (
             {"query": "Cal", "project_id": 3, "active_only": False},
-            "🔍 **Search Results for 'Cal'** in project #3: Found 5 work package(s)",
+            "🔍 **Search Results for 'Cal'** in project #3: Found 5 work packages",
         ),
     ],
 )
@@ -482,7 +484,7 @@ async def test_children_name_their_parent_in_the_heading(tool_text):
         "list_work_package_children", _Client(ROWS[:2]), work_package_id=9
     )
     assert text.startswith(
-        "✅ **Children of Work Package #9**: Found 2 work package(s)\n\n"
+        "✅ **Children of Work Package #9**: Found 2 work packages\n\n"
         "### 📋 #1: Calibrate\n"
     ), text
 

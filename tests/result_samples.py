@@ -18,6 +18,7 @@ from pathlib import Path
 from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
+from openproject_mcp.mapping.sprints import scan_notice
 from openproject_mcp.mapping.users import KINDS_UNKNOWN
 from openproject_mcp.mapping.work_packages import UNSET_PROGRESS, scan_capped
 from openproject_mcp.results import Notice, Page, Ref, ResultModel, SentLink
@@ -53,6 +54,13 @@ from openproject_mcp.results.projects import (
     ProjectItem,
     ProjectList,
     UpdatedProject,
+)
+from openproject_mcp.results.sprints import (
+    BacklogWorkPackageList,
+    Sprint,
+    SprintItem,
+    SprintList,
+    SprintWorkPackageList,
 )
 from openproject_mcp.results.time_entries import (
     CreatedTimeEntry,
@@ -507,6 +515,64 @@ def _work_package_page(count: int, total: int, **fields: object) -> Page:
             **fields,
         }
     )
+
+
+# sprints (#277 area 6): a sprint in progress, one in planning without
+# dates, one with a start only, one whose project the API key can't see, in
+# a status OpenProject may add, with a name of several lines
+SPRINT_PROJECT_LINK = SentLink(href="/api/v3/projects/8802", title="Optics lab")
+SPRINT_ITEM = SprintItem(
+    id=8801,
+    name="Sprint 8801",
+    status="active",
+    project=Ref(id=8802, name="Optics lab"),
+    start_date=date(2026, 9, 7),
+    finish_date=date(2026, 9, 18),
+    project_link=SPRINT_PROJECT_LINK,
+)
+PLANNED_SPRINT_ITEM = SprintItem(
+    id=8803,
+    name="Planning\npoker",
+    status="in_planning",
+    project=Ref(id=8804, name="Laser bench"),
+    start_date=None,
+    finish_date=None,
+    project_link=SentLink(href="/api/v3/projects/8804", title="Laser bench"),
+)
+STARTED_SPRINT_ITEM = SprintItem(
+    id=8805,
+    name="Kick-off",
+    status="completed",
+    project=Ref(id=8806, name="Optics lab"),
+    start_date=date(2026, 10, 5),
+    finish_date=None,
+    project_link=SentLink(href="/api/v3/projects/8806", title="Optics lab"),
+)
+HIDDEN_PROJECT_SPRINT_ITEM = SprintItem(
+    id=8807,
+    name="Shared sprint",
+    status="on_hold",
+    project=Ref(id=None, name=None),
+    start_date=None,
+    finish_date=date(2026, 11, 13),
+    project_link=SentLink(
+        href="urn:openproject-org:api:v3:undisclosed",
+        title="Undisclosed - The selected parent is invisible because of "
+        "lacking permissions.",
+    ),
+)
+SPRINT_ITEMS = [
+    SPRINT_ITEM,
+    PLANNED_SPRINT_ITEM,
+    STARTED_SPRINT_ITEM,
+    HIDDEN_PROJECT_SPRINT_ITEM,
+]
+SPRINT = Sprint(
+    **SPRINT_ITEM.model_dump(),
+    project_link=SPRINT_PROJECT_LINK,
+    created_at=datetime(2026, 8, 3, 9, 30, 15, 123000, tzinfo=UTC),
+    updated_at=datetime(2026, 8, 4, 10, 45, 30, 456000, tzinfo=UTC),
+)
 
 
 # projects: a subproject with a description, a program in a portfolio, a
@@ -1225,6 +1291,88 @@ SAMPLES: list[ResultModel] = [
     UpdatedProject(**PROGRAM.model_dump()),
     UpdatedProject(**SPACED_PROJECT.model_dump()),
     DeletedProject(id=8510),
+    # sprints (#277 area 6)
+    *SPRINT_ITEMS,
+    SPRINT,
+    Sprint(
+        **PLANNED_SPRINT_ITEM.model_dump(),
+        project_link=PLANNED_SPRINT_ITEM.project_link,
+        created_at=datetime(2026, 7, 1, 8, 0, 1, 2000, tzinfo=UTC),
+        updated_at=datetime(2026, 7, 2, 8, 0, 3, 4000, tzinfo=UTC),
+    ),
+    Sprint(
+        **HIDDEN_PROJECT_SPRINT_ITEM.model_dump(),
+        project_link=HIDDEN_PROJECT_SPRINT_ITEM.project_link,
+        created_at=datetime(2026, 6, 1, 7, 0, 5, 6000, tzinfo=UTC),
+        updated_at=datetime(2026, 6, 2, 7, 0, 7, 8000, tzinfo=UTC),
+    ),
+    SprintList(
+        items=SPRINT_ITEMS,
+        page=_work_package_page(4, 8810, next_offset=4),
+        notices=[],
+        project_id_given=8811,
+        status_given=None,
+    ),
+    # The status filter's scan, cut at the safety limit and by the server
+    SprintList(
+        items=[SPRINT_ITEM],
+        page=_work_package_page(
+            1, 8812, offset=2, total_exact=False, next_offset=3, truncated=True
+        ),
+        notices=[
+            scan_notice(
+                scanned=1000,
+                reported=8813,
+                wanted="active",
+                total=8812,
+                capped=True,
+                narrow=True,
+            )
+        ],
+        project_id_given=None,
+        status_given="active",
+    ),
+    SprintList(
+        items=[],
+        page=_work_package_page(0, 8814, offset=8820, total_exact=False),
+        notices=[
+            scan_notice(
+                scanned=8815,
+                reported=8816,
+                wanted="completed",
+                total=8814,
+                capped=False,
+                narrow=False,
+            )
+        ],
+        project_id_given=8817,
+        status_given="completed",
+    ),
+    SprintList(
+        items=[],
+        page=_work_package_page(0, 0),
+        notices=[],
+        project_id_given=None,
+        status_given=None,
+    ),
+    SprintWorkPackageList(
+        sprint_id=8821,
+        items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM],
+        page=_work_package_page(3, 8822, truncated=True),
+        notices=[],
+    ),
+    SprintWorkPackageList(
+        sprint_id=8823, items=[], page=_work_package_page(0, 0), notices=[]
+    ),
+    BacklogWorkPackageList(
+        project_id=8824,
+        items=[WORK_PACKAGE_ITEM, MILESTONE_ITEM],
+        page=_work_package_page(2, 2),
+        notices=[],
+    ),
+    BacklogWorkPackageList(
+        project_id=8825, items=[], page=_work_package_page(0, 0), notices=[]
+    ),
 ]
 
 

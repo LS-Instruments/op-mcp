@@ -31,6 +31,7 @@ from openproject_mcp.mapping import memberships as memberships_mapping
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
 from openproject_mcp.mapping import projects as projects_mapping
+from openproject_mcp.mapping import sprints as sprints_mapping
 from openproject_mcp.mapping import time_entries as time_entries_mapping
 from openproject_mcp.mapping import users as users_mapping
 from openproject_mcp.mapping import versions as versions_mapping
@@ -1245,6 +1246,54 @@ async def _children_before(bodies: dict[str, Any], arguments: dict[str, Any]) ->
     )
 
 
+async def _sprints_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+    """What list_sprints wrote before it returned a result model: the window
+    it read, or, with a status, every sprint it scanned for it (here the
+    recorded collection, which holds them all), through the old text
+    builders."""
+    offset, page_size = arguments.get("offset", 0), arguments.get("page_size", 25)
+    status = arguments.get("status")
+    if status is None:
+        result = await fetch_window(_pages_of(bodies["get_sprints"]), offset, page_size)
+        found = result["_embedded"]["elements"]
+        total, at_least, warning = result.get("total", len(found)), False, ""
+    else:
+        every = _read_whole(bodies["get_sprints"])
+        matching = [
+            s
+            for s in every["_embedded"]["elements"]
+            if formatting.sprint_status(s) == status
+        ]
+        found = matching[offset : offset + page_size]
+        total = len(matching)
+        at_least = every["count"] < every["total"]
+        assert not at_least, "a recorded collection holds every sprint"
+        warning = ""
+    return formatting.format_sprint_list(
+        found,
+        project_id=arguments.get("project_id"),
+        status=status,
+        offset=offset,
+        total=total,
+        at_least=at_least,
+        warning=warning,
+    )
+
+
+def _first_page_before(build: Callable[..., str], owner: str) -> Callable[..., str]:
+    """What list_sprint_work_packages or list_backlog_work_packages wrote
+    before it returned a result model: the first page, as recorded."""
+
+    def before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+        result = normalize_collection(bodies["get_work_packages"])
+        found = result["_embedded"]["elements"]
+        return build(
+            found, **{owner: arguments[owner]}, total=result.get("total", len(found))
+        )
+
+    return before
+
+
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
@@ -1260,6 +1309,17 @@ TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
         bodies["get_work_package"]
     ),
     "list_work_package_children": _children_before,
+    # sprints (#277 area 6)
+    "list_sprints": _sprints_before,
+    "get_sprint": lambda bodies, arguments: formatting.format_sprint_detail(
+        bodies["get_sprint"]
+    ),
+    "list_sprint_work_packages": _first_page_before(
+        formatting.format_sprint_work_packages, "sprint_id"
+    ),
+    "list_backlog_work_packages": _first_page_before(
+        formatting.format_backlog_work_packages, "project_id"
+    ),
 }
 
 
@@ -1703,6 +1763,44 @@ async def test_sprint_work_packages_count_what_came_back(version, tool_text):
         "list_sprint_work_packages", client, sprint_id=1, page_size=50
     )
     assert text.endswith(f"\n📄 Showing first {returned} of 60.\n"), text
+
+
+def test_real_sprints_map_every_field(version):
+    """Every recorded sprint maps (#277 area 6): its status from the URN,
+    its defining project from its link, both dates (null when unset), and
+    timestamps the text prints back as OpenProject sent them (Q2 (a))."""
+    for raw in _recorded_sprints(version):
+        mapped = sprints_mapping.sprint(raw)
+        links = raw["_links"]
+        assert (mapped.id, mapped.name) == (raw["id"], raw["name"])
+        assert mapped.status == links["status"]["href"].removeprefix(SPRINT_STATUS_URN)
+        assert (mapped.project.id, mapped.project.name) == _link_ref(
+            links["definingWorkspace"]
+        )
+        assert mapped.start_date == date_of(raw["startDate"])
+        assert mapped.finish_date == date_of(raw["finishDate"])
+        assert sent_time(mapped.created_at) == raw["createdAt"]
+        assert sent_time(mapped.updated_at) == raw["updatedAt"]
+        assert sprints_mapping.sprint_item(raw).model_dump() == mapped.model_dump(
+            exclude={"created_at", "updated_at"}
+        )
+
+
+@pytest.mark.parametrize(
+    "fixture", ["sprint_work_packages_collection", "backlog_work_packages_collection"]
+)
+def test_real_sprint_work_package_lists_map_their_first_page(version, fixture):
+    """The recorded sprint and backlog pages map into the shared work-package
+    items, with no next offset: the tools return the first page only
+    (#277, Q22 (a))."""
+    body = normalize_collection(load(version, fixture)["body"])
+    mapped = sprints_mapping.backlog_work_package_list(body, 3)
+    elements = body["_embedded"]["elements"]
+    assert [item.id for item in mapped.items] == [wp["id"] for wp in elements]
+    assert mapped.page.count == len(elements) == body["count"]
+    assert mapped.page.total == body["total"]
+    assert mapped.page.next_offset is None
+    assert mapped.page.truncated is (body["total"] > len(elements))
 
 
 # --- work packages and their children (#277 area 5) -------------------------------

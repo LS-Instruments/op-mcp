@@ -4,7 +4,7 @@ list_work_package_children (tools/hierarchy.py).
 
 ``WorkPackageItem`` is a work package as a list shows it, shared by every
 list of work packages (hierarchy's children, results/hierarchy.py, and the
-sprint lists when their area moves);
+sprint and backlog lists, results/sprints.py);
 ``WorkPackage`` is one work package in full, as get_work_package shows it,
 and the shape the work-package writes return (#277, Q23 (a)).
 

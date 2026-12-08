@@ -39,6 +39,12 @@ WORK_PACKAGES_TEXT = (
     "(ADR 0006 Q7, as amended by ADR 0008), before 2.0.0rc1"
 )
 
+# Where the sprints gaps are closed (#277 area 6).
+SPRINTS_TEXT = (
+    "the sprints area's parity text pull request (ADR 0006 Q7, as amended by "
+    "ADR 0008), before 2.0.0rc1"
+)
+
 # The cases of the work-package lists and of get_work_package
 # (tests/result_cases.py): a finding of the recorded responses starts with
 # the case's label; a sample's has none.
@@ -113,7 +119,7 @@ GAPS: dict[Key, Gap] = {
     # work-package reads and hierarchy (#277 area 5: migrated byte-identical,
     # ADR 0006 Q7 as amended by ADR 0008). Every list of work packages prints
     # through presentation/work_packages.py's work_package_list, which the
-    # sprint lists will share (area 6).
+    # sprint and backlog lists share (area 6, below).
     #
     # A reference's ID: the text names a work package's type, status,
     # priority and assignee without their IDs (the list and get_work_package
@@ -293,6 +299,152 @@ GAPS: dict[Key, Gap] = {
         "hidden (#277, Q1 (a)); ADR 0006, Q4: an echoed value is a gap, "
         "closed by printing a published field or by leaving the echo out",
     ),
+    #
+    # sprints (#277 area 6: migrated byte-identical, ADR 0006 Q7 as amended
+    # by ADR 0008). The two work-package lists print the shared
+    # work_package_list of presentation/work_packages.py, so their items
+    # have the gaps of the work-package lists above.
+    #
+    # A sprint's defining project: the text prints the link's title, as
+    # sent (the hidden project_link, ADR 0004's "sent" kind), without the
+    # project's ID.
+    **{
+        ("list_sprints" if "items" in where else "get_sprint", where, NOT_IN_TEXT): (
+            Gap(
+                SPRINTS_TEXT,
+                "a reference's ID is a fact (ADR 0006, Q2): the sprint's "
+                "Project line names its defining project without its ID",
+            )
+        )
+        for where in (
+            "items[].project.id",
+            "project: items[].project.id",
+            "every sprint: items[].project.id",
+            "active: items[].project.id",
+            "project.id",
+            "active: project.id",
+            "planned: project.id",
+        )
+    },
+    # list_sprints' heading and empty answer echo the project the call gave,
+    # which the result keeps hidden (project_id_given; #277, Q1 (a)); the
+    # status it gave is echoed too (status_given), which the check can't
+    # see, since another status changes the sprints listed in both forms:
+    # the text pull request settles the two together.
+    **{
+        ("list_sprints", f"{label}: argument project_id", NOT_IN_JSON): Gap(
+            SPRINTS_TEXT,
+            "the heading echoes the project the call gave, which the result "
+            "keeps hidden (#277, Q1 (a)); ADR 0006, Q4: an echoed value is a "
+            "gap, closed by printing a published field or by leaving the echo "
+            "out",
+        )
+        for label in ("project", "every sprint", "active")
+    },
+    # The work-package lists' items: a reference's ID, the displayId and the
+    # parent, and a milestone without its date, as in the work-package lists
+    # above. The recorded sprint's work package has no assignee or parent,
+    # so only the samples find those.
+    **{
+        (tool, f"items[].{field}", NOT_IN_TEXT): Gap(
+            SPRINTS_TEXT,
+            f"a listed work package's line doesn't give its {what}, which the "
+            "item publishes (the shared work_package_list); get_work_package's "
+            "text does",
+        )
+        for tool, fields in (
+            (
+                "list_sprint_work_packages",
+                (
+                    "type.id",
+                    "status.id",
+                    "priority.id",
+                    "assignee.id",
+                    "display_id",
+                    "parent.id",
+                    "parent.name",
+                    "is_milestone",
+                ),
+            ),
+            (
+                "list_backlog_work_packages",
+                (
+                    "type.id",
+                    "status.id",
+                    "priority.id",
+                    "assignee.id",
+                    "display_id",
+                    "parent.id",
+                    "parent.name",
+                ),
+            ),
+        )
+        for field, what in (
+            (
+                field,
+                {
+                    "display_id": "displayId",
+                    "parent.id": "parent",
+                    "parent.name": "parent",
+                    "is_milestone": "milestone (one without its date prints "
+                    "like any work package without dates)",
+                }.get(field, f"{field.removesuffix('.id')}'s ID"),
+            )
+            for field in fields
+        )
+    },
+    # The lists' shared pieces (ADR 0006, (v)). list_sprints prints its
+    # notices (at the top, as the warning of a cut scan) and the shared
+    # footer; the two work-package lists return their first page only and
+    # print "Showing first N of M." in place of a footer (#277, Q22 (a)).
+    ("list_sprints", "page.truncated", NOT_IN_TEXT): Gap(
+        SPRINTS_TEXT,
+        "the list renderer doesn't print truncation_warning (ADR 0006, (v)): "
+        "a status scan cut at its safety limit is said by the scan_capped "
+        "notice instead, which gives the lower-bound total",
+    ),
+    **{
+        (tool, "complete list", NOT_IN_TEXT): Gap(
+            "#368",
+            "the list doesn't say that it holds every item; the area's text "
+            "pull request turns it on, as the maintainers decided on "
+            "2026-12-06 (#368)",
+        )
+        for tool in (
+            "list_sprints",
+            "list_sprint_work_packages",
+            "list_backlog_work_packages",
+        )
+    },
+    **{
+        (tool, where, NOT_IN_TEXT): Gap(SPRINTS_TEXT, why)
+        for tool in ("list_sprint_work_packages", "list_backlog_work_packages")
+        for where, why in (
+            (
+                "notices[].message",
+                "the list renderer doesn't print notices_block (ADR 0006, "
+                "(v)); the tool sends no notice today, so no answer is wrong",
+            ),
+            (
+                "page.truncated",
+                "the list prints its own 'Showing first N of M.' line, not "
+                "truncation_warning (ADR 0006, (v)); it says the page is cut, "
+                "but not that the tool can't return the rest (no offset)",
+            ),
+            (
+                "page.next_offset",
+                "the list renderer doesn't print pagination_footer (ADR 0006, "
+                "(v)); the tool takes no offset, so its page never has a next "
+                "offset (#277, Q22 (a)) and no answer is wrong",
+            ),
+            (
+                "past the end",
+                "the list renderer doesn't print pagination_footer (ADR 0006, "
+                "(v)); the tool reads its first page only, which is never past "
+                "the end, so no answer is wrong",
+            ),
+        )
+    },
     #
     # users, roles and memberships: none. Their parity text pull request
     # closed their gaps (#277 area 4: whether a user is an administrator,

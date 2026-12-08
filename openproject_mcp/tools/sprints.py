@@ -6,25 +6,26 @@ intentionally not surfaced: OpenProject 17.5 does not expose them through the
 API v3 (no storyPoints attribute or filter), so any total would be meaningless.
 """
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import BeforeValidator, Field
 
 from openproject_mcp import compat
+from openproject_mcp.api.types import Collection, Sprint
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import page_of_window
+from openproject_mcp.mapping import sprints as sprints_mapping
 from openproject_mcp.params import READ_ONLY, IdList
 from openproject_mcp.registry import Area
+from openproject_mcp.results.sprints import (
+    BacklogWorkPackageList,
+    SprintList,
+    SprintWorkPackageList,
+)
+from openproject_mcp.results.sprints import Sprint as SprintResult
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.services.filters import encode
-from openproject_mcp.utils.formatting import (
-    format_backlog_work_packages,
-    format_sprint_detail,
-    format_sprint_list,
-    format_sprint_work_packages,
-    sprint_scan_note,
-    sprint_status,
-)
 from openproject_mcp.utils.paging import MAX_PAGE_SIZE, check_paging, fetch_window
 
 AREA = Area("sprints", "Sprints and backlog (OpenProject 17.3+)")
@@ -114,7 +115,7 @@ async def list_sprints(
         int, Field(ge=1, le=100, description="Maximum sprints to return (1-100).")
     ] = 25,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> SprintList:
     """List sprints, optionally of one project and with one status.
 
     Requires the Backlogs module (OpenProject 17.3+); projects without it return
@@ -128,7 +129,8 @@ async def list_sprints(
         page_size: Results per page (default: 25, max: 100).
 
     Returns:
-        Formatted list of sprints with status, dates, and project.
+        The sprints, a page at a time, each with its status, dates and
+        project.
 
     Examples:
         Active sprints in project #5: {"project_id": 5, "status": "active"}
@@ -137,8 +139,7 @@ async def list_sprints(
     wanted = None if status is None else sprint_queries.status_value(status)
     check_paging(offset=offset, page_size=page_size, most=MAX_PAGE_SIZE)
 
-    warning = ""
-    at_least = False
+    notices = []
     if wanted is None:
         result = await fetch_window(
             lambda page, size: client.get_sprints(
@@ -147,15 +148,19 @@ async def list_sprints(
             offset,
             page_size,
         )
-        sprints = result.get("_embedded", {}).get("elements", [])
-        total = result.get("total", len(sprints))
+        # fetch_window keeps the collection's shape: a window of sprints.
+        window = cast(Collection[Sprint], result)
+        sprints = list((window.get("_embedded") or {}).get("elements") or [])
+        page = page_of_window(window, offset)
     else:
         # No server-side status filter is used (see _ALL_SPRINTS_CAP):
         # read them all, filter, then cut the requested window. Filtering
         # one fetched page missed the matches on the other pages.
         everything = await _all_sprints(client, project_id)
         matching = [
-            s for s in everything["_embedded"]["elements"] if sprint_status(s) == wanted
+            s
+            for s in everything["_embedded"]["elements"]
+            if sprints_mapping.status_of(s) == wanted
         ]
         sprints = matching[offset : offset + page_size]
         total = len(matching)
@@ -163,25 +168,25 @@ async def list_sprints(
         # early): total counts the matches among the sprints scanned only,
         # so it is a lower bound (#357).
         scanned, reported = everything["count"], everything["total"]
-        at_least = scanned < reported
-        if at_least:
-            warning = sprint_scan_note(
-                scanned=scanned,
-                reported=reported,
-                wanted=wanted,
-                total=total,
-                capped=scanned >= _ALL_SPRINTS_CAP,
-                narrow=not project_id,
+        capped = scanned >= _ALL_SPRINTS_CAP
+        complete = scanned >= reported
+        if not complete:
+            notices.append(
+                sprints_mapping.scan_notice(
+                    scanned=scanned,
+                    reported=reported,
+                    wanted=wanted,
+                    total=total,
+                    capped=capped,
+                    narrow=not project_id,
+                )
             )
+        page = sprints_mapping.page_of_matches(
+            offset, len(sprints), total, complete=complete, capped=capped
+        )
 
-    return format_sprint_list(
-        sprints,
-        project_id=project_id,
-        status=status,
-        offset=offset,
-        total=total,
-        at_least=at_least,
-        warning=warning,
+    return sprints_mapping.sprint_list(
+        sprints, page, project_id=project_id, status=status, notices=notices
     )
 
 
@@ -189,16 +194,17 @@ async def list_sprints(
 async def get_sprint(
     sprint_id: Annotated[int, Field(gt=0, description="Sprint ID (see list_sprints).")],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> SprintResult:
     """Get details of a single sprint by ID.
 
     Args:
         sprint_id: Sprint ID (see list_sprints).
 
     Returns:
-        Full sprint details including status, dates, and project.
+        The sprint's details: its status, dates and project, and when it was
+        created and last changed.
     """
-    return format_sprint_detail(await client.get_sprint(sprint_id))
+    return sprints_mapping.sprint(await client.get_sprint(sprint_id))
 
 
 @AREA.tool(annotations=READ_ONLY, requires="sprints")
@@ -229,7 +235,7 @@ async def list_sprint_work_packages(
         ),
     ] = 50,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> SprintWorkPackageList:
     """List the work packages assigned to a sprint.
 
     Args:
@@ -240,7 +246,7 @@ async def list_sprint_work_packages(
         page_size: Maximum work packages returned (default: 50, max: 100).
 
     Returns:
-        Formatted list of the sprint's work packages.
+        The first page of the sprint's work packages, and how many there are.
     """
     check_paging(page_size=page_size, most=MAX_PAGE_SIZE)
 
@@ -252,10 +258,7 @@ async def list_sprint_work_packages(
         page_size=page_size,
         scope=await compat.project_scope(client),
     )
-    work_packages = result.get("_embedded", {}).get("elements", [])
-    total = result.get("total", len(work_packages))
-
-    return format_sprint_work_packages(work_packages, sprint_id=sprint_id, total=total)
+    return sprints_mapping.sprint_work_package_list(result, sprint_id)
 
 
 @AREA.tool(annotations=READ_ONLY, requires="sprints", failing="list backlog")
@@ -297,7 +300,7 @@ async def list_backlog_work_packages(
         ),
     ] = 50,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> BacklogWorkPackageList:
     """List the work packages in a project's product backlog (in no sprint).
 
     Args:
@@ -308,7 +311,8 @@ async def list_backlog_work_packages(
         page_size: Maximum work packages returned (default: 50, max: 100).
 
     Returns:
-        Formatted backlog list (work packages with no sprint).
+        The first page of the backlog (work packages in no sprint), and how
+        many there are.
     """
     check_paging(page_size=page_size, most=MAX_PAGE_SIZE)
 
@@ -320,9 +324,4 @@ async def list_backlog_work_packages(
         page_size=page_size,
         scope=await compat.project_scope(client),
     )
-    work_packages = result.get("_embedded", {}).get("elements", [])
-    total = result.get("total", len(work_packages))
-
-    return format_backlog_work_packages(
-        work_packages, project_id=project_id, total=total
-    )
+    return sprints_mapping.backlog_work_package_list(result, project_id)

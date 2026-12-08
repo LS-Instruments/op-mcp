@@ -1513,6 +1513,21 @@ Get details of a single sprint by ID.
 |---|---|---|---|---|---|
 | `sprint_id` | integer | yes |  | > 0 | Sprint ID (see list_sprints). |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Sprint ID: what sprint_id takes. |
+| `name` | string | Its name. |
+| `status` | string | in_planning, active or completed. OpenProject may add values. |
+| `project` | object | The project that defines the sprint. When the API key can't see that project, its id and name are null. |
+| `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `start_date` | string (date) or null | When it starts; null when not set (a sprint in planning or a completed one may have none). |
+| `finish_date` | string (date) or null | When it ends; null when not set (a sprint in planning or a completed one may have none). |
+| `created_at` | string (date-time) | When it was created. |
+| `updated_at` | string (date-time) | When it last changed. |
+
 ### `list_backlog_work_packages`
 
 List the work packages in a project's product backlog (in no sprint).
@@ -1525,6 +1540,46 @@ List the work packages in a project's product backlog (in no sprint).
 | `active_only` | boolean | no | `True` |  | True: only open work packages (status not closed). False: open and closed. |
 | `page_size` | integer | no | `50` | ≥ 1, ≤ 100 | Maximum work packages to return (1-100). Only the first page is returned; the result says when there are more. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `project_id` | integer | The project whose backlog this is. |
+| `items` | array of object | The work packages. |
+| `items[].id` | integer | Work package ID: what work_package_id and the other work package parameters take. |
+| `items[].display_id` | string or null | The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4). |
+| `items[].subject` | string | Its subject. |
+| `items[].type` | object | Its type (see list_types). |
+| `items[].type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].status` | object | Its status (see list_statuses). |
+| `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].priority` | object | Its priority (see list_priorities). |
+| `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].assignee` | object or null | Who it is assigned to: a user, group or placeholder user; null when nobody is. |
+| `items[].assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
+| `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
+| `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
+| `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
+| `items[].percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
+| `page` | object | How many work packages there are: the first page only, truncated when there are more. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `list_sprint_work_packages`
 
 List the work packages assigned to a sprint.
@@ -1535,6 +1590,46 @@ List the work packages assigned to a sprint.
 | `project_id` | integer | no | `None` | > 0 | Only work packages of this project and its subprojects (ID; see list_projects). Omitted: every project. |
 | `active_only` | boolean | no | `False` |  | True: only open work packages (status not closed). False: open and closed. |
 | `page_size` | integer | no | `50` | ≥ 1, ≤ 100 | Maximum work packages to return (1-100). Only the first page is returned; the result says when there are more. |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `sprint_id` | integer | The sprint. |
+| `items` | array of object | The work packages. |
+| `items[].id` | integer | Work package ID: what work_package_id and the other work package parameters take. |
+| `items[].display_id` | string or null | The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4). |
+| `items[].subject` | string | Its subject. |
+| `items[].type` | object | Its type (see list_types). |
+| `items[].type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].status` | object | Its status (see list_statuses). |
+| `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].priority` | object | Its priority (see list_priorities). |
+| `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].assignee` | object or null | Who it is assigned to: a user, group or placeholder user; null when nobody is. |
+| `items[].assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
+| `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
+| `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
+| `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
+| `items[].percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
+| `page` | object | How many work packages there are: the first page only, truncated when there are more. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `list_sprints`
 
@@ -1549,3 +1644,28 @@ no sprints.
 | `status` | string | no | `None` | one of `in_planning`, `active`, `completed` | Only sprints with this status. Case is ignored, and spaces or hyphens count as underscores ('In planning' = 'in-planning' = 'in_planning'). Omitted: every status. |
 | `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first sprint to return (counted after the status filter); the result says which offset is next. |
 | `page_size` | integer | no | `25` | ≥ 1, ≤ 100 | Maximum sprints to return (1-100). |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The sprints. |
+| `items[].id` | integer | Sprint ID: what sprint_id takes. |
+| `items[].name` | string | Its name. |
+| `items[].status` | string | in_planning, active or completed. OpenProject may add values. |
+| `items[].project` | object | The project that defines the sprint. When the API key can't see that project, its id and name are null. |
+| `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].start_date` | string (date) or null | When it starts; null when not set (a sprint in planning or a completed one may have none). |
+| `items[].finish_date` | string (date) or null | When it ends; null when not set (a sprint in planning or a completed one may have none). |
+| `page` | object | Where these sprints sit in the whole list (with status: in the sprints that have it). |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. Codes: scan_capped (op-mcp stopped checking the sprints' status at its safety limit: there may be more), scan_incomplete (OpenProject returned fewer sprints than it reported, so not every sprint was checked). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |

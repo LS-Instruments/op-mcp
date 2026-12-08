@@ -8532,7 +8532,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List sprints, optionally of one project and with one status.\n\nRequires the Backlogs module (OpenProject 17.3+); projects without it return\nno sprints.\n\nArgs:\n    project_id: Optional project ID. If omitted, lists all visible sprints.\n    status: Optional status filter: 'in_planning', 'active', or 'completed'.\n    offset: 0-based index of the first sprint, after the status filter\n        (default: 0).\n    page_size: Results per page (default: 25, max: 100).\n\nReturns:\n    Formatted list of sprints with status, dates, and project.\n\nExamples:\n    Active sprints in project #5: {\"project_id\": 5, \"status\": \"active\"}\n    All sprints: {}",
+    "description": "List sprints, optionally of one project and with one status.\n\nRequires the Backlogs module (OpenProject 17.3+); projects without it return\nno sprints.\n\nArgs:\n    project_id: Optional project ID. If omitted, lists all visible sprints.\n    status: Optional status filter: 'in_planning', 'active', or 'completed'.\n    offset: 0-based index of the first sprint, after the status filter\n        (default: 0).\n    page_size: Results per page (default: 25, max: 100).\n\nReturns:\n    The sprints, a page at a time, each with its status, dates and\n    project.\n\nExamples:\n    Active sprints in project #5: {\"project_id\": 5, \"status\": \"active\"}\n    All sprints: {}",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -8585,7 +8585,189 @@
       "type": "object"
     },
     "name": "list_sprints",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The sprints list_sprints found.",
+      "properties": {
+        "items": {
+          "description": "The sprints.",
+          "items": {
+            "description": "A sprint, as a list shows it.",
+            "properties": {
+              "finish_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it ends; null when not set (a sprint in planning or a completed one may have none)."
+              },
+              "id": {
+                "description": "Sprint ID: what sprint_id takes.",
+                "type": "integer"
+              },
+              "name": {
+                "description": "Its name.",
+                "type": "string"
+              },
+              "project": {
+                "description": "The project that defines the sprint. When the API key can't see that project, its id and name are null.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it starts; null when not set (a sprint in planning or a completed one may have none)."
+              },
+              "status": {
+                "description": "in_planning, active or completed. OpenProject may add values.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "status",
+              "project",
+              "start_date",
+              "finish_date"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: scan_capped (op-mcp stopped checking the sprints' status at its safety limit: there may be more), scan_incomplete (OpenProject returned fewer sprints than it reported, so not every sprint was checked).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these sprints sit in the whole list (with status: in the sprints that have it).",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Sprints"
   },
   {
@@ -8601,7 +8783,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "Get details of a single sprint by ID.\n\nArgs:\n    sprint_id: Sprint ID (see list_sprints).\n\nReturns:\n    Full sprint details including status, dates, and project.",
+    "description": "Get details of a single sprint by ID.\n\nArgs:\n    sprint_id: Sprint ID (see list_sprints).\n\nReturns:\n    The sprint's details: its status, dates and project, and when it was\n    created and last changed.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -8619,7 +8801,100 @@
       "type": "object"
     },
     "name": "get_sprint",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A sprint, as get_sprint shows it.",
+      "properties": {
+        "created_at": {
+          "description": "When it was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "finish_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it ends; null when not set (a sprint in planning or a completed one may have none)."
+        },
+        "id": {
+          "description": "Sprint ID: what sprint_id takes.",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Its name.",
+          "type": "string"
+        },
+        "project": {
+          "description": "The project that defines the sprint. When the API key can't see that project, its id and name are null.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it starts; null when not set (a sprint in planning or a completed one may have none)."
+        },
+        "status": {
+          "description": "in_planning, active or completed. OpenProject may add values.",
+          "type": "string"
+        },
+        "updated_at": {
+          "description": "When it last changed.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "status",
+        "project",
+        "start_date",
+        "finish_date",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "title": "Get Sprint"
   },
   {
@@ -8635,7 +8910,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the work packages assigned to a sprint.\n\nArgs:\n    sprint_id: Sprint ID (see list_sprints).\n    project_id: Optional project ID to narrow the search.\n    active_only: If True, only open (non-closed) work packages\n        (default: False).\n    page_size: Maximum work packages returned (default: 50, max: 100).\n\nReturns:\n    Formatted list of the sprint's work packages.",
+    "description": "List the work packages assigned to a sprint.\n\nArgs:\n    sprint_id: Sprint ID (see list_sprints).\n    project_id: Optional project ID to narrow the search.\n    active_only: If True, only open (non-closed) work packages\n        (default: False).\n    page_size: Maximum work packages returned (default: 50, max: 100).\n\nReturns:\n    The first page of the sprint's work packages, and how many there are.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -8678,7 +8953,366 @@
       "type": "object"
     },
     "name": "list_sprint_work_packages",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The work packages of a sprint: the first page only.",
+      "properties": {
+        "items": {
+          "description": "The work packages.",
+          "items": {
+            "description": "A work package, as a list shows it.",
+            "properties": {
+              "assignee": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Who it is assigned to: a user, group or placeholder user; null when nobody is."
+              },
+              "display_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4)."
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it is due; a milestone's one date; null when not set."
+              },
+              "id": {
+                "description": "Work package ID: what work_package_id and the other work package parameters take.",
+                "type": "integer"
+              },
+              "is_milestone": {
+                "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
+                "type": "boolean"
+              },
+              "parent": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way."
+              },
+              "percentage_done": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "% complete (0-100); null when its progress is not set."
+              },
+              "priority": {
+                "description": "Its priority (see list_priorities).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it starts; a milestone's one date; null when not set."
+              },
+              "status": {
+                "description": "Its status (see list_statuses).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "subject": {
+                "description": "Its subject.",
+                "type": "string"
+              },
+              "type": {
+                "description": "Its type (see list_types).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "display_id",
+              "subject",
+              "type",
+              "status",
+              "priority",
+              "assignee",
+              "parent",
+              "start_date",
+              "due_date",
+              "is_milestone",
+              "percentage_done"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "How many work packages there are: the first page only, truncated when there are more.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "sprint_id": {
+          "description": "The sprint.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sprint_id",
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Sprint Work Packages"
   },
   {
@@ -8694,7 +9328,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the work packages in a project's product backlog (in no sprint).\n\nArgs:\n    project_id: Project ID to list the backlog for.\n    type_ids: Type IDs, as a list (e.g. [3, 4]).\n    priority_ids: Priority IDs, as a list (e.g. [3, 4]).\n    active_only: If True, only open work packages (default: True).\n    page_size: Maximum work packages returned (default: 50, max: 100).\n\nReturns:\n    Formatted backlog list (work packages with no sprint).",
+    "description": "List the work packages in a project's product backlog (in no sprint).\n\nArgs:\n    project_id: Project ID to list the backlog for.\n    type_ids: Type IDs, as a list (e.g. [3, 4]).\n    priority_ids: Priority IDs, as a list (e.g. [3, 4]).\n    active_only: If True, only open work packages (default: True).\n    page_size: Maximum work packages returned (default: 50, max: 100).\n\nReturns:\n    The first page of the backlog (work packages in no sprint), and how\n    many there are.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -8756,7 +9390,366 @@
       "type": "object"
     },
     "name": "list_backlog_work_packages",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The work packages of a project's product backlog, in no sprint: the\nfirst page only.",
+      "properties": {
+        "items": {
+          "description": "The work packages.",
+          "items": {
+            "description": "A work package, as a list shows it.",
+            "properties": {
+              "assignee": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Who it is assigned to: a user, group or placeholder user; null when nobody is."
+              },
+              "display_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4)."
+              },
+              "due_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it is due; a milestone's one date; null when not set."
+              },
+              "id": {
+                "description": "Work package ID: what work_package_id and the other work package parameters take.",
+                "type": "integer"
+              },
+              "is_milestone": {
+                "description": "true for a milestone, which has one date: start_date and due_date are then the same day.",
+                "type": "boolean"
+              },
+              "parent": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way."
+              },
+              "percentage_done": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "% complete (0-100); null when its progress is not set."
+              },
+              "priority": {
+                "description": "Its priority (see list_priorities).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it starts; a milestone's one date; null when not set."
+              },
+              "status": {
+                "description": "Its status (see list_statuses).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "subject": {
+                "description": "Its subject.",
+                "type": "string"
+              },
+              "type": {
+                "description": "Its type (see list_types).",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "display_id",
+              "subject",
+              "type",
+              "status",
+              "priority",
+              "assignee",
+              "parent",
+              "start_date",
+              "due_date",
+              "is_milestone",
+              "percentage_done"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "How many work packages there are: the first page only, truncated when there are more.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "project_id": {
+          "description": "The project whose backlog this is.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project_id",
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Backlog Work Packages"
   }
 ]

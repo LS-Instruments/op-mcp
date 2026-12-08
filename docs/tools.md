@@ -527,8 +527,48 @@ To change a work package's parent, use update_work_package (parent_id).
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | yes |  | > 0, max length 120 | The parent work package: its ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
-| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first child to show; the footer gives the offset of the next page |
+| `offset` | integer | no | `0` | ≥ 0 | 0-based index of the first child to show; each answer gives the offset of the next page when there is one |
 | `page_size` | integer | no | `20` | ≥ 1 | Number of children to show |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `work_package_id` | integer | The parent work package (a project-based ID given resolved to its numeric ID). |
+| `items` | array of object | Its children. |
+| `items[].id` | integer | Work package ID: what work_package_id and the other work package parameters take. |
+| `items[].display_id` | string or null | The ID OpenProject shows: the ID as text, or a project-based ID such as 'PROJ-42' where the instance uses them; null where OpenProject doesn't send it (before 17.4). |
+| `items[].subject` | string | Its subject. |
+| `items[].type` | object | Its type (see list_types). |
+| `items[].type.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].type.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].status` | object | Its status (see list_statuses). |
+| `items[].status.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].status.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].priority` | object | Its priority (see list_priorities). |
+| `items[].priority.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].priority.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].assignee` | object or null | Who it is assigned to: a user, group or placeholder user; null when nobody is. |
+| `items[].assignee.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].assignee.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent` | object or null | Its parent work package; null when it has none, or when the API key can't see it: OpenProject sends both the same way. |
+| `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].start_date` | string (date) or null | When it starts; a milestone's one date; null when not set. |
+| `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
+| `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
+| `items[].percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
+| `page` | object | Where these children sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ## Relations
 

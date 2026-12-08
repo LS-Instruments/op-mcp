@@ -29,6 +29,7 @@ from openproject_mcp.results.attachments import (
     UploadedAttachment,
 )
 from openproject_mcp.results.connection import Connection, CurrentUser
+from openproject_mcp.results.hierarchy import WorkPackageChildList
 from openproject_mcp.results.memberships import (
     CreatedMembership,
     DeletedMembership,
@@ -1027,6 +1028,15 @@ SAMPLES: list[ResultModel] = [
     WORK_PACKAGE,
     BARE_WORK_PACKAGE,
     MILESTONE,
+    WorkPackageChildList(
+        work_package_id=8546,
+        items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM],
+        page=_work_package_page(2, 2),
+        notices=[],
+    ),
+    WorkPackageChildList(
+        work_package_id=8547, items=[], page=_work_package_page(0, 0), notices=[]
+    ),
 ]
 
 

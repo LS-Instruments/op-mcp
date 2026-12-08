@@ -133,6 +133,16 @@ GAPS: dict[Key, Gap] = {
                 ),
             ),
             (
+                "list_work_package_children",
+                ("",),
+                (
+                    "items[].type",
+                    "items[].status",
+                    "items[].priority",
+                    "items[].assignee",
+                ),
+            ),
+            (
                 "get_work_package",
                 ("", *(f"{label}: " for label in _GOT)),
                 ("type", "status", "priority"),
@@ -181,6 +191,11 @@ GAPS: dict[Key, Gap] = {
                 ("",),
                 ("display_id", "parent.id", "parent.name"),
             ),
+            (
+                "list_work_package_children",
+                ("",),
+                ("display_id", "parent.id", "parent.name"),
+            ),
         )
         for prefix in prefixes
         for field, what in (
@@ -200,6 +215,7 @@ GAPS: dict[Key, Gap] = {
         )
         for tool, where in (
             ("list_work_packages", "items[].is_milestone"),
+            ("list_work_package_children", "items[].is_milestone"),
             ("get_work_package", "is_milestone"),
             ("get_work_package", "plain: is_milestone"),
         )
@@ -214,7 +230,7 @@ GAPS: dict[Key, Gap] = {
             "the list renderer doesn't print notices_block (ADR 0006, (v)); "
             "the tool sends no notice today, so no answer is wrong",
         )
-        for tool in ("search_work_packages",)
+        for tool in ("search_work_packages", "list_work_package_children")
     },
     **{
         (tool, "page.truncated", NOT_IN_TEXT): Gap(
@@ -233,6 +249,11 @@ GAPS: dict[Key, Gap] = {
                 "the search reads one window (page_of_window), which is never "
                 "cut, so no answer is wrong today",
             ),
+            (
+                "list_work_package_children",
+                "the children are read one window at a time (page_of_window), "
+                "which is never cut, so no answer is wrong today",
+            ),
         )
     },
     **{
@@ -245,6 +266,7 @@ GAPS: dict[Key, Gap] = {
         for tool in (
             "list_work_packages",
             "search_work_packages",
+            "list_work_package_children",
         )
     },
     # search_work_packages' heading echoes the query, which the result keeps
@@ -293,11 +315,6 @@ class Allowed:
 ALLOWED_KINDS = ("value", "pending", "issue")
 
 DESCRIPTIONS_ALLOWED: dict[tuple[str, str], Allowed] = {
-    ("list_work_package_children offset", "footer"): Allowed(
-        "pending",
-        "the hierarchy area still returns str: the footer is its only form",
-        tool="list_work_package_children",
-    ),
     ("list_work_packages", "created_at"): Allowed(
         "value", "the example's sort_by value, not the result field"
     ),

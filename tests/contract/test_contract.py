@@ -1066,6 +1066,24 @@ async def _searched_before(bodies: dict[str, Any], arguments: dict[str, Any]) ->
     )
 
 
+async def _children_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+    """What list_work_package_children wrote before it returned a result
+    model."""
+    offset = arguments.get("offset", 0)
+    result = await fetch_window(
+        _pages_of(bodies["list_work_package_children"]),
+        offset,
+        arguments.get("page_size", 20),
+    )
+    elements = result["_embedded"]["elements"]
+    return formatting.format_work_package_children(
+        elements,
+        wp_id=arguments["work_package_id"],
+        offset=offset,
+        total=result.get("total", len(elements)),
+    )
+
+
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
@@ -1079,6 +1097,7 @@ TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
     "get_work_package": lambda bodies, arguments: format_work_package_detail(
         bodies["get_work_package"]
     ),
+    "list_work_package_children": _children_before,
 }
 
 

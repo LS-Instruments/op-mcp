@@ -14,6 +14,7 @@ registered: the helper refuses a tool whose result model has none.
 # An area's module registers its renderers when imported.
 from openproject_mcp.presentation import attachments as attachments
 from openproject_mcp.presentation import connection as connection
+from openproject_mcp.presentation import hierarchy as hierarchy
 from openproject_mcp.presentation import memberships as memberships
 from openproject_mcp.presentation import news as news
 from openproject_mcp.presentation import time_entries as time_entries

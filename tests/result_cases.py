@@ -475,6 +475,13 @@ def _searched_work_packages(bodies: Bodies) -> dict[str, Any]:
     }
 
 
+def _children_of(bodies: Bodies) -> dict[str, Any]:
+    """The children of the recorded parent, the first child's parent."""
+    first = bodies["list_work_package_children"]["_embedded"]["elements"][0]
+    parent = first["_links"]["parent"]["href"]
+    return {"work_package_id": id_of_href(parent), "offset": 0, "page_size": 5}
+
+
 RESULT_CASES: tuple[ResultCase, ...] = (
     # news
     ResultCase("list_news", {"get_news": "news_collection"}, _listed_news),
@@ -733,5 +740,10 @@ RESULT_CASES: tuple[ResultCase, ...] = (
             ("milestone", "work_package_milestone"),
             ("plain", "work_package"),
         )
+    ),
+    ResultCase(
+        "list_work_package_children",
+        {"list_work_package_children": "work_package_children_collection"},
+        _children_of,
     ),
 )

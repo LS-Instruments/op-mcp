@@ -228,6 +228,22 @@ async def test_search_writes_todays_text(arguments, total, tool_text):
     )
 
 
+@pytest.mark.parametrize(("offset", "rows"), [(0, ROWS), (40, ROWS), (0, [])])
+async def test_children_write_todays_text(offset, rows, tool_text):
+    client = _Client(rows)
+    text = await tool_text(
+        "list_work_package_children", client, work_package_id=9, offset=offset
+    )
+    result = await fetch_window(
+        lambda page, size: client.get_work_packages(offset=page, page_size=size),
+        offset,
+        20,
+    )
+    assert text == formatting.format_work_package_children(
+        result["_embedded"]["elements"], wp_id=9, offset=offset, total=result["total"]
+    )
+
+
 @pytest.mark.parametrize(
     "fields",
     [
@@ -346,6 +362,16 @@ async def test_search_keeps_the_calls_echo_out_of_the_payload(call_tool):
     assert set(result.structured_content) == {"items", "page", "notices"}
 
 
+async def test_children_publish_their_parents_id(call_tool):
+    data = (
+        await call_tool(
+            "list_work_package_children", {"work_package_id": 9}, _Client(ROWS[:1])
+        )
+    ).structured_content
+    assert data["work_package_id"] == 9
+    assert [item["id"] for item in data["items"]] == [1]
+
+
 async def test_get_work_package_publishes_the_work_package(call_tool):
     single = hal.work_package(
         4711,
@@ -397,6 +423,7 @@ async def test_get_work_package_publishes_the_work_package(call_tool):
     [
         ("list_work_packages", {}),
         ("search_work_packages", {"query": "x"}),
+        ("list_work_package_children", {"work_package_id": 9}),
     ],
 )
 async def test_a_listed_work_package_without_a_type_status_or_priority(

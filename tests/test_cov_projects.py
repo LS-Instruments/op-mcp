@@ -31,6 +31,35 @@ def _recorded(version, name):
 
 PARENT = {"id": 98, "name": "CS Tasks", "identifier": "tasks", "active": True}
 
+# When a project was created and last changed, as OpenProject 15-18 send it:
+# in UTC, with milliseconds.
+TIMES = {
+    "createdAt": "2026-10-01T08:00:00.431Z",
+    "updatedAt": "2026-11-02T09:30:00.120Z",
+}
+
+
+def _detail(pid, name, *, parent=None, **fields):
+    """A project as OpenProject 15-18 send it alone (project_representer.rb):
+    its ID, identifier and name, the active and public flags, its
+    description, both timestamps, and its parent link, with a null href for
+    a top-level project."""
+    return {
+        "_type": "Project",
+        "id": pid,
+        "name": name,
+        "identifier": name.lower(),
+        "active": True,
+        "public": False,
+        "description": {"format": "markdown", "raw": "", "html": ""},
+        **TIMES,
+        "_links": {
+            "self": {"href": f"/api/v3/projects/{pid}", "title": name},
+            "parent": parent or {"href": None},
+        },
+        **fields,
+    }
+
 
 class _Client:
     def __init__(
@@ -283,7 +312,7 @@ async def test_get_project_plain_string_description(tool_text):
     ],
 )
 async def test_get_project_shows_the_parent(tool_text, parent, line):
-    project = {"id": 4, "name": "P", "_links": {"parent": parent}}
+    project = {**_detail(4, "P"), "_links": {"parent": parent}}
     fake = _Client(project=project)
     assert line in await tool_text("get_project", fake, project_id=4)
 
@@ -316,17 +345,17 @@ async def test_get_project_recorded_response(tool_text, version):
 
 # --- create_project ---------------------------------------------------------------------
 
-CREATED = {
-    "id": 120,
-    "name": "Optics",
-    "identifier": "optics",
-    "public": True,
-    "active": True,
-}
+# A project created at the top level, and one under CS Tasks (#98): the
+# answer links the parent with its name.
+CREATED = _detail(120, "Optics", public=True)
+CREATED_UNDER_98 = _detail(
+    120, "Optics", parent={"href": "/api/v3/projects/98", "title": "CS Tasks"}
+)
+CREATED_UNDER_98["public"] = True
 
 
 async def test_create_project_sends_all_fields(tool_text):
-    fake = _Client(result=CREATED)
+    fake = _Client(result=CREATED_UNDER_98)
     result = await tool_text(
         "create_project",
         fake,
@@ -387,7 +416,7 @@ async def test_create_project_reports_inactive_result(tool_text):
 
 
 async def test_create_subproject_minimal_payload(tool_text):
-    fake = _Client(result=CREATED)
+    fake = _Client(result=CREATED_UNDER_98)
     await tool_text(
         "create_project", fake, name="Optics", identifier="optics", parent_id=98
     )
@@ -551,7 +580,7 @@ async def test_status_is_refused_and_not_sent(tool_text, tool, arguments):
 
 
 async def test_update_project_sends_only_given_fields(tool_text):
-    fake = _Client(result=CREATED)
+    fake = _Client(result=CREATED_UNDER_98)
     result = await tool_text(
         "update_project",
         fake,
@@ -595,7 +624,7 @@ async def test_update_project_reports_active_flag(tool_text):
 
 
 async def test_update_project_single_falsy_field_is_sent(tool_text):
-    fake = _Client(result={"id": 120})
+    fake = _Client(result=CREATED)
     await tool_text("update_project", fake, project_id=120, public=False)
     assert fake.calls == [("update_project", 120, {"public": False})]
 

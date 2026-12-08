@@ -122,5 +122,6 @@ def updated_project(project: Project) -> UpdatedProject:
 
 
 def deleted_project(project_id: int) -> DeletedProject:
-    """The project delete_project deleted."""
+    """The project delete_project deleted, or that OpenProject archived and
+    is still deleting in the background."""
     return DeletedProject(id=project_id)

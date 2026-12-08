@@ -9,6 +9,10 @@ parent link, whose href is null for a top-level one and the "undisclosed"
 URN for a parent the API key can't see. 17 and 18 also say what it is
 (``_type``: Project, Program or Portfolio) and link a program or portfolio
 parent under its own path (/api/v3/programs/N, /api/v3/portfolios/N).
+OpenProject leaves the description out (with the status explanation and
+the custom fields) unless the API key has view_project in the project or
+add_project globally: a key whose only access to the project is a shared
+work package sees it without one, which the mapping reads as null.
 
 createdAt and updatedAt are printed from the timestamps in the form
 OpenProject sends them (#277, Q2). One hidden field: ``ProjectList``'s
@@ -51,15 +55,19 @@ class ProjectItem(ResultModel):
     parent_kind: str | None = Field(
         description="What the parent is: project, program or portfolio "
         "(always project before OpenProject 17); null when there is no "
-        "parent or the API key can't see it."
+        "parent or the API key can't see it. New kinds may be added."
     )
     description: str | None = Field(
-        description="Its description, as raw Markdown; null when it has none."
+        description="Its description, as raw Markdown; null when it has none, "
+        "or when the API key may not see it (OpenProject hides it from a key "
+        "whose only access to the project is a shared work package)."
     )
 
 
 class ProjectList(ResultModel):
-    """The projects list_projects found: the whole list, not a page."""
+    """The projects list_projects found, in one answer rather than a page:
+    every one up to op-mcp's safety limit (page.truncated says when the
+    limit cut the list)."""
 
     items: list[ProjectItem] = Field(
         description="The projects, programs and portfolios, in OpenProject's order."
@@ -94,6 +102,8 @@ class UpdatedProject(Project):
 
 
 class DeletedProject(ResultModel):
-    """The project delete_project deleted."""
+    """The project delete_project deleted. OpenProject archives it at once
+    and finishes the deletion in the background: for a while, get_project
+    can still find it, archived."""
 
     id: int = Field(description="The deleted project's ID.")

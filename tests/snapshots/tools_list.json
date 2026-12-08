@@ -1418,7 +1418,7 @@
     },
     "name": "list_projects",
     "outputSchema": {
-      "description": "The projects list_projects found: the whole list, not a page.",
+      "description": "The projects list_projects found, in one answer rather than a page:\nevery one up to op-mcp's safety limit (page.truncated says when the\nlimit cut the list).",
       "properties": {
         "items": {
           "description": "The projects, programs and portfolios, in OpenProject's order.",
@@ -1438,7 +1438,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its description, as raw Markdown; null when it has none."
+                "description": "Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package)."
               },
               "id": {
                 "description": "Project ID: what the other tools take as project_id, for a program or a portfolio too.",
@@ -1505,7 +1505,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it."
+                "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added."
               }
             },
             "required": [
@@ -1676,7 +1676,7 @@
               "type": "null"
             }
           ],
-          "description": "Its description, as raw Markdown; null when it has none."
+          "description": "Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package)."
         },
         "id": {
           "description": "Project ID: what the other tools take as project_id, for a program or a portfolio too.",
@@ -1743,7 +1743,7 @@
               "type": "null"
             }
           ],
-          "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it."
+          "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added."
         },
         "public": {
           "description": "Whether the project is public: visible to every user.",
@@ -1869,7 +1869,7 @@
               "type": "null"
             }
           ],
-          "description": "Its description, as raw Markdown; null when it has none."
+          "description": "Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package)."
         },
         "id": {
           "description": "Project ID: what the other tools take as project_id, for a program or a portfolio too.",
@@ -1936,7 +1936,7 @@
               "type": "null"
             }
           ],
-          "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it."
+          "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added."
         },
         "public": {
           "description": "Whether the project is public: visible to every user.",
@@ -2076,7 +2076,7 @@
               "type": "null"
             }
           ],
-          "description": "Its description, as raw Markdown; null when it has none."
+          "description": "Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package)."
         },
         "id": {
           "description": "Project ID: what the other tools take as project_id, for a program or a portfolio too.",
@@ -2143,7 +2143,7 @@
               "type": "null"
             }
           ],
-          "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it."
+          "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added."
         },
         "public": {
           "description": "Whether the project is public: visible to every user.",
@@ -2204,7 +2204,7 @@
     },
     "name": "delete_project",
     "outputSchema": {
-      "description": "The project delete_project deleted.",
+      "description": "The project delete_project deleted. OpenProject archives it at once\nand finishes the deletion in the background: for a while, get_project\ncan still find it, archived.",
       "properties": {
         "id": {
           "description": "The deleted project's ID.",

@@ -136,8 +136,8 @@ Create a project, optionally as a subproject of another.
 | `parent` | object or null | The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null. |
 | `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. |
-| `description` | string or null | Its description, as raw Markdown; null when it has none. |
+| `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
+| `description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
 | `public` | boolean | Whether the project is public: visible to every user. |
 | `created_at` | string (date-time) | When it was created. |
 | `updated_at` | string (date-time) | When it last changed. |
@@ -182,8 +182,8 @@ says so.
 | `parent` | object or null | The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null. |
 | `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. |
-| `description` | string or null | Its description, as raw Markdown; null when it has none. |
+| `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
+| `description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
 | `public` | boolean | Whether the project is public: visible to every user. |
 | `created_at` | string (date-time) | When it was created. |
 | `updated_at` | string (date-time) | When it last changed. |
@@ -219,8 +219,8 @@ says if the list was cut at the safety limit.
 | `items[].parent` | object or null | The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null. |
 | `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `items[].parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. |
-| `items[].description` | string or null | Its description, as raw Markdown; null when it has none. |
+| `items[].parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
+| `items[].description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
 | `page` | object | Where these projects sit in the whole list. |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |
@@ -259,8 +259,8 @@ needed.
 | `parent` | object or null | The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null. |
 | `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
-| `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. |
-| `description` | string or null | Its description, as raw Markdown; null when it has none. |
+| `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
+| `description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
 | `public` | boolean | Whether the project is public: visible to every user. |
 | `created_at` | string (date-time) | When it was created. |
 | `updated_at` | string (date-time) | When it last changed. |

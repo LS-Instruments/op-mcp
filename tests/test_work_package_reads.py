@@ -67,7 +67,10 @@ class _Client:
 
 
 # The answer shapes: linked names (as OpenProject's lists send them), embedded
-# ones (as a single work package sends them, and 1.x's lists read first),
+# ones (as a single work package sends them; their names are read first, as
+# 1.x's lists read them, but not an embedded status's isClosed: the embedded
+# row's agrees with its name, and
+# test_a_listed_status_is_closed_by_its_name_alone pins the difference),
 # urgent, high, low and closed names, an assignee, a parent, a milestone,
 # and no dates.
 ROWS = [
@@ -284,6 +287,29 @@ async def test_get_work_package_writes_a_milestones_text(tool_text):
     )
     assert text == formatting.format_work_package_detail(single)
     assert "**Date**: 2026-12-21\n" in text
+
+
+@pytest.mark.parametrize(
+    ("status", "line"),
+    [
+        ({"id": 8, "name": "Rejected", "isClosed": True}, "### ⚪ #1: S\n"),
+        (
+            {"id": 9, "name": "Done (review)", "isClosed": False},
+            "### ✅ #1: S\n",
+        ),
+    ],
+    ids=["closed, by its flag only", "open, named done"],
+)
+async def test_a_listed_status_is_closed_by_its_name_alone(status, line, tool_text):
+    """A deliberate departure from 1.x: its lists took an embedded status's
+    isClosed, the result model keeps only the status's name, and the text
+    reads closed-ness from it. No list collection of OpenProject 15-18
+    embeds a status, so no real answer changes; the sprint lists (area 6)
+    reuse the renderer with this reading."""
+    row = {**hal.listed_work_package(1, "S"), "_embedded": {"status": status}}
+    text = await tool_text("list_work_packages", _Client([row]))
+    assert line in text
+    assert ("(CLOSED)" in text) is (status["name"] == "Done (review)")
 
 
 # --- the structured content -----------------------------------------------------

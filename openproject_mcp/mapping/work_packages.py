@@ -10,7 +10,13 @@ without one of them is an "Internal error", and none of them is null.
 
 A list's work packages embed nothing (15-18), so a type, status or priority
 is read from its link; where a response embeds it, as a single work package
-does, the embedded resource is read first, as 1.x's text did. A work
+does, the embedded resource's ID and name are read first, as 1.x's text read
+the name. Nothing else of it is kept: whether a listed work package's status
+is closed comes from the status's name (presentation/work_packages.py), as
+1.x's lists read it for a linked status. 1.x's lists took an embedded
+status's isClosed instead, but no list collection of OpenProject 15-18
+embeds one (every recorded collection, the sprint and backlog ones
+included), so no real answer's text differs. A work
 package's assignee and parent are always read from their links: a link
 without an href is none (OpenProject marks "unassigned" and "top-level" so,
 and a parent the API key can't see too).

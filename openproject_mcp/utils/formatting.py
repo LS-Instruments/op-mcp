@@ -8,6 +8,7 @@ from openproject_mcp.mapping import id_of_href
 # Shared with the renderers; defined in presentation, where they stay when this
 # module goes (ADR 0002, part 2).
 from openproject_mcp.presentation.common import display_value as display_value
+from openproject_mcp.presentation.common import excerpt as excerpt
 from openproject_mcp.presentation.common import one_line as one_line
 from openproject_mcp.presentation.common import yes_no as yes_no
 
@@ -276,20 +277,14 @@ def format_work_package_list(
 
 # --- work-package reference lists, activities and allowed values ---------------
 
-# The text of list_types, list_statuses, list_priorities,
-# list_work_package_activities and get_work_package_allowed_values, unchanged
-# until their area moves to result models (#277 area 7), and the value helpers
-# that get_work_package_allowed_values and the work-package writes print with.
+# What list_types, list_statuses, list_priorities,
+# list_work_package_activities and get_work_package_allowed_values wrote
+# before they returned result models (#277 area 7): the byte-identity tests
+# compare presentation/work_packages.py with it until the area's parity text
+# pull request (ADR 0006, Q8). The value helpers are also what the
+# work-package writes print with, until their own area (#277 area 8).
 
-DESCRIPTION_EXCERPT = 200
-DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "version"]
 ALLOWED_VALUES_LIMIT = 50
-
-
-def excerpt(text: str, limit: int = DESCRIPTION_EXCERPT) -> str:
-    """The text on one line, cut to ``limit`` characters."""
-    flat = one_line(text)
-    return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
 
 
 def href_id(href: str | None) -> str:
@@ -408,26 +403,12 @@ def allowed_field(field: str, schema: Mapping[str, Any]) -> str:
     return field
 
 
-def linked_allowed_values(field_schema: Mapping[str, Any]) -> str | None:
-    """The href of the collection of a field's allowed values, which op-mcp
-    reads (its first ``ALLOWED_VALUES_LIMIT``), or None when the form gives
-    them itself or gives none."""
-    embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
-    if isinstance(embedded, list):
-        return None
-    linked = (field_schema.get("_links") or {}).get("allowedValues")
-    if isinstance(linked, dict) and linked.get("href"):
-        href = str(linked["href"])
-        return href + ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
-    return None
-
-
 def allowed_values(
     field_schema: Mapping[str, Any], collection: Mapping[str, Any] | None
 ) -> tuple[list[tuple[str, str]], int] | None:
     """Allowed values of a schema field as ([(id, name)], total), or None if
-    unrestricted. ``collection`` is what ``linked_allowed_values``' href
-    answered, for a field whose values are linked."""
+    unrestricted. ``collection`` is the collection of the field's linked
+    allowed values, which the tool read."""
     embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
     if isinstance(embedded, list):
         return [

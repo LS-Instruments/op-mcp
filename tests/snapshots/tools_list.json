@@ -2169,7 +2169,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "Show which values a work package's fields accept, before writing them.\n\nUses OpenProject's work package form, a dry run that saves nothing. For an\nexisting work package the allowed statuses are the workflow transitions\nfrom its current state, so this answers \"which status can I move it to?\".\n\nPass type_id / status_id / project_id to preview a change: the output shows\neach field's current value and the value OpenProject would set (a type\nchange can reset the status, for example), the allowed values in that\nstate, and the validation errors an update with these changes would get.\nUse it before update_work_package when changing type, status or project.\n\nReturns:\n    Per field: current value, value after the proposed change, and allowed\n    values as \"ID: name\"; followed by any validation errors",
+    "description": "Show which values a work package's fields accept, before writing them.\n\nUses OpenProject's work package form, a dry run that saves nothing. For an\nexisting work package the allowed statuses are the workflow transitions\nfrom its current state, so this answers \"which status can I move it to?\".\n\nPass type_id / status_id / project_id to preview a change: the answer\ngives each field's current value and the value OpenProject would set (a\ntype change can reset the status, for example), the allowed values in\nthat state, and the validation errors an update with these changes would\nget. Use it before update_work_package when changing type, status or\nproject.\n\nReturns:\n    Per field: its current value, its value after the proposed change and\n    the values it accepts; then any validation errors",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2251,7 +2251,397 @@
       "type": "object"
     },
     "name": "get_work_package_allowed_values",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "What get_work_package_allowed_values found in a work package's form, a\ndry run that saves nothing.",
+      "properties": {
+        "fields": {
+          "description": "The fields asked for, in the order asked, without the unknown ones.",
+          "items": {
+            "description": "A field of a work package's form: its value now, after the proposed\nchanges, and the values it accepts.",
+            "properties": {
+              "allowed_total": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How many values it accepts: more than allowed_values holds when the list was cut at 50; 0 when it accepts none; null when OpenProject gives no list, so it takes any value of its kind."
+              },
+              "allowed_values": {
+                "description": "The values it accepts in this state, at most the first 50: resources as references, other values as OpenProject sends them; [] when it accepts none, or any value (allowed_total null). For status, the transitions from the saved status, even when another is proposed: check again after the update.",
+                "items": {
+                  "anyOf": [
+                    {
+                      "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The resource's ID; null when the API key can't see the resource."
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "changed": {
+                "description": "true when the proposed changes would change the value of an existing work package's field; false for a new work package.",
+                "type": "boolean"
+              },
+              "current": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "items": {
+                      "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The resource's ID; null when the API key can't see the resource."
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value now; null when it is not set, and for a new work package. A link is a reference (a list of them for a field with several, such as targetVersions or a multi-value custom field); a Date field's value is a date; text is its raw text; anything else is as OpenProject sends it. Durations are OpenProject's ISO 8601 strings: in estimatedTime, remainingTime, spentTime and the derived ones they are hours, a day being 24 hours ('P1DT6H' is 30 hours); in duration each D is one working day (one day where ignoreNonWorkingDays is set), and duration is null for a milestone."
+              },
+              "field": {
+                "description": "Its API name, as the fields parameter takes it ('status', 'customField3'). version is reported as targetVersions where the form has no version (OpenProject 17.8+, by default).",
+                "type": "string"
+              },
+              "name": {
+                "description": "Its name, as OpenProject shows it.",
+                "type": "string"
+              },
+              "proposed": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "items": {
+                      "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                      "properties": {
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The resource's ID; null when the API key can't see the resource."
+                        },
+                        "name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value after the proposed changes, the same as current when they leave it as it is; for a new work package, the value it would be created with; null when not set. Typed as current."
+              },
+              "writable": {
+                "description": "false when it is read-only in this state: OpenProject sets it itself, so an update can't change it.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "field",
+              "name",
+              "writable",
+              "current",
+              "proposed",
+              "changed",
+              "allowed_values",
+              "allowed_total"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer. Codes: unknown_field (a field asked for that the form doesn't have; the message lists the ones it has).",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project a new work package would be created in; null for an existing work package."
+        },
+        "validation_errors": {
+          "description": "What an update with the proposed changes would be refused for; [] when OpenProject would accept them. A new work package's missing subject is left out.",
+          "items": {
+            "description": "A validation error of the form: what an update with these changes\nwould be refused for.",
+            "properties": {
+              "attribute": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The attribute OpenProject names in the error's details; null when it names none."
+              },
+              "field": {
+                "description": "The field the error is about, as the form names it.",
+                "type": "string"
+              },
+              "message": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "OpenProject's message; null when it sends none."
+              }
+            },
+            "required": [
+              "field",
+              "attribute",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "work_package_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work package checked (a project-based ID given resolved to its numeric ID); null for a new work package."
+        }
+      },
+      "required": [
+        "work_package_id",
+        "project_id",
+        "fields",
+        "validation_errors",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "Get Work Package Allowed Values"
   },
   {
@@ -2310,7 +2700,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List work package types (e.g. Task, Bug, Milestone) with their IDs.\n\nArgs:\n    project_id: Only the types enabled in this project\n\nReturns:\n    List of work package types with IDs",
+    "description": "List work package types (e.g. Task, Bug, Milestone) with their IDs.\n\nArgs:\n    project_id: Only the types enabled in this project\n\nReturns:\n    The work package types, with their IDs",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2333,7 +2723,135 @@
       "type": "object"
     },
     "name": "list_types",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The work package types list_types found.",
+      "properties": {
+        "items": {
+          "description": "The types.",
+          "items": {
+            "description": "A work package type, as list_types shows it.",
+            "properties": {
+              "id": {
+                "description": "Type ID: what type_id and type_ids take.",
+                "type": "integer"
+              },
+              "is_default": {
+                "description": "true for the default type, which a new work package gets when no type is given.",
+                "type": "boolean"
+              },
+              "is_milestone": {
+                "description": "true for a milestone type: its work packages have one date.",
+                "type": "boolean"
+              },
+              "name": {
+                "description": "Its name, as OpenProject shows it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "is_default",
+              "is_milestone"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these types sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Types"
   },
   {
@@ -2349,7 +2867,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List work package statuses (e.g. New, In progress, Closed) with their IDs.\n\nReturns:\n    List of work package statuses with IDs and properties",
+    "description": "List work package statuses (e.g. New, In progress, Closed) with their IDs.\n\nReturns:\n    The work package statuses, with their IDs and properties",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2358,7 +2876,140 @@
       "type": "object"
     },
     "name": "list_statuses",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The work package statuses list_statuses found.",
+      "properties": {
+        "items": {
+          "description": "The statuses.",
+          "items": {
+            "description": "A work package status, as list_statuses shows it.",
+            "properties": {
+              "id": {
+                "description": "Status ID: what status_id and status_ids take.",
+                "type": "integer"
+              },
+              "is_closed": {
+                "description": "true for a status that closes a work package: lists of open work packages (active_only) leave it out.",
+                "type": "boolean"
+              },
+              "is_default": {
+                "description": "true for the default status, which a new work package gets.",
+                "type": "boolean"
+              },
+              "name": {
+                "description": "Its name, as OpenProject shows it.",
+                "type": "string"
+              },
+              "position": {
+                "description": "Its place in OpenProject's order of statuses (1 first).",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "position",
+              "is_default",
+              "is_closed"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these statuses sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Statuses"
   },
   {
@@ -2374,7 +3025,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List work package priorities (e.g. Low, Normal, High) with their IDs.\n\nReturns:\n    List of work package priorities with IDs",
+    "description": "List work package priorities (e.g. Low, Normal, High) with their IDs.\n\nReturns:\n    The work package priorities, with their IDs",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2383,7 +3034,140 @@
       "type": "object"
     },
     "name": "list_priorities",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The work package priorities list_priorities found.",
+      "properties": {
+        "items": {
+          "description": "The priorities.",
+          "items": {
+            "description": "A work package priority, as list_priorities shows it.",
+            "properties": {
+              "id": {
+                "description": "Priority ID: what priority_id and priority_ids take.",
+                "type": "integer"
+              },
+              "is_active": {
+                "description": "false for a priority OpenProject no longer offers: the work packages that have it keep it.",
+                "type": "boolean"
+              },
+              "is_default": {
+                "description": "true for the default priority, which a new work package gets.",
+                "type": "boolean"
+              },
+              "name": {
+                "description": "Its name, as OpenProject shows it.",
+                "type": "string"
+              },
+              "position": {
+                "description": "Its place in OpenProject's order of priorities (1 first, the lowest).",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "position",
+              "is_default",
+              "is_active"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these priorities sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Priorities"
   },
   {
@@ -2452,7 +3236,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List a work package's activity history: comments, status changes and\nother field updates, with who made them and when.\n\nArgs:\n    work_package_id: ID of the work package\n\nReturns:\n    Formatted list of activities with details",
+    "description": "List a work package's activity history: comments, status changes and\nother field updates, with who made them and when.\n\nArgs:\n    work_package_id: ID of the work package\n\nReturns:\n    The work package's activities, with their comments and changes",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2479,7 +3263,202 @@
       "type": "object"
     },
     "name": "list_work_package_activities",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A work package's activity history, as list_work_package_activities\nshows it.",
+      "properties": {
+        "items": {
+          "description": "The activities.",
+          "items": {
+            "description": "An entry of a work package's activity history: a comment, changes to\nits fields, or both.",
+            "properties": {
+              "comment": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its comment, as raw Markdown; null when it has none."
+              },
+              "created_at": {
+                "description": "When it was made.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "details": {
+                "description": "The changes it made, each as OpenProject words it ('Status changed from New to In progress'); [] for none.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "id": {
+                "description": "Activity ID.",
+                "type": "integer"
+              },
+              "internal": {
+                "description": "true for an internal comment, which only users allowed to see internal comments can read; always false before OpenProject 16.1, which has no internal comments.",
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "What it is, as OpenProject names it: Activity::Comment for one with a comment, Activity for changes alone. New kinds may be added.",
+                "type": "string"
+              },
+              "user": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Who made it. Its name is null when the API key can't see the user; the whole reference is null when OpenProject names no user."
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "user",
+              "created_at",
+              "comment",
+              "internal",
+              "details"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these activities sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "work_package_id": {
+          "description": "The work package (a project-based ID given resolved to its numeric ID).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Work Package Activities"
   },
   {

@@ -26,11 +26,16 @@ from openproject_mcp.params import (
     as_list,
 )
 from openproject_mcp.registry import Area
-from openproject_mcp.results.work_packages import WorkPackage as WorkPackageResult
 from openproject_mcp.results.work_packages import (
+    AllowedValuesReport,
+    WorkPackageActivityList,
     WorkPackageList,
+    WorkPackagePriorityList,
     WorkPackageSearchList,
+    WorkPackageStatusList,
+    WorkPackageTypeList,
 )
+from openproject_mcp.results.work_packages import WorkPackage as WorkPackageResult
 from openproject_mcp.services import deletion, rescheduling, work_package_refs
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services import work_packages as wp_queries
@@ -44,25 +49,12 @@ from openproject_mcp.tool_errors import (
     require_updated,
     tool_error,
 )
-
-# ALLOWED_VALUES_LIMIT: where tests and the fixture recorder read it.
 from openproject_mcp.utils.formatting import (
-    ALLOWED_VALUES_LIMIT as ALLOWED_VALUES_LIMIT,
-)
-from openproject_mcp.utils.formatting import (
-    DEFAULT_ALLOWED_VALUE_FIELDS,
-    allowed_field,
     assignee_label,
     date_fields,
     display_value,
-    format_activities,
-    format_allowed_values,
-    format_priority_list,
-    format_status_list,
     format_success,
-    format_type_list,
     is_milestone,
-    linked_allowed_values,
     one_line,
     scheduling_mode,
     version_links,
@@ -1313,6 +1305,12 @@ async def get_work_package(
     return wp_mapping.work_package(wp)
 
 
+DEFAULT_ALLOWED_VALUE_FIELDS = ["status", "type", "priority", "assignee", "version"]
+# The first allowed values of a field the report gives, and asks for of a
+# collection the form links.
+ALLOWED_VALUES_LIMIT = wp_mapping.ALLOWED_VALUES_LIMIT
+
+
 async def _linked_allowed_values(
     client: Any, schema: Mapping[str, Any], requested: Iterable[str]
 ) -> dict[str, Any]:
@@ -1321,14 +1319,28 @@ async def _linked_allowed_values(
     each, read in the order of the fields."""
     linked: dict[str, Any] = {}
     for field in requested:
-        field = allowed_field(field, schema)
+        field = wp_mapping.allowed_field(field, schema)
         field_schema = schema.get(field)
         if not isinstance(field_schema, dict) or field in linked:
             continue
-        href = linked_allowed_values(field_schema)
+        href = _linked_href(field_schema)
         if href is not None:
             linked[field] = await client.get_by_href(href)
     return linked
+
+
+def _linked_href(field_schema: Mapping[str, Any]) -> str | None:
+    """The href of the collection of a field's allowed values, asking for
+    its first ALLOWED_VALUES_LIMIT, or None when the form gives the values
+    itself (embedded, or linked one by one) or gives none."""
+    embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
+    if isinstance(embedded, list):
+        return None
+    linked = (field_schema.get("_links") or {}).get("allowedValues")
+    if not (isinstance(linked, dict) and linked.get("href")):
+        return None
+    href = str(linked["href"])
+    return href + ("&" if "?" in href else "?") + f"pageSize={ALLOWED_VALUES_LIMIT}"
 
 
 @AREA.tool(annotations=READ_ONLY, failing="get allowed values")
@@ -1368,22 +1380,23 @@ async def get_work_package_allowed_values(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> AllowedValuesReport:
     """Show which values a work package's fields accept, before writing them.
 
     Uses OpenProject's work package form, a dry run that saves nothing. For an
     existing work package the allowed statuses are the workflow transitions
     from its current state, so this answers "which status can I move it to?".
 
-    Pass type_id / status_id / project_id to preview a change: the output shows
-    each field's current value and the value OpenProject would set (a type
-    change can reset the status, for example), the allowed values in that
-    state, and the validation errors an update with these changes would get.
-    Use it before update_work_package when changing type, status or project.
+    Pass type_id / status_id / project_id to preview a change: the answer
+    gives each field's current value and the value OpenProject would set (a
+    type change can reset the status, for example), the allowed values in
+    that state, and the validation errors an update with these changes would
+    get. Use it before update_work_package when changing type, status or
+    project.
 
     Returns:
-        Per field: current value, value after the proposed change, and allowed
-        values as "ID: name"; followed by any validation errors
+        Per field: its current value, its value after the proposed change and
+        the values it accepts; then any validation errors
     """
     if work_package_id is None and project_id is None:
         raise InvalidArgument(
@@ -1415,14 +1428,15 @@ async def get_work_package_allowed_values(
         else DEFAULT_ALLOWED_VALUE_FIELDS
     )
     schema = (form.get("_embedded") or {}).get("schema") or {}
-    return format_allowed_values(
-        form=form,
+    return wp_mapping.allowed_values_report(
+        form,
         current=current,
         requested=requested,
         linked=await _linked_allowed_values(client, schema, requested),
         work_package_id=wp_id,
         project_id=project_id,
-        changes=changes,
+        type_id=type_id,
+        status_id=status_id,
     )
 
 
@@ -1487,40 +1501,42 @@ async def list_types(
         ),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> WorkPackageTypeList:
     """List work package types (e.g. Task, Bug, Milestone) with their IDs.
 
     Args:
         project_id: Only the types enabled in this project
 
     Returns:
-        List of work package types with IDs
+        The work package types, with their IDs
     """
     scope = await compat.project_scope(client) if project_id else "projects"
     result = await client.get_types(project_id, scope=scope)
-    return format_type_list(result.get("_embedded", {}).get("elements", []))
+    return wp_mapping.type_list(result)
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list work package statuses")
-async def list_statuses(client: OpenProjectClient = CLIENT) -> str:
+async def list_statuses(client: OpenProjectClient = CLIENT) -> WorkPackageStatusList:
     """List work package statuses (e.g. New, In progress, Closed) with their IDs.
 
     Returns:
-        List of work package statuses with IDs and properties
+        The work package statuses, with their IDs and properties
     """
     result = await client.get_statuses()
-    return format_status_list(result.get("_embedded", {}).get("elements", []))
+    return wp_mapping.status_list(result)
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list work package priorities")
-async def list_priorities(client: OpenProjectClient = CLIENT) -> str:
+async def list_priorities(
+    client: OpenProjectClient = CLIENT,
+) -> WorkPackagePriorityList:
     """List work package priorities (e.g. Low, Normal, High) with their IDs.
 
     Returns:
-        List of work package priorities with IDs
+        The work package priorities, with their IDs
     """
     result = await client.get_priorities()
-    return format_priority_list(result.get("_embedded", {}).get("elements", []))
+    return wp_mapping.priority_list(result)
 
 
 @AREA.tool(annotations=ADDITIVE, failing="add comment")
@@ -1641,7 +1657,7 @@ async def list_work_package_activities(
         ),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> WorkPackageActivityList:
     """List a work package's activity history: comments, status changes and
     other field updates, with who made them and when.
 
@@ -1649,10 +1665,10 @@ async def list_work_package_activities(
         work_package_id: ID of the work package
 
     Returns:
-        Formatted list of activities with details
+        The work package's activities, with their comments and changes
     """
     wp_id = await work_package_refs.resolve(client, work_package_id)
     result = await client.get_work_package_activities(wp_id)
     activities = result.get("_embedded", {}).get("elements", [])
     names = await user_queries.names(client, _untitled_user_ids(activities))
-    return format_activities(activities, wp_id, names)
+    return wp_mapping.activity_list(result, wp_id, names)

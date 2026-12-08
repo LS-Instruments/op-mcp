@@ -386,11 +386,12 @@ Uses OpenProject's work package form, a dry run that saves nothing. For an
 existing work package the allowed statuses are the workflow transitions
 from its current state, so this answers "which status can I move it to?".
 
-Pass type_id / status_id / project_id to preview a change: the output shows
-each field's current value and the value OpenProject would set (a type
-change can reset the status, for example), the allowed values in that
-state, and the validation errors an update with these changes would get.
-Use it before update_work_package when changing type, status or project.
+Pass type_id / status_id / project_id to preview a change: the answer
+gives each field's current value and the value OpenProject would set (a
+type change can reset the status, for example), the allowed values in
+that state, and the validation errors an update with these changes would
+get. Use it before update_work_package when changing type, status or
+project.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -400,17 +401,89 @@ Use it before update_work_package when changing type, status or project.
 | `status_id` | integer | no | `None` | > 0 | Preview a change to this status |
 | `fields` | array of string | no | `None` |  | API field names to report, e.g. ['status', 'type', 'assignee', 'responsible', 'version', 'priority', 'category']. Default: status, type, priority, assignee, version. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `work_package_id` | integer or null | The work package checked (a project-based ID given resolved to its numeric ID); null for a new work package. |
+| `project_id` | integer or null | The project a new work package would be created in; null for an existing work package. |
+| `fields` | array of object | The fields asked for, in the order asked, without the unknown ones. |
+| `fields[].field` | string | Its API name, as the fields parameter takes it ('status', 'customField3'). version is reported as targetVersions where the form has no version (OpenProject 17.8+, by default). |
+| `fields[].name` | string | Its name, as OpenProject shows it. |
+| `fields[].writable` | boolean | false when it is read-only in this state: OpenProject sets it itself, so an update can't change it. |
+| `fields[].current` | object or array of object or string (date) or boolean or integer or number or string or null | Its value now; null when it is not set, and for a new work package. A link is a reference (a list of them for a field with several, such as targetVersions or a multi-value custom field); a Date field's value is a date; text is its raw text; anything else is as OpenProject sends it. Durations are OpenProject's ISO 8601 strings: in estimatedTime, remainingTime, spentTime and the derived ones they are hours, a day being 24 hours ('P1DT6H' is 30 hours); in duration each D is one working day (one day where ignoreNonWorkingDays is set), and duration is null for a milestone. |
+| `fields[].current.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `fields[].current.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `fields[].proposed` | object or array of object or string (date) or boolean or integer or number or string or null | Its value after the proposed changes, the same as current when they leave it as it is; for a new work package, the value it would be created with; null when not set. Typed as current. |
+| `fields[].proposed.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `fields[].proposed.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `fields[].changed` | boolean | true when the proposed changes would change the value of an existing work package's field; false for a new work package. |
+| `fields[].allowed_values` | array of object or boolean or integer or number or string | The values it accepts in this state, at most the first 50: resources as references, other values as OpenProject sends them; [] when it accepts none, or any value (allowed_total null). For status, the transitions from the saved status, even when another is proposed: check again after the update. |
+| `fields[].allowed_total` | integer or null | How many values it accepts: more than allowed_values holds when the list was cut at 50; 0 when it accepts none; null when OpenProject gives no list, so it takes any value of its kind. |
+| `validation_errors` | array of object | What an update with the proposed changes would be refused for; [] when OpenProject would accept them. A new work package's missing subject is left out. |
+| `validation_errors[].field` | string | The field the error is about, as the form names it. |
+| `validation_errors[].attribute` | string or null | The attribute OpenProject names in the error's details; null when it names none. |
+| `validation_errors[].message` | string or null | OpenProject's message; null when it sends none. |
+| `notices` | array of object | What to know about this answer. Codes: unknown_field (a field asked for that the form doesn't have; the message lists the ones it has). |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `list_priorities`
 
 List work package priorities (e.g. Low, Normal, High) with their IDs.
 
 _No parameters._
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The priorities. |
+| `items[].id` | integer | Priority ID: what priority_id and priority_ids take. |
+| `items[].name` | string | Its name, as OpenProject shows it. |
+| `items[].position` | integer | Its place in OpenProject's order of priorities (1 first, the lowest). |
+| `items[].is_default` | boolean | true for the default priority, which a new work package gets. |
+| `items[].is_active` | boolean | false for a priority OpenProject no longer offers: the work packages that have it keep it. |
+| `page` | object | Where these priorities sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `list_statuses`
 
 List work package statuses (e.g. New, In progress, Closed) with their IDs.
 
 _No parameters._
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The statuses. |
+| `items[].id` | integer | Status ID: what status_id and status_ids take. |
+| `items[].name` | string | Its name, as OpenProject shows it. |
+| `items[].position` | integer | Its place in OpenProject's order of statuses (1 first). |
+| `items[].is_default` | boolean | true for the default status, which a new work package gets. |
+| `items[].is_closed` | boolean | true for a status that closes a work package: lists of open work packages (active_only) leave it out. |
+| `page` | object | Where these statuses sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `list_types`
 
@@ -420,6 +493,27 @@ List work package types (e.g. Task, Bug, Milestone) with their IDs.
 |---|---|---|---|---|---|
 | `project_id` | integer | no | `None` | > 0 | Only the types enabled in this project (ID; see list_projects). Omit for all types |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The types. |
+| `items[].id` | integer | Type ID: what type_id and type_ids take. |
+| `items[].name` | string | Its name, as OpenProject shows it. |
+| `items[].is_default` | boolean | true for the default type, which a new work package gets when no type is given. |
+| `items[].is_milestone` | boolean | true for a milestone type: its work packages have one date. |
+| `page` | object | Where these types sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+
 ### `list_work_package_activities`
 
 List a work package's activity history: comments, status changes and
@@ -428,6 +522,33 @@ other field updates, with who made them and when.
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `work_package_id` | integer or string | yes |  | > 0, max length 120 | Work package ID, or a project-based ID such as 'PROJ-42' (OpenProject 17.4+) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `work_package_id` | integer | The work package (a project-based ID given resolved to its numeric ID). |
+| `items` | array of object | The activities. |
+| `items[].id` | integer | Activity ID. |
+| `items[].kind` | string | What it is, as OpenProject names it: Activity::Comment for one with a comment, Activity for changes alone. New kinds may be added. |
+| `items[].user` | object or null | Who made it. Its name is null when the API key can't see the user; the whole reference is null when OpenProject names no user. |
+| `items[].user.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].user.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].created_at` | string (date-time) | When it was made. |
+| `items[].comment` | string or null | Its comment, as raw Markdown; null when it has none. |
+| `items[].internal` | boolean | true for an internal comment, which only users allowed to see internal comments can read; always false before OpenProject 16.1, which has no internal comments. |
+| `items[].details` | array of string | The changes it made, each as OpenProject words it ('Status changed from New to In progress'); [] for none. |
+| `page` | object | Where these activities sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `list_work_packages`
 

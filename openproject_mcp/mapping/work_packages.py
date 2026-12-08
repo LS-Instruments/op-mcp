@@ -20,28 +20,59 @@ included), so no real answer's text differs. A work
 package's assignee and parent are always read from their links: a link
 without an href is none (OpenProject marks "unassigned" and "top-level" so,
 and a parent the API key can't see too).
+
+The reference lists, the activities and the allowed-values report (#277
+area 7) are read as strictly: a type's, status's and priority's ID, name,
+position and flags, an activity's ID, kind and time, and a form field's name
+and whether it is writable. An activity's user is named by the name the tool
+looked up (#355). A form field's values are typed as #277 Q3 (b) decided
+(``field_value``), its durations kept as OpenProject's ISO 8601 strings
+(ADR 0005, Q10 (a)).
 """
 
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Any, Literal
 
-from openproject_mcp.api.types import Collection, WorkPackage
+from openproject_mcp.api.types import (
+    Activity,
+    Collection,
+    Priority,
+    Status,
+    WorkPackage,
+    WorkPackageType,
+)
 from openproject_mcp.mapping.base import (
     date_of,
     id_of_href,
+    page_of_list,
     page_of_window,
     ref_of_link,
 )
 from openproject_mcp.results import Notice, Page, Ref
 from openproject_mcp.results.work_packages import (
+    AllowedField,
+    AllowedValue,
+    AllowedValuesReport,
+    FieldError,
+    FieldValue,
     ProjectRef,
+    WorkPackageActivity,
+    WorkPackageActivityList,
     WorkPackageItem,
     WorkPackageList,
     WorkPackageListItem,
+    WorkPackagePriority,
+    WorkPackagePriorityList,
     WorkPackageSearchList,
+    WorkPackageStatus,
+    WorkPackageStatusList,
+    WorkPackageTypeList,
 )
 from openproject_mcp.results.work_packages import WorkPackage as WorkPackageResult
+from openproject_mcp.results.work_packages import (
+    WorkPackageType as WorkPackageTypeResult,
+)
 
 # list_work_packages' notice codes (WorkPackageList.notices).
 PROGRESS_UNSET = "progress_unset"
@@ -285,4 +316,369 @@ def work_package(wp: WorkPackage) -> WorkPackageResult:
         lock_version=wp["lockVersion"],
         created_at=datetime.fromisoformat(wp["createdAt"]),
         updated_at=datetime.fromisoformat(wp["updatedAt"]),
+    )
+
+
+# --- reference lists, activities and allowed values (#277 area 7) -------------
+
+
+def _all[T](result: Collection[T]) -> list[T]:
+    """The elements of a collection read whole."""
+    return list((result.get("_embedded") or {}).get("elements") or [])
+
+
+def work_package_type(item: WorkPackageType) -> WorkPackageTypeResult:
+    """A type: OpenProject 15-18 send its ID, name and both flags
+    (type_representer.rb; every recorded list)."""
+    return WorkPackageTypeResult(
+        id=item["id"],
+        name=item["name"],
+        is_default=item["isDefault"],
+        is_milestone=item["isMilestone"],
+    )
+
+
+def type_list(result: Collection[WorkPackageType]) -> WorkPackageTypeList:
+    """The types list_types read: the whole list, which OpenProject doesn't
+    page."""
+    items = [work_package_type(item) for item in _all(result)]
+    return WorkPackageTypeList(items=items, page=page_of_list(items), notices=[])
+
+
+def status(item: Status) -> WorkPackageStatus:
+    """A status: OpenProject 15-18 send its ID, name, position and both flags
+    (status_representer.rb; every recorded list)."""
+    return WorkPackageStatus(
+        id=item["id"],
+        name=item["name"],
+        position=item["position"],
+        is_default=item["isDefault"],
+        is_closed=item["isClosed"],
+    )
+
+
+def status_list(result: Collection[Status]) -> WorkPackageStatusList:
+    """The statuses list_statuses read: the whole list, which OpenProject
+    doesn't page."""
+    items = [status(item) for item in _all(result)]
+    return WorkPackageStatusList(items=items, page=page_of_list(items), notices=[])
+
+
+def priority(item: Priority) -> WorkPackagePriority:
+    """A priority: OpenProject 15-18 send its ID, name, position and both
+    flags (priority_representer.rb; every recorded list)."""
+    return WorkPackagePriority(
+        id=item["id"],
+        name=item["name"],
+        position=item["position"],
+        is_default=item["isDefault"],
+        is_active=item["isActive"],
+    )
+
+
+def priority_list(result: Collection[Priority]) -> WorkPackagePriorityList:
+    """The priorities list_priorities read: the whole list, which OpenProject
+    doesn't page."""
+    items = [priority(item) for item in _all(result)]
+    return WorkPackagePriorityList(items=items, page=page_of_list(items), notices=[])
+
+
+def _user(link: Mapping[str, Any] | None, names: Mapping[int, str]) -> Ref | None:
+    """Who made an activity: the user link, named by its title or else by the
+    name looked up (``names``, by ID; #355). OpenProject 15-18 link the user
+    by its href alone, so the name comes from the lookup; a user the API key
+    can't see, or whose lookup failed, keeps a null name."""
+    ref = ref_of_link(link)
+    if ref is None or ref.name is not None or ref.id is None:
+        return ref
+    return Ref(id=ref.id, name=names.get(ref.id))
+
+
+def _detail(detail: Any) -> str:
+    """A change's text: its raw text on 15-18, where each is formattable."""
+    if isinstance(detail, Mapping):
+        return str(detail.get("raw") or "")
+    return str(detail or "")
+
+
+def activity(item: Activity, names: Mapping[int, str]) -> WorkPackageActivity:
+    """An activity: OpenProject 15-18 send its ID, kind (``_type``) and time
+    (activity_representer.rb; every recorded list), and ``internal`` from 16
+    on (15 has no internal comments)."""
+    comment = item.get("comment") or {}
+    raw = comment.get("raw") if isinstance(comment, Mapping) else None
+    return WorkPackageActivity(
+        id=item["id"],
+        kind=item["_type"],
+        user=_user((item.get("_links") or {}).get("user"), names),
+        created_at=datetime.fromisoformat(item["createdAt"]),
+        comment=raw or None,
+        internal=bool(item.get("internal")),
+        details=[_detail(detail) for detail in item.get("details") or []],
+    )
+
+
+def activity_list(
+    result: Collection[Activity], work_package_id: int, names: Mapping[int, str]
+) -> WorkPackageActivityList:
+    """The activities list_work_package_activities read for work package
+    ``work_package_id``: the whole list, which OpenProject doesn't page;
+    ``names`` the users looked up, by ID."""
+    items = [activity(item, names) for item in _all(result)]
+    return WorkPackageActivityList(
+        work_package_id=work_package_id,
+        items=items,
+        page=page_of_list(items),
+        notices=[],
+    )
+
+
+# The first allowed values the report gives of a field, and reads of a
+# collection the form links.
+ALLOWED_VALUES_LIMIT = 50
+# The notice of a field asked for that the form doesn't have.
+UNKNOWN_FIELD = "unknown_field"
+
+# Where an allowed value carries its name when not in "name", by its _type,
+# on OpenProject 15-18 (#356).
+_ALLOWED_VALUE_NAME_KEYS = {
+    "CustomOption": "value",  # list custom fields
+    "WorkPackage": "subject",  # parent candidates
+    "Budget": "subject",
+    "HierarchyItem": "label",  # hierarchy and weighted item list custom fields
+}
+
+
+def allowed_field(field: str, schema: Mapping[str, Any]) -> str:
+    """The form field a requested field names: "version" is
+    ``targetVersions`` where the form has no ``version`` (OpenProject 17.8+,
+    by default; #161)."""
+    if field == "version" and "version" not in schema:
+        return "targetVersions"
+    return field
+
+
+def _hrefs(link: Any) -> list[str]:
+    """The targets of a link or a list of links, sorted: a list's order is no
+    change."""
+    links = link if isinstance(link, list) else [link]
+    return sorted(
+        str(v["href"]) for v in links if isinstance(v, Mapping) and v.get("href")
+    )
+
+
+def differs(before: Mapping[str, Any], after: Mapping[str, Any], field: str) -> bool:
+    """Whether a field differs between two work packages or form payloads.
+
+    Decided on what the field holds, not on how it prints: a link or a list
+    of links on its targets (so a list's order is no change), formatted text
+    on its raw text, anything else on its value. Text that differs only past
+    what a text prints of it, or in its spacing, differs.
+    """
+    before_links = before.get("_links") or {}
+    after_links = after.get("_links") or {}
+    if field in before_links or field in after_links:
+        return _hrefs(before_links.get(field)) != _hrefs(after_links.get(field))
+
+    def value(resource: Mapping[str, Any]) -> Any:
+        raw = resource.get(field)
+        if isinstance(raw, Mapping):
+            raw = raw.get("raw")
+        return None if raw == "" else raw
+
+    return bool(value(before) != value(after))
+
+
+def field_value(resource: Mapping[str, Any], field: str, kind: Any) -> FieldValue:
+    """A field's value in a work package or a form's payload (#277, Q3 (b));
+    ``kind`` is the field's type in the form's schema.
+
+    - A link is a reference, a list of links (``targetVersions``, a
+      multi-value custom field) a list of them; a link without an href is
+      none (unset), and so is a list's.
+    - Text, plain or formatted ({"raw": ...}), is its raw text; "" is none.
+      A Date field's text is a date. Any other object is none: it has no
+      value to give.
+    - A number or a boolean as sent. A duration stays OpenProject's ISO 8601
+      string (ADR 0005, Q10 (a)).
+
+    Anything else (a plain list) is refused: OpenProject 15-18 send none.
+    """
+    link = (resource.get("_links") or {}).get(field)
+    if isinstance(link, Mapping):
+        return ref_of_link(link)
+    if isinstance(link, list):
+        refs = (ref_of_link(v) for v in link if isinstance(v, Mapping))
+        return [ref for ref in refs if ref is not None]
+    value = resource.get(field)
+    if isinstance(value, Mapping):
+        value = value.get("raw")
+        if not isinstance(value, str):
+            return None
+    if isinstance(value, str):
+        if not value:
+            return None
+        return date_of(value) if kind == "Date" else value
+    if value is None or isinstance(value, bool | int | float):
+        return value
+    raise ValueError(f"unreadable value of {field}: {type(value).__name__}")
+
+
+def _allowed_value_name(value: Mapping[str, Any]) -> str | None:
+    """The name of an allowed value: a resource carries it in the property
+    its _type names (``name`` for every other kind), a link as its title."""
+    key = _ALLOWED_VALUE_NAME_KEYS.get(str(value.get("_type")), "name")
+    name = value.get(key) or value.get("title")
+    return str(name) if name else None
+
+
+def _allowed_resource(value: Mapping[str, Any]) -> Ref:
+    return Ref(id=value.get("id"), name=_allowed_value_name(value))
+
+
+def _allowed_link(value: Mapping[str, Any]) -> Ref:
+    return Ref(id=id_of_href(value.get("href")), name=_allowed_value_name(value))
+
+
+def _allowed(
+    field_schema: Mapping[str, Any], collection: Mapping[str, Any] | None
+) -> tuple[list[AllowedValue], int] | None:
+    """A field's allowed values and how many there are, or None when the
+    form gives no list (any value): embedded, linked one by one, or linked as
+    a collection that op-mcp read (``collection``); else plain values."""
+    embedded = (field_schema.get("_embedded") or {}).get("allowedValues")
+    if isinstance(embedded, list):
+        return [_allowed_resource(v) for v in embedded], len(embedded)
+    linked = (field_schema.get("_links") or {}).get("allowedValues")
+    if isinstance(linked, list):
+        return [_allowed_link(v) for v in linked], len(linked)
+    if isinstance(linked, Mapping) and linked.get("href") and collection is not None:
+        elements = (collection.get("_embedded") or {}).get("elements") or []
+        values: list[AllowedValue] = [_allowed_resource(v) for v in elements]
+        return values, collection.get("total", len(values))
+    plain = field_schema.get("allowedValues")
+    if isinstance(plain, list):
+        return list(plain), len(plain)
+    return None
+
+
+def _allowed_field(
+    field: str,
+    field_schema: Mapping[str, Any],
+    *,
+    current: Mapping[str, Any] | None,
+    payload: Mapping[str, Any],
+    collection: Mapping[str, Any] | None,
+) -> AllowedField:
+    kind = field_schema.get("type")
+    # The form payload only carries writable fields; a field missing from it
+    # is unchanged, not unset.
+    in_payload = field in (payload.get("_links") or {}) or field in payload
+    if current is not None:
+        now = field_value(current, field, kind)
+        changed = in_payload and differs(current, payload, field)
+        proposed = field_value(payload, field, kind) if changed else now
+    else:
+        now, changed = None, False
+        proposed = field_value(payload, field, kind)
+    allowed = _allowed(field_schema, collection)
+    values, total = allowed if allowed is not None else ([], None)
+    return AllowedField(
+        field=field,
+        name=field_schema["name"],
+        writable=field_schema["writable"],
+        current=now,
+        proposed=proposed,
+        changed=changed,
+        allowed_values=values[:ALLOWED_VALUES_LIMIT],
+        allowed_total=total if values or total is None else 0,
+    )
+
+
+def _errors(field: str, error: Mapping[str, Any]) -> list[FieldError]:
+    """The errors of one field, an error object or MultipleErrors (each of
+    its errors in turn)."""
+    subs = (error.get("_embedded") or {}).get("errors") or []
+    if subs:
+        return [found for sub in subs for found in _errors(field, sub)]
+    details = (error.get("_embedded") or {}).get("details") or {}
+    return [
+        FieldError(
+            field=field,
+            attribute=details.get("attribute") or None,
+            message=error.get("message") or None,
+        )
+    ]
+
+
+def _unknown_fields(unknown: Sequence[str], schema: Mapping[str, Any]) -> Notice:
+    known = sorted(
+        key
+        for key, value in schema.items()
+        if isinstance(value, Mapping) and "type" in value and not key.startswith("_")
+    )
+    return Notice(
+        code=UNKNOWN_FIELD,
+        field="fields",
+        message=f"Unknown field(s): {', '.join(unknown)}. Available: "
+        f"{', '.join(known)}",
+    )
+
+
+def allowed_values_report(
+    form: Mapping[str, Any],
+    *,
+    current: Mapping[str, Any] | None,
+    requested: Sequence[str],
+    linked: Mapping[str, Mapping[str, Any]],
+    work_package_id: int | None,
+    project_id: int | None,
+    type_id: int | None,
+    status_id: int | None,
+) -> AllowedValuesReport:
+    """What get_work_package_allowed_values found in ``form``: work package
+    ``work_package_id``'s edit form, ``current`` the work package as it is,
+    or, without one, the create form of a new work package in project
+    ``project_id`` (with a work package, ``project_id`` is the project to
+    move it to). ``linked``: the collections of allowed values the form
+    links, read by the tool, by field."""
+    embedded = form.get("_embedded") or {}
+    schema = embedded.get("schema") or {}
+    payload = embedded.get("payload") or {}
+
+    fields, unknown = [], []
+    for asked in requested:
+        field = allowed_field(asked, schema)
+        field_schema = schema.get(field)
+        if not isinstance(field_schema, Mapping):
+            unknown.append(field)
+            continue
+        fields.append(
+            _allowed_field(
+                field,
+                field_schema,
+                current=current,
+                payload=payload,
+                collection=linked.get(field),
+            )
+        )
+
+    errors = dict(embedded.get("validationErrors") or {})
+    if work_package_id is None:
+        # A create-form preview has no subject yet; that error is noise.
+        errors.pop("subject", None)
+    new = work_package_id is None
+    return AllowedValuesReport(
+        work_package_id=work_package_id,
+        project_id=project_id if new else None,
+        fields=fields,
+        validation_errors=[
+            found
+            for field, error in errors.items()
+            for found in _errors(field, error if isinstance(error, Mapping) else {})
+        ],
+        notices=[_unknown_fields(unknown, schema)] if unknown else [],
+        type_id_given=type_id,
+        status_id_given=status_id,
+        project_id_given=None if new else project_id,
     )

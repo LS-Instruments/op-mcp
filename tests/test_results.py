@@ -89,6 +89,12 @@ HIDDEN = {
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
+    # get_work_package_allowed_values' text echoes the changes the call
+    # proposed: the type, the status and the project to move to (#277, Q1 (a)
+    # hides them); the parity check lists the echo as a gap (ADR 0006, Q4).
+    "work_packages.AllowedValuesReport.type_id_given": "echoed",
+    "work_packages.AllowedValuesReport.status_id_given": "echoed",
+    "work_packages.AllowedValuesReport.project_id_given": "echoed",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

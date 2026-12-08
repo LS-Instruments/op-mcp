@@ -431,7 +431,8 @@ GAPS: dict[Key, Gap] = {
                 "page.truncated",
                 "the list prints its own 'Showing first N of M.' line, not "
                 "truncation_warning (ADR 0006, (v)); it says the page is cut, "
-                "but not that the tool can't return the rest (no offset)",
+                "but not how to see the rest: the tool takes no offset, so a "
+                "larger page_size (up to 100) or, past 100, narrower filters",
             ),
             (
                 "page.next_offset",

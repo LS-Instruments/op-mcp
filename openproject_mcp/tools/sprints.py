@@ -1,9 +1,13 @@
 """Sprint and backlog management tools (OpenProject 17.3+).
 
 Read-only tools over the sprint API. Sprints require the Backlogs module; on
-projects without it these tools simply return an empty result. Story points are
-intentionally not surfaced: OpenProject 17.5 does not expose them through the
-API v3 (no storyPoints attribute or filter), so any total would be meaningless.
+projects without it these tools simply return an empty result.
+
+Some sprint facts OpenProject's API v3 sends aren't published yet: a work
+package's ``storyPoints``, when its project has the Backlogs module and its
+type has the attribute, and from 17.5 its ``sprint`` link; from 17.9 a
+sprint's ``startedAt`` and ``completedAt``. Adding them later is a minor
+change.
 """
 
 from typing import Annotated, Any, Literal, cast

@@ -167,4 +167,3 @@ unavailable; numeric IDs work on every supported version.
 Left out on purpose, because OpenProject's API v3 doesn't offer them:
 
 - **Wiki page content**: API v3 exposes wiki pages' metadata only, not their content.
-- **Story points**: Not a first-class field in API v3; only instances that add it as a custom field have it.

@@ -8614,7 +8614,7 @@
                 "type": "string"
               },
               "project": {
-                "description": "The project that defines the sprint. When the API key can't see that project, its id and name are null.",
+                "description": "The project that defines the sprint, which can also be a program or a portfolio (one sharing its sprints with its subprojects). When the API key can't see it, its id and name are null.",
                 "properties": {
                   "id": {
                     "anyOf": [
@@ -8830,7 +8830,7 @@
           "type": "string"
         },
         "project": {
-          "description": "The project that defines the sprint. When the API key can't see that project, its id and name are null.",
+          "description": "The project that defines the sprint, which can also be a program or a portfolio (one sharing its sprints with its subprojects). When the API key can't see it, its id and name are null.",
           "properties": {
             "id": {
               "anyOf": [
@@ -9249,7 +9249,7 @@
           "type": "array"
         },
         "page": {
-          "description": "How many work packages there are: the first page only, truncated when there are more.",
+          "description": "How many work packages there are. Only the first page is returned (the tool takes no offset, so next_offset is always null), and truncated is true whenever there are more than this page, not only at a safety limit: a larger page_size (up to 100) returns more; past 100, narrow the filters.",
           "properties": {
             "count": {
               "description": "Number of items returned.",
@@ -9686,7 +9686,7 @@
           "type": "array"
         },
         "page": {
-          "description": "How many work packages there are: the first page only, truncated when there are more.",
+          "description": "How many work packages there are. Only the first page is returned (the tool takes no offset, so next_offset is always null), and truncated is true whenever there are more than this page, not only at a safety limit: a larger page_size (up to 100) returns more; past 100, narrow the filters.",
           "properties": {
             "count": {
               "description": "Number of items returned.",

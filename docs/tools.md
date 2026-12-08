@@ -1520,7 +1520,7 @@ Get details of a single sprint by ID.
 | `id` | integer | Sprint ID: what sprint_id takes. |
 | `name` | string | Its name. |
 | `status` | string | in_planning, active or completed. OpenProject may add values. |
-| `project` | object | The project that defines the sprint. When the API key can't see that project, its id and name are null. |
+| `project` | object | The project that defines the sprint, which can also be a program or a portfolio (one sharing its sprints with its subprojects). When the API key can't see it, its id and name are null. |
 | `project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `start_date` | string (date) or null | When it starts; null when not set (a sprint in planning or a completed one may have none). |
@@ -1568,7 +1568,7 @@ List the work packages in a project's product backlog (in no sprint).
 | `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
 | `items[].percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
-| `page` | object | How many work packages there are: the first page only, truncated when there are more. |
+| `page` | object | How many work packages there are. Only the first page is returned (the tool takes no offset, so next_offset is always null), and truncated is true whenever there are more than this page, not only at a safety limit: a larger page_size (up to 100) returns more; past 100, narrow the filters. |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |
 | `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
@@ -1619,7 +1619,7 @@ List the work packages assigned to a sprint.
 | `items[].due_date` | string (date) or null | When it is due; a milestone's one date; null when not set. |
 | `items[].is_milestone` | boolean | true for a milestone, which has one date: start_date and due_date are then the same day. |
 | `items[].percentage_done` | integer or null | % complete (0-100); null when its progress is not set. |
-| `page` | object | How many work packages there are: the first page only, truncated when there are more. |
+| `page` | object | How many work packages there are. Only the first page is returned (the tool takes no offset, so next_offset is always null), and truncated is true whenever there are more than this page, not only at a safety limit: a larger page_size (up to 100) returns more; past 100, narrow the filters. |
 | `page.offset` | integer | 0-based index of the first item returned. |
 | `page.count` | integer | Number of items returned. |
 | `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
@@ -1653,7 +1653,7 @@ no sprints.
 | `items[].id` | integer | Sprint ID: what sprint_id takes. |
 | `items[].name` | string | Its name. |
 | `items[].status` | string | in_planning, active or completed. OpenProject may add values. |
-| `items[].project` | object | The project that defines the sprint. When the API key can't see that project, its id and name are null. |
+| `items[].project` | object | The project that defines the sprint, which can also be a program or a portfolio (one sharing its sprints with its subprojects). When the API key can't see it, its id and name are null. |
 | `items[].project.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
 | `items[].project.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
 | `items[].start_date` | string (date) or null | When it starts; null when not set (a sprint in planning or a completed one may have none). |

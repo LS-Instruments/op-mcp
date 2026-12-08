@@ -13,8 +13,9 @@ either date.
 The two work-package lists hold the shared ``WorkPackageItem``
 (results/work_packages.py), with the sprint or the project the list
 belongs to (#277, Q1 (a)). They return the first page only: their page
-never has a next offset, and is ``truncated`` when there are more
-(#277, Q22 (a)).
+never has a next offset, and is ``truncated`` whenever there are more than
+that page, a cut by the caller's page_size included, not only at a safety
+limit (#277, Q22 (a)).
 
 The hidden fields (``Field(exclude=True)``) keep the text the tools wrote
 before they returned result models, byte for byte (ADR 0002, part 6), until
@@ -43,8 +44,9 @@ class SprintItem(ResultModel):
         description="in_planning, active or completed. OpenProject may add values."
     )
     project: Ref = Field(
-        description="The project that defines the sprint. When the API key "
-        "can't see that project, its id and name are null."
+        description="The project that defines the sprint, which can also be "
+        "a program or a portfolio (one sharing its sprints with its "
+        "subprojects). When the API key can't see it, its id and name are null."
     )
     start_date: date | None = Field(
         description="When it starts; null when not set (a sprint in planning "
@@ -99,8 +101,11 @@ class SprintWorkPackageList(ResultModel):
     sprint_id: int = Field(description="The sprint.")
     items: list[WorkPackageItem] = Field(description="The work packages.")
     page: Page = Field(
-        description="How many work packages there are: the first page only, "
-        "truncated when there are more."
+        description="How many work packages there are. Only the first page "
+        "is returned (the tool takes no offset, so next_offset is always "
+        "null), and truncated is true whenever there are more than this page, "
+        "not only at a safety limit: a larger page_size (up to 100) returns "
+        "more; past 100, narrow the filters."
     )
     notices: list[Notice] = Field(description="What to know about this answer.")
 
@@ -112,7 +117,10 @@ class BacklogWorkPackageList(ResultModel):
     project_id: int = Field(description="The project whose backlog this is.")
     items: list[WorkPackageItem] = Field(description="The work packages.")
     page: Page = Field(
-        description="How many work packages there are: the first page only, "
-        "truncated when there are more."
+        description="How many work packages there are. Only the first page "
+        "is returned (the tool takes no offset, so next_offset is always "
+        "null), and truncated is true whenever there are more than this page, "
+        "not only at a safety limit: a larger page_size (up to 100) returns "
+        "more; past 100, narrow the filters."
     )
     notices: list[Notice] = Field(description="What to know about this answer.")

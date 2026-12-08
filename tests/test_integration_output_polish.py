@@ -78,7 +78,8 @@ async def test_search_has_one_header(family, op_tool):
     _, _, marker = family
     text = await op_tool("search_work_packages", query=marker)
     assert text.startswith(
-        f"🔍 **Search Results for '{marker}'**: Found 3 work package(s)\n\n### "
+        f"🔍 **Search Results for '{marker}'** (active only): "
+        "Found 3 work package(s)\n\n### "
     ), text
     assert text.count("Found") == 1, text
 

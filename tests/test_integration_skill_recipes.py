@@ -150,23 +150,35 @@ def _field(block: str, pattern: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _no_id(name: str) -> str:
+    """A type's or status's name without the ID the answer gives with it:
+    "Task (ID: 1)" reads "Task"."""
+    return re.sub(r" \(ID: \d+\)$", "", name)
+
+
+# A date, so "Date: not set (milestone)" reads as none.
+_DATE = r"(\d{4}-\d{2}-\d{2})"
+
+
 def listed(text: str) -> list[Listed]:
     """The work packages of a list_work_packages or list_work_package_children
     answer."""
     entries = []
     for block in re.split(r"^(?=### )", text, flags=re.M)[1:]:
-        head = re.match(r"### \S+ #(\d+): (.*)$", block, re.M)
+        # "### 📋 #42: ..." or, with a project-based ID, "### 📋 PROJ-42 (#42): ..."
+        head = re.match(r"### \S+ (?:\S+ \()?#(\d+)\)?: (.*)$", block, re.M)
         assert head, block
         status = _field(block, r"^\*\*Status\*\*: (.*)$") or ""
+        listed_type = _field(block, r"^  Type: (.*)$")
         entries.append(
             Listed(
                 id=int(head.group(1)),
                 subject=head.group(2),
-                status=status.removesuffix(" (CLOSED)"),
-                closed=status.endswith("(CLOSED)"),
-                type=_field(block, r"^  Type: (.*)$"),
-                start=_field(block, r"^  Start: (\S+)"),
-                due=_field(block, r"^  (?:Due|Date): (\S+)"),
+                status=_no_id(status.removesuffix(" (CLOSED)")),
+                closed=status.endswith(" (CLOSED)"),
+                type=None if listed_type is None else _no_id(listed_type),
+                start=_field(block, rf"^  Start: {_DATE}"),
+                due=_field(block, rf"^  (?:Due|Date): {_DATE}"),
             )
         )
     return entries
@@ -219,18 +231,19 @@ class Detail:
 
 def detail(text: str) -> Detail:
     parent = _field(text, r"^\*\*Parent\*\*: #(\d+)")
-    date = _field(text, r"^\*\*Date\*\*: (\S+)")  # a milestone
+    date = _field(text, rf"^\*\*Date\*\*: {_DATE}")  # a milestone
     mode = _field(text, r"^\*\*Scheduling mode\*\*: (\w+)")
+    status = _field(text, r"^\*\*Status\*\*: (.*)$")
     description = (
         text.split("**Description**:\n", 1)[1] if "**Description**:" in text else ""
     )
     return Detail(
         subject=_field(text, r"^\*\*Subject\*\*: (.*)$") or "",
         parent=int(parent) if parent else None,
-        start=date or _field(text, r"^\*\*Start Date\*\*: (\S+)"),
-        due=date or _field(text, r"^\*\*Due Date\*\*: (\S+)"),
+        start=date or _field(text, rf"^\*\*Start Date\*\*: {_DATE}"),
+        due=date or _field(text, rf"^\*\*Due Date\*\*: {_DATE}"),
         manual=None if mode is None else mode == "manual",
-        status=_field(text, r"^\*\*Status\*\*: (.*)$"),
+        status=None if status is None else _no_id(status),
         description=description.split("\n\n**Progress**", 1)[0],
     )
 

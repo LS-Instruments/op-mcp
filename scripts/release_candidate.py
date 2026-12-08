@@ -52,11 +52,13 @@ From the push on, the version commit stays prepared, and an interruption
 names the steps that remain.
 
 A commit made after the last of those checks and before the version
-commit, on the branch before `git switch --detach` or on the detached HEAD
-after it, is refused too, before the push: the version commit's parent must
-be the base, and the branch must still point at it. The undo then names
-a commit on the branch as for one made during the tests, and leaves one on
-the detached HEAD under the version commit, on no branch.
+commit is refused too, before the push. Right after `git switch --detach`,
+and again if git commit fails, HEAD and the branch must still be at the
+base: one made before is named as for one made during the tests, and
+prepare commits nothing. After that check, the version commit's parent must
+be the base, and the branch must still point at it: the undo leaves one
+made on the detached HEAD under the version commit, on no branch, and names
+it there.
 
 `publish` (only a maintainer runs it, at a terminal) checks, before anything
 that can't be undone, that:
@@ -723,8 +725,8 @@ def _require_version_commit(ctx: Context, rc: Candidate, base: str) -> None:
     if expected != actual:
         changed = ctx.git("diff", "--stat", expected, actual)
         raise Refused(
-            f"HEAD is not its parent plus scripts/set_version.py {rc.version}:\n"
-            + changed
+            f"HEAD is not the base {base[:12]} plus scripts/set_version.py "
+            f"{rc.version}:\n" + changed
         )
 
 
@@ -868,6 +870,7 @@ class _Local:
     # set_version.py's files as it wrote them, once it has run.
     wrote: dict[str, bytes] | None = None
     commit: str | None = None  # the version commit, once made
+    detached: bool = False  # once prepare's git switch --detach ran
     committing: bool = False  # from the moment git commit starts
     written: list[Path] = field(default_factory=list)  # under .release/
     made: list[Path] = field(default_factory=list)  # folders, deepest first
@@ -910,6 +913,23 @@ def _require_head(ctx: Context, base: str, branch: str | None, during: str) -> N
             f"HEAD moved while {during} (it was {base[:12]}"
             + (f" on {branch}" if branch else "")
             + "): run prepare again from the commit to test."
+        )
+
+
+def _require_on_base(ctx: Context, base: str, branch: str | None) -> None:
+    """HEAD, detached by prepare, and branch are both still at base, right
+    before the version commit: a commit made on either meanwhile is refused
+    before prepare commits, and _undo names it as a move of the checkout."""
+    head = ctx.git("rev-parse", "HEAD^{commit}")
+    tip = ctx.git("rev-parse", f"refs/heads/{branch}^{{commit}}") if branch else base
+    if head != base or tip != base:
+        moved = [f"HEAD is at {head[:12]}"] if head != base else []
+        moved += [f"{branch} is at {tip[:12]}"] if tip != base else []
+        raise Refused(
+            "A commit was made while prepare ran: "
+            + " and ".join(moved)
+            + f", not at the base {base[:12]}. Run prepare again from the commit "
+            "to test."
         )
 
 
@@ -965,15 +985,26 @@ def _version_commit(
     # Detached: the version commit is reachable only from its rc/ branch and
     # its tag, never from a local branch such as main.
     ctx.git("switch", "--quiet", "--detach")
+    local.detached = True
+    # A commit made on the branch since the last _require_head (a `git commit
+    # -a` takes all of set_version.py's files, and the version commit would
+    # find nothing to commit): refused before prepare commits anything.
+    _require_on_base(ctx, base, branch)
     local.committing = True
-    ctx.git("commit", "--quiet", "-m", f"chore: {rc.version}", "--", *local.wrote)
+    try:
+        ctx.git("commit", "--quiet", "-m", f"chore: {rc.version}", "--", *local.wrote)
+    except Refused:
+        # git commit failed: HEAD didn't move, prepare made no commit. One
+        # made on the detached HEAD since the check may have taken the files.
+        local.committing = False
+        _require_on_base(ctx, base, branch)
+        raise
     commit = local.commit = ctx.git("rev-parse", "HEAD")
-    _require_version_commit(ctx, rc, base)
-    # The tree check passes a commit made since the last _require_head that
-    # changed only set_version.py's files, or nothing: on the branch before
-    # the switch, or on the detached HEAD before the version commit. Then the
-    # version commit is not on the base (publish would refuse it), and the
-    # branch may hold part of the version; _undo names both.
+    # A commit made on the detached HEAD after that check, and before the
+    # version commit, sits under it: the version commit is not on the base
+    # (publish would refuse it), and _undo names the commits under it. Before
+    # the tree check, which compares with the base plus the version, so that
+    # one that changed another file is named as what it is too.
     parents = ctx.git("rev-list", "--parents", "-n", "1", commit).split()[1:]
     tip = ctx.git("rev-parse", f"refs/heads/{branch}^{{commit}}") if branch else base
     if parents != [base] or tip != base:
@@ -983,6 +1014,7 @@ def _version_commit(
             + (f", and {branch} is at {tip[:12]}" if tip != base else "")
             + ". Run prepare again from the commit to test."
         )
+    _require_version_commit(ctx, rc, base)
 
     for folder in (rc.folder, *rc.folder.parents):
         if folder == top or folder.exists():
@@ -1040,6 +1072,13 @@ def _undo(
         if local.commit
         else ""
     )
+
+    def told(text: str, back: bool = False) -> str:
+        """text, then the commits made on the detached HEAD under the version
+        commit, if any: named with it, wherever the undo ends."""
+        under = _under(ctx, base, local.commit, back) if local.commit else []
+        return "\n".join([text, *under])
+
     back = (
         ["git", "switch", "--quiet", branch]
         if branch
@@ -1049,7 +1088,7 @@ def _undo(
     try:
         moved = _moved(ctx, base, branch, local)
     except Refused as refused:
-        return (
+        return told(
             f"Undoing the version failed: {refused}\nNothing was pushed.{left_on} "
             f"If HEAD is still {was} or on the version commit, restore the files "
             "of scripts/set_version.py that git status shows changed, then:\n"
@@ -1057,7 +1096,7 @@ def _undo(
             + "\nIf it moved, take the version out of what moved it by hand."
         )
     if moved:
-        return _undo_moved(ctx, rc, base, branch, local, top, moved, left_on)
+        return told(_undo_moved(ctx, rc, base, branch, local, top, moved, left_on))
     # Versioned files that changed after set_version.py wrote them yet still
     # hold the version: left as they are, but never called undone.
     holding: list[str] = []
@@ -1085,7 +1124,7 @@ def _undo(
             # The commit holds them as they are now: switching away would
             # take that out of the working tree.
             them = "it" if len(edited) == 1 else "them"
-            return (
+            return told(
                 "Not undone: " + ", ".join(edited) + " changed after "
                 f"scripts/set_version.py wrote {them}, so the checkout stays on "
                 f"the version commit {local.commit}, on no branch, with every "
@@ -1115,7 +1154,7 @@ def _undo(
                 if holding
                 else ""
             )
-            return (
+            return told(
                 f"Undoing the version failed: {err.strip() or out.strip()}\n"
                 f"Nothing was pushed.{left_on} Put the checkout back by hand:\n"
                 + _listed(steps[done:])
@@ -1123,17 +1162,24 @@ def _undo(
             )
     where = f"{base[:12]}" + (f" on {branch}" if branch else "")
     left = _left(ctx, holding)
+    under = _under(ctx, base, local.commit, True) if local.commit else []
     if holding:
-        return (
-            f"The version is undone except in {', '.join(holding)}. The "
-            f"checkout is back at {where}, and nothing was pushed.{left_on} "
-            f"{', '.join(holding)} {_holding(rc, base, holding)}"
-            + (f"\n{left.strip()}" if left else "")
+        return "\n".join(
+            [
+                f"The version is undone except in {', '.join(holding)}. The "
+                f"checkout is back at {where}, and nothing was pushed.{left_on} "
+                f"{', '.join(holding)} {_holding(rc, base, holding)}"
+                + (f"\n{left.strip()}" if left else ""),
+                *under,
+            ]
         )
-    if left:
-        return (
-            f"The version is undone: the checkout is back at {where}, and "
-            f"nothing was pushed.{left_on}{left}"
+    if left or under:
+        return "\n".join(
+            [
+                f"The version is undone: the checkout is back at {where}, and "
+                f"nothing was pushed.{left_on}{left}",
+                *under,
+            ]
         )
     return (
         f"The version is undone: the checkout is back at {where}, as it was, "
@@ -1152,16 +1198,71 @@ def _read(ctx: Context, *args: str) -> str:
 def _just_made(ctx: Context, base: str) -> str | None:
     """The version commit, when prepare stopped once git commit had made it
     but before it was recorded: a detached HEAD on base that changes only
-    set_version.py's files. None otherwise, or if git can't tell."""
+    set_version.py's files, and that no branch holds (prepare's never is: a
+    commit a branch holds is someone else's). None otherwise, or if git
+    can't tell."""
     try:
         head = _read(ctx, "rev-parse", "HEAD^{commit}")
         parents = _read(ctx, "rev-list", "--parents", "-n", "1", head).split()[1:]
         changed = _read(ctx, "diff", "--name-only", "-z", base, head).split("\0")
+        held = _read(ctx, "for-each-ref", f"--points-at={head}", "refs/heads/")
     except Refused:
+        return None
+    if held:
         return None
     detached = _attempt(ctx, ["git", "symbolic-ref", "--quiet", "HEAD"])[0] != 0
     made = detached and parents == [base] and set(changed) - {""} <= set(VERSIONED)
     return head if made and head != base else None
+
+
+def _since(ctx: Context, base: str, now: str, heading: str) -> list[str]:
+    """The commits base..now under heading, one line each (ten at most, then
+    how many more); none when there are none, how to list them when git
+    can't."""
+    try:
+        count = int(_read(ctx, "rev-list", "--count", f"{base}..{now}"))
+        log = _read(
+            ctx, "log", "--oneline", "--no-decorate", "-n", "10", f"{base}..{now}"
+        )
+    except Refused, ValueError:
+        return [f"git log {base[:12]}..{now[:12]} lists the commits since."]
+    if not count:
+        return []
+    lines = [heading, *(f"  {line}" for line in log.splitlines())]
+    if count > 10:
+        lines.append(f"  ... and {count - 10} more")
+    return lines
+
+
+def _under(ctx: Context, base: str, commit: str, back: bool) -> list[str]:
+    """What _undo says of the commits made on the detached HEAD under the
+    version commit, when its parent is not the base: they are on no branch
+    either, their changes are no longer in the checkout once it is back at
+    the base (back), and how to keep them. Nothing when its parent is the
+    base."""
+    try:
+        parents = _read(ctx, "rev-list", "--parents", "-n", "1", commit).split()[1:]
+    except Refused:
+        return [
+            f"If the version commit is not on the base, git log {base[:12]}.."
+            f"{commit[:12]}^ lists the commits made under it while prepare ran."
+        ]
+    if parents == [base] or len(parents) != 1:
+        return []
+    (parent,) = parents
+    gone = ", and their changes are not in the checkout, at the base" if back else ""
+    lines = _since(
+        ctx,
+        base,
+        parent,
+        f"The version commit is on {parent[:12]}, not on the base: the commits "
+        f"under it since {base[:12]}, made while prepare ran, are on no branch "
+        f"with it{gone}:",
+    )
+    if not lines:
+        return []
+    lines.append(f"To keep them, put a branch on them: git branch <name> {parent[:12]}")
+    return lines
 
 
 def _moved(
@@ -1213,19 +1314,7 @@ def _undo_moved(
         "leaves it there and restores nothing of the base over it; nothing "
         f"was pushed.{left_on}"
     ]
-    try:
-        count = int(_read(ctx, "rev-list", "--count", f"{base}..{now}"))
-        log = _read(
-            ctx, "log", "--oneline", "--no-decorate", "-n", "10", f"{base}..{now}"
-        )
-    except Refused, ValueError:
-        lines.append(f"git log {base[:12]}..{now[:12]} lists the commits since.")
-    else:
-        if count:
-            lines.append(f"The commits since {base[:12]}:")
-            lines += [f"  {line}" for line in log.splitlines()]
-            if count > 10:
-                lines.append(f"  ... and {count - 10} more")
+    lines += _since(ctx, base, now, f"The commits since {base[:12]}:")
     carried: list[str] = []
     try:
         changed = _read(ctx, "diff", "--name-only", "-z", base, now, "--", *VERSIONED)
@@ -1251,7 +1340,15 @@ def _undo_moved(
             "take it out:\n"
             + _listed([["git", "diff", base[:12], now[:12], "--", *carried]])
         )
-    if local.commit and head == local.commit and branch:
+    # Off the version commit, or off the moved branch's tip that prepare's own
+    # git switch --detach left HEAD on, back to the branch. HEAD left on a
+    # commit made on it, on no branch, stays there, as said.
+    ours = False
+    if branch and local.detached and not local.commit:
+        status, _, _ = _attempt(ctx, ["git", "symbolic-ref", "--quiet", "HEAD"])
+        _, tip, _ = _attempt(ctx, ["git", "rev-parse", f"refs/heads/{branch}"])
+        ours = status != 0 and tip.strip() == head
+    if branch and ((local.commit and head == local.commit) or ours):
         back = ["git", "switch", "--quiet", branch]
         status, out, err = _attempt(ctx, back)
         if status:

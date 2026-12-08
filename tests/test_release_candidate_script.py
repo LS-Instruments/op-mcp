@@ -1098,13 +1098,13 @@ def _publish_steps(commit: str, notes: Path) -> list[list[str]]:
 
 @pytest.mark.parametrize("change", ["empty", "versioned", "other"])
 def test_a_commit_before_the_version_commit_is_caught(world, change, capsys):
-    """A commit on the detached HEAD between `git switch --detach` and the
-    version commit: prepare's tree check refuses one that changed another
-    file, and its parent check one that didn't (an empty commit, or one of
-    set_version.py's files), before anything is pushed; the undo leaves both
-    on no branch and main at the base."""
+    """A commit on the detached HEAD after prepare's check of it and before
+    the version commit: the parent check refuses it, whatever it changed,
+    before anything is pushed; the undo leaves it on no branch under the
+    version commit, names it there, and leaves main at the base."""
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
+    made: list[str] = []
 
     def commit() -> None:
         if change == "other":
@@ -1114,17 +1114,27 @@ def test_a_commit_before_the_version_commit_is_caught(world, change, capsys):
             _git(root, "commit", "-q", "-m", "mine", "--", "README.md")
         else:
             _git(root, "commit", "-q", "--allow-empty", "-m", "mine")
+        made.append(_git(root, "rev-parse", "HEAD"))
 
     fake.meanwhile["commit"] = commit
     assert _prepare(fake) == 1
     err = capsys.readouterr().err
-    if change == "other":
-        assert f"HEAD is not its parent plus scripts/set_version.py {RC}" in err
-        assert "feature.txt" in err
-    else:
-        assert "A commit was made while prepare ran: the version commit" in err
-        assert f"is not on the base {base[:12]}." in err
-        assert "left on no branch" in err
+    (mine,) = made
+    assert "A commit was made while prepare ran: the version commit" in err
+    assert f"is not on the base {base[:12]}." in err
+    assert "HEAD is not the base" not in err
+    assert "left on no branch" in err
+    assert (
+        f"The version commit is on {mine[:12]}, not on the base: the commits "
+        f"under it since {base[:12]}, made while prepare ran, are on no branch "
+        "with it, and their changes are not in the checkout, at the base:\n"
+        f"  {mine[:7]}"
+    ) in err
+    assert (
+        f" mine\nTo keep them, put a branch on them: git branch <name> {mine[:12]}"
+        in err
+    )
+    assert "as it was" not in err
     assert fake.writes() == []
     assert _git(root, "rev-parse", "main") == base
     assert _git(root, "symbolic-ref", "--short", "HEAD") == "main"
@@ -1133,10 +1143,10 @@ def test_a_commit_before_the_version_commit_is_caught(world, change, capsys):
 
 def test_a_commit_on_main_just_before_the_detach_is_caught(world, capsys):
     """A commit on the branch after the last check of HEAD and before
-    `git switch --detach`, of some of set_version.py's files: the version
-    commit (the rest) sits on it and passes the tree check, but its parent is
-    not the base, so prepare pushes nothing and names main's commit and the
-    file it made hold the version."""
+    `git switch --detach`, of some of set_version.py's files: prepare's check
+    right after the switch refuses it before the version commit, pushes
+    nothing, and names main's commit and the file it made hold the
+    version."""
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
 
@@ -1152,11 +1162,65 @@ def test_a_commit_on_main_just_before_the_detach_is_caught(world, capsys):
     err = capsys.readouterr().err
     moved = _git(root, "rev-parse", "main")
     assert moved != base
-    assert "A commit was made while prepare ran: the version commit" in err
-    assert f"and main is at {moved[:12]}" in err
+    assert (
+        f"A commit was made while prepare ran: HEAD is at {moved[:12]} and main "
+        f"is at {moved[:12]}, not at the base {base[:12]}."
+    ) in err
+    assert f"main is at {moved[:12]}, not {base[:12]} on main" in err
     assert f"pyproject.toml holds version {RC} at {moved[:12]}" in err
+    assert ["git", "commit", "--quiet", "-m", f"chore: {RC}"] not in [
+        c[:5] for c in fake.log
+    ]
+    assert _git(root, "rev-parse", "HEAD") == moved
+    assert _on_branch(root) == "main"
     assert fake.writes() == []
     assert fake.remote_has(f"refs/heads/rc/{RC}") is None
+
+
+@pytest.mark.parametrize("where", ["main", "detached HEAD"])
+def test_a_commit_a_just_before_the_version_commit_is_named_as_mine(
+    world, where, capsys
+):
+    """`git commit -a` takes all of set_version.py's files just before the
+    version commit: on main before `git switch --detach`, or on the detached
+    HEAD after prepare's check of it, so that git commit finds nothing to
+    commit. Either way prepare names that commit as the user's, holding the
+    version, never as its own version commit left on no branch."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+
+    class Wrap:
+        def __call__(self, args: list[str], live: bool) -> tuple[int, str, str]:
+            detach = args[:3] == ["git", "switch", "--quiet"] and "--detach" in args
+            commit = args[:2] == ["git", "commit"]
+            if (where == "main" and detach) or (where != "main" and commit):
+                _git(root, "commit", "-q", "-am", "wip: my work")
+            return fake(args, live)
+
+    ctx = _ctx(fake)
+    ctx.run = Wrap()
+    assert script.main(["prepare", RC], ctx) == 1
+    err = capsys.readouterr().err
+    mine = _git(root, "rev-parse", "HEAD")
+    assert mine != base
+    assert _git(root, "rev-parse", "HEAD^") == base
+    assert "wip: my work" in _git(root, "log", "-1", "--format=%s", mine)
+    assert f"A commit was made while prepare ran: HEAD is at {mine[:12]}" in err
+    assert "nothing to commit" not in err
+    assert "left on no branch" not in err
+    assert f"{mine[:7]} wip: my work" in err
+    assert f"version {RC} at {mine[:12]}: a commit made meanwhile took" in err
+    if where == "main":
+        assert _git(root, "rev-parse", "main") == mine
+        assert f"main is at {mine[:12]}, not {base[:12]} on main" in err
+        assert _on_branch(root) == "main"
+    else:
+        # On no branch, where the user made it: prepare leaves HEAD there.
+        assert _git(root, "rev-parse", "main") == base
+        assert f"HEAD is at {mine[:12]}, on no branch, not {base[:12]} on main" in err
+        assert _on_branch(root) == ""
+    assert _git(root, "status", "--porcelain") == ""
+    assert fake.writes() == []
 
 
 def _example(root: Path, fake: Fake) -> str:
@@ -1366,7 +1430,8 @@ def test_publish_refuses_a_commit_that_is_more_than_its_version(prepared, capsys
     data = json.loads(state.read_text())
     data["commit"] = _git(root, "rev-parse", "HEAD")
     state.write_text(json.dumps(data))
-    _refused(fake, capsys, "not its parent plus scripts/set_version.py")
+    base = data["base"]
+    _refused(fake, capsys, f"not the base {base[:12]} plus scripts/set_version.py")
 
 
 def test_publish_refuses_without_prepare(world, capsys):

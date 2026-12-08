@@ -124,6 +124,24 @@ Create a project, optionally as a subproject of another.
 | `public` | boolean | no | `None` |  | Whether the project is public (visible to every user). Omit for OpenProject's default. |
 | `parent_id` | integer | no | `None` | > 0 | Create it as a subproject of this (active) project (ID). Omit for a top-level project. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Project ID: what the other tools take as project_id, for a program or a portfolio too. |
+| `identifier` | string | The project's identifier: unique, used in its URLs; get_project takes it as project_id too. |
+| `name` | string | Its name. Names are not unique. |
+| `kind` | string | What it is: project, program or portfolio. Programs and portfolios exist from OpenProject 17 on; before 17 it is always project. New kinds may be added. |
+| `active` | boolean | false when the project is archived. |
+| `parent` | object or null | The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null. |
+| `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
+| `description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
+| `public` | boolean | Whether the project is public: visible to every user. |
+| `created_at` | string (date-time) | When it was created. |
+| `updated_at` | string (date-time) | When it last changed. |
+
 ### `delete_project`
 
 Delete a project permanently, with its work packages and subprojects.
@@ -135,27 +153,51 @@ background.
 |---|---|---|---|---|---|
 | `project_id` | integer | yes |  | > 0 | ID of the project to delete |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | The deleted project's ID. |
+
 ### `get_project`
 
 Get a project: ID, name, identifier, active, public, its parent project
 (or that it is top-level), description, and when it was created and last
-updated. On OpenProject 17+ it may be a portfolio or program; the
-heading says so.
+updated. On OpenProject 17+ it may be a portfolio or program; its kind
+says so.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
 | `project_id` | integer or string | yes |  |  | Numeric project ID, or the project's identifier (e.g. 'tasks'). The identifier is unique, unlike the name. |
 
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Project ID: what the other tools take as project_id, for a program or a portfolio too. |
+| `identifier` | string | The project's identifier: unique, used in its URLs; get_project takes it as project_id too. |
+| `name` | string | Its name. Names are not unique. |
+| `kind` | string | What it is: project, program or portfolio. Programs and portfolios exist from OpenProject 17 on; before 17 it is always project. New kinds may be added. |
+| `active` | boolean | false when the project is archived. |
+| `parent` | object or null | The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null. |
+| `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
+| `description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
+| `public` | boolean | Whether the project is public: visible to every user. |
+| `created_at` | string (date-time) | When it was created. |
+| `updated_at` | string (date-time) | When it last changed. |
+
 ### `list_projects`
 
 List the projects visible to the API key, all of them (not a page).
 
-Each project is shown with its numeric ID and its identifier. On
-OpenProject 17+ the list also has the portfolios and programs, marked as
-such. Project names are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
+Each project comes with its numeric ID and its identifier. On
+OpenProject 17+ the list also has the portfolios and programs, each with
+its kind. Project names are not unique (e.g. "Tasks" vs "Team Tasks"), so check the identifier
 before using a project, or narrow the list with name_contains. The filters
-combine (AND). The header gives the total reported by OpenProject and warns
-if the list was cut at the safety limit.
+combine (AND). The answer gives the total reported by OpenProject and
+says if the list was cut at the safety limit.
 
 | Parameter | Type | Required | Default | Rules | Description |
 |---|---|---|---|---|---|
@@ -163,6 +205,33 @@ if the list was cut at the safety limit.
 | `show_hierarchy` | boolean | no | `False` |  | Indent subprojects under their parent. A project whose parent is not in the list is shown at the top level |
 | `name_contains` | string | no | `None` |  | Only projects whose name or identifier contains this text (case-insensitive). Use it to resolve a project by name. |
 | `parent_id` | integer | no | `None` | > 0 | Only the direct subprojects of this project (ID) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array of object | The projects, programs and portfolios, in OpenProject's order. |
+| `items[].id` | integer | Project ID: what the other tools take as project_id, for a program or a portfolio too. |
+| `items[].identifier` | string | The project's identifier: unique, used in its URLs; get_project takes it as project_id too. |
+| `items[].name` | string | Its name. Names are not unique. |
+| `items[].kind` | string | What it is: project, program or portfolio. Programs and portfolios exist from OpenProject 17 on; before 17 it is always project. New kinds may be added. |
+| `items[].active` | boolean | false when the project is archived. |
+| `items[].parent` | object or null | The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null. |
+| `items[].parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `items[].parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `items[].parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
+| `items[].description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
+| `page` | object | Where these projects sit in the whole list. |
+| `page.offset` | integer | 0-based index of the first item returned. |
+| `page.count` | integer | Number of items returned. |
+| `page.total` | integer or null | Number of items in the whole list (a lower bound when total_exact is false). |
+| `page.total_exact` | boolean | false when total is a lower bound: op-mcp stopped counting before the end of the list. |
+| `page.next_offset` | integer or null | The offset to pass for the next page; null when there is no next page. |
+| `page.truncated` | boolean | true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them. |
+| `notices` | array of object | What to know about this answer. |
+| `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
+| `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
+| `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
 
 ### `update_project`
 
@@ -177,6 +246,24 @@ needed.
 | `description` | string | no | `None` |  | New description (Markdown); replaces the current one |
 | `public` | boolean | no | `None` |  | Whether the project is public (visible to every user) |
 | `parent_id` | integer | no | `None` | > 0 | Move it under this parent project (ID) |
+
+**Output** (`structuredContent`; every field is always present):
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Project ID: what the other tools take as project_id, for a program or a portfolio too. |
+| `identifier` | string | The project's identifier: unique, used in its URLs; get_project takes it as project_id too. |
+| `name` | string | Its name. Names are not unique. |
+| `kind` | string | What it is: project, program or portfolio. Programs and portfolios exist from OpenProject 17 on; before 17 it is always project. New kinds may be added. |
+| `active` | boolean | false when the project is archived. |
+| `parent` | object or null | The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null. |
+| `parent.id` | integer or null | The resource's ID; null when the API key can't see the resource. |
+| `parent.name` | string or null | Its name, as OpenProject shows it; null when OpenProject doesn't send one. |
+| `parent_kind` | string or null | What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added. |
+| `description` | string or null | Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package). |
+| `public` | boolean | Whether the project is public: visible to every user. |
+| `created_at` | string (date-time) | When it was created. |
+| `updated_at` | string (date-time) | When it last changed. |
 
 ## Work packages
 

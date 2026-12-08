@@ -57,12 +57,6 @@ PENDING = frozenset(
         "list_priorities",
         "add_work_package_comment",
         "list_work_package_activities",
-        # projects
-        "list_projects",
-        "get_project",
-        "create_project",
-        "update_project",
-        "delete_project",
         # hierarchy
         "list_work_package_children",
         # relations

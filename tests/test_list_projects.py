@@ -126,7 +126,12 @@ class _FakeClient:
 
     async def get_project(self, project_id):
         self.get_project_args.append(project_id)
-        return _project(98, "CS Tasks", "tasks")
+        return {
+            **_project(98, "CS Tasks", "tasks"),
+            "public": False,
+            "createdAt": "2026-10-01T08:00:00.431Z",
+            "updatedAt": "2026-11-02T09:30:00.120Z",
+        }
 
 
 async def test_list_projects_shows_identifier_and_complete_count(tool_text):

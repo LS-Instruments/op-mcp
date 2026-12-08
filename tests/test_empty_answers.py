@@ -681,7 +681,21 @@ async def test_an_updated_item_is_reported_as_before(client, http, tool_text):
     http.get(f"{API}/projects/4", payload={"id": 4, "name": "Old", "_links": {}})
     http.patch(
         f"{API}/projects/4",
-        payload={"id": 4, "name": "Optics", "identifier": "optics", "active": True},
+        payload={
+            "_type": "Project",
+            "id": 4,
+            "name": "Optics",
+            "identifier": "optics",
+            "active": True,
+            "public": False,
+            "description": {"format": "markdown", "raw": "", "html": ""},
+            "createdAt": "2026-10-01T08:00:00.431Z",
+            "updatedAt": "2026-11-02T09:30:00.120Z",
+            "_links": {
+                "self": {"href": "/api/v3/projects/4", "title": "Optics"},
+                "parent": {"href": None},
+            },
+        },
     )
     text = await tool_text("update_project", client, project_id=4, name="Optics")
     assert text.startswith("✅ Project #4 updated successfully!")

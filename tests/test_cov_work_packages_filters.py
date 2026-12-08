@@ -20,6 +20,7 @@ from tool_args import validate_args
 
 from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.tools import work_packages as wp
+from openproject_mcp.utils import formatting
 
 TODAY = dt.date(2026, 12, 1)
 OPEN = {"status": {"operator": "o", "values": []}}
@@ -561,7 +562,7 @@ async def test_unset_progress_note_follows_the_listing_and_footer(tool_text):
         page_size=2,
     )
     assert result.index("Showing 1-2 of 3 total") < result.index(UNSET_NOTE)
-    assert result.endswith(wp.UNSET_PROGRESS_NOTE)
+    assert result.endswith(formatting.UNSET_PROGRESS_NOTE)
 
 
 @pytest.mark.parametrize(

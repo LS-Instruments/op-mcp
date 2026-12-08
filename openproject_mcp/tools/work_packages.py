@@ -1,10 +1,9 @@
 """Work package tools: find, read, create, update and delete work packages,
 comment on them, and list the types, statuses and priorities they use."""
 
-import contextlib
 import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from datetime import date, datetime
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
@@ -43,12 +42,13 @@ from openproject_mcp.utils.formatting import (
     assignee_label,
     date_fields,
     display_value,
+    format_listed_work_packages,
     format_success,
     format_work_package_detail,
-    format_work_package_list,
-    found_work_packages,
+    format_work_package_search,
     is_milestone,
     one_line,
+    scan_note,
     scheduling_mode,
     version_links,
 )
@@ -57,7 +57,6 @@ from openproject_mcp.utils.paging import (
     check_paging,
     fetch_matching_window,
     fetch_window,
-    pagination_footer,
 )
 
 AREA = Area("work_packages", "Work packages")
@@ -79,33 +78,6 @@ SortBy = Literal[
     "percentage_done",
     "-percentage_done",
 ]
-
-# OpenProject's percentageDone filter (>=, <=) never matches a work package
-# whose progress is not set (null; the default on 15+ until someone sets it),
-# not even for 0-100 (#192). Its filters are AND-combined, so "null or at
-# least N" can't be asked for; the answer says so instead.
-UNSET_PROGRESS_NOTE = (
-    "\nℹ️ Work packages whose progress is not set are not included: "
-    "OpenProject's filter leaves them out. List without percentage_done_min "
-    "and percentage_done_max to see them too.\n"
-)
-
-
-def _with_days(
-    work_packages: list[dict[str, Any]], key: str, days: Callable[[date], int]
-) -> list[dict[str, Any]]:
-    """Copies of the work packages with ``key`` = days(due date), for the
-    listing's "days overdue" / "days left" column (no due date: no value).
-    A milestone's due date is its single date."""
-    rows = []
-    for wp in work_packages:
-        row = dict(wp)
-        due = wp.get("date") if is_milestone(wp) else wp.get("dueDate")
-        with contextlib.suppress(KeyError, TypeError, ValueError):
-            row[key] = days(datetime.strptime(str(due), "%Y-%m-%d").date())
-        rows.append(row)
-    return rows
-
 
 # update_work_package's clear values -> the update data key set to None.
 ClearableField = Literal[
@@ -398,7 +370,7 @@ async def list_work_packages(
     if at_most_max is not None:
         checks.append(("against percentage_done_max", at_most_max))
 
-    scan_note = ""
+    scan_warning = ""
     at_least = False
     if checks:
         # Page over the rows that pass every check only. The scan stops
@@ -413,49 +385,30 @@ async def list_work_packages(
         total = window.total
         at_least = not window.complete
         if window.capped:
-            checked = " and ".join(what for what, _ in checks)
-            kind = " ".join(
-                part
-                for part, used in (
-                    ("top-level ones", no_parent_only),
-                    ("in the percentage range", at_most_max is not None),
-                )
-                if used
-            )
-            scan_note = (
-                f"\n⚠️ Only the first {window.scanned} of {window.server_total} "
-                f"matching work packages were checked {checked} (safety "
-                f"limit), so there are at least {total} {kind}. Narrow "
-                "the other filters (project_id, type_ids, ...) to see them all.\n"
+            scan_warning = scan_note(
+                scanned=window.scanned,
+                server_total=window.server_total,
+                total=total,
+                no_parent_only=no_parent_only,
+                percentage_range=at_most_max is not None,
             )
     else:
         result = await fetch_window(fetch_page, offset, page_size)
         work_packages = result.get("_embedded", {}).get("elements", [])
         total = result.get("total", len(work_packages))
 
-    # The header counts the whole result, not this page (#233).
-    if overdue_only:
-        text = format_work_package_list(
-            _with_days(work_packages, "_days_overdue", lambda due: (today - due).days),
-            show_days_overdue=True,
-            total=total,
-            at_least=at_least,
-        )
-    elif due_within_days is not None:
-        text = format_work_package_list(
-            _with_days(work_packages, "_days_until", lambda due: (due - today).days),
-            show_days_until=True,
-            total=total,
-            at_least=at_least,
-        )
-    else:
-        text = format_work_package_list(work_packages, total=total, at_least=at_least)
-
-    text += pagination_footer(offset, len(work_packages), total, at_least=at_least)
-    if percentage_done_min is not None or percentage_done_max is not None:
-        text += UNSET_PROGRESS_NOTE
-
-    return text + scan_note
+    return format_listed_work_packages(
+        work_packages,
+        offset=offset,
+        total=total,
+        at_least=at_least,
+        today=today,
+        overdue_only=overdue_only,
+        due_within_days=due_within_days,
+        percentage_filtered=percentage_done_min is not None
+        or percentage_done_max is not None,
+        scan_warning=scan_warning,
+    )
 
 
 @AREA.tool(annotations=READ_ONLY)
@@ -536,26 +489,14 @@ async def search_work_packages(
     work_packages = result.get("_embedded", {}).get("elements", [])
     total = result.get("total", len(work_packages))
 
-    # Format response with search context. An empty page past the end of a
-    # non-empty result isn't "no match": the header gives the total and the
-    # footer says where the page is (#233).
-    if not work_packages and not total:
-        text = f"🔍 No work packages found matching '{query}'"
-        if project_id:
-            text += f" in project #{project_id}"
-        if active_only:
-            text += " (active only)"
-        return text
-
-    text = format_work_package_list(
+    return format_work_package_search(
         work_packages,
-        heading=f"🔍 **Search Results for '{query}'**: {found_work_packages(total)}",
+        query=query,
+        project_id=project_id,
+        active_only=active_only,
+        offset=offset,
         total=total,
     )
-
-    text += pagination_footer(offset, len(work_packages), total)
-
-    return text
 
 
 @AREA.tool(annotations=ADDITIVE)

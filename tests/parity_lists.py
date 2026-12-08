@@ -215,6 +215,7 @@ GAPS: dict[Key, Gap] = {
         )
         for tool, where in (
             ("list_work_packages", "items[].is_milestone"),
+            ("search_work_packages", "items[].is_milestone"),
             ("list_work_package_children", "items[].is_milestone"),
             ("get_work_package", "is_milestone"),
             ("get_work_package", "plain: is_milestone"),

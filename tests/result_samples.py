@@ -967,9 +967,10 @@ SAMPLES: list[ResultModel] = [
     DeletedMembership(id=7913),
     # work packages: the items, a list in each of its modes (plain, overdue,
     # due soon), one whose scan stopped at the safety limit with its notices,
-    # a page past the end and an empty list; a search, with and without a
-    # project, and one that found nothing; a work package in full, bare, and
-    # a milestone; children, and a work package without any
+    # a page past the end and an empty list; a search (with a bare work
+    # package among its hits), with and without a project, and one that found
+    # nothing; a work package in full, bare, and a milestone; children, and a
+    # work package without any
     WORK_PACKAGE_ITEM,
     OVERDUE_ITEM,
     WORK_PACKAGE.project,
@@ -1002,8 +1003,8 @@ SAMPLES: list[ResultModel] = [
     ),
     WorkPackageList(items=[], page=_work_package_page(0, 0), notices=[]),
     WorkPackageSearchList(
-        items=[WORK_PACKAGE_ITEM, MILESTONE_ITEM],
-        page=_work_package_page(2, 2),
+        items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM],
+        page=_work_package_page(3, 3),
         notices=[],
         query_given="interferometer",
         project_id_given=8544,

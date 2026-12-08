@@ -39,12 +39,6 @@ WORK_PACKAGES_TEXT = (
     "(ADR 0006 Q7, as amended by ADR 0008), before 2.0.0rc1"
 )
 
-# Where the sprints gaps are closed (#277 area 6).
-SPRINTS_TEXT = (
-    "the sprints area's parity text pull request (ADR 0006 Q7, as amended by "
-    "ADR 0008), before 2.0.0rc1"
-)
-
 # The cases of the work-package lists and of get_work_package
 # (tests/result_cases.py): a finding of the recorded responses starts with
 # the case's label; a sample's has none.
@@ -79,6 +73,12 @@ EXEMPT: dict[Key, Exempt] = {
         "get_project gives it whole",
     ),
 }
+
+# Where the sprints gaps are closed (#277 area 6).
+SPRINTS_TEXT = (
+    "the sprints area's parity text pull request (ADR 0006 Q7, as amended by "
+    "ADR 0008), before 2.0.0rc1"
+)
 
 GAPS: dict[Key, Gap] = {
     # shared pieces
@@ -119,7 +119,7 @@ GAPS: dict[Key, Gap] = {
     # work-package reads and hierarchy (#277 area 5: migrated byte-identical,
     # ADR 0006 Q7 as amended by ADR 0008). Every list of work packages prints
     # through presentation/work_packages.py's work_package_list, which the
-    # sprint and backlog lists share (area 6, below).
+    # sprint lists will share (area 6).
     #
     # A reference's ID: the text names a work package's type, status,
     # priority and assignee without their IDs (the list and get_work_package
@@ -300,6 +300,21 @@ GAPS: dict[Key, Gap] = {
         "closed by printing a published field or by leaving the echo out",
     ),
     #
+    # users, roles and memberships: none. Their parity text pull request
+    # closed their gaps (#277 area 4: whether a user is an administrator,
+    # null as not shown, a role's kind as its value, the lists' shared
+    # pieces, the IDs of a membership's member, project and roles and the
+    # member's kind, a global membership as global, and a write's member,
+    # project and times).
+    #
+    # projects: none. Their parity text pull request closed their gaps
+    # (#277 area 10: each project's kind, "project" included, and its
+    # parent by name, ID and kind in both views of the list, a hidden parent
+    # as hidden, the description in the tree and "..." only after a cut one,
+    # the view asked for (show_hierarchy, now published), the list's shared
+    # pieces, the kinds in get_project, and the writes' kind, description,
+    # times and parent).
+    #
     # sprints (#277 area 6: migrated byte-identical, ADR 0006 Q7 as amended
     # by ADR 0008). The two work-package lists print the shared
     # work_package_list of presentation/work_packages.py, so their items
@@ -445,21 +460,6 @@ GAPS: dict[Key, Gap] = {
             ),
         )
     },
-    #
-    # users, roles and memberships: none. Their parity text pull request
-    # closed their gaps (#277 area 4: whether a user is an administrator,
-    # null as not shown, a role's kind as its value, the lists' shared
-    # pieces, the IDs of a membership's member, project and roles and the
-    # member's kind, a global membership as global, and a write's member,
-    # project and times).
-    #
-    # projects: none. Their parity text pull request closed their gaps
-    # (#277 area 10: each project's kind, "project" included, and its
-    # parent by name, ID and kind in both views of the list, a hidden parent
-    # as hidden, the description in the tree and "..." only after a cut one,
-    # the view asked for (show_hierarchy, now published), the list's shared
-    # pieces, the kinds in get_project, and the writes' kind, description,
-    # times and parent).
 }
 
 

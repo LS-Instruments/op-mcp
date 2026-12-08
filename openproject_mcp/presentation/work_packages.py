@@ -1,7 +1,7 @@
 """The Markdown of the work-package read results (tools/work_packages.py),
 and the work-package list every list of work packages prints
-(``work_package_list``: hierarchy's children, and the sprint and backlog
-lists, presentation/sprints.py).
+(``work_package_list``: hierarchy's children, and the sprint lists when
+their area moves).
 
 The text is the one the tools wrote before they returned result models,
 byte for byte (ADR 0002, part 6; ADR 0006 Q7, as amended by ADR 0008): the

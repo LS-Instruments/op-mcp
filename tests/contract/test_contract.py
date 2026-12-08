@@ -1143,6 +1143,54 @@ async def test_recorded_responses_fit_the_published_schema(version, case):
     Draft202012Validator(schema).validate(payload)
 
 
+async def _sprints_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+    """What list_sprints wrote before it returned a result model: the window
+    it read, or, with a status, every sprint it scanned for it (here the
+    recorded collection, which holds them all), through the old text
+    builders."""
+    offset, page_size = arguments.get("offset", 0), arguments.get("page_size", 25)
+    status = arguments.get("status")
+    if status is None:
+        result = await fetch_window(_pages_of(bodies["get_sprints"]), offset, page_size)
+        found = result["_embedded"]["elements"]
+        total, at_least, warning = result.get("total", len(found)), False, ""
+    else:
+        every = _read_whole(bodies["get_sprints"])
+        matching = [
+            s
+            for s in every["_embedded"]["elements"]
+            if formatting.sprint_status(s) == status
+        ]
+        found = matching[offset : offset + page_size]
+        total = len(matching)
+        at_least = every["count"] < every["total"]
+        assert not at_least, "a recorded collection holds every sprint"
+        warning = ""
+    return formatting.format_sprint_list(
+        found,
+        project_id=arguments.get("project_id"),
+        status=status,
+        offset=offset,
+        total=total,
+        at_least=at_least,
+        warning=warning,
+    )
+
+
+def _first_page_before(build: Callable[..., str], owner: str) -> Callable[..., str]:
+    """What list_sprint_work_packages or list_backlog_work_packages wrote
+    before it returned a result model: the first page, as recorded."""
+
+    def before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+        result = normalize_collection(bodies["get_work_packages"])
+        found = result["_embedded"]["elements"]
+        return build(
+            found, **{owner: arguments[owner]}, total=result.get("total", len(found))
+        )
+
+    return before
+
+
 def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
     """A recorded collection as the gateway that reads every page returned
     it (Transport._get_all_pages): ``count`` the elements read, ``total`` at
@@ -1244,54 +1292,6 @@ async def _children_before(bodies: dict[str, Any], arguments: dict[str, Any]) ->
         offset=offset,
         total=result.get("total", len(elements)),
     )
-
-
-async def _sprints_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What list_sprints wrote before it returned a result model: the window
-    it read, or, with a status, every sprint it scanned for it (here the
-    recorded collection, which holds them all), through the old text
-    builders."""
-    offset, page_size = arguments.get("offset", 0), arguments.get("page_size", 25)
-    status = arguments.get("status")
-    if status is None:
-        result = await fetch_window(_pages_of(bodies["get_sprints"]), offset, page_size)
-        found = result["_embedded"]["elements"]
-        total, at_least, warning = result.get("total", len(found)), False, ""
-    else:
-        every = _read_whole(bodies["get_sprints"])
-        matching = [
-            s
-            for s in every["_embedded"]["elements"]
-            if formatting.sprint_status(s) == status
-        ]
-        found = matching[offset : offset + page_size]
-        total = len(matching)
-        at_least = every["count"] < every["total"]
-        assert not at_least, "a recorded collection holds every sprint"
-        warning = ""
-    return formatting.format_sprint_list(
-        found,
-        project_id=arguments.get("project_id"),
-        status=status,
-        offset=offset,
-        total=total,
-        at_least=at_least,
-        warning=warning,
-    )
-
-
-def _first_page_before(build: Callable[..., str], owner: str) -> Callable[..., str]:
-    """What list_sprint_work_packages or list_backlog_work_packages wrote
-    before it returned a result model: the first page, as recorded."""
-
-    def before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-        result = normalize_collection(bodies["get_work_packages"])
-        found = result["_embedded"]["elements"]
-        return build(
-            found, **{owner: arguments[owner]}, total=result.get("total", len(found))
-        )
-
-    return before
 
 
 # What each migrated tool wrote before it returned a result model (#277): an

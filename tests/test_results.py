@@ -86,6 +86,13 @@ def test_the_sent_link_check_sees_a_sent_link():
 # an area's migration (#277); after #277's closing pull request they may only
 # be removed (ADR 0004, D3). Flags may still be added.
 HIDDEN = {
+    # sprints (#277 area 6): the defining project's link, whose title the
+    # sprint lines print, an undisclosed project's included; list_sprints'
+    # text echoes the call's project and status (#277, Q1 (a)), which the
+    # parity check lists as a gap (ADR 0006, Q4).
+    "sprints.SprintItem.project_link": "sent",
+    "sprints.SprintList.project_id_given": "echoed",
+    "sprints.SprintList.status_given": "echoed",
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
@@ -95,13 +102,6 @@ HIDDEN = {
     "work_packages.WorkPackageSearchList.query_given": "echoed",
     "work_packages.WorkPackageSearchList.project_id_given": "echoed",
     "work_packages.WorkPackageSearchList.active_only_given": "echoed",
-    # sprints (#277 area 6): the defining project's link, whose title the
-    # sprint lines print, an undisclosed project's included; list_sprints'
-    # text echoes the call's project and status (#277, Q1 (a)), which the
-    # parity check lists as a gap (ADR 0006, Q4).
-    "sprints.SprintItem.project_link": "sent",
-    "sprints.SprintList.project_id_given": "echoed",
-    "sprints.SprintList.status_given": "echoed",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

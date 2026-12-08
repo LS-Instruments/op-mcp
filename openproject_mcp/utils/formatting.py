@@ -520,6 +520,23 @@ def format_work_package_detail(wp: Mapping[str, Any]) -> str:
     return text
 
 
+def _id_from_href(href: str) -> str:
+    """Return the trailing ID segment of an API href (/api/v3/x/42 -> '42')."""
+    return str(href).rstrip("/").split("/")[-1]
+
+
+def format_success(message: str) -> str:
+    """Format success message consistently.
+
+    Args:
+        message: Success message string
+
+    Returns:
+        Formatted success string with ✅ prefix
+    """
+    return f"✅ {message}"
+
+
 # --- sprints (OpenProject 17.3+) ----------------------------------------------------
 
 # OpenProject 17.3+ links a sprint's status as this URN followed by its value
@@ -665,20 +682,3 @@ def format_backlog_work_packages(
         f"📥 **Product Backlog — Project #{project_id}**: {found_work_packages(total)}",
         total,
     )
-
-
-def _id_from_href(href: str) -> str:
-    """Return the trailing ID segment of an API href (/api/v3/x/42 -> '42')."""
-    return str(href).rstrip("/").split("/")[-1]
-
-
-def format_success(message: str) -> str:
-    """Format success message consistently.
-
-    Args:
-        message: Success message string
-
-    Returns:
-        Formatted success string with ✅ prefix
-    """
-    return f"✅ {message}"

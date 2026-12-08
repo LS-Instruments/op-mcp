@@ -2,9 +2,11 @@
 link, and silently ignores _links.version (#161)."""
 
 import pytest
+from fixtures import hal
 
 from openproject_mcp.api.work_packages import _use_target_versions
-from openproject_mcp.utils.formatting import format_work_package_detail
+from openproject_mcp.mapping.work_packages import work_package
+from openproject_mcp.presentation import render
 
 V = "/api/v3/versions/5"
 
@@ -32,12 +34,10 @@ def test_no_version_in_the_payload_changes_nothing():
 
 
 def test_the_detail_view_shows_target_versions():
-    wp = {
-        "id": 1,
-        "subject": "S",
-        "_links": {"targetVersions": [{"href": V, "title": "Sprint 3"}]},
-    }
-    assert "**Version**: Sprint 3 (ID: 5)" in format_work_package_detail(wp)
+    wp = hal.work_package(
+        1, "S", _links={"targetVersions": [{"href": V, "title": "Sprint 3"}]}
+    )
+    assert "**Version**: Sprint 3 (ID: 5)" in render(work_package(wp))
 
 
 async def test_update_sends_target_versions_when_the_work_package_has_them():

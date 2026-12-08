@@ -70,8 +70,10 @@ jobs:
     name: Unit tests
     runs-on: ubuntu-latest
     # A hung MCP session or subprocess fails the job instead of holding the
-    # runner for GitHub's six-hour default.
-    timeout-minutes: 15
+    # runner for GitHub's six-hour default. The two runs take about 15
+    # minutes on GitHub's runners since the release-candidate script's tests
+    # (#457) came in.
+    timeout-minutes: 25
     env:
       # fastmcp's deprecated camelCase aliases on the mcp types (inputSchema
       # beside input_schema) off, so code that reads them fails now rather
@@ -113,10 +115,14 @@ jobs:
       # auto mode, 2026-07-28); this one is in the legacy era, the 2025-11-25
       # initialize handshake that older clients use (#276). It runs when the
       # first one failed too, so one job reports both, but not when setup
-      # failed and the first one never ran.
+      # failed and the first one never ran. The release-candidate script's
+      # tests (#457) drive git and a fake gh, not MCP, so the first run is
+      # enough for them.
       - name: Run tests in the legacy era (2025-11-25 handshake)
         if: (success() || failure()) && steps.coverage.outcome != 'skipped'
-        run: uv run pytest --mcp-era legacy -p no:cacheprovider -q
+        run: >
+          uv run pytest --mcp-era legacy -p no:cacheprovider -q
+          --ignore=tests/test_release_candidate_script.py
 
       # The size of tools/list, tool by tool, in the run's summary (#322). It
       # measures only, so it never fails the job: the budgets come with #292.

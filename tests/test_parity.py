@@ -525,6 +525,17 @@ def test_every_leaf_mode_changes_each_element_and_counts_each_null():
         ],
         3,
     )
+    # A pattern with values of its own (a case's ``values``) has its nulls
+    # changed too: to each of those values.
+    assert _picked(found, every_leaf=False, valued={"items[].gone"}) == (
+        [
+            (("items", 0, "name"), "a"),
+            (("items", 1, "note"), "n"),
+            (("items", 0, "gone"), None),
+        ],
+        0,
+    )
+    assert _picked(found, every_leaf=True, valued={"items[].gone"})[1] == 1
 
 
 class _Named(ResultModel):
@@ -1225,14 +1236,19 @@ def test_the_footer_claims_no_complete_list_it_cant_vouch_for(page):
 
 
 def test_the_warning_states_the_cut():
-    """truncation_warning says how many items of how many, that the safety
-    limit cut the list, and the hint; nothing for a list read whole."""
+    """truncation_warning says how many items of how many ("of at least N"
+    for a total that is a lower bound), that the safety limit cut the list,
+    and the hint; nothing for a list read whole."""
     cut = PAGES["cut at the safety limit"]
     assert cut.truncated and cut.total == 9 and cut.count == 6
     warning = truncation_warning(cut, "projects", "Narrow it with name_contains.")
     assert warning.startswith("⚠️ Showing 6 of 9 projects")
     assert "cut at the safety limit" in warning
     assert "Narrow it with name_contains." in warning
+    lower = cut.model_copy(update={"total_exact": False})
+    warning = truncation_warning(lower, "projects")
+    assert warning.startswith("⚠️ Showing 6 of at least 9 projects"), warning
+    assert "cut at the safety limit" in warning
     for name, page in PAGES.items():
         if not page.truncated:
             assert truncation_warning(page, "projects") == "", name

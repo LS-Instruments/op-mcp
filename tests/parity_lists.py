@@ -33,18 +33,6 @@ from parity import (
     Key,
 )
 
-# Where the work-package reads and hierarchy gaps are closed (#277 area 5).
-WORK_PACKAGES_TEXT = (
-    "the work-package reads and hierarchy area's parity text pull request "
-    "(ADR 0006 Q7, as amended by ADR 0008), before 2.0.0rc1"
-)
-
-# The cases of the work-package lists and of get_work_package
-# (tests/result_cases.py): a finding of the recorded responses starts with
-# the case's label; a sample's has none.
-_LISTED = ("all", "overdue", "due soon", "top level", "progress")
-_GOT = ("parent", "child", "milestone", "plain")
-
 EXEMPT: dict[Key, Exempt] = {
     # every tool
     ("*", "notices[].code", NOT_IN_TEXT): Exempt(
@@ -90,10 +78,10 @@ GAPS: dict[Key, Gap] = {
         "request turns it on for its own lists with say_complete=True (news "
         "since #395, versions since #277's area 1, attachments since its area "
         "2, time entries and their activities since its area 3, users, roles"
-        " and memberships since its area 4, projects since its area 10; the "
-        "work-package reads and hierarchy, #277's area 5, list their own lists "
-        "below), in the wording 'Showing 1-3 of 3 news entries total: the whole "
-        "list', and the shared default stays as it is; the per-list "
+        " and memberships since its area 4, projects since its area 10, the "
+        "work-package reads and hierarchy since its area 5), in the wording "
+        "'Showing 1-3 of 3 news entries total: the whole list', and the shared "
+        "default stays as it is; the per-list "
         "check (list_piece_findings) asks every list for it, and #368 stays "
         "open until the last area has done so",
     ),
@@ -116,189 +104,13 @@ GAPS: dict[Key, Gap] = {
     # write's work package, user and activity, and the work package and
     # user of an update).
     #
-    # work-package reads and hierarchy (#277 area 5: migrated byte-identical,
-    # ADR 0006 Q7 as amended by ADR 0008). Every list of work packages prints
-    # through presentation/work_packages.py's work_package_list, which the
-    # sprint lists will share (area 6).
-    #
-    # A reference's ID: the text names a work package's type, status,
-    # priority and assignee without their IDs (the list and get_work_package
-    # alike). Recorded lists have no assignee on some majors' cases, so the
-    # assignee's key is listed where a case or a sample finds it.
-    **{
-        (tool, f"{prefix}{field}.id", NOT_IN_TEXT): Gap(
-            WORK_PACKAGES_TEXT,
-            "a reference's ID is a fact (ADR 0006, Q2): the text names the "
-            f"{field.removeprefix('items[].')} without its ID",
-        )
-        for tool, prefixes, fields in (
-            (
-                "list_work_packages",
-                ("", *(f"{label}: " for label in _LISTED)),
-                ("items[].type", "items[].status", "items[].priority"),
-            ),
-            (
-                "search_work_packages",
-                ("",),
-                (
-                    "items[].type",
-                    "items[].status",
-                    "items[].priority",
-                    "items[].assignee",
-                ),
-            ),
-            (
-                "list_work_package_children",
-                ("",),
-                (
-                    "items[].type",
-                    "items[].status",
-                    "items[].priority",
-                    "items[].assignee",
-                ),
-            ),
-            (
-                "get_work_package",
-                ("", *(f"{label}: " for label in _GOT)),
-                ("type", "status", "priority"),
-            ),
-        )
-        for prefix in prefixes
-        for field in fields
-    },
-    **{
-        (tool, where, NOT_IN_TEXT): Gap(
-            WORK_PACKAGES_TEXT,
-            "a reference's ID is a fact (ADR 0006, Q2): the text names the "
-            "assignee without its ID",
-        )
-        for tool, where in (
-            ("list_work_packages", "items[].assignee.id"),
-            ("list_work_packages", "overdue: items[].assignee.id"),
-            ("list_work_packages", "due soon: items[].assignee.id"),
-            ("list_work_packages", "top level: items[].assignee.id"),
-            ("get_work_package", "assignee.id"),
-            ("get_work_package", "parent: assignee.id"),
-        )
-    },
-    # What a list item publishes that its line doesn't print: the displayId
-    # (ADR 0002, D6; "PROJ-42" where the instance uses project-based IDs,
-    # 17.4+) and the parent (#277, Q21 (b)). get_work_package prints both.
-    **{
-        (tool, f"{prefix}items[].{field}", NOT_IN_TEXT): Gap(
-            WORK_PACKAGES_TEXT,
-            f"a listed work package's line doesn't give its {what}, which the "
-            "item publishes; get_work_package's text does",
-        )
-        for tool, prefixes, fields in (
-            (
-                "list_work_packages",
-                ("", *(f"{label}: " for label in _LISTED)),
-                ("display_id",),
-            ),
-            (
-                "list_work_packages",
-                ("", "overdue: ", "due soon: "),
-                ("parent.id", "parent.name"),
-            ),
-            (
-                "search_work_packages",
-                ("",),
-                ("display_id", "parent.id", "parent.name"),
-            ),
-            (
-                "list_work_package_children",
-                ("",),
-                ("display_id", "parent.id", "parent.name"),
-            ),
-        )
-        for prefix in prefixes
-        for field, what in (
-            (field, {"display_id": "displayId"}.get(field, "parent"))
-            for field in fields
-        )
-    },
-    # A milestone without its date reads like any work package without
-    # dates: the text says "Date" rather than "Start" and "Due" only when
-    # there is a date to print.
-    **{
-        (tool, where, NOT_IN_TEXT): Gap(
-            WORK_PACKAGES_TEXT,
-            "the text doesn't say that a work package is a milestone: a "
-            "milestone without its date prints like any work package "
-            "without dates",
-        )
-        for tool, where in (
-            ("list_work_packages", "items[].is_milestone"),
-            ("search_work_packages", "items[].is_milestone"),
-            ("list_work_package_children", "items[].is_milestone"),
-            ("get_work_package", "is_milestone"),
-            ("get_work_package", "plain: is_milestone"),
-        )
-    },
-    # The lists' shared pieces (ADR 0006, (v)). list_work_packages prints its
-    # notices; search and children send none today, so no answer is wrong.
-    # None of the three prints truncation_warning: only list_work_packages'
-    # scan can stop at a safety limit, and its scan_capped notice says so.
-    **{
-        (tool, "notices[].message", NOT_IN_TEXT): Gap(
-            WORK_PACKAGES_TEXT,
-            "the list renderer doesn't print notices_block (ADR 0006, (v)); "
-            "the tool sends no notice today, so no answer is wrong",
-        )
-        for tool in ("search_work_packages", "list_work_package_children")
-    },
-    **{
-        (tool, "page.truncated", NOT_IN_TEXT): Gap(
-            WORK_PACKAGES_TEXT,
-            "the list renderer doesn't print truncation_warning (ADR 0006, "
-            f"(v)); {why}",
-        )
-        for tool, why in (
-            (
-                "list_work_packages",
-                "a scan cut at its safety limit (no_parent_only, a percentage "
-                "range) is said by the scan_capped notice instead, and "
-                "truncation_warning as it stands would print that page's "
-                "lower-bound total as exact; how to close the gap is left "
-                "open for the area's text pull request",
-            ),
-            (
-                "search_work_packages",
-                "the search reads one window (page_of_window), which is never "
-                "cut, so no answer is wrong today",
-            ),
-            (
-                "list_work_package_children",
-                "the children are read one window at a time (page_of_window), "
-                "which is never cut, so no answer is wrong today",
-            ),
-        )
-    },
-    **{
-        (tool, "complete list", NOT_IN_TEXT): Gap(
-            "#368",
-            "the list doesn't say that it holds every work package; the "
-            "area's text pull request turns it on with say_complete=True, as "
-            "the maintainers decided on 2026-12-06 (#368)",
-        )
-        for tool in (
-            "list_work_packages",
-            "search_work_packages",
-            "list_work_package_children",
-        )
-    },
-    # search_work_packages' heading echoes the query, which the result keeps
-    # hidden (query_given; #277, Q1 (a)): ADR 0006, Q4 makes the echo a gap.
-    # Its empty answer also echoes the project and the open-only flag
-    # (project_id_given, active_only_given), which no recorded search
-    # shows: the text pull request settles the three together.
-    ("search_work_packages", "argument query", NOT_IN_JSON): Gap(
-        WORK_PACKAGES_TEXT,
-        "the heading echoes the query the call gave, which the result keeps "
-        "hidden (#277, Q1 (a)); ADR 0006, Q4: an echoed value is a gap, "
-        "closed by printing a published field or by leaving the echo out",
-    ),
+    # work-package reads and hierarchy: none. Their parity text pull request
+    # closed their gaps (#277 area 5: the IDs of a work package's type,
+    # status, priority and assignee, a listed work package's displayId and
+    # parent, a parent the API key can't see as hidden, a milestone without
+    # its date as a milestone, search_work_packages' query, project and
+    # open-only flag as published fields, the lists' shared pieces, and a
+    # cut scan's total as a lower bound in the safety limit's warning).
     #
     # users, roles and memberships: none. Their parity text pull request
     # closed their gaps (#277 area 4: whether a user is an administrator,
@@ -316,10 +128,11 @@ GAPS: dict[Key, Gap] = {
     # times and parent).
     #
     # sprints (#277 area 6: migrated byte-identical, ADR 0006 Q7 as amended
-    # by ADR 0008). The two work-package lists print the shared
-    # work_package_list of presentation/work_packages.py, so their items
-    # have the gaps of the work-package lists above, which the work-package
-    # reads' text pull request closes (area 5), not this area's.
+    # by ADR 0008). The two work-package lists keep the item lines they
+    # printed before the work-package reads' text pull request (area 5)
+    # rewrote the shared work_package_list (presentation/sprints.py), so
+    # their items have the gaps that area closed in its own lists; this
+    # area's text pull request closes them.
     #
     # A sprint's defining project: the text prints the link's title, as
     # sent (the hidden project_link, ADR 0004's "sent" kind), without the
@@ -355,20 +168,17 @@ GAPS: dict[Key, Gap] = {
         "by printing a published field or by leaving the echo out",
     ),
     # The work-package lists' items: a reference's ID, the displayId and the
-    # parent, and a milestone without its date, as in the work-package lists
-    # above. They come from the shared work_package_list, so the work-package
-    # reads' text pull request (area 5), which rewrites its lines, closes
-    # them, not this area's. Whichever of that pull request and this
-    # migration merges second removes these entries and updates the sprint
-    # lists' byte-identity checks (tests/test_sprint_results.py, TEXT_BEFORE
-    # in tests/contract/test_contract.py). The recorded sprint's work package
-    # has no assignee or parent, so only the samples find those.
+    # parent, and a milestone without its date, which the work-package lists
+    # print since area 5's text pull request. The sprint lists keep their
+    # old item lines until this area's text pull request (#277, decision 1
+    # of 2026-12-08: option (b)). The recorded sprint's work package has no
+    # assignee or parent, so only the samples find those.
     **{
         (tool, f"items[].{field}", NOT_IN_TEXT): Gap(
-            WORK_PACKAGES_TEXT,
+            SPRINTS_TEXT,
             f"a listed work package's line doesn't give its {what}, which the "
-            "item publishes (the shared work_package_list, whose lines the "
-            "work-package reads' text pull request rewrites); "
+            "item publishes (the sprint lists keep the item lines they printed "
+            "before the work-package reads' text pull request); "
             "get_work_package's text does",
         )
         for tool in ("list_sprint_work_packages", "list_backlog_work_packages")

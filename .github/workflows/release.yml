@@ -38,17 +38,21 @@ name: Release
 # Publishing runs in this workflow because the tag and release release-please
 # creates with GITHUB_TOKEN cannot trigger another workflow.
 #
-# Release candidates X.Y.ZrcN (#286) are made by hand: one version commit
-# (scripts/set_version.py) on a commit of main, its tag vX.Y.ZrcN, a draft
-# prerelease, then a run of this workflow on the tag. A candidate gets only its
-# own version (PyPI, and the image tag X.Y.ZrcN, never X.Y, X or latest), is
-# published as a prerelease that is never GitHub's latest release, and never
-# moves the `release` branch. Every release gets a candidate first: a final
-# release is published only from main, and the release pull request's dry run
-# fails while main has a releasable change since its last candidate's base
-# (scripts/release_checks.py; when publishing, that is only a warning, since
-# the tag exists by then). The checks catch mistakes; they don't limit who can
-# publish, since a run on a tag uses the tag's own copy of this file.
+# Release candidates X.Y.ZrcN (#286) are cut with scripts/release_candidate.py
+# (#457): `prepare`, by an agent or a maintainer, makes one version commit
+# (scripts/set_version.py) on a commit of main and dry runs it on the branch
+# rc/X.Y.ZrcN; `publish`, by a maintainer only, then pushes its tag vX.Y.ZrcN,
+# creates a draft prerelease and runs this workflow on the tag. The manual
+# commands in CONTRIBUTING.md ("Release candidates") are the fallback.
+# A candidate gets only its own version (PyPI, and the image tag X.Y.ZrcN,
+# never X.Y, X or latest), is published as a prerelease that is never GitHub's
+# latest release, and never moves the `release` branch. Every release gets a
+# candidate first: a final release is published only from main, and the release
+# pull request's dry run fails while main has a releasable change since its
+# last candidate's base (scripts/release_checks.py; when publishing, that is
+# only a warning, since the tag exists by then). The checks catch mistakes;
+# they don't limit who can publish, since a run on a tag uses the tag's own
+# copy of this file.
 #
 # Pull requests that change the release setup, and manual runs on a branch,
 # are dry runs: the build and checks plus a release-please dry run; nothing is

@@ -63,12 +63,15 @@ async def test_list_children_single_page(tool_text):
 
     assert fake.calls == [("children", 100, 1, 20)]
     assert text.startswith(
-        "✅ **Children of Work Package #100**: Found 2 work package(s)\n\n### "
+        "✅ **Children of Work Package #100**: Found 2 work packages\n\n### "
     )
     assert text.count("Found") == 1  # one header, not two (#194)
     assert "#101: Calibrate laser module" in text
     assert "#102: Write release notes" in text
-    assert "Pagination" not in text
+    # No next page: the footer says the list is whole (#368).
+    assert text.endswith(
+        "\n📄 **Pagination**: Showing 1-2 of 2 work packages total: the whole list\n"
+    )
 
 
 async def test_list_children_window_spans_pages(tool_text):
@@ -103,8 +106,8 @@ async def test_list_children_page_past_the_end_keeps_the_total(tool_text):
         "list_work_package_children", fake, work_package_id=100, offset=60
     )
     assert text == (
-        "✅ **Children of Work Package #100**: Found 45 work package(s)\n"
-        "\n📄 **Pagination**: offset 60 is past the end (45 total)\n"
+        "✅ **Children of Work Package #100**: Found 45 work packages\n"
+        "\n📄 **Pagination**: offset 60 is past the end (45 work packages total)\n"
     )
 
 

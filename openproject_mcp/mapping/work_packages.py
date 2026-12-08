@@ -208,15 +208,15 @@ def work_package_search_list(
     active_only: bool,
 ) -> WorkPackageSearchList:
     """The page search_work_packages read from ``offset`` (``fetch_window``),
-    with the call's query, project and open-only flag, which its text
-    echoes (hidden: #277, Q1 (a))."""
+    with the call's query, project and open-only flag (#277 area 5,
+    decision 4 (a))."""
     return WorkPackageSearchList(
         items=[work_package_item(wp) for wp in _elements(result)],
         page=page_of_window(result, offset),
         notices=[],
-        query_given=query,
-        project_id_given=project_id,
-        active_only_given=active_only,
+        query=query,
+        project_id=project_id,
+        active_only=active_only,
     )
 
 

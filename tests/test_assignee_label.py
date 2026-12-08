@@ -1,12 +1,11 @@
 """Unassigned work packages are shown as such (issue #77)."""
 
 import pytest
+from fixtures import hal
 
-from openproject_mcp.utils.formatting import (
-    assignee_label,
-    format_work_package_detail,
-    format_work_package_list,
-)
+from openproject_mcp.mapping.work_packages import work_package
+from openproject_mcp.presentation import render
+from openproject_mcp.utils.formatting import assignee_label, format_work_package_list
 
 
 @pytest.mark.parametrize(
@@ -31,11 +30,8 @@ def test_assignee_label(links, label):
 
 
 def test_list_and_detail_agree_for_unassigned():
-    wp = {
-        "id": 1,
-        "subject": "S",
-        "_embedded": {},
-        "_links": {"assignee": {"href": None}},
-    }
+    """The sprint lists' formatter (format_work_package_list) and
+    get_work_package's text."""
+    wp = hal.work_package(1, "S", _links={"assignee": {"href": None}})
     assert "Assignee: Unassigned" in format_work_package_list([wp])
-    assert "**Assignee**: Unassigned" in format_work_package_detail(wp)
+    assert "**Assignee**: Unassigned" in render(work_package(wp))

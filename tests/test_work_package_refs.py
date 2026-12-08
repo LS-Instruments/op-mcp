@@ -657,14 +657,13 @@ def test_the_compatibility_page_lists_every_parameter():
 
 
 def test_the_detail_leads_with_a_project_based_id():
-    from openproject_mcp.utils.formatting import format_work_package_detail
+    from openproject_mcp.mapping.work_packages import work_package
+    from openproject_mcp.presentation import render
 
     wp = _work_package(RESOLVED)
-    assert format_work_package_detail(wp).startswith("✅ Work Package #1234\n")
+    assert render(work_package(wp)).startswith("✅ Work Package #1234\n")
     wp["displayId"] = SEMANTIC
-    assert format_work_package_detail(wp).startswith(
-        "✅ Work Package PROJ-42 (#1234)\n"
-    )
+    assert render(work_package(wp)).startswith("✅ Work Package PROJ-42 (#1234)\n")
 
 
 def test_an_optional_parameter_may_be_null():

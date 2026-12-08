@@ -16,9 +16,10 @@ one date, which OpenProject sends as ``date``: it is published as both
 ``start_date`` and ``due_date``, with ``is_milestone`` true (#277, Q19 (a)),
 as update_work_package takes it.
 
-search_work_packages' text echoes the call's query, project and open-only
-flag, which its result hides (``*_given``, ADR 0004's echoed kind; #277,
-Q1 (a)); the parity check lists the echo as a gap (ADR 0006, Q4).
+``WorkPackageSearchList`` publishes the call's query, project and open-only
+flag, which its text states: a value the call gave that the text echoes is
+a fact in both forms (ADR 0006, Q4; #277 area 5, decision 4 (a)), as
+list_projects publishes ``show_hierarchy``.
 """
 
 from datetime import date, datetime
@@ -113,17 +114,14 @@ class WorkPackageSearchList(ResultModel):
     items: list[WorkPackageItem] = Field(description="The work packages.")
     page: Page = Field(description="Where these work packages sit in the whole list.")
     notices: list[Notice] = Field(description="What to know about this answer.")
-    query_given: str = Field(
-        exclude=True, description="The query the call searched for. Not sent."
+    query: str = Field(description="The text or ID the call searched for (query).")
+    project_id: int | None = Field(
+        description="The project the call searched in, with its subprojects "
+        "(project_id); null for every project the API key can see."
     )
-    project_id_given: int | None = Field(
-        exclude=True,
-        description="The project the call searched in; null for every project. "
-        "Not sent.",
-    )
-    active_only_given: bool = Field(
-        exclude=True,
-        description="Whether the call searched open work packages only. Not sent.",
+    active_only: bool = Field(
+        description="Whether the call searched open work packages only "
+        "(active_only); false: closed ones too."
     )
 
 

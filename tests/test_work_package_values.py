@@ -17,8 +17,9 @@ from pathlib import Path
 
 import pytest
 
+from openproject_mcp.mapping.work_packages import work_package as mapped
+from openproject_mcp.presentation import render
 from openproject_mcp.tools import work_packages as wp
-from openproject_mcp.utils.formatting import format_work_package_detail
 
 FIXTURES = Path(__file__).resolve().parent / "contract" / "fixtures"
 MAJORS = sorted((d.name for d in FIXTURES.iterdir() if d.is_dir()), key=int)
@@ -452,7 +453,7 @@ def test_both_version_links_print_the_version_once(major):
 
     assert wp._version_value(work_package) == version
     assert wp._set_on_create(work_package, {}).count(f"version: {version}") == 1
-    detail = format_work_package_detail(work_package)
+    detail = render(mapped(work_package))
     assert detail.count("**Version**:") == 1
     assert f"**Version**: {version}\n" in detail
 

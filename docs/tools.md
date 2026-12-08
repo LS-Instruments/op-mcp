@@ -43,6 +43,7 @@ Dates and hierarchy
 - A child created without dates gets its parent's current dates.
 - A parent scheduled automatically takes its dates from its children.
 - A milestone has a single date. In create_work_package give it as start_date or due_date; in update_work_package pass start_date and due_date as the same day.
+- OpenProject can send a work package whose parent the API key can't see as one without a parent. In list_work_packages and search_work_packages it then has no Parent line, like a top-level one, and no_parent_only keeps it; get_work_package reads its parent as "none (top-level, or one you can't see)".
 
 Deleting
 - delete_work_package also deletes the work package's descendants, their relations and the time logged on them. From OpenProject 17.7 on, descendants in projects where the API key may not delete work packages are kept, without their parent. Nothing deleted through these tools can be restored.
@@ -464,7 +465,7 @@ due_within_days, then due_before/due_after.
 | `percentage_done_max` | integer | no | `None` | ≥ 0, ≤ 100 | At most this % complete (0-100, inclusive); not below percentage_done_min. Work packages whose progress is not set never match. OpenProject takes only one % complete filter, so for a range such as 20-80 (min above 0, max below 100, min != max) the tool applies the maximum itself, reading the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |
 | `author_id` | integer | no | `None` | > 0 | Only work created by this user (ID; see list_users) |
 | `parent_id` | integer or string | no | `None` | > 0, max length 120 | Only the direct children of this work package (ID, or a project-based ID such as 'PROJ-42' on OpenProject 17.4+). Ignored when no_parent_only is set |
-| `no_parent_only` | boolean | no | `False` |  | Only top-level work packages (without a parent). Takes precedence over parent_id. OpenProject can't filter for this, so the tool reads the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |
+| `no_parent_only` | boolean | no | `False` |  | Only top-level work packages (without a parent; OpenProject can send a parent the API key can't see as none, so its children count too). Takes precedence over parent_id. OpenProject can't filter for this, so the tool reads the matching work packages (up to 2000) until the page is full; on a long list the total is then a lower bound |
 | `sort_by` | string | no | `None` | one of `due_date`, `-due_date`, `created_at`, `-created_at`, `updated_at`, `-updated_at`, `priority`, `-priority`, `percentage_done`, `-percentage_done` | Order of the results, applied by OpenProject before paging: due_date, created_at, updated_at, priority or percentage_done; prefix '-' for descending (e.g. '-priority' = highest priority first, '-created_at' = newest first). Default: due_date when overdue_only or due_within_days is set, otherwise OpenProject's order |
 
 **Output** (`structuredContent`; every field is always present):
@@ -563,6 +564,9 @@ assignee, dates and so on. Results are paged: offset/page_size.
 | `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
 | `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
 | `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+| `query` | string | The text or ID the call searched for (query). |
+| `project_id` | integer or null | The project the call searched in, with its subprojects (project_id); null for every project the API key can see. |
+| `active_only` | boolean | Whether the call searched open work packages only (active_only); false: closed ones too. |
 
 ### `update_work_package`
 

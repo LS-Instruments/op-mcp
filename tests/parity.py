@@ -97,6 +97,7 @@ from openproject_mcp.presentation import (
 )
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.results.work_packages import WorkPackageList
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "plugins" / "op-mcp" / "skills"
@@ -331,7 +332,8 @@ def changes(value: Any, *, precise: bool) -> list[tuple[str, Any]]:
       suffix would make it unreadable, which the mappers refuse
       (``mapping.hours_of``);
     - any other string with a suffix;
-    - nothing for null: there is no value of its type to change it to.
+    - nothing for null: there is no value of its type to change it to,
+      unless the case gives the leaf's values (``ResultCase.values``).
     """
     if isinstance(value, bool):
         return [("", not value)]
@@ -420,10 +422,15 @@ def _siblings(arguments: Mapping[str, Any], path: Path_) -> list[Any]:
 
 
 def _picked(
-    found: Iterable[tuple[Path_, Any]], every_leaf: bool
+    found: Iterable[tuple[Path_, Any]],
+    every_leaf: bool,
+    valued: Iterable[str] = (),
 ) -> tuple[list[tuple[Path_, Any]], int]:
     """The leaves to change, and how many nulls are left as they are: every
-    non-null leaf, or the first non-null leaf of each path pattern."""
+    non-null leaf, or the first non-null leaf of each path pattern. A
+    pattern in ``valued`` (a case's ``values``) has values to change a null
+    to as well: its nulls are changed too, every one or the first."""
+    valued = set(valued)
     by_pattern: dict[str, list[tuple[Path_, Any]]] = defaultdict(list)
     for path, value in found:
         if path and path[-1] in NOT_CHANGED:
@@ -431,9 +438,12 @@ def _picked(
         by_pattern[pattern(path)].append((path, value))
     picked: list[tuple[Path_, Any]] = []
     nulls = 0
-    for items in by_pattern.values():
+    for where, items in by_pattern.items():
         values = [(p, v) for p, v in items if v is not None]
-        if every_leaf:
+        if where in valued:
+            empty = [(p, v) for p, v in items if v is None]
+            picked += items if every_leaf else values[:1] + empty[:1]
+        elif every_leaf:
             nulls += len(items) - len(values)
             picked += values
         elif values:
@@ -530,7 +540,7 @@ async def differential(
             )
             stats.runs += 1
             for method, body in bodies.items():
-                picked, nulls = _picked(leaves(body), every_leaf)
+                picked, nulls = _picked(leaves(body), every_leaf, case.values)
                 stats.nulls += nulls
                 for path, value in picked:
                     where = pattern(path)
@@ -808,6 +818,17 @@ _NOUN = "\x00"
 PARITY_NOTICE = Notice(
     code="parity_check", field=None, message="Parity notice 7391: read this."
 )
+# The notice that says why a list's total is a lower bound
+# (list_work_packages' scan stopped at its safety limit), which a renderer
+# may print the safety limit's warning next to.
+SCAN_NOTICE = Notice(
+    code="scan_capped", field=None, message="Parity notice 7392: scan stopped."
+)
+# The lists whose total can be a lower bound (``Page.total_exact`` false):
+# list_work_packages, when op-mcp checks the rows itself and its scan stops
+# at the safety limit. Every other list's total is OpenProject's, or the
+# count of a list read whole.
+LOWER_BOUND_LISTS: frozenset[type[ResultModel]] = frozenset({WorkPackageList})
 
 
 def _parts(piece: str) -> list[str]:
@@ -840,8 +861,10 @@ def list_piece_findings(
 ) -> None:
     """(v): every list model's renderer prints the shared pieces. Its first
     sample with items is rendered with a notice, with a page cut as
-    ``page_of_fetch_all`` cuts it, as a page past the first with a next
-    page, so the footer must give both offsets, as a first page that holds
+    ``page_of_fetch_all`` cuts it, as a page cut whose total is a lower
+    bound ("at least N", #277 area 5, decision 4 (d)) for a list that can
+    have one (``LOWER_BOUND_LISTS``), alone and with the notice that says
+    why, as a page past the first with a next page, so the footer must give both offsets, as a first page that holds
     the whole list, which the footer must say (#368: ``say_complete``,
     "complete list"), and as an empty page past the end, which must still
     give the total ("past the end"); the text must hold what
@@ -868,6 +891,14 @@ def list_piece_findings(
                 "total": count + 7,
                 "_embedded": {"elements": [{}] * count},
             }
+        )
+        lower = Page(
+            offset=0,
+            count=count,
+            total=count + 7,
+            total_exact=False,
+            next_offset=None,
+            truncated=True,
         )
         more = Page(
             offset=20,
@@ -910,6 +941,21 @@ def list_piece_findings(
             truncated=False,
         )
         first = sample.items[:1]  # type: ignore[attr-defined]
+        lower_bound: list[tuple[str, dict[str, Any], list[str]]] = [
+            (
+                "page.total_exact",
+                {"page": lower, "notices": []},
+                _parts(truncation_warning(lower, _NOUN)),
+            ),
+            (
+                "page.total_exact with scan_capped",
+                {"page": lower, "notices": [SCAN_NOTICE]},
+                [
+                    *_parts(truncation_warning(lower, _NOUN)),
+                    notices_block([SCAN_NOTICE]).strip(),
+                ],
+            ),
+        ]
         cases: list[tuple[str, dict[str, Any], list[str]]] = [
             (
                 "notices[].message",
@@ -921,6 +967,7 @@ def list_piece_findings(
                 {"page": cut, "notices": []},
                 _parts(truncation_warning(cut, _NOUN)),
             ),
+            *(lower_bound if model in LOWER_BOUND_LISTS else []),
             (
                 "page.next_offset",
                 {"page": more, "notices": []},

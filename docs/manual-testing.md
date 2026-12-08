@@ -276,8 +276,9 @@ item.
 5. **Sprints on OpenProject before 17.3:** `List sprints` → `Unavailable: ...`,
    saying that sprints need OpenProject 17.3 or later.
 6. **Large lists:** list a project with many work packages → a pagination
-   footer (`📄 **Pagination**: Showing 1-20 of N total`); use `offset` for the
-   next page.
+   footer (`📄 **Pagination**: Showing 1-20 of N work packages total`); use
+   `offset` for the next page. A list whose first page holds every work
+   package says so (`... total: the whole list`).
 7. **Missing permission:** log time for another user without the permission →
    a clear error (`Access denied: ...` or `Invalid input: ...`, depending on
    how OpenProject refuses it).

@@ -96,12 +96,6 @@ HIDDEN = {
     "news.NewsItem.project_link": "sent",
     "news.NewsItem.author_link": "sent",
     "news.NewsItem.created_at_text": "sent",
-    # search_work_packages' text echoes the call's query, project and
-    # open-only flag (#277, Q1 (a)); the parity check lists the echo as a gap
-    # (ADR 0006, Q4).
-    "work_packages.WorkPackageSearchList.query_given": "echoed",
-    "work_packages.WorkPackageSearchList.project_id_given": "echoed",
-    "work_packages.WorkPackageSearchList.active_only_given": "echoed",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

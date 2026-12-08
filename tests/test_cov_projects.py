@@ -285,8 +285,8 @@ async def test_get_project_rejects_blank_identifier(tool_text, project_id):
     "parent, line",
     [
         (
-            {"href": "/api/v3/projects/489", "title": "LSI Projects"},
-            "**Parent**: LSI Projects (#489)\n",
+            {"href": "/api/v3/projects/489", "title": "Example Group"},
+            "**Parent**: Example Group (#489)\n",
         ),
         ({"href": "/api/v3/projects/489"}, "**Parent**: Unknown (#489)\n"),
         ({"href": None}, "**Parent**: none (top-level project)\n"),
@@ -732,7 +732,7 @@ DETAILS = {
     "subproject": _detail(
         5,
         "Sub",
-        parent={"href": "/api/v3/projects/489", "title": "LSI Projects"},
+        parent={"href": "/api/v3/projects/489", "title": "Example Group"},
         description={"format": "markdown", "raw": "Line one\n\n## Two", "html": ""},
         public=True,
     ),
@@ -938,8 +938,8 @@ async def test_a_cut_list_says_so(call_tool):
         (UNDISCLOSED_PARENT, ({"id": None, "name": None}, None)),
         (PROGRAM_PARENT, ({"id": 2, "name": "Launch"}, "program")),
         (
-            {"href": "/api/v3/projects/489", "title": "LSI Projects"},
-            ({"id": 489, "name": "LSI Projects"}, "project"),
+            {"href": "/api/v3/projects/489", "title": "Example Group"},
+            ({"id": 489, "name": "Example Group"}, "project"),
         ),
     ],
     ids=["top-level", "hidden", "program", "project"],

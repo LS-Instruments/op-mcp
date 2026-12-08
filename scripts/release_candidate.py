@@ -49,6 +49,16 @@ since the base and the versioned files they made hold the version (a
 From the push on, the version commit stays prepared, and an interruption
 names the steps that remain.
 
+One moment isn't covered: a commit made on the detached HEAD between
+`git switch --detach` and the version commit. prepare's check compares the
+version commit's tree with the base's plus set_version.py's edits, so it
+refuses such a commit that changed any other file; one that didn't (an
+empty commit, or one of some of set_version.py's files) passes, and prepare
+pushes the version commit on top of it. `publish` refuses that version
+commit: its parent is not the base (scripts/release_checks.py's
+single_parent), and the dry run refuses a parent that is not a commit of
+`main`.
+
 `publish` (only a maintainer runs it, at a terminal) checks, before anything
 that can't be undone, that:
 
@@ -1020,9 +1030,10 @@ def _undo(
         if edited and local.commit:
             # The commit holds them as they are now: switching away would
             # take that out of the working tree.
+            them = "it" if len(edited) == 1 else "them"
             return (
                 "Not undone: " + ", ".join(edited) + " changed after "
-                "scripts/set_version.py wrote them, so the checkout stays on "
+                f"scripts/set_version.py wrote {them}, so the checkout stays on "
                 f"the version commit {local.commit}, on no branch, with every "
                 "change in place, and nothing was pushed. Keep what you need, "
                 f"then:\n{_listed([back])}"

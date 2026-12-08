@@ -928,16 +928,21 @@ def test_an_edit_then_ctrl_c_during_set_version_stays(world, capsys):
     assert _git(root, "rev-parse", "HEAD") == base
 
 
+@pytest.mark.parametrize(
+    ("names", "them"),
+    [(["README.md"], "it"), (["README.md", "pyproject.toml"], "them")],
+)
 def test_a_versioned_file_edited_after_the_commit_keeps_the_commit(
-    world, monkeypatch, capsys
+    world, monkeypatch, names, them, capsys
 ):
-    """The commit holds the edit: prepare doesn't switch away from it."""
+    """The commit holds the edit: prepare doesn't switch away from it, and
+    names one file as one."""
     root, fake = world
     base = _git(root, "rev-parse", "HEAD")
-    readme = root / "README.md"
 
     def interrupt(*args):
-        readme.write_text(readme.read_text() + "Mine.\n")
+        for name in names:
+            (root / name).write_text((root / name).read_text() + "Mine.\n")
         raise KeyboardInterrupt
 
     monkeypatch.setattr(script, "_notes", interrupt)
@@ -945,10 +950,14 @@ def test_a_versioned_file_edited_after_the_commit_keeps_the_commit(
     err = capsys.readouterr().err
     commit = _git(root, "rev-parse", "HEAD")
     assert _git(root, "rev-parse", "HEAD^") == base
-    assert "Not undone: README.md changed after scripts/set_version.py" in err
-    assert f"the version commit {commit}, on no branch" in err
+    assert (
+        f"Not undone: {', '.join(names)} changed after scripts/set_version.py "
+        f"wrote {them}, so the checkout stays on the version commit {commit}, "
+        "on no branch"
+    ) in err
     assert "  git switch --quiet main" in err
-    assert readme.read_text().endswith("Mine.\n")
+    for name in names:
+        assert (root / name).read_text().endswith("Mine.\n")
     assert fake.writes() == []
 
 
@@ -1082,6 +1091,40 @@ def _publish_steps(commit: str, notes: Path) -> list[list[str]]:
         ],
         ["gh", "workflow", "run", "release.yml", "--ref", TAG, "-R", REPO],
     ]
+
+
+@pytest.mark.parametrize("change", ["empty", "versioned", "other"])
+def test_a_commit_before_the_version_commit_is_caught(world, change, capsys):
+    """A commit on the detached HEAD between `git switch --detach` and the
+    version commit (the module docstring names this moment): prepare's tree
+    check refuses one that changed another file; one that didn't passes it,
+    and publish refuses the version commit on top of it, whose parent is not
+    the base."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+
+    def commit() -> None:
+        if change == "other":
+            (root / "feature.txt").write_text("mine\n")
+            _git(root, "commit", "-q", "-m", "mine", "--", "feature.txt")
+        elif change == "versioned":
+            _git(root, "commit", "-q", "-m", "mine", "--", "README.md")
+        else:
+            _git(root, "commit", "-q", "--allow-empty", "-m", "mine")
+
+    fake.meanwhile["commit"] = commit
+    if change == "other":
+        assert _prepare(fake) == 1
+        err = capsys.readouterr().err
+        assert f"HEAD is not its parent plus scripts/set_version.py {RC}" in err
+        assert "feature.txt" in err
+        assert fake.writes() == []
+        return
+    assert _prepare(fake) == 0
+    assert _git(root, "rev-parse", "HEAD~2") == base
+    capsys.readouterr()
+    fake.log.clear()
+    _refused(fake, capsys, f"The prepared commit's parent is not its base {base[:12]}")
 
 
 @pytest.fixture
@@ -1646,11 +1689,15 @@ def test_an_unread_tag_takes_laters_order_for_either_commit(
         assert f"{mine}, but {later} exists already: don't finish it" in err
         assert f"it would publish {TAG} after {later}" in err
     else:
+        # GitHub couldn't say what exists: the rule, never a number, and
+        # running publish again stays the first advice.
         assert (
             f"{mine}: don't make a new number for it. Finish it only if neither "
             "v2.0.0 nor a higher candidate of 2.0.0 exists"
         ) in err
         assert f"it would publish {TAG} after v2.0.0 or that candidate" in err
+        assert not re.search(r"2\.0\.0rc[2-9]", err)
+        assert err.index("Run publish again") < err.index("On another commit")
     assert "Leave its tag without a release" in err or "leave its tag" in err
     _cancel_before_delete(err)
 

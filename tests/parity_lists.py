@@ -243,7 +243,10 @@ GAPS: dict[Key, Gap] = {
             (
                 "list_work_packages",
                 "a scan cut at its safety limit (no_parent_only, a percentage "
-                "range) is said by the scan_capped notice instead",
+                "range) is said by the scan_capped notice instead, and "
+                "truncation_warning as it stands would print that page's "
+                "lower-bound total as exact; how to close the gap is left "
+                "open for the area's text pull request",
             ),
             (
                 "search_work_packages",

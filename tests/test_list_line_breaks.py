@@ -413,6 +413,7 @@ async def test_list_projects_prints_a_description_on_one_line(tool_text):
         "identifier": "ops",
         "active": True,
         "description": {"format": "markdown", "raw": BROKEN},
+        "_links": {"parent": {"href": None}},
     }
     fake = Fake(get_all_projects=collection([project]))
     text = await tool_text("list_projects", fake)

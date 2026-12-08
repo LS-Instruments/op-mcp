@@ -19,7 +19,7 @@ from openproject_mcp.api.errors import (
 )
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.server import mcp
-from openproject_mcp.tools import projects as pj
+from openproject_mcp.utils import formatting
 
 CONTRACT = Path(__file__).resolve().parent / "contract" / "fixtures"
 VERSIONS = sorted((d.name for d in CONTRACT.iterdir() if d.is_dir()), key=int)
@@ -30,6 +30,35 @@ def _recorded(version, name):
 
 
 PARENT = {"id": 98, "name": "CS Tasks", "identifier": "tasks", "active": True}
+
+# When a project was created and last changed, as OpenProject 15-18 send it:
+# in UTC, with milliseconds.
+TIMES = {
+    "createdAt": "2026-10-01T08:00:00.431Z",
+    "updatedAt": "2026-11-02T09:30:00.120Z",
+}
+
+
+def _detail(pid, name, *, parent=None, **fields):
+    """A project as OpenProject 15-18 send it alone (project_representer.rb):
+    its ID, identifier and name, the active and public flags, its
+    description, both timestamps, and its parent link, with a null href for
+    a top-level project."""
+    return {
+        "_type": "Project",
+        "id": pid,
+        "name": name,
+        "identifier": name.lower(),
+        "active": True,
+        "public": False,
+        "description": {"format": "markdown", "raw": "", "html": ""},
+        **TIMES,
+        "_links": {
+            "self": {"href": f"/api/v3/projects/{pid}", "title": name},
+            "parent": parent or {"href": None},
+        },
+        **fields,
+    }
 
 
 class _Client:
@@ -48,6 +77,7 @@ class _Client:
         self.fail_with = fail_with
         self.delete_ok = delete_ok
         self.projects = list(projects)
+        self.projects_total = None  # the total OpenProject reports: len(projects)
         self.calls = []
 
     def _maybe_fail(self):
@@ -57,7 +87,10 @@ class _Client:
     async def get_all_projects(self, filters=None):
         self.calls.append(("get_all_projects", filters))
         self._maybe_fail()
-        return {"total": len(self.projects), "_embedded": {"elements": self.projects}}
+        total = (
+            len(self.projects) if self.projects_total is None else self.projects_total
+        )
+        return {"total": total, "_embedded": {"elements": self.projects}}
 
     async def get_project(self, project_id):
         self.calls.append(("get_project", project_id))
@@ -133,12 +166,14 @@ async def test_hierarchy_of_nothing(tool_text):
     ],
 )
 def test_parent_id(href, expected):
-    assert pj._parent_id({"_links": {"parent": {"href": href}}}) == expected
+    assert (
+        formatting.project_parent_id({"_links": {"parent": {"href": href}}}) == expected
+    )
 
 
 def test_parent_id_without_links():
-    assert pj._parent_id({}) is None
-    assert pj._parent_id({"_links": {"parent": None}}) is None
+    assert formatting.project_parent_id({}) is None
+    assert formatting.project_parent_id({"_links": {"parent": None}}) is None
 
 
 async def test_hierarchy_nests_children_and_marks_orphans(tool_text):
@@ -246,26 +281,12 @@ async def test_get_project_rejects_blank_identifier(tool_text, project_id):
     assert fake.calls == []
 
 
-async def test_get_project_plain_string_description(tool_text):
-    fake = _Client(project={"id": 4, "name": "P", "description": "Plain text"})
-    result = await tool_text("get_project", fake, project_id=4)
-    assert result == (
-        "✅ Project #4\n\n"
-        "**Name**: P\n"
-        "**Identifier**: N/A\n"
-        "**Status**: Inactive\n"
-        "**Public**: No\n"
-        "**Parent**: none (top-level project)\n"
-        "\n**Description**:\nPlain text\n"
-    )
-
-
 @pytest.mark.parametrize(
     "parent, line",
     [
         (
-            {"href": "/api/v3/projects/489", "title": "LSI Projects"},
-            "**Parent**: LSI Projects (#489)\n",
+            {"href": "/api/v3/projects/489", "title": "Example Group"},
+            "**Parent**: Example Group (#489)\n",
         ),
         ({"href": "/api/v3/projects/489"}, "**Parent**: Unknown (#489)\n"),
         ({"href": None}, "**Parent**: none (top-level project)\n"),
@@ -281,7 +302,7 @@ async def test_get_project_plain_string_description(tool_text):
     ],
 )
 async def test_get_project_shows_the_parent(tool_text, parent, line):
-    project = {"id": 4, "name": "P", "_links": {"parent": parent}}
+    project = {**_detail(4, "P"), "_links": {"parent": parent}}
     fake = _Client(project=project)
     assert line in await tool_text("get_project", fake, project_id=4)
 
@@ -314,17 +335,17 @@ async def test_get_project_recorded_response(tool_text, version):
 
 # --- create_project ---------------------------------------------------------------------
 
-CREATED = {
-    "id": 120,
-    "name": "Optics",
-    "identifier": "optics",
-    "public": True,
-    "active": True,
-}
+# A project created at the top level, and one under CS Tasks (#98): the
+# answer links the parent with its name.
+CREATED = _detail(120, "Optics", public=True)
+CREATED_UNDER_98 = _detail(
+    120, "Optics", parent={"href": "/api/v3/projects/98", "title": "CS Tasks"}
+)
+CREATED_UNDER_98["public"] = True
 
 
 async def test_create_project_sends_all_fields(tool_text):
-    fake = _Client(result=CREATED)
+    fake = _Client(result=CREATED_UNDER_98)
     result = await tool_text(
         "create_project",
         fake,
@@ -359,7 +380,7 @@ async def test_create_project_sends_all_fields(tool_text):
 
 
 async def test_create_project_minimal(tool_text):
-    fake = _Client(result={"id": 8})
+    fake = _Client(result={**CREATED, "public": False})
     result = await tool_text(
         "create_project", fake, name="Optics", identifier="optics", public=False
     )
@@ -369,9 +390,9 @@ async def test_create_project_minimal(tool_text):
     ]
     assert result == (
         "✅ Project created successfully!\n\n"
-        "**Name**: N/A\n"
-        "**ID**: #8\n"
-        "**Identifier**: N/A\n"
+        "**Name**: Optics\n"
+        "**ID**: #120\n"
+        "**Identifier**: optics\n"
         "**Public**: No\n"
         "**Active**: Yes\n"
     )
@@ -385,7 +406,7 @@ async def test_create_project_reports_inactive_result(tool_text):
 
 
 async def test_create_subproject_minimal_payload(tool_text):
-    fake = _Client(result=CREATED)
+    fake = _Client(result=CREATED_UNDER_98)
     await tool_text(
         "create_project", fake, name="Optics", identifier="optics", parent_id=98
     )
@@ -549,7 +570,7 @@ async def test_status_is_refused_and_not_sent(tool_text, tool, arguments):
 
 
 async def test_update_project_sends_only_given_fields(tool_text):
-    fake = _Client(result=CREATED)
+    fake = _Client(result=CREATED_UNDER_98)
     result = await tool_text(
         "update_project",
         fake,
@@ -582,18 +603,8 @@ async def test_update_project_sends_only_given_fields(tool_text):
     )
 
 
-async def test_update_project_reports_active_flag(tool_text):
-    fake = _Client(result={"id": 120, "active": False})
-    result = await tool_text("update_project", fake, project_id=120, name="X")
-    assert "**Active**: No\n" in result
-    fake = _Client(result={"id": 120})
-    result = await tool_text("update_project", fake, project_id=120, name="X")
-    assert "**Active**: Yes\n" in result
-    assert "**Status**" not in result
-
-
 async def test_update_project_single_falsy_field_is_sent(tool_text):
-    fake = _Client(result={"id": 120})
+    fake = _Client(result=CREATED)
     await tool_text("update_project", fake, project_id=120, public=False)
     assert fake.calls == [("update_project", 120, {"public": False})]
 
@@ -639,3 +650,323 @@ async def test_delete_project_failure(tool_text):
         await tool_text("delete_project", fake, project_id=120)
     assert str(caught.value) == "Access denied: Failed to delete project: Forbidden"
     assert fake.calls == [("delete_project", 120)]
+
+
+# --- the result models (ADR 0002, #277) ---------------------------------------------
+#
+# Before they returned result models, the tools wrote their text with
+# utils.formatting's project formatters. The renderers write the same text,
+# byte for byte, for every answer these tests give (and for every recorded
+# one: tests/contract/test_contract.py).
+
+UNDISCLOSED_PARENT = {
+    "href": "urn:openproject-org:api:v3:undisclosed",
+    "title": "Undisclosed - The parent is invisible because of lacking permissions.",
+}
+PROGRAM_PARENT = {"href": "/api/v3/programs/2", "title": "Launch"}
+
+
+def _listed(pid, name, parent=None, **fields):
+    """A project as a list holds it: as alone (``_detail``)."""
+    return _detail(pid, name, parent=parent, **fields)
+
+
+PROJECT_LISTS = {
+    "nested": [
+        _listed(1, "Root", description={"raw": "Root work"}),
+        _listed(2, "Child", {"href": "/api/v3/projects/1", "title": "Root"}),
+        _listed(
+            3,
+            "Grandchild",
+            {"href": "/api/v3/projects/2", "title": "Child"},
+            active=False,
+        ),
+        _listed(4, "Orphan", {"href": "/api/v3/projects/77", "title": "Gone"}),
+        _listed(5, "Hidden parent", UNDISCLOSED_PARENT),
+    ],
+    "workspaces": [
+        _listed(1, "Strategy", _type="Portfolio"),
+        _listed(
+            2,
+            "Launch",
+            {"href": "/api/v3/portfolios/1", "title": "Strategy"},
+            _type="Program",
+        ),
+        _listed(3, "Website", PROGRAM_PARENT),
+        _listed(4, "Orphan", {"href": "/api/v3/portfolios/99", "title": "Gone"}),
+    ],
+    "long description": [
+        _listed(6, "Ops", description={"raw": "word\n\n" * 30}),
+        _listed(7, "Blank", description={"raw": "  \n "}),
+    ],
+    "duplicated": [
+        _listed(1, "Root"),
+        _listed(2, "Child", {"href": "/api/v3/projects/1", "title": "Root"}),
+        _listed(2, "Child", {"href": "/api/v3/projects/1", "title": "Root"}),
+    ],
+    "empty": [],
+}
+
+
+@pytest.mark.parametrize("projects", PROJECT_LISTS.values(), ids=PROJECT_LISTS)
+@pytest.mark.parametrize("total", [None, 1500], ids=["whole", "cut"])
+@pytest.mark.parametrize("hierarchy", [False, True], ids=["flat", "tree"])
+async def test_the_list_text_is_todays(tool_text, projects, total, hierarchy):
+    fake = _Client(projects=projects)
+    if total is not None:
+        fake.projects_total = total
+    text = await tool_text(
+        "list_projects", fake, show_hierarchy=hierarchy, active_only=False
+    )
+    total = len(projects) if total is None else total
+    before = (
+        formatting.format_project_hierarchy(projects, total=total)
+        if hierarchy
+        else formatting.format_project_list(projects, total=total)
+    )
+    assert text == before
+
+
+DETAILS = {
+    "top-level": _detail(4, "P"),
+    "subproject": _detail(
+        5,
+        "Sub",
+        parent={"href": "/api/v3/projects/489", "title": "Example Group"},
+        description={"format": "markdown", "raw": "Line one\n\n## Two", "html": ""},
+        public=True,
+    ),
+    "untitled parent": _detail(5, "Sub", parent={"href": "/api/v3/projects/489"}),
+    "hidden parent": _detail(7, "Visible", parent=UNDISCLOSED_PARENT),
+    "in a program": _detail(3, "Website", parent=PROGRAM_PARENT, active=False),
+    "program": _detail(
+        2,
+        "Launch",
+        parent={"href": "/api/v3/portfolios/1", "title": "Strategy"},
+        _type="Program",
+    ),
+    "portfolio": _detail(1, "Strategy", _type="Portfolio"),
+    "kind from the self link": {
+        **_detail(9, "Untyped"),
+        "_type": "Workspace",
+        "_links": {
+            "self": {"href": "/api/v3/programs/9"},
+            "parent": {"href": None},
+        },
+    },
+    "blank description": _detail(
+        4, "P", description={"format": "markdown", "raw": " \n", "html": ""}
+    ),
+}
+
+
+@pytest.mark.parametrize("project", DETAILS.values(), ids=DETAILS)
+async def test_the_detail_text_is_todays(tool_text, project):
+    fake = _Client(project=project)
+    text = await tool_text("get_project", fake, project_id=project["id"])
+    assert text == formatting.format_project_detail(project)
+
+
+@pytest.mark.parametrize(
+    "answer, arguments",
+    [
+        (CREATED, {}),
+        (CREATED_UNDER_98, {"parent_id": 98}),
+        ({**CREATED, "active": False, "public": False}, {}),
+    ],
+    ids=["top-level", "subproject", "inactive"],
+)
+async def test_the_create_text_is_todays(tool_text, answer, arguments):
+    """The parent's name comes from the created project's own parent link,
+    which OpenProject titles with the parent's name: the name the tool read
+    when it checked the parent (#277, Q27 (a))."""
+    fake = _Client(result=answer)
+    text = await tool_text(
+        "create_project", fake, name="Optics", identifier="optics", **arguments
+    )
+    assert text == formatting.format_created_project(
+        answer, answer["id"], arguments.get("parent_id"), PARENT
+    )
+
+
+@pytest.mark.parametrize("answer", [CREATED, {**CREATED_UNDER_98, "active": False}])
+async def test_the_update_text_is_todays(tool_text, answer):
+    fake = _Client(result=answer)
+    text = await tool_text("update_project", fake, project_id=120, name="Optics")
+    assert text == formatting.format_updated_project(answer, 120)
+
+
+async def test_the_delete_text_is_todays(tool_text):
+    text = await tool_text("delete_project", _Client(), project_id=120)
+    assert text == formatting.format_deleted_project(120)
+
+
+def _without(project, *path):
+    """``project`` without the key at ``path`` (a key of ``_links``, or a
+    top-level one)."""
+    copy = {**project, "_links": dict(project["_links"])}
+    *parents, key = path
+    del (copy["_links"] if parents else copy)[key]
+    return copy
+
+
+# Answers without something OpenProject 15-18 always send (#277, Q6 (a)):
+# the ID, identifier and name, the active flag and the parent link (its href
+# is null for a top-level project, but the link is there), and, for a project
+# alone, the public flag and both timestamps.
+UNREADABLE = {
+    "no links": {"id": 4, "name": "P", "identifier": "p", "active": True},
+    "no ID": _without(_detail(4, "P"), "id"),
+    "no identifier": _without(_detail(4, "P"), "identifier"),
+    "no name": _without(_detail(4, "P"), "name"),
+    "no active flag": _without(_detail(4, "P"), "active"),
+    "no parent link": _without(_detail(4, "P"), "_links", "parent"),
+    "no public flag": _without(_detail(4, "P"), "public"),
+    "no createdAt": _without(_detail(4, "P"), "createdAt"),
+    "no updatedAt": _without(_detail(4, "P"), "updatedAt"),
+    "a plain string description": _detail(4, "P", description="Plain text"),
+}
+# What a list item doesn't hold.
+ONLY_ALONE = ("no public flag", "no createdAt", "no updatedAt")
+
+
+@pytest.mark.parametrize("answer", UNREADABLE.values(), ids=UNREADABLE)
+async def test_a_project_op_mcp_cant_read_is_an_internal_error(tool_text, answer):
+    """An answer without what OpenProject always sends is op-mcp's to report,
+    not a success built from placeholders ("N/A", "Unknown", "Inactive")
+    (#277, Q6)."""
+    with pytest.raises(ToolError, match=r"^Internal error: "):
+        await tool_text("get_project", _Client(project=answer), project_id=4)
+    if answer not in [UNREADABLE[name] for name in ONLY_ALONE]:
+        with pytest.raises(ToolError, match=r"^Internal error: "):
+            await tool_text("list_projects", _Client(projects=[answer]))
+
+
+@pytest.mark.parametrize(
+    "answer", [{"id": 8}, _without(CREATED, "createdAt")], ids=["ID only", "no time"]
+)
+async def test_an_unreadable_create_answer_says_the_project_was_created(
+    tool_text, answer
+):
+    """OpenProject created the project but op-mcp can't read its answer: the
+    error says so, so that a retry doesn't create it again (#277, Q6)."""
+    with pytest.raises(ToolError) as caught:
+        await tool_text(
+            "create_project", _Client(result=answer), name="Optics", identifier="optics"
+        )
+    message = str(caught.value)
+    project_id = answer["id"]
+    assert message.startswith(
+        f'Internal error: OpenProject created the project "optics" as project '
+        f"#{project_id}, but op-mcp couldn't read its answer ("
+    ), message
+    assert message.endswith(
+        f"Check it with get_project (project_id={project_id}) before retrying."
+    )
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{"id": 120}, {"id": 120, "active": False}, _without(CREATED, "public")],
+    ids=["ID only", "ID and active flag", "no public flag"],
+)
+async def test_an_unreadable_update_answer_says_the_change_was_made(tool_text, answer):
+    with pytest.raises(ToolError) as caught:
+        await tool_text(
+            "update_project", _Client(result=answer), project_id=120, name="X"
+        )
+    message = str(caught.value)
+    assert message.startswith(
+        "Internal error: OpenProject updated project #120, but op-mcp couldn't "
+        "read its answer ("
+    ), message
+    assert message.endswith(
+        "Check it with get_project (project_id=120) before retrying."
+    )
+
+
+async def test_a_list_publishes_each_project_with_its_parent(call_tool):
+    fake = _Client(projects=PROJECT_LISTS["workspaces"][1:3])
+    result = await call_tool("list_projects", {"show_hierarchy": True}, fake)
+    data = result.structured_content
+    assert data["items"] == [
+        {
+            "id": 2,
+            "identifier": "launch",
+            "name": "Launch",
+            "kind": "program",
+            "active": True,
+            "parent": {"id": 1, "name": "Strategy"},
+            "parent_kind": "portfolio",
+            "description": None,
+        },
+        {
+            "id": 3,
+            "identifier": "website",
+            "name": "Website",
+            "kind": "project",
+            "active": True,
+            "parent": {"id": 2, "name": "Launch"},
+            "parent_kind": "program",
+            "description": None,
+        },
+    ]
+    assert data["page"] == {
+        "offset": 0,
+        "count": 2,
+        "total": 2,
+        "total_exact": True,
+        "next_offset": None,
+        "truncated": False,
+    }
+    assert data["notices"] == []
+    assert "show_hierarchy" not in data
+
+
+async def test_a_cut_list_says_so(call_tool):
+    fake = _Client(projects=[_listed(1, "A")])
+    fake.projects_total = 1500
+    result = await call_tool("list_projects", {}, fake)
+    page = result.structured_content["page"]
+    assert (page["count"], page["total"], page["truncated"]) == (1, 1500, True)
+
+
+@pytest.mark.parametrize(
+    "parent, published",
+    [
+        ({"href": None}, (None, None)),
+        (UNDISCLOSED_PARENT, ({"id": None, "name": None}, None)),
+        (PROGRAM_PARENT, ({"id": 2, "name": "Launch"}, "program")),
+        (
+            {"href": "/api/v3/projects/489", "title": "Example Group"},
+            ({"id": 489, "name": "Example Group"}, "project"),
+        ),
+    ],
+    ids=["top-level", "hidden", "program", "project"],
+)
+async def test_a_project_publishes_its_parent_and_the_parents_kind(
+    call_tool, parent, published
+):
+    fake = _Client(project=_detail(7, "Space", parent=parent))
+    result = await call_tool("get_project", {"project_id": 7}, fake)
+    data = result.structured_content
+    assert (data["parent"], data["parent_kind"]) == published
+    assert data["kind"] == "project"
+    assert data["created_at"] == "2026-10-01T08:00:00.431000Z"
+    assert data["description"] is None
+
+
+async def test_writes_publish_the_project_and_a_delete_its_id(call_tool):
+    created = await call_tool(
+        "create_project",
+        {"name": "Optics", "identifier": "optics", "parent_id": 98},
+        _Client(result=CREATED_UNDER_98),
+    )
+    assert created.structured_content["parent"] == {"id": 98, "name": "CS Tasks"}
+    assert created.structured_content["public"] is True
+    updated = await call_tool(
+        "update_project", {"project_id": 120, "name": "Optics"}, _Client(result=CREATED)
+    )
+    assert updated.structured_content["id"] == 120
+    deleted = await call_tool("delete_project", {"project_id": 120}, _Client())
+    assert deleted.structured_content == {"id": 120}

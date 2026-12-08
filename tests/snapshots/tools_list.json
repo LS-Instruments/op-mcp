@@ -2473,7 +2473,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "List the projects visible to the API key, all of them (not a page).\n\nEach project is shown with its numeric ID and its identifier. On\nOpenProject 17+ the list also has the portfolios and programs, marked as\nsuch. Project names are not unique (e.g. \"Tasks\" vs \"Team Tasks\"), so check the identifier\nbefore using a project, or narrow the list with name_contains. The filters\ncombine (AND). The header gives the total reported by OpenProject and warns\nif the list was cut at the safety limit.",
+    "description": "List the projects visible to the API key, all of them (not a page).\n\nEach project comes with its numeric ID and its identifier. On\nOpenProject 17+ the list also has the portfolios and programs, each with\nits kind. Project names are not unique (e.g. \"Tasks\" vs \"Team Tasks\"), so check the identifier\nbefore using a project, or narrow the list with name_contains. The filters\ncombine (AND). The answer gives the total reported by OpenProject and\nsays if the list was cut at the safety limit.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2518,7 +2518,205 @@
       "type": "object"
     },
     "name": "list_projects",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The projects list_projects found, in one answer rather than a page:\nevery one up to op-mcp's safety limit (page.truncated says when the\nlimit cut the list).",
+      "properties": {
+        "items": {
+          "description": "The projects, programs and portfolios, in OpenProject's order.",
+          "items": {
+            "description": "A project, program or portfolio, as list_projects shows it.",
+            "properties": {
+              "active": {
+                "description": "false when the project is archived.",
+                "type": "boolean"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package)."
+              },
+              "id": {
+                "description": "Project ID: what the other tools take as project_id, for a program or a portfolio too.",
+                "type": "integer"
+              },
+              "identifier": {
+                "description": "The project's identifier: unique, used in its URLs; get_project takes it as project_id too.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What it is: project, program or portfolio. Programs and portfolios exist from OpenProject 17 on; before 17 it is always project. New kinds may be added.",
+                "type": "string"
+              },
+              "name": {
+                "description": "Its name. Names are not unique.",
+                "type": "string"
+              },
+              "parent": {
+                "anyOf": [
+                  {
+                    "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+                    "properties": {
+                      "id": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The resource's ID; null when the API key can't see the resource."
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null."
+              },
+              "parent_kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added."
+              }
+            },
+            "required": [
+              "id",
+              "identifier",
+              "name",
+              "kind",
+              "active",
+              "parent",
+              "parent_kind",
+              "description"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these projects sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Projects"
   },
   {
@@ -2534,7 +2732,7 @@
       "readOnlyHint": true,
       "title": null
     },
-    "description": "Get a project: ID, name, identifier, active, public, its parent project\n(or that it is top-level), description, and when it was created and last\nupdated. On OpenProject 17+ it may be a portfolio or program; the\nheading says so.",
+    "description": "Get a project: ID, name, identifier, active, public, its parent project\n(or that it is top-level), description, and when it was created and last\nupdated. On OpenProject 17+ it may be a portfolio or program; its kind\nsays so.",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -2558,7 +2756,121 @@
       "type": "object"
     },
     "name": "get_project",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A project, program or portfolio, as get_project shows it: a list's\nfields, whether it is public, and when it was created and last\nchanged.",
+      "properties": {
+        "active": {
+          "description": "false when the project is archived.",
+          "type": "boolean"
+        },
+        "created_at": {
+          "description": "When it was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package)."
+        },
+        "id": {
+          "description": "Project ID: what the other tools take as project_id, for a program or a portfolio too.",
+          "type": "integer"
+        },
+        "identifier": {
+          "description": "The project's identifier: unique, used in its URLs; get_project takes it as project_id too.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What it is: project, program or portfolio. Programs and portfolios exist from OpenProject 17 on; before 17 it is always project. New kinds may be added.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name. Names are not unique.",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null."
+        },
+        "parent_kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added."
+        },
+        "public": {
+          "description": "Whether the project is public: visible to every user.",
+          "type": "boolean"
+        },
+        "updated_at": {
+          "description": "When it last changed.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "identifier",
+        "name",
+        "kind",
+        "active",
+        "parent",
+        "parent_kind",
+        "description",
+        "public",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "title": "Get Project"
   },
   {
@@ -2637,7 +2949,121 @@
       "type": "object"
     },
     "name": "create_project",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The project create_project created, as OpenProject returned it.",
+      "properties": {
+        "active": {
+          "description": "false when the project is archived.",
+          "type": "boolean"
+        },
+        "created_at": {
+          "description": "When it was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package)."
+        },
+        "id": {
+          "description": "Project ID: what the other tools take as project_id, for a program or a portfolio too.",
+          "type": "integer"
+        },
+        "identifier": {
+          "description": "The project's identifier: unique, used in its URLs; get_project takes it as project_id too.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What it is: project, program or portfolio. Programs and portfolios exist from OpenProject 17 on; before 17 it is always project. New kinds may be added.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name. Names are not unique.",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null."
+        },
+        "parent_kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added."
+        },
+        "public": {
+          "description": "Whether the project is public: visible to every user.",
+          "type": "boolean"
+        },
+        "updated_at": {
+          "description": "When it last changed.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "identifier",
+        "name",
+        "kind",
+        "active",
+        "parent",
+        "parent_kind",
+        "description",
+        "public",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "title": "Create Project"
   },
   {
@@ -2730,7 +3156,121 @@
       "type": "object"
     },
     "name": "update_project",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The project update_project changed, as OpenProject returned it.",
+      "properties": {
+        "active": {
+          "description": "false when the project is archived.",
+          "type": "boolean"
+        },
+        "created_at": {
+          "description": "When it was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its description, as raw Markdown; null when it has none, or when the API key may not see it (OpenProject hides it from a key whose only access to the project is a shared work package)."
+        },
+        "id": {
+          "description": "Project ID: what the other tools take as project_id, for a program or a portfolio too.",
+          "type": "integer"
+        },
+        "identifier": {
+          "description": "The project's identifier: unique, used in its URLs; get_project takes it as project_id too.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What it is: project, program or portfolio. Programs and portfolios exist from OpenProject 17 on; before 17 it is always project. New kinds may be added.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name. Names are not unique.",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "description": "A linked resource. The field holding it is null when there is none (no\nassignee, a top-level project).",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The resource's ID; null when the API key can't see the resource."
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project, program or portfolio it belongs to; null for a top-level one. When the API key can't see the parent, its id and name are null."
+        },
+        "parent_kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the parent is: project, program or portfolio (always project before OpenProject 17); null when there is no parent or the API key can't see it. New kinds may be added."
+        },
+        "public": {
+          "description": "Whether the project is public: visible to every user.",
+          "type": "boolean"
+        },
+        "updated_at": {
+          "description": "When it last changed.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "identifier",
+        "name",
+        "kind",
+        "active",
+        "parent",
+        "parent_kind",
+        "description",
+        "public",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "title": "Update Project"
   },
   {
@@ -2764,7 +3304,19 @@
       "type": "object"
     },
     "name": "delete_project",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The project delete_project deleted. OpenProject archives it at once\nand finishes the deletion in the background: for a while, get_project\ncan still find it, archived.",
+      "properties": {
+        "id": {
+          "description": "The deleted project's ID.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "title": "Delete Project"
   },
   {

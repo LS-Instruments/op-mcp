@@ -95,6 +95,8 @@ HIDDEN = {
     "work_packages.WorkPackageSearchList.query_given": "echoed",
     "work_packages.WorkPackageSearchList.project_id_given": "echoed",
     "work_packages.WorkPackageSearchList.active_only_given": "echoed",
+    # list_projects' hierarchy view (#277 area 10)
+    "projects.ProjectList.show_hierarchy": "flag",
 }
 KINDS = {"flag", "sent", "echoed"}
 NOT_SENT = "Not sent."

@@ -14,10 +14,11 @@ from typing import Any
 import pytest
 
 from openproject_mcp.mapping import id_of_href as mapping_id_of_href
+from openproject_mcp.mapping import projects as projects_mapping
 from openproject_mcp.services import deletion, relations, rescheduling
 from openproject_mcp.services.links import ascii_id
 from openproject_mcp.services.links import id_of_href as service_id_of_href
-from openproject_mcp.tools import projects
+from openproject_mcp.utils import formatting
 
 # The last segment of an href (or an embedded ``id``), and the ID it gives.
 CASES = [
@@ -43,6 +44,21 @@ def _parent(tail: str) -> dict[str, Any]:
     return {"_links": {"parent": {"href": _href(tail)}}}
 
 
+def _mapped_parent_id(tail: str) -> int | None:
+    """The parent ID list_projects publishes for a parent link ending in
+    ``tail``; None for no parent too."""
+    item = projects_mapping.project_item(
+        {
+            "id": 1,
+            "identifier": "p",
+            "name": "P",
+            "active": True,
+            "_links": {"parent": {"href": f"/api/v3/projects/{tail}"}},
+        }
+    )
+    return None if item.parent is None else item.parent.id
+
+
 READERS: dict[str, Callable[[str], int | None]] = {
     "mapping.id_of_href": lambda tail: mapping_id_of_href(_href(tail)),
     "services.links.id_of_href": lambda tail: service_id_of_href(_href(tail)),
@@ -58,7 +74,8 @@ READERS: dict[str, Callable[[str], int | None]] = {
     "relations.end (embedded)": lambda tail: relations.end(
         {"_embedded": {"from": {"id": tail, "subject": "A"}}}, "from"
     )[0],
-    "projects._parent_id": lambda tail: projects._parent_id(
+    "mapping.projects (parent)": lambda tail: _mapped_parent_id(tail),
+    "formatting.project_parent_id": lambda tail: formatting.project_parent_id(
         {"_links": {"parent": {"href": f"/api/v3/projects/{tail}"}}}
     ),
 }
@@ -100,7 +117,8 @@ def test_a_trailing_slash_is_ignored():
 def test_no_href_is_no_id():
     assert mapping_id_of_href(None) is None
     assert service_id_of_href(None) is None
-    assert projects._parent_id({"_links": {"parent": {"href": None}}}) is None
+    parent = {"_links": {"parent": {"href": None}}}
+    assert formatting.project_parent_id(parent) is None
 
 
 def test_an_embedded_non_id_falls_back_to_the_link():

@@ -249,6 +249,9 @@ def _workspace(kind, pid=7, name="Space", parent_href=None, typed=True):
         "name": name,
         "identifier": f"space-{pid}",
         "active": True,
+        "public": False,
+        "createdAt": "2026-10-01T08:00:00.431Z",
+        "updatedAt": "2026-11-02T09:30:00.120Z",
         "_links": {
             "self": {"href": f"/api/v3/{kind}s/{pid}"},
             "parent": {"href": parent_href, "title": "Parent" if parent_href else None},

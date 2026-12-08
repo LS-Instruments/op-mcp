@@ -46,6 +46,14 @@ from openproject_mcp.results.news import (
     NewsList,
     UpdatedNews,
 )
+from openproject_mcp.results.projects import (
+    CreatedProject,
+    DeletedProject,
+    Project,
+    ProjectItem,
+    ProjectList,
+    UpdatedProject,
+)
 from openproject_mcp.results.time_entries import (
     CreatedTimeEntry,
     DeletedTimeEntry,
@@ -378,14 +386,14 @@ def _membership_item(membership: Membership) -> MembershipItem:
 # work packages (#277 area 5). A percentage below 100 isn't found by value:
 # the samples that publish one give 100.
 WORK_PACKAGE_ITEM = WorkPackageItem(
-    id=8501,
-    display_id="OPT-8501",
+    id=8601,
+    display_id="OPT-8601",
     subject="Align the interferometer",
-    type=Ref(id=8502, name="Task"),
-    status=Ref(id=8503, name="In progress"),
-    priority=Ref(id=8504, name="High"),
-    assignee=Ref(id=8505, name="Ada Lovelace"),
-    parent=Ref(id=8506, name="Optics bench"),
+    type=Ref(id=8602, name="Task"),
+    status=Ref(id=8603, name="In progress"),
+    priority=Ref(id=8604, name="High"),
+    assignee=Ref(id=8605, name="Ada Lovelace"),
+    parent=Ref(id=8606, name="Optics bench"),
     start_date=date(2026, 9, 14),
     due_date=date(2026, 10, 2),
     is_milestone=False,
@@ -394,12 +402,12 @@ WORK_PACKAGE_ITEM = WorkPackageItem(
 # What can be null left so: nobody assigned, no parent, no dates, progress
 # not set, no displayId (before 17.4), and names OpenProject didn't send.
 BARE_WORK_PACKAGE_ITEM = WorkPackageItem(
-    id=8507,
+    id=8607,
     display_id=None,
     subject="Order lenses",
-    type=Ref(id=8508, name=None),
-    status=Ref(id=8509, name=None),
-    priority=Ref(id=8510, name=None),
+    type=Ref(id=8608, name=None),
+    status=Ref(id=8609, name=None),
+    priority=Ref(id=8610, name=None),
     assignee=None,
     parent=None,
     start_date=None,
@@ -410,13 +418,13 @@ BARE_WORK_PACKAGE_ITEM = WorkPackageItem(
 # A milestone: one date, as both start_date and due_date; a subject of
 # several lines, which a list joins.
 MILESTONE_ITEM = WorkPackageItem(
-    id=8511,
-    display_id="8511",
+    id=8611,
+    display_id="8611",
     subject="Beta\nrelease",
-    type=Ref(id=8512, name="Milestone"),
-    status=Ref(id=8513, name="Closed"),
-    priority=Ref(id=8514, name="Normal"),
-    assignee=Ref(id=8515, name=None),
+    type=Ref(id=8612, name="Milestone"),
+    status=Ref(id=8613, name="Closed"),
+    priority=Ref(id=8614, name="Normal"),
+    assignee=Ref(id=8615, name=None),
     parent=None,
     start_date=date(2026, 12, 21),
     due_date=date(2026, 12, 21),
@@ -427,40 +435,40 @@ OVERDUE_ITEM = WorkPackageListItem(
     **WORK_PACKAGE_ITEM.model_dump(), days_overdue=120, days_left=None
 )
 DUE_SOON_ITEM = WorkPackageListItem(
-    **{**MILESTONE_ITEM.model_dump(), "id": 8516}, days_overdue=None, days_left=130
+    **{**MILESTONE_ITEM.model_dump(), "id": 8616}, days_overdue=None, days_left=130
 )
 WORK_PACKAGE = WorkPackage(
-    id=8521,
-    display_id="OPT-8521",
+    id=8621,
+    display_id="OPT-8621",
     subject="Calibrate the laser",
     description="## Steps\n\n1. Warm up\n2. Measure\n\n```\n# not a heading\n```",
-    type=Ref(id=8522, name="Task"),
-    status=Ref(id=8523, name="In progress"),
-    priority=Ref(id=8524, name="High"),
-    project=ProjectRef(id=8525, name="Optics lab", identifier="optics-lab"),
-    assignee=Ref(id=8526, name="Grace Hopper"),
-    parent=Ref(id=8527, name="Laser bench"),
-    versions=[Ref(id=8528, name="Sprint 12"), Ref(id=8529, name="Release 3")],
+    type=Ref(id=8622, name="Task"),
+    status=Ref(id=8623, name="In progress"),
+    priority=Ref(id=8624, name="High"),
+    project=ProjectRef(id=8625, name="Optics lab", identifier="optics-lab"),
+    assignee=Ref(id=8626, name="Grace Hopper"),
+    parent=Ref(id=8627, name="Laser bench"),
+    versions=[Ref(id=8628, name="Sprint 12"), Ref(id=8629, name="Release 3")],
     start_date=date(2026, 11, 2),
     due_date=date(2026, 11, 20),
     is_milestone=False,
     schedule_manually=True,
     percentage_done=100,
-    lock_version=8530,
+    lock_version=8630,
     created_at=datetime(2026, 10, 28, 9, 12, 0, 120000, tzinfo=UTC),
     updated_at=datetime(2026, 11, 18, 13, 6, 23, 457000, tzinfo=UTC),
 )
 # What can be null or empty left so, a link without a title, and a project
 # from its link alone (no identifier).
 BARE_WORK_PACKAGE = WorkPackage(
-    id=8531,
+    id=8631,
     display_id=None,
     subject="Order lenses",
     description=None,
-    type=Ref(id=8532, name=None),
-    status=Ref(id=8533, name=None),
-    priority=Ref(id=8534, name=None),
-    project=ProjectRef(id=8535, name=None, identifier=None),
+    type=Ref(id=8632, name=None),
+    status=Ref(id=8633, name=None),
+    priority=Ref(id=8634, name=None),
+    project=ProjectRef(id=8635, name=None, identifier=None),
     assignee=None,
     parent=None,
     versions=[],
@@ -469,20 +477,20 @@ BARE_WORK_PACKAGE = WorkPackage(
     is_milestone=False,
     schedule_manually=False,
     percentage_done=None,
-    lock_version=8536,
+    lock_version=8636,
     created_at=datetime(2025, 5, 6, 7, 8, 9, 10000, tzinfo=UTC),
     updated_at=datetime(2025, 6, 7, 8, 9, 10, 11000, tzinfo=UTC),
 )
 MILESTONE = WorkPackage(
     **{
         **BARE_WORK_PACKAGE.model_dump(),
-        "id": 8537,
-        "display_id": "8537",
+        "id": 8637,
+        "display_id": "8637",
         "start_date": date(2026, 12, 21),
         "due_date": date(2026, 12, 21),
         "is_milestone": True,
-        "assignee": Ref(id=8538, name=None),
-        "parent": Ref(id=8539, name=None),
+        "assignee": Ref(id=8638, name=None),
+        "parent": Ref(id=8639, name=None),
     }
 )
 
@@ -499,6 +507,102 @@ def _work_package_page(count: int, total: int, **fields: object) -> Page:
             **fields,
         }
     )
+
+
+# projects: a subproject with a description, a program in a portfolio, a
+# top-level project, and one whose parent the API key can't see
+PROJECT = Project(
+    id=8501,
+    identifier="platform-web-8501",
+    name="Platform web",
+    kind="project",
+    active=True,
+    parent=Ref(id=8502, name="Platform"),
+    parent_kind="project",
+    description="The **web** front end of the platform, from the login page "
+    "to the account settings: 8503 words of goals.\n\nSecond paragraph.",
+    public=True,
+    created_at=datetime(2026, 7, 9, 10, 11, 12, 345000, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 20, 16, 17, 18, 901000, tzinfo=UTC),
+)
+PROGRAM = Project(
+    id=8504,
+    identifier="launch-8504",
+    name="Launch effort",
+    kind="program",
+    active=False,
+    parent=Ref(id=8505, name="Strategy group"),
+    parent_kind="portfolio",
+    description=None,
+    public=False,
+    created_at=datetime(2026, 6, 1, 8, 0, 0, 7000, tzinfo=UTC),
+    updated_at=datetime(2026, 6, 2, 9, 30, 1, 8000, tzinfo=UTC),
+)
+TOP_LEVEL_PROJECT = Project(
+    id=8506,
+    identifier="operations-8506",
+    name="Operations",
+    kind="project",
+    active=True,
+    parent=None,
+    parent_kind=None,
+    description="Short note 8507.",
+    public=False,
+    created_at=datetime(2026, 5, 4, 3, 2, 1, 9000, tzinfo=UTC),
+    updated_at=datetime(2026, 5, 5, 3, 2, 1, 10000, tzinfo=UTC),
+)
+HIDDEN_PARENT_PROJECT = Project(
+    id=8508,
+    identifier="visible-8508",
+    name="Visible subproject",
+    kind="project",
+    active=True,
+    parent=Ref(id=None, name=None),
+    parent_kind=None,
+    description=None,
+    public=False,
+    created_at=datetime(2026, 4, 3, 2, 1, 0, 11000, tzinfo=UTC),
+    updated_at=datetime(2026, 4, 4, 2, 1, 0, 12000, tzinfo=UTC),
+)
+
+
+def _project_item(project: Project) -> ProjectItem:
+    return ProjectItem(
+        **project.model_dump(exclude={"public", "created_at", "updated_at"})
+    )
+
+
+# The list: the parent of PROJECT, PROJECT under it, the program (whose
+# portfolio isn't listed), the top-level one, the one with a hidden parent
+# and a top-level portfolio. No name holds a kind's word ("programme",
+# "portfolio"): the sample check finds a value anywhere in the text, so such
+# a name would hide a kind the text leaves out.
+PROJECT_ITEMS = [
+    ProjectItem(
+        id=8502,
+        identifier="platform-8502",
+        name="Platform",
+        kind="project",
+        active=True,
+        parent=None,
+        parent_kind=None,
+        description=None,
+    ),
+    *(
+        _project_item(project)
+        for project in (PROJECT, PROGRAM, TOP_LEVEL_PROJECT, HIDDEN_PARENT_PROJECT)
+    ),
+    ProjectItem(
+        id=8511,
+        identifier="growth-8511",
+        name="Growth",
+        kind="portfolio",
+        active=True,
+        parent=None,
+        parent_kind=None,
+        description=None,
+    ),
+]
 
 
 SAMPLES: list[ResultModel] = [
@@ -979,27 +1083,27 @@ SAMPLES: list[ResultModel] = [
             WorkPackageListItem(**item.model_dump(), days_overdue=None, days_left=None)
             for item in (WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM)
         ],
-        page=_work_package_page(3, 8540, next_offset=3),
+        page=_work_package_page(3, 8640, next_offset=3),
         notices=[],
     ),
     WorkPackageList(
         items=[OVERDUE_ITEM, DUE_SOON_ITEM],
         page=_work_package_page(
-            2, 8541, total_exact=False, next_offset=2, truncated=True
+            2, 8641, total_exact=False, next_offset=2, truncated=True
         ),
         notices=[
             UNSET_PROGRESS,
             scan_capped(
                 scanned=2000,
-                server_total=8542,
-                total=8541,
+                server_total=8642,
+                total=8641,
                 no_parent_only=True,
                 percentage_range=True,
             ),
         ],
     ),
     WorkPackageList(
-        items=[], page=_work_package_page(0, 8543, offset=8560), notices=[]
+        items=[], page=_work_package_page(0, 8643, offset=8660), notices=[]
     ),
     WorkPackageList(items=[], page=_work_package_page(0, 0), notices=[]),
     WorkPackageSearchList(
@@ -1007,7 +1111,7 @@ SAMPLES: list[ResultModel] = [
         page=_work_package_page(3, 3),
         notices=[],
         query_given="interferometer",
-        project_id_given=8544,
+        project_id_given=8644,
         active_only_given=True,
     ),
     WorkPackageSearchList(
@@ -1015,7 +1119,7 @@ SAMPLES: list[ResultModel] = [
         page=_work_package_page(0, 0),
         notices=[],
         query_given="lenses",
-        project_id_given=8545,
+        project_id_given=8645,
         active_only_given=False,
     ),
     WorkPackageSearchList(
@@ -1030,14 +1134,72 @@ SAMPLES: list[ResultModel] = [
     BARE_WORK_PACKAGE,
     MILESTONE,
     WorkPackageChildList(
-        work_package_id=8546,
+        work_package_id=8646,
         items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM],
         page=_work_package_page(2, 2),
         notices=[],
     ),
     WorkPackageChildList(
-        work_package_id=8547, items=[], page=_work_package_page(0, 0), notices=[]
+        work_package_id=8647, items=[], page=_work_package_page(0, 0), notices=[]
     ),
+    # projects
+    PROJECT,
+    PROGRAM,
+    TOP_LEVEL_PROJECT,
+    HIDDEN_PARENT_PROJECT,
+    *PROJECT_ITEMS,
+    *(
+        ProjectList(
+            items=PROJECT_ITEMS,
+            page=Page(
+                offset=0,
+                count=6,
+                total=6,
+                total_exact=True,
+                next_offset=None,
+                truncated=False,
+            ),
+            notices=[],
+            show_hierarchy=tree,
+        )
+        for tree in (False, True)
+    ),
+    # A list cut at the safety limit, flat and as a tree.
+    *(
+        ProjectList(
+            items=PROJECT_ITEMS[1:3],
+            page=Page(
+                offset=0,
+                count=2,
+                total=8509,
+                total_exact=True,
+                next_offset=None,
+                truncated=True,
+            ),
+            notices=[],
+            show_hierarchy=tree,
+        )
+        for tree in (False, True)
+    ),
+    ProjectList(
+        items=[],
+        page=Page(
+            offset=0,
+            count=0,
+            total=0,
+            total_exact=True,
+            next_offset=None,
+            truncated=False,
+        ),
+        notices=[],
+        show_hierarchy=False,
+    ),
+    CreatedProject(**PROJECT.model_dump()),
+    CreatedProject(**PROGRAM.model_dump()),
+    CreatedProject(**TOP_LEVEL_PROJECT.model_dump()),
+    UpdatedProject(**PROJECT.model_dump()),
+    UpdatedProject(**PROGRAM.model_dump()),
+    DeletedProject(id=8510),
 ]
 
 

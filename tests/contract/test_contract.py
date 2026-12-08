@@ -30,6 +30,7 @@ from openproject_mcp.mapping import attachments as attachments_mapping
 from openproject_mcp.mapping import memberships as memberships_mapping
 from openproject_mcp.mapping import news as news_mapping
 from openproject_mcp.mapping import principal_kind_of_href, timestamp_of
+from openproject_mcp.mapping import projects as projects_mapping
 from openproject_mcp.mapping import time_entries as time_entries_mapping
 from openproject_mcp.mapping import users as users_mapping
 from openproject_mcp.mapping import versions as versions_mapping
@@ -266,6 +267,104 @@ def test_project_list_shows_identifiers(version):
     text = format_project_list(elements, total=collection["total"])
     for project in elements:
         assert f"identifier: {project['identifier']}" in text
+
+
+PROJECTS = [
+    "project",
+    "project_subproject",
+    "project_undisclosed_parent",
+    "project_created",
+    "project_updated",
+    "project_program",
+    "project_in_program",
+    "project_created_in_program",
+]
+
+
+@pytest.mark.parametrize("fixture", PROJECTS)
+def test_real_projects_map_every_field(version, fixture):
+    """Every recorded project maps its fields: OpenProject 15-18 send its ID,
+    identifier, name, the active and public flags, its description and both
+    timestamps, and the parent link, with a null href for a top-level one and
+    the undisclosed URN for one the API key can't see; 17 and 18 send a
+    program's or portfolio's _type and link one as a parent under its own
+    path (#277, Q5 (a), Q25 (a))."""
+    raw = load(version, fixture)["body"]
+    mapped = projects_mapping.project(raw)
+    assert (mapped.id, mapped.identifier, mapped.name) == (
+        raw["id"],
+        raw["identifier"],
+        raw["name"],
+    )
+    assert (mapped.active, mapped.public) == (raw["active"], raw["public"])
+    assert mapped.kind == raw["_type"].lower()
+    assert mapped.description == (raw["description"]["raw"] or None)
+    assert sent_time(mapped.created_at) == raw["createdAt"]
+    assert sent_time(mapped.updated_at) == raw["updatedAt"]
+    parent = raw["_links"]["parent"]
+    if parent["href"] is None:
+        assert (mapped.parent, mapped.parent_kind) == (None, None)
+    elif fixture == "project_undisclosed_parent":
+        assert parent["href"] == "urn:openproject-org:api:v3:undisclosed"
+        assert mapped.parent is not None
+        assert (mapped.parent.id, mapped.parent.name, mapped.parent_kind) == (
+            None,
+            None,
+            None,
+        )
+    else:
+        segment, number = parent["href"].rsplit("/", 2)[-2:]
+        assert mapped.parent is not None
+        assert (mapped.parent.id, mapped.parent.name) == (int(number), parent["title"])
+        assert mapped.parent_kind == segment.removesuffix("s")
+
+
+@pytest.mark.parametrize(
+    "created, parent",
+    [("project_created", "project"), ("project_created_in_program", "project_program")],
+)
+def test_a_created_projects_parent_link_names_the_parent(version, created, parent):
+    """create_project prints the created project's parent from its own parent
+    link (#277, Q27 (a)), where it printed the name of the parent it read
+    first: OpenProject titles the link with that name."""
+    link = load(version, created)["body"]["_links"]["parent"]
+    recorded = load(version, parent)["body"]
+    assert link["href"].rsplit("/", 1)[-1] == str(recorded["id"])
+    assert link["title"] == recorded["name"]
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    [
+        "projects_collection",
+        "projects_collection_as_member",
+        "projects_collection_subprojects",
+        "projects_collection_workspaces",
+    ],
+)
+def test_real_project_lists_map_every_project(version, fixture):
+    """The recorded lists map each project, in OpenProject's order, are
+    whole, and get the text the tool wrote before it returned a result model
+    (#277), flat and as a tree."""
+    collection = _read_whole(load(version, fixture)["body"])
+    elements = collection["_embedded"]["elements"]
+    for tree in (False, True):
+        listed = projects_mapping.project_list(collection, show_hierarchy=tree)
+        assert [item.id for item in listed.items] == [e["id"] for e in elements]
+        assert [item.kind for item in listed.items] == [
+            e["_type"].lower() for e in elements
+        ]
+        assert listed.page.total == collection["total"] == len(elements)
+        assert not listed.page.truncated
+        before = (
+            formatting.format_project_hierarchy
+            if tree
+            else formatting.format_project_list
+        )
+        # A member's list holds a project whose parent the member can't see:
+        # the parity check's result table leaves it out, as changing that
+        # parent's href to an ID moves the project in the tree.
+        assert render(listed) == before(elements, total=collection["total"])
 
 
 # No recorded membership has a placeholder-user principal: "placeholder_users"
@@ -1098,6 +1197,33 @@ TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
         bodies["get_work_package"]
     ),
     "list_work_package_children": _children_before,
+    # projects (#277 area 10)
+    "list_projects": lambda bodies, arguments: (
+        formatting.format_project_hierarchy
+        if arguments["show_hierarchy"]
+        else formatting.format_project_list
+    )(
+        _read_whole(bodies["get_all_projects"])["_embedded"]["elements"],
+        total=_read_whole(bodies["get_all_projects"])["total"],
+    ),
+    "get_project": lambda bodies, arguments: formatting.format_project_detail(
+        bodies["get_project"]
+    ),
+    # The tool printed the name of the parent it read first, which is the
+    # title of the created project's parent link (#277, Q27 (a);
+    # test_a_created_projects_parent_link_names_the_parent).
+    "create_project": lambda bodies, arguments: formatting.format_created_project(
+        bodies["create_project"],
+        bodies["create_project"]["id"],
+        arguments["parent_id"],
+        {"name": bodies["create_project"]["_links"]["parent"]["title"]},
+    ),
+    "update_project": lambda bodies, arguments: formatting.format_updated_project(
+        bodies["update_project"], arguments["project_id"]
+    ),
+    "delete_project": lambda bodies, arguments: formatting.format_deleted_project(
+        arguments["project_id"]
+    ),
 }
 
 

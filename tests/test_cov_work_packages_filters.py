@@ -92,16 +92,28 @@ def _sort(fake, call=0):
     return None if raw is None else json.loads(raw)
 
 
+# A listed work package's links, as OpenProject 15-18 send them: a list
+# embeds nothing, and links the type, status and priority, titled with their
+# names (the recorded tests/contract/fixtures/<major>/work_packages_*.json).
+LISTED_LINKS = {
+    "type": {"href": "/api/v3/types/1", "title": "Task"},
+    "status": {"href": "/api/v3/statuses/1", "title": "New"},
+    "priority": {"href": "/api/v3/priorities/8", "title": "Normal"},
+    "assignee": {"href": None},
+    "parent": {"href": None},
+}
+
+
 def _wp(wp_id, subject, due=None, pct=None, created=None):
     item = {
+        "_type": "WorkPackage",
         "id": wp_id,
         "subject": subject,
+        "startDate": None,
         "dueDate": due,
-        "_embedded": {"status": {"name": "New", "isClosed": False}},
-        "_links": {"assignee": {"href": None}},
+        "percentageDone": pct,
+        "_links": dict(LISTED_LINKS),
     }
-    if pct is not None:
-        item["percentageDone"] = pct
     if created is not None:
         item["createdAt"] = created
     return item
@@ -919,11 +931,9 @@ async def test_empty_listing(client, kwargs, tool_text):
 
 def _row(wp_id, parent=None):
     href = f"/api/v3/work_packages/{parent}" if parent else None
-    return {
-        "id": wp_id,
-        "subject": f"WP {wp_id}",
-        "_links": {"parent": {"href": href}},
-    }
+    row = _wp(wp_id, f"WP {wp_id}")
+    row["_links"]["parent"] = {"href": href}
+    return row
 
 
 # ids 1-30; every third one is top-level (3, 6, ..., 30: 10 of them)

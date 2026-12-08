@@ -2,15 +2,16 @@
 list_work_packages, search_work_packages, get_work_package and
 list_work_package_children. Network-free.
 
-- Byte-identity: each tool's text is the one it wrote before it returned a
-  result model (utils/formatting.py's builders, which the area's parity text
-  pull request moves these tests off: ADR 0006, Q8), for every answer shape
-  the unit tests use: embedded and linked names, milestones, the days of the
-  overdue and due-soon modes, an empty list, a page past the end, the
-  progress note and a scan stopped at its safety limit.
+- The text states every fact the structured content carries (ADR 0006; the
+  area's parity text change): what the parity check guards, spelled out for
+  the answer shapes the unit tests use (embedded and linked names,
+  milestones, the days of the overdue and due-soon modes, an empty list, a
+  page past the end, the progress note and a scan stopped at its safety
+  limit), and what it can't see: a parent the API key can't see (null
+  leaves are skipped), and where the lines go.
 - The structured content: what each tool publishes, the notices of
-  list_work_packages, the hidden echo of search_work_packages, and the
-  strict reads (#277, Q6 (a)).
+  list_work_packages, what search_work_packages searched, and the strict
+  reads (#277, Q6 (a)).
 """
 
 import copy
@@ -22,8 +23,6 @@ from fixtures import hal
 
 from openproject_mcp.mapping import work_packages as wp_mapping
 from openproject_mcp.tools import work_packages as wp
-from openproject_mcp.utils import formatting
-from openproject_mcp.utils.paging import fetch_matching_window, fetch_window
 
 TODAY = dt.date(2026, 12, 1)
 
@@ -120,74 +119,265 @@ for _row in ROWS[2:3]:
     del _row["startDate"], _row["dueDate"]
 
 
-async def _old_listed(client, **arguments):
-    """What list_work_packages wrote before it returned a result model."""
-    offset, page_size = arguments.get("offset", 0), arguments.get("page_size", 20)
+# --- the text: every fact the structured content carries (ADR 0006, #277 area 5) ---
 
-    async def fetch(page, size):
-        return await client.get_work_packages(offset=page, page_size=size)
 
-    if arguments.get("no_parent_only"):
-        from openproject_mcp.services import work_packages as wp_queries
+# The list of ROWS, as list_work_packages prints it: each reference with its
+# ID, the parent, a closed status by its name, a milestone's one date, and
+# the footer saying the list is whole (#368).
+LISTED = (
+    "✅ Found 5 work package(s):\n\n"
+    "### 📋 #1: Calibrate\n"
+    "**Status**: New (ID: 1)\n"
+    "  Type: Task (ID: 1)\n"
+    "  Priority: 🔴 Immediate (ID: 7)\n"
+    "  Assignee: Ada Lovelace (ID: 5)\n"
+    "  Parent: #9 Bench\n"
+    "  Progress: 40%\n"
+    "  Start: 2026-11-02\n"
+    "  Due: 2026-11-21\n\n"
+    "### ✅ #2: Ship\n"
+    "**Status**: Done (ID: 12) (CLOSED)\n"
+    "  Type: Task (ID: 1)\n"
+    "  Priority: 🟠 High (ID: 9)\n"
+    "  Assignee: Unassigned\n"
+    "  Progress: 0%\n"
+    "  Due: 2026-11-30\n\n"
+    "### 🔄 #3: Beta\n"
+    "**Status**: In progress (ID: 7)\n"
+    "  Type: Milestone (ID: 2)\n"
+    "  Priority: 🟢 Low (ID: 6)\n"
+    "  Assignee: Unassigned\n"
+    "  Progress: not set\n"
+    "  Date: 2026-12-02\n\n"
+    "### 🚫 #4: Embedded\n"
+    "**Status**: Blocked (ID: 8)\n"
+    "  Type: Feature (ID: 4)\n"
+    "  Priority: Normal (ID: 10)\n"
+    "  Assignee: Unassigned\n"
+    "  Progress: not set\n"
+    "  Due: 2026-12-06\n\n"
+    "### 📋 #5: Undated\n"
+    "**Status**: New (ID: 1)\n"
+    "  Type: Task (ID: 1)\n"
+    "  Priority: Normal (ID: 8)\n"
+    "  Assignee: Unassigned\n"
+    "  Progress: not set\n\n"
+    "\n📄 **Pagination**: Showing 1-5 of 5 work packages total: the whole list\n"
+)
 
-        window = await fetch_matching_window(
-            fetch, wp_queries.is_top_level, offset, page_size
-        )
-        elements, total, at_least = window.elements, window.total, not window.complete
-        note = ""
-        if window.capped:
-            note = formatting.scan_note(
-                scanned=window.scanned,
-                server_total=window.server_total,
-                total=total,
-                no_parent_only=True,
-                percentage_range=False,
-            )
-    else:
-        result = await fetch_window(fetch, offset, page_size)
-        elements = result["_embedded"]["elements"]
-        total, at_least, note = result["total"], False, ""
-    return formatting.format_listed_work_packages(
-        elements,
-        offset=offset,
-        total=total,
-        at_least=at_least,
-        today=TODAY,
-        overdue_only=bool(arguments.get("overdue_only")),
-        due_within_days=arguments.get("due_within_days"),
-        percentage_filtered=arguments.get("percentage_done_min") is not None,
-        scan_warning=note,
-    )
+
+async def test_list_work_packages_states_every_fact_of_each_item(tool_text):
+    assert await tool_text("list_work_packages", _Client(ROWS)) == LISTED
 
 
 @pytest.mark.parametrize(
-    "arguments",
+    ("arguments", "lines"),
     [
-        {},
-        {"overdue_only": True},
-        {"due_within_days": 7},
-        {"percentage_done_min": 10},
-        {"page_size": 2},
-        {"offset": 3, "page_size": 2},
-        {"offset": 40},
+        (
+            {"overdue_only": True},
+            [
+                "  Due: 2026-11-21 ⚠️ **10 days overdue**\n",
+                "  Due: 2026-11-30 ⚠️ **1 day overdue**\n",
+            ],
+        ),
+        (
+            {"due_within_days": 7},
+            [
+                "  Date: 2026-12-02 🟠 **Due tomorrow**\n",
+                "  Due: 2026-12-06 ⏰ **Due in 5 days**\n",
+            ],
+        ),
     ],
-    ids=["plain", "overdue", "due soon", "progress", "first page", "later", "past"],
+    ids=["overdue", "due soon"],
 )
-async def test_list_work_packages_writes_todays_text(arguments, tool_text):
-    client = _Client(ROWS)
-    text = await tool_text("list_work_packages", client, **arguments)
-    assert text == await _old_listed(client, **arguments)
+async def test_the_days_overdue_or_left_follow_the_due_date(
+    arguments, lines, tool_text
+):
+    text = await tool_text("list_work_packages", _Client(ROWS), **arguments)
+    for line in lines:
+        assert line in text, (line, text)
 
 
-@pytest.mark.parametrize("total", [0, 3])
-async def test_an_empty_list_writes_todays_text(total, tool_text):
-    client = _Client([], total=total)
-    text = await tool_text("list_work_packages", client, offset=20)
-    assert text == await _old_listed(client, offset=20)
+async def test_a_work_package_due_today_says_so(tool_text):
+    row = hal.listed_work_package(1, "Ship", dueDate=TODAY.isoformat())
+    text = await tool_text("list_work_packages", _Client([row]), due_within_days=0)
+    assert "  Due: 2026-12-01 🔴 **Due today!**\n" in text
 
 
-async def test_a_scan_cut_at_the_safety_limit_writes_todays_text(tool_text):
-    rows = [
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("list_work_packages", {}),
+        ("search_work_packages", {"query": "Cal"}),
+        ("list_work_package_children", {"work_package_id": 9}),
+    ],
+)
+@pytest.mark.parametrize(
+    ("display_id", "heading"),
+    [
+        ("OPT-1", "### 📋 OPT-1 (#1): Calibrate\n"),
+        ("1", "### 📋 #1: Calibrate\n"),
+        (None, "### 📋 #1: Calibrate\n"),
+    ],
+    ids=["project-based", "the number", "before 17.4"],
+)
+async def test_a_listed_work_package_leads_with_the_id_openproject_shows(
+    tool, arguments, display_id, heading, tool_text
+):
+    """The ID OpenProject shows leads where it differs from the number
+    (project-based IDs, 17.4+), as in get_work_package."""
+    row = {**ROWS[0], "displayId": display_id}
+    text = await tool_text(tool, _Client([row]), **arguments)
+    assert heading in text, text
+
+
+# A parent link as OpenProject sends one the API key can't see: the
+# undisclosed URN, titled with an explanation, not the parent's subject.
+UNDISCLOSED = {
+    "href": "urn:openproject-org:api:v3:undisclosed",
+    "title": "Undisclosed - The selected parent is invisible because of "
+    "lacking permissions.",
+}
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("list_work_packages", {}),
+        ("search_work_packages", {"query": "Cal"}),
+        ("list_work_package_children", {"work_package_id": 9}),
+    ],
+)
+@pytest.mark.parametrize(
+    ("parent", "line"),
+    [
+        (UNDISCLOSED, "  Parent: hidden (a work package you can't see)\n"),
+        ({"href": "/api/v3/work_packages/9"}, "  Parent: #9\n"),
+        ({"href": None}, None),
+    ],
+    ids=["hidden", "untitled", "none"],
+)
+async def test_a_listed_work_package_names_its_parent(
+    tool, arguments, parent, line, tool_text
+):
+    """A parent the API key can't see, where OpenProject says so, reads as
+    hidden, not as the link's title and not like a top-level work package,
+    which gets no line: the parity check skips null leaves, so this is
+    tested by hand."""
+    row = hal.listed_work_package(1, "Calibrate", _links={"parent": parent})
+    text = await tool_text(tool, _Client([row]), **arguments)
+    if line is None:
+        assert "Parent:" not in text, text
+    else:
+        assert line in text, text
+    assert "Undisclosed" not in text
+
+
+@pytest.mark.parametrize(
+    ("parent", "line"),
+    [
+        (UNDISCLOSED, "**Parent**: hidden (a work package you can't see)\n"),
+        ({"href": None}, "**Parent**: none (top-level, or one you can't see)\n"),
+    ],
+    ids=["hidden", "none"],
+)
+async def test_get_work_package_tells_a_hidden_parent_from_none(
+    parent, line, tool_text
+):
+    single = hal.work_package(4711, "Calibrate", _links={"parent": parent})
+    text = await tool_text(
+        "get_work_package", _Client(single=single), work_package_id=4711
+    )
+    assert line in text, text
+    assert "Undisclosed" not in text
+
+
+def _dateless_milestone(wp_id):
+    row = hal.listed_work_package(
+        wp_id,
+        "Launch",
+        date=None,
+        _links={"type": {"href": "/api/v3/types/2", "title": "Milestone"}},
+    )
+    del row["startDate"], row["dueDate"]
+    return row
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("list_work_packages", {}),
+        ("search_work_packages", {"query": "Launch"}),
+        ("list_work_package_children", {"work_package_id": 9}),
+    ],
+)
+async def test_a_listed_milestone_without_its_date_says_so(tool, arguments, tool_text):
+    """A milestone without its date doesn't read like any work package
+    without dates (is_milestone is a fact: ADR 0006, Q2)."""
+    rows = [_dateless_milestone(1), hal.listed_work_package(2, "Undated")]
+    text = await tool_text(tool, _Client(rows), **arguments)
+    assert text.count("  Date: not set (milestone)\n") == 1, text
+    assert "  Date: not set (milestone)\n\n### 📋 #2: Undated\n" in text, text
+
+
+async def test_get_work_package_says_a_milestone_has_no_date(tool_text):
+    single = hal.work_package(4712, "Launch", date=None)
+    del single["startDate"], single["dueDate"]
+    single["_embedded"]["type"] = {"id": 2, "name": "Milestone", "isMilestone": True}
+    text = await tool_text(
+        "get_work_package", _Client(single=single), work_package_id=4712
+    )
+    assert "**Date**: not set (milestone)\n" in text
+    assert "Start Date" not in text and "Due Date" not in text
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "empty"),
+    [
+        ("list_work_packages", {}, "No work packages found."),
+        (
+            "search_work_packages",
+            {"query": "Cal"},
+            "🔍 No work packages found matching 'Cal' (active only)",
+        ),
+        (
+            "list_work_package_children",
+            {"work_package_id": 9},
+            "Work package #9 has no children.",
+        ),
+    ],
+)
+async def test_each_list_says_where_its_page_is(tool, arguments, empty, tool_text):
+    """The footer says when the first page holds the whole list (#368), in
+    the singular for one (#418), and gives a page past the end the total;
+    an empty list says so alone, and an offset past it gives the 0."""
+    text = await tool_text(tool, _Client(ROWS[:1]), **arguments)
+    assert text.endswith(
+        "\n📄 **Pagination**: Showing 1-1 of 1 work package total: the whole list\n"
+    ), text
+    text = await tool_text(tool, _Client(ROWS, total=45), page_size=5, **arguments)
+    assert text.endswith(
+        "\n📄 **Pagination**: Showing 1-5 of 45 work packages total\n"
+        "   Use `offset=5` to see the next page\n"
+    ), text
+    text = await tool_text(tool, _Client(ROWS), offset=40, **arguments)
+    assert text.endswith(
+        "\n\n📄 **Pagination**: offset 40 is past the end (5 work packages total)\n"
+    ), text
+    assert "Found 5 work package(s)\n" in text
+    assert await tool_text(tool, _Client([]), **arguments) == empty
+    text = await tool_text(tool, _Client([]), offset=20, **arguments)
+    assert text == (
+        f"{empty}\n📄 **Pagination**: offset 20 is past the end (0 work packages "
+        "total)\n"
+    )
+
+
+def _top_level_every_500th():
+    """2500 work packages, every 500th without a parent: the scan for
+    top-level ones stops at its safety limit (2000) before the page is full."""
+    return [
         hal.listed_work_package(
             i,
             f"WP {i}",
@@ -197,96 +387,178 @@ async def test_a_scan_cut_at_the_safety_limit_writes_todays_text(tool_text):
         )
         for i in range(1, 2501)
     ]
-    client = _Client(rows)
+
+
+async def test_a_cut_scan_gives_its_total_as_a_lower_bound_and_says_why(tool_text):
+    """The scan for top-level work packages stopped at its safety limit: the
+    header, the footer and the safety limit's warning give the total as a
+    lower bound, and the warning comes right before the scan_capped notice,
+    which says why (#277 area 5, decision 4 (d))."""
     text = await tool_text(
-        "list_work_packages", client, no_parent_only=True, page_size=5
+        "list_work_packages",
+        _Client(_top_level_every_500th()),
+        no_parent_only=True,
+        page_size=5,
     )
-    assert text == await _old_listed(client, no_parent_only=True, page_size=5)
+    assert text.startswith("✅ Found at least 4 work package(s):\n\n### 📋 #500"), text
+    # A first page with a lower bound gets no footer: it can't vouch for a
+    # whole list (pagination_footer).
+    assert text.endswith(
+        "  Progress: not set\n\n"
+        "\n⚠️ Showing 4 of at least 4 work packages: the list was cut at the "
+        "safety limit.\n"
+        "\n⚠️ Only the first 2000 of 2500 matching work packages were checked for "
+        "a parent (safety limit), so there are at least 4 top-level ones. Narrow "
+        "the other filters (project_id, type_ids, ...) to see them all.\n"
+    ), text
+
+
+async def test_the_progress_note_stays_apart_from_the_cut(tool_text):
+    """With a percentage filter, the note on unset progress comes first; the
+    safety limit's warning stays next to the notice that says why the list
+    was cut."""
+    rows = [
+        hal.listed_work_package(i, f"WP {i}", percentageDone=50) for i in range(1, 2101)
+    ]
+    text = await tool_text(
+        "list_work_packages",
+        _Client(rows),
+        percentage_done_min=20,
+        percentage_done_max=40,
+    )
+    assert text.endswith(
+        "No work packages found."
+        "\nℹ️ Work packages whose progress is not set are not included: "
+        "OpenProject's filter leaves them out. List without percentage_done_min "
+        "and percentage_done_max to see them too.\n"
+        "\n⚠️ Showing 0 of at least 0 work packages: the list was cut at the "
+        "safety limit.\n"
+        "\n⚠️ Only the first 2000 of 2100 matching work packages were checked "
+        "against percentage_done_max (safety limit), so there are at least 0 in "
+        "the percentage range. Narrow the other filters (project_id, type_ids, "
+        "...) to see them all.\n"
+    ), text
 
 
 @pytest.mark.parametrize(
-    ("arguments", "total"),
+    ("arguments", "heading"),
     [
-        ({"query": "Cal"}, None),
-        ({"query": "Cal", "offset": 40}, None),
-        ({"query": "none", "project_id": 3}, 0),
-        ({"query": "none", "active_only": False}, 0),
+        (
+            {"query": "Cal"},
+            "🔍 **Search Results for 'Cal'** (active only): Found 5 work package(s)",
+        ),
+        (
+            {"query": "Cal", "project_id": 3, "active_only": False},
+            "🔍 **Search Results for 'Cal'** in project #3: Found 5 work package(s)",
+        ),
     ],
 )
-async def test_search_writes_todays_text(arguments, total, tool_text):
-    client = _Client(ROWS if total is None else [], total=total)
-    text = await tool_text("search_work_packages", client, **arguments)
-    result = await fetch_window(
-        lambda page, size: client.get_work_packages(offset=page, page_size=size),
-        arguments.get("offset", 0),
-        20,
-    )
-    assert text == formatting.format_work_package_search(
-        result["_embedded"]["elements"],
-        query=arguments["query"],
-        project_id=arguments.get("project_id"),
-        active_only=arguments.get("active_only", True),
-        offset=arguments.get("offset", 0),
-        total=result["total"],
-    )
-
-
-@pytest.mark.parametrize(("offset", "rows"), [(0, ROWS), (40, ROWS), (0, [])])
-async def test_children_write_todays_text(offset, rows, tool_text):
-    client = _Client(rows)
-    text = await tool_text(
-        "list_work_package_children", client, work_package_id=9, offset=offset
-    )
-    result = await fetch_window(
-        lambda page, size: client.get_work_packages(offset=page, page_size=size),
-        offset,
-        20,
-    )
-    assert text == formatting.format_work_package_children(
-        result["_embedded"]["elements"], wp_id=9, offset=offset, total=result["total"]
-    )
+async def test_search_states_what_it_searched(arguments, heading, tool_text):
+    """The query, the project and whether open work packages only, which
+    the result publishes (#277 area 5, decision 4 (a))."""
+    text = await tool_text("search_work_packages", _Client(ROWS), **arguments)
+    assert text.startswith(f"{heading}\n\n### 📋 #1: Calibrate\n"), text
 
 
 @pytest.mark.parametrize(
-    "fields",
+    ("arguments", "text"),
     [
-        {},
-        {"displayId": "OPT-4711"},
-        {"displayId": "4711", "scheduleManually": True},
-        {"description": {"format": "markdown", "raw": ""}, "percentageDone": None},
-        {
-            "startDate": None,
-            "dueDate": None,
-            "_links": {
-                "assignee": {"href": "/api/v3/users/5"},
-                "parent": {"href": "/api/v3/work_packages/9", "title": "Bench"},
-                "version": {"href": "/api/v3/versions/3", "title": "Sprint 12"},
-                "targetVersions": [
-                    {"href": "/api/v3/versions/3", "title": "Sprint 12"},
-                    {"href": "/api/v3/versions/4", "title": "Release 3"},
-                ],
-            },
+        (
+            {"query": "none", "project_id": 3},
+            "🔍 No work packages found matching 'none' in project #3 (active only)",
+        ),
+        (
+            {"query": "none", "active_only": False},
+            "🔍 No work packages found matching 'none'",
+        ),
+    ],
+)
+async def test_an_empty_search_states_what_it_searched(arguments, text, tool_text):
+    assert await tool_text("search_work_packages", _Client([]), **arguments) == text
+
+
+async def test_children_name_their_parent_in_the_heading(tool_text):
+    text = await tool_text(
+        "list_work_package_children", _Client(ROWS[:2]), work_package_id=9
+    )
+    assert text.startswith(
+        "✅ **Children of Work Package #9**: Found 2 work package(s)\n\n"
+        "### 📋 #1: Calibrate\n"
+    ), text
+
+
+# get_work_package's text of a work package with every reference set: each
+# with its ID, the project-based ID leading, both versions.
+DETAIL = (
+    "✅ Work Package OPT-4711 (#4711)\n\n"
+    "**Subject**: Calibrate\n\n"
+    "**Type**: Task (ID: 1)\n"
+    "**Status**: New (ID: 1)\n"
+    "**Priority**: Normal (ID: 8)\n"
+    "**Project**: CS Tasks (ID: 98, identifier: tasks)\n"
+    "**Assignee**: Ada Lovelace (ID: 5)\n"
+    "**Parent**: #9 Bench\n"
+    "**Version**: Sprint 12 (ID: 3)\n"
+    "**Version**: Release 3 (ID: 4)\n"
+    "**Start Date**: 2026-11-02\n"
+    "**Due Date**: 2026-11-21\n"
+    "**Scheduling mode**: manual (its dates stay as set; OpenProject may switch "
+    "it to automatic when it gets a predecessor)\n"
+    "**Created**: 2026-10-28T09:12:00.120Z\n"
+    "**Updated**: 2026-11-18T13:06:23.457Z\n\n"
+    "**Description**:\nMeasure twice.\n\n"
+    "**Progress**: 40%\n"
+    "**Lock Version**: 1\n"
+)
+
+
+async def test_get_work_package_states_every_fact(tool_text):
+    single = hal.work_package(
+        4711,
+        "Calibrate",
+        displayId="OPT-4711",
+        startDate="2026-11-02",
+        dueDate="2026-11-21",
+        percentageDone=40,
+        scheduleManually=True,
+        description={"format": "markdown", "raw": "Measure twice."},
+        _links={
+            "assignee": {"href": "/api/v3/users/5", "title": "Ada Lovelace"},
+            "parent": {"href": "/api/v3/work_packages/9", "title": "Bench"},
+            "version": {"href": "/api/v3/versions/3", "title": "Sprint 12"},
+            "targetVersions": [
+                {"href": "/api/v3/versions/3", "title": "Sprint 12"},
+                {"href": "/api/v3/versions/4", "title": "Release 3"},
+            ],
         },
-    ],
-    ids=["plain", "project-based ID", "manual", "unset", "links"],
-)
-async def test_get_work_package_writes_todays_text(fields, tool_text):
-    single = hal.work_package(4711, "Calibrate", **fields)
+    )
     text = await tool_text(
         "get_work_package", _Client(single=single), work_package_id=4711
     )
-    assert text == formatting.format_work_package_detail(single)
+    assert text == DETAIL
 
 
-async def test_get_work_package_writes_a_milestones_text(tool_text):
-    single = hal.work_package(4712, "Beta", date="2026-12-21")
-    del single["startDate"], single["dueDate"]
-    single["_embedded"]["type"] = {"id": 2, "name": "Milestone", "isMilestone": True}
+async def test_get_work_package_without_names_or_a_project_based_id(tool_text):
+    """Names OpenProject doesn't send read "Unknown", with the ID; the
+    number leads when displayId is the number as text."""
+    single = hal.work_package(4711, "Calibrate", displayId="4711")
+    single["_embedded"] = {
+        **single["_embedded"],
+        "type": {"id": 1},
+        "status": {"id": 1},
+        "priority": {"id": 8},
+    }
+    for link in ("type", "status", "priority"):
+        single["_links"][link] = {"href": single["_links"][link]["href"]}
     text = await tool_text(
-        "get_work_package", _Client(single=single), work_package_id=4712
+        "get_work_package", _Client(single=single), work_package_id=4711
     )
-    assert text == formatting.format_work_package_detail(single)
-    assert "**Date**: 2026-12-21\n" in text
+    assert text.startswith(
+        "✅ Work Package #4711\n\n**Subject**: Calibrate\n\n"
+        "**Type**: Unknown (ID: 1)\n"
+        "**Status**: Unknown (ID: 1)\n"
+        "**Priority**: Unknown (ID: 8)\n"
+    ), text
 
 
 @pytest.mark.parametrize(
@@ -305,7 +577,7 @@ async def test_a_listed_status_is_closed_by_its_name_alone(status, line, tool_te
     isClosed, the result model keeps only the status's name, and the text
     reads closed-ness from it. No list collection of OpenProject 15-18
     embeds a status, so no real answer changes; the sprint lists (area 6)
-    reuse the renderer with this reading."""
+    take this reading over when they move to the renderer."""
     row = {**hal.listed_work_package(1, "S"), "_embedded": {"status": status}}
     text = await tool_text("list_work_packages", _Client([row]))
     assert line in text
@@ -364,28 +636,37 @@ async def test_list_work_packages_notices(call_tool):
     ).structured_content
     assert [n["code"] for n in data["notices"]] == ["progress_unset", "scan_capped"]
     assert data["notices"][0] == wp_mapping.UNSET_PROGRESS.model_dump()
-    assert data["notices"][1]["message"] == formatting.scan_note(
-        scanned=2000,
-        server_total=2100,
-        total=0,
-        no_parent_only=False,
-        percentage_range=True,
-    ).strip().removeprefix("⚠️ ")
+    assert data["notices"][1]["message"] == (
+        "Only the first 2000 of 2100 matching work packages were checked "
+        "against percentage_done_max (safety limit), so there are at least 0 in "
+        "the percentage range. Narrow the other filters (project_id, type_ids, "
+        "...) to see them all."
+    )
     assert data["page"]["truncated"] is True and data["page"]["total_exact"] is False
 
 
-async def test_search_keeps_the_calls_echo_out_of_the_payload(call_tool):
-    """The text echoes the query, project and open-only flag; the payload
-    doesn't publish them (#277, Q1 (a); ADR 0004's echoed kind)."""
+async def test_search_publishes_what_it_searched(call_tool):
+    """The query, project and open-only flag the text states are published
+    too (#277 area 5, decision 4 (a))."""
     result = await call_tool(
         "search_work_packages",
         {"query": "none", "project_id": 3, "active_only": True},
         _Client([]),
     )
-    assert result.content[0].text == (
-        "🔍 No work packages found matching 'none' in project #3 (active only)"
+    data = result.structured_content
+    assert set(data) == {
+        "items",
+        "page",
+        "notices",
+        "query",
+        "project_id",
+        "active_only",
+    }
+    assert (data["query"], data["project_id"], data["active_only"]) == (
+        "none",
+        3,
+        True,
     )
-    assert set(result.structured_content) == {"items", "page", "notices"}
 
 
 async def test_children_publish_their_parents_id(call_tool):

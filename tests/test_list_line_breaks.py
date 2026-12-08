@@ -456,8 +456,11 @@ def _work_package(**changes):
     return wp
 
 
-# Every tool that prints a work package list, with its arguments; all of them
-# print it with format_work_package_list.
+# Every tool that prints a work package list, with its arguments. The sprint
+# lists print it with format_work_package_list until their migration (#277
+# area 6); the others with presentation/work_packages.py, which gives each
+# reference's ID (#277 area 5).
+WITH_IDS = {"list_work_packages", "search_work_packages", "list_work_package_children"}
 WORK_PACKAGE_LISTS = [
     ("list_work_packages", {}),
     ("search_work_packages", {"query": "login"}),
@@ -496,7 +499,22 @@ async def test_work_package_lists_print_an_assignee_on_one_line(
     }
     wp = _work_package(_links=links)
     text = await _work_package_list_text(tool_text, tool, arguments, wp)
-    assert_joined(text, f"  Assignee: {FLAT}\n")
+    assignee = f"{FLAT} (ID: 5)" if tool in WITH_IDS else FLAT
+    assert_joined(text, f"  Assignee: {assignee}\n")
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [case for case in WORK_PACKAGE_LISTS if case[0] in WITH_IDS],
+)
+async def test_work_package_lists_print_a_parent_on_one_line(
+    tool, arguments, tool_text
+):
+    """A parent's subject, which these lists print since #277's area 5."""
+    parent = {"href": "/api/v3/work_packages/9", "title": BROKEN}
+    wp = _work_package(_links={**_work_package()["_links"], "parent": parent})
+    text = await _work_package_list_text(tool_text, tool, arguments, wp)
+    assert_joined(text, f"  Parent: #9 {FLAT}\n")
 
 
 # Status, type and priority as the collection embeds them, and as links (the
@@ -523,11 +541,15 @@ async def test_work_package_lists_print_status_type_and_priority_on_one_line(
     else:
         wp = _work_package(_links={**_work_package()["_links"], **LINKED_NAMES})
     text = await _work_package_list_text(tool_text, tool, arguments, wp)
+
+    def named(ref_id: int) -> str:
+        return f"{FLAT} (ID: {ref_id})" if tool in WITH_IDS else FLAT
+
     assert_joined(
         text,
-        f"### ⚪ #483: Login page\n**Status**: {FLAT}\n",
-        f"  Type: {FLAT}\n",
-        f"  Priority: {FLAT}\n",
+        f"### ⚪ #483: Login page\n**Status**: {named(1)}\n",
+        f"  Type: {named(2)}\n",
+        f"  Priority: {named(3)}\n",
     )
 
 
@@ -535,11 +557,11 @@ async def test_work_package_lists_print_status_type_and_priority_on_one_line(
     ("links", "heading", "status"),
     [
         # The emoji is chosen from the joined name.
-        ({"title": "In\r\nprogress"}, "### 🔄 #483", "In progress"),
+        ({"title": "In\r\nprogress"}, "### 🔄 #483", "In progress (ID: 1)"),
         (
             {"title": "Closed\n(duplicate)"},
             "### ✅ #483",
-            "Closed (duplicate) (CLOSED)",
+            "Closed (duplicate) (ID: 1) (CLOSED)",
         ),
     ],
 )

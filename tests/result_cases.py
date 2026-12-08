@@ -524,6 +524,33 @@ def _searched_work_packages(bodies: Bodies) -> dict[str, Any]:
     }
 
 
+# A search that finds nothing, as OpenProject answers it: no recording holds
+# one, so the answer is fixed. Its case lets the parity check change the
+# arguments the empty answer states (the query, the project, the open-only
+# flag) and the offset, which no recorded search shows alone (#277 area 5,
+# decision 4 (a)).
+EMPTY_SEARCH = {
+    "_type": "Collection",
+    "total": 0,
+    "count": 0,
+    "pageSize": 5,
+    "offset": 1,
+    "_embedded": {"elements": []},
+}
+
+
+def _searched_nothing(bodies: Bodies) -> dict[str, Any]:
+    """A search for a subject no work package has, open work packages of
+    one project, its first page of 5."""
+    return {
+        "query": "Periscope",
+        "project_id": 7,
+        "active_only": True,
+        "offset": 0,
+        "page_size": 5,
+    }
+
+
 def _children_of(bodies: Bodies) -> dict[str, Any]:
     """The children of the recorded parent, the first child's parent."""
     first = bodies["list_work_package_children"]["_embedded"]["elements"][0]
@@ -778,8 +805,9 @@ RESULT_CASES: tuple[ResultCase, ...] = (
     ),
     # work packages: a project's, its overdue ones, the same counted as due
     # soon, its top-level ones (op-mcp checks the parent itself) and with a
-    # progress filter (a notice); a search; one work package with children, a
-    # child, a milestone and a plain one; and a parent's children
+    # progress filter (a notice); a search, and one that finds nothing; one
+    # work package with children, a child, a milestone and a plain one; and a
+    # parent's children
     *(
         ResultCase(
             "list_work_packages",
@@ -799,6 +827,12 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "search_work_packages",
         {"get_work_packages": "work_packages_search_collection"},
         _searched_work_packages,
+    ),
+    ResultCase(
+        "search_work_packages",
+        arguments=_searched_nothing,
+        fixed={"get_work_packages": EMPTY_SEARCH},
+        label="nothing found",
     ),
     *(
         ResultCase(

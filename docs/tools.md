@@ -562,6 +562,9 @@ assignee, dates and so on. Results are paged: offset/page_size.
 | `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
 | `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
 | `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+| `query` | string | The text or ID the call searched for (query). |
+| `project_id` | integer or null | The project the call searched in, with its subprojects (project_id); null for every project the API key can see. |
+| `active_only` | boolean | Whether the call searched open work packages only (active_only); false: closed ones too. |
 
 ### `update_work_package`
 

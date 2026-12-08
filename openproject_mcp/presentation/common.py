@@ -104,17 +104,21 @@ def pagination_footer(
 
 
 def truncation_warning(page: Page, noun: str, hint: str = "") -> str:
-    """The warning at the top of a list read whole when the safety limit cut
-    it (``mapping.page_of_fetch_all``), else "". ``hint`` says how to narrow
-    the list.
+    """The warning of a list the safety limit cut (``page.truncated``), else
+    "". ``hint`` says how to narrow the list.
 
-    The text is the one ``utils.paging.truncation_warning`` writes for the
-    same collection (``tests/test_presentation.py``).
+    For a list read whole (``mapping.page_of_fetch_all``), the text is the one
+    ``utils.paging.truncation_warning`` writes for the same collection
+    (``tests/test_presentation.py``). A total that is a lower bound
+    (``total_exact`` false: list_work_packages' scan stopped at its limit)
+    reads as one: "Showing 20 of at least 47 work packages" (#277 area 5,
+    decision 4 (d)).
     """
     if not page.truncated:
         return ""
+    total = page.total if page.total_exact else f"at least {page.total}"
     text = (
-        f"⚠️ Showing {page.count} of {page.total} {noun}: the list was cut at "
+        f"⚠️ Showing {page.count} of {total} {noun}: the list was cut at "
         "the safety limit."
     )
     if hint:

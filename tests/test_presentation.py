@@ -147,6 +147,22 @@ def _page(**fields):
     return Page(**{**defaults, **fields})
 
 
+def test_the_warning_gives_a_lower_bound_as_one():
+    """A scan cut at the safety limit knows only a lower bound of the total
+    (list_work_packages' no_parent_only, a percentage range): the warning
+    says "at least", as the header and the footer do (#277 area 5,
+    decision 4 (d))."""
+    page = _page(offset=20, count=5, total=47, total_exact=False, truncated=True)
+    assert truncation_warning(page, "work packages") == (
+        "⚠️ Showing 5 of at least 47 work packages: the list was cut at the "
+        "safety limit.\n\n"
+    )
+    exact = page.model_copy(update={"total_exact": True})
+    assert truncation_warning(exact, "work packages").startswith(
+        "⚠️ Showing 5 of 47 work packages: "
+    )
+
+
 def test_a_footer_without_a_total():
     """No mapper builds one today; the footer then leaves the total out."""
     assert pagination_footer(_page(count=5)) == ""

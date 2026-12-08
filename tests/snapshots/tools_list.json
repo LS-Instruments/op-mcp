@@ -957,6 +957,10 @@
     "outputSchema": {
       "description": "The work packages search_work_packages found.",
       "properties": {
+        "active_only": {
+          "description": "Whether the call searched open work packages only (active_only); false: closed ones too.",
+          "type": "boolean"
+        },
         "items": {
           "description": "The work packages.",
           "items": {
@@ -1300,12 +1304,30 @@
             "truncated"
           ],
           "type": "object"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The project the call searched in, with its subprojects (project_id); null for every project the API key can see."
+        },
+        "query": {
+          "description": "The text or ID the call searched for (query).",
+          "type": "string"
         }
       },
       "required": [
         "items",
         "page",
-        "notices"
+        "notices",
+        "query",
+        "project_id",
+        "active_only"
       ],
       "type": "object"
     },

@@ -7,12 +7,11 @@ recorded version, offline, so a response shape that differs between versions
 shows up here rather than in production.
 """
 
-import copy
 import inspect
 import json
 import re
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -35,20 +34,17 @@ from openproject_mcp.mapping import time_entries as time_entries_mapping
 from openproject_mcp.mapping import users as users_mapping
 from openproject_mcp.mapping import versions as versions_mapping
 from openproject_mcp.mapping import work_packages as work_packages_mapping
-from openproject_mcp.mapping.base import date_of
+from openproject_mcp.mapping.base import date_of, id_of_href
 from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.services import users as user_queries
-from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
 from openproject_mcp.utils import formatting
 from openproject_mcp.utils.formatting import (
     format_project_list,
-    format_work_package_detail,
     format_work_package_list,
 )
-from openproject_mcp.utils.paging import fetch_matching_window, fetch_window
 
 
 def load(version: str, name: str):
@@ -108,11 +104,12 @@ def test_every_recorded_time_is_printed_as_sent(version):
 
 def test_work_package_detail(version):
     wp = load(version, "work_package")["body"]
-    text = format_work_package_detail(wp)
+    text = render(work_packages_mapping.work_package(wp))
     assert f"Work Package #{wp['id']}" in text
     assert wp["subject"] in text
-    assert wp["_embedded"]["status"]["name"] in text
-    assert wp["_embedded"]["type"]["name"] in text
+    for name in ("status", "type", "priority"):
+        embedded = wp["_embedded"][name]
+        assert f"{embedded['name']} (ID: {embedded['id']})" in text, text
     assert wp["_embedded"]["project"]["name"] in text
     assert (
         "**Assignee**: Unassigned" in text
@@ -135,6 +132,82 @@ def test_work_package_list(version):
     assert all("percentageDone" in wp for wp in elements)
     assert text.count("  Progress: ") == len(elements)
     assert "  Progress: not set\n" in text
+
+
+# The recorded work-package reads: each list case and each work package
+# alone (tests/result_cases.py).
+WORK_PACKAGE_READS = [
+    case
+    for case in RESULT_CASES
+    if case.responses
+    and case.tool
+    in {
+        "list_work_packages",
+        "search_work_packages",
+        "get_work_package",
+        "list_work_package_children",
+    }
+]
+
+
+def _linked(raw: dict[str, Any], name: str) -> str | None:
+    """A recorded work package's type, status, priority or assignee as the
+    text gives it: "Task (ID: 1)", the embedded resource first (a work
+    package alone embeds them), else the link; None for no link href."""
+    embedded = (raw.get("_embedded") or {}).get(name)
+    if embedded and embedded.get("name"):
+        return f"{embedded['name']} (ID: {embedded['id']})"
+    link = raw["_links"][name]
+    if not link.get("href"):
+        return None
+    return f"{link['title']} (ID: {link['href'].rsplit('/', 1)[-1]})"
+
+
+@pytest.mark.parametrize("case", WORK_PACKAGE_READS, ids=lambda case: case.name)
+async def test_the_work_package_text_of_real_responses_states_every_fact(version, case):
+    """The text of each recorded list and work package gives what the JSON
+    gives (ADR 0006, #277 area 5): the type, status, priority and assignee
+    with their IDs, the ID OpenProject shows, the parent, a milestone's
+    date, and that a list is whole."""
+    bodies = {}
+    for method, fixture in case.responses.items():
+        bodies[method] = result_cases.load(version, fixture)
+        if bodies[method] is None:
+            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
+    arguments = case.arguments(bodies)
+    text, data = await result_cases.run_tool(
+        tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
+    )
+    (body,) = bodies.values()
+    raws = {raw["id"]: raw for raw in body.get("_embedded", {}).get("elements", [])}
+    items = data.get("items", [data])
+    assert items, text
+    listed = "items" in data
+    for item in items:
+        raw = raws.get(item["id"], body)
+        shown = raw.get("displayId")
+        number = f"#{raw['id']}"
+        lead = number if shown in (None, raw["id"], str(raw["id"])) else shown
+        assert f" {lead}" in text, (lead, text)
+        for name in ("type", "status", "priority", "assignee"):
+            value = _linked(raw, name)
+            if value is not None:
+                assert value in text, (name, value, text)
+        parent = raw["_links"]["parent"]
+        if parent.get("href"):
+            line = f"Parent{'' if listed else '**'}: #{id_of_href(parent['href'])} "
+            assert f"{line}{parent['title']}\n" in text, text
+        if "date" in raw:
+            day = raw["date"] or "not set (milestone)"
+            assert f"Date{'' if listed else '**'}: {day}" in text, text
+    if listed:
+        count = len(items)
+        noun = "work package" if count == 1 else "work packages"
+        if data["page"]["total"] == count:
+            # The notices, if any, follow the footer.
+            assert (
+                f"Showing 1-{count} of {count} {noun} total: the whole list\n"
+            ) in text, text
 
 
 class _WorkPackagesClient:
@@ -177,7 +250,7 @@ WORK_PACKAGE_LISTS = [
         "search_work_packages",
         "work_packages_search_collection",
         {"query": "Contract"},
-        "🔍 **Search Results for 'Contract'**: ",
+        "🔍 **Search Results for 'Contract'** (active only): ",
     ),
     (
         "list_work_package_children",
@@ -244,7 +317,7 @@ async def test_work_package_list_page_past_the_end_keeps_the_total(
     client = _WorkPackagesClient(version, fixture, total=45)
     text = await tool_text(tool, client, offset=60, page_size=20, **arguments)
     assert text.startswith(f"{title}Found 45 work package(s)\n"), text
-    assert "offset 60 is past the end (45 total)" in text, text
+    assert "offset 60 is past the end (45 work packages total)" in text, text
     assert "\n### " not in text, text
 
 
@@ -1093,110 +1166,14 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _pages_of(body: dict[str, Any]) -> Callable[[int, int], Any]:
-    """A fetch_page that answers every page with the recorded collection, as
-    the result table's fake client does."""
-
-    async def fetch(page: int, size: int) -> Any:
-        return copy.deepcopy(normalize_collection(body))
-
-    return fetch
-
-
-async def _listed_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What list_work_packages wrote before it returned a result model: the
-    window it read (op-mcp checking the conditions OpenProject can't apply
-    itself, as the tool does), through the old text builders."""
-    fetch = _pages_of(bodies["get_work_packages"])
-    offset, page_size = arguments.get("offset", 0), arguments.get("page_size", 20)
-    minimum = arguments.get("percentage_done_min")
-    maximum = arguments.get("percentage_done_max")
-    checks = []
-    if arguments.get("no_parent_only"):
-        checks.append(wp_queries.is_top_level)
-    at_most = wp_queries.percentage_check(minimum, maximum)
-    if at_most is not None:
-        checks.append(at_most)
-    warning, at_least = "", False
-    if checks:
-        window = await fetch_matching_window(
-            fetch, lambda row: all(check(row) for check in checks), offset, page_size
-        )
-        elements, total, at_least = window.elements, window.total, not window.complete
-        if window.capped:
-            warning = formatting.scan_note(
-                scanned=window.scanned,
-                server_total=window.server_total,
-                total=total,
-                no_parent_only=bool(arguments.get("no_parent_only")),
-                percentage_range=at_most is not None,
-            )
-    else:
-        result = await fetch_window(fetch, offset, page_size)
-        elements = result["_embedded"]["elements"]
-        total = result.get("total", len(elements))
-    return formatting.format_listed_work_packages(
-        elements,
-        offset=offset,
-        total=total,
-        at_least=at_least,
-        today=date.today(),
-        overdue_only=bool(arguments.get("overdue_only")),
-        due_within_days=arguments.get("due_within_days"),
-        percentage_filtered=minimum is not None or maximum is not None,
-        scan_warning=warning,
-    )
-
-
-async def _searched_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What search_work_packages wrote before it returned a result model."""
-    offset = arguments.get("offset", 0)
-    result = await fetch_window(
-        _pages_of(bodies["get_work_packages"]), offset, arguments.get("page_size", 20)
-    )
-    elements = result["_embedded"]["elements"]
-    return formatting.format_work_package_search(
-        elements,
-        query=arguments["query"],
-        project_id=arguments.get("project_id"),
-        active_only=arguments.get("active_only", True),
-        offset=offset,
-        total=result.get("total", len(elements)),
-    )
-
-
-async def _children_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
-    """What list_work_package_children wrote before it returned a result
-    model."""
-    offset = arguments.get("offset", 0)
-    result = await fetch_window(
-        _pages_of(bodies["list_work_package_children"]),
-        offset,
-        arguments.get("page_size", 20),
-    )
-    elements = result["_embedded"]["elements"]
-    return formatting.format_work_package_children(
-        elements,
-        wp_id=arguments["work_package_id"],
-        offset=offset,
-        total=result.get("total", len(elements)),
-    )
-
-
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
 # table (ADR 0006, Q8). news, versions and connection, attachments, time
-# entries, and users and memberships have moved off it. An entry may be a
-# coroutine function: a list tool's old text needs the window it read.
+# entries, users and memberships, and the work-package reads and hierarchy
+# have moved off it. An entry may be a coroutine function: a list tool's old
+# text needs the window it read.
 TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
-    # work packages and their children (#277 area 5)
-    "list_work_packages": _listed_before,
-    "search_work_packages": _searched_before,
-    "get_work_package": lambda bodies, arguments: format_work_package_detail(
-        bodies["get_work_package"]
-    ),
-    "list_work_package_children": _children_before,
     # projects (#277 area 10)
     "list_projects": lambda bodies, arguments: (
         formatting.format_project_hierarchy

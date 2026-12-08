@@ -1223,6 +1223,150 @@ def test_a_commit_a_just_before_the_version_commit_is_named_as_mine(
     assert fake.writes() == []
 
 
+def _wip(root: Path) -> str:
+    """A branch of the user's, wip, one commit past the base; HEAD stays on
+    main. Returns wip's commit."""
+    _git(root, "switch", "-q", "-c", "wip")
+    (root / "wip.txt").write_text("wip\n")
+    _git(root, "add", "wip.txt")
+    _git(root, "commit", "-q", "-m", "wip: my branch")
+    wip = _git(root, "rev-parse", "HEAD")
+    _git(root, "switch", "-q", "main")
+    return wip
+
+
+def _before_commit(fake: Fake, act: Callable[[], None]) -> script.Context:
+    """A context that runs act just before prepare's git commit, after its
+    check of the detached HEAD."""
+
+    class Wrap:
+        def __call__(self, args: list[str], live: bool) -> tuple[int, str, str]:
+            if args[:2] == ["git", "commit"]:
+                act()
+            return fake(args, live)
+
+    ctx = _ctx(fake)
+    ctx.run = Wrap()
+    return ctx
+
+
+@pytest.mark.parametrize(
+    "case", ["main", "wip", "main, then Ctrl-C", "detached, then main"]
+)
+def test_a_switch_to_a_branch_before_the_version_commit_is_named(world, case, capsys):
+    """HEAD switched to a branch after prepare's check of the detached HEAD
+    and before git commit, which then makes the version commit on that
+    branch: back to main, to the user's wip past the base, the same with
+    Ctrl-C once git commit returned, or to main from a detached start (where
+    the parent check alone would pass). prepare pushes nothing, and names
+    the branch, the commit as its own and the commands that take it off,
+    never the commit, or the branch's own, as made meanwhile or on no
+    branch."""
+    root, fake = world
+    target = "wip" if case == "wip" else "main"
+    if case == "wip":
+        _wip(root)
+    if case.startswith("detached"):
+        _git(root, "switch", "-q", "--detach")
+    before = _git(root, "rev-parse", target)
+    if "Ctrl-C" in case:
+        fake.interrupt.add("after commit")
+    ctx = _before_commit(fake, lambda: _git(root, "switch", "-q", target))
+    assert script.main(["prepare", RC], ctx) == (130 if "Ctrl-C" in case else 1)
+    err = capsys.readouterr().err
+    commit = _git(root, "rev-parse", target)
+    assert _git(root, "log", "-1", "--format=%s", commit) == f"chore: {RC}"
+    assert _git(root, "rev-parse", f"{commit}^") == before
+    if "Ctrl-C" not in case:
+        assert (
+            f"The version commit {commit[:12]} is on {target}, not on a detached "
+            "HEAD." in err
+        )
+    assert (
+        f"prepare's version commit {commit[:12]} (chore: {RC}) is on {target}: "
+        f"HEAD was switched to {target} while prepare ran, and git commit made "
+        f"it there. Nothing was pushed. prepare leaves the checkout and {target} "
+        f"as they are; take the version commit off {target}, back to the commit "
+        f"under it, with:\n  git switch --quiet {target}\n"
+        f"  git reset --quiet --keep {commit[:12]}^"
+    ) in err
+    for wrong in ("no branch", "meanwhile", "while prepare ran, are", "the base"):
+        assert wrong not in err
+    assert fake.writes() == []
+    assert fake.remote_has(f"refs/heads/rc/{RC}") is None
+    assert not (root / ".release").exists()
+    assert _on_branch(root) == target
+    assert _git(root, "status", "--porcelain") == ""
+    # The commands named take it off, back to the branch's tip before it.
+    _git(root, "switch", "-q", target)
+    _git(root, "reset", "-q", "--keep", f"{commit[:12]}^")
+    assert _git(root, "rev-parse", target) == before
+    assert _git(root, "status", "--porcelain") == ""
+    assert f'version = "{RC}"' not in (root / "pyproject.toml").read_text()
+
+
+def test_a_switch_to_a_branch_after_the_detach_is_caught(world, capsys):
+    """HEAD switched back to main right after prepare's git switch --detach:
+    its check of the detached HEAD refuses before git commit, and the undo
+    puts the checkout back at the base on main."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+
+    class Wrap:
+        def __call__(self, args: list[str], live: bool) -> tuple[int, str, str]:
+            done = fake(args, live)
+            if args[:3] == ["git", "switch", "--quiet"] and "--detach" in args:
+                _git(root, "switch", "-q", "main")
+            return done
+
+    ctx = _ctx(fake)
+    ctx.run = Wrap()
+    assert script.main(["prepare", RC], ctx) == 1
+    err = capsys.readouterr().err
+    assert (
+        f"HEAD was switched to main while prepare ran, after prepare detached it "
+        f"at the base {base[:12]}." in err
+    )
+    assert (
+        f"The version is undone: the checkout is back at {base[:12]} on main, as "
+        "it was" in err
+    )
+    assert not [c for c in fake.log if c[:2] == ["git", "commit"]]
+    assert _git(root, "rev-parse", "HEAD") == base
+    assert _on_branch(root) == "main"
+    assert _git(root, "status", "--porcelain") == ""
+    assert fake.writes() == []
+
+
+def test_a_detached_head_moved_onto_a_branch_is_named_as_the_branch_s(world, capsys):
+    """The detached HEAD moved onto the user's wip, one commit past the base,
+    just before git commit: the version commit is not on the base, and the
+    commit under it is wip's, never named as made while prepare ran or on no
+    branch."""
+    root, fake = world
+    base = _git(root, "rev-parse", "HEAD")
+    wip = _wip(root)
+    ctx = _before_commit(fake, lambda: _git(root, "switch", "-q", "--detach", "wip"))
+    assert script.main(["prepare", RC], ctx) == 1
+    err = capsys.readouterr().err
+    assert (
+        f"HEAD was moved to {wip[:12]}, on wip, while prepare ran: the version "
+        f"commit" in err
+    )
+    assert (
+        f"The version commit is on {wip[:12]}, not on the base: the commits under "
+        f"it since {base[:12]} are on wip, and their changes are not in the "
+        f"checkout, at the base:\n  {wip[:7]} wip: my branch"
+    ) in err
+    assert "made while prepare ran" not in err
+    assert "put a branch on them" not in err
+    assert "A commit was made" not in err
+    assert _git(root, "rev-parse", "wip") == wip
+    assert _git(root, "rev-parse", "HEAD") == base
+    assert _on_branch(root) == "main"
+    assert fake.writes() == []
+
+
 def _example(root: Path, fake: Fake) -> str:
     """main's README.md already names the candidate's version, as an example
     on a line set_version.py doesn't touch (README.md has one for 2.1.0rc1)."""

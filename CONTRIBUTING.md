@@ -1186,31 +1186,34 @@ unsigned (`--no-signed`).
    clean and `HEAD` still where it was after those lookups, then
    runs `scripts/set_version.py` and the unit tests, refuses if `HEAD` then
    moved (a commit made in the checkout meanwhile) or the working tree
-   changed besides that script's files as it wrote them, makes the
-   version commit of those files on a detached `HEAD` and checks it as the
-   Release workflow will (a commit made meanwhile under it is refused too:
-   its parent must be the base, and the branch still there). It writes
-   the prepared state to `.release/2.1.0rc1/state.json` and the notes' draft,
-   from `scripts/release_candidate_notes.md`, to `.release/2.1.0rc1/notes.md`
-   (both git-ignored; an existing notes file is kept): edit it. Then it
-   pushes the commit to `rc/2.1.0rc1` and starts the dry run there (by-hand
-   step 1, and step 2 up to the dry run: `publish` checks that it passed).
-   A failure or an interruption (Ctrl-C) before that push undoes the
-   version and says so: the checkout is back at its `main` commit, on its
-   branch if it was on one, without the version or its state (a version
-   commit already made is left on no branch, named). It restores only
+   changed besides that script's files as it wrote them, makes the version
+   commit of those files on a detached `HEAD` and checks it as the Release
+   workflow will (a commit made meanwhile under it is refused too: its
+   parent must be the base, and the branch still there; so is a switch of
+   `HEAD` to a branch, on which `git commit` would make the version commit).
+   It writes the prepared state to `.release/2.1.0rc1/state.json` and the
+   notes' draft, from `scripts/release_candidate_notes.md`, to
+   `.release/2.1.0rc1/notes.md` (both git-ignored; an existing notes file is
+   kept): edit it. Then it pushes the commit to `rc/2.1.0rc1` and starts the
+   dry run there (by-hand step 1, and step 2 up to the dry run: `publish`
+   checks that it passed). A failure or an interruption (Ctrl-C) before that
+   push undoes the version and says so: the checkout is back at its `main`
+   commit, on its branch if it was on one, without the version or its state
+   (a version commit already made is left on no branch, named; one made on a
+   branch `HEAD` was switched to meanwhile stays there, and it names the
+   commands that take it off that branch). It restores only
    `scripts/set_version.py`'s files still as that script wrote them, and
    names every other change it leaves in place, such as an edit saved
    meanwhile; a versioned file edited after that script wrote it still holds
    the version, and it says so, even when the undo itself fails: take the
    version out before committing it. (Only more mentions of the version than
-   the file had count: an example of it in `README.md` doesn't.) If `HEAD` moved meanwhile, it leaves
-   the checkout there, restores nothing of the base over it and undoes that
-   script's edits still uncommitted against `HEAD`; it names the commits
-   made since the base, and the versioned files they made hold the version
-   (a `git commit -a` takes them): take it out of those by hand.
-   From the push on, the commit stays prepared, and an interruption names
-   the steps that remain.
+   the file had count: an example of it in `README.md` doesn't.) If `HEAD`
+   moved meanwhile, it leaves the checkout there, restores nothing of the
+   base over it and undoes that script's edits still uncommitted against
+   `HEAD`; it names the commits made since the base, and the versioned files
+   they made hold the version (a `git commit -a` takes them): take it out of
+   those by hand. From the push on, the commit stays prepared, and an
+   interruption names the steps that remain.
 2. **Publish** (a maintainer only, at a terminal), once the dry run has
    passed, in the same checkout as `prepare` (it reads
    `.release/2.1.0rc1/state.json`, and refuses without it), at the prepared

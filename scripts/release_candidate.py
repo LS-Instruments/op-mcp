@@ -41,24 +41,28 @@ says so. It restores only set_version.py's files still as it wrote them, and
 names every other change it leaves in place (an edit made meanwhile, a file
 the tests wrote; a versioned file edited after set_version.py wrote it is
 named as still holding the version, if it names the version more often than
-it did before, so that an example of it the file had already doesn't
-count); a version commit already made is left
-on no branch, named. If HEAD moved meanwhile, the checkout stays where it
-moved to, with nothing of the base restored over it: set_version.py's edits
-still uncommitted are undone against HEAD, and it names the commits made
-since the base and the versioned files they made hold the version (a
-`git commit -a` takes them), to take it out of by hand.
-From the push on, the version commit stays prepared, and an interruption
-names the steps that remain.
+it did before, so that an example of it the file had already doesn't count);
+a version commit already made is left on no branch, named, unless a branch
+holds it (below). If HEAD moved meanwhile, the checkout stays where it moved
+to, with nothing of the base restored over it: set_version.py's edits still
+uncommitted are undone against HEAD, and it names the commits made since the
+base and the versioned files they made hold the version (a `git commit -a`
+takes them), to take it out of by hand. From the push on, the version commit
+stays prepared, and an interruption names the steps that remain.
 
 A commit made after the last of those checks and before the version
-commit is refused too, before the push. Right after `git switch --detach`,
-and again if git commit fails, HEAD and the branch must still be at the
-base: one made before is named as for one made during the tests, and
-prepare commits nothing. After that check, the version commit's parent must
-be the base, and the branch must still point at it: the undo leaves one
-made on the detached HEAD under the version commit, on no branch, and names
-it there.
+commit is refused too, before the push, and so is a switch to a branch.
+Right after `git switch --detach`, and again if git commit fails, HEAD and
+the branch must still be at the base, and HEAD still detached: one made
+before is named as for one made during the tests, and prepare commits
+nothing. After that check, the version commit's parent must be the base,
+the branch must still point at it, and no branch may hold the version
+commit: the undo leaves one made on the detached HEAD under the version
+commit, on no branch, and names it there (or names the branch that holds
+commits under it, if HEAD was moved onto one). If HEAD was switched to a
+branch in between, git commit made the version commit on that branch: the
+undo leaves the checkout and the branch as they are, names the branch, and
+gives the commands that take the version commit off it.
 
 `publish` (only a maintainer runs it, at a terminal) checks, before anything
 that can't be undone, that:
@@ -917,9 +921,11 @@ def _require_head(ctx: Context, base: str, branch: str | None, during: str) -> N
 
 
 def _require_on_base(ctx: Context, base: str, branch: str | None) -> None:
-    """HEAD, detached by prepare, and branch are both still at base, right
-    before the version commit: a commit made on either meanwhile is refused
-    before prepare commits, and _undo names it as a move of the checkout."""
+    """HEAD, detached by prepare, and branch are both still at base, and HEAD
+    still detached, right before the version commit: a commit made on either
+    meanwhile, or a switch to a branch (git commit would make the version
+    commit on it), is refused before prepare commits, and _undo names it as a
+    move of the checkout."""
     head = ctx.git("rev-parse", "HEAD^{commit}")
     tip = ctx.git("rev-parse", f"refs/heads/{branch}^{{commit}}") if branch else base
     if head != base or tip != base:
@@ -931,6 +937,28 @@ def _require_on_base(ctx: Context, base: str, branch: str | None) -> None:
             + f", not at the base {base[:12]}. Run prepare again from the commit "
             "to test."
         )
+    if on := _branch(ctx):
+        raise Refused(
+            f"HEAD was switched to {on} while prepare ran, after prepare detached "
+            f"it at the base {base[:12]}. Run prepare again from the commit to "
+            "test."
+        )
+
+
+def _branches(ctx: Context, how: str, commit: str) -> list[str]:
+    """The local branches that point at commit (how: "points-at") or contain
+    it ("contains"); none when git can't tell."""
+    try:
+        out = _read(
+            ctx,
+            "for-each-ref",
+            "--format=%(refname:short)",
+            f"--{how}={commit}",
+            "refs/heads/",
+        )
+    except Refused:
+        return []
+    return out.split()
 
 
 def _version_commit(
@@ -1000,6 +1028,27 @@ def _version_commit(
         _require_on_base(ctx, base, branch)
         raise
     commit = local.commit = ctx.git("rev-parse", "HEAD")
+    # HEAD switched to a branch after that check: git commit made the version
+    # commit on that branch, which still holds it. Before the parent check,
+    # which would name the branch's commits as made meanwhile; _undo names the
+    # branch and how to take the version commit off it.
+    held = ctx.git(
+        "for-each-ref",
+        "--format=%(refname:short)",
+        f"--points-at={commit}",
+        "refs/heads/",
+    ).split()
+    on = _branch(ctx)
+    if held:
+        raise Refused(
+            f"The version commit {commit[:12]} is on {', '.join(held)}, not on a "
+            "detached HEAD."
+        )
+    if on:
+        raise Refused(
+            f"HEAD was switched to {on} while prepare ran, once the version "
+            f"commit {commit[:12]} was made."
+        )
     # A commit made on the detached HEAD after that check, and before the
     # version commit, sits under it: the version commit is not on the base
     # (publish would refuse it), and _undo names the commits under it. Before
@@ -1008,8 +1057,17 @@ def _version_commit(
     parents = ctx.git("rev-list", "--parents", "-n", "1", commit).split()[1:]
     tip = ctx.git("rev-parse", f"refs/heads/{branch}^{{commit}}") if branch else base
     if parents != [base] or tip != base:
+        # Or HEAD was moved onto a branch's commit: that one is the branch's.
+        onto = parents[0] if len(parents) == 1 and parents != [base] else None
+        holders = _branches(ctx, "contains", onto) if onto else []
         raise Refused(
-            f"A commit was made while prepare ran: the version commit "
+            (
+                f"HEAD was moved to {onto[:12]}, on {', '.join(holders)}, while "
+                "prepare ran"
+                if onto and holders
+                else "A commit was made while prepare ran"
+            )
+            + ": the version commit "
             f"{commit[:12]} is not on the base {base[:12]}"
             + (f", and {branch} is at {tip[:12]}" if tip != base else "")
             + ". Run prepare again from the commit to test."
@@ -1054,19 +1112,22 @@ def _undo(
 ) -> str:
     """Puts the checkout back as prepare found it, before anything was pushed:
     set_version.py's edits undone, HEAD back at the base (on its branch, if it
-    was on one; a version commit already made is left on no branch), and what
-    this run wrote to .release/ removed. Only set_version.py's files, and only
-    as it wrote them: every other change stays, named, and a versioned file
-    that changed after it wrote it, and so still holds the version, is named
-    as such. A checkout moved meanwhile stays where it is (_undo_moved).
-    Says what it did, or what is left to do by hand."""
+    was on one; a version commit already made is left on no branch, unless a
+    branch holds it: _undo_held), and what this run wrote to .release/
+    removed. Only set_version.py's files, and only as it wrote them: every
+    other change stays, named, and a versioned file that changed after it
+    wrote it, and so still holds the version, is named as such. A checkout
+    moved meanwhile stays where it is (_undo_moved). Says what it did, or
+    what is left to do by hand."""
     for path in local.written:
         path.unlink(missing_ok=True)
     for folder in local.made:
         with contextlib.suppress(OSError):
             folder.rmdir()  # only when empty: notes kept from before stay
     if local.committing and not local.commit:
-        local.commit = _just_made(ctx, base)
+        local.commit = _just_made(ctx, rc, base)
+    if local.commit and (held := _branches(ctx, "points-at", local.commit)):
+        return _undo_held(ctx, rc, local.commit, held)
     left_on = (
         f" The version commit {local.commit} is left on no branch."
         if local.commit
@@ -1195,24 +1256,62 @@ def _read(ctx: Context, *args: str) -> str:
     return out.strip()
 
 
-def _just_made(ctx: Context, base: str) -> str | None:
+def _just_made(ctx: Context, rc: Candidate, base: str) -> str | None:
     """The version commit, when prepare stopped once git commit had made it
-    but before it was recorded: a detached HEAD on base that changes only
-    set_version.py's files, and that no branch holds (prepare's never is: a
-    commit a branch holds is someone else's). None otherwise, or if git
+    but before it was recorded: HEAD, changing only set_version.py's files
+    against its one parent, and either detached on base with no branch on it,
+    or held by a branch HEAD was switched to meanwhile (git commit then made
+    it there) with prepare's subject, `chore: X.Y.ZrcN`. A commit a branch
+    holds without that subject is someone else's. None otherwise, or if git
     can't tell."""
     try:
         head = _read(ctx, "rev-parse", "HEAD^{commit}")
         parents = _read(ctx, "rev-list", "--parents", "-n", "1", head).split()[1:]
-        changed = _read(ctx, "diff", "--name-only", "-z", base, head).split("\0")
-        held = _read(ctx, "for-each-ref", f"--points-at={head}", "refs/heads/")
+        if len(parents) != 1 or head == base:
+            return None
+        (parent,) = parents
+        changed = _read(ctx, "diff", "--name-only", "-z", parent, head).split("\0")
+        subject = _read(ctx, "log", "-1", "--format=%s", head)
     except Refused:
         return None
-    if held:
+    if not set(changed) - {""} <= set(VERSIONED):
         return None
+    if _branches(ctx, "points-at", head):
+        return head if subject == f"chore: {rc.version}" else None
     detached = _attempt(ctx, ["git", "symbolic-ref", "--quiet", "HEAD"])[0] != 0
-    made = detached and parents == [base] and set(changed) - {""} <= set(VERSIONED)
-    return head if made and head != base else None
+    return head if detached and parent == base else None
+
+
+def _undo_held(ctx: Context, rc: Candidate, commit: str, held: list[str]) -> str:
+    """_undo once a branch holds prepare's version commit: HEAD was switched
+    to that branch after prepare's last check, and git commit made the version
+    commit there. Resetting a branch is not prepare's to do: it leaves the
+    checkout and the branch as they are, and names the commands that take the
+    version commit off the branch, back to the tip it had before."""
+    status, out, _ = _attempt(
+        ctx, ["git", "symbolic-ref", "--quiet", "--short", "HEAD"]
+    )
+    on = out.strip() if status == 0 else None
+    names = ", ".join(held)
+    how = (
+        f"HEAD was switched to {on} while prepare ran, and git commit made it there"
+        if on in held
+        else "a branch was set to it while prepare ran"
+    )
+    steps = [
+        step
+        for name in held
+        for step in (
+            ["git", "switch", "--quiet", name],
+            ["git", "reset", "--quiet", "--keep", f"{commit[:12]}^"],
+        )
+    ]
+    return (
+        f"prepare's version commit {commit[:12]} (chore: {rc.version}) is on "
+        f"{names}: {how}. Nothing was pushed. prepare leaves the checkout and "
+        f"{names} as they are; take the version commit off {names}, back to the "
+        f"commit under it, with:\n{_listed(steps)}{_left(ctx)}"
+    )
 
 
 def _since(ctx: Context, base: str, now: str, heading: str) -> list[str]:
@@ -1251,6 +1350,16 @@ def _under(ctx: Context, base: str, commit: str, back: bool) -> list[str]:
         return []
     (parent,) = parents
     gone = ", and their changes are not in the checkout, at the base" if back else ""
+    if holders := _branches(ctx, "contains", parent):
+        # HEAD was moved onto a branch's commit, not committed on: those
+        # commits are that branch's, whenever they were made.
+        return _since(
+            ctx,
+            base,
+            parent,
+            f"The version commit is on {parent[:12]}, not on the base: the commits "
+            f"under it since {base[:12]} are on {', '.join(holders)}{gone}:",
+        )
     lines = _since(
         ctx,
         base,

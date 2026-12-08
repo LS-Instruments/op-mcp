@@ -7,6 +7,7 @@ module only lists children.
 
 import pytest
 from fastmcp.exceptions import ToolError
+from fixtures import hal
 from fixtures.hal import WORK_PACKAGES
 from pydantic import ValidationError
 from tool_args import validate_args
@@ -36,7 +37,9 @@ class FakeClient:
 
 
 def child(i):
-    return {"id": i, "subject": f"Child {i}", "_links": {"status": {"title": "New"}}}
+    return hal.listed_work_package(
+        i, f"Child {i}", _links={"parent": {"href": "/api/v3/work_packages/9"}}
+    )
 
 
 # --- the removed set / remove parent tools (#142) ---------------------------------

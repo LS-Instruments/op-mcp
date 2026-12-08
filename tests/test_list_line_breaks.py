@@ -433,12 +433,24 @@ async def test_list_projects_cuts_a_description_after_joining_its_lines(tool_tex
 
 
 def _work_package(**changes):
+    """A listed work package as OpenProject 15-18 send it: nothing embedded,
+    its type, status and priority linked, titled with their names. The
+    links in ``changes`` replace those of the same name."""
+    links = changes.pop("_links", {})
     wp = {
+        "_type": "WorkPackage",
         "id": 483,
         "subject": "Login page",
+        "startDate": None,
+        "dueDate": None,
+        "percentageDone": None,
         "_links": {
+            "type": {"href": "/api/v3/types/1", "title": "Task"},
             "status": {"href": "/api/v3/statuses/1", "title": "New"},
+            "priority": {"href": "/api/v3/priorities/8", "title": "Normal"},
             "assignee": {"href": "/api/v3/users/5", "title": "Ada Lovelace"},
+            "parent": {"href": None},
+            **links,
         },
     }
     wp.update(changes)

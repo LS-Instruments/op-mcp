@@ -441,6 +441,28 @@ def _updated_membership(bodies: Bodies) -> dict[str, Any]:
     return {"membership_id": membership["id"], "role_ids": _role_ids(membership)}
 
 
+# --- work packages and their children (#277 area 5) ---------------------------------
+#
+# The recorded lists are a project's work packages, its overdue ones by due
+# date, a search for "Contract" in it, and a parent's children, each read
+# with a page size of 5 (tests/contract/record_fixtures.py).
+
+
+def _project_of(work_package: Bodies) -> int | None:
+    return id_of_href(work_package["_links"]["project"]["href"])
+
+
+def _listed_work_packages(**given: Any) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded list's project, its first page of 5, and ``given``: the
+    filters of the case."""
+
+    def arguments(bodies: Bodies) -> dict[str, Any]:
+        first = bodies["get_work_packages"]["_embedded"]["elements"][0]
+        return {"project_id": _project_of(first), "offset": 0, "page_size": 5} | given
+
+    return arguments
+
+
 # --- projects ---------------------------------------------------------------------
 
 
@@ -487,6 +509,26 @@ def _listed_workspaces(*, hierarchy: bool) -> Callable[[Bodies], dict[str, Any]]
         }
 
     return arguments
+
+
+def _searched_work_packages(bodies: Bodies) -> dict[str, Any]:
+    """The recorded search: "Contract", open work packages of the first
+    result's project, its first page of 5."""
+    first = bodies["get_work_packages"]["_embedded"]["elements"][0]
+    return {
+        "query": "Contract",
+        "project_id": _project_of(first),
+        "active_only": True,
+        "offset": 0,
+        "page_size": 5,
+    }
+
+
+def _children_of(bodies: Bodies) -> dict[str, Any]:
+    """The children of the recorded parent, the first child's parent."""
+    first = bodies["list_work_package_children"]["_embedded"]["elements"][0]
+    parent = first["_links"]["parent"]["href"]
+    return {"work_package_id": id_of_href(parent), "offset": 0, "page_size": 5}
 
 
 def _created_project(bodies: Bodies) -> dict[str, Any]:
@@ -733,6 +775,49 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         "delete_membership",
         arguments=lambda bodies: {"membership_id": 5},
         fixed={"delete_membership": True},
+    ),
+    # work packages: a project's, its overdue ones, the same counted as due
+    # soon, its top-level ones (op-mcp checks the parent itself) and with a
+    # progress filter (a notice); a search; one work package with children, a
+    # child, a milestone and a plain one; and a parent's children
+    *(
+        ResultCase(
+            "list_work_packages",
+            {"get_work_packages": fixture},
+            _listed_work_packages(**given),
+            label=label,
+        )
+        for label, fixture, given in (
+            ("all", "work_packages_collection", {}),
+            ("overdue", "work_packages_overdue_collection", {"overdue_only": True}),
+            ("due soon", "work_packages_overdue_collection", {"due_within_days": 30}),
+            ("top level", "work_packages_overdue_collection", {"no_parent_only": True}),
+            ("progress", "work_packages_collection", {"percentage_done_min": 10}),
+        )
+    ),
+    ResultCase(
+        "search_work_packages",
+        {"get_work_packages": "work_packages_search_collection"},
+        _searched_work_packages,
+    ),
+    *(
+        ResultCase(
+            "get_work_package",
+            {"get_work_package": fixture},
+            lambda bodies: {"work_package_id": bodies["get_work_package"]["id"]},
+            label=label,
+        )
+        for label, fixture in (
+            ("parent", "work_package_full"),
+            ("child", "work_package_child"),
+            ("milestone", "work_package_milestone"),
+            ("plain", "work_package"),
+        )
+    ),
+    ResultCase(
+        "list_work_package_children",
+        {"list_work_package_children": "work_package_children_collection"},
+        _children_of,
     ),
     # projects: an admin's list (recorded without filters), flat and as a
     # tree; a member's list with a hidden parent, flat and as a tree; a

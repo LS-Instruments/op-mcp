@@ -101,13 +101,7 @@ EMPTY = {"_embedded": {"elements": []}, "total": 0, "count": 0}
 
 
 def _work_package(wp_id):
-    return {
-        "id": wp_id,
-        "displayId": str(wp_id),
-        "subject": f"WP {wp_id}",
-        "lockVersion": 1,
-        "_links": {"self": {"href": f"/api/v3/work_packages/{wp_id}"}},
-    }
+    return hal.work_package(wp_id, f"WP {wp_id}", displayId=str(wp_id))
 
 
 class FakeClient:

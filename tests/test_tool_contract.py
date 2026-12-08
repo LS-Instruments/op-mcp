@@ -45,11 +45,8 @@ from openproject_mcp.version import __version__
 PENDING = frozenset(
     {
         # work_packages
-        "list_work_packages",
-        "search_work_packages",
         "create_work_package",
         "update_work_package",
-        "get_work_package",
         "get_work_package_allowed_values",
         "delete_work_package",
         "list_types",
@@ -57,8 +54,6 @@ PENDING = frozenset(
         "list_priorities",
         "add_work_package_comment",
         "list_work_package_activities",
-        # hierarchy
-        "list_work_package_children",
         # relations
         "create_work_package_relation",
         "list_work_package_relations",

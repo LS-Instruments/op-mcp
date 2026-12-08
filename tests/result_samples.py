@@ -19,6 +19,7 @@ from pydantic.fields import FieldInfo
 
 import openproject_mcp.results as results
 from openproject_mcp.mapping.users import KINDS_UNKNOWN
+from openproject_mcp.mapping.work_packages import UNSET_PROGRESS, scan_capped
 from openproject_mcp.results import Notice, Page, Ref, ResultModel, SentLink
 from openproject_mcp.results.attachments import (
     Attachment,
@@ -28,6 +29,7 @@ from openproject_mcp.results.attachments import (
     UploadedAttachment,
 )
 from openproject_mcp.results.connection import Connection, CurrentUser
+from openproject_mcp.results.hierarchy import WorkPackageChildList
 from openproject_mcp.results.memberships import (
     CreatedMembership,
     DeletedMembership,
@@ -63,6 +65,14 @@ from openproject_mcp.results.time_entries import (
 )
 from openproject_mcp.results.users import Role, RoleList, User, UserItem, UserList
 from openproject_mcp.results.versions import CreatedVersion, Version, VersionList
+from openproject_mcp.results.work_packages import (
+    ProjectRef,
+    WorkPackage,
+    WorkPackageItem,
+    WorkPackageList,
+    WorkPackageListItem,
+    WorkPackageSearchList,
+)
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 
 # Values are distinctive (IDs such as 7301), so the parity check
@@ -371,6 +381,132 @@ PLACEHOLDER_MEMBERSHIP = MembershipItem(
 
 def _membership_item(membership: Membership) -> MembershipItem:
     return MembershipItem(**membership.model_dump(exclude={"created_at", "updated_at"}))
+
+
+# work packages (#277 area 5). A percentage below 100 isn't found by value:
+# the samples that publish one give 100.
+WORK_PACKAGE_ITEM = WorkPackageItem(
+    id=8601,
+    display_id="OPT-8601",
+    subject="Align the interferometer",
+    type=Ref(id=8602, name="Task"),
+    status=Ref(id=8603, name="In progress"),
+    priority=Ref(id=8604, name="High"),
+    assignee=Ref(id=8605, name="Ada Lovelace"),
+    parent=Ref(id=8606, name="Optics bench"),
+    start_date=date(2026, 9, 14),
+    due_date=date(2026, 10, 2),
+    is_milestone=False,
+    percentage_done=100,
+)
+# What can be null left so: nobody assigned, no parent, no dates, progress
+# not set, no displayId (before 17.4), and names OpenProject didn't send.
+BARE_WORK_PACKAGE_ITEM = WorkPackageItem(
+    id=8607,
+    display_id=None,
+    subject="Order lenses",
+    type=Ref(id=8608, name=None),
+    status=Ref(id=8609, name=None),
+    priority=Ref(id=8610, name=None),
+    assignee=None,
+    parent=None,
+    start_date=None,
+    due_date=None,
+    is_milestone=False,
+    percentage_done=None,
+)
+# A milestone: one date, as both start_date and due_date; a subject of
+# several lines, which a list joins.
+MILESTONE_ITEM = WorkPackageItem(
+    id=8611,
+    display_id="8611",
+    subject="Beta\nrelease",
+    type=Ref(id=8612, name="Milestone"),
+    status=Ref(id=8613, name="Closed"),
+    priority=Ref(id=8614, name="Normal"),
+    assignee=Ref(id=8615, name=None),
+    parent=None,
+    start_date=date(2026, 12, 21),
+    due_date=date(2026, 12, 21),
+    is_milestone=True,
+    percentage_done=None,
+)
+OVERDUE_ITEM = WorkPackageListItem(
+    **WORK_PACKAGE_ITEM.model_dump(), days_overdue=120, days_left=None
+)
+DUE_SOON_ITEM = WorkPackageListItem(
+    **{**MILESTONE_ITEM.model_dump(), "id": 8616}, days_overdue=None, days_left=130
+)
+WORK_PACKAGE = WorkPackage(
+    id=8621,
+    display_id="OPT-8621",
+    subject="Calibrate the laser",
+    description="## Steps\n\n1. Warm up\n2. Measure\n\n```\n# not a heading\n```",
+    type=Ref(id=8622, name="Task"),
+    status=Ref(id=8623, name="In progress"),
+    priority=Ref(id=8624, name="High"),
+    project=ProjectRef(id=8625, name="Optics lab", identifier="optics-lab"),
+    assignee=Ref(id=8626, name="Grace Hopper"),
+    parent=Ref(id=8627, name="Laser bench"),
+    versions=[Ref(id=8628, name="Sprint 12"), Ref(id=8629, name="Release 3")],
+    start_date=date(2026, 11, 2),
+    due_date=date(2026, 11, 20),
+    is_milestone=False,
+    schedule_manually=True,
+    percentage_done=100,
+    lock_version=8630,
+    created_at=datetime(2026, 10, 28, 9, 12, 0, 120000, tzinfo=UTC),
+    updated_at=datetime(2026, 11, 18, 13, 6, 23, 457000, tzinfo=UTC),
+)
+# What can be null or empty left so, a link without a title, and a project
+# from its link alone (no identifier).
+BARE_WORK_PACKAGE = WorkPackage(
+    id=8631,
+    display_id=None,
+    subject="Order lenses",
+    description=None,
+    type=Ref(id=8632, name=None),
+    status=Ref(id=8633, name=None),
+    priority=Ref(id=8634, name=None),
+    project=ProjectRef(id=8635, name=None, identifier=None),
+    assignee=None,
+    parent=None,
+    versions=[],
+    start_date=None,
+    due_date=None,
+    is_milestone=False,
+    schedule_manually=False,
+    percentage_done=None,
+    lock_version=8636,
+    created_at=datetime(2025, 5, 6, 7, 8, 9, 10000, tzinfo=UTC),
+    updated_at=datetime(2025, 6, 7, 8, 9, 10, 11000, tzinfo=UTC),
+)
+MILESTONE = WorkPackage(
+    **{
+        **BARE_WORK_PACKAGE.model_dump(),
+        "id": 8637,
+        "display_id": "8637",
+        "start_date": date(2026, 12, 21),
+        "due_date": date(2026, 12, 21),
+        "is_milestone": True,
+        "assignee": Ref(id=8638, name=None),
+        "parent": Ref(id=8639, name=None),
+    }
+)
+
+
+def _work_package_page(count: int, total: int, **fields: object) -> Page:
+    return Page(
+        **{
+            "offset": 0,
+            "count": count,
+            "total": total,
+            "total_exact": True,
+            "next_offset": None,
+            "truncated": False,
+            **fields,
+        }
+    )
 
 
 # projects: a subproject with a description, a program in a portfolio, a
@@ -955,6 +1091,79 @@ SAMPLES: list[ResultModel] = [
     CreatedMembership(**GLOBAL_MEMBERSHIP.model_dump()),
     UpdatedMembership(**MEMBERSHIP.model_dump()),
     DeletedMembership(id=7913),
+    # work packages: the items, a list in each of its modes (plain, overdue,
+    # due soon), one whose scan stopped at the safety limit with its notices,
+    # a page past the end and an empty list; a search (with a bare work
+    # package among its hits), with and without a project, and one that found
+    # nothing; a work package in full, bare, and a milestone; children, and a
+    # work package without any
+    WORK_PACKAGE_ITEM,
+    OVERDUE_ITEM,
+    WORK_PACKAGE.project,
+    WorkPackageList(
+        items=[
+            WorkPackageListItem(**item.model_dump(), days_overdue=None, days_left=None)
+            for item in (WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM)
+        ],
+        page=_work_package_page(3, 8640, next_offset=3),
+        notices=[],
+    ),
+    WorkPackageList(
+        items=[OVERDUE_ITEM, DUE_SOON_ITEM],
+        page=_work_package_page(
+            2, 8641, total_exact=False, next_offset=2, truncated=True
+        ),
+        notices=[
+            UNSET_PROGRESS,
+            scan_capped(
+                scanned=2000,
+                server_total=8642,
+                total=8641,
+                no_parent_only=True,
+                percentage_range=True,
+            ),
+        ],
+    ),
+    WorkPackageList(
+        items=[], page=_work_package_page(0, 8643, offset=8660), notices=[]
+    ),
+    WorkPackageList(items=[], page=_work_package_page(0, 0), notices=[]),
+    WorkPackageSearchList(
+        items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM],
+        page=_work_package_page(3, 3),
+        notices=[],
+        query_given="interferometer",
+        project_id_given=8644,
+        active_only_given=True,
+    ),
+    WorkPackageSearchList(
+        items=[],
+        page=_work_package_page(0, 0),
+        notices=[],
+        query_given="lenses",
+        project_id_given=8645,
+        active_only_given=False,
+    ),
+    WorkPackageSearchList(
+        items=[],
+        page=_work_package_page(0, 0),
+        notices=[],
+        query_given="mirror",
+        project_id_given=None,
+        active_only_given=True,
+    ),
+    WORK_PACKAGE,
+    BARE_WORK_PACKAGE,
+    MILESTONE,
+    WorkPackageChildList(
+        work_package_id=8646,
+        items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM],
+        page=_work_package_page(2, 2),
+        notices=[],
+    ),
+    WorkPackageChildList(
+        work_package_id=8647, items=[], page=_work_package_page(0, 0), notices=[]
+    ),
     # projects
     PROJECT,
     PROGRAM,

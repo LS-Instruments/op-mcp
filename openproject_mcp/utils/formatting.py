@@ -1,6 +1,8 @@
 """Response formatting utilities for consistent output across all tools."""
 
-from collections.abc import Mapping, Sequence
+import contextlib
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date, datetime
 from typing import Any
 
 # Shared with the renderers; defined in presentation, where they stay when this
@@ -8,6 +10,7 @@ from typing import Any
 from openproject_mcp.presentation.common import display_value as display_value
 from openproject_mcp.presentation.common import one_line as one_line
 from openproject_mcp.presentation.common import yes_no as yes_no
+from openproject_mcp.utils.paging import pagination_footer
 
 
 def assignee_label(links: Mapping[str, Any]) -> str:
@@ -264,6 +267,166 @@ def format_work_package_list(
                 text += f"  {due_label}: {due_date}\n"
 
         text += "\n"
+    return text
+
+
+# --- list_work_packages, search_work_packages, list_work_package_children ----------
+#
+# The text those tools wrote before they returned result models (#277 area 5),
+# kept unchanged for the byte-identity tests: the renderers in
+# presentation/work_packages.py write the same, byte for byte, until the
+# area's parity text pull request (ADR 0006 Q7 and Q8, as amended by ADR 0008).
+
+# OpenProject's percentageDone filter (>=, <=) never matches a work package
+# whose progress is not set (null; the default on 15+ until someone sets it),
+# not even for 0-100 (#192). Its filters are AND-combined, so "null or at
+# least N" can't be asked for; the answer says so instead.
+UNSET_PROGRESS_NOTE = (
+    "\nℹ️ Work packages whose progress is not set are not included: "
+    "OpenProject's filter leaves them out. List without percentage_done_min "
+    "and percentage_done_max to see them too.\n"
+)
+
+
+def with_days(
+    work_packages: list[dict[str, Any]], key: str, days: Callable[[date], int]
+) -> list[dict[str, Any]]:
+    """Copies of the work packages with ``key`` = days(due date), for the
+    listing's "days overdue" / "days left" column (no due date: no value).
+    A milestone's due date is its single date."""
+    rows = []
+    for wp in work_packages:
+        row = dict(wp)
+        due = wp.get("date") if is_milestone(wp) else wp.get("dueDate")
+        with contextlib.suppress(KeyError, TypeError, ValueError):
+            row[key] = days(datetime.strptime(str(due), "%Y-%m-%d").date())
+        rows.append(row)
+    return rows
+
+
+def scan_note(
+    *,
+    scanned: int,
+    server_total: int,
+    total: int,
+    no_parent_only: bool,
+    percentage_range: bool,
+) -> str:
+    """list_work_packages' warning when the scan for the conditions
+    OpenProject can't apply ("no parent", the maximum of a percentage range)
+    stopped at its safety limit."""
+    checked = " and ".join(
+        what
+        for what, used in (
+            ("for a parent", no_parent_only),
+            ("against percentage_done_max", percentage_range),
+        )
+        if used
+    )
+    kind = " ".join(
+        part
+        for part, used in (
+            ("top-level ones", no_parent_only),
+            ("in the percentage range", percentage_range),
+        )
+        if used
+    )
+    return (
+        f"\n⚠️ Only the first {scanned} of {server_total} "
+        f"matching work packages were checked {checked} (safety "
+        f"limit), so there are at least {total} {kind}. Narrow "
+        "the other filters (project_id, type_ids, ...) to see them all.\n"
+    )
+
+
+def format_listed_work_packages(
+    work_packages: list[dict[str, Any]],
+    *,
+    offset: int,
+    total: int,
+    at_least: bool,
+    today: date,
+    overdue_only: bool,
+    due_within_days: int | None,
+    percentage_filtered: bool,
+    scan_warning: str,
+) -> str:
+    """list_work_packages' answer: the list, its footer, and the notes."""
+    # The header counts the whole result, not this page (#233).
+    if overdue_only:
+        text = format_work_package_list(
+            with_days(work_packages, "_days_overdue", lambda due: (today - due).days),
+            show_days_overdue=True,
+            total=total,
+            at_least=at_least,
+        )
+    elif due_within_days is not None:
+        text = format_work_package_list(
+            with_days(work_packages, "_days_until", lambda due: (due - today).days),
+            show_days_until=True,
+            total=total,
+            at_least=at_least,
+        )
+    else:
+        text = format_work_package_list(work_packages, total=total, at_least=at_least)
+
+    text += pagination_footer(offset, len(work_packages), total, at_least=at_least)
+    if percentage_filtered:
+        text += UNSET_PROGRESS_NOTE
+
+    return text + scan_warning
+
+
+def format_work_package_search(
+    work_packages: list[dict[str, Any]],
+    *,
+    query: str,
+    project_id: int | None,
+    active_only: bool,
+    offset: int,
+    total: int,
+) -> str:
+    """search_work_packages' answer."""
+    # Format response with search context. An empty page past the end of a
+    # non-empty result isn't "no match": the header gives the total and the
+    # footer says where the page is (#233).
+    if not work_packages and not total:
+        text = f"🔍 No work packages found matching '{query}'"
+        if project_id:
+            text += f" in project #{project_id}"
+        if active_only:
+            text += " (active only)"
+        return text
+
+    text = format_work_package_list(
+        work_packages,
+        heading=f"🔍 **Search Results for '{query}'**: {found_work_packages(total)}",
+        total=total,
+    )
+
+    text += pagination_footer(offset, len(work_packages), total)
+
+    return text
+
+
+def format_work_package_children(
+    children: list[dict[str, Any]], *, wp_id: int, offset: int, total: int
+) -> str:
+    """list_work_package_children's answer."""
+    # An empty page past the end of a non-empty result isn't "no children":
+    # the header gives the total and the footer says where the page is (#233).
+    if not children and not total:
+        return f"Work package #{wp_id} has no children."
+
+    text = format_work_package_list(
+        children,
+        heading=f"✅ **Children of Work Package #{wp_id}**: "
+        f"{found_work_packages(total)}",
+        total=total,
+    )
+
+    text += pagination_footer(offset, len(children), total)
+
     return text
 
 

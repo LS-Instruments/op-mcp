@@ -7,10 +7,12 @@ recorded version, offline, so a response shape that differs between versions
 shows up here rather than in production.
 """
 
+import copy
+import inspect
 import json
 import re
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import pytest
@@ -32,15 +34,20 @@ from openproject_mcp.mapping import projects as projects_mapping
 from openproject_mcp.mapping import time_entries as time_entries_mapping
 from openproject_mcp.mapping import users as users_mapping
 from openproject_mcp.mapping import versions as versions_mapping
+from openproject_mcp.mapping import work_packages as work_packages_mapping
+from openproject_mcp.mapping.base import date_of
 from openproject_mcp.presentation import render, sent_time
 from openproject_mcp.services import users as user_queries
+from openproject_mcp.services import work_packages as wp_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
 from openproject_mcp.tools import sprints
+from openproject_mcp.utils import formatting
 from openproject_mcp.utils.formatting import (
     format_work_package_detail,
     format_work_package_list,
 )
+from openproject_mcp.utils.paging import fetch_matching_window, fetch_window
 
 
 def load(version: str, name: str):
@@ -1149,12 +1156,112 @@ def _read_whole(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _pages_of(body: dict[str, Any]) -> Callable[[int, int], Any]:
+    """A fetch_page that answers every page with the recorded collection, as
+    the result table's fake client does."""
+
+    async def fetch(page: int, size: int) -> Any:
+        return copy.deepcopy(normalize_collection(body))
+
+    return fetch
+
+
+async def _listed_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+    """What list_work_packages wrote before it returned a result model: the
+    window it read (op-mcp checking the conditions OpenProject can't apply
+    itself, as the tool does), through the old text builders."""
+    fetch = _pages_of(bodies["get_work_packages"])
+    offset, page_size = arguments.get("offset", 0), arguments.get("page_size", 20)
+    minimum = arguments.get("percentage_done_min")
+    maximum = arguments.get("percentage_done_max")
+    checks = []
+    if arguments.get("no_parent_only"):
+        checks.append(wp_queries.is_top_level)
+    at_most = wp_queries.percentage_check(minimum, maximum)
+    if at_most is not None:
+        checks.append(at_most)
+    warning, at_least = "", False
+    if checks:
+        window = await fetch_matching_window(
+            fetch, lambda row: all(check(row) for check in checks), offset, page_size
+        )
+        elements, total, at_least = window.elements, window.total, not window.complete
+        if window.capped:
+            warning = formatting.scan_note(
+                scanned=window.scanned,
+                server_total=window.server_total,
+                total=total,
+                no_parent_only=bool(arguments.get("no_parent_only")),
+                percentage_range=at_most is not None,
+            )
+    else:
+        result = await fetch_window(fetch, offset, page_size)
+        elements = result["_embedded"]["elements"]
+        total = result.get("total", len(elements))
+    return formatting.format_listed_work_packages(
+        elements,
+        offset=offset,
+        total=total,
+        at_least=at_least,
+        today=date.today(),
+        overdue_only=bool(arguments.get("overdue_only")),
+        due_within_days=arguments.get("due_within_days"),
+        percentage_filtered=minimum is not None or maximum is not None,
+        scan_warning=warning,
+    )
+
+
+async def _searched_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+    """What search_work_packages wrote before it returned a result model."""
+    offset = arguments.get("offset", 0)
+    result = await fetch_window(
+        _pages_of(bodies["get_work_packages"]), offset, arguments.get("page_size", 20)
+    )
+    elements = result["_embedded"]["elements"]
+    return formatting.format_work_package_search(
+        elements,
+        query=arguments["query"],
+        project_id=arguments.get("project_id"),
+        active_only=arguments.get("active_only", True),
+        offset=offset,
+        total=result.get("total", len(elements)),
+    )
+
+
+async def _children_before(bodies: dict[str, Any], arguments: dict[str, Any]) -> str:
+    """What list_work_package_children wrote before it returned a result
+    model."""
+    offset = arguments.get("offset", 0)
+    result = await fetch_window(
+        _pages_of(bodies["list_work_package_children"]),
+        offset,
+        arguments.get("page_size", 20),
+    )
+    elements = result["_embedded"]["elements"]
+    return formatting.format_work_package_children(
+        elements,
+        wp_id=arguments["work_package_id"],
+        offset=offset,
+        total=result.get("total", len(elements)),
+    )
+
+
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
 # table (ADR 0006, Q8). News, versions and connection, attachments, time
-# entries, users and memberships, and projects have moved off it.
-TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {}
+# entries, users and memberships, and projects have moved off it. An entry
+# may be a coroutine function: a list tool's old text needs the window it
+# read.
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
+    # work packages and their children (#277 area 5)
+    "list_work_packages": _listed_before,
+    "search_work_packages": _searched_before,
+    "get_work_package": lambda bodies, arguments: format_work_package_detail(
+        bodies["get_work_package"]
+    ),
+    "list_work_package_children": _children_before,
+}
 
 
 @pytest.mark.parametrize(
@@ -1174,7 +1281,10 @@ async def test_the_text_of_a_recorded_response_is_todays(version, case):
     text, _ = await result_cases.run_tool(
         tools_by_name()[case.tool], bodies, arguments, fixed=case.fixed
     )
-    assert text == TEXT_BEFORE[case.tool](json.loads(json.dumps(bodies)), arguments)
+    before = TEXT_BEFORE[case.tool](json.loads(json.dumps(bodies)), arguments)
+    if inspect.isawaitable(before):
+        before = await before
+    assert text == before
 
 
 def test_real_time_entries_map_every_field(version):
@@ -1594,3 +1704,117 @@ async def test_sprint_work_packages_count_what_came_back(version, tool_text):
         "list_sprint_work_packages", client, sprint_id=1, page_size=50
     )
     assert text.endswith(f"\n📄 Showing first {returned} of 60.\n"), text
+
+
+# --- work packages and their children (#277 area 5) -------------------------------
+
+_WORK_PACKAGE_LISTS = (
+    "work_packages_collection",
+    "work_packages_overdue_collection",
+    "work_packages_search_collection",
+    "work_package_children_collection",
+    "work_packages_by_id",
+)
+_WORK_PACKAGES = (
+    "work_package",
+    "work_package_full",
+    "work_package_child",
+    "work_package_milestone",
+)
+
+
+def _link_ref(link: dict[str, Any]) -> tuple[int, str]:
+    return int(link["href"].rsplit("/", 1)[-1]), link["title"]
+
+
+def test_real_listed_work_packages_map_every_field(version):
+    """Every recorded list's work packages map their fields (#277 area 5): a
+    list embeds nothing, so the type, status and priority come from their
+    links, titled with their names; displayId only from 17.4 on, as text;
+    a milestone's one date as both its start and its due date (Q19 (a))."""
+    for name in _WORK_PACKAGE_LISTS:
+        body = load(version, name)["body"]
+        for raw in normalize_collection(body)["_embedded"]["elements"]:
+            item = work_packages_mapping.work_package_item(raw)
+            links = raw["_links"]
+            assert "_embedded" not in raw, name
+            assert item.id == raw["id"] and item.subject == raw["subject"]
+            for ref, link in (
+                (item.type, "type"),
+                (item.status, "status"),
+                (item.priority, "priority"),
+            ):
+                assert (ref.id, ref.name) == _link_ref(links[link])
+            if int(version) >= 17:
+                assert item.display_id == str(raw["displayId"])
+            else:
+                assert item.display_id is None and "displayId" not in raw
+            if links["assignee"]["href"]:
+                assert item.assignee is not None
+                assert (item.assignee.id, item.assignee.name) == _link_ref(
+                    links["assignee"]
+                )
+            else:
+                assert item.assignee is None
+            if links["parent"]["href"]:
+                assert item.parent is not None
+                assert (item.parent.id, item.parent.name) == _link_ref(links["parent"])
+            else:
+                assert item.parent is None
+            assert item.percentage_done == raw["percentageDone"]
+            if item.is_milestone:
+                assert item.start_date == item.due_date == date_of(raw["date"])
+            else:
+                assert item.start_date == date_of(raw["startDate"])
+                assert item.due_date == date_of(raw["dueDate"])
+
+
+def test_real_work_packages_map_every_field(version):
+    """Every recorded work package maps in full (#277 area 5): its embedded
+    type, status, priority and project (with the identifier, Q18 (a)), its
+    versions (version up to 17.6, targetVersions from 17.7), and timestamps
+    the text prints back as OpenProject sent them (Q2 (a))."""
+    for name in _WORK_PACKAGES:
+        raw = load(version, name)["body"]
+        mapped = work_packages_mapping.work_package(raw)
+        embedded, links = raw["_embedded"], raw["_links"]
+        for ref, field in (
+            (mapped.type, "type"),
+            (mapped.status, "status"),
+            (mapped.priority, "priority"),
+        ):
+            assert (ref.id, ref.name) == (
+                embedded[field]["id"],
+                embedded[field]["name"],
+            )
+            assert (ref.id, ref.name) == _link_ref(links[field])
+        project = embedded["project"]
+        assert (mapped.project.id, mapped.project.name, mapped.project.identifier) == (
+            project["id"],
+            project["name"],
+            project["identifier"],
+        )
+        version_links = [links["version"]] if links.get("version") else []
+        version_links += links.get("targetVersions") or []
+        assert [(v.id, v.name) for v in mapped.versions] == [
+            _link_ref(link) for link in version_links if link["href"]
+        ]
+        assert mapped.schedule_manually == raw["scheduleManually"]
+        assert mapped.lock_version == raw["lockVersion"]
+        assert sent_time(mapped.created_at) == raw["createdAt"]
+        assert sent_time(mapped.updated_at) == raw["updatedAt"]
+        assert mapped.is_milestone == bool(embedded["type"]["isMilestone"])
+        assert mapped.description == (raw["description"]["raw"] or None)
+
+
+def test_a_real_milestone_publishes_its_date_as_start_and_due(version):
+    """OpenProject sends a milestone's one date as ``date`` (#174): it is
+    both start_date and due_date, and the text prints it once, as "Date"."""
+    raw = load(version, "work_package_milestone")["body"]
+    mapped = work_packages_mapping.work_package(raw)
+    assert "startDate" not in raw and "dueDate" not in raw
+    assert mapped.is_milestone
+    assert str(mapped.start_date) == str(mapped.due_date) == raw["date"]
+    text = render(mapped)
+    assert f"**Date**: {raw['date']}\n" in text
+    assert "Start Date" not in text and "Due Date" not in text

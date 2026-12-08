@@ -192,8 +192,8 @@ is missing, show the empty change set and say so.
 ## Change work
 
 1. Read each item you change with `get_work_package`: its parent, dates,
-   scheduling mode and description (the list tools show neither parent nor
-   description). The change set's "before" comes from that read. Restate
+   scheduling mode and description (the list tools give no description and
+   no scheduling mode). The change set's "before" comes from that read. Restate
    the request as concrete operations, with the description edits and date
    pins they imply.
 2. **Check allowed values first** when changing status, type, project,

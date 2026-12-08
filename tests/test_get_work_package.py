@@ -7,26 +7,51 @@ from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.tools import work_packages as wp
 from openproject_mcp.utils.formatting import format_work_package_list, is_milestone
 
+# A work package as GET /work_packages/{id} answers on OpenProject 15-18
+# (work_package_representer.rb; the recorded
+# tests/contract/fixtures/<major>/work_package*.json): its type, status,
+# priority and project linked, titled with their names, and embedded; its
+# scheduling mode, lock version, progress (null when unset) and timestamps
+# in UTC with milliseconds.
 WP = {
+    "_type": "WorkPackage",
     "id": 4711,
     "subject": "Calibrate laser",
     "lockVersion": 7,
     "startDate": "2026-11-01",
     "dueDate": "2026-11-30",
     "percentageDone": 40,
+    "scheduleManually": False,
+    "createdAt": "2026-10-28T09:12:00.120Z",
+    "updatedAt": "2026-11-18T13:06:23.457Z",
     "description": {"format": "markdown", "raw": "Full **description** text"},
     "_embedded": {
-        "type": {"name": "Task"},
-        "status": {"name": "In progress"},
-        "priority": {"name": "Normal"},
-        "project": {"id": 98, "name": "CS Tasks", "identifier": "tasks"},
+        "type": {"_type": "Type", "id": 1, "name": "Task"},
+        "status": {"_type": "Status", "id": 7, "name": "In progress"},
+        "priority": {"_type": "Priority", "id": 8, "name": "Normal"},
+        "project": {
+            "_type": "Project",
+            "id": 98,
+            "name": "CS Tasks",
+            "identifier": "tasks",
+        },
     },
     "_links": {
+        "type": {"href": "/api/v3/types/1", "title": "Task"},
+        "status": {"href": "/api/v3/statuses/7", "title": "In progress"},
+        "priority": {"href": "/api/v3/priorities/8", "title": "Normal"},
+        "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
         "assignee": {"href": "/api/v3/users/5", "title": "Ada Lovelace"},
         "parent": {"href": "/api/v3/work_packages/4700", "title": "Epic"},
         "version": {"href": "/api/v3/versions/3", "title": "Sprint 12"},
     },
 }
+
+
+def _work_package(**fields):
+    """``WP`` with ``fields`` changed, and its links ``_links`` changed."""
+    links = fields.pop("_links", {})
+    return {**WP, **fields, "_links": {**WP["_links"], **links}}
 
 
 class _FakeClient:
@@ -58,15 +83,15 @@ async def test_get_work_package_returns_full_details(tool_text):
 
 
 async def test_get_work_package_unset_links_are_not_shown(tool_text):
-    bare = {
-        "id": 1,
-        "subject": "Bare",
-        "_links": {
+    bare = _work_package(
+        id=1,
+        subject="Bare",
+        _links={
             "assignee": {"href": None},
             "parent": {"href": None},
             "version": {"href": None},
         },
-    }
+    )
 
     result = await tool_text("get_work_package", _FakeClient(bare), work_package_id=1)
 
@@ -74,11 +99,12 @@ async def test_get_work_package_unset_links_are_not_shown(tool_text):
     # Said explicitly, like get_project's parent (#175). A parent the API key
     # can't see has a null href too (17.9.8), so the line allows for it.
     assert "**Parent**: none (top-level, or one you can't see)\n" in result
-    assert "Version" not in result
+    assert "**Version**" not in result
 
 
 async def test_get_work_package_without_a_parent_link(tool_text):
-    fake = _FakeClient({"id": 2, "subject": "S", "_links": {}})
+    links = {name: link for name, link in WP["_links"].items() if name != "parent"}
+    fake = _FakeClient({**WP, "id": 2, "subject": "S", "_links": links})
     result = await tool_text("get_work_package", fake, work_package_id=2)
     assert "**Parent**: none (top-level, or one you can't see)\n" in result
 
@@ -97,13 +123,36 @@ async def test_get_work_package_missing_returns_clean_error(tool_text):
 
 # --- milestones and the scheduling mode (#174) ----------------------------------
 
+# A milestone has one date, ``date``, instead of startDate and dueDate.
 MILESTONE = {
+    "_type": "WorkPackage",
     "id": 8331,
     "subject": "MS1",
+    "lockVersion": 2,
     "date": "2026-12-21",
+    "percentageDone": None,
     "scheduleManually": False,
-    "_embedded": {"type": {"name": "Milestone", "isMilestone": True}},
-    "_links": {},
+    "createdAt": "2026-11-02T10:00:00.000Z",
+    "updatedAt": "2026-11-02T10:00:00.000Z",
+    "_embedded": {
+        "type": {"_type": "Type", "id": 2, "name": "Milestone", "isMilestone": True},
+        "status": {"_type": "Status", "id": 6, "name": "Scheduled"},
+        "priority": {"_type": "Priority", "id": 8, "name": "Normal"},
+        "project": {
+            "_type": "Project",
+            "id": 98,
+            "name": "CS Tasks",
+            "identifier": "tasks",
+        },
+    },
+    "_links": {
+        "type": {"href": "/api/v3/types/2", "title": "Milestone"},
+        "status": {"href": "/api/v3/statuses/6", "title": "Scheduled"},
+        "priority": {"href": "/api/v3/priorities/8", "title": "Normal"},
+        "project": {"href": "/api/v3/projects/98", "title": "CS Tasks"},
+        "assignee": {"href": None},
+        "parent": {"href": None},
+    },
 }
 
 
@@ -129,10 +178,16 @@ async def test_get_work_package_shows_manual_scheduling(tool_text):
     )
 
 
-async def test_get_work_package_without_a_scheduling_mode_shows_none(tool_text):
-    assert "Scheduling mode" not in await tool_text(
-        "get_work_package", _FakeClient(WP), work_package_id=1
-    )
+@pytest.mark.parametrize(
+    "field", ["scheduleManually", "lockVersion", "createdAt", "updatedAt", "subject"]
+)
+async def test_get_work_package_without_what_openproject_always_sends(field, tool_text):
+    """OpenProject 15-18 always send a work package's scheduling mode, lock
+    version, timestamps and subject: the strict mapping (#277, Q6 (a))
+    refuses an answer without one, where 1.x left its line out."""
+    partial = {k: v for k, v in WP.items() if k != field}
+    with pytest.raises(ToolError, match=r"^Internal error: Failed to get work package"):
+        await tool_text("get_work_package", _FakeClient(partial), work_package_id=1)
 
 
 def test_list_rows_show_a_milestones_date():

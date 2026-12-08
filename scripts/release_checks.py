@@ -61,8 +61,12 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-FINAL = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-CANDIDATE = re.compile(r"^(\d+)\.(\d+)\.(\d+)rc([1-9]\d*)$")
+# Canonical versions only, as uv and PyPI write them: ASCII digits, no leading
+# zeros, the whole string (`fullmatch`; `$` would also let a final newline
+# through). Another spelling of the same version would name other tags.
+NUMBER = r"(0|[1-9][0-9]*)"
+FINAL = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}")
+CANDIDATE = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}rc([1-9][0-9]*)")
 MAIN = "refs/remotes/origin/main"
 
 # release-please-config.json's hidden changelog sections: commits of these
@@ -100,7 +104,8 @@ def _git(*args: str, cwd: Path | None = None) -> str:
     return done.stdout.strip()
 
 
-def _is_ancestor(commit: str, of: str, cwd: Path | None = None) -> bool:
+def is_ancestor(commit: str, of: str, cwd: Path | None = None) -> bool:
+    """Whether `of` has `commit`. scripts/release_candidate.py uses it too."""
     done = subprocess.run(
         ["git", "merge-base", "--is-ancestor", commit, of],
         cwd=cwd,
@@ -118,9 +123,9 @@ def _is_ancestor(commit: str, of: str, cwd: Path | None = None) -> bool:
 
 
 def kind(version: str) -> str:
-    if FINAL.match(version):
+    if FINAL.fullmatch(version):
         return "final"
-    if CANDIDATE.match(version):
+    if CANDIDATE.fullmatch(version):
         return "rc"
     raise Refused(
         f"{version!r} is neither a final version X.Y.Z nor a release candidate X.Y.ZrcN."
@@ -128,7 +133,7 @@ def kind(version: str) -> str:
 
 
 def final_of(version: str) -> str:
-    match = FINAL.match(version) or CANDIDATE.match(version)
+    match = FINAL.fullmatch(version) or CANDIDATE.fullmatch(version)
     if not match:
         raise Refused(f"{version!r} is not a version.")
     return f"{match[1]}.{match[2]}.{match[3]}"
@@ -168,7 +173,25 @@ def releasable(message: str) -> bool:
     return match["type"].lower() not in NOT_RELEASABLE
 
 
-def _single_parent(commit: str) -> str:
+def releasable_since(base: str, tips: list[str]) -> list[tuple[str, str]]:
+    """The releasable commits of `tips` that `base` doesn't have, newest
+    first, as (sha, subject); merge commits are skipped, their parents
+    counted. scripts/release_candidate.py checks main with it too."""
+    log = _git("log", "--no-merges", "--format=%H%x1f%B%x1e", *tips, f"^{base}")
+    counted = []
+    for entry in log.split("\x1e"):
+        entry = entry.strip("\n")
+        if not entry:
+            continue
+        sha, message = entry.split("\x1f", 1)
+        if releasable(message):
+            counted.append((sha, message.splitlines()[0] if message else ""))
+    return counted
+
+
+def single_parent(commit: str) -> str:
+    """The commit's one parent; refuses a merge or a root commit.
+    scripts/release_candidate.py uses it too."""
     parents = _git("rev-list", "--parents", "-n", "1", commit).split()[1:]
     if len(parents) != 1:
         raise Refused(f"{commit} has {len(parents)} parents, not one.")
@@ -195,11 +218,11 @@ def check_candidate(
         raise Refused(
             f"v{final} exists: a release candidate comes before its final release, never after."
         )
-    parent = _single_parent("HEAD")
-    if not _is_ancestor(parent, MAIN):
+    parent = single_parent("HEAD")
+    if not is_ancestor(parent, MAIN):
         raise Refused(f"The candidate's parent {parent} is not a commit of main.")
 
-    expected = _with_version(parent, version)
+    expected = with_version(parent, version)
     actual = _git("rev-parse", "HEAD^{tree}")
     if expected != actual:
         changed = _git("diff", "--stat", expected, actual)
@@ -209,8 +232,9 @@ def check_candidate(
     print(f"{version}: {parent} plus its version; v{final} doesn't exist yet.")
 
 
-def _with_version(parent: str, version: str) -> str:
-    """The tree of parent with the parent's own set_version.py applied."""
+def with_version(parent: str, version: str) -> str:
+    """The tree of parent with the parent's own set_version.py applied.
+    scripts/release_candidate.py uses it too."""
     where = Path(tempfile.mkdtemp(prefix="rc-parent-"))
     try:
         _git("worktree", "add", "--detach", str(where), parent)
@@ -248,7 +272,7 @@ def check_final(version: str, *, publish: bool, repo: str, gh: Gh) -> None:
         # The release pull request: what merging it now would release.
         _check_candidate_covers(version, repo=repo, gh=gh, also=MAIN)
         return
-    if not _is_ancestor("HEAD", MAIN):
+    if not is_ancestor("HEAD", MAIN):
         raise Refused(f"v{version} is not a commit of main: only main is released.")
     try:
         _check_candidate_covers(version, repo=repo, gh=gh)
@@ -275,7 +299,7 @@ def _check_candidate_covers(
     """`also`: a ref whose commits since the candidate's base count too."""
     numbers = []
     for tag in _git("tag", "--list", f"v{version}rc*").split():
-        match = CANDIDATE.match(tag.removeprefix("v"))
+        match = CANDIDATE.fullmatch(tag.removeprefix("v"))
         if match and final_of(tag[1:]) == version:
             numbers.append(int(match[4]))
     if not numbers:
@@ -289,19 +313,11 @@ def _check_candidate_covers(
             f"{last}, the last release candidate, has no published prerelease: "
             "publish it, or make the next one."
         )
-    base = _single_parent(f"{last}^{{commit}}")
-    if not _is_ancestor(base, "HEAD"):
+    base = single_parent(f"{last}^{{commit}}")
+    if not is_ancestor(base, "HEAD"):
         raise NotCovered(f"{last}'s base {base} is not in the history of {version}.")
     tips = ["HEAD", also] if also else ["HEAD"]
-    log = _git("log", "--no-merges", "--format=%H%x1f%B%x1e", *tips, f"^{base}")
-    counted = []
-    for entry in log.split("\x1e"):
-        entry = entry.strip("\n")
-        if not entry:
-            continue
-        sha, message = entry.split("\x1f", 1)
-        if releasable(message):
-            counted.append(f"{sha[:12]} {message.splitlines()[0] if message else ''}")
+    counted = [f"{sha[:12]} {subject}" for sha, subject in releasable_since(base, tips)]
     if counted:
         raise NotCovered(
             f"main has releasable changes since {last} was made (from {base[:12]}); "

@@ -1043,7 +1043,7 @@ on their own.
    `Release-As: 2.1.0` in the body of a commit on `main`; the release pull
    request then proposes that version. release-please makes final releases
    only (it would turn `Release-As: 2.1.0rc1` into a final `2.1.0`); release
-   candidates are made by hand, below.
+   candidates are made with `scripts/release_candidate.py`, below.
 
 **The skill checks** (optional; they don't gate the release). If the release
 changes the project-management skill, the server instructions or the tool
@@ -1149,15 +1149,126 @@ the skill, [docs/skill-acceptance.md](docs/skill-acceptance.md)).
   pending (#277, `test_no_tool_is_pending_from_2_0_0`), or while a `GAPS`
   entry or a `DESCRIPTIONS_ALLOWED` entry of kind "issue" is left
   (`test_no_gap_is_listed_from_2_0_0`; ADR 0008): both read `2.0.0rc1` as
-  2.0.0.
-- **Only a maintainer publishes one, by hand.** Automation and AI agents may
-  prepare the version commit and run its checks, but never push the tag,
-  create the release or run the workflow on the tag. A `v*` tag can never be
+  2.0.0. So `prepare`, which runs them, refuses 2.0.0rcN until both pass:
+  that is intended.
+- **Only a maintainer publishes one.** Automation and AI agents may
+  prepare the version commit and run its checks (`release_candidate.py
+  prepare`: the commit, the unit tests, the push to `rc/X.Y.ZrcN` and its
+  dry run), but never push the tag, create the release or run the workflow
+  on the tag (`release_candidate.py publish`). A `v*` tag can never be
   moved or deleted, and a published release never changes, so a broken
   candidate is followed by the next number, never re-tagged.
 
-The steps, for `2.1.0rc1` (pushes name the repository's URL, so they never
-go to another remote):
+**With the script** (#457), `scripts/release_candidate.py`, for `2.1.0rc1`.
+It carries out steps 1 to 3 of the by-hand list below, except deleting the
+dry run's branch: `publish` prints that command, with a lease, for you to
+run. It checks what they need right before it acts; every push names the
+repository's URL, sends only the ref it names (`--no-follow-tags`) and is
+unsigned (`--no-signed`).
+
+1. **Prepare** (a maintainer or an agent), from a clean checkout at the
+   `main` commit to test, the one the maintainer will publish from:
+   `publish` reads the state `prepare` writes there.
+
+   ```bash
+   git switch --detach <main commit>
+   uv run --no-project scripts/release_candidate.py prepare 2.1.0rc1
+   ```
+
+   Start it and wait: it assumes nobody works in that checkout while it
+   runs, so don't edit, commit or switch branches there until it ends. Its
+   checks catch common slips, but don't promise to catch every one.
+
+   It refuses a dirty working tree, a `HEAD` that is not a commit of `main`
+   (fetched from the repository's URL) or that `main` has releasable changes
+   beyond (publish would refuse it), a candidate whose tag or GitHub release,
+   or whose final's, exists already, or below a candidate tagged already, and
+   an `rc/2.1.0rc1` branch left on GitHub (it holds another commit: publish
+   that one from the checkout that prepared it, or prepare the next number;
+   it offers deleting that branch only once nothing uses it, never while a
+   dry run of it is listed). It checks again that the working tree is still
+   clean and `HEAD` still where it was after those lookups, then
+   runs `scripts/set_version.py` and the unit tests, refuses if `HEAD` then
+   moved (a commit made in the checkout meanwhile) or the working tree
+   changed besides that script's files as it wrote them, makes the version
+   commit of those files on a detached `HEAD` and checks it as the Release
+   workflow will (a commit made meanwhile under it is refused too: its
+   parent must be the base, and the branch still there; so is a switch of
+   `HEAD` to a branch, on which `git commit` would make the version commit).
+   It writes the prepared state to `.release/2.1.0rc1/state.json` and the
+   notes' draft, from `scripts/release_candidate_notes.md`, to
+   `.release/2.1.0rc1/notes.md` (both git-ignored; an existing notes file is
+   kept): edit it. Then it pushes the commit to `rc/2.1.0rc1` and starts the
+   dry run there (by-hand step 1, and step 2 up to the dry run: `publish`
+   checks that it passed). A failure or an interruption (Ctrl-C) before that
+   push undoes the version and says so: the checkout is back at its `main`
+   commit, on its branch if it was on one, without the version or its state
+   (a version commit already made is left on no branch, named; one made on a
+   branch `HEAD` was switched to meanwhile stays there, and it names the
+   commands that take it off that branch). It restores only
+   `scripts/set_version.py`'s files still as that script wrote them, and
+   names every other change it leaves in place, such as an edit saved
+   meanwhile; a versioned file edited after that script wrote it still holds
+   the version, and it says so, even when the undo itself fails: take the
+   version out before committing it. (Only more mentions of the version than
+   the file had count: an example of it in `README.md` doesn't.) If `HEAD`
+   moved meanwhile, it leaves the checkout there, restores nothing of the
+   base over it and undoes that script's edits still uncommitted against
+   `HEAD`; it names the commits made since the base, and the versioned files
+   they made hold the version (a `git commit -a` takes them): take it out of
+   those by hand. From the push on, the commit stays prepared, and an
+   interruption names the steps that remain.
+2. **Publish** (a maintainer only, at a terminal), once the dry run has
+   passed, in the same checkout as `prepare` (it reads
+   `.release/2.1.0rc1/state.json`, and refuses without it), at the prepared
+   commit:
+
+   ```bash
+   uv run --no-project scripts/release_candidate.py publish 2.1.0rc1
+   ```
+
+   It checks that the working tree is clean; that `HEAD` is the prepared
+   commit, still its parent plus its version; that the latest dry run on it
+   passed; that neither the tag nor a release `v2.1.0rc1` exists, nor a
+   higher candidate's tag, nor the final `v2.1.0`; that `main` has no
+   releasable change since the base (the rule of the release pull request's
+   check, above); and that the notes exist, without the draft's placeholders.
+   If `rc/2.1.0rc1` holds another commit, another checkout prepared the same
+   number: it says not to delete that branch while anything may use it
+   (publish that candidate from its checkout, or prepare the next number).
+   It then shows the commands and the notes, asks you to type the version,
+   checks everything again (the notes too), and runs by-hand step 3: the
+   tag, its push, the draft prerelease, with the notes as shown (copied to
+   `.release/2.1.0rc1/notes.published.md`), and the Release workflow on the
+   tag. Anything but the version stops it, and nothing changes. A failure
+   before the tag push changes nothing public. After it, a step that failed
+   may have happened all the same (gh can exit with an error once GitHub has
+   taken the request), and so may one interrupted (Ctrl-C): the script names
+   the commands that remain, and how to check first whether the release
+   exists (`gh release view`) or a run started (`gh run list`). Run a step
+   only if it didn't happen: a second run on the tag would publish it too.
+   Running `publish` again makes that check itself: if GitHub has the tag on
+   the prepared commit, it refuses and names what remains of it (the release,
+   the workflow run, or re-running the failed jobs of its run), rather than a
+   new number. It starts no second run while one on the tag is in progress,
+   or when it can't list the runs, and once a higher candidate or the final
+   exists it says to leave the tag without a release: to cancel a run on the
+   tag still in progress, which would publish the candidate after them, then
+   to delete its draft; if it can't read which commit GitHub's tag is on, it
+   says what to do for either commit, in the same order, after looking up
+   the tag's release: a published one leaves nothing to do or delete, and
+   one it can't look up is deleted only if it shows as a draft. It prints the
+   run's URL and, while `rc/2.1.0rc1` still holds the published commit, the
+   command that deletes it, with a lease: the push refuses once another
+   checkout has put its commit there.
+3. **Test it,** then the final release: by-hand steps 4 and 5 below.
+
+**By hand**, the fallback when the script can't be used, the same steps
+for `2.1.0rc1` (pushes name the repository's URL, so they never go to
+another remote, and pass `--no-follow-tags`, so that a `push.followTags`
+setting can't send other local tags with them, and `--no-signed`, since GitHub
+takes no signed pushes and a `push.gpgSign` setting would fail them;
+`--no-sign` keeps the tag lightweight under `tag.gpgSign`):
 
 1. **The version commit,** from the `main` commit to test:
 
@@ -1174,7 +1285,7 @@ go to another remote):
    not a candidate number):
 
    ```bash
-   git push https://github.com/LS-Instruments/op-mcp.git HEAD:refs/heads/rc/2.1.0rc1
+   git push --no-follow-tags --no-signed https://github.com/LS-Instruments/op-mcp.git HEAD:refs/heads/rc/2.1.0rc1
    gh workflow run release.yml --ref rc/2.1.0rc1 -R LS-Instruments/op-mcp
    ```
 
@@ -1189,16 +1300,21 @@ go to another remote):
    When it has passed, delete the branch:
 
    ```bash
-   git push https://github.com/LS-Instruments/op-mcp.git --delete rc/2.1.0rc1
+   git push --no-follow-tags --no-signed https://github.com/LS-Instruments/op-mcp.git --delete rc/2.1.0rc1
    ```
 
 3. **Tag it, draft its release, publish it.** The notes say what changed
    since the last release and what to test, and that Claude Code needs
-   `MCP_PROTOCOL_NEGOTIATION=auto` (below):
+   `MCP_PROTOCOL_NEGOTIATION=auto` (below). Write them to `notes.md` from
+   `scripts/release_candidate_notes.md`, the template `release_candidate.py
+   prepare` fills in, replacing its placeholders by hand: `$version`
+   (2.1.0rc1), `$final` (2.1.0), `$tag` (v2.1.0rc1), `$last` (the last
+   release's tag, from `.release-please-manifest.json`), `$python`
+   (`.python-version`) and `$changes` (the releasable commits since `$last`):
 
    ```bash
-   git tag v2.1.0rc1
-   git push https://github.com/LS-Instruments/op-mcp.git v2.1.0rc1
+   git tag --no-sign v2.1.0rc1
+   git push --no-follow-tags --no-signed https://github.com/LS-Instruments/op-mcp.git refs/tags/v2.1.0rc1
    gh release create v2.1.0rc1 --verify-tag --draft --prerelease \
      --title v2.1.0rc1 --notes-file notes.md -R LS-Instruments/op-mcp
    gh workflow run release.yml --ref v2.1.0rc1 -R LS-Instruments/op-mcp

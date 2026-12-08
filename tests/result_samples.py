@@ -392,10 +392,10 @@ PROJECT = Project(
 PROGRAM = Project(
     id=8504,
     identifier="launch-8504",
-    name="Launch programme",
+    name="Launch effort",
     kind="program",
     active=False,
-    parent=Ref(id=8505, name="Strategy portfolio"),
+    parent=Ref(id=8505, name="Strategy group"),
     parent_kind="portfolio",
     description=None,
     public=False,
@@ -437,7 +437,10 @@ def _project_item(project: Project) -> ProjectItem:
 
 
 # The list: the parent of PROJECT, PROJECT under it, the program (whose
-# portfolio isn't listed), the top-level one and the one with a hidden parent.
+# portfolio isn't listed), the top-level one, the one with a hidden parent
+# and a top-level portfolio. No name holds a kind's word ("programme",
+# "portfolio"): the sample check finds a value anywhere in the text, so such
+# a name would hide a kind the text leaves out.
 PROJECT_ITEMS = [
     ProjectItem(
         id=8502,
@@ -452,6 +455,16 @@ PROJECT_ITEMS = [
     *(
         _project_item(project)
         for project in (PROJECT, PROGRAM, TOP_LEVEL_PROJECT, HIDDEN_PARENT_PROJECT)
+    ),
+    ProjectItem(
+        id=8511,
+        identifier="growth-8511",
+        name="Growth",
+        kind="portfolio",
+        active=True,
+        parent=None,
+        parent_kind=None,
+        description=None,
     ),
 ]
 
@@ -931,8 +944,8 @@ SAMPLES: list[ResultModel] = [
             items=PROJECT_ITEMS,
             page=Page(
                 offset=0,
-                count=5,
-                total=5,
+                count=6,
+                total=6,
                 total_exact=True,
                 next_offset=None,
                 truncated=False,

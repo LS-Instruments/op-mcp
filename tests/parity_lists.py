@@ -121,6 +121,19 @@ GAPS: dict[Key, Gap] = {
     # "Parent: <kind> <id> (not in this list)", without its name and without
     # calling the number an ID. The flat list prints "..." after every
     # description, and the tree prints none.
+    #
+    # Not listed, because the check can't find it: a project whose parent
+    # the API key can't see (parent {id: null, name: null}, parent_kind null;
+    # the member key's recorded list, projects_collection_as_member) reads in
+    # both views like a top-level one (parent null). The flat list prints no
+    # parent, and the tree puts the project at its top without a Parent line.
+    # The sample check skips null leaves, and the result table leaves that
+    # recording out (tests/contract/test_contract.py), so a key for it would
+    # fail as "fixed, still in GAPS". The projects text pull request closes it
+    # with these gaps, as area 4's closed the global membership's null
+    # project. Nor can the check find that a project item's own kind,
+    # "project", isn't printed (the label names only a program's or
+    # portfolio's): the header "Found N project(s)" holds the word.
     **{
         ("list_projects", where, effect): Gap(PROJECTS_TEXT, reason)
         for where, effect, reason in (
@@ -128,7 +141,8 @@ GAPS: dict[Key, Gap] = {
                 "items[].parent.id",
                 NOT_IN_TEXT,
                 "the flat list doesn't give a project's parent; the tree gives "
-                "it only for a project at its top whose parent isn't listed",
+                "it only for a project at its top whose parent isn't listed "
+                "and has an ID",
             ),
             (
                 "items[].parent.id",
@@ -141,7 +155,8 @@ GAPS: dict[Key, Gap] = {
                 "items[].parent_kind",
                 NOT_IN_TEXT,
                 "the flat list doesn't give the parent's kind; the tree gives "
-                "it only for a project at its top whose parent isn't listed",
+                "it only for a project at its top whose parent isn't listed "
+                "and has an ID",
             ),
             (
                 "items[].description",
@@ -284,19 +299,6 @@ GAPS: dict[Key, Gap] = {
         "the parent line names a program's or portfolio's kind ('Launch "
         "(program #2)') but not a project's ('Platform (#2)')",
     ),
-    # A parent link whose href is neither an API path ending in an ID nor the
-    # undisclosed URN: OpenProject 15-18 never send one, so no real answer
-    # reads wrong; the check finds it by changing the URN.
-    **{
-        ("get_project", f"hidden parent: {where}", NOT_IN_TEXT): Gap(
-            PROJECTS_TEXT,
-            "for a parent href that ends in no ID and isn't the undisclosed "
-            "URN, the text says 'a project you can't see (undisclosed)' while "
-            "the JSON names the parent by the link's title and the kind of "
-            "its path; OpenProject 15-18 never send one",
-        )
-        for where in ("parent.name", "parent_kind")
-    },
     # The confirmations: create_project's gives the name, ID, identifier,
     # the public and active flags and the parent by name and ID;
     # update_project's the name, identifier and the two flags.
@@ -328,7 +330,11 @@ GAPS: dict[Key, Gap] = {
             ),
             (
                 "create_project",
-                ("subproject: parent_kind @kind", "in a program: parent_kind @kind"),
+                (
+                    "parent_kind",
+                    "subproject: parent_kind @kind",
+                    "in a program: parent_kind @kind",
+                ),
                 "the confirmation names the parent and its ID, not its kind "
                 "(a program, on OpenProject 17+)",
             ),

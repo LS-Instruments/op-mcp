@@ -777,10 +777,19 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         for label, fixture in (
             ("top-level", "project"),
             ("subproject", "project_subproject"),
-            ("hidden parent", "project_undisclosed_parent"),
             ("program", "project_program"),
             ("in a program", "project_in_program"),
         )
+    ),
+    # The parent href is the undisclosed URN: the check changes it only to
+    # what OpenProject 15-18 send instead (no parent, a visible parent), not
+    # to a URN no answer holds (ADR 0006, Q6).
+    ResultCase(
+        "get_project",
+        {"get_project": "project_undisclosed_parent"},
+        lambda bodies: {"project_id": bodies["get_project"]["id"]},
+        label="hidden parent",
+        values={"_links.parent.href": (None, "/api/v3/projects/2")},
     ),
     *(
         ResultCase(

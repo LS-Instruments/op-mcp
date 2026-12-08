@@ -298,6 +298,12 @@ ALLOWED = {
         "$NEXT",
     ): "the canary tries the next Python on purpose; the job derives NEXT from"
     " .python-version (test_the_canary_takes_next_only_from_python_version)",
+    (
+        "tests/test_release_candidate_script.py",
+        "3.14",
+    ): "test data: the release notes' install command, which pins the Python"
+    ' as every uvx example does (CLAUDE.md, "Python"); CI names the file'
+    " only to leave it out of the legacy-era run",
 }
 
 _PYTHON_FLAGS = {"--python", "--python-version"}

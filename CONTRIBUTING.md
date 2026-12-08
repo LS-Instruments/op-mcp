@@ -1175,6 +1175,10 @@ unsigned (`--no-signed`).
    uv run --no-project scripts/release_candidate.py prepare 2.1.0rc1
    ```
 
+   Start it and wait: it assumes nobody works in that checkout while it
+   runs, so don't edit, commit or switch branches there until it ends. Its
+   checks catch common slips, but don't promise to catch every one.
+
    It refuses a dirty working tree, a `HEAD` that is not a commit of `main`
    (fetched from the repository's URL) or that `main` has releasable changes
    beyond (publish would refuse it), a candidate whose tag or GitHub release,

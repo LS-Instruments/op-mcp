@@ -10,6 +10,11 @@ checkout in the current directory; those manual steps stay the fallback.
 `prepare` wrote there, `.release/X.Y.ZrcN/state.json`, and the notes beside
 it.
 
+`prepare` assumes nobody works in the checkout while it runs: whoever
+starts it waits, and doesn't edit, commit or switch branches there until it
+ends. The checks below catch common slips of that kind, but don't promise
+to catch every one.
+
 `prepare` (an agent or a maintainer may run it), from the `main` commit to
 test, checked out with a clean working tree:
 

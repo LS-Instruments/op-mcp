@@ -482,13 +482,19 @@ def _sprint_project(sprint: Bodies) -> int | None:
     return id_of_href(sprint["_links"]["definingWorkspace"]["href"])
 
 
-def _listed_sprints(*, status: str | None) -> Callable[[Bodies], dict[str, Any]]:
-    """The recorded project's sprints, a page of 25 from the start, and
-    ``status``: the filter of the case."""
+def _listed_sprints(
+    *, status: str | None, scoped: bool
+) -> Callable[[Bodies], dict[str, Any]]:
+    """The recorded sprints as the recorded call read them: the project's
+    (``scoped``: sprints_collection) or every sprint (sprints_all_collection,
+    read without a project), a page of 25 from the start (the recordings
+    hold fewer), and ``status``: the filter of the case."""
 
     def arguments(bodies: Bodies) -> dict[str, Any]:
-        first = bodies["get_sprints"]["_embedded"]["elements"][0]
-        given = {"project_id": _sprint_project(first), "offset": 0, "page_size": 25}
+        given: dict[str, Any] = {"offset": 0, "page_size": 25}
+        if scoped:
+            first = bodies["get_sprints"]["_embedded"]["elements"][0]
+            given["project_id"] = _sprint_project(first)
         return given | ({"status": status} if status else {})
 
     return arguments
@@ -976,7 +982,7 @@ RESULT_CASES: tuple[ResultCase, ...] = (
         ResultCase(
             "list_sprints",
             {"get_sprints": fixture},
-            _listed_sprints(status=status),
+            _listed_sprints(status=status, scoped=fixture == "sprints_collection"),
             label=label,
             values={"_embedded.elements[]._links.status.href": _SPRINT_STATUSES},
         )

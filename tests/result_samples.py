@@ -1366,8 +1366,8 @@ SAMPLES: list[ResultModel] = [
     ),
     BacklogWorkPackageList(
         project_id=8824,
-        items=[WORK_PACKAGE_ITEM, MILESTONE_ITEM],
-        page=_work_package_page(2, 2),
+        items=[WORK_PACKAGE_ITEM, BARE_WORK_PACKAGE_ITEM, MILESTONE_ITEM],
+        page=_work_package_page(3, 3),
         notices=[],
     ),
     BacklogWorkPackageList(

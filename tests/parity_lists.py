@@ -318,7 +318,8 @@ GAPS: dict[Key, Gap] = {
     # sprints (#277 area 6: migrated byte-identical, ADR 0006 Q7 as amended
     # by ADR 0008). The two work-package lists print the shared
     # work_package_list of presentation/work_packages.py, so their items
-    # have the gaps of the work-package lists above.
+    # have the gaps of the work-package lists above, which the work-package
+    # reads' text pull request closes (area 5), not this area's.
     #
     # A sprint's defining project: the text prints the link's title, as
     # sent (the hidden project_link, ADR 0004's "sent" kind), without the
@@ -345,55 +346,32 @@ GAPS: dict[Key, Gap] = {
     # which the result keeps hidden (project_id_given; #277, Q1 (a)); the
     # status it gave is echoed too (status_given), which the check can't
     # see, since another status changes the sprints listed in both forms:
-    # the text pull request settles the two together.
-    **{
-        ("list_sprints", f"{label}: argument project_id", NOT_IN_JSON): Gap(
-            SPRINTS_TEXT,
-            "the heading echoes the project the call gave, which the result "
-            "keeps hidden (#277, Q1 (a)); ADR 0006, Q4: an echoed value is a "
-            "gap, closed by printing a published field or by leaving the echo "
-            "out",
-        )
-        for label in ("project", "every sprint", "active")
-    },
+    # the text pull request settles the two together. Only the "project"
+    # case gives a project: the other two read every sprint, as recorded.
+    ("list_sprints", "project: argument project_id", NOT_IN_JSON): Gap(
+        SPRINTS_TEXT,
+        "the heading echoes the project the call gave, which the result keeps "
+        "hidden (#277, Q1 (a)); ADR 0006, Q4: an echoed value is a gap, closed "
+        "by printing a published field or by leaving the echo out",
+    ),
     # The work-package lists' items: a reference's ID, the displayId and the
     # parent, and a milestone without its date, as in the work-package lists
-    # above. The recorded sprint's work package has no assignee or parent,
-    # so only the samples find those.
+    # above. They come from the shared work_package_list, so the work-package
+    # reads' text pull request (area 5), which rewrites its lines, closes
+    # them, not this area's. Whichever of that pull request and this
+    # migration merges second removes these entries and updates the sprint
+    # lists' byte-identity checks (tests/test_sprint_results.py, TEXT_BEFORE
+    # in tests/contract/test_contract.py). The recorded sprint's work package
+    # has no assignee or parent, so only the samples find those.
     **{
         (tool, f"items[].{field}", NOT_IN_TEXT): Gap(
-            SPRINTS_TEXT,
+            WORK_PACKAGES_TEXT,
             f"a listed work package's line doesn't give its {what}, which the "
-            "item publishes (the shared work_package_list); get_work_package's "
-            "text does",
+            "item publishes (the shared work_package_list, whose lines the "
+            "work-package reads' text pull request rewrites); "
+            "get_work_package's text does",
         )
-        for tool, fields in (
-            (
-                "list_sprint_work_packages",
-                (
-                    "type.id",
-                    "status.id",
-                    "priority.id",
-                    "assignee.id",
-                    "display_id",
-                    "parent.id",
-                    "parent.name",
-                    "is_milestone",
-                ),
-            ),
-            (
-                "list_backlog_work_packages",
-                (
-                    "type.id",
-                    "status.id",
-                    "priority.id",
-                    "assignee.id",
-                    "display_id",
-                    "parent.id",
-                    "parent.name",
-                ),
-            ),
-        )
+        for tool in ("list_sprint_work_packages", "list_backlog_work_packages")
         for field, what in (
             (
                 field,
@@ -405,7 +383,16 @@ GAPS: dict[Key, Gap] = {
                     "like any work package without dates)",
                 }.get(field, f"{field.removesuffix('.id')}'s ID"),
             )
-            for field in fields
+            for field in (
+                "type.id",
+                "status.id",
+                "priority.id",
+                "assignee.id",
+                "display_id",
+                "parent.id",
+                "parent.name",
+                "is_milestone",
+            )
         )
     },
     # The lists' shared pieces (ADR 0006, (v)). list_sprints prints its

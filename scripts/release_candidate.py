@@ -40,7 +40,9 @@ it was on one, without what this run wrote to `.release/`, and `prepare`
 says so. It restores only set_version.py's files still as it wrote them, and
 names every other change it leaves in place (an edit made meanwhile, a file
 the tests wrote; a versioned file edited after set_version.py wrote it is
-named as still holding the version); a version commit already made is left
+named as still holding the version, if it names the version more often than
+it did before, so that an example of it the file had already doesn't
+count); a version commit already made is left
 on no branch, named. If HEAD moved meanwhile, the checkout stays where it
 moved to, with nothing of the base restored over it: set_version.py's edits
 still uncommitted are undone against HEAD, and it names the commits made
@@ -49,15 +51,12 @@ since the base and the versioned files they made hold the version (a
 From the push on, the version commit stays prepared, and an interruption
 names the steps that remain.
 
-One moment isn't covered: a commit made on the detached HEAD between
-`git switch --detach` and the version commit. prepare's check compares the
-version commit's tree with the base's plus set_version.py's edits, so it
-refuses such a commit that changed any other file; one that didn't (an
-empty commit, or one of some of set_version.py's files) passes, and prepare
-pushes the version commit on top of it. `publish` refuses that version
-commit: its parent is not the base (scripts/release_checks.py's
-single_parent), and the dry run refuses a parent that is not a commit of
-`main`.
+A commit made after the last of those checks and before the version
+commit, on the branch before `git switch --detach` or on the detached HEAD
+after it, is refused too, before the push: the version commit's parent must
+be the base, and the branch must still point at it. The undo then names
+a commit on the branch as for one made during the tests, and leaves one on
+the detached HEAD under the version commit, on no branch.
 
 `publish` (only a maintainer runs it, at a terminal) checks, before anything
 that can't be undone, that:
@@ -87,7 +86,9 @@ can't be listed, and nothing to finish once a higher candidate or the final
 exists: then it names the draft release to delete, after cancelling a run on
 the tag still in progress, which would publish the candidate after them. If
 it can't read which commit GitHub's tag is on, it says what to do for either
-commit, in the same order.
+commit, in the same order, after looking up the tag's release: a published
+one leaves nothing to do, and one it can't look up is deleted only if it
+shows as a draft.
 
 Standard library only, besides git, gh and uv. It reuses
 scripts/set_version.py and scripts/release_checks.py, beside it.
@@ -100,6 +101,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import re
 import string
 import subprocess
 import sys
@@ -444,19 +446,97 @@ def _drop_draft(
     ]
 
 
-def _cancel_then_delete(rc: Candidate, after: str) -> str:
+def _cancel_then_delete(rc: Candidate, after: str, *, known: bool = True) -> str:
     """_drop_draft's advice when the runs on the tag can't be read: any Release
     run in progress is cancelled, then the draft deleted. after: what the run
-    would publish the candidate after."""
+    would publish the candidate after. known: the release is known to be a
+    draft; else all of it holds only if it shows as one, and a published
+    release is never deleted."""
     runs_listed = f"gh run list --workflow {WORKFLOW} --branch {rc.tag} -R {REPO}"
     delete = ["gh", "release", "delete", rc.tag, "-R", REPO]
-    return (
-        f"Cancel any Release run that {runs_listed} lists in progress (gh run "
-        f"cancel <run id> -R {REPO}): it would publish {rc.tag} after {after}, "
-        "and what it publishes can't be undone. Then, once none is in progress, "
-        "delete its draft release (release-please reads the releases):\n"
-        + _listed([delete])
+    steps = (
+        f"any Release run that {runs_listed} lists in progress (gh run cancel "
+        f"<run id> -R {REPO}): it would publish {rc.tag} after {after}, and what "
+        "it publishes can't be undone. Then, once none is in progress, "
     )
+    if known:
+        return (
+            f"Cancel {steps}delete its draft release (release-please reads the "
+            "releases):\n" + _listed([delete])
+        )
+    return (
+        "Its release couldn't be listed either: only if gh release view "
+        f"{rc.tag} -R {REPO} shows it as a draft, cancel {steps}delete that "
+        "draft (release-please reads the releases):\n"
+        + _listed([delete])
+        + "\nIf it shows it published, or no release, nothing remains to "
+        "delete: leave it."
+    )
+
+
+def _unread_tag(ctx: Context, rc: Candidate, prepared: str, refused: Refused) -> str:
+    """publish's refusal when GitHub has the candidate's tag but couldn't say
+    which commit it is on: what to do for either commit. It may be this
+    candidate's own tag, which an earlier publish pushed: then a new number,
+    or deleting its draft, would give up what remains of it, and its release
+    may be published already (_finish_by_hand's first question)."""
+    look = _shown(["git", "ls-remote", REPO_URL, f"refs/tags/{rc.tag}"])
+    final = f"v{rc.final}"
+    view = f"gh release view {rc.tag} -R {REPO}"
+    try:
+        release: str | None = _release(ctx, rc.tag)
+    except Refused:
+        release = "unknown"
+    try:
+        later = _later(ctx, rc)
+    except Refused, checks.Refused:
+        # GitHub may be unreachable for these too: say the order.
+        other = (
+            "the next candidate needs a new number, above any higher candidate "
+            f"of {rc.final}, and none is left once {final} exists"
+        )
+        mine = (
+            ": don't make a new number for it. Finish it only if neither "
+            f"{final} nor a higher candidate of {rc.final} exists: a candidate "
+            "never comes after a higher one or after its final. If one does, "
+            "leave its tag without a release"
+            + _abandon(rc, release, f"{final} or that candidate")
+        )
+    else:
+        other = (
+            f"the number is spent, and {_past(rc, later)}"
+            if later
+            else "the next candidate needs a new number"
+        )
+        mine = (
+            f", but {later} exists already: don't finish it, since a candidate "
+            "never comes after a higher one or after its final. Leave its tag "
+            "without a release" + _abandon(rc, release, later)
+            if later
+            else " (don't make a new number"
+            + ("" if release is None else " or delete its draft release")
+            + ")."
+        )
+    if release == "published":
+        mine = f", and its release is published ({view}): nothing remains."
+    return (
+        f"{refused}: GitHub has the tag {rc.tag}, but publish couldn't read "
+        f"which commit it is on. Run publish again. If it keeps failing, {look} "
+        f"shows it. On another commit, {other}. On {prepared}, an earlier "
+        f"publish pushed it{mine}"
+    )
+
+
+def _abandon(rc: Candidate, release: str | None, after: str) -> str:
+    """For _unread_tag, after "leave its tag without a release": what to do
+    with the release of a candidate that must not be finished, by what
+    _release said of it ("unknown" when it couldn't). Only a draft is
+    deleted, as _finish_by_hand does."""
+    if release == "draft":
+        return ". " + _cancel_then_delete(rc, after)
+    if release is None:
+        return " (it has none)."
+    return ". " + _cancel_then_delete(rc, after, known=False)
 
 
 def _higher_candidates(ctx: Context, rc: Candidate) -> list[int]:
@@ -524,47 +604,7 @@ def _require_unreleased(
             on = _remote_ref(ctx, f"refs/tags/{rc.tag}")
         except Refused as refused:
             if prepared:
-                # It may be this candidate's own tag: then a new number, or
-                # deleting its draft, would give up what remains of it.
-                look = _shown(["git", "ls-remote", REPO_URL, f"refs/tags/{rc.tag}"])
-                final = f"v{rc.final}"
-                try:
-                    later = _later(ctx, rc)
-                except Refused, checks.Refused:
-                    # GitHub may be unreachable for these too: say the order.
-                    other = (
-                        "the next candidate needs a new number, above any "
-                        f"higher candidate of {rc.final}, and none is left "
-                        f"once {final} exists"
-                    )
-                    mine = (
-                        ": don't make a new number for it. Finish it only if "
-                        f"neither {final} nor a higher candidate of {rc.final} "
-                        "exists: a candidate never comes after a higher one or "
-                        "after its final. If one does, leave its tag without a "
-                        "release. "
-                        + _cancel_then_delete(rc, f"{final} or that candidate")
-                    )
-                else:
-                    other = (
-                        f"the number is spent, and {_past(rc, later)}"
-                        if later
-                        else "the next candidate needs a new number"
-                    )
-                    mine = (
-                        f", but {later} exists already: don't finish it, since "
-                        "a candidate never comes after a higher one or after "
-                        "its final. Leave its tag without a release. "
-                        + _cancel_then_delete(rc, later)
-                        if later
-                        else " (don't make a new number or delete its draft release)."
-                    )
-                raise Refused(
-                    f"{refused}: GitHub has the tag {rc.tag}, but publish "
-                    "couldn't read which commit it is on. Run publish again. If "
-                    f"it keeps failing, {look} shows it. On another commit, "
-                    f"{other}. On {prepared}, an earlier publish pushed it{mine}"
-                ) from None
+                raise Refused(_unread_tag(ctx, rc, prepared, refused)) from None
             on = None
         if prepared and on == prepared:
             raise Refused(_finish_by_hand(ctx, rc, prepared))
@@ -929,6 +969,20 @@ def _version_commit(
     ctx.git("commit", "--quiet", "-m", f"chore: {rc.version}", "--", *local.wrote)
     commit = local.commit = ctx.git("rev-parse", "HEAD")
     _require_version_commit(ctx, rc, base)
+    # The tree check passes a commit made since the last _require_head that
+    # changed only set_version.py's files, or nothing: on the branch before
+    # the switch, or on the detached HEAD before the version commit. Then the
+    # version commit is not on the base (publish would refuse it), and the
+    # branch may hold part of the version; _undo names both.
+    parents = ctx.git("rev-list", "--parents", "-n", "1", commit).split()[1:]
+    tip = ctx.git("rev-parse", f"refs/heads/{branch}^{{commit}}") if branch else base
+    if parents != [base] or tip != base:
+        raise Refused(
+            f"A commit was made while prepare ran: the version commit "
+            f"{commit[:12]} is not on the base {base[:12]}"
+            + (f", and {branch} is at {tip[:12]}" if tip != base else "")
+            + ". Run prepare again from the commit to test."
+        )
 
     for folder in (rc.folder, *rc.folder.parents):
         if folder == top or folder.exists():
@@ -1039,9 +1093,7 @@ def _undo(
                 f"then:\n{_listed([back])}"
             )
         holding = [
-            name
-            for name in edited
-            if rc.version.encode() in (_content(top / name) or b"")
+            name for name in edited if _adds(ctx, rc, name, base, _content(top / name))
         ]
     if not paths and not holding and not local.commit and _branch(ctx) == branch:
         left = _left(ctx)
@@ -1177,10 +1229,12 @@ def _undo_moved(
     carried: list[str] = []
     try:
         changed = _read(ctx, "diff", "--name-only", "-z", base, now, "--", *VERSIONED)
+        # Added by those commits: a mention the base had already, such as an
+        # example in README.md, is not set_version.py's edit.
         carried = [
             name
             for name in changed.split("\0")
-            if name and rc.version in _read(ctx, "show", f"{now}:{name}")
+            if name and _adds(ctx, rc, name, base, _read(ctx, "show", f"{now}:{name}"))
         ]
     except Refused:
         lines.append(
@@ -1228,7 +1282,7 @@ def _undo_moved(
         if local.wrote is not None
         and name not in paths
         and name not in carried
-        and rc.version.encode() in (_content(top / name) or b"")
+        and _adds(ctx, rc, name, "HEAD", _content(top / name))
     ]
     if paths:
         restore = ["git", "restore", "--source=HEAD", "--staged", "--worktree"]
@@ -1246,24 +1300,52 @@ def _undo_moved(
                 "undone against HEAD."
             )
     if holding:
-        lines.append(f"{', '.join(holding)} {_holding(rc, base, holding)}")
+        lines.append(f"{', '.join(holding)} {_holding(rc, 'HEAD', holding)}")
     if left := _left(ctx, holding):
         lines.append(left.strip())
     return "\n".join(lines)
 
 
-def _holding(rc: Candidate, base: str, holding: list[str]) -> str:
+def _holding(rc: Candidate, since: str, holding: list[str]) -> str:
     """What _undo says of the versioned files it leaves holding the version
-    (after their names): how to take it out and keep the edit."""
-    diffs = _listed([["git", "diff", base[:12], "--", name] for name in holding])
+    (after their names): how to take it out and keep the edit. since: the
+    commit the diff is against, the base, or HEAD once the checkout moved
+    (a commit made meanwhile may hold part of the edit)."""
+    ref, shows = (
+        ("HEAD", "what isn't committed") if since == "HEAD" else (since[:12], "both")
+    )
+    diffs = _listed([["git", "diff", ref, "--", name] for name in holding])
     one = len(holding) == 1
     them, they, hold = ("it", "it", "holds") if one else ("them", "they", "hold")
     return (
         f"changed after scripts/set_version.py wrote {them}: {they} still "
         f"{hold} version {rc.version} as well as that change. Take the version "
         f"back out of {them} before you commit {them}, keeping your change "
-        f"(this shows both):\n{diffs}"
+        f"(this shows {shows}):\n{diffs}"
     )
+
+
+def _mentions(version: str, text: str | bytes | None) -> int:
+    """How often text names version, with set_version.py's boundaries
+    (VERSION_TEXT): 2.1.0rc1 is not in 2.1.0rc10."""
+    if isinstance(text, bytes):
+        text = text.decode(errors="replace")
+    found = re.findall(rf"(?<![\w.]){re.escape(version)}(?![\w.])", text or "")
+    return len(found)
+
+
+def _adds(
+    ctx: Context, rc: Candidate, name: str, ref: str, text: str | bytes | None
+) -> bool:
+    """text names the version more often than the versioned file name does at
+    ref: it holds set_version.py's edit, not only a mention the file had
+    already (README.md's example of a candidate number, say). If git can't
+    show the file at ref, any mention counts."""
+    try:
+        before = _read(ctx, "show", f"{ref}:{name}")
+    except Refused:
+        before = ""
+    return _mentions(rc.version, text) > _mentions(rc.version, before)
 
 
 def _left(ctx: Context, named: list[str] | None = None) -> str:

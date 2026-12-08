@@ -1188,7 +1188,8 @@ unsigned (`--no-signed`).
    moved (a commit made in the checkout meanwhile) or the working tree
    changed besides that script's files as it wrote them, makes the
    version commit of those files on a detached `HEAD` and checks it as the
-   Release workflow will. It writes
+   Release workflow will (a commit made meanwhile under it is refused too:
+   its parent must be the base, and the branch still there). It writes
    the prepared state to `.release/2.1.0rc1/state.json` and the notes' draft,
    from `scripts/release_candidate_notes.md`, to `.release/2.1.0rc1/notes.md`
    (both git-ignored; an existing notes file is kept): edit it. Then it
@@ -1202,7 +1203,8 @@ unsigned (`--no-signed`).
    names every other change it leaves in place, such as an edit saved
    meanwhile; a versioned file edited after that script wrote it still holds
    the version, and it says so, even when the undo itself fails: take the
-   version out before committing it. If `HEAD` moved meanwhile, it leaves
+   version out before committing it. (Only more mentions of the version than
+   the file had count: an example of it in `README.md` doesn't.) If `HEAD` moved meanwhile, it leaves
    the checkout there, restores nothing of the base over it and undoes that
    script's edits still uncommitted against `HEAD`; it names the commits
    made since the base, and the versioned files they made hold the version
@@ -1242,7 +1244,9 @@ unsigned (`--no-signed`).
    exists it says to leave the tag without a release: to cancel a run on the
    tag still in progress, which would publish the candidate after them, then
    to delete its draft; if it can't read which commit GitHub's tag is on, it
-   says what to do for either commit, in the same order. It prints the
+   says what to do for either commit, in the same order, after looking up
+   the tag's release: a published one leaves nothing to do or delete, and
+   one it can't look up is deleted only if it shows as a draft. It prints the
    run's URL and, while `rc/2.1.0rc1` still holds the published commit, the
    command that deletes it, with a lease: the push refuses once another
    checkout has put its commit there.

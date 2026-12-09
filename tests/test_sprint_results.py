@@ -2,16 +2,17 @@
 get_sprint, list_sprint_work_packages and list_backlog_work_packages.
 Network-free.
 
-- Byte-identity: each tool's text is the one it wrote before it returned a
-  result model (utils/formatting.py's builders, which the area's parity text
-  pull request moves these tests off: ADR 0006, Q8), for every answer shape
-  the unit tests use: a sprint with and without dates or with one, in each
-  status and in one OpenProject may add, with a hidden project, a name of
-  several lines, the status filter's scan cut at the safety limit or by the
-  server, an empty list, a page past the end, and the two work-package
-  lists empty, whole and cut at their first page.
-- The structured content: what each tool publishes, the hidden echo of
-  list_sprints, the first page of the work-package lists (#277, Q22 (a)),
+- The text states every fact the structured content carries (ADR 0006; the
+  area's parity text change): what the parity check guards, spelled out for
+  the answer shapes the unit tests use (a sprint with and without dates or
+  with one, in each status and in one OpenProject may add, a name of
+  several lines, and the two work-package lists whole, cut at their first
+  page and empty), and what it can't see: a project or a parent the API
+  key can't see and a milestone without its date (null leaves are
+  skipped), and where the lines go. tests/test_sprints.py reads the status
+  filter's scan, cut at the safety limit or by the server.
+- The structured content: what each tool publishes, list_sprints' project
+  and status, the first page of the work-package lists (#277, Q22 (a)),
   and the strict reads (#277, Q6 (a)).
 """
 
@@ -23,8 +24,6 @@ from fixtures import hal
 
 from openproject_mcp.mapping import sprints as sprints_mapping
 from openproject_mcp.tools import sprints
-from openproject_mcp.utils import formatting
-from openproject_mcp.utils.paging import fetch_window
 
 UNDISCLOSED = {
     "href": "urn:openproject-org:api:v3:undisclosed",
@@ -81,100 +80,125 @@ SPRINTS = [
 ]
 
 
-async def _old_list(client, project_id=None, status=None, offset=0, page_size=25):
-    """What list_sprints wrote before it returned a result model."""
-    wanted = None if status is None else sprints.sprint_queries.status_value(status)
-    warning, at_least = "", False
-    if wanted is None:
-        result = await fetch_window(
-            lambda page, size: client.get_sprints(
-                project_id=project_id, offset=page, page_size=size
-            ),
-            offset,
-            page_size,
-        )
-        found = result["_embedded"]["elements"]
-        total = result.get("total", len(found))
-    else:
-        everything = await sprints._all_sprints(client, project_id)
-        matching = [
-            s
-            for s in everything["_embedded"]["elements"]
-            if formatting.sprint_status(s) == wanted
-        ]
-        found = matching[offset : offset + page_size]
-        total = len(matching)
-        scanned, reported = everything["count"], everything["total"]
-        at_least = scanned < reported
-        if at_least:
-            warning = formatting.sprint_scan_note(
-                scanned=scanned,
-                reported=reported,
-                wanted=wanted,
-                total=total,
-                capped=scanned >= sprints._ALL_SPRINTS_CAP,
-                narrow=not project_id,
-            )
-    return formatting.format_sprint_list(
-        found,
-        project_id=project_id,
-        status=status,
-        offset=offset,
-        total=total,
-        at_least=at_least,
-        warning=warning,
+LISTED = (
+    "🏃 **Sprints — Project #3** (7 shown)\n\n"
+    "🟢 **Sprint 1** (ID: 1)\n"
+    "  Status: active\n"
+    "  Project: Demo Project (ID: 3)\n"
+    "  Dates: 2026-09-01 → 2026-09-14\n\n"
+    "📋 **Planned** (ID: 2)\n"
+    "  Status: in_planning\n"
+    "  Project: Demo Project (ID: 3)\n\n"
+    "📋 **Started** (ID: 3)\n"
+    "  Status: in_planning\n"
+    "  Project: Demo Project (ID: 3)\n"
+    "  Dates: 2026-09-01 → not set\n\n"
+    "✅ **Ending** (ID: 4)\n"
+    "  Status: completed\n"
+    "  Project: Demo Project (ID: 3)\n"
+    "  Dates: not set → 2026-09-14\n\n"
+    "❓ **Paused** (ID: 5)\n"
+    "  Status: on_hold\n"
+    "  Project: Demo Project (ID: 3)\n"
+    "  Dates: 2026-09-01 → 2026-09-14\n\n"
+    "🟢 **Shared** (ID: 6)\n"
+    "  Status: active\n"
+    "  Project: hidden (a project you can't see)\n"
+    "  Dates: 2026-09-01 → 2026-09-14\n\n"
+    "✅ **Two lines here** (ID: 7)\n"
+    "  Status: completed\n"
+    "  Project: Demo Project (ID: 3)\n"
+    "  Dates: 2026-09-01 → 2026-09-14\n\n"
+    "\n📄 **Pagination**: Showing 1-7 of 7 sprints total: the whole list\n"
+)
+
+
+async def test_list_sprints_states_every_fact_of_each_sprint(tool_text):
+    """Each sprint's defining project by name and ID, one the API key can't
+    see as hidden, not as the link's title (the parity check skips null
+    leaves), and the footer that says the list is whole (#368)."""
+    text = await tool_text("list_sprints", _Client(SPRINTS), project_id=3)
+    assert text == LISTED
+    assert "Undisclosed" not in text
+
+
+@pytest.mark.parametrize(
+    ("arguments", "heading"),
+    [
+        ({}, "🏃 **Sprints — All Projects** (7 shown)\n"),
+        ({"project_id": 3}, "🏃 **Sprints — Project #3** (7 shown)\n"),
+        (
+            {"status": "completed"},
+            "🏃 **Sprints — All Projects (completed)** (2 shown)\n",
+        ),
+        (
+            {"status": "In planning", "project_id": 3},
+            "🏃 **Sprints — Project #3 (in_planning)** (2 shown)\n",
+        ),
+    ],
+)
+async def test_list_sprints_states_what_it_listed(arguments, heading, tool_text):
+    """The heading gives the project and the status the result publishes: the
+    status as the filter took it (#277 area 6, decision 3)."""
+    text = await tool_text("list_sprints", _Client(SPRINTS), **arguments)
+    assert text.startswith(heading), text
+
+
+@pytest.mark.parametrize(
+    ("arguments", "text"),
+    [
+        ({}, "No sprints found for all projects."),
+        (
+            {"project_id": 3, "status": "active"},
+            "No sprints found for project #3 with status 'active'.",
+        ),
+        (
+            {"offset": 20},
+            "No sprints found for all projects.\n📄 **Pagination**: offset 20 is "
+            "past the end (0 sprints total)\n",
+        ),
+    ],
+)
+async def test_an_empty_list_of_sprints_says_so(arguments, text, tool_text):
+    assert await tool_text("list_sprints", _Client(), **arguments) == text
+
+
+async def test_one_sprint_is_counted_in_the_singular(tool_text):
+    """#418, as the other lists count one."""
+    text = await tool_text("list_sprints", _Client(SPRINTS[:1]))
+    assert "(1 shown)" in text
+    assert text.endswith(
+        "\n📄 **Pagination**: Showing 1-1 of 1 sprint total: the whole list\n"
+    )
+    past = await tool_text("list_sprints", _Client(SPRINTS[:1]), offset=40)
+    assert past.endswith("offset 40 is past the end (1 sprint total)\n"), past
+
+
+@pytest.mark.parametrize(
+    ("raw", "project"),
+    [
+        (SPRINTS[0], "  Project: Demo Project (ID: 3)\n"),
+        (SPRINTS[5], "  Project: hidden (a project you can't see)\n"),
+    ],
+    ids=["seen", "hidden"],
+)
+async def test_get_sprint_states_every_fact(raw, project, tool_text):
+    text = await tool_text("get_sprint", _Client(single=raw), sprint_id=raw["id"])
+    assert text == (
+        "🏃 **Sprint Details**\n\n"
+        f"🟢 **{raw['name']}** (ID: {raw['id']})\n"
+        "  Status: active\n"
+        f"{project}"
+        "  Dates: 2026-09-01 → 2026-09-14\n\n"
+        "**Created**: 2026-08-01T09:00:00.000Z\n"
+        "**Updated**: 2026-08-02T09:00:00.000Z\n"
     )
 
 
-@pytest.mark.parametrize(
-    "arguments",
-    [
-        {},
-        {"project_id": 3},
-        {"offset": 2, "page_size": 3},
-        {"offset": 40},
-        {"status": "active"},
-        {"status": "completed", "project_id": 3},
-        {"status": "in_planning", "offset": 1, "page_size": 1},
-        {"status": "active", "offset": 9},
-    ],
-)
-async def test_list_sprints_writes_todays_text(arguments, tool_text):
-    client = _Client(SPRINTS)
-    text = await tool_text("list_sprints", client, **arguments)
-    assert text == await _old_list(_Client(SPRINTS), **arguments)
-
-
-@pytest.mark.parametrize("project_id", [None, 3])
-@pytest.mark.parametrize(
-    ("cap", "total"),
-    [(3, None), (100, 12)],
-    ids=["at the safety limit", "the server returned no more"],
-)
-async def test_a_cut_scan_writes_todays_text(
-    project_id, cap, total, monkeypatch, tool_text
-):
-    monkeypatch.setattr(sprints, "_ALL_SPRINTS_CAP", cap)
-    for status, offset in (("active", 0), ("completed", 0), ("active", 9)):
-        arguments = {"status": status, "offset": offset, "page_size": 1}
-        if project_id:
-            arguments["project_id"] = project_id
-        text = await tool_text(
-            "list_sprints", _Client(SPRINTS, total=total), **arguments
-        )
-        assert text.startswith("⚠️ Only the first ")
-        assert text == await _old_list(_Client(SPRINTS, total=total), **arguments)
-
-
-async def test_an_empty_list_writes_todays_text(tool_text):
-    text = await tool_text("list_sprints", _Client())
-    assert text == await _old_list(_Client()) == "No sprints found for all projects."
-
-
-@pytest.mark.parametrize("raw", SPRINTS, ids=lambda raw: raw["name"].split()[0])
-async def test_get_sprint_writes_todays_text(raw, tool_text):
-    text = await tool_text("get_sprint", _Client(single=raw), sprint_id=raw["id"])
-    assert text == formatting.format_sprint_detail(raw)
+async def test_get_sprint_prints_a_name_as_sent(tool_text):
+    raw = SPRINTS[6]
+    text = await tool_text("get_sprint", _Client(single=raw), sprint_id=7)
+    assert f"**{raw['name']}** (ID: 7)\n" in text
 
 
 # Between them, the rows reach every status and priority label the sprint
@@ -214,18 +238,133 @@ ROWS = [
 del ROWS[1]["startDate"], ROWS[1]["dueDate"]
 
 
-@pytest.mark.parametrize(("rows", "total"), [([], 0), (ROWS, None), (ROWS, 60)])
-async def test_the_work_package_lists_write_todays_text(rows, total, tool_text):
-    client = _Client(work_packages=rows, wp_total=total)
-    wp_total = len(rows) if total is None else total
-    in_sprint = await tool_text("list_sprint_work_packages", client, sprint_id=12)
-    assert in_sprint == formatting.format_sprint_work_packages(
-        copy.deepcopy(rows), sprint_id=12, total=wp_total
+# The work-package lists' items, as list_work_packages prints them: every
+# reference with its ID (#277 area 5).
+ITEMS = (
+    "### 🔄 #101: Calibrate\n"
+    "**Status**: In progress (ID: 7)\n"
+    "  Type: Task (ID: 1)\n"
+    "  Priority: 🟠 High (ID: 9)\n"
+    "  Assignee: Ada Lovelace (ID: 5)\n"
+    "  Progress: 30%\n"
+    "  Start: 2026-09-02\n"
+    "  Due: 2026-09-10\n\n"
+    "### ✅ #102: Beta\n"
+    "**Status**: Closed (ID: 12) (CLOSED)\n"
+    "  Type: Milestone (ID: 2)\n"
+    "  Priority: 🔴 Immediate (ID: 10)\n"
+    "  Assignee: Unassigned\n"
+    "  Progress: not set\n"
+    "  Date: 2026-09-12\n\n"
+    "### 🚫 #103: Two lines\n"
+    "**Status**: Blocked (ID: 4)\n"
+    "  Type: Task (ID: 1)\n"
+    "  Priority: 🟢 Low (ID: 7)\n"
+    "  Assignee: Unassigned\n"
+    "  Progress: not set\n\n"
+)
+WORK_PACKAGE_LISTS = [
+    (
+        "list_sprint_work_packages",
+        {"sprint_id": 12},
+        "📋 **Sprint #12 Work Packages**: ",
+        "No work packages found in sprint #12.",
+    ),
+    (
+        "list_backlog_work_packages",
+        {"project_id": 5},
+        "📥 **Product Backlog — Project #5**: ",
+        "Product backlog for project #5 is empty.",
+    ),
+]
+
+
+@pytest.mark.parametrize(("tool", "arguments", "heading", "empty"), WORK_PACKAGE_LISTS)
+async def test_the_work_package_lists_state_every_fact_of_each_item(
+    tool, arguments, heading, empty, tool_text
+):
+    """The items as list_work_packages gives them, and the footer that says
+    the list is whole (#368)."""
+    text = await tool_text(tool, _Client(work_packages=ROWS), **arguments)
+    assert text == (
+        f"{heading}Found 3 work packages\n\n{ITEMS}"
+        "\n📄 **Pagination**: Showing 1-3 of 3 work packages total: the whole list\n"
     )
-    backlog = await tool_text("list_backlog_work_packages", client, project_id=5)
-    assert backlog == formatting.format_backlog_work_packages(
-        copy.deepcopy(rows), project_id=5, total=wp_total
+
+
+@pytest.mark.parametrize(("tool", "arguments", "heading", "empty"), WORK_PACKAGE_LISTS)
+async def test_a_first_page_with_more_says_how_to_see_them(
+    tool, arguments, heading, empty, tool_text
+):
+    """The tools take no offset (#277, Q22 (a)): the footer gives the total
+    without a next offset, and the warning that follows says the page was
+    cut, not at a safety limit, and how to see more."""
+    client = _Client(work_packages=ROWS, wp_total=60)
+    text = await tool_text(tool, client, **arguments)
+    assert text == (
+        f"{heading}Found 60 work packages\n\n{ITEMS}"
+        "\n📄 **Pagination**: Showing 1-3 of 60 work packages total\n"
+        "\n⚠️ Showing 3 of 60 work packages: only the first page is returned. A "
+        "larger page_size (up to 100) returns more; past 100, narrow the "
+        "filters.\n"
     )
+
+
+@pytest.mark.parametrize(("tool", "arguments", "heading", "empty"), WORK_PACKAGE_LISTS)
+async def test_the_work_package_lists_count_one_and_none(
+    tool, arguments, heading, empty, tool_text
+):
+    """One work package in the singular, in the heading as in the footer
+    (#418); an empty list says so alone."""
+    text = await tool_text(tool, _Client(work_packages=ROWS[:1]), **arguments)
+    assert text.startswith(f"{heading}Found 1 work package\n\n### 🔄 #101: ")
+    assert text.endswith(
+        "\n📄 **Pagination**: Showing 1-1 of 1 work package total: the whole list\n"
+    )
+    assert await tool_text(tool, _Client(), **arguments) == empty
+
+
+# A parent link as OpenProject sends one the API key can't see: the
+# undisclosed URN, titled with an explanation, not the parent's subject.
+UNDISCLOSED_PARENT = {
+    "href": "urn:openproject-org:api:v3:undisclosed",
+    "title": "Undisclosed - The selected parent is invisible because of "
+    "lacking permissions.",
+}
+
+
+@pytest.mark.parametrize(("tool", "arguments", "heading", "empty"), WORK_PACKAGE_LISTS)
+async def test_the_work_package_lists_give_what_the_parity_check_cant_see(
+    tool, arguments, heading, empty, tool_text
+):
+    """What null leaves hide from the parity check, as list_work_packages
+    prints it: a parent the API key can't see as hidden, a parent by ID and
+    subject, none without a line, the ID OpenProject shows, and a milestone
+    without its date as one."""
+    rows = [
+        hal.listed_work_package(1, "Hidden", _links={"parent": UNDISCLOSED_PARENT}),
+        hal.listed_work_package(
+            2,
+            "Child",
+            displayId="OPT-2",
+            _links={"parent": {"href": "/api/v3/work_packages/9", "title": "Bench"}},
+        ),
+        hal.listed_work_package(
+            3,
+            "Launch",
+            date=None,
+            _links={"type": {"href": "/api/v3/types/2", "title": "Milestone"}},
+        ),
+    ]
+    del rows[2]["startDate"], rows[2]["dueDate"]
+    text = await tool_text(tool, _Client(work_packages=rows), **arguments)
+    assert "### 📋 #1: Hidden\n" in text
+    assert "  Parent: hidden (a work package you can't see)\n" in text
+    assert "### 📋 OPT-2 (#2): Child\n" in text
+    assert "  Parent: #9 Bench\n" in text
+    assert text.count("Parent:") == 2
+    assert "  Date: not set (milestone)\n" in text
+    assert "Undisclosed" not in text
 
 
 # --- the structured content -----------------------------------------------------
@@ -256,8 +395,20 @@ async def test_list_sprints_publishes_each_sprint(call_tool):
         "truncated": False,
     }
     assert data["notices"] == []
-    # The call's project and status are echoed by the text only (#277, Q1 (a)).
-    assert set(data) == {"items", "page", "notices"}
+    # The call's project and status, which the text states (#277 area 6,
+    # decision 3).
+    assert (data["project_id"], data["status"]) == (3, None)
+    assert set(data) == {"items", "page", "notices", "project_id", "status"}
+
+
+async def test_list_sprints_publishes_its_status_filter_as_taken(call_tool):
+    """The status the call filtered by, in the form the filter took it; not a
+    sprint's status."""
+    data = (
+        await call_tool("list_sprints", {"status": "In planning"}, _Client(SPRINTS))
+    ).structured_content
+    assert (data["project_id"], data["status"]) == (None, "in_planning")
+    assert [item["status"] for item in data["items"]] == ["in_planning"] * 2
 
 
 async def test_list_sprints_publishes_a_cut_scan(call_tool, monkeypatch):

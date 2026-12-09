@@ -1,4 +1,4 @@
-"""Sprint and backlog tools: status parsing, formatting, filters. Network-free.
+"""Sprint and backlog tools: status parsing, text, filters. Network-free.
 
 The tools are called over MCP (``tool_text``), with a fake OpenProject client.
 Version gating of the sprint tools is covered in tests/test_version_detection.py.
@@ -14,11 +14,17 @@ from fixtures import hal
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.arguments import InvalidArgument
+from openproject_mcp.mapping.sprints import sprint_item, status_of
+from openproject_mcp.presentation.sprints import sprint_lines
 from openproject_mcp.server import mcp
 from openproject_mcp.services import sprints as sprint_queries
 from openproject_mcp.tools import sprints
-from openproject_mcp.utils.formatting import format_sprint as _format_sprint
-from openproject_mcp.utils.formatting import sprint_status as _sprint_status
+
+
+def _format_sprint(sprint):
+    """A sprint's lines, as list_sprints and get_sprint print them."""
+    return sprint_lines(sprint_item(sprint))
+
 
 _STATUS_URN = "urn:openproject-org:api:v3:sprints:status:"
 _ENGLISH = {"in_planning": "In planning", "active": "Active", "completed": "Completed"}
@@ -133,28 +139,29 @@ def test_status_value_refuses_other_values(label):
         (_sprint(1, "S", "active", _GERMAN["active"]), "active"),
         (_sprint(1, "S", "completed", _GERMAN["completed"]), "completed"),
         (_sprint(1, "S", "active", "Actif"), "active"),
-        # A value OpenProject adds later is shown as sent.
+        # A value OpenProject adds later is kept as sent.
         ({"_links": {"status": {"href": _STATUS_URN + "on_hold"}}}, "on_hold"),
-        # No usable href: "unknown", never the translated title.
-        ({"_links": {"status": {"title": "Active"}}}, "unknown"),
-        ({"_links": {"status": {"href": None, "title": "Active"}}}, "unknown"),
-        ({"_links": {"status": {"href": _STATUS_URN}}}, "unknown"),
-        ({"_links": {"status": {"href": "/api/v3/statuses/1"}}}, "unknown"),
-        ({"_links": {"status": None}}, "unknown"),
-        ({"_links": None}, "unknown"),
-        ({"status": "completed"}, "unknown"),  # no representer sends this
-        ({}, "unknown"),
+        # No usable href: none, never the translated title (the mapping then
+        # refuses the sprint: tests/test_sprint_results.py).
+        ({"_links": {"status": {"title": "Active"}}}, None),
+        ({"_links": {"status": {"href": None, "title": "Active"}}}, None),
+        ({"_links": {"status": {"href": _STATUS_URN}}}, None),
+        ({"_links": {"status": {"href": "/api/v3/statuses/1"}}}, None),
+        ({"_links": {"status": None}}, None),
+        ({"_links": None}, None),
+        ({"status": "completed"}, None),  # no representer sends this
+        ({}, None),
     ],
 )
 def test_sprint_status(sprint, expected):
-    assert _sprint_status(sprint) == expected
+    assert status_of(sprint) == expected
 
 
 def test_format_sprint():
     assert _format_sprint(_sprint(7, "Sprint 7", "active")) == (
         "🟢 **Sprint 7** (ID: 7)\n"
         "  Status: active\n"
-        "  Project: Demo Project\n"
+        "  Project: Demo Project (ID: 3)\n"
         "  Dates: 2026-09-01 → 2026-09-14\n"
     )
 
@@ -166,25 +173,6 @@ def test_format_sprint_in_german():
         "🟢 **Sprint 7** (ID: 7)",
         "  Status: active",
     ]
-
-
-def test_format_sprint_without_project_or_dates():
-    assert (
-        _format_sprint({"id": 3, "name": "Bare"})
-        == "❓ **Bare** (ID: 3)\n  Status: unknown\n"
-    )
-
-
-@pytest.mark.parametrize(
-    "links",
-    [None, {"definingWorkspace": None}, {"status": None, "definingWorkspace": None}],
-)
-def test_format_sprint_with_null_links(links):
-    """_format_sprint accepts every input _sprint_status does."""
-    assert (
-        _format_sprint({"id": 3, "name": "Bare", "_links": links})
-        == "❓ **Bare** (ID: 3)\n  Status: unknown\n"
-    )
 
 
 async def test_list_sprints_filters_status_client_side(tool_text):
@@ -228,7 +216,10 @@ async def test_list_sprints_status_filter_reads_every_page(tool_text):
     result = await tool_text("list_sprints", client, status="active")
     assert "Current" in result
     assert "(1 shown)" in result
-    assert "Pagination" not in result  # one match: nothing more to page through
+    # One match: the whole list, in the singular (#368, #418).
+    assert result.endswith(
+        "\n📄 **Pagination**: Showing 1-1 of 1 sprint total: the whole list\n"
+    )
     assert [q["offset"] for q in client.sprint_queries] == [1, 2]
 
 
@@ -242,12 +233,12 @@ async def test_list_sprints_status_filter_pages_over_the_matches(tool_text):
     )
     assert "**S5**" in result and "**S7**" in result
     assert "**S1**" not in result and "**S9**" not in result
-    assert "Showing 3-4 of 5 total" in result
+    assert "Showing 3-4 of 5 sprints total" in result
     assert "`offset=4` to see the next page" in result
 
     past_end = await tool_text("list_sprints", client, status="active", offset=5)
     assert past_end.startswith("No sprints found for all projects with status")
-    assert "offset 5 is past the end (5 total)" in past_end
+    assert "offset 5 is past the end (5 sprints total)" in past_end
 
 
 async def test_list_sprints_status_filter_warns_at_the_cap(tool_text, monkeypatch):
@@ -256,10 +247,14 @@ async def test_list_sprints_status_filter_warns_at_the_cap(tool_text, monkeypatc
         sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 6)], paged=True
     )
     result = await tool_text("list_sprints", client, status="active")
+    # The safety limit's warning, its total a lower bound, right before the
+    # notice that says why (#277 area 6).
     assert result.startswith(
+        "⚠️ Showing 3 of at least 3 sprints: the list was cut at the safety "
+        "limit.\n\n"
         "⚠️ Only the first 3 of 5 sprints were checked for status 'active' "
         "(safety limit); 3 of them have it. Pass project_id to narrow the "
-        "search.\n\n"
+        "search.\n\n🏃 "
     )
     assert "(3 shown)" in result
 
@@ -278,17 +273,19 @@ async def test_list_sprints_cut_scan_counts_what_was_scanned(tool_text, monkeypa
         "list_sprints", client, project_id=5, status="active", page_size=2
     )
     assert result.startswith(
+        "⚠️ Showing 2 of at least 3 sprints: the list was cut at the safety "
+        "limit.\n\n"
         "⚠️ Only the first 6 of 10 sprints were checked for status 'active' "
-        "(safety limit); 3 of them have it.\n\n"
+        "(safety limit); 3 of them have it.\n\n🏃 "
     )
     assert "total" not in result
-    assert "Showing 1-2 of at least 3\n" in result
+    assert "Showing 1-2 of at least 3 sprints\n" in result
     assert "`offset=2` to see the next page" in result
 
     past_end = await tool_text("list_sprints", client, status="active", offset=5)
-    assert past_end.startswith("⚠️ Only the first 6 of 10 sprints")
+    assert "\n\n⚠️ Only the first 6 of 10 sprints" in past_end
     assert "No sprints found for all projects with status 'active'." in past_end
-    assert past_end.endswith("offset 5 is past the end (at least 3)\n")
+    assert past_end.endswith("offset 5 is past the end (at least 3 sprints)\n")
 
     none = await tool_text("list_sprints", client, status="in_planning")
     assert "; 0 of them have it." in none
@@ -308,7 +305,7 @@ async def test_list_sprints_scan_stopped_early_is_not_the_safety_limit(tool_text
         "(the server returned no more); 5 of them have it.\n\n"
     )
     assert "safety limit" not in result
-    assert "Showing 1-2 of at least 5\n" in result
+    assert "Showing 1-2 of at least 5 sprints\n" in result
 
 
 async def test_list_sprints_no_match(tool_text):
@@ -335,7 +332,7 @@ def test_format_sprint_with_unset_dates(start, finish, dates):
     assert text == (
         "📋 **Planned** (ID: 4)\n"
         "  Status: in_planning\n"
-        "  Project: Demo Project\n"
+        "  Project: Demo Project (ID: 3)\n"
         f"{dates or ''}"
     )
 
@@ -383,7 +380,7 @@ async def test_list_sprints_pagination_hint(tool_text):
         sprint_list=[_sprint(i, f"S{i}", "active") for i in range(1, 3)], total=5
     )
     result = await tool_text("list_sprints", client, offset=2, page_size=2)
-    assert "Showing 3-4 of 5 total" in result
+    assert "Showing 3-4 of 5 sprints total" in result
     assert "`offset=4` to see the next page" in result
     # item offset 2 with page_size 2 is OpenProject page 2
     assert client.sprint_queries == [{"project_id": None, "offset": 2, "page_size": 2}]
@@ -503,12 +500,12 @@ class _ClientWithWorkPackages(_Client):
         (
             "list_sprint_work_packages",
             {"sprint_id": 12, "page_size": 2},
-            "📋 **Sprint #12 Work Packages**: Found 7 work package(s)\n\n### ",
+            "📋 **Sprint #12 Work Packages**: Found 7 work packages\n\n### ",
         ),
         (
             "list_backlog_work_packages",
             {"project_id": 5, "page_size": 2},
-            "📥 **Product Backlog — Project #5**: Found 7 work package(s)\n\n### ",
+            "📥 **Product Backlog — Project #5**: Found 7 work packages\n\n### ",
         ),
     ],
 )
@@ -519,7 +516,7 @@ async def test_sprint_lists_have_one_header(tool_text, name, arguments, heading)
     assert result.startswith(heading)
     assert result.count("Found") == 1
     assert "#101: Item 101" in result
-    assert "Showing first 2 of 7." in result
+    assert "⚠️ Showing 2 of 7 work packages: only the first page is returned." in result
     # Each entry shows % complete, "not set" for null (#237).
     assert "  Progress: 30%\n" in result
     assert "  Progress: not set\n" in result
@@ -553,17 +550,29 @@ async def test_sprint_lists_count_the_work_packages_returned(
 ):
     """A page shorter than page_size (an admin lowered the API's maximum page
     size) said "Showing first <page_size>", or nothing when total <= page_size
-    (#351). It counts the work packages that came back."""
+    (#351). It counts the work packages that came back, and says how to see
+    more: the tools take no offset (#277, Q22 (a))."""
     client = _ClientWithWorkPackages(total=total)
     result = await tool_text(name, client, **arguments, page_size=page_size)
-    assert result.endswith(f"\n📄 Showing first 2 of {total}.\n")
+    assert result.endswith(
+        f"\n📄 **Pagination**: Showing 1-2 of {total} work packages total\n"
+        f"\n⚠️ Showing 2 of {total} work packages: only the first page is "
+        "returned. A larger page_size (up to 100) returns more; past 100, "
+        "narrow the filters.\n"
+    )
+    assert "offset" not in result
 
 
 @pytest.mark.parametrize("name,arguments", _WORK_PACKAGE_LISTS)
-async def test_sprint_lists_complete_page_says_nothing_more(tool_text, name, arguments):
+async def test_sprint_lists_complete_page_says_so(tool_text, name, arguments):
+    """A first page that holds every work package says it is the whole list
+    (#368)."""
     client = _ClientWithWorkPackages(total=2)
     result = await tool_text(name, client, **arguments, page_size=50)
-    assert "Showing first" not in result
+    assert result.endswith(
+        "\n📄 **Pagination**: Showing 1-2 of 2 work packages total: the whole list\n"
+    )
+    assert "⚠️" not in result
 
 
 class _ClientWithOneSprint(_Client):

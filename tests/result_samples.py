@@ -522,7 +522,6 @@ def _work_package_page(count: int, total: int, **fields: object) -> Page:
 # sprints (#277 area 6): a sprint in progress, one in planning without
 # dates, one with a start only, one whose project the API key can't see, in
 # a status OpenProject may add, with a name of several lines
-SPRINT_PROJECT_LINK = SentLink(href="/api/v3/projects/8802", title="Optics lab")
 SPRINT_ITEM = SprintItem(
     id=8801,
     name="Sprint 8801",
@@ -530,7 +529,6 @@ SPRINT_ITEM = SprintItem(
     project=Ref(id=8802, name="Optics lab"),
     start_date=date(2026, 9, 7),
     due_date=date(2026, 9, 18),
-    project_link=SPRINT_PROJECT_LINK,
 )
 PLANNED_SPRINT_ITEM = SprintItem(
     id=8803,
@@ -539,7 +537,6 @@ PLANNED_SPRINT_ITEM = SprintItem(
     project=Ref(id=8804, name="Laser bench"),
     start_date=None,
     due_date=None,
-    project_link=SentLink(href="/api/v3/projects/8804", title="Laser bench"),
 )
 STARTED_SPRINT_ITEM = SprintItem(
     id=8805,
@@ -548,7 +545,6 @@ STARTED_SPRINT_ITEM = SprintItem(
     project=Ref(id=8806, name="Optics lab"),
     start_date=date(2026, 10, 5),
     due_date=None,
-    project_link=SentLink(href="/api/v3/projects/8806", title="Optics lab"),
 )
 HIDDEN_PROJECT_SPRINT_ITEM = SprintItem(
     id=8807,
@@ -557,11 +553,6 @@ HIDDEN_PROJECT_SPRINT_ITEM = SprintItem(
     project=Ref(id=None, name=None),
     start_date=None,
     due_date=date(2026, 11, 13),
-    project_link=SentLink(
-        href="urn:openproject-org:api:v3:undisclosed",
-        title="Undisclosed - The selected parent is invisible because of "
-        "lacking permissions.",
-    ),
 )
 SPRINT_ITEMS = [
     SPRINT_ITEM,
@@ -571,7 +562,6 @@ SPRINT_ITEMS = [
 ]
 SPRINT = Sprint(
     **SPRINT_ITEM.model_dump(),
-    project_link=SPRINT_PROJECT_LINK,
     created_at=datetime(2026, 8, 3, 9, 30, 15, 123000, tzinfo=UTC),
     updated_at=datetime(2026, 8, 4, 10, 45, 30, 456000, tzinfo=UTC),
 )
@@ -1298,13 +1288,11 @@ SAMPLES: list[ResultModel] = [
     SPRINT,
     Sprint(
         **PLANNED_SPRINT_ITEM.model_dump(),
-        project_link=PLANNED_SPRINT_ITEM.project_link,
         created_at=datetime(2026, 7, 1, 8, 0, 1, 2000, tzinfo=UTC),
         updated_at=datetime(2026, 7, 2, 8, 0, 3, 4000, tzinfo=UTC),
     ),
     Sprint(
         **HIDDEN_PROJECT_SPRINT_ITEM.model_dump(),
-        project_link=HIDDEN_PROJECT_SPRINT_ITEM.project_link,
         created_at=datetime(2026, 6, 1, 7, 0, 5, 6000, tzinfo=UTC),
         updated_at=datetime(2026, 6, 2, 7, 0, 7, 8000, tzinfo=UTC),
     ),
@@ -1312,8 +1300,8 @@ SAMPLES: list[ResultModel] = [
         items=SPRINT_ITEMS,
         page=_work_package_page(4, 8810, next_offset=4),
         notices=[],
-        project_id_given=8811,
-        status_given=None,
+        project_id=8811,
+        status=None,
     ),
     # The status filter's scan, cut at the safety limit and by the server
     SprintList(
@@ -1331,8 +1319,8 @@ SAMPLES: list[ResultModel] = [
                 narrow=True,
             )
         ],
-        project_id_given=None,
-        status_given="active",
+        project_id=None,
+        status="active",
     ),
     SprintList(
         items=[],
@@ -1347,15 +1335,15 @@ SAMPLES: list[ResultModel] = [
                 narrow=False,
             )
         ],
-        project_id_given=8817,
-        status_given="completed",
+        project_id=8817,
+        status="completed",
     ),
     SprintList(
         items=[],
         page=_work_package_page(0, 0),
         notices=[],
-        project_id_given=None,
-        status_given=None,
+        project_id=None,
+        status=None,
     ),
     SprintWorkPackageList(
         sprint_id=8821,

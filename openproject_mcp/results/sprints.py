@@ -18,21 +18,16 @@ never has a next offset, and is ``truncated`` whenever there are more than
 that page, a cut by the caller's page_size included, not only at a safety
 limit (#277, Q22 (a)).
 
-The hidden fields (``Field(exclude=True)``) keep the text the tools wrote
-before they returned result models, byte for byte (ADR 0002, part 6), until
-the area's parity text pull request rewrites those lines (ADR 0006, Q7 and
-Q8): the defining project's link, whose title the text prints, an
-undisclosed project's included (ADR 0004's "sent" kind), and the project
-and status list_sprints was asked for, which its text echoes (ADR 0004's
-"echoed" kind; #277, Q1 (a)); the parity check lists the echo as a gap
-(ADR 0006, Q4).
+list_sprints publishes the project and the status the call listed, which
+its text states (#277 area 6, decision 3: ADR 0002's Names row); the
+top-level ``status`` is that filter, not a sprint's status.
 """
 
 from datetime import date, datetime
 
 from pydantic import Field
 
-from openproject_mcp.results.base import Notice, Page, Ref, ResultModel, SentLink
+from openproject_mcp.results.base import Notice, Page, Ref, ResultModel
 from openproject_mcp.results.work_packages import WorkPackageItem
 
 
@@ -57,10 +52,6 @@ class SprintItem(ResultModel):
         description="Due date, the sprint's end date; null when not set (a "
         "sprint in planning or a completed one may have none)."
     )
-    project_link: SentLink | None = Field(
-        exclude=True,
-        description="The definingWorkspace link as sent; null without one. Not sent.",
-    )
 
 
 class Sprint(SprintItem):
@@ -84,15 +75,14 @@ class SprintList(ResultModel):
         "be more), scan_incomplete (OpenProject returned fewer sprints than it "
         "reported, so not every sprint was checked)."
     )
-    project_id_given: int | None = Field(
-        exclude=True,
-        description="The project the call listed the sprints of; null for "
-        "every project. Not sent.",
+    project_id: int | None = Field(
+        description="The project the call listed the sprints of (project_id); "
+        "null for every project the API key can see."
     )
-    status_given: str | None = Field(
-        exclude=True,
-        description="The status the call asked for, as given; null for every "
-        "status. Not sent.",
+    status: str | None = Field(
+        description="The status the call filtered the sprints by (status): "
+        "in_planning, active or completed; null when it didn't filter. Not a "
+        "sprint's status: each sprint gives its own."
     )
 
 

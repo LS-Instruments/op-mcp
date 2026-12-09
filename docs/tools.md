@@ -1673,3 +1673,5 @@ no sprints.
 | `notices[].code` | string | What the notice is about, as a stable snake_case code. New codes may be added. |
 | `notices[].field` | string or null | The parameter or result field it is about; null when it is about the whole answer. |
 | `notices[].message` | string | What happened and what to do about it, in a sentence. The wording may change. |
+| `project_id` | integer or null | The project the call listed the sprints of (project_id); null for every project the API key can see. |
+| `status` | string or null | The status the call filtered the sprints by (status): in_planning, active or completed; null when it didn't filter. Not a sprint's status: each sprint gives its own. |

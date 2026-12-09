@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Any
 
 from openproject_mcp.api.types import Collection, Sprint, WorkPackage
-from openproject_mcp.mapping.base import date_of, ref_of_link, sent_link
+from openproject_mcp.mapping.base import date_of, ref_of_link
 from openproject_mcp.mapping.work_packages import work_package_item
 from openproject_mcp.results import Notice, Page
 from openproject_mcp.results.sprints import (
@@ -67,7 +67,6 @@ def _fields(sprint: Sprint) -> dict[str, Any]:
         "project": ref_of_link(links.get("definingWorkspace")),
         "start_date": date_of(sprint.get("startDate")),
         "due_date": date_of(sprint.get("finishDate")),
-        "project_link": sent_link(links, "definingWorkspace"),
     }
 
 
@@ -132,14 +131,14 @@ def sprint_list(
 ) -> SprintList:
     """The page of sprints list_sprints read (``page``: from
     ``page_of_window``, or built over the sprints that have the status
-    asked for), with the call's project and status, which its text echoes
-    (hidden: #277, Q1 (a))."""
+    asked for), with the project and the status the call listed, which it
+    publishes (``status``: the filter, one of the statuses, or None)."""
     return SprintList(
         items=[sprint_item(s) for s in sprints],
         page=page,
         notices=list(notices),
-        project_id_given=project_id,
-        status_given=status,
+        project_id=project_id,
+        status=status,
     )
 
 

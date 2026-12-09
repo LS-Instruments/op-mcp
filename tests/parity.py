@@ -53,9 +53,9 @@ value with its whitespace collapsed (``" ".join(value.split())``), so a list
 may print a value's lines joined with spaces, as Q2 lets it give a timestamp
 as its date. The same holds for the items of a bullet list inside a detail or
 a confirmation (``LISTED_PARTS``: a write's lists of changes, a delete's
-work packages and relations, #423), whose values are compared the same way.
-The rest of a detail and a confirmation is compared exactly: they print a
-value as OpenProject sent it.
+work packages and relations, a write's rescheduling report, #423), whose
+values are compared the same way. The rest of a detail and a confirmation is
+compared exactly: they print a value as OpenProject sent it.
 - ``list_piece_findings``, (v): every list renderer prints the shared
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
   footer's statement of a complete list included, and a list that says so
@@ -101,6 +101,7 @@ from openproject_mcp.presentation import (
 from openproject_mcp.presentation.sprints import first_page_warning
 from openproject_mcp.registry import ToolFunction
 from openproject_mcp.results import Notice, Page, ResultModel
+from openproject_mcp.results.rescheduling import Rescheduling
 from openproject_mcp.results.sprints import (
     BacklogWorkPackageList,
     SprintList,
@@ -251,7 +252,8 @@ def is_list(model: type[ResultModel]) -> bool:
 # layout (#419). The work-package writes list the changes OpenProject made
 # on its own, a delete's descendants deleted, kept and left unchecked and
 # its relations removed, and the changes of a comment's activity, one per
-# line (#423; #277 area 8).
+# line (#423; #277 area 8). A write's rescheduling report lists the work
+# packages that moved, one per line (#423, point 3; #277 area 9).
 LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
     {
         (CreatedWorkPackage, "changes"),
@@ -261,6 +263,7 @@ LISTED_PARTS: frozenset[tuple[type[ResultModel], str]] = frozenset(
         (Deletion, "kept"),
         (Deletion, "kept_unchecked"),
         (WorkPackageComment, "details"),
+        (Rescheduling, "work_packages"),
     }
 )
 

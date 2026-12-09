@@ -771,6 +771,10 @@ def test_the_deletion_report_lists_each_subject_on_one_line():
 
 
 # --- the rescheduling report (services/rescheduling.py) ---------------------------
+#
+# The report is a bullet list in both its texts (#423, point 3): the
+# work-package writes' (services.rescheduling.report, until their parity text
+# pull request, #277 area 8) and the relation writes' in full (#277 area 9).
 
 
 def test_the_rescheduling_report_lists_each_subject_on_one_line():
@@ -780,7 +784,11 @@ def test_the_rescheduling_report_lists_each_subject_on_one_line():
     assert_joined(text, f"  - #7 {FLAT}: startDate 2026-01-01 → 2026-01-05, ")
 
 
-async def test_a_write_reports_a_moved_subject_on_one_line(tool_text):
+async def test_a_relation_write_reports_a_moved_subject_on_one_line(tool_text):
+    """The relation tools' report in full (#277 area 9) is a bullet list: a
+    moved work package's subject reads as one bullet, its lines joined, as
+    in the work-package writes' report (#423, point 3)."""
+
     def move_and_rename(op):
         op.move(7, startDate="2027-01-11", subject=BROKEN)
 
@@ -791,7 +799,7 @@ async def test_a_write_reports_a_moved_subject_on_one_line(tool_text):
         to_id=1,
         type="follows",
     )
-    assert_joined(text, f"  - #7 {FLAT}: startDate 2026-12-01 → 2027-01-11\n")
+    assert_joined(text, f"  - #7 {FLAT}: start_date 2026-12-01 → 2027-01-11\n")
 
 
 def test_one_line_is_shared_with_the_tools():

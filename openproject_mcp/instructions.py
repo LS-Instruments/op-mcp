@@ -33,9 +33,10 @@ Relations and scheduling
 - OpenProject stores the reverse types (precedes, blocked, duplicated, \
 partof, required) as their counterpart, with the two work packages swapped: \
 "A precedes B" is read back as "B follows A", "A blocked B" as "B blocks A". \
-create_work_package_relation, get_work_package_relation and \
-list_work_package_relations give each relation's two work packages as \
-OpenProject stored them, from and to: take the direction from those.
+create_work_package_relation, update_work_package_relation, \
+get_work_package_relation and list_work_package_relations give each \
+relation's two work packages as OpenProject stored them, from and to: take \
+the direction from those.
 - A new predecessor moves its successor after it, and work packages further \
 down the chain can move too. From OpenProject 15 on, this happens even when \
 the successor had dates and was scheduled manually: it switches to automatic \

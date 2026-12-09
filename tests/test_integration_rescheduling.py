@@ -52,15 +52,44 @@ def reported(answer: str) -> dict[int, str]:
     }
 
 
+def _mode(manual: bool | None) -> str:
+    return "unknown" if manual is None else str(manual).lower()
+
+
+def described_in_full(before: ScheduleState, after: ScheduleState) -> str:
+    """``describe``'s changes as the relation tools' report gives them
+    (#277 area 9): by their published field names, the scheduling mode as
+    true or false."""
+    parts = [
+        f"{name} {old or 'none'} → {new or 'none'}"
+        for name, old, new in (
+            ("start_date", before.start_date, after.start_date),
+            ("due_date", before.due_date, after.due_date),
+            ("date", before.date, after.date),
+        )
+        if old != new
+    ]
+    if before.manual != after.manual:
+        parts.append(
+            f"schedule_manually {_mode(before.manual)} → {_mode(after.manual)}"
+        )
+    return ", ".join(parts)
+
+
 def assert_report_matches(
     answer: str,
     before: dict[int, ScheduleState],
     after: dict[int, ScheduleState],
     exclude: tuple[int, ...] = (),
+    *,
+    in_full: bool = False,
 ) -> dict[int, str]:
-    """The answer lists exactly the work packages whose schedule changed."""
+    """The answer lists exactly the work packages whose schedule changed.
+    ``in_full``: the relation tools' report, which names each change by its
+    published field and counts the work packages checked (#277 area 9)."""
+    describe_change = described_in_full if in_full else describe
     changed = {
-        i: describe(before[i], after[i])
+        i: describe_change(before[i], after[i])
         for i in before
         if i not in exclude and describe(before[i], after[i])
     }
@@ -68,6 +97,10 @@ def assert_report_matches(
     assert set(lines) == set(changed), answer
     for wp_id, change in changed.items():
         assert lines[wp_id].endswith(change), (lines[wp_id], change)
+    if in_full:
+        assert re.search(r"\(\d+ related work packages? checked\)", answer) or (
+            re.search(r"\(of \d+ related work packages? checked\):", answer)
+        ), answer
     if not changed:
         assert "No other work package's schedule changed" in answer, answer
     assert "Could not check" not in answer, answer
@@ -107,7 +140,7 @@ async def test_chain_with_dates(new_wp, op_tool):
     answer = await op_tool(
         "create_work_package_relation", from_id=c, to_id=b, type="follows"
     )
-    assert_report_matches(answer, before, await _schedules(chain))
+    assert_report_matches(answer, before, await _schedules(chain), in_full=True)
 
     # B follows A: B moves after A, and C after B.
     before = await _schedules(chain)
@@ -115,7 +148,7 @@ async def test_chain_with_dates(new_wp, op_tool):
         "create_work_package_relation", from_id=b, to_id=a, type="follows"
     )
     after = await _schedules(chain)
-    assert_report_matches(answer, before, after)
+    assert_report_matches(answer, before, after, in_full=True)
     relation_ab = _id(answer.split("**ID**", 1)[1])
     assert after[b].start_date is not None and after[b].start_date > "2027-01-08"
 
@@ -137,7 +170,7 @@ async def test_chain_with_dates(new_wp, op_tool):
     # Removing "B follows A" frees B (16+ switch it to manual scheduling).
     before = await _schedules(chain)
     answer = await op_tool("delete_work_package_relation", relation_id=relation_ab)
-    assert_report_matches(answer, before, await _schedules(chain))
+    assert_report_matches(answer, before, await _schedules(chain), in_full=True)
 
 
 async def test_chain_without_dates(new_wp, openproject_target, op_tool):
@@ -150,14 +183,14 @@ async def test_chain_without_dates(new_wp, openproject_target, op_tool):
     answer = await op_tool(
         "create_work_package_relation", from_id=b, to_id=a, type="follows"
     )
-    assert_report_matches(answer, before, await _schedules(chain))
+    assert_report_matches(answer, before, await _schedules(chain), in_full=True)
 
     # "B precedes C" is stored as "C follows B"; C is the successor.
     before = await _schedules(chain)
     answer = await op_tool(
         "create_work_package_relation", from_id=b, to_id=c, type="precedes"
     )
-    assert_report_matches(answer, before, await _schedules(chain))
+    assert_report_matches(answer, before, await _schedules(chain), in_full=True)
 
     # Giving A dates schedules B and C after it.
     before = await _schedules(chain)

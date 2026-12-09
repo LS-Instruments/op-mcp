@@ -43,7 +43,6 @@ from openproject_mcp.services import deletion, rescheduling
 from openproject_mcp.services import users as user_queries
 from openproject_mcp.services.filters import encode
 from openproject_mcp.services.users import SYSTEM_USER_NOTE
-from openproject_mcp.utils import formatting
 
 
 def load(version: str, name: str):
@@ -1513,83 +1512,16 @@ async def test_the_write_text_of_real_responses_states_every_fact(version, case)
         assert line in text, (line, text)
 
 
-# --- the relation tools' text before their area (#277 area 9) ---------------
-
-
-def _relation_client(bodies: dict[str, Any]) -> result_cases.FakeClient:
-    """The fake client the relation cases' rescheduling check reads (#176)."""
-    return result_cases.FakeClient(
-        bodies, result_cases.NO_SUCCESSORS, result_cases.collections_of(bodies)
-    )
-
-
-async def _created_relation_before(
-    bodies: dict[str, Any], arguments: dict[str, Any]
-) -> str:
-    """What create_work_package_relation wrote before it returned a result
-    model: the relation as stored, then the old rescheduling report."""
-    created = bodies["create_work_package_relation"]
-    client = _relation_client(bodies)
-    watched = await rescheduling.watch_relation(
-        client, arguments["type"], arguments["from_id"], arguments["to_id"]
-    )
-    text = formatting.format_created_relation(created, created["id"])
-    return text + await rescheduling.report(client, watched)
-
-
-async def _updated_relation_before(
-    bodies: dict[str, Any], arguments: dict[str, Any]
-) -> str:
-    """What update_work_package_relation wrote before it returned a result
-    model: the relation as updated, then the old rescheduling report of a new
-    lag."""
-    relation_id = arguments["relation_id"]
-    client = _relation_client(bodies)
-    watched = (
-        await rescheduling.watch_existing_relation(client, relation_id)
-        if arguments.get("lag") is not None
-        else None
-    )
-    updated = bodies["update_work_package_relation"]
-    text = formatting.format_updated_relation(updated, relation_id)
-    return text + await rescheduling.report(client, watched)
-
-
-async def _deleted_relation_before(
-    bodies: dict[str, Any], arguments: dict[str, Any]
-) -> str:
-    """What delete_work_package_relation wrote before it returned a result
-    model, with the old rescheduling report."""
-    relation_id = arguments["relation_id"]
-    client = _relation_client(bodies)
-    watched = await rescheduling.watch_existing_relation(client, relation_id)
-    text = formatting.format_deleted_relation(relation_id)
-    return text + await rescheduling.report(client, watched)
-
-
 # What each migrated tool wrote before it returned a result model (#277): an
 # area's migration keeps its Markdown byte-identical (ADR 0002, part 6) and
 # adds its tools here, and its parity text pull request moves them off this
 # table (ADR 0006, Q8). News, versions and connection, attachments, time
 # entries, users and memberships, projects, the work-package reads and
 # hierarchy, sprints, the work-package reference lists, activities and
-# allowed values, and the work-package writes have moved off it. An entry may be a coroutine function:
-# a list tool's old text needs the window it read.
-TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {
-    # relations (#277 area 9)
-    "get_work_package_relation": lambda bodies, arguments: formatting.format_relation(
-        bodies["get_work_package_relation"]
-    ),
-    "list_work_package_relations": lambda bodies, arguments: (
-        formatting.format_relation_list(
-            _read_whole(bodies["list_work_package_relations"]),
-            arguments["work_package_id"],
-        )
-    ),
-    "create_work_package_relation": _created_relation_before,
-    "update_work_package_relation": _updated_relation_before,
-    "delete_work_package_relation": _deleted_relation_before,
-}
+# allowed values, the work-package writes and the relations have moved off
+# it. An entry may be a coroutine function: a list tool's old text needs the
+# window it read.
+TEXT_BEFORE: dict[str, Callable[[dict[str, Any], dict[str, Any]], Any]] = {}
 
 
 @pytest.mark.parametrize(
@@ -2305,3 +2237,96 @@ def test_real_relations_list_maps_every_relation(version):
     ]
     assert mapped.work_package_id == involved["work_package_id"]
     assert (mapped.page.count, mapped.page.truncated) == (body["count"], False)
+
+
+# The recorded relation reads and writes (tests/result_cases.py; #277 area 9).
+RELATION_CASES = [
+    case
+    for case in RESULT_CASES
+    if case.tool
+    in {
+        "get_work_package_relation",
+        "list_work_package_relations",
+        "create_work_package_relation",
+        "update_work_package_relation",
+        "delete_work_package_relation",
+    }
+]
+
+
+def _schedule_value(field: str, value: Any) -> str:
+    """A published change's value as the report in full states it."""
+    if field == "schedule_manually":
+        return "unknown" if value is None else str(value).lower()
+    return "none" if value is None else value
+
+
+@pytest.mark.parametrize("case", RELATION_CASES, ids=lambda case: case.name)
+async def test_the_relation_text_of_real_responses_states_every_fact(version, case):
+    """The text of each recorded relation read and write gives what the JSON
+    gives (ADR 0006, #277 area 9): each relation's type, both work packages
+    with their IDs (the update's too), its lag and description; that the
+    list is whole; and the rescheduling report in full, with the work
+    packages checked and each change by its published field name."""
+    bodies = {}
+    for method, fixture in case.responses.items():
+        bodies[method] = result_cases.load(version, fixture)
+        if bodies[method] is None:
+            pytest.skip(f"{fixture} not recorded for OpenProject {version}")
+    text, data = await result_cases.run_tool(
+        tools_by_name()[case.tool], bodies, case.arguments(bodies), fixed=case.fixed
+    )
+    listed = case.tool == "list_work_package_relations"
+    if listed:
+        relations = data["items"]
+        count = len(relations)
+        assert relations, text
+        noun = "relation" if count == 1 else "relations"
+        assert text.endswith(
+            f"Showing 1-{count} of {count} {noun} total: the whole list\n"
+        ), text
+    elif "type" in data:
+        relations = [data]
+    else:
+        relations = []
+    for relation in relations:
+        label = "  {}: " if listed else "**{}**: "
+        assert label.format("Type") + relation["type"] + "\n" in text, text
+        for side, ref in (
+            ("From", relation["from_work_package"]),
+            ("To", relation["to_work_package"]),
+        ):
+            name = ref["name"] or "Unknown"
+            if listed:
+                name = " ".join(name.split())
+            assert f"{label.format(side)}{name} (#{ref['id']})\n" in text, text
+        if relation["lag"] is not None:
+            unit = "working day" if abs(relation["lag"]) == 1 else "working days"
+            lag = f"{relation['lag']} {unit}"
+            assert f"{label.format('Lag')}{lag}\n" in text, text
+        description = relation["description"]
+        if listed and description:
+            description = " ".join(description.split())
+        if description:
+            assert f"{label.format('Description')}{description}\n" in text, text
+    rescheduled = data.get("rescheduled")
+    if rescheduled is None:
+        assert "schedule changed" not in text and "🔁" not in text, text
+        return
+    assert rescheduled["error"] is None, rescheduled
+    # The check reads the successor, which the key sees as it sees the
+    # relation: it counts it.
+    checked = rescheduled["checked"]
+    assert checked, rescheduled
+    noun = "work package" if checked == 1 else "work packages"
+    assert f"({checked} related {noun} checked)" in text or (
+        f"(of {checked} related {noun} checked):" in text
+    ), text
+    for moved in rescheduled["work_packages"]:
+        ref = moved["work_package"]
+        changes = ", ".join(
+            f"{change['field']} {_schedule_value(change['field'], change['before'])}"
+            f" → {_schedule_value(change['field'], change['after'])}"
+            for change in moved["changes"]
+        )
+        assert f"  - #{ref['id']} {ref['name']}: {changes}\n" in text, text

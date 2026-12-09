@@ -121,7 +121,7 @@ async def test_create_sends_all_fields_and_formats_result(use, call):
     assert "**Type**: follows" in text
     assert "**From**: Write release notes (#2)" in text
     assert "**To**: Calibrate laser module (#1)" in text
-    assert "**Lag**: 2 days" in text
+    assert "**Lag**: 2 working days" in text
     assert "**Description**: Wait for calibration" in text
 
 
@@ -153,7 +153,7 @@ async def test_create_keeps_zero_lag(use, call):
     )
 
     assert fake.calls[0][1]["lag"] == 0
-    assert "**Lag**: 0 days" in text  # 0 is shown, unlike no lag (#193)
+    assert "**Lag**: 0 working days" in text  # 0 is shown, unlike no lag (#193)
 
 
 # --- lag: 0, positive and not reported, in every answer (#193) ----------------------
@@ -162,8 +162,11 @@ async def test_create_keeps_zero_lag(use, call):
 # precedes/follows relation created without one, and leaves lag out of the
 # other types.
 LAG_CASES = [
-    pytest.param({"lag": 0}, "0 days", id="zero"),
-    pytest.param({"lag": 4}, "4 days", id="positive"),
+    pytest.param({"lag": 0}, "0 working days", id="zero"),
+    pytest.param({"lag": 4}, "4 working days", id="positive"),
+    pytest.param({"lag": 1}, "1 working day", id="one"),
+    pytest.param({"lag": -1}, "-1 working day", id="minus one"),
+    pytest.param({"lag": -3}, "-3 working days", id="negative"),
     pytest.param({"lag": None}, None, id="null"),
     pytest.param({}, None, id="missing"),
 ]
@@ -204,7 +207,7 @@ async def test_update_to_zero_lag_shows_it(use, call):
     """update_work_package_relation(lag=0) answers with the 0 it set (#193)."""
     use(response=hal.relation(77, kind="follows", lag=0, embedded=True))
     text = await call("update_work_package_relation", relation_id=77, lag=0)
-    assert "**Lag**: 0 days\n" in text
+    assert "**Lag**: 0 working days\n" in text
 
 
 # --- list --------------------------------------------------------------------------
@@ -218,12 +221,12 @@ async def test_list_filters_by_involved_work_package(use, call):
     ((name, filters),) = fake.calls
     assert name == "list"
     assert json.loads(filters) == [{"involved": {"operator": "=", "values": ["2"]}}]
-    assert text.startswith("✅ **Relations for Work Package #2 (1):**")
+    assert text.startswith("✅ **Relation for Work Package #2 (1):**")
     assert "**Relation #77**" in text
     assert "Type: follows" in text
     assert "From: Write release notes (#2)" in text
     assert "To: Calibrate laser module (#1)" in text
-    assert "Lag: 2 days" in text
+    assert "Lag: 2 working days" in text
     assert "Description: Wait for calibration" in text
     assert "⚠️" not in text
 
@@ -311,7 +314,7 @@ async def test_get_formats_relation(use, call):
     assert text.startswith("✅ **Relation #77**")
     assert "**From**: Write release notes (#2)" in text
     assert "**To**: Calibrate laser module (#1)" in text
-    assert "**Lag**: 2 days" in text
+    assert "**Lag**: 2 working days" in text
     assert "**Description**: Wait for calibration" in text
 
 
@@ -348,7 +351,7 @@ async def test_update_sends_given_fields(use, call, kwargs, sent):
     assert text.startswith("✅")
     assert "Relation #77 updated" in text
     assert "**Type**: follows" in text
-    assert "**Lag**: 3 days" in text
+    assert "**Lag**: 3 working days" in text
     assert "**Description**: x" in text
 
 

@@ -265,9 +265,9 @@ def new_id(answer: str) -> int:
 
 def schedule_changes(answer: str) -> dict[int, str]:
     """ID -> line of each work package a write answer says OpenProject
-    rescheduled ("#12 MS1 Launch: date ... → ..., scheduling ... → ..."; the
-    relation tools name each change by its published field, "date ... →
-    ..., schedule_manually ... → ...", #277 area 9)."""
+    rescheduled ("#12 MS1 Launch: date ... → ..., schedule_manually ... →
+    ...": the relation and work-package writes name each change by its
+    published field, #277 areas 9 and 8)."""
     marker = "🔁 OpenProject also changed the schedule of"
     if marker not in answer:
         return {}

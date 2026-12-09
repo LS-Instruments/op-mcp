@@ -25,6 +25,7 @@ from datetime import date
 import pytest
 from fastmcp.exceptions import ToolError
 from fixtures import hal
+from result_samples import COMMENT, CREATED_WORK_PACKAGE, UPDATED_WORK_PACKAGE
 from test_deletion import tree
 from test_rescheduling import _rel, _wp
 
@@ -200,7 +201,7 @@ def test_a_create_confirms_every_field_and_what_openproject_set():
         "**customField6**: Yes\n"
         "**customField7**: 12.5\n"
         "**customField8**: Red (ID: 12)\n"
-        "**customField9**: Ada (ID: 3), ? (ID: 5)\n"
+        "**customField9**: Ada (ID: 3), Unknown (ID: 5)\n"
         "\n⚠️ Set by OpenProject (not requested):\n"
         "  - responsible: Grace Hopper (ID: 4)\n"
         "  - category: Unknown (ID: 2)\n" + NONE_MOVED_TEXT
@@ -353,7 +354,7 @@ def test_an_update_confirms_the_fields_it_cleared_as_they_are_now():
         "**customField8**: none\n"
         "**customField9**: none\n"
         "\n⚠️ Also changed by OpenProject (not requested):\n"
-        "  - percentage_done: 40 → none\n"
+        "  - percentage_done: 40% → none\n"
         "Check these are acceptable; use get_work_package_allowed_values to see "
         "which values are allowed now.\n"
     )
@@ -580,6 +581,34 @@ def test_a_comment_gives_the_changes_of_its_activity():
         "  - Status changed from New to In progress\n"
         "  - Subject changed from A to Two lines\n"
     )
+
+
+# Every notice code of the writes, and one added later.
+WRITE_NOTICE_CODES = (
+    "milestone_date",
+    "dates_from_parent",
+    "status_not_set",
+    "schedule_mode_not_applied",
+    "percentage_done_read_only",
+    "internal_ignored",
+    "a_code_added_later",
+)
+
+
+@pytest.mark.parametrize("code", WRITE_NOTICE_CODES)
+@pytest.mark.parametrize(
+    "sample",
+    [CREATED_WORK_PACKAGE, UPDATED_WORK_PACKAGE, COMMENT],
+    ids=["created", "updated", "comment"],
+)
+def test_a_write_prints_a_notice_of_every_code(sample, code):
+    """A notice of a code another write places, or of a new one, follows
+    the rest: no notice is published in the JSON alone."""
+    message = "Notice 9001: something to know."
+    noticed = sample.model_copy(
+        update={"notices": [Notice(code=code, field=None, message=message)]}
+    )
+    assert message in render(noticed)
 
 
 async def _subtrees():
@@ -817,7 +846,9 @@ def test_the_custom_fields_the_call_set_are_published_as_stored():
         CustomFieldValue(key="customField6", name=None, value="Yes"),
         CustomFieldValue(key="customField7", name=None, value="12.5"),
         CustomFieldValue(key="customField8", name=None, value="Red (ID: 12)"),
-        CustomFieldValue(key="customField9", name=None, value="Ada (ID: 3), ? (ID: 5)"),
+        CustomFieldValue(
+            key="customField9", name=None, value="Ada (ID: 3), Unknown (ID: 5)"
+        ),
     ]
 
 

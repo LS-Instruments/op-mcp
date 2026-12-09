@@ -805,7 +805,7 @@ def _shown(value: str) -> str | None:
 
 def custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
     """A custom field's value as CustomFieldValue publishes it: a link as its
-    title and ID, "Ada Lovelace (ID: 5)" ("?" for no title), several joined
+    title and ID, "Ada Lovelace (ID: 5)" ("Unknown" for no title), several joined
     with ", " (a multi-value field, under ``_links`` as a list); text, plain
     or formatted ({"raw": ...}), as its raw text, whole; a boolean as Yes or
     No, a number as written. None when it is empty, or for an object that
@@ -820,10 +820,10 @@ def custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
     if isinstance(link, Mapping):
         if not link.get("href"):
             return None
-        return f"{link.get('title') or '?'} (ID: {_href_tail(link['href'])})"
+        return f"{link.get('title') or 'Unknown'} (ID: {_href_tail(link['href'])})"
     if isinstance(link, list):
         shown = [
-            f"{v.get('title') or '?'} (ID: {_href_tail(v['href'])})"
+            f"{v.get('title') or 'Unknown'} (ID: {_href_tail(v['href'])})"
             for v in link
             if isinstance(v, Mapping) and v.get("href")
         ]

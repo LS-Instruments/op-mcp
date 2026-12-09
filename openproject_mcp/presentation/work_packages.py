@@ -66,7 +66,7 @@ subject and name on one line (#423); a detail prints them as OpenProject
 sent them.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from openproject_mcp.presentation.base import render
 from openproject_mcp.presentation.common import (
@@ -728,7 +728,8 @@ def _(result: AllowedValuesReport) -> str:
 # each value as OpenProject sent it.
 
 # How a notice of a write is printed where it stands: its mark, and what
-# follows it. A notice of another code follows the rest (``notices_block``).
+# follows it. A notice of a code its confirmation doesn't place follows the
+# rest (``notices_block``).
 _NOTICE_FORMS = {
     "milestone_date": "\nℹ️ {}\n",
     "dates_from_parent": "{}\n",
@@ -737,6 +738,14 @@ _NOTICE_FORMS = {
     "percentage_done_read_only": "\n⚠️ {}\n",
     "internal_ignored": "⚠️ {}\n\n",
 }
+# The notice codes each write's confirmation prints where they stand.
+_CREATED_PLACED = ("milestone_date", "dates_from_parent", "status_not_set")
+_UPDATED_PLACED = (
+    "milestone_date",
+    "schedule_mode_not_applied",
+    "percentage_done_read_only",
+)
+_COMMENT_PLACED = ("internal_ignored",)
 # The limit of a delete's listing of descendants (services/deletion.py,
 # MAX_DESCENDANTS).
 _MAX_DESCENDANTS = 200
@@ -756,9 +765,10 @@ def _notice(notices: Sequence[Notice], code: str) -> str:
     return "".join(form.format(n.message) for n in notices if n.code == code)
 
 
-def _other_notices(notices: Sequence[Notice]) -> str:
-    """The notices whose code has no place of its own."""
-    return notices_block([n for n in notices if n.code not in _NOTICE_FORMS])
+def _other_notices(notices: Sequence[Notice], placed: Collection[str]) -> str:
+    """The notices whose code this confirmation doesn't print where it
+    stands (``placed``): another write's code too, so none goes unprinted."""
+    return notices_block([n for n in notices if n.code not in placed])
 
 
 def _block(label: str, value: str) -> str:
@@ -798,8 +808,8 @@ def _change_ref(field: str, ref: Ref) -> str:
 def _change_value(field: str, value: FieldValue) -> str:
     """A value in a change, on one line: a reference as ``_change_ref``,
     several joined with commas, "none" for none; the scheduling mode as true
-    or false, as the rescheduling report gives it; a date as OpenProject
-    writes it."""
+    or false, as the rescheduling report gives it; the percentage done as a
+    percentage, as **Progress** gives it; a date as OpenProject writes it."""
     if isinstance(value, Ref):
         return _change_ref(field, value)
     if isinstance(value, list):
@@ -808,6 +818,8 @@ def _change_value(field: str, value: FieldValue) -> str:
         return "none"
     if isinstance(value, bool):
         return "true" if value else "false"
+    if field == "percentage_done":
+        return f"{value}%"
     return one_line(str(value))
 
 
@@ -840,7 +852,7 @@ def _(result: CreatedWorkPackage) -> str:
         text += "".join(_set_by_openproject(result, c) for c in result.changes)
     text += _notice(result.notices, "dates_from_parent")
     text += _notice(result.notices, "status_not_set")
-    text += _other_notices(result.notices)
+    text += _other_notices(result.notices, _CREATED_PLACED)
     return text + rescheduled(result.rescheduled)
 
 
@@ -852,7 +864,7 @@ def _(result: UpdatedWorkPackage) -> str:
     text += _notice(result.notices, "milestone_date")
     text += _notice(result.notices, "schedule_mode_not_applied")
     text += _notice(result.notices, "percentage_done_read_only")
-    text += _other_notices(result.notices)
+    text += _other_notices(result.notices, _UPDATED_PLACED)
     if result.changes:
         text += "\n⚠️ Also changed by OpenProject (not requested):\n"
         text += "".join(_changed(change) for change in result.changes)
@@ -1047,4 +1059,4 @@ def _(result: WorkPackageComment) -> str:
     if result.details:
         text += "\n" + MERGED_CHANGES
         text += "".join(f"  - {one_line(detail)}\n" for detail in result.details)
-    return text + _other_notices(result.notices)
+    return text + _other_notices(result.notices, _COMMENT_PLACED)

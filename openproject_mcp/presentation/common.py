@@ -110,12 +110,11 @@ def truncation_warning(
     """The warning of a list the safety limit cut (``page.truncated``), else
     "". ``hint`` says how to narrow the list. ``singular`` names one item,
     used when the total, exact or a lower bound, is 1 ("of at least 1
-    sprint"), as ``pagination_footer`` does (#418); without it, the text is
-    the one it always was.
+    sprint"), as ``pagination_footer`` does (#418); without it, a total of 1
+    takes ``noun``.
 
-    For a list read whole (``mapping.page_of_fetch_all``), the text is the one
-    ``utils.paging.truncation_warning`` writes for the same collection
-    (``tests/test_presentation.py``). A total that is a lower bound
+    For a list read whole (``mapping.page_of_fetch_all``), it gives the items
+    read and the total OpenProject reported. A total that is a lower bound
     (``total_exact`` false: list_work_packages' scan stopped at its limit)
     reads as one: "Showing 20 of at least 47 work packages" (#277 area 5,
     decision 4 (d)).

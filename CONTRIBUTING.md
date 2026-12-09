@@ -264,7 +264,7 @@ uv run python scripts/plugin_constraints.py --check  # the plugin's pins against
 | `openproject_mcp/arguments.py` | `InvalidArgument`, raised for a value the caller got wrong by whatever checks it, the tool itself or the code below it (services, paging, local files): the tool reports it as "Invalid input", after what it was doing. |
 | `openproject_mcp/params.py` | Shared parameter types (`IdList`, `NameList` for sets of IDs or names) and the tool annotations `READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`. |
 | `openproject_mcp/compat.py` | Everything that differs between OpenProject versions. |
-| `openproject_mcp/utils/` | Durations, paging, the generators of the two references below, and the size report. `paging.py` also keeps the 1.x paging text (`pagination_footer`, `truncation_warning`), which `tests/test_presentation.py` compares the shared pieces' default with (#368). |
+| `openproject_mcp/utils/` | Durations, paging, the generators of the two references below, and the size report. |
 | `docs/tools.md` | The tool reference, generated from the registered tools. Don't edit by hand. |
 | `docs/compatibility.md` | The OpenProject version table, generated from the code and the recorded API specs. Don't edit by hand. |
 | `landing/` | The landing page's template and assets; `scripts/build_site.py` builds the page (see "Checks to run locally"). |

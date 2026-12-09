@@ -11,7 +11,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 from fixtures import hal
 
 from openproject_mcp.client import OpenProjectClient
-from openproject_mcp.utils.paging import truncation_warning
+from openproject_mcp.mapping import page_of_fetch_all
+from openproject_mcp.presentation import truncation_warning
 
 
 class _PagedClient(OpenProjectClient):
@@ -72,11 +73,16 @@ async def test_membership_filters_use_principal_and_string_ids():
 def test_truncation_warning():
     complete = {"count": 39, "total": 39, "_embedded": {"elements": []}}
     capped = {"count": 1000, "total": 3455, "_embedded": {"elements": []}}
-    assert truncation_warning(complete, "users") == ""
-    assert truncation_warning({"_embedded": {"elements": [1, 2]}}, "users") == ""
-    text = truncation_warning(capped, "memberships", "Filter by project_id.")
-    assert "Showing 1000 of 3455 memberships" in text
-    assert "Filter by project_id." in text
+    unknown = {"_embedded": {"elements": [1, 2]}}
+    assert truncation_warning(page_of_fetch_all(complete), "users") == ""
+    assert truncation_warning(page_of_fetch_all(unknown), "users") == ""
+    text = truncation_warning(
+        page_of_fetch_all(capped), "memberships", "Filter by project_id."
+    )
+    assert text == (
+        "⚠️ Showing 1000 of 3455 memberships: the list was cut at the safety "
+        "limit. Filter by project_id.\n\n"
+    )
 
 
 # --- tools -------------------------------------------------------------------

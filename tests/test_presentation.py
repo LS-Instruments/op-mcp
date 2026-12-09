@@ -1,8 +1,7 @@
 """The shared pieces of the renderers (ADR 0002, part 2). Network-free.
 
 The paging text is checked from the ``Page`` each way op-mcp pages a list
-builds (``mapping``). The safety limit's warning of a list read whole is the
-1.x text ``utils/paging.py`` writes for the same list (ADR 0002, part 6).
+builds (``mapping``).
 """
 
 import time
@@ -188,23 +187,34 @@ async def test_the_footer_of_a_matching_window(
     assert pagination_footer(page, "work packages") == expected
 
 
+CUT = "the list was cut at the safety limit."
+
+
 @pytest.mark.parametrize(
-    "result",
+    ("result", "warning"),
     [
-        {"count": 500, "total": 700, "_embedded": {"elements": []}},
-        {"count": 3, "total": 3, "_embedded": {"elements": []}},
-        {"count": 0, "total": 0, "_embedded": {"elements": []}},
-        {"_embedded": {"elements": [{}, {}]}},
-        {"total": 9, "_embedded": {"elements": [{}, {}]}},
+        (
+            {"count": 500, "total": 700, "_embedded": {"elements": []}},
+            f"⚠️ Showing 500 of 700 users: {CUT}",
+        ),
+        ({"count": 3, "total": 3, "_embedded": {"elements": []}}, ""),
+        ({"count": 0, "total": 0, "_embedded": {"elements": []}}, ""),
+        ({"_embedded": {"elements": [{}, {}]}}, ""),
+        (
+            {"total": 9, "_embedded": {"elements": [{}, {}]}},
+            f"⚠️ Showing 2 of 9 users: {CUT}",
+        ),
     ],
 )
 @pytest.mark.parametrize(
     "hint", ["", "Narrow the list with the status or name filters."]
 )
-def test_the_warning_of_a_list_read_whole_is_todays(result, hint):
-    today = paging.truncation_warning(result, "users", hint)
+def test_the_warning_of_a_list_read_whole(result, warning, hint):
+    """A list read whole that the safety limit cut says how many items of
+    how many, and the hint; a list read whole says nothing."""
     page = mapping.page_of_fetch_all(result)
-    assert truncation_warning(page, "users", hint) == today
+    expected = f"{warning}{f' {hint}' if hint else ''}\n\n" if warning else ""
+    assert truncation_warning(page, "users", hint) == expected
 
 
 @pytest.mark.parametrize(

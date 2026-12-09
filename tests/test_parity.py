@@ -45,7 +45,6 @@ from parity import (
     published_fields,
     result_model_of,
     sample_findings,
-    shared_piece_findings,
     tools_of_models,
 )
 from parity_lists import (
@@ -146,7 +145,6 @@ async def test_the_text_and_the_json_carry_the_same_facts(every_leaf):
     hidden_findings(findings, SAMPLES, tools)
     ellipsis_findings(findings, SAMPLES, tools)
     list_piece_findings(findings, result_models(), SAMPLES, tools)
-    shared_piece_findings(findings)
     mode = "every leaf" if every_leaf else "one leaf per path pattern"
     print(f"parity ({mode}): {stats}; {len(findings.keys())} findings")
     problems = compare(findings, EXEMPT, GAPS)
@@ -1270,17 +1268,6 @@ def test_the_footer_states_where_the_page_is(name, says, never):
 COMPLETE = Page(
     offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
 )
-
-
-def test_the_footer_of_a_complete_list_is_a_known_gap():
-    """By default a complete first page gets no footer (#368): GAPS lists
-    it, and the check fails once the default states it, until the entry
-    goes."""
-    assert pagination_footer(COMPLETE, "entries") == ""
-    findings = Findings()
-    shared_piece_findings(findings)
-    assert ("pagination_footer", "complete list", NOT_IN_TEXT) in GAPS
-    assert ("pagination_footer", "complete list", NOT_IN_TEXT) in findings
 
 
 def test_the_footer_says_a_list_is_complete_when_asked():

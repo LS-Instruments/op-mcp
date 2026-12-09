@@ -60,24 +60,10 @@ EXEMPT: dict[Key, Exempt] = {
 }
 
 GAPS: dict[Key, Gap] = {
-    # shared pieces
-    ("pagination_footer", "complete list", NOT_IN_TEXT): Gap(
-        "#368",
-        "by default a list whose first page holds every item gets no footer, "
-        "so the text can't tell 'complete' from 'may be more'. As the "
-        "maintainers decided on 2026-12-06 (#368), each area's text pull "
-        "request turns it on for its own lists with say_complete=True (news "
-        "since #395, versions since #277's area 1, attachments since its area "
-        "2, time entries and their activities since its area 3, users, roles"
-        " and memberships since its area 4, projects since its area 10, the "
-        "work-package reads and hierarchy since its area 5, the sprint lists "
-        "since its area 6, the work-package reference lists and activities "
-        "since its area 7, the relation list since its area 9), in the wording "
-        "'Showing 1-3 of 3 news entries total: the whole list', and the shared "
-        "default stays as it is; the per-list "
-        "check (list_piece_findings) asks every list for it, and #368 stays "
-        "open until the last area has done so",
-    ),
+    # shared pieces: none. Every list's footer says when its first page
+    # holds the whole list, in the singular for one (#368, #418); the
+    # per-list check (list_piece_findings) asks every list for it.
+    #
     # news: none. Its parity text pull request closed its gaps (#395, with
     # #367's ellipsis and #368's complete list, IDs and descriptions).
     #

@@ -60,8 +60,6 @@ compared exactly: they print a value as OpenProject sent it.
   ``notices_block``, ``truncation_warning`` and ``pagination_footer``, the
   footer's statement of a complete list included, and a list that says so
   names a total of 1 in the singular (#418).
-- ``shared_piece_findings``: what the shared pieces leave unsaid; their own
-  hand-written tests are in ``tests/test_parity.py``.
 - ``description_findings`` (Q9): tool and parameter descriptions, the server
   instructions and the skill's references that point at one form only.
 
@@ -1160,22 +1158,6 @@ def list_piece_findings(
                         (scope, where, PLURAL_FOR_ONE),
                         f"{model.__name__}'s renderer says '1 {plural}'",
                     )
-
-
-def shared_piece_findings(findings: Findings) -> None:
-    """What the shared pieces leave unsaid for a page whose state they don't
-    print: by default a list whose first page holds every item gets no
-    footer, so the text can't tell "complete" from "may be more" (#368). A
-    renderer that passes ``say_complete=True`` states it, which
-    ``list_piece_findings`` asks of every list."""
-    complete = Page(
-        offset=0, count=3, total=3, total_exact=True, next_offset=None, truncated=False
-    )
-    if "3" not in pagination_footer(complete, "entries"):
-        findings.add(
-            ("pagination_footer", "complete list", NOT_IN_TEXT),
-            "pagination_footer of a complete first page: no footer",
-        )
 
 
 # --- comparing with the lists ----------------------------------------------------------

@@ -7,10 +7,9 @@ from fastmcp.exceptions import ToolError
 
 from openproject_mcp.api.errors import OpenProjectAPIError
 from openproject_mcp.mapping import page_of_list
-from openproject_mcp.mapping.work_packages import listed_work_package
+from openproject_mcp.mapping.work_packages import is_milestone, listed_work_package
 from openproject_mcp.presentation.work_packages import work_package_list
 from openproject_mcp.tools import work_packages as wp
-from openproject_mcp.utils.formatting import is_milestone
 
 # A work package as GET /work_packages/{id} answers on OpenProject 15-18
 # (work_package_representer.rb; the recorded

@@ -24,7 +24,7 @@ from openproject_mcp.presentation import (
     yes_no,
 )
 from openproject_mcp.results import Notice, Page, Ref, ResultModel
-from openproject_mcp.utils import formatting, paging
+from openproject_mcp.utils import paging
 
 
 def _pager(items):
@@ -194,9 +194,6 @@ def test_values_are_spelled_as_before():
         "No",
         "2.5",
     )
-    # utils/formatting.py keeps the names until it goes (ADR 0002, part 2).
-    assert formatting.yes_no is yes_no
-    assert formatting.display_value is display_value
 
 
 @pytest.mark.parametrize(

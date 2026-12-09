@@ -20,7 +20,6 @@ import secrets
 import pytest
 
 from openproject_mcp.server import get_client
-from openproject_mcp.utils.formatting import progress_label
 
 pytestmark = pytest.mark.integration
 
@@ -99,7 +98,8 @@ async def test_percentage_filters_and_unset_progress(openproject_target, op_tool
         assert everything == {"unset", "zero", "half", "most"}, text
         # Each entry shows the progress the server stored (#237).
         assert _progress(text, marker) == {
-            label: progress_label(done) for label, done in stored.items()
+            label: "not set" if done is None else f"{done}%"
+            for label, done in stored.items()
         }, text
         assert UNSET_NOTE not in text
 

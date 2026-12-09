@@ -40,10 +40,10 @@ from openproject_mcp.server import mcp
 from openproject_mcp.utils.tool_docs import EXPERIMENTAL, render
 from openproject_mcp.version import __version__
 
-# The tools that still return str, by area (#277). Each area's migration
-# removed its tools; with the work-package writes (area 8) and the relations
-# (area 9) migrated, none is left. It may only shrink, so it stays empty; the
-# closing pull request deletes utils/formatting.py.
+# The tools that return str, which publish no output schema. Every area
+# moved to result models (#277) and removed its tools from here, so none is
+# left: it stays empty, the gate before 2.0.0rc1
+# (test_no_tool_is_pending_from_2_0_0).
 PENDING: frozenset[str] = frozenset()
 
 

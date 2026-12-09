@@ -438,7 +438,7 @@ async def test_list_projects_cuts_a_description_after_joining_its_lines(tool_tex
     assert f"  Description: {('word ' * 20)[:100]}...\n" in text
 
 
-# --- work package lists (utils/formatting.py) ---------------------------------------
+# --- work package lists (presentation/work_packages.py) ----------------------------
 
 
 def _work_package(**changes):
@@ -809,11 +809,3 @@ async def test_a_work_package_write_reports_a_moved_subject_on_one_line(tool_tex
         due_date="2027-02-05",
     )
     assert_joined(text, f"  - #2 {FLAT}: start_date 2027-01-11 → 2027-02-08\n")
-
-
-def test_one_line_is_shared_with_the_tools():
-    """The unconverted tools import the renderers' helper, so a list joins
-    lines the same way in every area (#423)."""
-    from openproject_mcp.utils import formatting
-
-    assert formatting.one_line is one_line

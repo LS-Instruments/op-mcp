@@ -331,7 +331,7 @@ async def test_a_create_publishes_what_openproject_set_on_its_own(call_tool):
     payload = result.structured_content
     assert payload["id"] == 101 and payload["subject"] == "Calibrate laser module"
     assert payload["project"] == {"id": 98, "name": "CS Tasks", "identifier": "tasks"}
-    assert payload["custom_fields"] == []
+    assert payload["custom_fields_set"] == []
     assert payload["changes"] == [
         {"field": "start_date", "before": None, "after": "2026-11-02"},
         {"field": "due_date", "before": None, "after": "2026-11-20"},
@@ -361,7 +361,7 @@ async def test_a_create_publishes_what_openproject_set_on_its_own(call_tool):
 
 def test_the_custom_fields_the_call_set_are_published_as_stored():
     created = wp_mapping.created_work_package(WRITTEN, CUSTOM_FIELDS, rescheduled=None)
-    assert created.custom_fields == [
+    assert created.custom_fields_set == [
         CustomFieldValue(key="customField10", name=None, value=None),
         CustomFieldValue(key="customField11", name=None, value=None),
         CustomFieldValue(key="customField4", name=None, value="abc"),

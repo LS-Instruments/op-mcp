@@ -1745,8 +1745,8 @@
           "format": "date-time",
           "type": "string"
         },
-        "custom_fields": {
-          "description": "The custom fields the call set, by key; [] for none.",
+        "custom_fields_set": {
+          "description": "The custom fields the call set, by key, as OpenProject stored them; [] for none.",
           "items": {
             "description": "A custom field the call set, as OpenProject stored it.",
             "properties": {
@@ -2280,7 +2280,7 @@
         "lock_version",
         "created_at",
         "updated_at",
-        "custom_fields",
+        "custom_fields_set",
         "changes",
         "rescheduled",
         "notices"
@@ -2780,8 +2780,8 @@
           "format": "date-time",
           "type": "string"
         },
-        "custom_fields": {
-          "description": "The custom fields the call set or cleared, by key; [] for none.",
+        "custom_fields_set": {
+          "description": "The custom fields the call set or cleared, by key, as OpenProject stored them; [] for none.",
           "items": {
             "description": "A custom field the call set, as OpenProject stored it.",
             "properties": {
@@ -3315,7 +3315,7 @@
         "lock_version",
         "created_at",
         "updated_at",
-        "custom_fields",
+        "custom_fields_set",
         "changes",
         "rescheduled",
         "notices"

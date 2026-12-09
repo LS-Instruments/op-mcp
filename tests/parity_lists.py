@@ -292,7 +292,7 @@ GAPS: dict[Key, Gap] = {
         "gives only null, which reads the same as a field the call didn't "
         "touch",
     ),
-    ("update_work_package", "custom_fields[].value", ABRIDGED): Gap(
+    ("update_work_package", "custom_fields_set[].value", ABRIDGED): Gap(
         WRITES_TEXT,
         "a custom field's text is shown as its first 200 characters on one "
         "line, and get_work_package doesn't give it whole (#486)",

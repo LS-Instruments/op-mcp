@@ -791,7 +791,7 @@ def _written_lines(result: CreatedWorkPackage | UpdatedWorkPackage) -> str:
     show("Progress", None if done is None else f"{done}%", "percentage_done")
     if "description" in given:
         show("Description", excerpt(result.description or ""), "description")
-    for field in result.custom_fields:
+    for field in result.custom_fields_set:
         value = None if field.value is None else excerpt(field.value) or None
         show(field.key, value, field.key)
     return "\n".join(lines) + "\n"

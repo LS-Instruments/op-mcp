@@ -37,7 +37,7 @@ The writes (#277 area 8) map OpenProject's answer as get_work_package's
 work package, as strictly, and add what the call set and what OpenProject
 did on its own: the fields it filled in on a create (``created_changes``)
 or changed on an update (``updated_changes``), the custom fields set
-(``custom_fields``), and the notices of what it didn't apply. A change
+(``custom_fields_set``), and the notices of what it didn't apply. A change
 publishes its field under op-mcp's snake_case name and keeps OpenProject's
 for the text (``_field_change``; #277 area 8, decision 1). A comment is
 read as an activity (``work_package_comment``).
@@ -862,7 +862,7 @@ def custom_field_value(wp: Mapping[str, Any], key: str) -> str | None:
     return None if value is None else str(value)
 
 
-def custom_fields(
+def custom_fields_set(
     wp: Mapping[str, Any], data: Mapping[str, Any]
 ) -> list[CustomFieldValue]:
     """The custom fields the call set (``customFieldN`` keys of ``data``), by
@@ -1131,7 +1131,7 @@ def created_work_package(
     notices.append(status_notice)
     return CreatedWorkPackage(
         **work_package(wp).model_dump(),
-        custom_fields=custom_fields(wp, data),
+        custom_fields_set=custom_fields_set(wp, data),
         changes=changes,
         rescheduled=rescheduled,
         notices=[notice for notice in notices if notice is not None],
@@ -1157,7 +1157,7 @@ def updated_work_package(
         notices.append(PERCENTAGE_DONE_SKIPPED)
     return UpdatedWorkPackage(
         **work_package(after).model_dump(),
-        custom_fields=custom_fields(after, data),
+        custom_fields_set=custom_fields_set(after, data),
         changes=updated_changes(before, after, requested),
         rescheduled=rescheduled,
         notices=[notice for notice in notices if notice is not None],

@@ -40,7 +40,9 @@ kind.
 
 The writes (#277 area 8): ``CreatedWorkPackage`` and ``UpdatedWorkPackage``
 are the work package as ``WorkPackage`` publishes it, flat, with the custom
-fields the call set (ADR 0002, part 5, "Custom fields"), the fields
+fields the call set (``custom_fields_set``, in the shape of ADR 0002, part
+5, "Custom fields"; named so that ``custom_fields`` stays free for all of a
+work package's custom fields, #277 area 8, decision 2), the fields
 OpenProject set or changed on its own (``FieldChange``, typed as
 ``FieldValue``, #277 Q3 (b)), the other work packages it rescheduled
 (results/rescheduling.py) and the notices beside it (#277, Q23 (a)). A
@@ -547,8 +549,9 @@ class CreatedWorkPackage(WorkPackage):
     """The work package create_work_package created, as OpenProject stored
     it, with what OpenProject did that the call didn't ask for."""
 
-    custom_fields: list[CustomFieldValue] = Field(
-        description="The custom fields the call set, by key; [] for none."
+    custom_fields_set: list[CustomFieldValue] = Field(
+        description="The custom fields the call set, by key, as OpenProject "
+        "stored them; [] for none."
     )
     changes: list[FieldChange] = Field(
         description="The fields OpenProject filled in on its own (before is "
@@ -575,8 +578,9 @@ class UpdatedWorkPackage(WorkPackage):
     """The work package update_work_package changed, as it is now, with what
     OpenProject did that the call didn't ask for."""
 
-    custom_fields: list[CustomFieldValue] = Field(
-        description="The custom fields the call set or cleared, by key; [] for none."
+    custom_fields_set: list[CustomFieldValue] = Field(
+        description="The custom fields the call set or cleared, by key, as "
+        "OpenProject stored them; [] for none."
     )
     changes: list[FieldChange] = Field(
         description="The fields OpenProject changed on its own, which the call "

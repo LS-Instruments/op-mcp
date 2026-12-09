@@ -1050,7 +1050,7 @@ WRITTEN_FIELDS = {
 }
 CREATED_WORK_PACKAGE = CreatedWorkPackage(
     **WRITTEN_FIELDS,
-    custom_fields=[
+    custom_fields_set=[
         CustomFieldValue(key="customField8", name=None, value="Coated (ID: 8111)"),
         CustomFieldValue(key="customField9", name=None, value="Polished twice"),
     ],
@@ -1115,7 +1115,7 @@ CREATED_MILESTONE = CreatedWorkPackage(
         "parent": None,
         "assignee": None,
     },
-    custom_fields=[CustomFieldValue(key="customField8", name=None, value=None)],
+    custom_fields_set=[CustomFieldValue(key="customField8", name=None, value=None)],
     changes=[],
     rescheduled=None,
     notices=[
@@ -1135,7 +1135,7 @@ CREATED_MILESTONE = CreatedWorkPackage(
 )
 UPDATED_WORK_PACKAGE = UpdatedWorkPackage(
     **{**WRITTEN_FIELDS, "id": 8131, "lock_version": 8132},
-    custom_fields=[
+    custom_fields_set=[
         CustomFieldValue(
             key="customField8",
             name=None,
@@ -1202,7 +1202,7 @@ CLEARED_WORK_PACKAGE = UpdatedWorkPackage(
         "priority": Ref(id=8155, name="Normal"),
         "project": ProjectRef(id=8156, name="Optics lab", identifier=None),
     },
-    custom_fields=[],
+    custom_fields_set=[],
     changes=[],
     rescheduled=WRITE_NONE_RESCHEDULED,
     notices=[],
@@ -1222,14 +1222,14 @@ CLEARED_WORK_PACKAGE = UpdatedWorkPackage(
 HIDDEN_WRITTEN = UpdatedWorkPackage(
     **{
         **CLEARED_WORK_PACKAGE.model_dump(
-            exclude={"custom_fields", "changes", "rescheduled", "notices"}
+            exclude={"custom_fields_set", "changes", "rescheduled", "notices"}
         ),
         "id": 8157,
         "lock_version": 8158,
         "assignee": Ref(id=None, name=None),
         "parent": Ref(id=None, name=None),
     },
-    custom_fields=[],
+    custom_fields_set=[],
     changes=[
         FieldChange(
             field="responsible",
@@ -2092,7 +2092,7 @@ SAMPLES: list[ResultModel] = [
     DELETION.relations[0],
     DELETION.kept[0],
     CREATED_WORK_PACKAGE.changes[0],
-    CREATED_WORK_PACKAGE.custom_fields[0],
+    CREATED_WORK_PACKAGE.custom_fields_set[0],
     COMMENT,
     PUBLIC_COMMENT,
     HIDDEN_USER_COMMENT,

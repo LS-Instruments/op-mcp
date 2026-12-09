@@ -15,6 +15,7 @@ import pytest
 
 from openproject_mcp.mapping import id_of_href as mapping_id_of_href
 from openproject_mcp.mapping import projects as projects_mapping
+from openproject_mcp.mapping import relations as relations_mapping
 from openproject_mcp.services import deletion, relations, rescheduling
 from openproject_mcp.services.links import ascii_id
 from openproject_mcp.services.links import id_of_href as service_id_of_href
@@ -74,6 +75,20 @@ READERS: dict[str, Callable[[str], int | None]] = {
         {"_embedded": {"from": {"id": tail, "subject": "A"}}}, "from"
     )[0],
     "mapping.projects (parent)": lambda tail: _mapped_parent_id(tail),
+    "mapping.relations.end (link)": lambda tail: (
+        relations_mapping.end(
+            {"_links": {"from": {"href": _href(tail), "title": "A"}}}, "from"
+        ).id
+    ),
+    "mapping.relations.end (embedded)": lambda tail: (
+        relations_mapping.end(
+            {
+                "_embedded": {"from": {"id": tail, "subject": "A"}},
+                "_links": {"from": {"href": "/api/v3/work_packages/x", "title": "A"}},
+            },
+            "from",
+        ).id
+    ),
 }
 
 

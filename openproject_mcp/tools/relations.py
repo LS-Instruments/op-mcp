@@ -10,20 +10,27 @@ from openproject_mcp.api.errors import ValidationError
 from openproject_mcp.arguments import nothing_to_update
 from openproject_mcp.client import OpenProjectClient
 from openproject_mcp.deps import CLIENT
+from openproject_mcp.mapping import relations as relations_mapping
 from openproject_mcp.params import ADDITIVE, DESTRUCTIVE, READ_ONLY, WorkPackageRef
 from openproject_mcp.registry import Area
+from openproject_mcp.results.relations import (
+    CreatedRelation,
+    DeletedRelation,
+    Relation,
+    RelationList,
+    UpdatedRelation,
+)
 from openproject_mcp.services import relations as relation_queries
 from openproject_mcp.services import rescheduling, work_package_refs
 from openproject_mcp.services.filters import encode
 from openproject_mcp.tool_errors import (
     OPENPROJECT_ERROR,
+    after_write,
     failure,
     require_created,
     require_updated,
     tool_error,
 )
-from openproject_mcp.utils.formatting import format_success, one_line
-from openproject_mcp.utils.paging import truncation_warning
 
 AREA = Area("relations", "Relations")
 
@@ -44,43 +51,6 @@ RelationType = Literal[
     "requires",
     "required",
 ]
-
-
-def _ends(
-    relation: Mapping[str, Any], from_label: str, to_label: str, *, listed: bool = False
-) -> str:
-    """The "From"/"To" lines of a relation: subject and ID of each work package.
-
-    Read from the embedded work packages or, where the relation only links
-    them (the relation list does), from the links (#172). ``listed``, in the
-    relation list, prints each subject on one line (#423).
-    """
-    lines = ""
-    sides: tuple[tuple[relation_queries.Side, str], ...] = (
-        ("from", from_label),
-        ("to", to_label),
-    )
-    for side, label in sides:
-        wp_id, subject = relation_queries.end(relation, side)
-        if wp_id is not None:
-            if listed and subject:
-                subject = one_line(subject)
-            lines += f"{label}: {subject or 'Unknown'} (#{wp_id})\n"
-    return lines
-
-
-def _lag(relation: Mapping[str, Any], label: str) -> str:
-    """The "Lag" line of a relation, also for a lag of 0 (#193).
-
-    OpenProject (checked on 17.9) leaves ``lag`` out of relations that don't
-    schedule (relates, blocks, ...) and returns null for a precedes/follows
-    relation created without one; neither gets a line. A lag that was set,
-    0 included, is shown, so 0 can be told apart from "not reported".
-    """
-    lag = relation.get("lag")
-    if lag is None:
-        return ""
-    return f"{label}: {lag} days\n"
 
 
 def _stored_as(relation: Mapping[str, Any]) -> str:
@@ -166,7 +136,7 @@ async def create_work_package_relation(
         Field(description="Free-text note on the relation. Omitted or empty: none."),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> CreatedRelation:
     """Create a relation between two work packages (A = from_id, B = to_id).
 
     Relation types, read as "A <type> B":
@@ -181,8 +151,9 @@ async def create_work_package_relation(
     Parent/child hierarchy is not a relation: set it with parent_id on
     create_work_package or update_work_package.
 
-    OpenProject stores precedes as follows with the two ends swapped: "A
-    precedes B" is read back as "B follows A".
+    OpenProject stores each reverse type (duplicated, blocked, precedes,
+    partof, required) as its counterpart with the two ends swapped: "A
+    precedes B" is read back as "B follows A", "A blocked B" as "B blocks A".
 
     A precedes/follows relation makes OpenProject move the successor and the
     work packages after it; the answer lists them. From OpenProject 15 on, a
@@ -230,26 +201,30 @@ async def create_work_package_relation(
             raise
         hint = await _already_related(client, from_wp, to_wp)
         raise tool_error(e, f"Failed to create relation: {e}{hint}") from e
+    check = f"Look for it with list_work_package_relations (work_package_id={from_wp})"
     relation_id = require_created(
         result,
         f"created the relation between work packages #{from_wp} and #{to_wp}",
-        f"Look for it with list_work_package_relations (work_package_id={from_wp})",
+        check,
     )
 
-    text = format_success("Relation created successfully!\n\n")
-    text += f"**ID**: #{relation_id}\n"
-    text += f"**Type**: {result.get('type', 'Unknown')}\n"
-
     # OpenProject keeps "follows" as given but stores the reverse types
-    # the other way round: "A precedes B" becomes "B follows A" (checked
-    # on 17.9, #172). Show what it stored, with its own IDs.
-    text += _ends(result, "**From**", "**To**")
-
-    text += _lag(result, "**Lag**")
-    if result.get("description"):
-        text += f"**Description**: {result['description']}\n"
-
-    return text + await rescheduling.report(client, knock_on)
+    # the other way round: "A precedes B" becomes "B follows A" (#172;
+    # relation.rb's reverse_if_needed, the same on 15.5.1, 16.6.10, 17.9.10
+    # and 18.0.1). The result is what it stored, with its own IDs.
+    rescheduled = await rescheduling.outcome(client, knock_on)
+    # A failure of the request is the registry's to report; one reading its
+    # answer is not: OpenProject has created the relation by then.
+    try:
+        return relations_mapping.created_relation(result, rescheduled)
+    except Exception as e:
+        # Say that it was created, so that a retry doesn't fail on it.
+        raise after_write(
+            e,
+            f"created relation #{relation_id} between work packages #{from_wp} "
+            f"and #{to_wp}",
+            check,
+        ) from e
 
 
 @AREA.tool(annotations=READ_ONLY, failing="list relations")
@@ -262,7 +237,7 @@ async def list_work_package_relations(
         ),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> RelationList:
     """List the relations of a work package, in both directions.
 
     Shows each relation's ID, type, both work packages, lag and description.
@@ -272,30 +247,7 @@ async def list_work_package_relations(
     wp_id = await work_package_refs.resolve(client, work_package_id)
     filters = encode(relation_queries.involving(wp_id))
     result = await client.list_work_package_relations(filters)
-    relations = result.get("_embedded", {}).get("elements", [])
-
-    if not relations:
-        return f"Work package #{wp_id} has no relations."
-
-    text = f"✅ **Relations for Work Package #{wp_id} ({len(relations)}):**\n\n"
-    text += truncation_warning(result, "relations")
-    for rel in relations:
-        text += f"**Relation #{rel.get('id', 'N/A')}**\n"
-        text += f"  Type: {rel.get('type', 'Unknown')}\n"
-
-        # A subject or a description can hold a line break (OpenProject
-        # 15-18): each is printed on one line, so its next line can't read as
-        # another relation (#423).
-        text += _ends(rel, "  From", "  To", listed=True)
-
-        text += _lag(rel, "  Lag")
-        description = one_line(str(rel.get("description") or ""))
-        if description:
-            text += f"  Description: {description}\n"
-
-        text += "\n"
-
-    return text
+    return relations_mapping.relation_list(result, wp_id)
 
 
 @AREA.tool(annotations=READ_ONLY, failing="get relation")
@@ -305,20 +257,10 @@ async def get_work_package_relation(
         Field(description="Relation ID (see list_work_package_relations)", gt=0),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> Relation:
     """Get one relation: its type, both work packages, lag and description."""
     rel = await client.get_work_package_relation(relation_id)
-
-    text = f"✅ **Relation #{rel.get('id')}**\n\n"
-    text += f"**Type**: {rel.get('type', 'Unknown')}\n"
-
-    text += _ends(rel, "**From**", "**To**")
-
-    text += _lag(rel, "**Lag**")
-    if rel.get("description"):
-        text += f"**Description**: {rel['description']}\n"
-
-    return text
+    return relations_mapping.relation(rel)
 
 
 @AREA.tool(annotations=None, failing="update relation")
@@ -330,8 +272,8 @@ async def update_work_package_relation(
     lag: Annotated[
         int | None,
         Field(
-            description="New lag in working days (precedes/follows only); 0 removes "
-            "the lag. Omitted: unchanged."
+            description="New lag in working days (precedes/follows only); 0: no "
+            "lag (read back as 0, not null). Omitted: unchanged."
         ),
     ] = None,
     description: Annotated[
@@ -339,7 +281,7 @@ async def update_work_package_relation(
         Field(description='New description; "" clears it. Omitted: unchanged.'),
     ] = None,
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> UpdatedRelation:
     """Update the lag or description of a work package relation.
 
     At least one of lag and description is required. The type and the two work
@@ -364,20 +306,14 @@ async def update_work_package_relation(
     )
     result = await client.update_work_package_relation(relation_id, update_data)
     # An answer with no relation: the change may be made all the same (#431).
-    require_updated(
-        result,
-        f"updated relation #{relation_id}",
-        f"Check it with get_work_package_relation (relation_id={relation_id})",
-    )
+    check = f"Check it with get_work_package_relation (relation_id={relation_id})"
+    require_updated(result, f"updated relation #{relation_id}", check)
 
-    text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
-    text += f"**Type**: {result.get('type', 'Unknown')}\n"
-
-    text += _lag(result, "**Lag**")
-    if result.get("description"):
-        text += f"**Description**: {result['description']}\n"
-
-    return text + await rescheduling.report(client, knock_on)
+    rescheduled = await rescheduling.outcome(client, knock_on)
+    try:
+        return relations_mapping.updated_relation(result, rescheduled)
+    except Exception as e:
+        raise after_write(e, f"updated relation #{relation_id}", check) from e
 
 
 @AREA.tool(annotations=DESTRUCTIVE, failing="delete relation")
@@ -387,7 +323,7 @@ async def delete_work_package_relation(
         Field(description="Relation ID (see list_work_package_relations)", gt=0),
     ],
     client: OpenProjectClient = CLIENT,
-) -> str:
+) -> DeletedRelation:
     """Delete a work package relation. The two work packages are kept.
 
     Deleting a precedes/follows relation can make OpenProject reschedule the
@@ -397,8 +333,7 @@ async def delete_work_package_relation(
     success = await client.delete_work_package_relation(relation_id)
 
     if success:
-        return format_success(
-            f"Relation #{relation_id} deleted successfully\n"
-        ) + await rescheduling.report(client, knock_on)
+        rescheduled = await rescheduling.outcome(client, knock_on)
+        return relations_mapping.deleted_relation(relation_id, rescheduled)
     else:
         raise failure(OPENPROJECT_ERROR, f"Failed to delete relation #{relation_id}")

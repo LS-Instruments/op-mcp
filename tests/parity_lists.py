@@ -32,8 +32,12 @@ from parity import (
     Key,
 )
 
-# Where the work-package reference lists' and activities' gaps are closed
-# (#277 area 7).
+# Where the relations' gaps are closed (#277 area 9).
+RELATIONS_TEXT = (
+    "the relations area's parity text pull request (ADR 0006 Q7, as amended "
+    "by ADR 0008), before 2.0.0rc1"
+)
+
 EXEMPT: dict[Key, Exempt] = {
     # every tool
     ("*", "notices[].code", NOT_IN_TEXT): Exempt(
@@ -139,6 +143,77 @@ GAPS: dict[Key, Gap] = {
     # items as list_work_packages gives them, through the shared
     # work_package_list, and the three lists' shared pieces, the two
     # first-page lists saying a page with more after it as such).
+    #
+    # relations (#277 area 9: migrated byte-identical, ADR 0006 Q7 as
+    # amended by ADR 0008).
+    #
+    # The list prints no footer and no notices, as 1.x did: it reads every
+    # relation, up to the safety limit, whose warning it prints, but doesn't
+    # say when it is complete (#368), and has never had a notice to print.
+    **{
+        ("list_work_package_relations", where, NOT_IN_TEXT): Gap(
+            RELATIONS_TEXT,
+            "the list renderer calls neither pagination_footer nor "
+            f"notices_block, so {what}",
+        )
+        for where, what in (
+            ("complete list", "a list read whole doesn't say so (#368)"),
+            ("page.next_offset", "a page with more after it isn't stated"),
+            ("past the end", "an empty page past the end gets no total"),
+            ("notices[].message", "a notice would not be printed"),
+        )
+    },
+    # update_work_package_relation's confirmation names the type, the lag
+    # and the description, not the two work packages.
+    **{
+        ("update_work_package_relation", f"{end}.{leaf}", NOT_IN_TEXT): Gap(
+            RELATIONS_TEXT,
+            "the update's confirmation prints no From and To lines, though "
+            "the result publishes both work packages",
+        )
+        for end in ("from_work_package", "to_work_package")
+        for leaf in ("id", "name")
+    },
+    # The rescheduling report of a write (presentation/rescheduling.py, as
+    # services.rescheduling.report writes it for the work-package writes).
+    **{
+        (tool, where, NOT_IN_TEXT): Gap(
+            RELATIONS_TEXT,
+            f"{why}. Until the text pull request closes it, the entry also "
+            "hides any other value of this path left out of the text: the "
+            "byte-for-byte tests of the text guard those "
+            "(test_relation_results, the contract tests)",
+        )
+        for tool in (
+            "create_work_package_relation",
+            "update_work_package_relation",
+            "delete_work_package_relation",
+        )
+        for where, why in (
+            (
+                "rescheduled.checked",
+                "the report counts the work packages checked only when none "
+                "moved, not next to the ones that did",
+            ),
+            (
+                "rescheduled.complete",
+                "a failed check says only that op-mcp couldn't check, not "
+                "that the check is incomplete",
+            ),
+            (
+                "rescheduled.work_packages[].changes[].field",
+                "the report names a field as OpenProject does (startDate, "
+                "dueDate, date) and the scheduling mode as 'scheduling', not "
+                "by the published names (start_date, due_date, date, "
+                "schedule_manually)",
+            ),
+            (
+                "rescheduled.work_packages[].work_package.name",
+                "the report prints each subject on one line (#423), though "
+                "a write's confirmation isn't a list (#419)",
+            ),
+        )
+    },
 }
 
 

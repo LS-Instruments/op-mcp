@@ -6273,7 +6273,7 @@
       "readOnlyHint": false,
       "title": null
     },
-    "description": "Create a relation between two work packages (A = from_id, B = to_id).\n\nRelation types, read as \"A <type> B\":\n- relates: A and B are related (no scheduling effect)\n- duplicates / duplicated: A duplicates B / A is duplicated by B\n- blocks / blocked: A blocks B / A is blocked by B\n- precedes / follows: A finishes before B starts / A starts after B finishes\n  (lag adds working days in between)\n- includes / partof: A includes B / A is part of B\n- requires / required: A requires B / A is required by B\n\nParent/child hierarchy is not a relation: set it with parent_id on\ncreate_work_package or update_work_package.\n\nOpenProject stores precedes as follows with the two ends swapped: \"A\nprecedes B\" is read back as \"B follows A\".\n\nA precedes/follows relation makes OpenProject move the successor and the\nwork packages after it; the answer lists them. From OpenProject 15 on, a\nsuccessor that had dates and was scheduled manually switches to automatic\nscheduling and moves too (14 leaves it alone). To pin the successor's\ndates, call update_work_package(schedule_manually=true) after adding its\nrelations.\n\nOpenProject allows one relation per pair of work packages, whatever its\ntype or direction. If the two are already related, the error names that\nrelation: update or delete it instead.\n\nExample:\n    {\n        \"from_id\": 123,\n        \"to_id\": 456,\n        \"type\": \"follows\",\n        \"lag\": 2,\n        \"description\": \"Wait 2 days after completion\"\n    }",
+    "description": "Create a relation between two work packages (A = from_id, B = to_id).\n\nRelation types, read as \"A <type> B\":\n- relates: A and B are related (no scheduling effect)\n- duplicates / duplicated: A duplicates B / A is duplicated by B\n- blocks / blocked: A blocks B / A is blocked by B\n- precedes / follows: A finishes before B starts / A starts after B finishes\n  (lag adds working days in between)\n- includes / partof: A includes B / A is part of B\n- requires / required: A requires B / A is required by B\n\nParent/child hierarchy is not a relation: set it with parent_id on\ncreate_work_package or update_work_package.\n\nOpenProject stores each reverse type (duplicated, blocked, precedes,\npartof, required) as its counterpart with the two ends swapped: \"A\nprecedes B\" is read back as \"B follows A\", \"A blocked B\" as \"B blocks A\".\n\nA precedes/follows relation makes OpenProject move the successor and the\nwork packages after it; the answer lists them. From OpenProject 15 on, a\nsuccessor that had dates and was scheduled manually switches to automatic\nscheduling and moves too (14 leaves it alone). To pin the successor's\ndates, call update_work_package(schedule_manually=true) after adding its\nrelations.\n\nOpenProject allows one relation per pair of work packages, whatever its\ntype or direction. If the two are already related, the error names that\nrelation: update or delete it instead.\n\nExample:\n    {\n        \"from_id\": 123,\n        \"to_id\": 456,\n        \"type\": \"follows\",\n        \"lag\": 2,\n        \"description\": \"Wait 2 days after completion\"\n    }",
     "execution": null,
     "icons": null,
     "inputSchema": {
@@ -6357,7 +6357,256 @@
       "type": "object"
     },
     "name": "create_work_package_relation",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The relation create_work_package_relation created, as OpenProject\nstored it.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its free-text note; null when it has none."
+        },
+        "from_work_package": {
+          "description": "The work package the relation starts from (A in \"A <type> B\"), as OpenProject stored it.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "id": {
+          "description": "Relation ID: what get_work_package_relation, update_work_package_relation and delete_work_package_relation take as relation_id.",
+          "type": "integer"
+        },
+        "lag": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. On a follows or precedes relation, null and 0 both mean no lag: null when none was ever set (a relation created without one), 0 once it was set to 0 (update_work_package_relation with lag 0). null on the other types."
+        },
+        "rescheduled": {
+          "anyOf": [
+            {
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
+              "properties": {
+                "checked": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
+                },
+                "complete": {
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
+                  "type": "boolean"
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                },
+                "work_packages": {
+                  "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
+                  "items": {
+                    "description": "A work package whose schedule OpenProject changed on its own.",
+                    "properties": {
+                      "changes": {
+                        "description": "What OpenProject changed, in this order: start_date, due_date, date, schedule_manually.",
+                        "items": {
+                          "description": "One value of a work package's schedule that OpenProject changed.",
+                          "properties": {
+                            "after": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value after the write, in the same form as before."
+                            },
+                            "before": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send."
+                            },
+                            "field": {
+                              "description": "What changed: \"start_date\", \"due_date\", \"date\" (a milestone's one date) or \"schedule_manually\" (true: scheduled manually, false: automatically). New values may be added.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "before",
+                            "after"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "work_package": {
+                        "description": "The work package, named by its subject after the write.",
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The resource's ID; null when the API key can't see the resource."
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "work_package",
+                      "changes"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "work_packages",
+                "checked",
+                "complete",
+                "error"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work packages OpenProject rescheduled on its own: the relation's successor itself (from OpenProject 15 on, it can also switch to automatic scheduling) and the work packages that depend on it; checked counts the successor too. null for a type that doesn't schedule (all but follows and precedes), for which op-mcp doesn't check."
+        },
+        "to_work_package": {
+          "description": "The work package the relation points to (B in \"A <type> B\"), as OpenProject stored it.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, blocks, follows, includes or requires. OpenProject stores each reverse type as its counterpart, with the two work packages swapped: duplicated as duplicates, blocked as blocks, precedes as follows, partof as includes, required as requires (\"A blocked B\" is read back as \"B blocks A\"). New values may be added.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "from_work_package",
+        "to_work_package",
+        "lag",
+        "description",
+        "rescheduled"
+      ],
+      "type": "object"
+    },
     "title": "Create Work Package Relation"
   },
   {
@@ -6400,7 +6649,220 @@
       "type": "object"
     },
     "name": "list_work_package_relations",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The relations of a work package, from and to it.",
+      "properties": {
+        "items": {
+          "description": "The relations.",
+          "items": {
+            "description": "A relation between two work packages, read as \"from <type> to\".",
+            "properties": {
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its free-text note; null when it has none."
+              },
+              "from_work_package": {
+                "description": "The work package the relation starts from (A in \"A <type> B\"), as OpenProject stored it.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "description": "Relation ID: what get_work_package_relation, update_work_package_relation and delete_work_package_relation take as relation_id.",
+                "type": "integer"
+              },
+              "lag": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. On a follows or precedes relation, null and 0 both mean no lag: null when none was ever set (a relation created without one), 0 once it was set to 0 (update_work_package_relation with lag 0). null on the other types."
+              },
+              "to_work_package": {
+                "description": "The work package the relation points to (B in \"A <type> B\"), as OpenProject stored it.",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The resource's ID; null when the API key can't see the resource."
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": {
+                "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, blocks, follows, includes or requires. OpenProject stores each reverse type as its counterpart, with the two work packages swapped: duplicated as duplicates, blocked as blocks, precedes as follows, partof as includes, required as requires (\"A blocked B\" is read back as \"B blocks A\"). New values may be added.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "from_work_package",
+              "to_work_package",
+              "lag",
+              "description"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notices": {
+          "description": "What to know about this answer.",
+          "items": {
+            "description": "Something the caller should know about the answer: advice, or why a\nresult is partial.",
+            "properties": {
+              "code": {
+                "description": "What the notice is about, as a stable snake_case code. New codes may be added.",
+                "type": "string"
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parameter or result field it is about; null when it is about the whole answer."
+              },
+              "message": {
+                "description": "What happened and what to do about it, in a sentence. The wording may change.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "page": {
+          "description": "Where these relations sit in the whole list.",
+          "properties": {
+            "count": {
+              "description": "Number of items returned.",
+              "type": "integer"
+            },
+            "next_offset": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The offset to pass for the next page; null when there is no next page."
+            },
+            "offset": {
+              "description": "0-based index of the first item returned.",
+              "type": "integer"
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of items in the whole list (a lower bound when total_exact is false)."
+            },
+            "total_exact": {
+              "description": "false when total is a lower bound: op-mcp stopped counting before the end of the list.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "true when op-mcp stopped at its safety limit: there are more items that this call can't return. Narrow the filters to see them.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "offset",
+            "count",
+            "total",
+            "total_exact",
+            "next_offset",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "work_package_id": {
+          "description": "The work package whose relations these are (a project-based ID given resolved to its numeric ID): one end of each.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "work_package_id",
+        "items",
+        "page",
+        "notices"
+      ],
+      "type": "object"
+    },
     "title": "List Work Package Relations"
   },
   {
@@ -6434,7 +6896,114 @@
       "type": "object"
     },
     "name": "get_work_package_relation",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "A relation between two work packages, read as \"from <type> to\".",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its free-text note; null when it has none."
+        },
+        "from_work_package": {
+          "description": "The work package the relation starts from (A in \"A <type> B\"), as OpenProject stored it.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "id": {
+          "description": "Relation ID: what get_work_package_relation, update_work_package_relation and delete_work_package_relation take as relation_id.",
+          "type": "integer"
+        },
+        "lag": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. On a follows or precedes relation, null and 0 both mean no lag: null when none was ever set (a relation created without one), 0 once it was set to 0 (update_work_package_relation with lag 0). null on the other types."
+        },
+        "to_work_package": {
+          "description": "The work package the relation points to (B in \"A <type> B\"), as OpenProject stored it.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, blocks, follows, includes or requires. OpenProject stores each reverse type as its counterpart, with the two work packages swapped: duplicated as duplicates, blocked as blocks, precedes as follows, partof as includes, required as requires (\"A blocked B\" is read back as \"B blocks A\"). New values may be added.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "from_work_package",
+        "to_work_package",
+        "lag",
+        "description"
+      ],
+      "type": "object"
+    },
     "title": "Get Work Package Relation"
   },
   {
@@ -6472,7 +7041,7 @@
             }
           ],
           "default": null,
-          "description": "New lag in working days (precedes/follows only); 0 removes the lag. Omitted: unchanged."
+          "description": "New lag in working days (precedes/follows only); 0: no lag (read back as 0, not null). Omitted: unchanged."
         },
         "relation_id": {
           "description": "Relation ID (see list_work_package_relations)",
@@ -6486,7 +7055,256 @@
       "type": "object"
     },
     "name": "update_work_package_relation",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The relation update_work_package_relation changed, as it is now.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its free-text note; null when it has none."
+        },
+        "from_work_package": {
+          "description": "The work package the relation starts from (A in \"A <type> B\"), as OpenProject stored it.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "id": {
+          "description": "Relation ID: what get_work_package_relation, update_work_package_relation and delete_work_package_relation take as relation_id.",
+          "type": "integer"
+        },
+        "lag": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Working days between the predecessor's finish and the successor's start, as the lag parameter takes them; follows and precedes only. Negative from OpenProject 16.1 on. On a follows or precedes relation, null and 0 both mean no lag: null when none was ever set (a relation created without one), 0 once it was set to 0 (update_work_package_relation with lag 0). null on the other types."
+        },
+        "rescheduled": {
+          "anyOf": [
+            {
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
+              "properties": {
+                "checked": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
+                },
+                "complete": {
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
+                  "type": "boolean"
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                },
+                "work_packages": {
+                  "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
+                  "items": {
+                    "description": "A work package whose schedule OpenProject changed on its own.",
+                    "properties": {
+                      "changes": {
+                        "description": "What OpenProject changed, in this order: start_date, due_date, date, schedule_manually.",
+                        "items": {
+                          "description": "One value of a work package's schedule that OpenProject changed.",
+                          "properties": {
+                            "after": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value after the write, in the same form as before."
+                            },
+                            "before": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send."
+                            },
+                            "field": {
+                              "description": "What changed: \"start_date\", \"due_date\", \"date\" (a milestone's one date) or \"schedule_manually\" (true: scheduled manually, false: automatically). New values may be added.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "before",
+                            "after"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "work_package": {
+                        "description": "The work package, named by its subject after the write.",
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The resource's ID; null when the API key can't see the resource."
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "work_package",
+                      "changes"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "work_packages",
+                "checked",
+                "complete",
+                "error"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work packages OpenProject rescheduled on its own after the lag was set: the relation's successor itself and the work packages that depend on it; checked counts the successor too. null when the call didn't pass lag, or the relation doesn't schedule (all but follows and precedes), for which op-mcp doesn't check."
+        },
+        "to_work_package": {
+          "description": "The work package the relation points to (B in \"A <type> B\"), as OpenProject stored it.",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The resource's ID; null when the API key can't see the resource."
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "description": "How from_work_package relates to to_work_package, read as \"from <type> to\", as OpenProject stored it: relates, duplicates, blocks, follows, includes or requires. OpenProject stores each reverse type as its counterpart, with the two work packages swapped: duplicated as duplicates, blocked as blocks, precedes as follows, partof as includes, required as requires (\"A blocked B\" is read back as \"B blocks A\"). New values may be added.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "from_work_package",
+        "to_work_package",
+        "lag",
+        "description",
+        "rescheduled"
+      ],
+      "type": "object"
+    },
     "title": "Update Work Package Relation"
   },
   {
@@ -6520,7 +7338,161 @@
       "type": "object"
     },
     "name": "delete_work_package_relation",
-    "outputSchema": null,
+    "outputSchema": {
+      "description": "The relation delete_work_package_relation deleted. Its two work\npackages are kept.",
+      "properties": {
+        "id": {
+          "description": "ID of the deleted relation.",
+          "type": "integer"
+        },
+        "rescheduled": {
+          "anyOf": [
+            {
+              "description": "The work packages, other than one the call wrote itself, whose dates\nor scheduling mode OpenProject changed on its own after the write.",
+              "properties": {
+                "checked": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "How many related work packages (successors along follows/precedes relations, ancestors and descendants, and theirs) op-mcp compared before and after the write (for a relation, its successor included); 0 when none depend on what was written; null when it couldn't check (error)."
+                },
+                "complete": {
+                  "description": "false when the check stopped at its limit of 50 work packages or 10 steps along the dependencies, so work packages further along may have changed too (check them with get_work_package), or when op-mcp couldn't check (error). Work packages the API key can't see are never checked, nor those reached only through them (a successor of a hidden successor), even when this is true.",
+                  "type": "boolean"
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Why op-mcp couldn't check whether OpenProject changed work packages' schedules: then nothing is listed, and their dates are to be read with get_work_package. null when it checked."
+                },
+                "work_packages": {
+                  "description": "The work packages OpenProject rescheduled; [] when it rescheduled none, or when op-mcp couldn't check (error).",
+                  "items": {
+                    "description": "A work package whose schedule OpenProject changed on its own.",
+                    "properties": {
+                      "changes": {
+                        "description": "What OpenProject changed, in this order: start_date, due_date, date, schedule_manually.",
+                        "items": {
+                          "description": "One value of a work package's schedule that OpenProject changed.",
+                          "properties": {
+                            "after": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value after the write, in the same form as before."
+                            },
+                            "before": {
+                              "anyOf": [
+                                {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Its value before the write: a date, or a boolean for schedule_manually; null for no date, or a scheduling mode OpenProject didn't send."
+                            },
+                            "field": {
+                              "description": "What changed: \"start_date\", \"due_date\", \"date\" (a milestone's one date) or \"schedule_manually\" (true: scheduled manually, false: automatically). New values may be added.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "before",
+                            "after"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "work_package": {
+                        "description": "The work package, named by its subject after the write.",
+                        "properties": {
+                          "id": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The resource's ID; null when the API key can't see the resource."
+                          },
+                          "name": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Its name, as OpenProject shows it; null when OpenProject doesn't send one."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "work_package",
+                      "changes"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "work_packages",
+                "checked",
+                "complete",
+                "error"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work packages OpenProject rescheduled on its own: the relation's successor itself (one that lost its last predecessor can go back to manual scheduling) and the work packages that depend on it; checked counts the successor too. null when the relation didn't schedule, for which op-mcp doesn't check."
+        }
+      },
+      "required": [
+        "id",
+        "rescheduled"
+      ],
+      "type": "object"
+    },
     "title": "Delete Work Package Relation"
   },
   {

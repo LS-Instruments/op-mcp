@@ -140,7 +140,9 @@ clearly fits a role, ask the user. Never hard-code IDs.
       to_id=<earlier>, type="follows")`, for each task chain and for each
       milestone and its gating tasks. Use `follows`, not `precedes`: a
       `precedes` relation reads back the other way round, so it wouldn't match
-      your change set.
+      your change set (so do `blocked`, `duplicated`, `partof` and
+      `required`, read back as `blocks`, `duplicates`, `includes` and
+      `requires`).
    4. **Pins**: for each milestone or task whose date the plan fixes,
       `update_work_package(work_package_id, schedule_manually=true,
       start_date=D1, due_date=D2)` (a milestone: the same day twice). Do this
@@ -166,7 +168,7 @@ set that later dates are placeholders.
 - `list_work_package_children(work_package_id=<phase>, page_size=100)`: the
   nesting.
 - `list_work_package_relations(work_package_id)`: each relation's type and
-  direction (From and To).
+  direction (its from and to work packages, as OpenProject stored them).
 - `get_work_package` on every milestone and pinned item: its date and
   scheduling mode show whether the pin held.
 - op-mcp's write answers: compare every field OpenProject set and every
@@ -439,7 +441,8 @@ Never say "listed above" unless it is.
 ## Mistakes to avoid
 
 - **Dependency direction**: `from_id` is the later work package in
-  `follows`. Check From and To in the change set and in the read-back.
+  `follows`. Check the from and to work packages in the change set and in
+  the read-back.
 - **Fixed dates drifting**: a new predecessor can move its successor. Pin
   after relating, and re-check pinned dates after every relation change.
 - **Lists that hide things**: the server instructions give each list tool's

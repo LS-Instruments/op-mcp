@@ -307,3 +307,51 @@ def sprint(sprint_id, name, status="active", **fields):
             **links,
         },
     }
+
+
+# The types OpenProject 15-18 schedule by: only these carry a lag
+# (relation_representer.rb sends ``lag`` for them alone, null when unset).
+_SCHEDULING_TYPES = ("follows", "precedes")
+
+
+def relation(
+    relation_id,
+    from_wp=(2, "Write release notes"),
+    to_wp=(1, "Calibrate laser module"),
+    kind="relates",
+    *,
+    lag=None,
+    description=None,
+    embedded=False,
+):
+    """A relation as OpenProject 15-18 send it (relation_representer.rb; the
+    recorded tests/contract/fixtures/<major>/relation*.json): its two work
+    packages linked, each titled with its subject, the lag only for follows
+    and precedes (null when unset), and the description (null for none). In
+    a collection nothing is embedded; a single relation and a write's
+    answer (``embedded``) also embed both work packages. ``from_wp`` and
+    ``to_wp`` are (ID, subject)."""
+    rel = {
+        "_type": "Relation",
+        "id": relation_id,
+        "name": kind,
+        "type": kind,
+        "reverseType": kind,
+        "description": description,
+        "_links": {
+            "self": {"href": f"/api/v3/relations/{relation_id}"},
+            "from": {
+                "href": f"/api/v3/work_packages/{from_wp[0]}",
+                "title": from_wp[1],
+            },
+            "to": {"href": f"/api/v3/work_packages/{to_wp[0]}", "title": to_wp[1]},
+        },
+    }
+    if kind in _SCHEDULING_TYPES:
+        rel["lag"] = lag
+    if embedded:
+        rel["_embedded"] = {
+            "from": {"id": from_wp[0], "subject": from_wp[1]},
+            "to": {"id": to_wp[0], "subject": to_wp[1]},
+        }
+    return rel

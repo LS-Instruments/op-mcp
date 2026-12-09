@@ -22,8 +22,7 @@ from openproject_mcp.tool_errors import (
     require_updated,
     tool_error,
 )
-from openproject_mcp.utils.formatting import format_success, one_line
-from openproject_mcp.utils.paging import truncation_warning
+from openproject_mcp.utils import formatting
 
 AREA = Area("relations", "Relations")
 
@@ -44,43 +43,6 @@ RelationType = Literal[
     "requires",
     "required",
 ]
-
-
-def _ends(
-    relation: Mapping[str, Any], from_label: str, to_label: str, *, listed: bool = False
-) -> str:
-    """The "From"/"To" lines of a relation: subject and ID of each work package.
-
-    Read from the embedded work packages or, where the relation only links
-    them (the relation list does), from the links (#172). ``listed``, in the
-    relation list, prints each subject on one line (#423).
-    """
-    lines = ""
-    sides: tuple[tuple[relation_queries.Side, str], ...] = (
-        ("from", from_label),
-        ("to", to_label),
-    )
-    for side, label in sides:
-        wp_id, subject = relation_queries.end(relation, side)
-        if wp_id is not None:
-            if listed and subject:
-                subject = one_line(subject)
-            lines += f"{label}: {subject or 'Unknown'} (#{wp_id})\n"
-    return lines
-
-
-def _lag(relation: Mapping[str, Any], label: str) -> str:
-    """The "Lag" line of a relation, also for a lag of 0 (#193).
-
-    OpenProject (checked on 17.9) leaves ``lag`` out of relations that don't
-    schedule (relates, blocks, ...) and returns null for a precedes/follows
-    relation created without one; neither gets a line. A lag that was set,
-    0 included, is shown, so 0 can be told apart from "not reported".
-    """
-    lag = relation.get("lag")
-    if lag is None:
-        return ""
-    return f"{label}: {lag} days\n"
 
 
 def _stored_as(relation: Mapping[str, Any]) -> str:
@@ -236,19 +198,7 @@ async def create_work_package_relation(
         f"Look for it with list_work_package_relations (work_package_id={from_wp})",
     )
 
-    text = format_success("Relation created successfully!\n\n")
-    text += f"**ID**: #{relation_id}\n"
-    text += f"**Type**: {result.get('type', 'Unknown')}\n"
-
-    # OpenProject keeps "follows" as given but stores the reverse types
-    # the other way round: "A precedes B" becomes "B follows A" (checked
-    # on 17.9, #172). Show what it stored, with its own IDs.
-    text += _ends(result, "**From**", "**To**")
-
-    text += _lag(result, "**Lag**")
-    if result.get("description"):
-        text += f"**Description**: {result['description']}\n"
-
+    text = formatting.format_created_relation(result, relation_id)
     return text + await rescheduling.report(client, knock_on)
 
 
@@ -272,30 +222,7 @@ async def list_work_package_relations(
     wp_id = await work_package_refs.resolve(client, work_package_id)
     filters = encode(relation_queries.involving(wp_id))
     result = await client.list_work_package_relations(filters)
-    relations = result.get("_embedded", {}).get("elements", [])
-
-    if not relations:
-        return f"Work package #{wp_id} has no relations."
-
-    text = f"✅ **Relations for Work Package #{wp_id} ({len(relations)}):**\n\n"
-    text += truncation_warning(result, "relations")
-    for rel in relations:
-        text += f"**Relation #{rel.get('id', 'N/A')}**\n"
-        text += f"  Type: {rel.get('type', 'Unknown')}\n"
-
-        # A subject or a description can hold a line break (OpenProject
-        # 15-18): each is printed on one line, so its next line can't read as
-        # another relation (#423).
-        text += _ends(rel, "  From", "  To", listed=True)
-
-        text += _lag(rel, "  Lag")
-        description = one_line(str(rel.get("description") or ""))
-        if description:
-            text += f"  Description: {description}\n"
-
-        text += "\n"
-
-    return text
+    return formatting.format_relation_list(result, wp_id)
 
 
 @AREA.tool(annotations=READ_ONLY, failing="get relation")
@@ -309,16 +236,7 @@ async def get_work_package_relation(
     """Get one relation: its type, both work packages, lag and description."""
     rel = await client.get_work_package_relation(relation_id)
 
-    text = f"✅ **Relation #{rel.get('id')}**\n\n"
-    text += f"**Type**: {rel.get('type', 'Unknown')}\n"
-
-    text += _ends(rel, "**From**", "**To**")
-
-    text += _lag(rel, "**Lag**")
-    if rel.get("description"):
-        text += f"**Description**: {rel['description']}\n"
-
-    return text
+    return formatting.format_relation(rel)
 
 
 @AREA.tool(annotations=None, failing="update relation")
@@ -370,13 +288,7 @@ async def update_work_package_relation(
         f"Check it with get_work_package_relation (relation_id={relation_id})",
     )
 
-    text = format_success(f"Relation #{relation_id} updated successfully!\n\n")
-    text += f"**Type**: {result.get('type', 'Unknown')}\n"
-
-    text += _lag(result, "**Lag**")
-    if result.get("description"):
-        text += f"**Description**: {result['description']}\n"
-
+    text = formatting.format_updated_relation(result, relation_id)
     return text + await rescheduling.report(client, knock_on)
 
 
@@ -397,8 +309,8 @@ async def delete_work_package_relation(
     success = await client.delete_work_package_relation(relation_id)
 
     if success:
-        return format_success(
-            f"Relation #{relation_id} deleted successfully\n"
+        return formatting.format_deleted_relation(
+            relation_id
         ) + await rescheduling.report(client, knock_on)
     else:
         raise failure(OPENPROJECT_ERROR, f"Failed to delete relation #{relation_id}")
